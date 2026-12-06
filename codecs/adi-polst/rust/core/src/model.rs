@@ -31,6 +31,11 @@ pub const MAX_CC_SYSTEM_LEN: usize = 128;
 pub const MAX_CC_CODE_LEN: usize = 64;
 pub const MAX_CC_DISPLAY_LEN: usize = 128;
 pub const MAX_CC_TEXT_LEN: usize = 240;
+pub const MAX_BUNDLE_IDENT_LEN: usize = 128;
+pub const MAX_BUNDLE_TS_LEN: usize = 64;
+
+/// Canonical `Consent.policyRule.text` emitted when no explicit jurisdiction is encoded (24 bytes > `MAX_JURISDICTION_LEN`, collision-free).
+pub const UNSPECIFIED_JURISDICTION: &str = "Unspecified jurisdiction";
 
 // DocumentType codes (2 bits; 3 = CodeableConcept escape)
 pub const DOC_POLST: u8 = 0;
@@ -270,6 +275,11 @@ impl Attestation {
 pub struct AdiPolstModel {
     pub pool: Buf,
     pub codings: Av<Coding>,
+    pub has_bundle_identifier: bool,
+    pub bundle_identifier_system: StrRef,
+    pub bundle_identifier_value: StrRef,
+    pub has_bundle_timestamp: bool,
+    pub bundle_timestamp: StrRef,
     pub patient: Patient,
     pub document_type: u8,
     pub document_type_cc: CustomCc,
@@ -291,6 +301,11 @@ impl AdiPolstModel {
         Ok(Self {
             pool: Buf::new(m, 1024)?,
             codings: Av::empty(),
+            has_bundle_identifier: false,
+            bundle_identifier_system: StrRef::EMPTY,
+            bundle_identifier_value: StrRef::EMPTY,
+            has_bundle_timestamp: false,
+            bundle_timestamp: StrRef::EMPTY,
             patient: Patient::default(),
             document_type: DOC_POLST,
             document_type_cc: CustomCc::default(),
@@ -329,6 +344,9 @@ pub fn validate_text(s: &[u8], max_len: usize) -> R<()> {
 }
 
 fn parse_u32_digits(s: &[u8]) -> Option<u32> {
+    if s.is_empty() {
+        return None;
+    }
     let mut v = 0u32;
     for &c in s {
         if c < b'0' || c > b'9' {
@@ -364,6 +382,71 @@ pub fn parse_iso_date(s: &[u8]) -> R<u32> {
         return Err(malformed("date out of range"));
     }
     Ok(delta as u32)
+}
+
+/// Validate a strict FHIR R4 `instant` (`YYYY-MM-DDTHH:MM:SS(.fff...)?(Z|[+-]HH:MM)`), returning its `YYYY-MM-DD` day offset if within `1900-01-01..=2155-12-31`.
+pub fn parse_fhir_instant_days(s: &[u8]) -> R<u32> {
+    validate_text(s, MAX_BUNDLE_TS_LEN)?;
+    if s.len() < 20 {
+        return Err(malformed("invalid FHIR instant"));
+    }
+    let days = parse_iso_date(s.get(0..10).unwrap_or(&[]))?;
+    if at(s, 10) != b'T' || at(s, 13) != b':' || at(s, 16) != b':' {
+        return Err(malformed("invalid FHIR instant separator"));
+    }
+    let hh = s.get(11..13).and_then(parse_u32_digits).ok_or(malformed("invalid instant hour"))?;
+    let mm = s.get(14..16).and_then(parse_u32_digits).ok_or(malformed("invalid instant minute"))?;
+    let ss = s.get(17..19).and_then(parse_u32_digits).ok_or(malformed("invalid instant second"))?;
+    if hh > 23 || mm > 59 || ss > 60 {
+        return Err(malformed("FHIR instant time out of range"));
+    }
+    let mut pos = 19usize;
+    if s.get(pos) == Some(&b'.') {
+        pos += 1;
+        let frac_start = pos;
+        while pos < s.len() && at(s, pos).is_ascii_digit() {
+            pos += 1;
+        }
+        if pos == frac_start {
+            return Err(malformed("FHIR instant fractional seconds empty"));
+        }
+    }
+    match s.get(pos) {
+        Some(&b'Z') => {
+            if pos + 1 != s.len() {
+                return Err(malformed("trailing characters after Z in FHIR instant"));
+            }
+        }
+        Some(&b'+') | Some(&b'-') => {
+            if pos + 6 != s.len() || at(s, pos + 3) != b':' {
+                return Err(malformed("invalid timezone offset in FHIR instant"));
+            }
+            let tzh = s
+                .get(pos + 1..pos + 3)
+                .and_then(parse_u32_digits)
+                .ok_or(malformed("invalid timezone hour"))?;
+            let tzm = s
+                .get(pos + 4..pos + 6)
+                .and_then(parse_u32_digits)
+                .ok_or(malformed("invalid timezone minute"))?;
+            if (tzh > 14) || (tzh == 14 && tzm != 0) || tzm > 59 {
+                return Err(malformed("timezone offset out of range"));
+            }
+        }
+        _ => return Err(malformed("FHIR instant missing timezone")),
+    }
+    Ok(days)
+}
+
+/// Check whether `ts` equals `<days>T00:00:00Z`.
+pub fn is_default_day_instant(ts: &[u8], days: u32) -> bool {
+    if ts.len() != 20 {
+        return false;
+    }
+    if ts.get(10..20) != Some(b"T00:00:00Z".as_slice()) {
+        return false;
+    }
+    matches!(parse_iso_date(ts.get(0..10).unwrap_or(&[])), Ok(d) if d == days)
 }
 
 /// Format days since `1900-01-01` as `YYYY-MM-DD` into `out` (unquoted).

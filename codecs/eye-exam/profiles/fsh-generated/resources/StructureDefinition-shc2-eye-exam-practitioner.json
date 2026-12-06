@@ -1,0 +1,261 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-eye-exam-practitioner",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-practitioner",
+  "version": "0.1.0",
+  "name": "Shc2EyeExamPractitioner",
+  "title": "SHC2 Eye Exam Closed Practitioner",
+  "status": "draft",
+  "description": "Closed FHIR R4 Practitioner profile carrying optional US NPI identifier, display name, and phone telecom.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Practitioner",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Practitioner",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Practitioner",
+        "path": "Practitioner",
+        "constraint": [
+          {
+            "key": "shc2-eye-prac-nonempty",
+            "severity": "error",
+            "human": "Practitioner must carry at least one of identifier (US NPI), name, or phone telecom",
+            "expression": "identifier.exists() or name.exists() or telecom.exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-practitioner"
+          }
+        ]
+      },
+      {
+        "id": "Practitioner.meta.extension",
+        "path": "Practitioner.meta.extension",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.meta.versionId",
+        "path": "Practitioner.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.meta.lastUpdated",
+        "path": "Practitioner.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.meta.source",
+        "path": "Practitioner.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.meta.security",
+        "path": "Practitioner.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.meta.tag",
+        "path": "Practitioner.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.implicitRules",
+        "path": "Practitioner.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.language",
+        "path": "Practitioner.language",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.text",
+        "path": "Practitioner.text",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.contained",
+        "path": "Practitioner.contained",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.extension",
+        "path": "Practitioner.extension",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.modifierExtension",
+        "path": "Practitioner.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.identifier",
+        "path": "Practitioner.identifier",
+        "max": "1",
+        "constraint": [
+          {
+            "key": "shc2-eye-npi-10digits",
+            "severity": "error",
+            "human": "US NPI value must be exactly 10 ASCII digits",
+            "expression": "value.matches('^[0-9]{10}$')",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-practitioner"
+          }
+        ]
+      },
+      {
+        "id": "Practitioner.identifier.extension",
+        "path": "Practitioner.identifier.extension",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.identifier.use",
+        "path": "Practitioner.identifier.use",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.identifier.type",
+        "path": "Practitioner.identifier.type",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.identifier.system",
+        "path": "Practitioner.identifier.system",
+        "min": 1,
+        "fixedUri": "http://hl7.org/fhir/sid/us-npi"
+      },
+      {
+        "id": "Practitioner.identifier.value",
+        "path": "Practitioner.identifier.value",
+        "min": 1
+      },
+      {
+        "id": "Practitioner.identifier.period",
+        "path": "Practitioner.identifier.period",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.identifier.assigner",
+        "path": "Practitioner.identifier.assigner",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.active",
+        "path": "Practitioner.active",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.name",
+        "path": "Practitioner.name",
+        "max": "1"
+      },
+      {
+        "id": "Practitioner.name.extension",
+        "path": "Practitioner.name.extension",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.name.use",
+        "path": "Practitioner.name.use",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.name.text",
+        "path": "Practitioner.name.text",
+        "min": 1,
+        "maxLength": 80
+      },
+      {
+        "id": "Practitioner.name.family",
+        "path": "Practitioner.name.family",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.name.given",
+        "path": "Practitioner.name.given",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.name.prefix",
+        "path": "Practitioner.name.prefix",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.name.suffix",
+        "path": "Practitioner.name.suffix",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.name.period",
+        "path": "Practitioner.name.period",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.telecom",
+        "path": "Practitioner.telecom",
+        "max": "1"
+      },
+      {
+        "id": "Practitioner.telecom.extension",
+        "path": "Practitioner.telecom.extension",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.telecom.system",
+        "path": "Practitioner.telecom.system",
+        "min": 1,
+        "fixedCode": "phone"
+      },
+      {
+        "id": "Practitioner.telecom.value",
+        "path": "Practitioner.telecom.value",
+        "min": 1,
+        "maxLength": 32
+      },
+      {
+        "id": "Practitioner.telecom.use",
+        "path": "Practitioner.telecom.use",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.telecom.rank",
+        "path": "Practitioner.telecom.rank",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.telecom.period",
+        "path": "Practitioner.telecom.period",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.address",
+        "path": "Practitioner.address",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.gender",
+        "path": "Practitioner.gender",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.birthDate",
+        "path": "Practitioner.birthDate",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.photo",
+        "path": "Practitioner.photo",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.qualification",
+        "path": "Practitioner.qualification",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.communication",
+        "path": "Practitioner.communication",
+        "max": "0"
+      }
+    ]
+  }
+}

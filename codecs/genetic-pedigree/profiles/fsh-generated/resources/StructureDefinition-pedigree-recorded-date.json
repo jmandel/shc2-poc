@@ -1,0 +1,52 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "pedigree-recorded-date",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-recorded-date",
+  "version": "0.1.0",
+  "name": "PedigreeRecordedDate",
+  "title": "Pedigree Recorded Date",
+  "status": "draft",
+  "description": "ISO calendar date (YYYY-MM-DD) when the family pedigree was recorded or updated.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "context": [
+    {
+      "type": "element",
+      "expression": "Group"
+    }
+  ],
+  "type": "Extension",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Extension",
+        "path": "Extension",
+        "short": "Pedigree Recorded Date",
+        "definition": "ISO calendar date (YYYY-MM-DD) when the family pedigree was recorded or updated."
+      },
+      {
+        "id": "Extension.extension",
+        "path": "Extension.extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.url",
+        "path": "Extension.url",
+        "fixedUri": "https://lab.smarthealth.cards/StructureDefinition/pedigree-recorded-date"
+      },
+      {
+        "id": "Extension.value[x]",
+        "path": "Extension.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "date"
+          }
+        ]
+      }
+    ]
+  }
+}

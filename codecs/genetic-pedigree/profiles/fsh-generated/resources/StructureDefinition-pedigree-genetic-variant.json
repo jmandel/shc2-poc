@@ -1,0 +1,174 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "pedigree-genetic-variant",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-genetic-variant",
+  "version": "0.1.0",
+  "name": "PedigreeGeneticVariant",
+  "title": "Pedigree Relative Genetic Variant Finding",
+  "status": "draft",
+  "description": "Structured familial genetic variant test result or carrier finding on FamilyMemberHistory.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "context": [
+    {
+      "type": "element",
+      "expression": "FamilyMemberHistory"
+    }
+  ],
+  "type": "Extension",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Extension",
+        "path": "Extension",
+        "short": "Pedigree Relative Genetic Variant Finding",
+        "definition": "Structured familial genetic variant test result or carrier finding on FamilyMemberHistory."
+      },
+      {
+        "id": "Extension.extension",
+        "path": "Extension.extension",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "url"
+            }
+          ],
+          "description": "Extensions are always sliced by (at least) url",
+          "rules": "closed"
+        },
+        "min": 2
+      },
+      {
+        "id": "Extension.extension:gene",
+        "path": "Extension.extension",
+        "sliceName": "gene",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Extension.extension:gene.extension",
+        "path": "Extension.extension.extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.extension:gene.url",
+        "path": "Extension.extension.url",
+        "fixedUri": "gene"
+      },
+      {
+        "id": "Extension.extension:gene.value[x]",
+        "path": "Extension.extension.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "string"
+          }
+        ],
+        "maxLength": 24
+      },
+      {
+        "id": "Extension.extension:hgnc",
+        "path": "Extension.extension",
+        "sliceName": "hgnc",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Extension.extension:hgnc.extension",
+        "path": "Extension.extension.extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.extension:hgnc.url",
+        "path": "Extension.extension.url",
+        "fixedUri": "hgnc"
+      },
+      {
+        "id": "Extension.extension:hgnc.value[x]",
+        "path": "Extension.extension.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "string"
+          }
+        ],
+        "maxLength": 24
+      },
+      {
+        "id": "Extension.extension:variant",
+        "path": "Extension.extension",
+        "sliceName": "variant",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Extension.extension:variant.extension",
+        "path": "Extension.extension.extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.extension:variant.url",
+        "path": "Extension.extension.url",
+        "fixedUri": "variant"
+      },
+      {
+        "id": "Extension.extension:variant.value[x]",
+        "path": "Extension.extension.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "string"
+          }
+        ],
+        "maxLength": 64
+      },
+      {
+        "id": "Extension.extension:status",
+        "path": "Extension.extension",
+        "sliceName": "status",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Extension.extension:status.extension",
+        "path": "Extension.extension.extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.extension:status.url",
+        "path": "Extension.extension.url",
+        "fixedUri": "status"
+      },
+      {
+        "id": "Extension.extension:status.value[x]",
+        "path": "Extension.extension.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "code"
+          },
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Extension.url",
+        "path": "Extension.url",
+        "fixedUri": "https://lab.smarthealth.cards/StructureDefinition/pedigree-genetic-variant"
+      },
+      {
+        "id": "Extension.value[x]",
+        "path": "Extension.value[x]",
+        "max": "0"
+      }
+    ]
+  }
+}

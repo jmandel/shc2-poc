@@ -1,0 +1,35 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2EyeExamDurationUnitVS",
+  "id": "shc2-eye-exam-duration-unit",
+  "title": "SHC2 Eye Exam Contact Lens Duration UCUM Units",
+  "description": "Permitted UCUM duration units for contact lens wear schedules.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-eye-exam-duration-unit",
+  "compose": {
+    "include": [
+      {
+        "system": "http://unitsofmeasure.org",
+        "concept": [
+          {
+            "code": "d",
+            "display": "day"
+          },
+          {
+            "code": "wk",
+            "display": "week"
+          },
+          {
+            "code": "mo",
+            "display": "month"
+          },
+          {
+            "code": "a",
+            "display": "year"
+          }
+        ]
+      }
+    ]
+  }
+}

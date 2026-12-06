@@ -1,0 +1,541 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-genetic-pedigree-family-member-history",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history",
+  "version": "0.1.0",
+  "name": "Shc2GeneticPedigreeFamilyMemberHistory",
+  "title": "SHC2 Genetic Pedigree FamilyMemberHistory",
+  "status": "draft",
+  "description": "Closed FHIR R4 FamilyMemberHistory representing a non-proband relative in the pedigree graph (strictly obeying fhs-1 and excluding entered-in-error).",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "FamilyMemberHistory",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/FamilyMemberHistory",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "FamilyMemberHistory",
+        "path": "FamilyMemberHistory",
+        "constraint": [
+          {
+            "key": "shc2-ped-fmh-idx-pos",
+            "severity": "error",
+            "human": "Non-proband FamilyMemberHistory must have pedigree-member-index >= 1",
+            "expression": "extension('https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index').value >= 1",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+          },
+          {
+            "key": "shc2-ped-fmh-age-ext-exclusive",
+            "severity": "error",
+            "human": "pedigree-age-years on FamilyMemberHistory is only permitted alongside bornString (never alongside ageAge or deceasedAge/deceasedDate/deceasedBoolean=true)",
+            "expression": "extension('https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years').empty() or (born.exists() and age.empty() and (deceased.empty() or deceased = false))",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+          },
+          {
+            "key": "shc2-ped-fmh-dec-year-requires-dec-age",
+            "severity": "error",
+            "human": "pedigree-deceased-year extension is only permitted when deceasedAge is present",
+            "expression": "extension('https://lab.smarthealth.cards/StructureDefinition/pedigree-deceased-year').empty() or deceased.ofType(Age).exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.meta.versionId",
+        "path": "FamilyMemberHistory.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.meta.lastUpdated",
+        "path": "FamilyMemberHistory.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.meta.source",
+        "path": "FamilyMemberHistory.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.meta.security",
+        "path": "FamilyMemberHistory.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.meta.tag",
+        "path": "FamilyMemberHistory.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.implicitRules",
+        "path": "FamilyMemberHistory.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.language",
+        "path": "FamilyMemberHistory.language",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.text",
+        "path": "FamilyMemberHistory.text",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.contained",
+        "path": "FamilyMemberHistory.contained",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.extension",
+        "path": "FamilyMemberHistory.extension",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "url"
+            }
+          ],
+          "rules": "closed"
+        },
+        "min": 1
+      },
+      {
+        "id": "FamilyMemberHistory.extension:memberIndex",
+        "path": "FamilyMemberHistory.extension",
+        "sliceName": "memberIndex",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.extension:motherIndex",
+        "path": "FamilyMemberHistory.extension",
+        "sliceName": "motherIndex",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.extension:fatherIndex",
+        "path": "FamilyMemberHistory.extension",
+        "sliceName": "fatherIndex",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-father-index"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.extension:adopted",
+        "path": "FamilyMemberHistory.extension",
+        "sliceName": "adopted",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-adopted"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.extension:twinGroup",
+        "path": "FamilyMemberHistory.extension",
+        "sliceName": "twinGroup",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-twin-group"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.extension:monozygotic",
+        "path": "FamilyMemberHistory.extension",
+        "sliceName": "monozygotic",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-monozygotic"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.extension:consanguineousPartnerIndex",
+        "path": "FamilyMemberHistory.extension",
+        "sliceName": "consanguineousPartnerIndex",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-consanguineous-partner-index"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.extension:memberId",
+        "path": "FamilyMemberHistory.extension",
+        "sliceName": "memberId",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.extension:displayLabel",
+        "path": "FamilyMemberHistory.extension",
+        "sliceName": "displayLabel",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.extension:personFamily",
+        "path": "FamilyMemberHistory.extension",
+        "sliceName": "personFamily",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-person-family"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.extension:personGiven",
+        "path": "FamilyMemberHistory.extension",
+        "sliceName": "personGiven",
+        "min": 0,
+        "max": "4",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-person-given"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.extension:ageYears",
+        "path": "FamilyMemberHistory.extension",
+        "sliceName": "ageYears",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.extension:deceasedYear",
+        "path": "FamilyMemberHistory.extension",
+        "sliceName": "deceasedYear",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-deceased-year"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.extension:geneticVariant",
+        "path": "FamilyMemberHistory.extension",
+        "sliceName": "geneticVariant",
+        "min": 0,
+        "max": "4",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-genetic-variant"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.modifierExtension",
+        "path": "FamilyMemberHistory.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.identifier",
+        "path": "FamilyMemberHistory.identifier",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.instantiatesCanonical",
+        "path": "FamilyMemberHistory.instantiatesCanonical",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.instantiatesUri",
+        "path": "FamilyMemberHistory.instantiatesUri",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.status",
+        "path": "FamilyMemberHistory.status",
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-genetic-pedigree-fmh-status"
+        }
+      },
+      {
+        "id": "FamilyMemberHistory.dataAbsentReason",
+        "path": "FamilyMemberHistory.dataAbsentReason",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.patient",
+        "path": "FamilyMemberHistory.patient",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.patient.extension",
+        "path": "FamilyMemberHistory.patient.extension",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.patient.reference",
+        "path": "FamilyMemberHistory.patient.reference",
+        "min": 1
+      },
+      {
+        "id": "FamilyMemberHistory.patient.type",
+        "path": "FamilyMemberHistory.patient.type",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.patient.identifier",
+        "path": "FamilyMemberHistory.patient.identifier",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.patient.display",
+        "path": "FamilyMemberHistory.patient.display",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.date",
+        "path": "FamilyMemberHistory.date",
+        "min": 1
+      },
+      {
+        "id": "FamilyMemberHistory.name",
+        "path": "FamilyMemberHistory.name",
+        "maxLength": 256
+      },
+      {
+        "id": "FamilyMemberHistory.relationship",
+        "path": "FamilyMemberHistory.relationship",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.sex",
+        "path": "FamilyMemberHistory.sex",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-codeable-concept"
+            ]
+          }
+        ],
+        "binding": {
+          "strength": "required",
+          "valueSet": "http://hl7.org/fhir/ValueSet/administrative-gender"
+        }
+      },
+      {
+        "id": "FamilyMemberHistory.born[x]",
+        "path": "FamilyMemberHistory.born[x]",
+        "type": [
+          {
+            "code": "string"
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.age[x]",
+        "path": "FamilyMemberHistory.age[x]",
+        "type": [
+          {
+            "code": "Age",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-age"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.estimatedAge",
+        "path": "FamilyMemberHistory.estimatedAge",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.deceased[x]",
+        "path": "FamilyMemberHistory.deceased[x]",
+        "type": [
+          {
+            "code": "boolean"
+          },
+          {
+            "code": "Age",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-age"
+            ]
+          },
+          {
+            "code": "date"
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.reasonCode",
+        "path": "FamilyMemberHistory.reasonCode",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.reasonReference",
+        "path": "FamilyMemberHistory.reasonReference",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.note",
+        "path": "FamilyMemberHistory.note",
+        "max": "4",
+        "type": [
+          {
+            "code": "Annotation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-annotation"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.condition",
+        "path": "FamilyMemberHistory.condition",
+        "max": "8"
+      },
+      {
+        "id": "FamilyMemberHistory.condition.extension",
+        "path": "FamilyMemberHistory.condition.extension",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.condition.modifierExtension",
+        "path": "FamilyMemberHistory.condition.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.condition.code",
+        "path": "FamilyMemberHistory.condition.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.condition.outcome",
+        "path": "FamilyMemberHistory.condition.outcome",
+        "max": "0"
+      },
+      {
+        "id": "FamilyMemberHistory.condition.onset[x]",
+        "path": "FamilyMemberHistory.condition.onset[x]",
+        "type": [
+          {
+            "code": "Age",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-age"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "FamilyMemberHistory.condition.note",
+        "path": "FamilyMemberHistory.condition.note",
+        "max": "0"
+      }
+    ]
+  }
+}

@@ -3,32 +3,261 @@
   "description": "Minimal advance directive designating a single primary healthcare proxy with phone contact.",
   "codec": "adi-polst",
   "model": {
-    "patient": {
-      "family": "Rivera",
-      "given": [
-        "Elena"
-      ],
-      "birthDate": "1979-04-12"
-    },
-    "documentType": "advance-directive",
-    "effectiveDate": "2026-04-01",
-    "proxies": [
-      {
-        "name": "Carlos Rivera",
-        "relationship": "spouse",
-        "phone": "+1-617-555-0192",
-        "scope": "full-healthcare"
-      }
-    ]
+    "bundle": {
+      "resourceType": "Bundle",
+      "meta": {
+        "profile": [
+          "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle"
+        ]
+      },
+      "identifier": {
+        "system": "urn:ietf:rfc:3986",
+        "value": "urn:uuid:c6747e99-d78c-50c1-837d-533cac067e64"
+      },
+      "type": "document",
+      "timestamp": "2026-04-01T00:00:00Z",
+      "entry": [
+        {
+          "fullUrl": "resource:0",
+          "resource": {
+            "resourceType": "Composition",
+            "id": "0",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-composition"
+              ]
+            },
+            "status": "final",
+            "type": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "42348-3",
+                  "display": "Advance Healthcare Directives"
+                }
+              ]
+            },
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "42348-3",
+                    "display": "Advance Healthcare Directives"
+                  }
+                ]
+              }
+            ],
+            "subject": {
+              "reference": "resource:1"
+            },
+            "date": "2026-04-01T00:00:00Z",
+            "author": [
+              {
+                "reference": "resource:1"
+              }
+            ],
+            "title": "Advance Healthcare Directive",
+            "section": [
+              {
+                "title": "Healthcare Agents",
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "81335-2",
+                      "display": "Patient Healthcare agent"
+                    }
+                  ]
+                },
+                "text": {
+                  "status": "generated",
+                  "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Priority 1: Carlos Rivera (spouse, +1-617-555-0192)</li></ul></div>"
+                },
+                "entry": [
+                  {
+                    "reference": "resource:2"
+                  }
+                ]
+              },
+              {
+                "title": "Advance Directive Consent and Authority",
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "42348-3",
+                      "display": "Advance Healthcare Directives"
+                    }
+                  ]
+                },
+                "text": {
+                  "status": "generated",
+                  "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Effective 2026-04-01</li></ul></div>"
+                },
+                "entry": [
+                  {
+                    "reference": "resource:3"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "fullUrl": "resource:1",
+          "resource": {
+            "resourceType": "Patient",
+            "id": "1",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
+              ]
+            },
+            "name": [
+              {
+                "family": "Rivera",
+                "given": [
+                  "Elena"
+                ]
+              }
+            ],
+            "birthDate": "1979-04-12"
+          }
+        },
+        {
+          "fullUrl": "resource:2",
+          "resource": {
+            "resourceType": "RelatedPerson",
+            "id": "2",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
+              ]
+            },
+            "active": true,
+            "patient": {
+              "reference": "resource:1"
+            },
+            "relationship": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                    "code": "HPOWATT",
+                    "display": "healthcare power of attorney"
+                  }
+                ],
+                "text": "Priority 1: Full healthcare authority"
+              },
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                    "code": "SPS",
+                    "display": "spouse"
+                  }
+                ]
+              }
+            ],
+            "name": [
+              {
+                "text": "Carlos Rivera"
+              }
+            ],
+            "telecom": [
+              {
+                "system": "phone",
+                "value": "+1-617-555-0192",
+                "use": "mobile",
+                "rank": 1
+              }
+            ]
+          }
+        },
+        {
+          "fullUrl": "resource:3",
+          "resource": {
+            "resourceType": "Consent",
+            "id": "3",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-consent"
+              ]
+            },
+            "status": "active",
+            "scope": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/consentscope",
+                  "code": "adr",
+                  "display": "Advanced Care Directive"
+                }
+              ]
+            },
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "42348-3",
+                    "display": "Advance Healthcare Directives"
+                  }
+                ]
+              }
+            ],
+            "patient": {
+              "reference": "resource:1"
+            },
+            "dateTime": "2026-04-01",
+            "policyRule": {
+              "text": "Unspecified jurisdiction"
+            },
+            "provision": {
+              "type": "permit",
+              "period": {
+                "start": "2026-04-01"
+              },
+              "actor": [
+                {
+                  "role": {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                        "code": "HPOWATT",
+                        "display": "healthcare power of attorney"
+                      }
+                    ],
+                    "text": "Full healthcare authority"
+                  },
+                  "reference": {
+                    "reference": "resource:2"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
   },
-  "inputHex": "10a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d18005683e00711b200",
-  "cardHex": "00a340bc19c925dd1ef9daec6b2b5d319b4162c7b152d9569086c84c8699def2cd10a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d18005683e00711b2002780",
-  "qrText": "shc2:/0017949842904093362240028321671979262317157207756012331991390544084437886829714542754030994073617746194979142664656611606689174066132429036036034123073170367256447746056637119542915366951128",
+  "inputHex": "10a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d180015a0f801c46c8000",
+  "cardHex": "00cbbfd9137f2d7bd2e9d64d7fc2aacc7a67be82e4ea38fb828a64c6794439f46510a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d180015a0f801c46c8000eb43",
+  "qrText": "shc2:/002240248411256773485332390002681848075572139426532659277974283481023413348788607811403099407361774619497914266465661160668917406613242903603603412307317036725644774605014530868274780569660227",
   "expectedAuthKind": "none",
   "expectedStatus": "OK",
   "expectedEntries": 4,
   "expectedBundle": {
     "resourceType": "Bundle",
+    "meta": {
+      "profile": [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle"
+      ]
+    },
+    "identifier": {
+      "system": "urn:ietf:rfc:3986",
+      "value": "urn:uuid:c6747e99-d78c-50c1-837d-533cac067e64"
+    },
     "type": "document",
     "timestamp": "2026-04-01T00:00:00Z",
     "entry": [
@@ -37,13 +266,18 @@
         "resource": {
           "resourceType": "Composition",
           "id": "0",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-composition"
+            ]
+          },
           "status": "final",
           "type": {
             "coding": [
               {
                 "system": "http://loinc.org",
                 "code": "42348-3",
-                "display": "Advance healthcare directives"
+                "display": "Advance Healthcare Directives"
               }
             ]
           },
@@ -53,7 +287,7 @@
                 {
                   "system": "http://loinc.org",
                   "code": "42348-3",
-                  "display": "Advance healthcare directives"
+                  "display": "Advance Healthcare Directives"
                 }
               ]
             }
@@ -97,7 +331,7 @@
                   {
                     "system": "http://loinc.org",
                     "code": "42348-3",
-                    "display": "Advance healthcare directives"
+                    "display": "Advance Healthcare Directives"
                   }
                 ]
               },
@@ -119,6 +353,11 @@
         "resource": {
           "resourceType": "Patient",
           "id": "1",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
+            ]
+          },
           "name": [
             {
               "family": "Rivera",
@@ -135,6 +374,11 @@
         "resource": {
           "resourceType": "RelatedPerson",
           "id": "2",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
+            ]
+          },
           "active": true,
           "patient": {
             "reference": "resource:1"
@@ -180,6 +424,11 @@
         "resource": {
           "resourceType": "Consent",
           "id": "3",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-consent"
+            ]
+          },
           "status": "active",
           "scope": {
             "coding": [
@@ -196,7 +445,7 @@
                 {
                   "system": "http://loinc.org",
                   "code": "42348-3",
-                  "display": "Advance healthcare directives"
+                  "display": "Advance Healthcare Directives"
                 }
               ]
             }
@@ -205,6 +454,9 @@
             "reference": "resource:1"
           },
           "dateTime": "2026-04-01",
+          "policyRule": {
+            "text": "Unspecified jurisdiction"
+          },
           "provision": {
             "type": "permit",
             "period": {

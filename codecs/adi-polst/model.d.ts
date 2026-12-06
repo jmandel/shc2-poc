@@ -1,816 +1,806 @@
 /**
- * adi-polst model: Advance Directives, Healthcare Proxy & Portable Medical Orders (ADI / POLST).
+ * adi-polst model: closed FHIR R4 card-contents contract for Advance Directives, Healthcare
+ * Proxy designations, and Portable Medical Orders (POLST) aligned with HL7 PACIO ADI
+ * (`hl7.fhir.us.pacio-adi#1.0.0`) and National POLST (`LOINC 100821-8`).
  *
- * Normative TypeScript definition of the JSON input encoded by `adi-polst.wasm` (`shc_encode`).
+ * Normative TypeScript definition of the JSON card contents encoded by `shc_encode` and emitted
+ * by `shc_decode` in `adi-polst.wasm`.
  * Published at https://lab.smarthealth.cards/codecs/adi-polst/model.d.ts
  *
  * Codec metadata
  * - Addressing: hash-addressed (`0x00 || sha256(wasm)`)
- * - FHIR target: FHIR R4 (4.0.1), `Bundle.type = "document"` (aligned with PACIO ADI
- *   `hl7.fhir.us.pacio-adi`, National POLST LOINC `100821-8`, and Universal Realm ADI `PSS-2835`)
- * - Canonicality & exports: strictly canonical (`canonical: true`; `shc_decode` re-encodes
- *   and rejects non-canonical wire bytes); exports `memory`, `shc_alloc`, `shc_decode`,
- *   `shc_encode`, and `shc_info` (`hasEncode: true`, declared max memory `256` pages = `16` MiB)
- * - Wire & precision: 1-byte version/section header + `shc2-codec-kit::strpool` (`Deflate8k`,
- *   max `4,096` B uncompressed pool) + MSB-first bit-packed structured stream (`MAX_CARD_BYTES = 4,096`).
- *   All dates pack into 17-bit day offsets (`1900-01-01..=2155-12-31`); US NPIs pack into 34 bits;
- *   zero floating-point arithmetic.
- * - Derived artifacts: none (every clinical resource is emitted directly from input fields;
- *   `Composition.section[].text` XHTML narratives are deterministically generated from those fields).
- * - Entry type: `AdiPolst`. Decoded output (`shc_decode`): bare FHIR R4 Document `Bundle` when
- *   `shlink` is omitted, or `AdiPolstDecodedEnvelope` (`{ bundle, shlink }`) when `shlink` is present.
- * - Specifications: [`FORMAT.md`](./FORMAT.md) (wire layout) and [`MAPPING.md`](./MAPPING.md) (FHIR mapping)
+ * - FHIR target: FHIR R4 (4.0.1), `Bundle.type = "document"`
+ *   (`https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle`, aligned with
+ *   `hl7.fhir.us.pacio-adi#1.0.0` and National POLST `LOINC 100821-8`)
+ * - Canonicality: canonical (`canonical: true`; one wire encoding per dataset;
+ *   `shc_encode(shc_decode(wire)) === wire` bit-for-bit; non-canonical wire payloads rejected)
+ * - Wire & precision: 1-byte version header (`0x01`), shared `shc2-codec-kit::strpool`
+ *   (`PoolProfile::Deflate8k`, `<= 4096` uncompressed bytes), MSB-first compact bit-stream with
+ *   17-bit Gregorian dates (`1900-01-01..=2155-12-31`), 34-bit US NPI, inline `CodeableConcept`
+ *   escapes, deterministic RFC 4122 UUID v5 `Bundle.identifier` folding, max `4096` wire bytes
+ * - Derived artifacts: none (`adi-polst` emits only direct clinical and attestation resources)
+ * - Entry type: `Shc2AdiPolstCardContents` (`shc_encode` accepts ONLY
+ *   `{ "bundle": Shc2AdiPolstBundle, "shlink"?: ShlInput }`; `shc_decode` ALWAYS emits
+ *   `{"bundle":<Bundle>}` or `{"bundle":<Bundle>,"shlink":<ShLink>}`)
+ * - Specifications: [`FORMAT.md`](./FORMAT.md) (wire layout), [`MAPPING.md`](./MAPPING.md)
+ *   (FHIR mapping), and [`profiles/`](./profiles/) (compiled closed FHIR R4 StructureDefinitions)
  *
  * Conventions
- * - Dates: `IsoDate` uses strict `YYYY-MM-DD` Gregorian calendar dates in `1900-01-01..=2155-12-31`.
- *   `Bundle.timestamp`, `Composition.date`, `Composition.attester[].time`, `Provenance.recorded`,
- *   and `Provenance.signature[].when` expand `YYYY-MM-DD` to `YYYY-MM-DDT00:00:00Z`.
- * - Absence vs explicit values: Omitted optional fields mean "not recorded" (never "no" or "dnr").
- *   Inside `preferences`, omitting `organDonation`, `autopsy`, or `preferredPlaceOfCare` is
- *   canonically equivalent to `"unspecified"` / `"no-preference"` and emits no FHIR resource for
- *   that dimension. Inside `attestation`, omitting `notarized` is canonically equivalent to `false`.
- * - Ordering: `proxies` preserves input order as priority order (`proxies[0]` = Priority 1 primary
- *   agent, `proxies[1]` = Priority 2 alternate, etc.). `patient.given` and `attestation.witnesses`
- *   preserve input order.
- * - Strings & closed objects: All strings are non-empty valid UTF-8 with no ASCII control
- *   characters (`< 0x20` or `0x7F`). Objects accept only the properties declared here; unknown
- *   or duplicate keys are rejected.
- * - Tags: `@minimum` / `@maximum` bound numbers inclusively; `@minItems` / `@maxItems` bound
- *   arrays; `@maxLength` bounds strings in **UTF-8 bytes**; `@code` gives the canonical
- *   terminology binding (`<system>|<code>`).
- *
- * @example
- * ```json
- * {
- *   "patient": {
- *     "family": "Rivera",
- *     "given": ["Elena"],
- *     "birthDate": "1979-04-12"
- *   },
- *   "documentType": "advance-directive",
- *   "effectiveDate": "2026-04-01",
- *   "proxies": [
- *     {
- *       "name": "Carlos Rivera",
- *       "relationship": "spouse",
- *       "phone": "+1-617-555-0192",
- *       "scope": "full-healthcare"
- *     }
- *   ]
- * }
- * ```
+ * - Closed FHIR profiles: Every resource and complex datatype accepts ONLY the closed fields
+ *   declared in `codecs/adi-polst/profiles/input/fsh/*.fsh`. Contained resources,
+ *   `implicitRules`, `language`, unauthorized `text` narratives, `extension`,
+ *   `modifierExtension`, primitive extensions (`_*`), `entered-in-error` statuses, unknown keys,
+ *   and dangling references are strictly rejected.
+ * - Dates: Calendar dates (`IsoDate`) are strict `YYYY-MM-DD` in `1900-01-01..=2155-12-31`.
+ *   FHIR `instant` timestamps (`FhirInstant`) require full `YYYY-MM-DDTHH:MM:SS(.fff...)?(Z|±HH:MM)`.
+ * - Text encoding: Every string MUST be non-empty valid UTF-8 with no ASCII control characters
+ *   (`< 0x20` or `0x7F`). Duplicate JSON object keys are rejected.
  */
 
-/* ── Top-level record ── */
+/* ── Top-level card-contents envelope ── */
 
 /**
- * Root input model for an `adi-polst` card: emergency-ready, offline-readable Advance Directive,
- * Healthcare Proxy designation, and/or Portable Medical Orders (POLST).
+ * Canonical CODEC-ABI v0.2 card-contents envelope accepted by `shc_encode` and emitted by
+ * `shc_decode` for `adi-polst`.
  *
- * Cross-field rules:
- * - At least one of `orders`, a non-empty `proxies` array, or `preferences` MUST be present.
- * - When `reviewDate` is present, it MUST be on or after `effectiveDate`.
- *
- * Maps to a FHIR R4 Document `Bundle` headed by `Composition` (`resource:0`) and `Patient`
- * (`resource:1`), plus optional `RelatedPerson`, `Consent`, `ServiceRequest`, `Observation`,
- * `Goal`, `Practitioner`, and `Provenance` resources. When `shlink` is present, `shc_decode`
- * emits `{ bundle, shlink }`.
+ * Strictly requires `bundle` (`Shc2AdiPolstBundle`) and accepts an optional embedded SMART
+ * Health Link (`shlink`) pointing to a wet-signed PDF scan. Bare `{ "resourceType": "Bundle", ... }`,
+ * empty `{}`, link-only `{ "shlink": ... }`, and unknown keys are rejected.
  */
-export interface AdiPolst {
+export interface Shc2AdiPolstCardContents {
   /**
-   * Patient identity (`Patient` at `resource:1`, referenced by `Composition.subject` and all
-   * clinical entries). Required.
+   * Closed FHIR R4 `document` `Bundle` conforming to
+   * `https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle`.
    */
-  patient: AdiPatient;
+  bundle: Shc2AdiPolstBundle;
   /**
-   * Legal and clinical document classification; maps to `Composition.type` (LOINC `100821-8`
-   * and/or `42348-3`), `Composition.title`, and `Consent.category`. Required.
-   */
-  documentType: AdiDocumentType;
-  /**
-   * Date the advance directive or POLST took effect (`YYYY-MM-DD`, `1900-01-01..=2155-12-31`).
-   * Maps to `Bundle.timestamp`, `Composition.date`, `Consent.dateTime`, `Consent.provision.period.start`,
-   * `ServiceRequest.authoredOn`, and `Observation.effectiveDateTime`. Required.
-   */
-  effectiveDate: IsoDate;
-  /**
-   * Optional scheduled clinical or legal review date (`YYYY-MM-DD`, `1900-01-01..=2155-12-31`).
-   * Must be `>= effectiveDate`. Maps to `Consent.provision.period.end`.
-   * Omitted: no review end date recorded.
-   */
-  reviewDate?: IsoDate;
-  /**
-   * Optional ISO 3166-1 / 3166-2 issuing jurisdiction code (e.g., `"US-MA"`, `"US-CA"`, `"DE"`).
-   * `1..=16` UTF-8 bytes, no ASCII control characters. Maps to `Consent.policyRule.text`.
-   * Omitted: not recorded.
-   * @maxLength 16
-   * @example "US-MA"
-   * @example "US-CA"
-   * @example "DE"
-   */
-  jurisdiction?: string;
-  /**
-   * Optional Portable Medical Orders (POLST) block. Maps to discrete `ServiceRequest` entries
-   * grouped under `Composition.section` (`LOINC 93037-0`).
-   * Omitted: no portable medical orders are recorded on this card.
-   */
-  orders?: PolstOrders;
-  /**
-   * Optional ordered list of healthcare agents / proxies (`0..=4` entries).
-   * Index `0` is Priority 1 (primary agent), index `1` is Priority 2 (first alternate), etc.
-   * Omitted or `[]` canonically encodes `0` proxies (no `RelatedPerson` entries emitted).
-   * Each entry maps to a `RelatedPerson` resource and a `Consent.provision.actor` entry.
-   * @minItems 0
-   * @maxItems 4
-   */
-  proxies?: HealthcareProxy[];
-  /**
-   * Optional care experience preferences and personal values statement.
-   * If provided, at least one field MUST carry a non-default value (`organDonation != "unspecified"`,
-   * `autopsy != "unspecified"`, `preferredPlaceOfCare != "no-preference"`, `religiousOrCulturalNote`,
-   * or `whatMattersMost`). Maps to `Observation` and `Goal` entries under `LOINC 81334-5`.
-   * Omitted: not recorded.
-   */
-  preferences?: CarePreferences;
-  /**
-   * Optional patient, clinician, witness, and notary attestation metadata.
-   * If provided, at least one attestation detail MUST be present (a date, clinician identity field,
-   * non-empty `witnesses`, or `notarized: true`). Maps to optional `Practitioner`, `Provenance`,
-   * and `Composition.attester[]`.
-   * Omitted: not recorded.
-   */
-  attestation?: AdiAttestation;
-  /**
-   * Optional embedded SMART Health Link (`shlink`) pointing to the full wet-signed PDF or scanned
-   * advance directive / POLST packet. When present, `shc_decode` emits `{ bundle, shlink }`.
-   * Omitted: `shc_decode` emits a bare FHIR R4 Document `Bundle`.
+   * Optional embedded SMART Health Link pointing to the wet-signed legal PDF or state POLST registry record.
    */
   shlink?: ShlInput;
 }
 
-/* ── Patient & header metadata ── */
+/* ── Closed FHIR R4 Document Bundle & Entry Envelope ── */
 
 /**
- * Patient demographic record (`Patient` at `resource:1`).
- * Requires `family`, `given` (`1..=4` names), and `birthDate` so emergency responders can
- * unambiguously verify identity offline.
+ * Closed FHIR R4 `document` `Bundle` profile (`shc2-adi-polst-bundle`).
+ *
+ * Entry cardinalities enforced by `adi-polst.wasm` and `Shc2AdiPolstBundle`:
+ * - `Composition` (`Shc2AdiPolstComposition`): exactly `1` (must be `entry[0]`)
+ * - `Patient` (`Shc2AdiPolstPatient`): exactly `1`
+ * - `RelatedPerson` healthcare proxy (`Shc2AdiPolstProxy`): `0..4`
+ * - `Consent` legal authority (`Shc2AdiPolstConsent`): exactly `1` (always carries `policyRule` for `ppc-1`)
+ * - `ServiceRequest` POLST medical order (`Shc2AdiPolstOrder`): `0..7` (`0` or `2..7`)
+ * - `Observation` care preference (`Shc2AdiPolstPreferenceObservation`): `0..4`
+ * - `Goal` personal "What Matters Most" (`Shc2AdiPolstGoal`): `0..1`
+ * - `Practitioner` signing clinician (`Shc2AdiPolstPractitioner`): `0..1` (requires `Provenance`)
+ * - `Provenance` attestation (`Shc2AdiPolstProvenance`): `0..1`
  */
-export interface AdiPatient {
+export interface Shc2AdiPolstBundle {
+  /** Always `"Bundle"`. */
+  resourceType: "Bundle";
+  /** Optional FHIR logical ID (`[A-Za-z0-9\-\.]{1,64}`). */
+  id?: FhirId;
+  /** Optional closed Bundle metadata (`profile` only; `tag` forbidden). */
+  meta?: Shc2AdiPolstResourceMeta;
   /**
-   * Patient family (surname) name (`1..=64` UTF-8 bytes, no ASCII control characters).
-   * Maps to `Patient.name[0].family`. Required.
+   * FHIR R4 `Bundle.identifier` (`bdl-9`: both `system` and `value` required when present).
+   * Optional on `shc_encode` input (deterministically derived as an RFC 4122 UUID v5 from
+   * `SHA-256(wire)` when omitted, and folded back to 0 extra bytes on re-encode); always emitted
+   * on `shc_decode`.
+   */
+  identifier?: Shc2AdiPolstIdentifier;
+  /** Always `"document"`. */
+  type: "document";
+  /**
+   * FHIR R4 `Bundle.timestamp` (`bdl-10`). Optional on `shc_encode` input (defaults to
+   * `<effectiveDate>T00:00:00Z` at 0 extra wire bytes); always emitted on `shc_decode`.
+   */
+  timestamp?: FhirInstant;
+  /**
+   * Closed list of `4..=21` Bundle entries starting with `Composition` at `entry[0]`.
+   * @minItems 4
+   * @maxItems 21
+   */
+  entry: Shc2AdiPolstBundleEntry[];
+}
+
+/** Single closed `Bundle.entry` pairing a unique `fullUrl` with a closed resource. */
+export interface Shc2AdiPolstBundleEntry {
+  /**
+   * Unique entry URI (`resource:N`, `urn:uuid:...`, or absolute URL), `1..=512` UTF-8 bytes.
+   * Decoded output always uses sequential `"resource:N"`.
+   * @maxLength 512
+   * @example "resource:0"
+   */
+  fullUrl: string;
+  /** Closed FHIR R4 resource conforming to one of the 9 `Shc2AdiPolst*` entry profiles. */
+  resource: Shc2AdiPolstBundleResource;
+}
+
+/** Discriminated union of all closed resource profiles permitted inside `Shc2AdiPolstBundle.entry[]`. */
+export type Shc2AdiPolstBundleResource =
+  | Shc2AdiPolstComposition
+  | Shc2AdiPolstPatient
+  | Shc2AdiPolstProxy
+  | Shc2AdiPolstConsent
+  | Shc2AdiPolstOrder
+  | Shc2AdiPolstPreferenceObservation
+  | Shc2AdiPolstGoal
+  | Shc2AdiPolstPractitioner
+  | Shc2AdiPolstProvenance;
+
+/* ── Closed Resource Profiles ── */
+
+/**
+ * Closed FHIR R4 `Composition` (`shc2-adi-polst-composition`).
+ * Required as `Bundle.entry[0]` (`resource:0` on decode).
+ */
+export interface Shc2AdiPolstComposition {
+  /** Always `"Composition"`. */
+  resourceType: "Composition";
+  /** Optional FHIR logical ID (`"0"` on decoded output). */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2AdiPolstResourceMeta;
+  /** Always `"final"` (`entered-in-error` excluded). */
+  status: "final";
+  /** Document type `CodeableConcept` (National POLST `LOINC#100821-8`, Advance Directive `LOINC#42348-3`, combined, or custom escape). */
+  type: Shc2AdiPolstCodeableConcept;
+  /**
+   * Document category (`1` entry carrying `LOINC#42348-3` *Advance Healthcare Directives*).
+   * @minItems 1
+   * @maxItems 1
+   */
+  category: [Shc2AdiPolstCodeableConcept];
+  /** Reference to the `Patient` entry. */
+  subject: Shc2AdiPolstReference;
+  /** Document effective date/instant (matches `Consent.dateTime`). */
+  date: FhirInstant | IsoDate;
+  /**
+   * Document author (`1` entry referencing `Practitioner` when present, else `Patient`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  author: [Shc2AdiPolstReference];
+  /**
+   * Document title, `1..=240` UTF-8 bytes.
+   * @maxLength 240
+   */
+  title: string;
+  /**
+   * Optional personal (patient) and/or professional (clinician) signature attesters (`1..=2`).
+   * @minItems 1
+   * @maxItems 2
+   */
+  attester?: Shc2AdiPolstAttester[];
+  /**
+   * Closed clinical and authority sections (`1..=4`: optional `93037-0` orders, optional `81335-2`
+   * proxies, optional `81337-8` preferences/goals, and mandatory `42348-3` consent/authority).
+   * @minItems 1
+   * @maxItems 4
+   */
+  section: Shc2AdiPolstCompositionSection[];
+}
+
+/** Closed `Composition.attester` entry. */
+export interface Shc2AdiPolstAttester {
+  /**
+   * Signature attestation mode (`personal` for patient, `professional` for clinician).
+   * @profile-fixed
+   */
+  mode: AttesterMode;
+  /** Signature date or instant. */
+  time: FhirInstant | IsoDate;
+  /** Reference to the signing `Patient` or `Practitioner`. */
+  party: Shc2AdiPolstReference;
+}
+
+/** Closed `Composition.section` entry with generated XHTML narrative and typed references. */
+export interface Shc2AdiPolstCompositionSection {
+  /**
+   * Section heading, `1..=240` UTF-8 bytes.
+   * @maxLength 240
+   */
+  title: string;
+  /** Section LOINC code (`93037-0`, `81335-2`, `81337-8`, or `42348-3`). */
+  code: Shc2AdiPolstCodeableConcept;
+  /** Generated XHTML narrative summarizing the section entries. */
+  text: Shc2AdiPolstNarrative;
+  /**
+   * Non-empty list of references to the Bundle entries in this section.
+   * @minItems 1
+   * @maxItems 7
+   */
+  entry: Shc2AdiPolstReference[];
+}
+
+/** Closed generated FHIR `Narrative` (`status = "generated"` and valid XHTML `<div>...</div>`). */
+export interface Shc2AdiPolstNarrative {
+  /** Always `"generated"`. */
+  status: "generated";
+  /** Valid XHTML `<div>...</div>` narrative markup. */
+  div: string;
+}
+
+/**
+ * Closed FHIR R4 `Patient` (`shc2-adi-polst-patient`).
+ * Required exactly once per Bundle (`resource:1` on decode).
+ */
+export interface Shc2AdiPolstPatient {
+  /** Always `"Patient"`. */
+  resourceType: "Patient";
+  /** Optional FHIR logical ID (`"1"` on decoded output). */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2AdiPolstResourceMeta;
+  /**
+   * Patient legal name (`1` entry carrying `family` and `1..=4` `given` names).
+   * @minItems 1
+   * @maxItems 1
+   */
+  name: [Shc2AdiPolstPatientName];
+  /** Optional administrative gender (`http://hl7.org/fhir/administrative-gender`). */
+  gender?: AdministrativeGender;
+  /** Patient date of birth (`YYYY-MM-DD` in `1900-01-01..=2155-12-31`). */
+  birthDate: IsoDate;
+  /**
+   * Optional city/state address text (`1` entry when present).
+   * @minItems 1
+   * @maxItems 1
+   */
+  address?: [Shc2AdiPolstTextAddress];
+}
+
+/** Closed `HumanName` for `Shc2AdiPolstPatient` (`family` + `1..=4` `given`). */
+export interface Shc2AdiPolstPatientName {
+  /**
+   * Family (last) name, `1..=64` UTF-8 bytes.
    * @maxLength 64
-   * @example "Okafor"
    */
   family: string;
   /**
-   * Patient given names in display order (`1..=4` entries; each `1..=64` UTF-8 bytes, no ASCII
-   * control characters). Maps to `Patient.name[0].given`. Required.
+   * Given (first/middle) names, `1..=4` non-empty strings (`1..=64` UTF-8 bytes each).
    * @minItems 1
    * @maxItems 4
    */
   given: string[];
+}
+
+/** Closed text-only `Address` for `Shc2AdiPolstPatient`. */
+export interface Shc2AdiPolstTextAddress {
   /**
-   * Patient date of birth (`YYYY-MM-DD`, `1900-01-01..=2155-12-31`).
-   * Maps to `Patient.birthDate`. Required.
-   */
-  birthDate: IsoDate;
-  /**
-   * Optional administrative gender (`Patient.gender`).
-   * Omitted: not recorded (`Patient.gender` omitted).
-   */
-  gender?: AdministrativeGender;
-  /**
-   * Optional concise residential city and state/region (`1..=80` UTF-8 bytes, no ASCII control
-   * characters). Maps to `Patient.address[0].text`.
-   * Omitted: not recorded.
+   * City/state or residential address line, `1..=80` UTF-8 bytes.
    * @maxLength 80
-   * @example "Boston, MA"
-   * @example "San Francisco, CA"
    */
-  addressCityState?: string;
+  text: string;
 }
 
-/* ── Clinical payload structures ── */
-
-/**
- * Portable Medical Orders (POLST) actionable clinical directives.
- * Requires `cpr` and `medicalInterventions`; all remaining intervention orders are optional
- * (omitted means "not specified" rather than prohibited).
- */
-export interface PolstOrders {
+/** Closed FHIR R4 `RelatedPerson` (`shc2-adi-polst-proxy`, prioritized healthcare agent). */
+export interface Shc2AdiPolstProxy {
+  /** Always `"RelatedPerson"`. */
+  resourceType: "RelatedPerson";
+  /** Optional FHIR logical ID. */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2AdiPolstResourceMeta;
+  /** Always `true`. */
+  active: true;
+  /** Reference to the `Patient` entry. */
+  patient: Shc2AdiPolstReference;
   /**
-   * Cardiopulmonary resuscitation directive when patient has no pulse and is not breathing.
-   * Maps to a `ServiceRequest` categorized with LOINC `93037-0` and `75773-2`, coded in
-   * SNOMED CT (`304252001` or `304253006`) with `doNotPerform`. Required.
-   */
-  cpr: CprOrder;
-  /**
-   * Overall scope of medical interventions when patient has a pulse and/or is breathing.
-   * Maps to a `ServiceRequest` categorized with LOINC `93037-0` and `75774-0`, coded with LOINC
-   * answer codes (`LA22460-2` / `LA22461-0` / `LA22462-8`) and SNOMED CT where applicable. Required.
-   */
-  medicalInterventions: MedicalInterventionsLevel;
-  /**
-   * Optional endotracheal intubation / invasive mechanical ventilation directive.
-   * Maps to a `ServiceRequest` coded SNOMED CT `112798008` (*Insertion of endotracheal tube*)
-   * with `doNotPerform: true` when `"do-not-intubate"`.
-   * Omitted: not specified.
-   */
-  intubation?: IntubationOrder;
-  /**
-   * Optional artificially administered nutrition (feeding tube / TPN) directive.
-   * Maps to a `ServiceRequest` categorized with LOINC `75775-7` and coded SNOMED CT `61420007`
-   * (*Tube feeding of patient*) with `doNotPerform: true` when `"none"`.
-   * Omitted: not specified.
-   */
-  artificialNutrition?: ArtificialNutritionOrder;
-  /**
-   * Optional intravenous hydration directive.
-   * Maps to a `ServiceRequest` coded SNOMED CT `430894005` (*Intravenous fluid therapy*)
-   * with `doNotPerform: true` when `"none"`.
-   * Omitted: not specified.
-   */
-  ivFluids?: IvFluidsOrder;
-  /**
-   * Optional antimicrobial / antibiotic therapy directive.
-   * Maps to a `ServiceRequest` coded SNOMED CT `281789004` (*Antibiotic therapy*)
-   * with `doNotPerform: true` when `"none"`.
-   * Omitted: not specified.
-   */
-  antibiotics?: AntibioticsOrder;
-  /**
-   * Optional hospital transfer directive.
-   * Maps to a `ServiceRequest` coded SNOMED CT `19712007` (*Patient transfer, to another health care facility*)
-   * with `doNotPerform: true` when `"do-not-transfer"`.
-   * Omitted: not specified.
-   */
-  hospitalTransfer?: HospitalTransferOrder;
-  /**
-   * Optional concise free-text medical order instructions (`1..=240` UTF-8 bytes, no ASCII control
-   * characters). Maps to `note[0].text` on the Medical Interventions `ServiceRequest`.
-   * Omitted: not recorded.
-   * @maxLength 240
-   * @example "Comfort medications via sublingual/SC route; call hospice RN prior to EMS."
-   */
-  additionalOrderText?: string;
-}
-
-/**
- * Designated healthcare agent / medical power of attorney (`RelatedPerson` and `Consent.provision.actor`).
- * Priority is determined by array position in `AdiPolst.proxies` (`1`-based).
- */
-export interface HealthcareProxy {
-  /**
-   * Full name of the healthcare agent (`1..=96` UTF-8 bytes, no ASCII control characters).
-   * Maps to `RelatedPerson.name[0].text`. Required.
-   * @maxLength 96
-   * @example "David Morales"
-   */
-  name: string;
-  /**
-   * Personal or legal relationship to the patient.
-   * Maps to `RelatedPerson.relationship[1]` (`v3-RoleCode` or `v3-NullFlavor`). Required.
-   */
-  relationship: ProxyRelationship;
-  /**
-   * Primary reachable telephone number (`1..=32` UTF-8 bytes, no ASCII control characters).
-   * Maps to `RelatedPerson.telecom[0]` (`system: "phone"`, `use: "mobile"`, `rank: 1`). Required.
-   * @maxLength 32
-   * @example "+1-617-555-0148"
-   */
-  phone: string;
-  /**
-   * Optional secondary or backup telephone number (`1..=32` UTF-8 bytes, no ASCII control characters).
-   * Maps to `RelatedPerson.telecom` (`system: "phone"`, `use: "home"`, `rank: 2`).
-   * Omitted: not recorded.
-   * @maxLength 32
-   * @example "+1-617-555-0199"
-   */
-  alternatePhone?: string;
-  /**
-   * Optional email address (`1..=96` UTF-8 bytes, no ASCII control characters).
-   * Maps to `RelatedPerson.telecom` (`system: "email"`).
-   * Omitted: not recorded.
-   * @maxLength 96
-   * @example "david.morales@example.org"
-   */
-  email?: string;
-  /**
-   * Decision-making scope granted to this healthcare agent.
-   * Maps to `RelatedPerson.relationship[0].text` and `Consent.provision.actor[].role.text`. Required.
-   */
-  scope: ProxyScope;
-}
-
-/**
- * Patient care experience preferences, anatomical gift choices, and personal values statement.
- * Maps to `Observation` and `Goal` entries under `Composition.section` (`LOINC 81334-5`).
- */
-export interface CarePreferences {
-  /**
-   * Organ and tissue donation preference (`Observation`, LOINC `75781-5`).
-   * Omitted or `"unspecified"`: no organ donation `Observation` is emitted.
-   */
-  organDonation?: OrganDonationPreference;
-  /**
-   * Autopsy preference (`Observation`, LOINC `75782-3`).
-   * Omitted or `"unspecified"`: no autopsy `Observation` is emitted.
-   */
-  autopsy?: AutopsyPreference;
-  /**
-   * Preferred setting for serious-illness or end-of-life care (`Observation`, LOINC `81365-9`).
-   * Omitted or `"no-preference"`: no preferred-place `Observation` is emitted.
-   */
-  preferredPlaceOfCare?: PreferredPlaceOfCare;
-  /**
-   * Optional religious, spiritual, or cultural care note (`1..=240` UTF-8 bytes, no ASCII control
-   * characters). Maps to an `Observation` (`LOINC 81336-0`) with `valueString`.
-   * Omitted: not recorded.
-   * @maxLength 240
-   * @example "Catholic: please notify parish priest for Anointing of the Sick."
-   */
-  religiousOrCulturalNote?: string;
-  /**
-   * Optional concise personal values / "what matters most" statement (`1..=280` UTF-8 bytes,
-   * no ASCII control characters). Maps to a `Goal` (`LOINC 81334-5`) with `description.text`.
-   * Omitted: not recorded.
-   * @maxLength 280
-   * @example "Being comfortable at home surrounded by family and able to recognize loved ones."
-   */
-  whatMattersMost?: string;
-}
-
-/**
- * Execution, clinician order signature, witness, and notarization attestation metadata.
- * Maps to optional `Practitioner` (when any clinician identity field is set), `Provenance`,
- * and `Composition.attester[]`.
- */
-export interface AdiAttestation {
-  /**
-   * Optional date the patient (or legal representative) signed the document (`YYYY-MM-DD`).
-   * Maps to `Composition.attester` (`mode: "personal"`), `Consent.performer`, and
-   * `Provenance.signature` (ASTM `1.2.840.10065.1.12.1.1`).
-   * Omitted: not recorded.
-   */
-  patientSignedDate?: IsoDate;
-  /**
-   * Optional signing clinician full name (`1..=96` UTF-8 bytes, no ASCII control characters).
-   * Maps to `Practitioner.name[0].text`.
-   * Omitted: not recorded.
-   * @maxLength 96
-   * @example "Dr. Priya Nair"
-   */
-  clinicianName?: string;
-  /**
-   * Optional signing clinician credential / role (`Practitioner.qualification[0]`, `v2-0360`).
-   * Omitted: not recorded.
-   */
-  clinicianRole?: ClinicianRole;
-  /**
-   * Optional 10-digit US National Provider Identifier (`http://hl7.org/fhir/sid/us-npi`).
-   * Encoded as an exact 34-bit unsigned integer (`0..=9999999999`).
-   * Maps to `Practitioner.identifier[0].value`.
-   * Omitted: not recorded.
-   */
-  clinicianNpi?: NpiNumber;
-  /**
-   * Optional signing clinician contact telephone (`1..=32` UTF-8 bytes, no ASCII control characters).
-   * Maps to `Practitioner.telecom[0].value`.
-   * Omitted: not recorded.
-   * @maxLength 32
-   * @example "+1-617-555-0100"
-   */
-  clinicianPhone?: string;
-  /**
-   * Optional date the clinician signed the portable medical orders (`YYYY-MM-DD`).
-   * Maps to `Composition.attester` (`mode: "professional"`, when clinician identity is present)
-   * and `Provenance.signature` (ASTM `1.2.840.10065.1.12.1.5`).
-   * Omitted: not recorded.
-   */
-  clinicianSignedDate?: IsoDate;
-  /**
-   * Optional witness names (`0..=2` entries; each `1..=96` UTF-8 bytes, no ASCII control characters).
-   * Maps to `Provenance.agent[]` (`code: "attester"`).
-   * Omitted or `[]`: no witnesses recorded.
-   * @minItems 0
+   * Exactly 2 relationship entries: `[0]` `v3-RoleCode#HPOWATT` with `"Priority <N>: <scope>"`
+   * text, and `[1]` family/legal relationship (`v3-RoleCode`, `v3-NullFlavor#OTH`, or custom escape).
+   * @minItems 2
    * @maxItems 2
    */
-  witnesses?: string[];
+  relationship: [Shc2AdiPolstCodeableConcept, Shc2AdiPolstCodeableConcept];
   /**
-   * Whether the advance directive was notarized.
-   * `true` emits `Provenance.activity` with `v3-ActCode|NOTARIZE`.
-   * Omitted or `false`: not notarized.
+   * Healthcare proxy display name (`1` entry with `text`).
+   * @minItems 1
+   * @maxItems 1
    */
-  notarized?: boolean;
+  name: [Shc2AdiPolstTextHumanName];
+  /**
+   * Proxy contact points (`1..=3`: primary phone, optional alternate phone, optional email).
+   * @minItems 1
+   * @maxItems 3
+   */
+  telecom: Shc2AdiPolstProxyTelecom[];
 }
 
-/* ── Coded concepts, enumerations & escapes ── */
+/** Closed text-only `HumanName` for `Shc2AdiPolstProxy` and `Shc2AdiPolstPractitioner`. */
+export interface Shc2AdiPolstTextHumanName {
+  /**
+   * Full display name, `1..=96` UTF-8 bytes.
+   * @maxLength 96
+   */
+  text: string;
+}
+
+/** Closed `ContactPoint` for `Shc2AdiPolstProxy`. */
+export interface Shc2AdiPolstProxyTelecom {
+  /**
+   * Contact point system (`phone` or `email`).
+   * @profile-fixed
+   */
+  system: ProxyTelecomSystem;
+  /**
+   * Phone number (`1..=32` B) or email address (`1..=96` B).
+   * @maxLength 96
+   */
+  value: string;
+  /**
+   * Phone use (`mobile` for primary phone, `home` for alternate phone; omitted on `email`).
+   * @profile-fixed
+   */
+  use?: ProxyTelecomUse;
+  /**
+   * Phone priority rank (`1` primary, `2` alternate; omitted on `email`).
+   * @minimum 1
+   * @maximum 2
+   */
+  rank?: number;
+}
 
 /**
- * Standard FHIR R4 `Coding` carried inside a `CodeableConcept` escape hatch.
- *
- * Cross-field rule: At least one of `system`, `code`, or `display` MUST be present.
- * Never invent fake code-system URIs; use `{ text }` on `CodeableConcept` when no real
- * terminology system applies, and include offline-readable `display` whenever available.
+ * Closed FHIR R4 `Consent` (`shc2-adi-polst-consent`).
+ * Always emits `policyRule` to satisfy FHIR R4 `ppc-1`.
  */
-export interface Coding {
+export interface Shc2AdiPolstConsent {
+  /** Always `"Consent"`. */
+  resourceType: "Consent";
+  /** Optional FHIR logical ID. */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2AdiPolstResourceMeta;
+  /** Always `"active"` (`entered-in-error` excluded). */
+  status: "active";
+  /** Always `consentscope#adr` (*Advanced Care Directive*). */
+  scope: Shc2AdiPolstCodeableConcept;
   /**
-   * Code system URI (e.g., `"http://loinc.org"`, `"http://snomed.info/sct"`,
-   * `"http://terminology.hl7.org/CodeSystem/v3-RoleCode"`), `1..=128` UTF-8 bytes.
-   * @maxLength 128
-   * @example "http://terminology.hl7.org/CodeSystem/v3-RoleCode"
+   * Document category (`1..=2` entries; `[0]` carries `LOINC#42348-3` and optional `LOINC#100821-8`;
+   * `[1]` carries a custom `documentType` `CodeableConcept` when escaped).
+   * @minItems 1
+   * @maxItems 2
    */
-  system?: string;
+  category: Shc2AdiPolstCodeableConcept[];
+  /** Reference to the `Patient` entry. */
+  patient: Shc2AdiPolstReference;
+  /** Effective date (`YYYY-MM-DD`). */
+  dateTime: IsoDate;
   /**
-   * Code symbol within `system`, `1..=64` UTF-8 bytes.
-   * @maxLength 64
-   * @example "GRNDCHILD"
+   * Optional patient performer reference (`1` entry when patient signed).
+   * @minItems 1
+   * @maxItems 1
    */
-  code?: string;
+  performer?: [Shc2AdiPolstReference];
+  /** Required jurisdiction policy rule (`text`: jurisdiction code `1..=16` B or `"Unspecified jurisdiction"`, satisfying `ppc-1`). */
+  policyRule: Shc2AdiPolstPolicyRule;
+  /** Active permit provision with effective/review period and optional prioritized proxy actors. */
+  provision: Shc2AdiPolstConsentProvision;
+}
+
+/** Closed text-only `Consent.policyRule` (`ppc-1`). */
+export interface Shc2AdiPolstPolicyRule {
   /**
-   * Human-readable offline display label, `1..=128` UTF-8 bytes.
-   * @maxLength 128
-   * @example "grandchild"
+   * Issuing jurisdiction code (`1..=16` UTF-8 bytes, e.g. `"US-MA"`) or canonical default
+   * `"Unspecified jurisdiction"`.
+   * @maxLength 240
+   */
+  text: string;
+}
+
+/** Closed `Consent.provision` (`type = "permit"`). */
+export interface Shc2AdiPolstConsentProvision {
+  /** Always `"permit"`. */
+  type: "permit";
+  /** Effective period (`start` = `effectiveDate`, optional `end` = `reviewDate`). */
+  period: Shc2AdiPolstPeriod;
+  /**
+   * Prioritized healthcare proxy actors (`1..=4`, matching `RelatedPerson` entries in priority order).
+   * @minItems 1
+   * @maxItems 4
+   */
+  actor?: Shc2AdiPolstConsentActor[];
+}
+
+/** Closed `Consent.provision.actor` linking a proxy `RelatedPerson` with its authority scope. */
+export interface Shc2AdiPolstConsentActor {
+  /** Proxy authority scope `CodeableConcept` (`v3-RoleCode#HPOWATT` + scope text, or custom escape). */
+  role: Shc2AdiPolstCodeableConcept;
+  /** Reference to the `Shc2AdiPolstProxy` (`RelatedPerson`) entry. */
+  reference: Shc2AdiPolstReference;
+}
+
+/** Closed FHIR R4 `ServiceRequest` (`shc2-adi-polst-order`, National POLST portable medical order). */
+export interface Shc2AdiPolstOrder {
+  /** Always `"ServiceRequest"`. */
+  resourceType: "ServiceRequest";
+  /** Optional FHIR logical ID. */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2AdiPolstResourceMeta;
+  /** Always `"active"` (`entered-in-error` excluded). */
+  status: "active";
+  /** Always `"order"`. */
+  intent: "order";
+  /**
+   * Order category (`1` entry carrying `LOINC#93037-0` plus optional POLST section code
+   * `100822-6` CPR, `100823-4` Initial treatment, or `100825-9` Nutrition).
+   * @minItems 1
+   * @maxItems 1
+   */
+  category: [Shc2AdiPolstCodeableConcept];
+  /** Explicit do-not-perform boolean on built-in CPR and detail orders (omitted on custom escapes and Medical Interventions). */
+  doNotPerform?: boolean;
+  /** Clinical order `CodeableConcept` (verified SNOMED CT / National POLST LOINC `LL6264-7` or custom escape). */
+  code: Shc2AdiPolstCodeableConcept;
+  /**
+   * Optional order detail (`1` entry for intubation, nutrition, IV fluids, antibiotics, and hospital transfer orders).
+   * @minItems 1
+   * @maxItems 1
+   */
+  orderDetail?: [Shc2AdiPolstCodeableConcept];
+  /** Reference to the `Patient` entry. */
+  subject: Shc2AdiPolstReference;
+  /** Order authored date (`YYYY-MM-DD`, matching `effectiveDate`). */
+  authoredOn: IsoDate;
+  /** Optional reference to the signing clinician `Practitioner` entry. */
+  requester?: Shc2AdiPolstReference;
+  /**
+   * Optional additional clinical order guidance (`1` entry, permitted on the Medical Interventions order).
+   * @minItems 1
+   * @maxItems 1
+   */
+  note?: [Shc2AdiPolstAnnotation];
+}
+
+/** Closed FHIR R4 `Observation` (`shc2-adi-polst-preference-observation`, patient care experience preference). */
+export interface Shc2AdiPolstPreferenceObservation {
+  /** Always `"Observation"`. */
+  resourceType: "Observation";
+  /** Optional FHIR logical ID. */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2AdiPolstResourceMeta;
+  /** Always `"final"` (`entered-in-error` excluded). */
+  status: "final";
+  /**
+   * Preference category (`1` entry carrying `LOINC#81337-8`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  category: [Shc2AdiPolstCodeableConcept];
+  /** Care preference LOINC code (`75781-5` organ donation, `75782-3` autopsy, `75780-7` preferred location, or `81364-2` religious/cultural beliefs). */
+  code: Shc2AdiPolstCodeableConcept;
+  /** Reference to the `Patient` entry. */
+  subject: Shc2AdiPolstReference;
+  /** Effective date (`YYYY-MM-DD`, matching `effectiveDate`). */
+  effectiveDateTime: IsoDate;
+  /** Coded preference value (organ donation, or custom `CodeableConcept` escape for autopsy / preferred location). */
+  valueCodeableConcept?: Shc2AdiPolstCodeableConcept;
+  /**
+   * Text preference value (built-in autopsy / preferred location keywords or religious/cultural guidance, `1..=240` B).
+   * @maxLength 240
+   */
+  valueString?: string;
+}
+
+/** Closed FHIR R4 `Goal` (`shc2-adi-polst-goal`, patient-expressed "What Matters Most"). */
+export interface Shc2AdiPolstGoal {
+  /** Always `"Goal"`. */
+  resourceType: "Goal";
+  /** Optional FHIR logical ID. */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2AdiPolstResourceMeta;
+  /** Always `"active"` (`entered-in-error` excluded). */
+  lifecycleStatus: "active";
+  /**
+   * Goal category (`1` entry carrying `LOINC#87528-6` *Personal health goal*).
+   * @minItems 1
+   * @maxItems 1
+   */
+  category: [Shc2AdiPolstCodeableConcept];
+  /** Patient-expressed personal goal description (`text` only, `1..=280` B). */
+  description: Shc2AdiPolstGoalDescription;
+  /** Reference to the `Patient` entry. */
+  subject: Shc2AdiPolstReference;
+  /** Reference to the `Patient` entry who expressed the goal. */
+  expressedBy: Shc2AdiPolstReference;
+}
+
+/** Closed text-only `Goal.description`. */
+export interface Shc2AdiPolstGoalDescription {
+  /**
+   * Patient-expressed values / "What Matters Most" statement, `1..=280` UTF-8 bytes.
+   * @maxLength 280
+   */
+  text: string;
+}
+
+/** Closed FHIR R4 `Practitioner` (`shc2-adi-polst-practitioner`, signing clinician identity). */
+export interface Shc2AdiPolstPractitioner {
+  /** Always `"Practitioner"`. */
+  resourceType: "Practitioner";
+  /** Optional FHIR logical ID. */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2AdiPolstResourceMeta;
+  /**
+   * Optional 10-digit US NPI identifier (`1` entry with `system = "http://hl7.org/fhir/sid/us-npi"`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  identifier?: [Shc2AdiPolstIdentifier];
+  /**
+   * Optional signing clinician display name (`1` entry with `text`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  name?: [Shc2AdiPolstTextHumanName];
+  /**
+   * Optional signing clinician phone contact (`1` phone entry).
+   * @minItems 1
+   * @maxItems 1
+   */
+  telecom?: [Shc2AdiPolstPhoneContactPoint];
+  /**
+   * Optional clinician credential/qualification (`1` entry: `v2-0360` `MD`/`NP`/`PA` or custom escape).
+   * @minItems 1
+   * @maxItems 1
+   */
+  qualification?: [Shc2AdiPolstQualification];
+}
+
+/** Closed phone-only `ContactPoint` for `Shc2AdiPolstPractitioner`. */
+export interface Shc2AdiPolstPhoneContactPoint {
+  /** Always `"phone"`. */
+  system: "phone";
+  /**
+   * Phone number, `1..=32` UTF-8 bytes.
+   * @maxLength 32
+   */
+  value: string;
+}
+
+/** Closed `Practitioner.qualification` entry. */
+export interface Shc2AdiPolstQualification {
+  /** Credential/role `CodeableConcept` (`v2-0360#MD`, `NP`, `PA`, or custom escape). */
+  code: Shc2AdiPolstCodeableConcept;
+}
+
+/** Closed FHIR R4 `Provenance` (`shc2-adi-polst-provenance`, attestation, witnesses, notarization, signatures). */
+export interface Shc2AdiPolstProvenance {
+  /** Always `"Provenance"`. */
+  resourceType: "Provenance";
+  /** Optional FHIR logical ID. */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2AdiPolstResourceMeta;
+  /**
+   * Reference to the `Composition` entry (`1` entry).
+   * @minItems 1
+   * @maxItems 1
+   */
+  target: [Shc2AdiPolstReference];
+  /** Attestation recorded timestamp (`instant`). */
+  recorded: FhirInstant;
+  /** Verified THO attestation activity (`v3-DocumentCompletion#LA` when notarized; `v3-DataOperation#CREATE` otherwise). */
+  activity: Shc2AdiPolstCodeableConcept;
+  /**
+   * Attestation agents (`1..=4`: patient `author`, clinician `verifier`, and `0..=2` witness `attester`s).
+   * @minItems 1
+   * @maxItems 4
+   */
+  agent: Shc2AdiPolstProvenanceAgent[];
+  /**
+   * Optional ASTM E1762-95 signature timestamps (`1..=2`: patient author and/or clinician verifier).
+   * @minItems 1
+   * @maxItems 2
+   */
+  signature?: Shc2AdiPolstSignature[];
+}
+
+/** Closed `Provenance.agent` entry. */
+export interface Shc2AdiPolstProvenanceAgent {
+  /** Agent participation type (`provenance-participant-type`: `author`, `verifier`, or `attester`). */
+  type: Shc2AdiPolstCodeableConcept;
+  /** Reference to `Patient` / `Practitioner`, or display-only witness name `{ "display": "..." }`. */
+  who: Shc2AdiPolstReferenceOrDisplay;
+}
+
+/** Closed `Provenance.signature` entry. */
+export interface Shc2AdiPolstSignature {
+  /**
+   * ASTM E1762-95 signature purpose coding (`1` entry: `1.2.840.10065.1.12.1.1` or `1.2.840.10065.1.12.1.5`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  type: [Shc2AdiPolstCoding];
+  /** Signature timestamp (`instant`). */
+  when: FhirInstant;
+  /** Reference to signing `Patient` / `Practitioner`, or display-only `{ "display": "Signing Clinician" }`. */
+  who: Shc2AdiPolstReferenceOrDisplay;
+}
+
+/* ── Closed FHIR R4 Common Datatypes & Primitives ── */
+
+/** Closed resource `meta` carrying `profile` only (`versionId`, `lastUpdated`, `source`, `security`, `tag` forbidden). */
+export interface Shc2AdiPolstResourceMeta {
+  /**
+   * Non-empty array of canonical profile URLs (`https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-*`).
+   * @minItems 1
+   */
+  profile: string[];
+}
+
+/** Closed FHIR `Reference` carrying `reference` only. */
+export interface Shc2AdiPolstReference {
+  /**
+   * Internal Bundle reference (`resource:N`, `urn:uuid:...`, or `ResourceType/id`), `1..=512` UTF-8 bytes.
+   * @maxLength 512
+   */
+  reference: string;
+}
+
+/** Closed FHIR `Reference` carrying either internal `reference` or display-only `display` (for witnesses / unnamed clinician signers). */
+export interface Shc2AdiPolstReferenceOrDisplay {
+  /**
+   * Internal Bundle reference (`resource:N`, `urn:uuid:...`, or `ResourceType/id`), `1..=512` UTF-8 bytes.
+   * @maxLength 512
+   */
+  reference?: string;
+  /**
+   * Display-only witness or signer name, `1..=96` UTF-8 bytes.
+   * @maxLength 96
    */
   display?: string;
 }
 
-/**
- * Standard FHIR R4 `CodeableConcept` escape hatch accepted on every clinical/legal coded field
- * when a real-world concept falls outside the codec's compact built-in keyword table.
- *
- * Wire encoding: signalled by the field's highest sentinel code point (`2^k - 1`), followed by
- * `ncodings` (`3` bits, `0..=4`), `has_text` (`1` bit), per-coding `(has_system, has_code, has_display)`
- * flags, and pooled UTF-8 strings. Built-in keywords pay zero `CodeableConcept` wire overhead.
- *
- * Cross-field rule: At least one of non-empty `coding` (`1..=4` entries) or non-empty `text`
- * MUST be present. When `coding` is present, it MUST contain at least 1 entry.
- */
-export interface CodeableConcept {
+/** Closed FHIR `Identifier` carrying required `system` and `value`. */
+export interface Shc2AdiPolstIdentifier {
   /**
-   * Optional coded representations (`1..=4` entries when present; omit when absent).
+   * Identifier namespace URI, `1..=128` UTF-8 bytes.
+   * @maxLength 128
+   */
+  system: string;
+  /**
+   * Identifier value, `1..=128` UTF-8 bytes.
+   * @maxLength 128
+   */
+  value: string;
+}
+
+/** Closed FHIR `Coding` (`system`, `code`, `display`; rejects `version`, `userSelected`). */
+export interface Shc2AdiPolstCoding {
+  /**
+   * Code system URI, `1..=128` UTF-8 bytes.
+   * @maxLength 128
+   */
+  system?: string;
+  /**
+   * Code symbol, `1..=64` UTF-8 bytes.
+   * @maxLength 64
+   */
+  code?: string;
+  /**
+   * Human-readable display label, `1..=128` UTF-8 bytes.
+   * @maxLength 128
+   */
+  display?: string;
+}
+
+/** Closed FHIR `CodeableConcept` (`0..=4` codings and/or `text`). */
+export interface Shc2AdiPolstCodeableConcept {
+  /**
+   * Optional array of `1..=4` closed `Coding` entries.
    * @minItems 1
    * @maxItems 4
    */
-  coding?: Coding[];
+  coding?: Shc2AdiPolstCoding[];
   /**
-   * Optional human-readable text preserved offline (`1..=240` UTF-8 bytes, no ASCII control
-   * characters).
+   * Optional plain-text label, `1..=240` UTF-8 bytes.
    * @maxLength 240
-   * @example "Corneas and kidneys only"
    */
   text?: string;
 }
 
-/**
- * Document classification (`Composition.type` LOINC binding & `Consent.category`).
- * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., MOLST, MOST, Living Will,
- * Psychiatric / Mental Health Advance Directive, Pediatric POLST, or `{ text }`).
- */
-export type AdiDocumentType =
-  /** Portable Medical Orders / National POLST form. @code http://loinc.org|100821-8 */
-  | "polst"
-  /** Advance healthcare directive / living will / healthcare proxy. @code http://loinc.org|42348-3 */
-  | "advance-directive"
-  /** Combined advance healthcare directive and POLST orders. @code http://loinc.org|100821-8 */
-  | "combined"
-  /** Custom coded or free-text document classification (emitted directly as `Composition.type` and in `Consent.category`). */
-  | CodeableConcept;
-
-/** FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`). */
-export type AdministrativeGender =
-  /** Male. @code http://hl7.org/fhir/administrative-gender|male */
-  | "male"
-  /** Female. @code http://hl7.org/fhir/administrative-gender|female */
-  | "female"
-  /** Other. @code http://hl7.org/fhir/administrative-gender|other */
-  | "other"
-  /** Unknown. @code http://hl7.org/fhir/administrative-gender|unknown */
-  | "unknown";
-
-/**
- * POLST Section A cardiopulmonary resuscitation order (LOINC `75773-2`).
- * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., chemical-only CPR,
- * jurisdiction-specific resuscitation clauses).
- */
-export type CprOrder =
-  /** Attempt resuscitation / CPR (Full Code; `doNotPerform: false`). @code http://snomed.info/sct|304252001 */
-  | "attempt-cpr"
-  /** Do Not Attempt Resuscitation / Allow Natural Death (`doNotPerform: true`). @code http://snomed.info/sct|304253006 */
-  | "dnr"
-  /** Custom coded or free-text CPR directive (emitted as `ServiceRequest.code`; `doNotPerform` omitted). */
-  | CodeableConcept;
-
-/**
- * POLST Section B medical interventions level (LOINC `75774-0`).
- * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., state-specific MOLST tiers).
- */
-export type MedicalInterventionsLevel =
-  /** Full treatment including ICU, intubation, and life-prolonging interventions. @code http://loinc.org|LA22460-2 */
-  | "full-treatment"
-  /** Selective treatment (medical therapies, IV fluids, antibiotics; avoid invasive ICU measures). @code http://loinc.org|LA22461-0 */
-  | "selective-treatment"
-  /** Comfort-focused treatment prioritizing symptom relief and dignity (`SNOMED 133918004`). @code http://snomed.info/sct|133918004 */
-  | "comfort-focused"
-  /** Custom coded or free-text medical interventions level (emitted as `ServiceRequest.code`). */
-  | CodeableConcept;
-
-/**
- * Endotracheal intubation / invasive mechanical ventilation directive (`SNOMED 112798008`).
- * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., noninvasive BiPAP/CPAP-only).
- */
-export type IntubationOrder =
-  /** Intubation and mechanical ventilation allowed (`doNotPerform: false`). @code http://snomed.info/sct|112798008 */
-  | "allowed"
-  /** Time-limited trial of intubation/ventilation only (`doNotPerform: false`). @code http://snomed.info/sct|112798008 */
-  | "trial-only"
-  /** Do Not Intubate (DNI; `doNotPerform: true`). @code http://snomed.info/sct|112798008 */
-  | "do-not-intubate"
-  /** Custom coded or free-text airway/ventilation order detail (emitted in `ServiceRequest.orderDetail[0]`). */
-  | CodeableConcept;
-
-/**
- * Artificially administered nutrition directive (LOINC `75775-7`, `SNOMED 61420007`).
- * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., PEG-only, NG-prohibited).
- */
-export type ArtificialNutritionOrder =
-  /** Long-term artificial nutrition allowed (`doNotPerform: false`). @code http://snomed.info/sct|61420007 */
-  | "long-term"
-  /** Defined trial period of artificial nutrition only (`doNotPerform: false`). @code http://snomed.info/sct|61420007 */
-  | "trial-only"
-  /** No artificially administered nutrition (`doNotPerform: true`). @code http://snomed.info/sct|61420007 */
-  | "none"
-  /** Custom coded or free-text artificial nutrition order detail (emitted in `ServiceRequest.orderDetail[0]`). */
-  | CodeableConcept;
-
-/**
- * Intravenous fluid therapy directive (`SNOMED 430894005`).
- * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., subcutaneous hypodermoclysis only).
- */
-export type IvFluidsOrder =
-  /** IV fluids allowed as clinically indicated (`doNotPerform: false`). @code http://snomed.info/sct|430894005 */
-  | "allowed"
-  /** IV fluids only if needed for comfort (`doNotPerform: false`). @code http://snomed.info/sct|430894005 */
-  | "comfort-only"
-  /** No IV fluids (`doNotPerform: true`). @code http://snomed.info/sct|430894005 */
-  | "none"
-  /** Custom coded or free-text hydration order detail (emitted in `ServiceRequest.orderDetail[0]`). */
-  | CodeableConcept;
-
-/**
- * Antibiotic therapy directive (`SNOMED 281789004`).
- * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., oral antibiotics only).
- */
-export type AntibioticsOrder =
-  /** Full antibiotic treatment as indicated (`doNotPerform: false`). @code http://snomed.info/sct|281789004 */
-  | "full"
-  /** Antibiotics only if needed to promote comfort (`doNotPerform: false`). @code http://snomed.info/sct|281789004 */
-  | "comfort-only"
-  /** No antibiotics (`doNotPerform: true`). @code http://snomed.info/sct|281789004 */
-  | "none"
-  /** Custom coded or free-text antimicrobial order detail (emitted in `ServiceRequest.orderDetail[0]`). */
-  | CodeableConcept;
-
-/**
- * Hospital transfer directive (`SNOMED 19712007`).
- * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., transfer only for hip fracture).
- */
-export type HospitalTransferOrder =
-  /** Transfer to hospital if clinically indicated (`doNotPerform: false`). @code http://snomed.info/sct|19712007 */
-  | "transfer-if-needed"
-  /** Transfer to hospital only if comfort needs cannot be met locally (`doNotPerform: false`). @code http://snomed.info/sct|19712007 */
-  | "comfort-only-transfer"
-  /** Do not transfer to hospital (`doNotPerform: true`). @code http://snomed.info/sct|19712007 */
-  | "do-not-transfer"
-  /** Custom coded or free-text transfer order detail (emitted in `ServiceRequest.orderDetail[0]`). */
-  | CodeableConcept;
-
-/**
- * Personal or legal relationship of a healthcare proxy (`v3-RoleCode` / `v3-NullFlavor`).
- * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., exact `v3-RoleCode`
- * `GRNDCHILD`, `NIECE`, `NBOR`, or `{ text: "Pastor" }` instead of lossy bare `"other"`).
- */
-export type ProxyRelationship =
-  /** Spouse. @code http://terminology.hl7.org/CodeSystem/v3-RoleCode|SPS */
-  | "spouse"
-  /** Child. @code http://terminology.hl7.org/CodeSystem/v3-RoleCode|CHILD */
-  | "child"
-  /** Parent. @code http://terminology.hl7.org/CodeSystem/v3-RoleCode|PRN */
-  | "parent"
-  /** Sibling. @code http://terminology.hl7.org/CodeSystem/v3-RoleCode|SIB */
-  | "sibling"
-  /** Domestic partner. @code http://terminology.hl7.org/CodeSystem/v3-RoleCode|DOMPART */
-  | "domestic-partner"
-  /** Unrelated friend. @code http://terminology.hl7.org/CodeSystem/v3-RoleCode|FRND */
-  | "friend"
-  /** Attorney / legal representative. @code http://terminology.hl7.org/CodeSystem/v3-RoleCode|POWATT */
-  | "attorney"
-  /** Court-appointed or legal guardian. @code http://terminology.hl7.org/CodeSystem/v3-RoleCode|GUARD */
-  | "guardian"
-  /** Other relationship. @code http://terminology.hl7.org/CodeSystem/v3-NullFlavor|OTH */
-  | "other"
-  /** Custom coded or free-text relationship (emitted directly as `RelatedPerson.relationship[1]`). */
-  | CodeableConcept;
-
-/**
- * Authority scope granted to a healthcare proxy (`v3-RoleCode|HPOWATT`).
- * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., psychiatric-only proxy,
- * co-agents acting jointly, or pediatric surrogate scope).
- */
-export type ProxyScope =
-  /** Full healthcare decision-making authority when patient lacks capacity. @code http://terminology.hl7.org/CodeSystem/v3-RoleCode|HPOWATT */
-  | "full-healthcare"
-  /** End-of-life and life-sustaining treatment decisions only. @code http://terminology.hl7.org/CodeSystem/v3-RoleCode|HPOWATT */
-  | "end-of-life-only"
-  /** Full healthcare authority explicitly including mental health treatment decisions. @code http://terminology.hl7.org/CodeSystem/v3-RoleCode|HPOWATT */
-  | "mental-health-included"
-  /** Custom coded or free-text authority scope (emitted in `Consent.provision.actor[].role` and `RelatedPerson.relationship[0].text`). */
-  | CodeableConcept;
-
-/**
- * Organ and tissue donation preference (LOINC `75781-5`).
- *
- * To specify exact organs or tissues (e.g., corneas and kidneys only, or research/whole-body donation),
- * pass a `CodeableConcept` such as `{ coding: [{ system: "http://snomed.info/sct", code: "105461009", display: "Organ donor" }], text: "Corneas and kidneys only" }`
- * or `{ text: "Corneas and kidneys only" }` rather than bare `"yes-specified"`.
- */
-export type OrganDonationPreference =
-  /** Donate any needed organs or tissues. @code http://snomed.info/sct|105461009 */
-  | "yes-any"
-  /** Donate specified organs or tissues only (use `CodeableConcept` when naming specific organs/tissues). @code http://snomed.info/sct|105461009 */
-  | "yes-specified"
-  /** Refuses organ or tissue donation. @code http://snomed.info/sct|160654005 */
-  | "no"
-  /** Not specified (canonically equivalent to omitting `organDonation`). */
-  | "unspecified"
-  /** Custom coded or free-text organ/tissue donation specification (emitted as `Observation.valueCodeableConcept`). */
-  | CodeableConcept;
-
-/**
- * Post-mortem autopsy preference (LOINC `75782-3`).
- * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., brain-only autopsy for research).
- */
-export type AutopsyPreference =
-  /** Autopsy permitted if requested by family or clinicians. */
-  | "allowed"
-  /** Autopsy not wanted unless legally mandated. */
-  | "not-wanted"
-  /** Not specified (canonically equivalent to omitting `autopsy`). */
-  | "unspecified"
-  /** Custom coded or free-text autopsy preference (emitted as `Observation.valueCodeableConcept`). */
-  | CodeableConcept;
-
-/**
- * Preferred location of care (LOINC `81365-9`).
- * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., skilled nursing facility,
- * assisted living, or family member's home).
- */
-export type PreferredPlaceOfCare =
-  /** Home. */
-  | "home"
-  /** Hospice facility or inpatient hospice unit. */
-  | "hospice"
-  /** Acute hospital setting. */
-  | "hospital"
-  /** No stated preference (canonically equivalent to omitting `preferredPlaceOfCare`). */
-  | "no-preference"
-  /** Custom coded or free-text preferred care setting (emitted as `Observation.valueCodeableConcept`). */
-  | CodeableConcept;
-
-/**
- * Signing clinician credential (`http://terminology.hl7.org/CodeSystem/v2-0360`).
- * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., `DO`, `RN`, `APRN`,
- * `CNS`, `CNM`, `MBBS`, `LCSW`).
- */
-export type ClinicianRole =
-  /** Physician (MD or DO). @code http://terminology.hl7.org/CodeSystem/v2-0360|MD */
-  | "md-do"
-  /** Nurse Practitioner (NP). @code http://terminology.hl7.org/CodeSystem/v2-0360|NP */
-  | "np"
-  /** Physician Assistant (PA). @code http://terminology.hl7.org/CodeSystem/v2-0360|PA */
-  | "pa"
-  /** Custom coded or free-text clinician credential (emitted directly as `Practitioner.qualification[0].code`). */
-  | CodeableConcept;
-
-/* ── Embedded SMART Health Link ── */
-
-/**
- * Embedded SMART Health Link (`shlink`) referencing an encrypted full wet-signed PDF, scanned
- * advance directive packet, or hosted FHIR document manifest.
- *
- * Wire encoding (`shc2-codec-kit::shlink`): strips `https://` with a 1-bit flag, packs the
- * 43-character base64url `key` into 32 raw bytes in the structured bitstream, encodes `"L"`,
- * `"P"`, and `"LP"` flags in 2 bits, and pools URL body, custom flag, and label strings.
- */
-export interface ShlInput {
-  /**
-   * Manifest URL (`1..=512` UTF-8 bytes, no ASCII control characters).
-   * Leading `"https://"` is elided via a 1-bit wire flag. Required.
-   * @maxLength 512
-   * @example "https://shl.example.org/manifest/adi-8f2a9c"
-   */
-  url: string;
-  /**
-   * 256-bit symmetric decryption key encoded as 43 unpadded base64url characters (`[A-Za-z0-9_-]`)
-   * with canonical zero trailing padding bits. Required.
-   */
-  key: Base64UrlKey;
-  /**
-   * Optional link expiration timestamp in whole Unix epoch seconds (unsigned 64-bit integer).
-   * Omitted: link does not carry an explicit expiration timestamp.
-   * @minimum 0
-   * @example 1893456000
-   */
-  exp?: UnixEpochSeconds;
-  /**
-   * Optional SMART Health Link flag string (`1..=16` UTF-8 bytes, no ASCII control characters).
-   * Shorthands `"L"`, `"P"`, and `"LP"` pack in 2 bits; any other flag is pooled.
-   * Omitted: no flag set.
-   * @maxLength 16
-   * @example "L"
-   * @example "P"
-   * @example "LP"
-   */
-  flag?: string;
-  /**
-   * Optional human-readable link label (`1..=128` UTF-8 bytes, no ASCII control characters).
-   * Omitted: no label set.
-   * @maxLength 128
-   * @example "Signed MA MOLST & Health Care Proxy PDF"
-   */
-  label?: string;
+/** Closed FHIR `Period` (`start` required, `end` optional). */
+export interface Shc2AdiPolstPeriod {
+  /** Effective start date (`YYYY-MM-DD`). */
+  start: IsoDate;
+  /** Optional review end date (`YYYY-MM-DD`, `>= start`). */
+  end?: IsoDate;
 }
 
-/* ── Shared scalar, date & code aliases ── */
+/** Closed FHIR `Annotation` (`text` only, `1..=240` B). */
+export interface Shc2AdiPolstAnnotation {
+  /**
+   * Additional clinical order guidance text, `1..=240` UTF-8 bytes.
+   * @maxLength 240
+   */
+  text: string;
+}
+
+/** FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`). */
+export type AdministrativeGender = "male" | "female" | "other" | "unknown";
 
 /**
- * Strict Gregorian calendar date formatted `YYYY-MM-DD` in `1900-01-01..=2155-12-31`.
- * Encoded as a 17-bit integer day offset since `1900-01-01` (`0..=93501`).
- * @maxLength 10
- * @example "2026-04-15"
- * @example "1942-11-03"
+ * Closed `Composition.attester.mode` (`http://hl7.org/fhir/composition-attestation-mode`).
+ * @profile-fixed
+ */
+export type AttesterMode = "personal" | "professional";
+
+/**
+ * Closed `RelatedPerson.telecom.system` (`http://hl7.org/fhir/contact-point-system`).
+ * @profile-fixed
+ */
+export type ProxyTelecomSystem = "phone" | "email";
+
+/**
+ * Closed `RelatedPerson.telecom.use` (`http://hl7.org/fhir/contact-point-use`).
+ * @profile-fixed
+ */
+export type ProxyTelecomUse = "mobile" | "home";
+
+/**
+ * FHIR R4 logical resource ID (`[A-Za-z0-9\-\.]{1,64}`).
+ * @pattern ^[A-Za-z0-9\-\.]{1,64}$
+ */
+export type FhirId = string;
+
+/**
+ * Strict Gregorian calendar date `YYYY-MM-DD` in `1900-01-01..=2155-12-31`.
+ * @pattern ^(19[0-9]{2}|20[0-9]{2}|21[0-4][0-9]|215[0-5])-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$
  */
 export type IsoDate = string;
 
 /**
- * Exact 10-digit US National Provider Identifier (`http://hl7.org/fhir/sid/us-npi`), ASCII digits
- * only (`0000000000`..`9999999999`), packed into 34 bits on the wire.
- * @maxLength 10
- * @example "1234567893"
+ * FHIR R4 `instant` (`YYYY-MM-DDTHH:MM:SS(.fff...)?(Z|[+-]HH:MM)`).
+ * @pattern ^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:([0-5]\d|60)(\.\d+)?(Z|[+-]((0\d|1[0-3]):[0-5]\d|14:00))$
  */
-export type NpiNumber = string;
+export type FhirInstant = string;
+
+/* ── Embedded SMART Health Link (`shlink`) ── */
 
 /**
- * 43-character unpadded base64url representation of a 32-byte (256-bit) SMART Health Link key.
- * @maxLength 43
- * @example "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+ * Optional embedded SMART Health Link (`shc2-codec-kit::shlink`).
  */
-export type Base64UrlKey = string;
-
-/**
- * Whole non-negative Unix epoch timestamp in seconds (`0..=2^64-1`, encoded as ULEB128).
- * @minimum 0
- * @example 1893456000
- */
-export type UnixEpochSeconds = number;
-
-/* ── Helper, derived & host types (not part of codec input) ── */
-
-/**
- * Minimal structural typing of a decoded FHIR R4 Document `Bundle` returned by `adi-polst.wasm`.
- * Not accepted as `shc_encode` input.
- */
-export interface AdiPolstFhirBundle {
-  /** Always `"Bundle"`. */
-  resourceType: "Bundle";
-  /** Always `"document"`. */
-  type: "document";
-  /** Document timestamp (`<effectiveDate>T00:00:00Z`). */
-  timestamp: string;
-  /** Sequential `resource:N` bundle entries starting with `Composition` (`resource:0`) and `Patient` (`resource:1`). */
-  entry: Array<{
-    /** Sequential local URI `"resource:0"`, `"resource:1"`, ... */
-    fullUrl: string;
-    /** FHIR R4 resource body. */
-    resource: Record<string, unknown>;
-  }>;
+export interface ShlInput {
+  /**
+   * Manifest URL (`1..=512` UTF-8 bytes; `"https://"` prefix is elided on wire).
+   * @maxLength 512
+   * @example "https://shl.example.org/adi/molst-2026-kowalski"
+   */
+  url: string;
+  /**
+   * Base64url-encoded 32-byte AES-256-GCM decryption key (exact 43 base64url chars, unpadded).
+   * @pattern ^[A-Za-z0-9_-]{43}$
+   */
+  key: string;
+  /**
+   * Optional expiration time in Unix epoch seconds (`0..=9007199254740991`).
+   * @minimum 0
+   * @maximum 9007199254740991
+   */
+  exp?: number;
+  /**
+   * Optional SHL flag string (`1..=16` bytes; `"L"`, `"P"`, `"LP"` use 2-bit shortcuts).
+   * @maxLength 16
+   * @example "L"
+   */
+  flag?: string;
+  /**
+   * Optional human-readable label (`1..=128` UTF-8 bytes).
+   * @maxLength 128
+   * @example "Wet-Signed MA MOLST & Health Care Proxy PDF"
+   */
+  label?: string;
+  /**
+   * Optional SHL protocol version (always `1`).
+   * @minimum 1
+   * @maximum 1
+   */
+  v?: 1;
 }
-
-/**
- * Card contents object emitted by `shc_decode` when `shlink` is present on the input `AdiPolst`.
- * When `shlink` is absent, `shc_decode` emits a bare `AdiPolstFhirBundle` instead.
- * Not accepted as `shc_encode` input.
- */
-export interface AdiPolstDecodedEnvelope {
-  /** Decoded FHIR R4 Document `Bundle`. */
-  bundle: AdiPolstFhirBundle;
-  /** Decoded embedded SMART Health Link (`shlink`). */
-  shlink: ShlInput;
-}
-
-/**
- * Union of valid top-level JSON shapes emitted by `adi-polst.wasm` (`shc_decode`).
- * Not accepted as `shc_encode` input.
- */
-export type AdiPolstDecodedOutput = AdiPolstFhirBundle | AdiPolstDecodedEnvelope;

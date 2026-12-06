@@ -1,408 +1,632 @@
 /**
- * test-helpers.ts — Helper utilities for canonicalizing `GeneticPedigree` inputs and
- * losslessly extracting a `GeneticPedigree` back out of a decoded FHIR R4 Bundle.
+ * test-helpers.ts — Closed FHIR R4 builder helpers for `genetic-pedigree` tests,
+ * showcase examples, and profile fixture generation.
  */
 import type {
-  AdministrativeSex,
-  CodeableConcept,
-  EmbeddedLink,
+  AdministrativeGender,
   FamilyHistoryStatus,
-  FhirBundle,
-  GeneticPedigree,
-  GeneticVariant,
-  HereditaryCondition,
-  PedigreeCondition,
-  PedigreeMember,
-  RelationToProband,
-  VariantStatus,
-  VitalStatus,
+  Shc2GeneticPedigreeAge,
+  Shc2GeneticPedigreeBundle,
+  Shc2GeneticPedigreeBundleEntry,
+  Shc2GeneticPedigreeCardContents,
+  Shc2GeneticPedigreeCodeableConcept,
+  Shc2GeneticPedigreeCondition,
+  Shc2GeneticPedigreeFamilyMemberHistory,
+  Shc2GeneticPedigreeFmhCondition,
+  Shc2GeneticPedigreeFmhExtension,
+  Shc2GeneticPedigreeGroup,
+  Shc2GeneticPedigreeGroupExtension,
+  Shc2GeneticPedigreeOrganization,
+  Shc2GeneticPedigreePatient,
+  Shc2GeneticPedigreePatientExtension,
+  Shc2GeneticPedigreePractitioner,
+  Shc2GeneticPedigreeVariant,
+  Shc2GeneticPedigreeVariantComponent,
+  Shc2GeneticPedigreeVariantSubExtension,
+  ShlInput,
+  VariantStatusCode,
 } from "./model.d.ts";
 
-const EXT_BASE = "https://lab.smarthealth.cards/StructureDefinition/";
-const ROLE_SYSTEM = "http://terminology.hl7.org/CodeSystem/v3-RoleCode";
-const SNOMED_SYSTEM = "http://snomed.info/sct";
+export const EXT_BASE = "https://lab.smarthealth.cards/StructureDefinition/";
+export const P_BUNDLE = `${EXT_BASE}shc2-genetic-pedigree-bundle`;
+export const P_PATIENT = `${EXT_BASE}shc2-genetic-pedigree-patient`;
+export const P_PRACTITIONER = `${EXT_BASE}shc2-genetic-pedigree-practitioner`;
+export const P_ORGANIZATION = `${EXT_BASE}shc2-genetic-pedigree-organization`;
+export const P_GROUP = `${EXT_BASE}shc2-genetic-pedigree-group`;
+export const P_CONDITION = `${EXT_BASE}shc2-genetic-pedigree-condition`;
+export const P_VARIANT = `${EXT_BASE}shc2-genetic-pedigree-variant`;
+export const P_FMH = `${EXT_BASE}shc2-genetic-pedigree-family-member-history`;
 
-const BUILTIN_VARIANT_STATUSES = new Set<string>([
-  "pathogenic",
-  "likely-pathogenic",
-  "vus",
-  "obligate-carrier",
-  "negative-tested",
-  "benign",
-  "likely-benign",
-  "carrier",
-]);
+export const ROLE_SYS = "http://terminology.hl7.org/CodeSystem/v3-RoleCode";
+export const SNOMED_SYS = "http://snomed.info/sct";
+export const LOINC_SYS = "http://loinc.org";
+export const HGNC_SYS = "http://www.genenames.org/geneId";
+export const GENDER_SYS = "http://hl7.org/fhir/administrative-gender";
+export const UCUM_SYS = "http://unitsofmeasure.org";
+export const PED_VAR_STATUS_SYS = "https://lab.smarthealth.cards/CodeSystem/pedigree-variant-status";
 
-const ROLE_TO_RELATION: Record<string, RelationToProband> = {
-  ONESELF: "self",
-  MTH: "mother",
-  FTH: "father",
-  SIS: "sister",
-  BRO: "brother",
-  DAUC: "daughter",
-  SONC: "son",
-  MGRMTH: "maternal-grandmother",
-  MGRFTH: "maternal-grandfather",
-  PGRMTH: "paternal-grandmother",
-  PGRFTH: "paternal-grandfather",
-  MAUNT: "maternal-aunt",
-  MUNCLE: "maternal-uncle",
-  PAUNT: "paternal-aunt",
-  PUNCLE: "paternal-uncle",
-  MCOUSN: "maternal-cousin",
-  PCOUSN: "paternal-cousin",
-  NIECE: "niece",
-  NEPHEW: "nephew",
-  HSIS: "half-sister",
-  HBRO: "half-brother",
-  SIGOTHR: "partner",
-  FAMMEMB: "other",
+export const RELATION_SPECS: Record<string, { code: string; display: string }> = {
+  self: { code: "ONESELF", display: "self" },
+  mother: { code: "MTH", display: "mother" },
+  father: { code: "FTH", display: "father" },
+  sister: { code: "SIS", display: "sister" },
+  brother: { code: "BRO", display: "brother" },
+  daughter: { code: "DAUC", display: "daughter" },
+  son: { code: "SONC", display: "son" },
+  "maternal-grandmother": { code: "MGRMTH", display: "maternal grandmother" },
+  "maternal-grandfather": { code: "MGRFTH", display: "maternal grandfather" },
+  "paternal-grandmother": { code: "PGRMTH", display: "paternal grandmother" },
+  "paternal-grandfather": { code: "PGRFTH", display: "paternal grandfather" },
+  "maternal-aunt": { code: "MAUNT", display: "maternal aunt" },
+  "maternal-uncle": { code: "MUNCLE", display: "maternal uncle" },
+  "paternal-aunt": { code: "PAUNT", display: "paternal aunt" },
+  "paternal-uncle": { code: "PUNCLE", display: "paternal uncle" },
+  "maternal-cousin": { code: "MCOUSN", display: "maternal cousin" },
+  "paternal-cousin": { code: "PCOUSN", display: "paternal cousin" },
+  niece: { code: "NIECE", display: "niece" },
+  nephew: { code: "NEPHEW", display: "nephew" },
+  "half-sister": { code: "HSIS", display: "half-sister" },
+  "half-brother": { code: "HBRO", display: "half-brother" },
+  partner: { code: "SIGOTHR", display: "significant other" },
+  other: { code: "FAMMEMB", display: "family member" },
 };
 
-const SNOMED_TO_CONDITION: Record<string, HereditaryCondition> = {
-  "254837009": "breast-cancer",
-  "363443007": "ovarian-cancer",
-  "363406005": "colorectal-cancer",
-  "399068003": "prostate-cancer",
-  "363418001": "pancreatic-cancer",
-  "372244006": "melanoma",
-  "254878006": "endometrial-cancer",
-  "315058005": "lynch-syndrome",
-  "233873004": "hypertrophic-cardiomyopathy",
-  "195021004": "dilated-cardiomyopathy",
-  "9651007": "long-qt-syndrome",
-  "19346006": "marfan-syndrome",
-  "398036000": "familial-hypercholesterolemia",
-  "53741008": "coronary-artery-disease",
-  "230690007": "stroke",
-  "44054006": "type2-diabetes",
-  "46635009": "type1-diabetes",
-  "38341003": "hypertension",
-  "26929004": "alzheimers",
-  "49049000": "parkinsons",
-  "58756001": "huntingtons",
-  "84757009": "epilepsy",
-  "408856003": "autism",
-  "110359009": "intellectual-disability",
-  "190905008": "cystic-fibrosis",
-  "417357006": "sickle-cell-disease",
-  "718220008": "brca-carrier",
+export const CONDITION_SPECS: Record<string, { code: string; display: string }> = {
+  "breast-cancer": { code: "254837009", display: "Malignant neoplasm of breast" },
+  "ovarian-cancer": { code: "363443007", display: "Malignant tumor of ovary" },
+  "colorectal-cancer": { code: "363406005", display: "Malignant tumor of colon" },
+  "prostate-cancer": { code: "399068003", display: "Malignant tumor of prostate" },
+  "pancreatic-cancer": { code: "363418001", display: "Malignant tumor of pancreas" },
+  melanoma: { code: "372244006", display: "Malignant melanoma" },
+  "endometrial-cancer": { code: "254878006", display: "Endometrial carcinoma" },
+  "lynch-syndrome": { code: "315058005", display: "Hereditary nonpolyposis colon cancer" },
+  "hypertrophic-cardiomyopathy": { code: "233873004", display: "Hypertrophic cardiomyopathy" },
+  "dilated-cardiomyopathy": { code: "195021004", display: "Primary dilated cardiomyopathy" },
+  "long-qt-syndrome": { code: "9651007", display: "Long QT syndrome" },
+  "marfan-syndrome": { code: "19346006", display: "Marfan syndrome" },
+  "familial-hypercholesterolemia": { code: "398036000", display: "Familial hypercholesterolemia" },
+  "coronary-artery-disease": { code: "53741008", display: "Coronary arteriosclerosis" },
+  stroke: { code: "230690007", display: "Cerebrovascular accident" },
+  "type2-diabetes": { code: "44054006", display: "Diabetes mellitus type 2" },
+  "type1-diabetes": { code: "46635009", display: "Diabetes mellitus type 1" },
+  hypertension: { code: "38341003", display: "Hypertensive disorder" },
+  alzheimers: { code: "26929004", display: "Alzheimer's disease" },
+  parkinsons: { code: "49049000", display: "Parkinson's disease" },
+  huntingtons: { code: "58756001", display: "Huntington's chorea" },
+  epilepsy: { code: "84757009", display: "Epilepsy" },
+  autism: { code: "408856003", display: "Autistic disorder" },
+  "intellectual-disability": { code: "110359009", display: "Intellectual disability" },
+  "cystic-fibrosis": { code: "190905008", display: "Cystic fibrosis" },
+  "sickle-cell-disease": { code: "417357006", display: "Sickling disorder due to hemoglobin S" },
+  "brca-carrier": { code: "718220008", display: "Hereditary breast and ovarian cancer syndrome" },
 };
 
-function findExt(exts: any[] | undefined, suffix: string): any | undefined {
-  return exts?.find((e) => e.url === EXT_BASE + suffix);
+export const GENE_HGNC: Record<string, string> = {
+  BRCA1: "HGNC:1100",
+  BRCA2: "HGNC:1101",
+  PALB2: "HGNC:26144",
+  CHEK2: "HGNC:16627",
+  ATM: "HGNC:795",
+  TP53: "HGNC:11998",
+  PTEN: "HGNC:9588",
+  CDH1: "HGNC:1748",
+  MLH1: "HGNC:7127",
+  MSH2: "HGNC:7325",
+  MSH6: "HGNC:7329",
+  PMS2: "HGNC:9122",
+  EPCAM: "HGNC:11529",
+  APC: "HGNC:583",
+  MUTYH: "HGNC:7527",
+  MYBPC3: "HGNC:7551",
+  MYH7: "HGNC:7577",
+  TNNT2: "HGNC:11949",
+  LMNA: "HGNC:6636",
+  SCN5A: "HGNC:10593",
+  KCNQ1: "HGNC:6294",
+  KCNH2: "HGNC:6251",
+  FBN1: "HGNC:3603",
+  LDLR: "HGNC:6547",
+  APOB: "HGNC:603",
+  PCSK9: "HGNC:20001",
+  HTT: "HGNC:4851",
+  CFTR: "HGNC:1884",
+  HBB: "HGNC:4827",
+  APOE: "HGNC:613",
+  STK11: "HGNC:11389",
+};
+
+export const VARIANT_STATUS_SPECS: Record<
+  VariantStatusCode,
+  { system: string; code: string; display: string; presentCode: string; presentDisplay: string }
+> = {
+  pathogenic: {
+    system: LOINC_SYS,
+    code: "LA6668-3",
+    display: "Pathogenic",
+    presentCode: "LA9633-4",
+    presentDisplay: "Present",
+  },
+  "likely-pathogenic": {
+    system: LOINC_SYS,
+    code: "LA26332-9",
+    display: "Likely pathogenic",
+    presentCode: "LA9633-4",
+    presentDisplay: "Present",
+  },
+  vus: {
+    system: LOINC_SYS,
+    code: "LA26333-7",
+    display: "Uncertain significance",
+    presentCode: "LA9633-4",
+    presentDisplay: "Present",
+  },
+  "obligate-carrier": {
+    system: PED_VAR_STATUS_SYS,
+    code: "obligate-carrier",
+    display: "Obligate carrier",
+    presentCode: "LA9633-4",
+    presentDisplay: "Present",
+  },
+  "negative-tested": {
+    system: PED_VAR_STATUS_SYS,
+    code: "negative-tested",
+    display: "Tested negative for familial variant",
+    presentCode: "LA9634-2",
+    presentDisplay: "Absent",
+  },
+  benign: {
+    system: LOINC_SYS,
+    code: "LA6675-8",
+    display: "Benign",
+    presentCode: "LA9633-4",
+    presentDisplay: "Present",
+  },
+  "likely-benign": {
+    system: LOINC_SYS,
+    code: "LA26334-5",
+    display: "Likely benign",
+    presentCode: "LA9633-4",
+    presentDisplay: "Present",
+  },
+  carrier: {
+    system: PED_VAR_STATUS_SYS,
+    code: "carrier",
+    display: "Carrier",
+    presentCode: "LA9633-4",
+    presentDisplay: "Present",
+  },
+};
+
+const GENDER_DISPLAY: Record<AdministrativeGender, string> = {
+  female: "Female",
+  male: "Male",
+  other: "Other",
+  unknown: "Unknown",
+};
+
+export interface PedigreeConditionDraft {
+  condition: string | Shc2GeneticPedigreeCodeableConcept;
+  customLabel?: string;
+  onsetAgeYears?: number;
+  contributedToDeath?: boolean;
 }
 
-function findExts(exts: any[] | undefined, suffix: string): any[] {
-  return (exts ?? []).filter((e) => e.url === EXT_BASE + suffix);
+export interface PedigreeVariantDraft {
+  gene: string;
+  variant?: string;
+  status: VariantStatusCode | Shc2GeneticPedigreeCodeableConcept;
 }
 
-function extractCondition(codeObj: any, onsetAge: any, contributedToDeath?: boolean): PedigreeCondition {
-  const codings = Array.isArray(codeObj?.coding) ? codeObj.coding : [];
-  let condition: HereditaryCondition | CodeableConcept;
-  let customLabel: string | undefined;
-  if (
-    codings.length === 1 &&
-    codings[0]?.system === SNOMED_SYSTEM &&
-    typeof codings[0]?.code === "string" &&
-    SNOMED_TO_CONDITION[codings[0].code]
-  ) {
-    condition = SNOMED_TO_CONDITION[codings[0].code]!;
-    if (typeof codeObj?.text === "string" && codeObj.text.length > 0) {
-      customLabel = codeObj.text;
-    }
-  } else if (codings.length === 0 && typeof codeObj?.text === "string" && codeObj.text.length > 0) {
-    condition = "other";
-    customLabel = codeObj.text;
-  } else {
-    condition = codeObj as CodeableConcept;
-  }
-  const out: PedigreeCondition = { condition };
-  if (customLabel !== undefined) {
-    out.customLabel = customLabel;
-  }
-  if (typeof onsetAge?.value === "number") {
-    out.onsetAgeYears = onsetAge.value;
-  }
-  if (contributedToDeath === true) {
-    out.contributedToDeath = true;
-  }
-  return out;
+export interface PedigreeMemberDraft {
+  id?: string;
+  displayLabel?: string;
+  name?: { family?: string; given?: string[] };
+  sex: AdministrativeGender;
+  birthYear?: number;
+  vitalStatus: "living" | "deceased" | "unknown";
+  status?: FamilyHistoryStatus;
+  ageYears?: number;
+  deceasedYear?: number;
+  relationToProband: string | Shc2GeneticPedigreeCodeableConcept;
+  motherIndex?: number;
+  fatherIndex?: number;
+  adopted?: boolean;
+  twinGroup?: number;
+  monozygotic?: boolean;
+  consanguineousPartnerIndex?: number;
+  conditions?: PedigreeConditionDraft[];
+  variants?: PedigreeVariantDraft[];
 }
 
-/** Normalizes optional false booleans / empty arrays to match the canonical wire representation. */
-export function canonicalizePedigree(ped: GeneticPedigree): GeneticPedigree {
-  const out: GeneticPedigree = {
-    recordedDate: ped.recordedDate,
-    members: ped.members.map((m) => {
-      const mm: PedigreeMember = {
-        sex: m.sex,
-        vitalStatus: m.vitalStatus,
-        relationToProband: m.relationToProband,
-      };
-      if (m.id !== undefined) mm.id = m.id;
-      if (m.displayLabel !== undefined) mm.displayLabel = m.displayLabel;
-      if (m.name !== undefined) {
-        const nm: { family?: string; given?: string[] } = {};
-        if (m.name.family !== undefined) nm.family = m.name.family;
-        if (m.name.given !== undefined) nm.given = [...m.name.given];
-        mm.name = nm;
-      }
-      if (m.birthYear !== undefined) mm.birthYear = m.birthYear;
-      if (m.status !== undefined && m.status !== "completed") mm.status = m.status;
-      if (m.ageYears !== undefined) mm.ageYears = m.ageYears;
-      if (m.deceasedYear !== undefined) mm.deceasedYear = m.deceasedYear;
-      if (m.motherIndex !== undefined) mm.motherIndex = m.motherIndex;
-      if (m.fatherIndex !== undefined) mm.fatherIndex = m.fatherIndex;
-      if (m.adopted === true) mm.adopted = true;
-      if (m.twinGroup !== undefined) {
-        mm.twinGroup = m.twinGroup;
-        if (m.monozygotic === true) mm.monozygotic = true;
-      }
-      if (m.consanguineousPartnerIndex !== undefined) {
-        mm.consanguineousPartnerIndex = m.consanguineousPartnerIndex;
-      }
-      if (m.conditions && m.conditions.length > 0) {
-        mm.conditions = m.conditions.map((c) => {
-          const cc: PedigreeCondition = { condition: c.condition };
-          if (c.customLabel !== undefined) cc.customLabel = c.customLabel;
-          if (c.onsetAgeYears !== undefined) cc.onsetAgeYears = c.onsetAgeYears;
-          if (c.contributedToDeath === true) cc.contributedToDeath = true;
-          return cc;
-        });
-      }
-      if (m.variants && m.variants.length > 0) {
-        mm.variants = m.variants.map((v) => {
-          const vv: GeneticVariant = { gene: v.gene, status: v.status };
-          if (v.variant !== undefined) vv.variant = v.variant;
-          return vv;
-        });
-      }
-      return mm;
-    }),
+export interface PedigreeDraft {
+  recordedDate: string;
+  counselorName?: string;
+  clinicName?: string;
+  indication?: string;
+  ancestryNotes?: string;
+  members: PedigreeMemberDraft[];
+  shlink?: ShlInput;
+}
+
+export function ageQty(years: number): Shc2GeneticPedigreeAge {
+  return { value: years, unit: "yr", system: UCUM_SYS, code: "a" };
+}
+
+function buildConditionCode(c: PedigreeConditionDraft): Shc2GeneticPedigreeCodeableConcept {
+  if (typeof c.condition !== "string") {
+    return structuredClone(c.condition);
+  }
+  if (c.condition === "other") {
+    return { text: c.customLabel ?? "Other condition" };
+  }
+  const spec = CONDITION_SPECS[c.condition];
+  if (!spec) {
+    throw new Error(`Unknown built-in condition: ${c.condition}`);
+  }
+  const cc: Shc2GeneticPedigreeCodeableConcept = {
+    coding: [{ system: SNOMED_SYS, code: spec.code, display: spec.display }],
   };
-  if (ped.counselorName !== undefined) out.counselorName = ped.counselorName;
-  if (ped.clinicName !== undefined) out.clinicName = ped.clinicName;
-  if (ped.indication !== undefined) out.indication = ped.indication;
-  if (ped.ancestryNotes !== undefined) out.ancestryNotes = ped.ancestryNotes;
-  if (ped.shlink !== undefined) out.shlink = { ...ped.shlink };
-  return out;
+  if (c.customLabel) cc.text = c.customLabel;
+  return cc;
 }
 
-/** Losslessly reconstructs a canonical `GeneticPedigree` from a decoded FHIR R4 Bundle (+ optional shlink). */
-export function extractPedigreeFromDecoded(
-  bundle: FhirBundle,
-  shlink?: EmbeddedLink,
-): GeneticPedigree {
-  const resources = bundle.entry.map((e) => e.resource as Record<string, any>);
-  const patient = resources.find((r) => r.resourceType === "Patient");
-  const group = resources.find((r) => r.resourceType === "Group");
-  const practitioner = resources.find((r) => r.resourceType === "Practitioner");
-  const org = resources.find((r) => r.resourceType === "Organization");
-  const probandConds = resources.filter((r) => r.resourceType === "Condition");
-  const probandVars = resources.filter(
-    (r) => r.resourceType === "Observation" && r.code?.coding?.[0]?.code === "69548-6",
-  );
-  const fmhs = resources.filter((r) => r.resourceType === "FamilyMemberHistory");
+function ccSummary(cc: Shc2GeneticPedigreeCodeableConcept): string {
+  if (cc.text) return cc.text;
+  const c0 = cc.coding?.[0];
+  return c0?.display ?? c0?.code ?? c0?.system ?? "Custom";
+}
 
-  if (!patient || !group) {
-    throw new Error("Bundle missing required Patient or Group resource");
+function formatVariantNote(v: PedigreeVariantDraft): string {
+  const hgnc = GENE_HGNC[v.gene];
+  const genePart = hgnc ? `${v.gene} (${hgnc})` : v.gene;
+  const varPart = v.variant ? ` ${v.variant}` : "";
+  const statusPart = typeof v.status === "string" ? v.status : ccSummary(v.status);
+  return `Genetic finding: ${genePart}${varPart} - ${statusPart}`;
+}
+
+function graphExts(idx: number, m: PedigreeMemberDraft): Shc2GeneticPedigreePatientExtension[] {
+  const exts: Shc2GeneticPedigreePatientExtension[] = [
+    { url: `${EXT_BASE}pedigree-member-index`, valueInteger: idx },
+  ];
+  if (m.motherIndex !== undefined) {
+    exts.push({ url: `${EXT_BASE}pedigree-mother-index`, valueInteger: m.motherIndex });
   }
-
-  const recordedDate = findExt(group.extension, "pedigree-recorded-date")?.valueDate as string;
-  const out: GeneticPedigree = { recordedDate, members: [] };
-
-  if (practitioner?.name?.[0]?.text) out.counselorName = practitioner.name[0].text;
-  if (org?.name) out.clinicName = org.name;
-  const ind = findExt(group.extension, "pedigree-indication")?.valueString;
-  if (ind) out.indication = ind;
-  const anc = findExt(group.extension, "pedigree-ancestry-notes")?.valueString;
-  if (anc) out.ancestryNotes = anc;
-
-  // Reconstruct proband (members[0])
-  let probandVital: VitalStatus = "unknown";
-  let probandDeceasedYear: number | undefined;
-  if (patient.deceasedBoolean === false) {
-    probandVital = "living";
-  } else if (patient.deceasedBoolean === true) {
-    probandVital = "deceased";
-  } else if (typeof patient.deceasedDateTime === "string") {
-    probandVital = "deceased";
-    probandDeceasedYear = Number(patient.deceasedDateTime);
+  if (m.fatherIndex !== undefined) {
+    exts.push({ url: `${EXT_BASE}pedigree-father-index`, valueInteger: m.fatherIndex });
   }
-
-  const proband: PedigreeMember = {
-    sex: patient.gender as AdministrativeSex,
-    vitalStatus: probandVital,
-    relationToProband: "self",
-  };
-  const pid = findExt(patient.extension, "pedigree-member-id")?.valueString;
-  if (pid) proband.id = pid;
-  const plabel = findExt(patient.extension, "pedigree-display-label")?.valueString;
-  if (plabel) proband.displayLabel = plabel;
-  if (patient.name?.[0]) {
-    const nm: { family?: string; given?: string[] } = {};
-    if (patient.name[0].family) nm.family = patient.name[0].family;
-    if (patient.name[0].given) nm.given = [...patient.name[0].given];
-    proband.name = nm;
+  if (m.adopted === true) {
+    exts.push({ url: `${EXT_BASE}pedigree-adopted`, valueBoolean: true });
   }
-  if (typeof patient.birthDate === "string") proband.birthYear = Number(patient.birthDate);
-  const page = findExt(patient.extension, "pedigree-age-years")?.valueQuantity?.value;
-  if (typeof page === "number") proband.ageYears = page;
-  if (probandDeceasedYear !== undefined) proband.deceasedYear = probandDeceasedYear;
-
-  const pm = findExt(patient.extension, "pedigree-mother-index")?.valueInteger;
-  if (typeof pm === "number") proband.motherIndex = pm;
-  const pf = findExt(patient.extension, "pedigree-father-index")?.valueInteger;
-  if (typeof pf === "number") proband.fatherIndex = pf;
-  if (findExt(patient.extension, "pedigree-adopted")?.valueBoolean === true) proband.adopted = true;
-  const ptg = findExt(patient.extension, "pedigree-twin-group")?.valueInteger;
-  if (typeof ptg === "number") {
-    proband.twinGroup = ptg;
-    if (findExt(patient.extension, "pedigree-monozygotic")?.valueBoolean === true) {
-      proband.monozygotic = true;
+  if (m.twinGroup !== undefined) {
+    exts.push({ url: `${EXT_BASE}pedigree-twin-group`, valueInteger: m.twinGroup });
+    if (m.monozygotic === true) {
+      exts.push({ url: `${EXT_BASE}pedigree-monozygotic`, valueBoolean: true });
     }
   }
-  const pc = findExt(patient.extension, "pedigree-consanguineous-partner-index")?.valueInteger;
-  if (typeof pc === "number") proband.consanguineousPartnerIndex = pc;
-
-  if (probandConds.length > 0) {
-    proband.conditions = probandConds.map((c) =>
-      extractCondition(
-        c.code,
-        c.onsetAge,
-        findExt(c.extension, "pedigree-contributed-to-death")?.valueBoolean === true,
-      ),
-    );
-  }
-  if (probandVars.length > 0) {
-    proband.variants = probandVars.map((obs) => {
-      const comps = (obs.component ?? []) as any[];
-      const geneComp = comps.find((c) => c.code?.coding?.[0]?.code === "48018-6");
-      const sigComp = comps.find((c) => c.code?.coding?.[0]?.code === "53037-8");
-      const varComp = comps.find((c) => c.code?.coding?.[0]?.code === "81252-9");
-      const sigVcc = sigComp?.valueCodeableConcept;
-      const isBuiltinStatus =
-        obs.valueCodeableConcept !== undefined &&
-        typeof sigVcc?.text === "string" &&
-        BUILTIN_VARIANT_STATUSES.has(sigVcc.text);
-      const status: VariantStatus | CodeableConcept = isBuiltinStatus
-        ? (sigVcc.text as VariantStatus)
-        : (sigVcc as CodeableConcept);
-      const v: GeneticVariant = {
-        gene: geneComp?.valueCodeableConcept?.text as string,
-        status,
-      };
-      if (varComp?.valueCodeableConcept?.text) {
-        v.variant = varComp.valueCodeableConcept.text;
-      }
-      return v;
+  if (m.consanguineousPartnerIndex !== undefined) {
+    exts.push({
+      url: `${EXT_BASE}pedigree-consanguineous-partner-index`,
+      valueInteger: m.consanguineousPartnerIndex,
     });
   }
-  out.members.push(proband);
+  return exts;
+}
 
-  // Reconstruct relatives (members[1..])
-  for (const fmh of fmhs) {
-    const relCodings = Array.isArray(fmh.relationship?.coding) ? fmh.relationship.coding : [];
-    let relationToProband: RelationToProband | CodeableConcept;
-    if (
-      relCodings.length === 1 &&
-      relCodings[0]?.system === ROLE_SYSTEM &&
-      !fmh.relationship?.text &&
-      typeof relCodings[0]?.code === "string" &&
-      ROLE_TO_RELATION[relCodings[0].code]
-    ) {
-      relationToProband = ROLE_TO_RELATION[relCodings[0].code]!;
+/**
+ * Builds a canonical closed FHIR R4 `Shc2GeneticPedigreeCardContents` from a declarative draft.
+ * Supports either sequential `resource:N` or `urn:uuid:...` fullUrls/references.
+ */
+export function buildPedigreeCard(
+  draft: PedigreeDraft,
+  opts?: { fullUrlMode?: "resource" | "uuid" },
+): Shc2GeneticPedigreeCardContents {
+  const proband = draft.members[0]!;
+  const hasPrac = draft.counselorName !== undefined;
+  const hasOrg = draft.clinicName !== undefined;
+  const useUuid = opts?.fullUrlMode === "uuid";
+
+  const makeUrl = (slot: number): string =>
+    useUuid ? `urn:uuid:00000000-0000-4000-8000-${String(slot + 1).padStart(12, "0")}` : `resource:${slot}`;
+
+  let slot = 0;
+  const patSlot = slot++;
+  const pracSlot = hasPrac ? slot++ : null;
+  const orgSlot = hasOrg ? slot++ : null;
+  const groupSlot = slot++;
+  const patUrl = makeUrl(patSlot);
+  const pracUrl = pracSlot !== null ? makeUrl(pracSlot) : null;
+  const orgUrl = orgSlot !== null ? makeUrl(orgSlot) : null;
+
+  const entries: Shc2GeneticPedigreeBundleEntry[] = [];
+
+  // 1. Proband Patient
+  const patExts: Shc2GeneticPedigreePatientExtension[] = graphExts(0, proband);
+  if (proband.id !== undefined) {
+    patExts.push({ url: `${EXT_BASE}pedigree-member-id`, valueString: proband.id });
+  }
+  if (proband.displayLabel !== undefined) {
+    patExts.push({ url: `${EXT_BASE}pedigree-display-label`, valueString: proband.displayLabel });
+  }
+  if (proband.ageYears !== undefined) {
+    patExts.push({ url: `${EXT_BASE}pedigree-age-years`, valueQuantity: ageQty(proband.ageYears) });
+  }
+
+  const patRes: Shc2GeneticPedigreePatient = {
+    resourceType: "Patient",
+    id: "0",
+    meta: { profile: [P_PATIENT] },
+    extension: patExts,
+    gender: proband.sex,
+  };
+  if (proband.name && (proband.name.family || (proband.name.given && proband.name.given.length > 0))) {
+    const nm: { family?: string; given?: string[] } = {};
+    if (proband.name.family) nm.family = proband.name.family;
+    if (proband.name.given && proband.name.given.length > 0) nm.given = [...proband.name.given];
+    patRes.name = [nm];
+  }
+  if (proband.birthYear !== undefined) patRes.birthDate = String(proband.birthYear);
+  if (proband.vitalStatus === "living") {
+    patRes.deceasedBoolean = false;
+  } else if (proband.vitalStatus === "deceased") {
+    if (proband.deceasedYear !== undefined) {
+      patRes.deceasedDateTime = String(proband.deceasedYear);
     } else {
-      relationToProband = fmh.relationship as CodeableConcept;
+      patRes.deceasedBoolean = true;
     }
+  }
+  entries.push({ fullUrl: patUrl, resource: patRes });
 
-    let vitalStatus: VitalStatus = "unknown";
-    let ageYears: number | undefined;
-    let deceasedYear: number | undefined;
-
-    if (fmh.deceasedBoolean === false) {
-      vitalStatus = "living";
-      if (typeof fmh.ageAge?.value === "number") ageYears = fmh.ageAge.value;
-    } else if (fmh.deceasedBoolean === true) {
-      vitalStatus = "deceased";
-    } else if (typeof fmh.deceasedAge?.value === "number") {
-      vitalStatus = "deceased";
-      ageYears = fmh.deceasedAge.value;
-      const dy = findExt(fmh.extension, "pedigree-deceased-year")?.valueInteger;
-      if (typeof dy === "number") deceasedYear = dy;
-    } else if (typeof fmh.deceasedDate === "string") {
-      vitalStatus = "deceased";
-      deceasedYear = Number(fmh.deceasedDate);
-    } else {
-      vitalStatus = "unknown";
-      if (typeof fmh.ageAge?.value === "number") ageYears = fmh.ageAge.value;
-    }
-
-    const mem: PedigreeMember = {
-      sex: fmh.sex?.coding?.[0]?.code as AdministrativeSex,
-      vitalStatus,
-      relationToProband,
+  // 2. Optional Practitioner
+  if (hasPrac && pracUrl) {
+    const prac: Shc2GeneticPedigreePractitioner = {
+      resourceType: "Practitioner",
+      id: "counselor",
+      meta: { profile: [P_PRACTITIONER] },
+      name: [{ text: draft.counselorName! }],
     };
-    if (typeof fmh.status === "string" && fmh.status !== "completed") {
-      mem.status = fmh.status as FamilyHistoryStatus;
-    }
-    const mid = findExt(fmh.extension, "pedigree-member-id")?.valueString;
-    if (mid) mem.id = mid;
-    const dlabel = findExt(fmh.extension, "pedigree-display-label")?.valueString;
-    if (dlabel) mem.displayLabel = dlabel;
+    entries.push({ fullUrl: pracUrl, resource: prac });
+  }
 
-    const fam = findExt(fmh.extension, "pedigree-person-family")?.valueString;
-    const givens = findExts(fmh.extension, "pedigree-person-given").map((e) => e.valueString as string);
-    if (fam || givens.length > 0) {
-      mem.name = {};
-      if (fam) mem.name.family = fam;
-      if (givens.length > 0) mem.name.given = givens;
-    }
-    if (typeof fmh.bornString === "string") mem.birthYear = Number(fmh.bornString);
-    if (ageYears !== undefined) mem.ageYears = ageYears;
-    if (deceasedYear !== undefined) mem.deceasedYear = deceasedYear;
+  // 3. Optional Organization
+  if (hasOrg && orgUrl) {
+    const org: Shc2GeneticPedigreeOrganization = {
+      resourceType: "Organization",
+      id: "clinic",
+      meta: { profile: [P_ORGANIZATION] },
+      name: draft.clinicName!,
+    };
+    entries.push({ fullUrl: orgUrl, resource: org });
+  }
 
-    const mi = findExt(fmh.extension, "pedigree-mother-index")?.valueInteger;
-    if (typeof mi === "number") mem.motherIndex = mi;
-    const fi = findExt(fmh.extension, "pedigree-father-index")?.valueInteger;
-    if (typeof fi === "number") mem.fatherIndex = fi;
-    if (findExt(fmh.extension, "pedigree-adopted")?.valueBoolean === true) mem.adopted = true;
-    const tg = findExt(fmh.extension, "pedigree-twin-group")?.valueInteger;
-    if (typeof tg === "number") {
-      mem.twinGroup = tg;
-      if (findExt(fmh.extension, "pedigree-monozygotic")?.valueBoolean === true) {
-        mem.monozygotic = true;
-      }
-    }
-    const ci = findExt(fmh.extension, "pedigree-consanguineous-partner-index")?.valueInteger;
-    if (typeof ci === "number") mem.consanguineousPartnerIndex = ci;
+  // 4. Family Pedigree Group (references ONLY proband Patient in member[0])
+  const gExts: Shc2GeneticPedigreeGroupExtension[] = [
+    { url: `${EXT_BASE}pedigree-recorded-date`, valueDate: draft.recordedDate },
+    { url: `${EXT_BASE}pedigree-proband`, valueReference: { reference: patUrl } },
+  ];
+  if (pracUrl) {
+    gExts.push({ url: `${EXT_BASE}pedigree-counselor`, valueReference: { reference: pracUrl } });
+  }
+  if (draft.indication !== undefined) {
+    gExts.push({ url: `${EXT_BASE}pedigree-indication`, valueString: draft.indication });
+  }
+  if (draft.ancestryNotes !== undefined) {
+    gExts.push({ url: `${EXT_BASE}pedigree-ancestry-notes`, valueString: draft.ancestryNotes });
+  }
+  const group: Shc2GeneticPedigreeGroup = {
+    resourceType: "Group",
+    id: "pedigree",
+    meta: { profile: [P_GROUP] },
+    extension: gExts,
+    type: "person",
+    actual: true,
+    name: "Family Pedigree",
+    quantity: draft.members.length,
+    member: [{ entity: { reference: patUrl } }],
+  };
+  if (orgUrl ?? pracUrl) {
+    group.managingEntity = { reference: (orgUrl ?? pracUrl)! };
+  }
+  entries.push({ fullUrl: makeUrl(groupSlot), resource: group });
 
-    if (Array.isArray(fmh.condition) && fmh.condition.length > 0) {
-      mem.conditions = fmh.condition.map((c: any) =>
-        extractCondition(c.code, c.onsetAge, c.contributedToDeath === true),
-      );
+  // 5. Proband Conditions
+  (proband.conditions ?? []).forEach((c, ci) => {
+    const cond: Shc2GeneticPedigreeCondition = {
+      resourceType: "Condition",
+      id: `proband-cond-${ci + 1}`,
+      meta: { profile: [P_CONDITION] },
+      clinicalStatus: {
+        coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "active" }],
+      },
+      verificationStatus: {
+        coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-ver-status", code: "confirmed" }],
+      },
+      code: buildConditionCode(c),
+      subject: { reference: patUrl },
+      recordedDate: draft.recordedDate,
+    };
+    if (c.contributedToDeath === true) {
+      cond.extension = [{ url: `${EXT_BASE}pedigree-contributed-to-death`, valueBoolean: true }];
     }
+    if (c.onsetAgeYears !== undefined) {
+      cond.onsetAge = ageQty(c.onsetAgeYears);
+    }
+    entries.push({ fullUrl: makeUrl(slot++), resource: cond });
+  });
 
-    const varExts = findExts(fmh.extension, "pedigree-genetic-variant");
-    if (varExts.length > 0) {
-      mem.variants = varExts.map((ve) => {
-        const sub = (ve.extension ?? []) as any[];
-        const gene = sub.find((s) => s.url === "gene")?.valueString as string;
-        const variant = sub.find((s) => s.url === "variant")?.valueString as string | undefined;
-        const statusExt = sub.find((s) => s.url === "status");
-        const status: VariantStatus | CodeableConcept = statusExt?.valueCodeableConcept
-          ? (statusExt.valueCodeableConcept as CodeableConcept)
-          : (statusExt?.valueCode as VariantStatus);
-        const v: GeneticVariant = { gene, status };
-        if (variant !== undefined) v.variant = variant;
-        return v;
+  // 6. Proband Variants
+  (proband.variants ?? []).forEach((v, vi) => {
+    const hgnc = GENE_HGNC[v.gene];
+    const geneVal: Shc2GeneticPedigreeCodeableConcept = hgnc
+      ? { coding: [{ system: HGNC_SYS, code: hgnc, display: v.gene }], text: v.gene }
+      : { text: v.gene };
+
+    const isBuiltinStatus = typeof v.status === "string";
+    const statusSpec = isBuiltinStatus ? VARIANT_STATUS_SPECS[v.status as VariantStatusCode] : null;
+    const sigVal: Shc2GeneticPedigreeCodeableConcept = statusSpec
+      ? {
+          coding: [{ system: statusSpec.system, code: statusSpec.code, display: statusSpec.display }],
+          text: v.status as string,
+        }
+      : structuredClone(v.status as Shc2GeneticPedigreeCodeableConcept);
+
+    const comps: Shc2GeneticPedigreeVariantComponent[] = [
+      {
+        code: { coding: [{ system: LOINC_SYS, code: "48018-6", display: "Gene studied [ID]" }] },
+        valueCodeableConcept: geneVal,
+      },
+      {
+        code: {
+          coding: [
+            { system: LOINC_SYS, code: "53037-8", display: "Genetic variation clinical significance [Imp]" },
+          ],
+        },
+        valueCodeableConcept: sigVal,
+      },
+    ];
+    if (v.variant !== undefined) {
+      comps.push({
+        code: { coding: [{ system: LOINC_SYS, code: "81252-9", display: "Discrete genetic variant" }] },
+        valueCodeableConcept: { text: v.variant },
       });
     }
 
-    out.members.push(mem);
+    const obs: Shc2GeneticPedigreeVariant = {
+      resourceType: "Observation",
+      id: `proband-var-${vi + 1}`,
+      meta: { profile: [P_VARIANT] },
+      status: "final",
+      category: [
+        {
+          coding: [
+            {
+              system: "http://terminology.hl7.org/CodeSystem/observation-category",
+              code: "laboratory",
+              display: "Laboratory",
+            },
+          ],
+        },
+        {
+          coding: [
+            { system: "http://terminology.hl7.org/CodeSystem/v2-0074", code: "GE", display: "Genetics" },
+          ],
+        },
+      ],
+      code: { coding: [{ system: LOINC_SYS, code: "69548-6", display: "Genetic variant assessment" }] },
+      subject: { reference: patUrl },
+      effectiveDateTime: draft.recordedDate,
+      component: comps,
+    };
+    if (pracUrl) obs.performer = [{ reference: pracUrl }];
+    if (statusSpec) {
+      obs.valueCodeableConcept = {
+        coding: [{ system: LOINC_SYS, code: statusSpec.presentCode, display: statusSpec.presentDisplay }],
+      };
+    }
+    entries.push({ fullUrl: makeUrl(slot++), resource: obs });
+  });
+
+  // 7. Non-proband FamilyMemberHistory entries
+  for (let i = 1; i < draft.members.length; i++) {
+    const m = draft.members[i]!;
+    const fExts: Shc2GeneticPedigreeFmhExtension[] = [...graphExts(i, m)];
+    if (m.id !== undefined) {
+      fExts.push({ url: `${EXT_BASE}pedigree-member-id`, valueString: m.id });
+    }
+    if (m.displayLabel !== undefined) {
+      fExts.push({ url: `${EXT_BASE}pedigree-display-label`, valueString: m.displayLabel });
+    }
+    if (m.name?.family) {
+      fExts.push({ url: `${EXT_BASE}pedigree-person-family`, valueString: m.name.family });
+    }
+    for (const g of m.name?.given ?? []) {
+      fExts.push({ url: `${EXT_BASE}pedigree-person-given`, valueString: g });
+    }
+    if (m.vitalStatus !== "deceased" && m.birthYear !== undefined && m.ageYears !== undefined) {
+      fExts.push({ url: `${EXT_BASE}pedigree-age-years`, valueQuantity: ageQty(m.ageYears) });
+    }
+    if (m.vitalStatus === "deceased" && m.ageYears !== undefined && m.deceasedYear !== undefined) {
+      fExts.push({ url: `${EXT_BASE}pedigree-deceased-year`, valueInteger: m.deceasedYear });
+    }
+    for (const v of m.variants ?? []) {
+      const sub: Shc2GeneticPedigreeVariantSubExtension[] = [{ url: "gene", valueString: v.gene }];
+      const hgnc = GENE_HGNC[v.gene];
+      if (hgnc) sub.push({ url: "hgnc", valueString: hgnc });
+      if (v.variant !== undefined) sub.push({ url: "variant", valueString: v.variant });
+      if (typeof v.status === "string") {
+        sub.push({ url: "status", valueCode: v.status });
+      } else {
+        sub.push({ url: "status", valueCodeableConcept: structuredClone(v.status) });
+      }
+      fExts.push({ url: `${EXT_BASE}pedigree-genetic-variant`, extension: sub });
+    }
+
+    const relCc: Shc2GeneticPedigreeCodeableConcept =
+      typeof m.relationToProband === "string"
+        ? {
+            coding: [
+              {
+                system: ROLE_SYS,
+                code: RELATION_SPECS[m.relationToProband]!.code,
+                display: RELATION_SPECS[m.relationToProband]!.display,
+              },
+            ],
+          }
+        : structuredClone(m.relationToProband);
+
+    const fmh: Shc2GeneticPedigreeFamilyMemberHistory = {
+      resourceType: "FamilyMemberHistory",
+      id: `member-${i}`,
+      meta: { profile: [P_FMH] },
+      extension: fExts,
+      status: m.status ?? "completed",
+      patient: { reference: patUrl },
+      date: draft.recordedDate,
+      relationship: relCc,
+      sex: {
+        coding: [{ system: GENDER_SYS, code: m.sex, display: GENDER_DISPLAY[m.sex] }],
+      },
+    };
+    if (m.displayLabel !== undefined) {
+      fmh.name = m.displayLabel;
+    } else if (m.name?.family || (m.name?.given && m.name.given.length > 0)) {
+      fmh.name = [...(m.name.given ?? []), ...(m.name.family ? [m.name.family] : [])].join(" ");
+    }
+    if (m.birthYear !== undefined) fmh.bornString = String(m.birthYear);
+    if (m.vitalStatus === "living") {
+      if (m.ageYears !== undefined && m.birthYear === undefined) fmh.ageAge = ageQty(m.ageYears);
+      fmh.deceasedBoolean = false;
+    } else if (m.vitalStatus === "deceased") {
+      if (m.ageYears !== undefined) {
+        fmh.deceasedAge = ageQty(m.ageYears);
+      } else if (m.deceasedYear !== undefined) {
+        fmh.deceasedDate = String(m.deceasedYear);
+      } else {
+        fmh.deceasedBoolean = true;
+      }
+    } else if (m.ageYears !== undefined && m.birthYear === undefined) {
+      fmh.ageAge = ageQty(m.ageYears);
+    }
+
+    if (m.variants && m.variants.length > 0) {
+      fmh.note = m.variants.map((v) => ({ text: formatVariantNote(v) }));
+    }
+    if (m.conditions && m.conditions.length > 0) {
+      fmh.condition = m.conditions.map((c) => {
+        const fc: Shc2GeneticPedigreeFmhCondition = { code: buildConditionCode(c) };
+        if (c.contributedToDeath === true) fc.contributedToDeath = true;
+        if (c.onsetAgeYears !== undefined) fc.onsetAge = ageQty(c.onsetAgeYears);
+        return fc;
+      });
+    }
+
+    entries.push({ fullUrl: makeUrl(slot++), resource: fmh });
   }
 
-  if (shlink) out.shlink = { ...shlink };
-  return out;
+  const bundle: Shc2GeneticPedigreeBundle = {
+    resourceType: "Bundle",
+    meta: { profile: [P_BUNDLE] },
+    type: "collection",
+    entry: entries,
+  };
+  return draft.shlink ? { bundle, shlink: { ...draft.shlink } } : { bundle };
 }

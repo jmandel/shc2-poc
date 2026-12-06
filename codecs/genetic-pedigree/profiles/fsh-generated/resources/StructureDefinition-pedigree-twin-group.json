@@ -1,0 +1,58 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "pedigree-twin-group",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-twin-group",
+  "version": "0.1.0",
+  "name": "PedigreeTwinGroup",
+  "title": "Pedigree Twin Group Identifier",
+  "status": "draft",
+  "description": "Shared integer identifier (1..7) grouping twins or higher-order multiples.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "context": [
+    {
+      "type": "element",
+      "expression": "Patient"
+    },
+    {
+      "type": "element",
+      "expression": "FamilyMemberHistory"
+    }
+  ],
+  "type": "Extension",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Extension",
+        "path": "Extension",
+        "short": "Pedigree Twin Group Identifier",
+        "definition": "Shared integer identifier (1..7) grouping twins or higher-order multiples."
+      },
+      {
+        "id": "Extension.extension",
+        "path": "Extension.extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.url",
+        "path": "Extension.url",
+        "fixedUri": "https://lab.smarthealth.cards/StructureDefinition/pedigree-twin-group"
+      },
+      {
+        "id": "Extension.value[x]",
+        "path": "Extension.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "integer"
+          }
+        ],
+        "minValueInteger": 1,
+        "maxValueInteger": 7
+      }
+    ]
+  }
+}

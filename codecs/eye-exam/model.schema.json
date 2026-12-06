@@ -3,840 +3,521 @@
   "$id": "https://lab.smarthealth.cards/codecs/eye-exam/model.schema.json",
   "$comment": "Derived from codecs/eye-exam/model.d.ts by tools/gen-schema.ts. Do not edit by hand; model.d.ts is normative.",
   "title": "eye-exam model",
-  "description": "Root input model for an `eye-exam` card: comprehensive eye-care record combining longitudinal exam visits (`0..=64` visits across OD and OS), optional optical eyeglasses and/or contact lens prescriptions (`0..=4` `VisionPrescription`s with optional pupillary distance), patient demographics, managing clinician/clinic metadata, glaucoma baseline (pachymetry, target IOP, diagnosis, drop regimen), and an optional embedded SMART Health Link (`shlink`) to full OCT or visual field PDFs.\n\nCross-field rule: at least one visit OR one prescription MUST be present (`visits.length >= 1 || (prescriptions?.length ?? 0) >= 1`).\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`), or `{ bundle, shlink }` card contents when `shlink` is present.",
-  "$ref": "#/$defs/EyeExamRecord",
+  "description": "Canonical CODEC-ABI v0.2 card-contents envelope accepted by `shc_encode` and emitted by `shc_decode` for `eye-exam`.\n\nStrictly requires `bundle` (`Shc2EyeExamBundle`) and accepts an optional embedded SMART Health Link (`shlink`). Bare `{ \"resourceType\": \"Bundle\", ... }`, empty `{}`, link-only `{ \"shlink\": ... }`, and unknown keys are rejected.",
+  "$ref": "#/$defs/Shc2EyeExamCardContents",
   "$defs": {
     "AdministrativeGender": {
-      "title": "FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`)",
-      "description": "FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`).",
+      "title": "FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`, required)",
+      "description": "FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`, required).",
       "type": "string",
-      "oneOf": [
+      "enum": [
+        "male",
+        "female",
+        "other",
+        "unknown"
+      ]
+    },
+    "EyeExamEffectiveDateTime": {
+      "title": "Visit effective date (`YYYY-MM-DD`) or clinic-offset timestamp (`YYYY-MM-DDTHH:MM:00±HH:MM` or `Z`)",
+      "description": "Visit effective date (`YYYY-MM-DD`) or clinic-offset timestamp (`YYYY-MM-DDTHH:MM:00±HH:MM` or `Z`).",
+      "examples": [
+        "2026-02-10T09:15:00-08:00"
+      ],
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:00(Z|[+-][0-9]{2}:[0-9]{2}))?$"
+    },
+    "FhirId": {
+      "title": "FHIR R4 logical ID (`[A-Za-z0-9\\-\\.]{1,64}`)",
+      "description": "FHIR R4 logical ID (`[A-Za-z0-9\\-\\.]{1,64}`).",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9\\-\\.]{1,64}$"
+    },
+    "IsoDate": {
+      "title": "ISO calendar date `YYYY-MM-DD` in `1900-01-01..=2155-12-31`",
+      "description": "ISO calendar date `YYYY-MM-DD` in `1900-01-01..=2155-12-31`.",
+      "examples": [
+        "2026-02-10"
+      ],
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "NpiNumber": {
+      "title": "10-digit US National Provider Identifier (`http://hl7.org/fhir/sid/us-npi`)",
+      "description": "10-digit US National Provider Identifier (`http://hl7.org/fhir/sid/us-npi`).",
+      "examples": [
+        "1487654321"
+      ],
+      "type": "string",
+      "pattern": "^[0-9]{10}$"
+    },
+    "Shc2EyeExamAnnotation": {
+      "title": "Closed `Annotation` carrying only `text` (`1..=160` UTF-8 bytes)",
+      "description": "Closed `Annotation` carrying only `text` (`1..=160` UTF-8 bytes).",
+      "type": "object",
+      "properties": {
+        "text": {
+          "title": "Clinical or dispensing note (`1..=160` UTF-8 bytes; max `128` on `lensSpecification.note`)",
+          "description": "Clinical or dispensing note (`1..=160` UTF-8 bytes; max `128` on `lensSpecification.note`).",
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamBundle": {
+      "title": "Closed FHIR R4 `collection` `Bundle` profile (`shc2-eye-exam-bundle`)",
+      "description": "Closed FHIR R4 `collection` `Bundle` profile (`shc2-eye-exam-bundle`).\n\nEntry cardinalities enforced by `eye-exam.wasm` and `Shc2EyeExamBundle`: - `Patient` (`Shc2EyeExamPatient`): exactly `1` - `Practitioner` (`Shc2EyeExamPractitioner`): `0..=5` (every entry must be referenced) - `Organization` (`Shc2EyeExamOrganization`): `0..1` - `Condition` (`Shc2EyeExamCondition`): `0..1` - `MedicationStatement` (`Shc2EyeExamMedicationStatement`): `0..1` - Target IOP `Goal` (`Shc2EyeExamTargetIopGoal`): `0..2` (at most one OD and one OS) - Pachymetry `Observation` (`Shc2EyeExamPachymetryObs`): `0..2` (at most one OD and one OS) - Lateralized visit `Observation`s (IOP, VA, C/D, VF MD/PSD, OCT RNFL): across `0..=64` visits - `VisionPrescription` (`Shc2EyeExamVisionPrescription`): `0..4` - Pupillary Distance `Observation` (`Shc2EyeExamPdObs`): `0..4` (paired 1:1 with prescriptions)\n\nCross-field rule: at least one lateralized visit `Observation` OR one `VisionPrescription` MUST be present.",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Bundle\"`",
+          "description": "Always `\"Bundle\"`.",
+          "const": "Bundle"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID (`[A-Za-z0-9\\-\\.]{1,64}`)",
+          "description": "Optional FHIR logical ID (`[A-Za-z0-9\\-\\.]{1,64}`).",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed Bundle metadata (`profile` only; `tag` forbidden)",
+          "description": "Optional closed Bundle metadata (`profile` only; `tag` forbidden).",
+          "$ref": "#/$defs/Shc2EyeExamResourceMeta"
+        },
+        "type": {
+          "title": "Always `\"collection\"`",
+          "description": "Always `\"collection\"`.",
+          "const": "collection"
+        },
+        "entry": {
+          "title": "Closed list of Bundle entries (at least 2: `Patient` plus clinical entry)",
+          "description": "Closed list of Bundle entries (at least 2: `Patient` plus clinical entry).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2EyeExamBundleEntry"
+          },
+          "minItems": 2
+        }
+      },
+      "required": [
+        "resourceType",
+        "type",
+        "entry"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamBundleEntry": {
+      "title": "Single closed `Bundle.entry` pairing a unique `fullUrl` with a closed resource",
+      "description": "Single closed `Bundle.entry` pairing a unique `fullUrl` with a closed resource.",
+      "type": "object",
+      "properties": {
+        "fullUrl": {
+          "title": "Unique entry URI (`resource:N`, `urn:uuid:...`, or absolute URL), `1..=512` UTF-8 bytes",
+          "description": "Unique entry URI (`resource:N`, `urn:uuid:...`, or absolute URL), `1..=512` UTF-8 bytes. Decoded output always uses sequential `\"resource:N\"`.",
+          "examples": [
+            "resource:0"
+          ],
+          "type": "string",
+          "maxLength": 512
+        },
+        "resource": {
+          "title": "Closed FHIR R4 resource conforming to one of the `Shc2EyeExam*` entry profiles",
+          "description": "Closed FHIR R4 resource conforming to one of the `Shc2EyeExam*` entry profiles.",
+          "$ref": "#/$defs/Shc2EyeExamBundleResource"
+        }
+      },
+      "required": [
+        "fullUrl",
+        "resource"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamBundleResource": {
+      "title": "Discriminated union of the closed resource profiles permitted inside `Shc2EyeExamBundle.entry[]`",
+      "description": "Discriminated union of the closed resource profiles permitted inside `Shc2EyeExamBundle.entry[]`.",
+      "anyOf": [
         {
-          "const": "male",
-          "description": "Male.",
-          "$comment": "concept http://hl7.org/fhir/administrative-gender|male"
+          "$ref": "#/$defs/Shc2EyeExamPatient"
         },
         {
-          "const": "female",
-          "description": "Female.",
-          "$comment": "concept http://hl7.org/fhir/administrative-gender|female"
+          "$ref": "#/$defs/Shc2EyeExamPractitioner"
         },
         {
-          "const": "other",
-          "description": "Other.",
-          "$comment": "concept http://hl7.org/fhir/administrative-gender|other"
+          "$ref": "#/$defs/Shc2EyeExamOrganization"
         },
         {
-          "const": "unknown",
-          "description": "Unknown.",
-          "$comment": "concept http://hl7.org/fhir/administrative-gender|unknown"
+          "$ref": "#/$defs/Shc2EyeExamCondition"
+        },
+        {
+          "$ref": "#/$defs/Shc2EyeExamMedicationStatement"
+        },
+        {
+          "$ref": "#/$defs/Shc2EyeExamTargetIopGoal"
+        },
+        {
+          "$ref": "#/$defs/Shc2EyeExamObservation"
+        },
+        {
+          "$ref": "#/$defs/Shc2EyeExamVisionPrescription"
         }
       ]
     },
-    "Base64UrlKey": {
-      "title": "Exact 43-character unpadded base64url encoding of a 32-byte key (canonical zero trailing bits)",
-      "description": "Exact 43-character unpadded base64url encoding of a 32-byte key (canonical zero trailing bits).",
-      "examples": [
-        "dGhpcy1pcy1hLTMyLWJ5dGUtZ2xhdWNvbWEta2V5MDA"
+    "Shc2EyeExamCardContents": {
+      "title": "Canonical CODEC-ABI v0.2 card-contents envelope accepted by `shc_encode` and emitted by `shc_decode` for `eye-exam`",
+      "description": "Canonical CODEC-ABI v0.2 card-contents envelope accepted by `shc_encode` and emitted by `shc_decode` for `eye-exam`.\n\nStrictly requires `bundle` (`Shc2EyeExamBundle`) and accepts an optional embedded SMART Health Link (`shlink`). Bare `{ \"resourceType\": \"Bundle\", ... }`, empty `{}`, link-only `{ \"shlink\": ... }`, and unknown keys are rejected.",
+      "type": "object",
+      "properties": {
+        "bundle": {
+          "title": "Closed FHIR R4 `collection` `Bundle` conforming to `https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-bundle`",
+          "description": "Closed FHIR R4 `collection` `Bundle` conforming to `https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-bundle`.",
+          "$ref": "#/$defs/Shc2EyeExamBundle"
+        },
+        "shlink": {
+          "title": "Optional embedded SMART Health Link pointing to supplemental imaging or perimetry documents (such as full OCT scans or Humphrey Visual Field PDFs)",
+          "description": "Optional embedded SMART Health Link pointing to supplemental imaging or perimetry documents (such as full OCT scans or Humphrey Visual Field PDFs).",
+          "$ref": "#/$defs/ShlInput"
+        }
+      },
+      "required": [
+        "bundle"
       ],
-      "type": "string"
+      "additionalProperties": false
     },
-    "CodeableConcept": {
-      "title": "Standard FHIR R4 `CodeableConcept` escape hatch accepted on `glaucomaDiagnosis` and `lensSpecifications[].product` when a clinical concept falls outside the compact built-in table",
-      "description": "Standard FHIR R4 `CodeableConcept` escape hatch accepted on `glaucomaDiagnosis` and `lensSpecifications[].product` when a clinical concept falls outside the compact built-in table.\n\nCross-field rules: - At least one of non-empty `coding` (`1..=4` entries) or non-empty `text` MUST be supplied. - MUST NOT duplicate one of the field's built-in keywords canonically.",
+    "Shc2EyeExamCodeableConcept": {
+      "title": "Closed FHIR R4 `CodeableConcept` (`0..=4` codings and/or `text`; at least one required)",
+      "description": "Closed FHIR R4 `CodeableConcept` (`0..=4` codings and/or `text`; at least one required).",
       "type": "object",
       "properties": {
         "coding": {
-          "title": "Optional coded representations (`1..=4` entries when present; omit when absent)",
-          "description": "Optional coded representations (`1..=4` entries when present; omit when absent).",
+          "title": "Optional coded representations (`1..=4` entries when present)",
+          "description": "Optional coded representations (`1..=4` entries when present).",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/Coding"
+            "$ref": "#/$defs/Shc2EyeExamCoding"
           },
           "minItems": 1,
           "maxItems": 4
         },
         "text": {
-          "title": "Optional human-readable text preserved offline (`1..=160` UTF-8 bytes, no ASCII control characters)",
-          "description": "Optional human-readable text preserved offline (`1..=160` UTF-8 bytes, no ASCII control characters).",
-          "examples": [
-            "Low-vision telescopic bioptic aid"
-          ],
+          "title": "Optional human-readable text (`1..=160` UTF-8 bytes)",
+          "description": "Optional human-readable text (`1..=160` UTF-8 bytes).",
           "type": "string",
           "maxLength": 160
         }
       },
       "additionalProperties": false
     },
-    "Coding": {
-      "title": "Standard FHIR R4 `Coding` carried inside a `CodeableConcept` escape hatch",
-      "description": "Standard FHIR R4 `Coding` carried inside a `CodeableConcept` escape hatch.\n\nCross-field rule: At least one of `system`, `code`, or `display` MUST be present. Never invent fake code-system URIs; use `{ text }` on `CodeableConcept` when no real terminology system applies, and preserve offline-readable `display` whenever available.",
+    "Shc2EyeExamCoding": {
+      "title": "Closed FHIR R4 `Coding` (`system`, `code`, `display`; at least one required)",
+      "description": "Closed FHIR R4 `Coding` (`system`, `code`, `display`; at least one required).",
       "type": "object",
       "properties": {
         "system": {
-          "title": "CodeSystem URI (e.g., `\"http://snomed.info/sct\"`, `\"http://hl7.org/fhir/sid/icd-10-cm\"`), `1..=128` UTF-8 bytes, no ASCII control characters",
-          "description": "CodeSystem URI (e.g., `\"http://snomed.info/sct\"`, `\"http://hl7.org/fhir/sid/icd-10-cm\"`), `1..=128` UTF-8 bytes, no ASCII control characters.",
-          "examples": [
-            "http://snomed.info/sct"
-          ],
+          "title": "Optional CodeSystem URI (`1..=128` UTF-8 bytes)",
+          "description": "Optional CodeSystem URI (`1..=128` UTF-8 bytes).",
           "type": "string",
           "maxLength": 128
         },
         "code": {
-          "title": "Concept code within `system`, `1..=64` UTF-8 bytes, no ASCII control characters",
-          "description": "Concept code within `system`, `1..=64` UTF-8 bytes, no ASCII control characters.",
-          "examples": [
-            "204113001"
-          ],
+          "title": "Optional concept code (`1..=64` UTF-8 bytes)",
+          "description": "Optional concept code (`1..=64` UTF-8 bytes).",
           "type": "string",
           "maxLength": 64
         },
         "display": {
-          "title": "Human-readable offline display label, `1..=128` UTF-8 bytes, no ASCII control characters",
-          "description": "Human-readable offline display label, `1..=128` UTF-8 bytes, no ASCII control characters.",
-          "examples": [
-            "Congenital glaucoma"
-          ],
+          "title": "Optional offline-readable display string (`1..=128` UTF-8 bytes)",
+          "description": "Optional offline-readable display string (`1..=128` UTF-8 bytes).",
           "type": "string",
           "maxLength": 128
         }
       },
       "additionalProperties": false
     },
-    "DurationUnit": {
-      "title": "UCUM time unit for contact lens replacement duration (`http://unitsofmeasure.org`)",
-      "description": "UCUM time unit for contact lens replacement duration (`http://unitsofmeasure.org`).",
-      "type": "string",
-      "oneOf": [
-        {
-          "const": "d",
-          "description": "Day(s).",
-          "$comment": "concept http://unitsofmeasure.org|d"
-        },
-        {
-          "const": "wk",
-          "description": "Week(s).",
-          "$comment": "concept http://unitsofmeasure.org|wk"
-        },
-        {
-          "const": "mo",
-          "description": "Month(s).",
-          "$comment": "concept http://unitsofmeasure.org|mo"
-        },
-        {
-          "const": "a",
-          "description": "Year(s).",
-          "$comment": "concept http://unitsofmeasure.org|a"
-        }
-      ]
-    },
-    "EyeExamClinician": {
-      "title": "Managing clinician and/or eye clinic metadata mapped to FHIR R4 `Practitioner` and/or `Organization`",
-      "description": "Managing clinician and/or eye clinic metadata mapped to FHIR R4 `Practitioner` and/or `Organization`. When `EyeExamRecord.clinician` is present, at least one field MUST be set.",
+    "Shc2EyeExamCondition": {
+      "title": "Closed FHIR R4 `Condition` (`shc2-eye-exam-condition`) for ophthalmic / glaucoma diagnosis",
+      "description": "Closed FHIR R4 `Condition` (`shc2-eye-exam-condition`) for ophthalmic / glaucoma diagnosis.",
       "type": "object",
       "properties": {
-        "name": {
-          "title": "Clinician display name (`Practitioner.name[0].text`), `1..=80` UTF-8 bytes, no ASCII control characters",
-          "description": "Clinician display name (`Practitioner.name[0].text`), `1..=80` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.",
-          "examples": [
-            "Dr. Elena Rostova, MD"
-          ],
-          "type": "string",
-          "maxLength": 80
+        "resourceType": {
+          "title": "Always `\"Condition\"`",
+          "description": "Always `\"Condition\"`.",
+          "const": "Condition"
         },
-        "npi": {
-          "title": "10-digit US National Provider Identifier (`Practitioner.identifier[0]` with `system: \"http://hl7.org/fhir/sid/us-npi\"`)",
-          "description": "10-digit US National Provider Identifier (`Practitioner.identifier[0]` with `system: \"http://hl7.org/fhir/sid/us-npi\"`). Omitted: not recorded.",
-          "$comment": "concept http://hl7.org/fhir/sid/us-npi",
-          "$ref": "#/$defs/NpiNumber"
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
         },
-        "clinicName": {
-          "title": "Eye clinic or practice name (`Organization.name`), `1..=96` UTF-8 bytes, no ASCII control characters",
-          "description": "Eye clinic or practice name (`Organization.name`), `1..=96` UTF-8 bytes, no ASCII control characters. Omitted: no `Organization` resource emitted.",
-          "examples": [
-            "Pacific Glaucoma & Optic Nerve Institute"
-          ],
-          "type": "string",
-          "maxLength": 96
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2EyeExamResourceMeta"
         },
-        "phone": {
-          "title": "Clinic or clinician telephone number (`telecom[0]` with `system: \"phone\"`, placed on `Organization` when `clinicName` is present, else on `Practitioner`), `1..=32` UTF-8 bytes, no ASCII control characters",
-          "description": "Clinic or clinician telephone number (`telecom[0]` with `system: \"phone\"`, placed on `Organization` when `clinicName` is present, else on `Practitioner`), `1..=32` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.",
-          "examples": [
-            "+1-415-555-0184"
-          ],
-          "type": "string",
-          "maxLength": 32
-        }
-      },
-      "additionalProperties": false
-    },
-    "EyeExamDate": {
-      "title": "ISO 8601 calendar date `YYYY-MM-DD` (valid Gregorian date in `1900-01-01..=2155-12-31`, encoded as a 17-bit day offset `0..=93501` from `1900-01-01`)",
-      "description": "ISO 8601 calendar date `YYYY-MM-DD` (valid Gregorian date in `1900-01-01..=2155-12-31`, encoded as a 17-bit day offset `0..=93501` from `1900-01-01`).",
-      "examples": [
-        "2026-02-10"
-      ],
-      "type": "string"
-    },
-    "EyeExamPatient": {
-      "title": "Patient identity mapped to FHIR R4 `Patient` at `resource:0`",
-      "description": "Patient identity mapped to FHIR R4 `Patient` at `resource:0`. All fields are optional; `{}` is accepted.",
-      "type": "object",
-      "properties": {
-        "family": {
-          "title": "Patient family (last) name (`Patient.name[0].family`), `1..=64` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
-          "description": "Patient family (last) name (`Patient.name[0].family`), `1..=64` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded.",
-          "examples": [
-            "Ramirez"
-          ],
-          "type": "string",
-          "maxLength": 64
+        "clinicalStatus": {
+          "title": "Clinical status (`active`)",
+          "description": "Clinical status (`active`). Required when `verificationStatus` is `confirmed` or `provisional`; MUST be omitted when `verificationStatus` is `refuted` (FHIR R4 `con-3`).",
+          "$ref": "#/$defs/Shc2EyeExamCodeableConcept"
         },
-        "given": {
-          "title": "Patient given (first/middle) names (`Patient.name[0].given`), `1..=4` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters (`< 0x20` or `0x7F`)",
-          "description": "Patient given (first/middle) names (`Patient.name[0].given`), `1..=4` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded (empty array `[]` is rejected).",
+        "verificationStatus": {
+          "title": "Verification status (`confirmed`, `provisional`, or `refuted`; excludes `entered-in-error`)",
+          "description": "Verification status (`confirmed`, `provisional`, or `refuted`; excludes `entered-in-error`).",
+          "$ref": "#/$defs/Shc2EyeExamCodeableConcept"
+        },
+        "category": {
+          "title": "Required `problem-list-item` category (`1` entry)",
+          "description": "Required `problem-list-item` category (`1` entry).",
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/Shc2EyeExamCodeableConcept"
           },
           "minItems": 1,
-          "maxItems": 4
+          "maxItems": 1
         },
-        "birthDate": {
-          "title": "Patient date of birth (`Patient.birthDate`) as `YYYY-MM-DD` in `1900-01-01..=2155-12-31`",
-          "description": "Patient date of birth (`Patient.birthDate`) as `YYYY-MM-DD` in `1900-01-01..=2155-12-31`. Omitted: not recorded.",
-          "$ref": "#/$defs/EyeExamDate"
+        "code": {
+          "title": "Ophthalmic diagnosis code (built-in SNOMED CT glaucoma codes or lossless custom `CodeableConcept`)",
+          "description": "Ophthalmic diagnosis code (built-in SNOMED CT glaucoma codes or lossless custom `CodeableConcept`).",
+          "$ref": "#/$defs/Shc2EyeExamCodeableConcept"
         },
-        "gender": {
-          "title": "Patient administrative gender (`Patient.gender`)",
-          "description": "Patient administrative gender (`Patient.gender`). Omitted: not recorded.",
-          "$ref": "#/$defs/AdministrativeGender"
-        }
-      },
-      "additionalProperties": false
-    },
-    "EyeExamRecord": {
-      "title": "Root input model for an `eye-exam` card: comprehensive eye-care record combining longitudinal exam visits (`0..=64` visits across OD and OS), optional optical eyeglasses and/or contact lens prescriptions (`0..=4` `VisionPrescription`s with optional pupillary distance), patient demographics, managing clinician/clinic metadata, glaucoma baseline (pachymetry, target IOP, diagnosis, drop regimen), and an optional embedded SMART Health Link (`shlink`) to full OCT or visual field PDFs",
-      "description": "Root input model for an `eye-exam` card: comprehensive eye-care record combining longitudinal exam visits (`0..=64` visits across OD and OS), optional optical eyeglasses and/or contact lens prescriptions (`0..=4` `VisionPrescription`s with optional pupillary distance), patient demographics, managing clinician/clinic metadata, glaucoma baseline (pachymetry, target IOP, diagnosis, drop regimen), and an optional embedded SMART Health Link (`shlink`) to full OCT or visual field PDFs.\n\nCross-field rule: at least one visit OR one prescription MUST be present (`visits.length >= 1 || (prescriptions?.length ?? 0) >= 1`).\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`), or `{ bundle, shlink }` card contents when `shlink` is present.",
-      "type": "object",
-      "properties": {
-        "patient": {
-          "title": "Patient identity mapped to FHIR R4 `Patient` at `resource:0`",
-          "description": "Patient identity mapped to FHIR R4 `Patient` at `resource:0`. Required object; an empty object `{}` is valid and emits `{\"resourceType\":\"Patient\",\"id\":\"0\"}`.",
-          "$ref": "#/$defs/EyeExamPatient"
-        },
-        "clinician": {
-          "title": "Optional managing ophthalmologist, optometrist, and/or eye clinic (`Practitioner` and/or `Organization` referenced by `Observation.performer`, and used as the fallback `VisionPrescription.prescriber` when a prescription omits its own `prescriber` and a top-level `Practitioner` is emitted)",
-          "description": "Optional managing ophthalmologist, optometrist, and/or eye clinic (`Practitioner` and/or `Organization` referenced by `Observation.performer`, and used as the fallback `VisionPrescription.prescriber` when a prescription omits its own `prescriber` and a top-level `Practitioner` is emitted). Omitted: no top-level `Practitioner` or `Organization` resource is emitted. Cross-field rule: if provided, MUST NOT be empty (at least one field MUST be present).",
-          "$ref": "#/$defs/EyeExamClinician"
-        },
-        "targetIopOdMmHg": {
-          "title": "Optional right-eye (OD) target upper-bound intraocular pressure in whole mmHg (`5..=40`)",
-          "description": "Optional right-eye (OD) target upper-bound intraocular pressure in whole mmHg (`5..=40`). Maps to a FHIR R4 `Goal` (`lifecycleStatus: \"active\"`, `target[0].measure = LOINC#79892-6`, `detailRange.high` in UCUM `mm[Hg]`). Omitted: no OD target `Goal` emitted.",
-          "$comment": "concept http://loinc.org|79892-6",
-          "examples": [
-            15
-          ],
-          "type": "number",
-          "minimum": 5,
-          "maximum": 40
-        },
-        "targetIopOsMmHg": {
-          "title": "Optional left-eye (OS) target upper-bound intraocular pressure in whole mmHg (`5..=40`)",
-          "description": "Optional left-eye (OS) target upper-bound intraocular pressure in whole mmHg (`5..=40`). Maps to a FHIR R4 `Goal` (`lifecycleStatus: \"active\"`, `target[0].measure = LOINC#79893-4`, `detailRange.high` in UCUM `mm[Hg]`). Omitted: no OS target `Goal` emitted.",
-          "$comment": "concept http://loinc.org|79893-4",
-          "examples": [
-            16
-          ],
-          "type": "number",
-          "minimum": 5,
-          "maximum": 40
-        },
-        "pachymetryOdUm": {
-          "title": "Optional right-eye (OD) baseline central corneal thickness (pachymetry) in whole micrometers (`350..=750` µm)",
-          "description": "Optional right-eye (OD) baseline central corneal thickness (pachymetry) in whole micrometers (`350..=750` µm). Maps to an `Observation` (`LOINC#79825-6`, `bodySite = SNOMED#24028007`, UCUM `um`). Omitted: not recorded.",
-          "$comment": "concept http://loinc.org|79825-6",
-          "examples": [
-            528
-          ],
-          "type": "number",
-          "minimum": 350,
-          "maximum": 750
-        },
-        "pachymetryOsUm": {
-          "title": "Optional left-eye (OS) baseline central corneal thickness (pachymetry) in whole micrometers (`350..=750` µm)",
-          "description": "Optional left-eye (OS) baseline central corneal thickness (pachymetry) in whole micrometers (`350..=750` µm). Maps to an `Observation` (`LOINC#79826-4`, `bodySite = SNOMED#7771000`, UCUM `um`). Omitted: not recorded.",
-          "$comment": "concept http://loinc.org|79826-4",
-          "examples": [
-            532
-          ],
-          "type": "number",
-          "minimum": 350,
-          "maximum": 750
-        },
-        "glaucomaDiagnosis": {
-          "title": "Optional ophthalmic / glaucoma diagnostic classification mapped to a FHIR R4 `Condition` (`Condition.code`)",
-          "description": "Optional ophthalmic / glaucoma diagnostic classification mapped to a FHIR R4 `Condition` (`Condition.code`). Accepts a compact built-in SNOMED CT keyword (`GlaucomaDiagnosis`) or a custom FHIR R4 `CodeableConcept` escape (e.g., congenital/pseudoexfoliative/pigmentary/ neovascular/uveitic glaucoma, AMD, diabetic retinopathy, cataract, keratoconus, or `{ text }`). Omitted: no `Condition` emitted (distinct from `\"none\"`, which emits a `refuted` glaucoma `Condition`).",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/GlaucomaDiagnosis"
-            },
-            {
-              "$ref": "#/$defs/CodeableConcept"
-            }
-          ]
-        },
-        "dropRegimen": {
-          "title": "Optional summary of current topical ocular hypotensive medications (`MedicationStatement` with `status: \"active\"`, `medicationCodeableConcept.text`, and `dosage[0].route = SNOMED#54485002` *Ophthalmic route*), `1..=160` UTF-8 bytes, no ASCII control characters",
-          "description": "Optional summary of current topical ocular hypotensive medications (`MedicationStatement` with `status: \"active\"`, `medicationCodeableConcept.text`, and `dosage[0].route = SNOMED#54485002` *Ophthalmic route*), `1..=160` UTF-8 bytes, no ASCII control characters. Omitted: no `MedicationStatement` emitted.",
-          "examples": [
-            "Latanoprost 0.005% QHS OU; Timolol 0.5% BID OD"
-          ],
-          "type": "string",
-          "maxLength": 160
-        },
-        "visits": {
-          "title": "Chronologically ordered longitudinal eye-care visits (`0..=64` entries)",
-          "description": "Chronologically ordered longitudinal eye-care visits (`0..=64` entries). May be empty `[]` for pure optical prescription cards when `prescriptions` has `1..=4` entries. Cross-field ordering rules: - `visits.length >= 1 || (prescriptions?.length ?? 0) >= 1`. - `visits[i].date >= visits[i - 1].date`. - On identical dates, an untimed visit MUST NOT follow a timed visit, and consecutive timed visits MUST satisfy `visits[i].timeHhMm >= visits[i - 1].timeHhMm`.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/EyeExamVisit"
-          },
-          "minItems": 0,
-          "maxItems": 64
-        },
-        "prescriptions": {
-          "title": "Optional eyeglasses and/or contact lens optical prescriptions (`1..=4` entries when provided; empty array `[]` is rejected—omit the field instead)",
-          "description": "Optional eyeglasses and/or contact lens optical prescriptions (`1..=4` entries when provided; empty array `[]` is rejected—omit the field instead). Each entry emits a FHIR R4 `VisionPrescription` (`status: \"active\"`), an optional per-prescription `Practitioner` when `prescriber` is specified, and an optional pupillary distance `Observation` (`LOINC#79886-8`) when any PD measurement is recorded.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/EyePrescription"
-          },
-          "minItems": 1,
-          "maxItems": 4
-        },
-        "shlink": {
-          "title": "Optional embedded SMART Health Link (`shlink`) pointing to supplemental imaging or perimetry documents (such as full OCT scans or Humphrey Visual Field PDFs)",
-          "description": "Optional embedded SMART Health Link (`shlink`) pointing to supplemental imaging or perimetry documents (such as full OCT scans or Humphrey Visual Field PDFs). When present, `shc_decode` wraps its output as `{ bundle, shlink }` instead of a bare `Bundle`. Omitted: no embedded link is carried.",
-          "$ref": "#/$defs/EyeExamShlink"
+        "subject": {
+          "title": "Reference resolving to the Bundle's `Patient`",
+          "description": "Reference resolving to the Bundle's `Patient`.",
+          "$ref": "#/$defs/Shc2EyeExamReference"
         }
       },
       "required": [
-        "patient",
-        "visits"
+        "resourceType",
+        "verificationStatus",
+        "category",
+        "code",
+        "subject"
       ],
       "additionalProperties": false
     },
-    "EyeExamShlink": {
-      "title": "Embedded SMART Health Link payload (`shc2-codec-kit::shlink`) carried alongside the eye-exam and/or prescription record to link full OCT reports, Humphrey visual field PDFs, or fundus photography",
-      "description": "Embedded SMART Health Link payload (`shc2-codec-kit::shlink`) carried alongside the eye-exam and/or prescription record to link full OCT reports, Humphrey visual field PDFs, or fundus photography.",
+    "Shc2EyeExamDarUnknown": {
+      "title": "Closed `data-absent-reason: unknown` extension object for unknown `VisionPrescription.prescriber`",
+      "description": "Closed `data-absent-reason: unknown` extension object for unknown `VisionPrescription.prescriber`.",
+      "type": "object",
+      "properties": {
+        "extension": {
+          "title": "Exactly 1 `data-absent-reason` extension with `valueCode: \"unknown\"`",
+          "description": "Exactly 1 `data-absent-reason` extension with `valueCode: \"unknown\"`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2EyeExamDarUnknownItem"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "extension"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamDarUnknownItem": {
+      "title": "Single `data-absent-reason: unknown` extension entry",
+      "description": "Single `data-absent-reason: unknown` extension entry.",
       "type": "object",
       "properties": {
         "url": {
-          "title": "Manifest URL (`1..=512` UTF-8 bytes, no ASCII control characters)",
-          "description": "Manifest URL (`1..=512` UTF-8 bytes, no ASCII control characters). Leading `https://` is elided to 1 bit on the wire; the remaining body is pooled in `strpool`.",
-          "examples": [
-            "https://eyecare.example.org/shl/poag-ramirez-2026"
-          ],
-          "type": "string",
-          "maxLength": 512
+          "title": "Always `\"http://hl7.org/fhir/StructureDefinition/data-absent-reason\"`",
+          "description": "Always `\"http://hl7.org/fhir/StructureDefinition/data-absent-reason\"`.",
+          "const": "http://hl7.org/fhir/StructureDefinition/data-absent-reason"
         },
-        "key": {
-          "title": "32-byte symmetric decryption key encoded as an exact 43-character unpadded base64url string with canonical zero trailing padding bits (stored as 32 raw bytes in the bitstream)",
-          "description": "32-byte symmetric decryption key encoded as an exact 43-character unpadded base64url string with canonical zero trailing padding bits (stored as 32 raw bytes in the bitstream).",
-          "$ref": "#/$defs/Base64UrlKey"
-        },
-        "exp": {
-          "title": "Optional link expiration timestamp in UNIX epoch seconds (unsigned integer, ULEB128 on wire)",
-          "description": "Optional link expiration timestamp in UNIX epoch seconds (unsigned integer, ULEB128 on wire). Omitted: no expiration encoded.",
-          "examples": [
-            1802000000
-          ],
-          "$ref": "#/$defs/UnixEpochSeconds",
-          "minimum": 0
-        },
-        "flag": {
-          "title": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes, no ASCII control characters; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 bits without using the string pool)",
-          "description": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes, no ASCII control characters; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 bits without using the string pool). Omitted: no flags encoded.",
-          "examples": [
-            "L"
-          ],
-          "type": "string",
-          "maxLength": 16
-        },
-        "label": {
-          "title": "Optional short human-readable label (`1..=128` UTF-8 bytes, no ASCII control characters)",
-          "description": "Optional short human-readable label (`1..=128` UTF-8 bytes, no ASCII control characters). Omitted: no label encoded.",
-          "examples": [
-            "Cirrus OCT & Humphrey 24-2 VF PDFs"
-          ],
-          "type": "string",
-          "maxLength": 128
+        "valueCode": {
+          "title": "Always `\"unknown\"` (`@profile-fixed`)",
+          "description": "Always `\"unknown\"` (`@profile-fixed`).",
+          "const": "unknown"
         }
       },
       "required": [
         "url",
-        "key"
+        "valueCode"
       ],
       "additionalProperties": false
     },
-    "EyeExamVisit": {
-      "title": "One eye-care examination visit containing right-eye (`od`) and/or left-eye (`os`) clinical measurements at a specific date (and optional time of day for diurnal IOP tracking)",
-      "description": "One eye-care examination visit containing right-eye (`od`) and/or left-eye (`os`) clinical measurements at a specific date (and optional time of day for diurnal IOP tracking). Cross-field rule: at least one of `od` or `os` MUST be present.",
+    "Shc2EyeExamDurationUnit": {
+      "title": "Contact lens wear/replacement UCUM unit codes (`http://unitsofmeasure.org`)",
+      "description": "Contact lens wear/replacement UCUM unit codes (`http://unitsofmeasure.org`).",
+      "type": "string",
+      "enum": [
+        "d",
+        "wk",
+        "mo",
+        "a"
+      ]
+    },
+    "Shc2EyeExamEyeSide": {
+      "title": "Laterality of a prescribed lens (`http://hl7.org/fhir/vision-eye-codes`, required)",
+      "description": "Laterality of a prescribed lens (`http://hl7.org/fhir/vision-eye-codes`, required).",
+      "type": "string",
+      "enum": [
+        "right",
+        "left"
+      ]
+    },
+    "Shc2EyeExamGoalTarget": {
+      "title": "Closed Target IOP `Goal.target` entry",
+      "description": "Closed Target IOP `Goal.target` entry.",
       "type": "object",
       "properties": {
-        "date": {
-          "title": "Examination calendar date (`Observation.effectiveDateTime` date portion) as `YYYY-MM-DD` in `1900-01-01..=2155-12-31`",
-          "description": "Examination calendar date (`Observation.effectiveDateTime` date portion) as `YYYY-MM-DD` in `1900-01-01..=2155-12-31`.",
-          "$ref": "#/$defs/EyeExamDate"
+        "measure": {
+          "title": "Target IOP measure (`LOINC#79892-6` OD or `LOINC#79893-4` OS)",
+          "description": "Target IOP measure (`LOINC#79892-6` OD or `LOINC#79893-4` OS).",
+          "$ref": "#/$defs/Shc2EyeExamCodeableConcept"
         },
-        "timeHhMm": {
-          "title": "Optional 24-hour examination time (`HH:MM`, `00:00..=23:59`) for diurnal IOP curve tracking",
-          "description": "Optional 24-hour examination time (`HH:MM`, `00:00..=23:59`) for diurnal IOP curve tracking. When present, `Observation.effectiveDateTime` is emitted as `YYYY-MM-DDTHH:MM:00Z` (clinic local wall-clock time formatted as a valid FHIR R4 `dateTime`). Omitted: `Observation.effectiveDateTime` is emitted as date-only `YYYY-MM-DD`.",
-          "$ref": "#/$defs/TimeHhMm"
-        },
-        "od": {
-          "title": "Right-eye (oculus dexter, OD; `bodySite = SNOMED#24028007`) measurements for this visit",
-          "description": "Right-eye (oculus dexter, OD; `bodySite = SNOMED#24028007`) measurements for this visit. Omitted: right eye not measured at this visit. If provided, MUST NOT be empty.",
-          "$ref": "#/$defs/EyeMeasurement"
-        },
-        "os": {
-          "title": "Left-eye (oculus sinister, OS; `bodySite = SNOMED#7771000`) measurements for this visit",
-          "description": "Left-eye (oculus sinister, OS; `bodySite = SNOMED#7771000`) measurements for this visit. Omitted: left eye not measured at this visit. If provided, MUST NOT be empty.",
-          "$ref": "#/$defs/EyeMeasurement"
-        },
-        "note": {
-          "title": "Optional clinical visit note (`Observation.note[0].text` attached to the first `Observation` emitted for this visit), `1..=160` UTF-8 bytes, no ASCII control characters",
-          "description": "Optional clinical visit note (`Observation.note[0].text` attached to the first `Observation` emitted for this visit), `1..=160` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.",
-          "examples": [
-            "At target IOP OU; VF & OCT stable"
-          ],
-          "type": "string",
-          "maxLength": 160
+        "detailRange": {
+          "title": "Upper-bound IOP target range (`high` only, integer `5..=40` `mm[Hg]`)",
+          "description": "Upper-bound IOP target range (`high` only, integer `5..=40` `mm[Hg]`).",
+          "$ref": "#/$defs/Shc2EyeExamTargetHighRange"
         }
       },
       "required": [
-        "date"
+        "measure",
+        "detailRange"
       ],
       "additionalProperties": false
     },
-    "EyeMeasurement": {
-      "title": "Lateralized ophthalmic measurements for a single eye (OD or OS) during one visit",
-      "description": "Lateralized ophthalmic measurements for a single eye (OD or OS) during one visit. Each present field maps to a dedicated lateralized FHIR R4 `Observation` (`status: \"final\"`, `category: \"exam\"`). When provided, at least one measurement field MUST be present.",
-      "type": "object",
-      "properties": {
-        "iopMmHgTenths": {
-          "title": "Intraocular pressure in exact tenths of mmHg (`30..=800`, representing `3.0..=80.0` mmHg; e.g., `165` -> `16.5` mmHg)",
-          "description": "Intraocular pressure in exact tenths of mmHg (`30..=800`, representing `3.0..=80.0` mmHg; e.g., `165` -> `16.5` mmHg). Maps to `Observation.valueQuantity` (`LOINC#79892-6` OD / `LOINC#79893-4` OS + `SNOMED#41633001`, UCUM `mm[Hg]`). Omitted: not measured.",
-          "$comment": "concept http://snomed.info/sct|41633001",
-          "examples": [
-            165
-          ],
-          "type": "number",
-          "minimum": 30,
-          "maximum": 800
-        },
-        "tonometryMethod": {
-          "title": "Tonometry instrument / technique used for IOP measurement (`Observation.method` on the IOP `Observation`)",
-          "description": "Tonometry instrument / technique used for IOP measurement (`Observation.method` on the IOP `Observation`). Accepts a built-in SNOMED CT keyword, `\"other\"`, or a custom FHIR `CodeableConcept` escape (`TonometryMethodEscape`). Cross-field rule: ONLY allowed when `iopMmHgTenths` is also present on this eye. Omitted: method not recorded.",
-          "$ref": "#/$defs/TonometryMethod"
-        },
-        "vaUncorrectedLogMarHundredths": {
-          "title": "Uncorrected distance visual acuity in exact hundredths of LogMAR (`-30..=300`, representing `-0.30..=3.00` LogMAR; e.g., `0` = `20/20`, `30` = `20/40`, `100` = `20/200`)",
-          "description": "Uncorrected distance visual acuity in exact hundredths of LogMAR (`-30..=300`, representing `-0.30..=3.00` LogMAR; e.g., `0` = `20/20`, `30` = `20/40`, `100` = `20/200`). Maps to `Observation.valueQuantity` (`LOINC#79882-7` OD / `LOINC#79883-5` OS, UCUM `{LogMAR}`) with a derived Snellen equivalent `component`. Omitted: not measured.",
-          "examples": [
-            30
-          ],
-          "type": "number",
-          "minimum": -30,
-          "maximum": 300
-        },
-        "vaCorrectedLogMarHundredths": {
-          "title": "Best-corrected distance visual acuity in exact hundredths of LogMAR (`-30..=300`, representing `-0.30..=3.00` LogMAR; e.g., `0` = `20/20`, `10` = `20/25`, `60` = `20/80`)",
-          "description": "Best-corrected distance visual acuity in exact hundredths of LogMAR (`-30..=300`, representing `-0.30..=3.00` LogMAR; e.g., `0` = `20/20`, `10` = `20/25`, `60` = `20/80`). Maps to `Observation.valueQuantity` (`LOINC#79880-1` OD / `LOINC#79881-9` OS, UCUM `{LogMAR}`) with a derived Snellen equivalent `component`. Omitted: not measured.",
-          "examples": [
-            0
-          ],
-          "type": "number",
-          "minimum": -30,
-          "maximum": 300
-        },
-        "cupToDiscTenths": {
-          "title": "Vertical optic disc cup-to-disc ratio in exact tenths (`1..=10`, representing `0.1..=1.0`; e.g., `6` -> `0.6`)",
-          "description": "Vertical optic disc cup-to-disc ratio in exact tenths (`1..=10`, representing `0.1..=1.0`; e.g., `6` -> `0.6`). Maps to `Observation.valueQuantity` (`LOINC#71485-7` OD / `LOINC#71484-0` OS, UCUM `{ratio}`). Omitted: not measured.",
-          "examples": [
-            6
-          ],
-          "type": "number",
-          "minimum": 1,
-          "maximum": 10
-        },
-        "vfMdTenthsDb": {
-          "title": "Automated perimetry (Humphrey / Octopus) visual field Mean Deviation (MD) in exact tenths of decibels (`-350..=100`, representing `-35.0..=+10.0` dB; e.g., `-45` -> `-4.5` dB)",
-          "description": "Automated perimetry (Humphrey / Octopus) visual field Mean Deviation (MD) in exact tenths of decibels (`-350..=100`, representing `-35.0..=+10.0` dB; e.g., `-45` -> `-4.5` dB). Maps to `Observation.valueQuantity` (`https://lab.smarthealth.cards/CodeSystem/eye-exam|vf-mean-deviation`, UCUM `dB`). Omitted: not measured.",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/eye-exam|vf-mean-deviation",
-          "examples": [
-            -45
-          ],
-          "type": "number",
-          "minimum": -350,
-          "maximum": 100
-        },
-        "vfPsdTenthsDb": {
-          "title": "Automated perimetry visual field Pattern Standard Deviation (PSD) in exact tenths of decibels (`0..=200`, representing `0.0..=20.0` dB; e.g., `48` -> `4.8` dB)",
-          "description": "Automated perimetry visual field Pattern Standard Deviation (PSD) in exact tenths of decibels (`0..=200`, representing `0.0..=20.0` dB; e.g., `48` -> `4.8` dB). Maps to `Observation.valueQuantity` (`https://lab.smarthealth.cards/CodeSystem/eye-exam|vf-pattern-std-dev`, UCUM `dB`). Omitted: not measured.",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/eye-exam|vf-pattern-std-dev",
-          "examples": [
-            48
-          ],
-          "type": "number",
-          "minimum": 0,
-          "maximum": 200
-        },
-        "rnflAvgUm": {
-          "title": "Optical Coherence Tomography (OCT) average peripapillary retinal nerve fiber layer (RNFL) thickness in whole micrometers (`30..=150` µm)",
-          "description": "Optical Coherence Tomography (OCT) average peripapillary retinal nerve fiber layer (RNFL) thickness in whole micrometers (`30..=150` µm). Maps to `Observation.valueQuantity` (`https://lab.smarthealth.cards/CodeSystem/eye-exam|oct-rnfl-avg-thickness`, UCUM `um`). Omitted: not measured.",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/eye-exam|oct-rnfl-avg-thickness",
-          "examples": [
-            76
-          ],
-          "type": "number",
-          "minimum": 30,
-          "maximum": 150
-        }
-      },
-      "additionalProperties": false
-    },
-    "EyePrescription": {
-      "title": "One eyeglasses and/or contact lens optical prescription mapped to a FHIR R4 `VisionPrescription` (`status: \"active\"`), optional per-prescription `Practitioner`, and optional pupillary distance `Observation` (`LOINC#79886-8`)",
-      "description": "One eyeglasses and/or contact lens optical prescription mapped to a FHIR R4 `VisionPrescription` (`status: \"active\"`), optional per-prescription `Practitioner`, and optional pupillary distance `Observation` (`LOINC#79886-8`).",
-      "type": "object",
-      "properties": {
-        "dateWritten": {
-          "title": "Date the prescription was written (`VisionPrescription.dateWritten`, `VisionPrescription.created`, and pupillary distance `Observation.effectiveDateTime`) as `YYYY-MM-DD` in `1900-01-01..=2155-12-31`",
-          "description": "Date the prescription was written (`VisionPrescription.dateWritten`, `VisionPrescription.created`, and pupillary distance `Observation.effectiveDateTime`) as `YYYY-MM-DD` in `1900-01-01..=2155-12-31`.",
-          "$ref": "#/$defs/EyeExamDate"
-        },
-        "expires": {
-          "title": "Optional prescription expiration date (`YYYY-MM-DD`), emitted as FHIR R4 extension `http://hl7.org/fhir/StructureDefinition/visionprescription-expirationDate` (`valueDate`) on `VisionPrescription`",
-          "description": "Optional prescription expiration date (`YYYY-MM-DD`), emitted as FHIR R4 extension `http://hl7.org/fhir/StructureDefinition/visionprescription-expirationDate` (`valueDate`) on `VisionPrescription`. Cross-field rule: MUST be strictly `1..=4095` days after `dateWritten` and `<= 2155-12-31`. Omitted: no expiration extension emitted.",
-          "$ref": "#/$defs/EyeExamDate"
-        },
-        "prescriber": {
-          "title": "Optional prescribing clinician override for this prescription (emits a dedicated `Practitioner` referenced by `VisionPrescription.prescriber`)",
-          "description": "Optional prescribing clinician override for this prescription (emits a dedicated `Practitioner` referenced by `VisionPrescription.prescriber`). Omitted: falls back to the top-level `clinician` `Practitioner` if one was emitted; otherwise `VisionPrescription.prescriber` is omitted. Cross-field rule: if provided, at least one of `name` or `npi` MUST be present.",
-          "$ref": "#/$defs/EyePrescriptionPrescriber"
-        },
-        "pdMm": {
-          "title": "Optional binocular pupillary distance in millimeters (`45.0..=80.0` mm, exact `0.5` mm steps)",
-          "description": "Optional binocular pupillary distance in millimeters (`45.0..=80.0` mm, exact `0.5` mm steps). Maps to `Observation.valueQuantity` (`LOINC#79886-8`, UCUM `mm`). Omitted: not recorded.",
-          "$comment": "concept http://loinc.org|79886-8",
-          "examples": [
-            63,
-            64.5
-          ],
-          "type": "number",
-          "minimum": 45,
-          "maximum": 80
-        },
-        "pdRightMm": {
-          "title": "Optional right (OD) monocular pupillary distance in millimeters (`20.0..=45.0` mm, exact `0.5` mm steps)",
-          "description": "Optional right (OD) monocular pupillary distance in millimeters (`20.0..=45.0` mm, exact `0.5` mm steps). Maps to `Observation.component` (*Right monocular pupillary distance*, UCUM `mm`) on `LOINC#79886-8`. Omitted: not recorded.",
-          "examples": [
-            31.5
-          ],
-          "type": "number",
-          "minimum": 20,
-          "maximum": 45
-        },
-        "pdLeftMm": {
-          "title": "Optional left (OS) monocular pupillary distance in millimeters (`20.0..=45.0` mm, exact `0.5` mm steps)",
-          "description": "Optional left (OS) monocular pupillary distance in millimeters (`20.0..=45.0` mm, exact `0.5` mm steps). Maps to `Observation.component` (*Left monocular pupillary distance*, UCUM `mm`) on `LOINC#79886-8`. Omitted: not recorded.",
-          "examples": [
-            32
-          ],
-          "type": "number",
-          "minimum": 20,
-          "maximum": 45
-        },
-        "lensSpecifications": {
-          "title": "Optical lens specifications (`1..=4` entries; e.g., right/left eyeglasses and/or right/left contacts)",
-          "description": "Optical lens specifications (`1..=4` entries; e.g., right/left eyeglasses and/or right/left contacts). Emitted in exact input order into `VisionPrescription.lensSpecification[]`.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/LensSpec"
-          },
-          "minItems": 1,
-          "maxItems": 4
-        }
-      },
-      "required": [
-        "dateWritten",
-        "lensSpecifications"
-      ],
-      "additionalProperties": false
-    },
-    "EyePrescriptionPrescriber": {
-      "title": "Per-prescription prescribing clinician mapped to a dedicated FHIR R4 `Practitioner` referenced by `VisionPrescription.prescriber`",
-      "description": "Per-prescription prescribing clinician mapped to a dedicated FHIR R4 `Practitioner` referenced by `VisionPrescription.prescriber`. When `EyePrescription.prescriber` is present, at least one of `name` or `npi` MUST be supplied.",
-      "type": "object",
-      "properties": {
-        "name": {
-          "title": "Prescriber display name (`Practitioner.name[0].text`), `1..=80` UTF-8 bytes, no ASCII control characters",
-          "description": "Prescriber display name (`Practitioner.name[0].text`), `1..=80` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.",
-          "examples": [
-            "Dr. Naomi Takahashi, OD"
-          ],
-          "type": "string",
-          "maxLength": 80
-        },
-        "npi": {
-          "title": "10-digit US National Provider Identifier (`Practitioner.identifier[0]` with `system: \"http://hl7.org/fhir/sid/us-npi\"`)",
-          "description": "10-digit US National Provider Identifier (`Practitioner.identifier[0]` with `system: \"http://hl7.org/fhir/sid/us-npi\"`). Omitted: not recorded.",
-          "$comment": "concept http://hl7.org/fhir/sid/us-npi",
-          "$ref": "#/$defs/NpiNumber"
-        }
-      },
-      "additionalProperties": false
-    },
-    "EyeSide": {
-      "title": "Laterality of the prescribed lens (`http://hl7.org/fhir/vision-eye-codes`)",
-      "description": "Laterality of the prescribed lens (`http://hl7.org/fhir/vision-eye-codes`).",
-      "type": "string",
-      "oneOf": [
-        {
-          "const": "right",
-          "description": "Right eye (oculus dexter, OD).",
-          "$comment": "concept http://hl7.org/fhir/vision-eye-codes|right"
-        },
-        {
-          "const": "left",
-          "description": "Left eye (oculus sinister, OS).",
-          "$comment": "concept http://hl7.org/fhir/vision-eye-codes|left"
-        }
-      ]
-    },
-    "GlaucomaDiagnosis": {
-      "title": "Glaucoma diagnostic category mapped to SNOMED CT (`http://snomed.info/sct`) on `Condition`",
-      "description": "Glaucoma diagnostic category mapped to SNOMED CT (`http://snomed.info/sct`) on `Condition`.",
-      "type": "string",
-      "oneOf": [
-        {
-          "const": "none",
-          "description": "Glaucoma explicitly ruled out (`verificationStatus = refuted`).",
-          "$comment": "concept http://snomed.info/sct|23986001"
-        },
-        {
-          "const": "suspect",
-          "description": "Glaucoma suspect (`verificationStatus = provisional`).",
-          "$comment": "concept http://snomed.info/sct|373413006"
-        },
-        {
-          "const": "poag",
-          "description": "Primary open-angle glaucoma (POAG).",
-          "$comment": "concept http://snomed.info/sct|77075001"
-        },
-        {
-          "const": "pacg",
-          "description": "Primary angle-closure glaucoma (PACG).",
-          "$comment": "concept http://snomed.info/sct|392289008"
-        },
-        {
-          "const": "ntg",
-          "description": "Normal-tension / low-tension glaucoma (NTG).",
-          "$comment": "concept http://snomed.info/sct|50485007"
-        },
-        {
-          "const": "secondary",
-          "description": "Secondary glaucoma.",
-          "$comment": "concept http://snomed.info/sct|95717004"
-        },
-        {
-          "const": "ocular-hypertension",
-          "description": "Ocular hypertension (OHT).",
-          "$comment": "concept http://snomed.info/sct|4210003"
-        }
-      ]
-    },
-    "LensDuration": {
-      "title": "Contact lens wear / replacement duration (`VisionPrescription.lensSpecification.duration`), emitted as a FHIR `SimpleQuantity` with `system: \"http://unitsofmeasure.org\"`",
-      "description": "Contact lens wear / replacement duration (`VisionPrescription.lensSpecification.duration`), emitted as a FHIR `SimpleQuantity` with `system: \"http://unitsofmeasure.org\"`.",
+    "Shc2EyeExamLensDuration": {
+      "title": "Closed `VisionPrescription.lensSpecification.duration` (`SimpleQuantity`, UCUM)",
+      "description": "Closed `VisionPrescription.lensSpecification.duration` (`SimpleQuantity`, UCUM).",
       "type": "object",
       "properties": {
         "value": {
-          "title": "Positive whole-number duration count (`1..=365`)",
-          "description": "Positive whole-number duration count (`1..=365`).",
-          "examples": [
-            1,
-            2
-          ],
+          "title": "Positive integer duration count (`1..=365`)",
+          "description": "Positive integer duration count (`1..=365`).",
           "type": "number",
           "minimum": 1,
           "maximum": 365
         },
         "unit": {
-          "title": "UCUM duration unit (`d`, `wk`, `mo`, or `a`)",
-          "description": "UCUM duration unit (`d`, `wk`, `mo`, or `a`).",
-          "$ref": "#/$defs/DurationUnit"
+          "title": "UCUM duration unit matching `code`",
+          "description": "UCUM duration unit matching `code`.",
+          "$ref": "#/$defs/Shc2EyeExamDurationUnit"
+        },
+        "system": {
+          "title": "Always `\"http://unitsofmeasure.org\"`",
+          "description": "Always `\"http://unitsofmeasure.org\"`.",
+          "const": "http://unitsofmeasure.org"
+        },
+        "code": {
+          "title": "UCUM duration code (`d`, `wk`, `mo`, or `a`)",
+          "description": "UCUM duration code (`d`, `wk`, `mo`, or `a`).",
+          "$ref": "#/$defs/Shc2EyeExamDurationUnit"
         }
       },
       "required": [
         "value",
-        "unit"
+        "unit",
+        "system",
+        "code"
       ],
       "additionalProperties": false
     },
-    "LensProduct": {
-      "title": "Prescribed vision product type (`http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct`)",
-      "description": "Prescribed vision product type (`http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct`).",
-      "type": "string",
-      "oneOf": [
-        {
-          "const": "lens",
-          "description": "Eyeglass / spectacle lens.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct|lens"
-        },
-        {
-          "const": "contact",
-          "description": "Contact lens.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct|contact"
-        }
-      ]
-    },
-    "LensSpec": {
-      "title": "Optical parameters for one eye and lens product (`VisionPrescription.lensSpecification[]`)",
-      "description": "Optical parameters for one eye and lens product (`VisionPrescription.lensSpecification[]`).",
+    "Shc2EyeExamLensSpec": {
+      "title": "Closed `VisionPrescription.lensSpecification` entry",
+      "description": "Closed `VisionPrescription.lensSpecification` entry.",
       "type": "object",
       "properties": {
         "product": {
-          "title": "Prescribed vision product type (`lensSpecification.product`)",
-          "description": "Prescribed vision product type (`lensSpecification.product`). Accepts a built-in keyword (`\"lens\"` or `\"contact\"`) or a custom FHIR R4 `CodeableConcept` escape (e.g., low-vision aid, prism clip-on, scleral lens, or `{ text }`).",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/LensProduct"
-            },
-            {
-              "$ref": "#/$defs/CodeableConcept"
-            }
-          ]
+          "title": "Vision product (`ex-visionprescriptionproduct#lens`, `#contact`, or custom `CodeableConcept`)",
+          "description": "Vision product (`ex-visionprescriptionproduct#lens`, `#contact`, or custom `CodeableConcept`).",
+          "$ref": "#/$defs/Shc2EyeExamCodeableConcept"
         },
         "eye": {
-          "title": "Target eye (`lensSpecification.eye`: `\"right\"` = OD, `\"left\"` = OS)",
-          "description": "Target eye (`lensSpecification.eye`: `\"right\"` = OD, `\"left\"` = OS).",
-          "$ref": "#/$defs/EyeSide"
+          "title": "Target eye (`\"right\"` = OD, `\"left\"` = OS)",
+          "description": "Target eye (`\"right\"` = OD, `\"left\"` = OS).",
+          "$ref": "#/$defs/Shc2EyeExamEyeSide"
         },
         "sphere": {
-          "title": "Spherical refractive power in diopters (`lensSpecification.sphere`), exact `0.25` D steps in `-25.00..=+25.00` D",
-          "description": "Spherical refractive power in diopters (`lensSpecification.sphere`), exact `0.25` D steps in `-25.00..=+25.00` D. Omitted: not specified.",
-          "examples": [
-            -2.25
-          ],
+          "title": "Spherical power in diopters (`-25.00..=+25.00`, exact `0.25` D steps)",
+          "description": "Spherical power in diopters (`-25.00..=+25.00`, exact `0.25` D steps).",
           "type": "number",
           "minimum": -25,
           "maximum": 25
         },
         "cylinder": {
-          "title": "Cylindrical astigmatism correction power in diopters (`lensSpecification.cylinder`), exact `0.25` D steps in `-12.00..=+12.00` D",
-          "description": "Cylindrical astigmatism correction power in diopters (`lensSpecification.cylinder`), exact `0.25` D steps in `-12.00..=+12.00` D. Omitted: not specified.",
-          "examples": [
-            -0.75
-          ],
+          "title": "Cylindrical astigmatism power in diopters (`-12.00..=+12.00`, exact `0.25` D steps)",
+          "description": "Cylindrical astigmatism power in diopters (`-12.00..=+12.00`, exact `0.25` D steps).",
           "type": "number",
           "minimum": -12,
           "maximum": 12
         },
         "axis": {
-          "title": "Astigmatism cylinder axis in whole integer degrees (`lensSpecification.axis`, `1..=180`)",
-          "description": "Astigmatism cylinder axis in whole integer degrees (`lensSpecification.axis`, `1..=180`). Omitted: not specified.",
-          "examples": [
-            180
-          ],
+          "title": "Cylinder axis in whole degrees (`1..=180`)",
+          "description": "Cylinder axis in whole degrees (`1..=180`).",
           "type": "number",
           "minimum": 1,
           "maximum": 180
         },
-        "add": {
-          "title": "Near-vision reading addition power in diopters (`lensSpecification.add`), exact `0.25` D steps in `+0.25..=+5.00` D",
-          "description": "Near-vision reading addition power in diopters (`lensSpecification.add`), exact `0.25` D steps in `+0.25..=+5.00` D. Omitted: not specified.",
-          "examples": [
-            2.25
-          ],
-          "type": "number",
-          "minimum": 0.25,
-          "maximum": 5
-        },
         "prism": {
-          "title": "Prismatic correction entries (`lensSpecification.prism[]`, `1..=2` entries, e.g., horizontal and vertical components; empty array `[]` is rejected)",
-          "description": "Prismatic correction entries (`lensSpecification.prism[]`, `1..=2` entries, e.g., horizontal and vertical components; empty array `[]` is rejected). Omitted: no prism prescribed.",
+          "title": "Optional prismatic correction entries (`1..=2`)",
+          "description": "Optional prismatic correction entries (`1..=2`).",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/Prism"
+            "$ref": "#/$defs/Shc2EyeExamPrism"
           },
           "minItems": 1,
           "maxItems": 2
         },
+        "add": {
+          "title": "Near reading add in diopters (`+0.25..=+5.00`, exact `0.25` D steps)",
+          "description": "Near reading add in diopters (`+0.25..=+5.00`, exact `0.25` D steps).",
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 5
+        },
         "power": {
-          "title": "Contact lens optical power in diopters (`lensSpecification.power`), exact `0.25` D steps in `-25.00..=+25.00` D",
-          "description": "Contact lens optical power in diopters (`lensSpecification.power`), exact `0.25` D steps in `-25.00..=+25.00` D. Omitted: not specified.",
-          "examples": [
-            -3.5
-          ],
+          "title": "Contact lens optical power in diopters (`-25.00..=+25.00`, exact `0.25` D steps)",
+          "description": "Contact lens optical power in diopters (`-25.00..=+25.00`, exact `0.25` D steps).",
           "type": "number",
           "minimum": -25,
           "maximum": 25
         },
         "backCurve": {
-          "title": "Contact lens base curve radius in millimeters (`lensSpecification.backCurve`), exact `0.01` mm steps in `6.00..=11.00` mm",
-          "description": "Contact lens base curve radius in millimeters (`lensSpecification.backCurve`), exact `0.01` mm steps in `6.00..=11.00` mm. Omitted: not specified.",
-          "examples": [
-            8.5
-          ],
+          "title": "Contact lens base curve radius in mm (`6.00..=11.00`, exact `0.01` mm steps)",
+          "description": "Contact lens base curve radius in mm (`6.00..=11.00`, exact `0.01` mm steps).",
           "type": "number",
           "minimum": 6,
           "maximum": 11
         },
         "diameter": {
-          "title": "Contact lens overall diameter in millimeters (`lensSpecification.diameter`), exact `0.1` mm steps in `8.0..=18.0` mm",
-          "description": "Contact lens overall diameter in millimeters (`lensSpecification.diameter`), exact `0.1` mm steps in `8.0..=18.0` mm. Omitted: not specified.",
-          "examples": [
-            14.5
-          ],
+          "title": "Contact lens overall diameter in mm (`8.0..=18.0`, exact `0.1` mm steps)",
+          "description": "Contact lens overall diameter in mm (`8.0..=18.0`, exact `0.1` mm steps).",
           "type": "number",
           "minimum": 8,
           "maximum": 18
         },
         "duration": {
-          "title": "Contact lens wear / replacement schedule (`lensSpecification.duration`, UCUM `d`, `wk`, `mo`, or `a`)",
-          "description": "Contact lens wear / replacement schedule (`lensSpecification.duration`, UCUM `d`, `wk`, `mo`, or `a`). Omitted: not specified.",
-          "$ref": "#/$defs/LensDuration"
+          "title": "Optional contact lens wear/replacement duration (`1..=365`, UCUM `d`/`wk`/`mo`/`a`)",
+          "description": "Optional contact lens wear/replacement duration (`1..=365`, UCUM `d`/`wk`/`mo`/`a`).",
+          "$ref": "#/$defs/Shc2EyeExamLensDuration"
         },
         "color": {
-          "title": "Lens tint or contact lens color (`lensSpecification.color`), `1..=32` UTF-8 bytes, no ASCII control characters (deduplicated on the wire when identical to the preceding spec)",
-          "description": "Lens tint or contact lens color (`lensSpecification.color`), `1..=32` UTF-8 bytes, no ASCII control characters (deduplicated on the wire when identical to the preceding spec). Omitted: not specified.",
-          "examples": [
-            "Visibility tint"
-          ],
+          "title": "Optional lens tint or color (`1..=32` UTF-8 bytes)",
+          "description": "Optional lens tint or color (`1..=32` UTF-8 bytes).",
           "type": "string",
           "maxLength": 32
         },
         "brand": {
-          "title": "Prescribed lens or contact lens brand (`lensSpecification.brand`), `1..=64` UTF-8 bytes, no ASCII control characters (deduplicated on the wire when identical to the preceding spec)",
-          "description": "Prescribed lens or contact lens brand (`lensSpecification.brand`), `1..=64` UTF-8 bytes, no ASCII control characters (deduplicated on the wire when identical to the preceding spec). Omitted: not specified.",
-          "examples": [
-            "Acuvue Oasys 1-Day for Astigmatism"
-          ],
+          "title": "Optional lens brand (`1..=64` UTF-8 bytes)",
+          "description": "Optional lens brand (`1..=64` UTF-8 bytes).",
           "type": "string",
           "maxLength": 64
         },
         "note": {
-          "title": "Optical coating, material, or dispensing note (`lensSpecification.note[0].text`), `1..=128` UTF-8 bytes, no ASCII control characters (deduplicated on the wire when identical to the preceding spec)",
-          "description": "Optical coating, material, or dispensing note (`lensSpecification.note[0].text`), `1..=128` UTF-8 bytes, no ASCII control characters (deduplicated on the wire when identical to the preceding spec). Omitted: not specified.",
-          "examples": [
-            "High-index 1.67 AR progressive, UV400"
-          ],
-          "type": "string",
-          "maxLength": 128
+          "title": "Optional coating or dispensing note (`1` `Annotation`, `1..=128` UTF-8 bytes)",
+          "description": "Optional coating or dispensing note (`1` `Annotation`, `1..=128` UTF-8 bytes).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2EyeExamAnnotation"
+          },
+          "minItems": 1,
+          "maxItems": 1
         }
       },
       "required": [
@@ -845,34 +526,452 @@
       ],
       "additionalProperties": false
     },
-    "NpiNumber": {
-      "title": "10-digit US National Provider Identifier string (`0000000000`..`9999999999`, exact 10 ASCII digits; encoded as a 34-bit unsigned integer and zero-padded to 10 digits on decode)",
-      "description": "10-digit US National Provider Identifier string (`0000000000`..`9999999999`, exact 10 ASCII digits; encoded as a 34-bit unsigned integer and zero-padded to 10 digits on decode).",
-      "$comment": "concept http://hl7.org/fhir/sid/us-npi",
-      "examples": [
-        "1487654321"
+    "Shc2EyeExamMedicationStatement": {
+      "title": "Closed FHIR R4 `MedicationStatement` (`shc2-eye-exam-medication-statement`) for topical drop regimen",
+      "description": "Closed FHIR R4 `MedicationStatement` (`shc2-eye-exam-medication-statement`) for topical drop regimen.",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"MedicationStatement\"`",
+          "description": "Always `\"MedicationStatement\"`.",
+          "const": "MedicationStatement"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2EyeExamResourceMeta"
+        },
+        "status": {
+          "title": "Always `\"active\"` (`@profile-fixed`, excludes `entered-in-error`)",
+          "description": "Always `\"active\"` (`@profile-fixed`, excludes `entered-in-error`).",
+          "const": "active"
+        },
+        "medicationCodeableConcept": {
+          "title": "Free-text ophthalmic drop regimen (`text` only, `1..=160` UTF-8 bytes)",
+          "description": "Free-text ophthalmic drop regimen (`text` only, `1..=160` UTF-8 bytes).",
+          "$ref": "#/$defs/Shc2EyeExamTextOnlyConcept"
+        },
+        "subject": {
+          "title": "Reference resolving to the Bundle's `Patient`",
+          "description": "Reference resolving to the Bundle's `Patient`.",
+          "$ref": "#/$defs/Shc2EyeExamReference"
+        },
+        "dosage": {
+          "title": "Single ophthalmic route dosage entry (`SNOMED#54485002` *Ophthalmic route*)",
+          "description": "Single ophthalmic route dosage entry (`SNOMED#54485002` *Ophthalmic route*).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2EyeExamOphthalmicDosage"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "resourceType",
+        "status",
+        "medicationCodeableConcept",
+        "subject",
+        "dosage"
       ],
-      "type": "string"
+      "additionalProperties": false
     },
-    "Prism": {
-      "title": "One prismatic correction component (`VisionPrescription.lensSpecification.prism[]`)",
-      "description": "One prismatic correction component (`VisionPrescription.lensSpecification.prism[]`).",
+    "Shc2EyeExamNpiIdentifier": {
+      "title": "Closed US NPI `Identifier` (`http://hl7.org/fhir/sid/us-npi`, 10 ASCII digits)",
+      "description": "Closed US NPI `Identifier` (`http://hl7.org/fhir/sid/us-npi`, 10 ASCII digits).",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "Always `\"http://hl7.org/fhir/sid/us-npi\"`",
+          "description": "Always `\"http://hl7.org/fhir/sid/us-npi\"`.",
+          "const": "http://hl7.org/fhir/sid/us-npi"
+        },
+        "value": {
+          "title": "10-digit US National Provider Identifier",
+          "description": "10-digit US National Provider Identifier.",
+          "$ref": "#/$defs/NpiNumber"
+        }
+      },
+      "required": [
+        "system",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamObsComponent": {
+      "title": "Discriminated union of closed `Observation.component` shapes",
+      "description": "Discriminated union of closed `Observation.component` shapes.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Shc2EyeExamSnellenComponent"
+        },
+        {
+          "$ref": "#/$defs/Shc2EyeExamPdComponent"
+        }
+      ]
+    },
+    "Shc2EyeExamObservation": {
+      "title": "Closed FHIR R4 ophthalmic `Observation` conforming to one of the 7 disjoint `eye-exam` Observation profiles: Pachymetry (`shc2-eye-exam-pachymetry-obs`), IOP (`shc2-eye-exam-iop-obs`), Visual Acuity (`shc2-eye-exam-va-obs`), Cup-to-Disc Ratio (`shc2-eye-exam-cup-disc-obs`), Visual Field MD/PSD (`shc2-eye-exam-vf-obs`), OCT RNFL (`shc2-eye-exam-rnfl-obs`), or Pupillary Distance (`shc2-eye-exam-pd-obs`)",
+      "description": "Closed FHIR R4 ophthalmic `Observation` conforming to one of the 7 disjoint `eye-exam` Observation profiles: Pachymetry (`shc2-eye-exam-pachymetry-obs`), IOP (`shc2-eye-exam-iop-obs`), Visual Acuity (`shc2-eye-exam-va-obs`), Cup-to-Disc Ratio (`shc2-eye-exam-cup-disc-obs`), Visual Field MD/PSD (`shc2-eye-exam-vf-obs`), OCT RNFL (`shc2-eye-exam-rnfl-obs`), or Pupillary Distance (`shc2-eye-exam-pd-obs`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Observation\"`",
+          "description": "Always `\"Observation\"`.",
+          "const": "Observation"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2EyeExamResourceMeta"
+        },
+        "status": {
+          "title": "Always `\"final\"` (`@profile-fixed`, excludes `entered-in-error`)",
+          "description": "Always `\"final\"` (`@profile-fixed`, excludes `entered-in-error`).",
+          "const": "final"
+        },
+        "category": {
+          "title": "Required `exam` observation category (`1` entry)",
+          "description": "Required `exam` observation category (`1` entry).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2EyeExamCodeableConcept"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "code": {
+          "title": "Closed observation metric code (LOINC, SNOMED CT co-coding for IOP, or `CodeSystem/eye-exam`)",
+          "description": "Closed observation metric code (LOINC, SNOMED CT co-coding for IOP, or `CodeSystem/eye-exam`).",
+          "$ref": "#/$defs/Shc2EyeExamCodeableConcept"
+        },
+        "subject": {
+          "title": "Reference resolving to the Bundle's `Patient`",
+          "description": "Reference resolving to the Bundle's `Patient`.",
+          "$ref": "#/$defs/Shc2EyeExamReference"
+        },
+        "effectiveDateTime": {
+          "title": "Effective date (`YYYY-MM-DD`) or timed clinic visit (`YYYY-MM-DDTHH:MM:00±HH:MM`)",
+          "description": "Effective date (`YYYY-MM-DD`) or timed clinic visit (`YYYY-MM-DDTHH:MM:00±HH:MM`). Required on visit and pupillary distance Observations; forbidden on baseline Pachymetry.",
+          "$ref": "#/$defs/EyeExamEffectiveDateTime"
+        },
+        "performer": {
+          "title": "Optional performer reference resolving to a Bundle `Practitioner` or `Organization`",
+          "description": "Optional performer reference resolving to a Bundle `Practitioner` or `Organization`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2EyeExamReference"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "valueQuantity": {
+          "title": "Closed UCUM measurement quantity (`mm[Hg]`, `{LogMAR}`, `{ratio}`, `dB`, `um`, or `mm`)",
+          "description": "Closed UCUM measurement quantity (`mm[Hg]`, `{LogMAR}`, `{ratio}`, `dB`, `um`, or `mm`).",
+          "$ref": "#/$defs/Shc2EyeExamQuantity"
+        },
+        "note": {
+          "title": "Optional visit clinical note (`1` `Annotation`, `1..=160` UTF-8 bytes; visit Observations only)",
+          "description": "Optional visit clinical note (`1` `Annotation`, `1..=160` UTF-8 bytes; visit Observations only).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2EyeExamAnnotation"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "bodySite": {
+          "title": "Lateralized anatomical eye structure (`SNOMED#1290032005` OD or `SNOMED#1290031003` OS)",
+          "description": "Lateralized anatomical eye structure (`SNOMED#1290032005` OD or `SNOMED#1290031003` OS). Required on all exam Observations; forbidden on Pupillary Distance Observations.",
+          "$ref": "#/$defs/Shc2EyeExamCodeableConcept"
+        },
+        "method": {
+          "title": "Optional tonometry technique (`Observation.method`, IOP Observations only; built-in SNOMED CT codes, `\"Other tonometry method\"`, or custom `CodeableConcept` escape)",
+          "description": "Optional tonometry technique (`Observation.method`, IOP Observations only; built-in SNOMED CT codes, `\"Other tonometry method\"`, or custom `CodeableConcept` escape).",
+          "$ref": "#/$defs/Shc2EyeExamCodeableConcept"
+        },
+        "component": {
+          "title": "Optional derived Snellen equivalent (`valueString` on Visual Acuity) or monocular pupillary distance (`valueQuantity` on Pupillary Distance)",
+          "description": "Optional derived Snellen equivalent (`valueString` on Visual Acuity) or monocular pupillary distance (`valueQuantity` on Pupillary Distance).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2EyeExamObsComponent"
+          },
+          "minItems": 1,
+          "maxItems": 2
+        }
+      },
+      "required": [
+        "resourceType",
+        "status",
+        "category",
+        "code",
+        "subject"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamOphthalmicDosage": {
+      "title": "Closed ophthalmic dosage entry carrying only `route = SNOMED#54485002`",
+      "description": "Closed ophthalmic dosage entry carrying only `route = SNOMED#54485002`.",
+      "type": "object",
+      "properties": {
+        "route": {
+          "title": "Ophthalmic route (`SNOMED#54485002`)",
+          "description": "Ophthalmic route (`SNOMED#54485002`).",
+          "$ref": "#/$defs/Shc2EyeExamCodeableConcept"
+        }
+      },
+      "required": [
+        "route"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamOrganization": {
+      "title": "Closed FHIR R4 `Organization` (`shc2-eye-exam-organization`) representing the eye clinic",
+      "description": "Closed FHIR R4 `Organization` (`shc2-eye-exam-organization`) representing the eye clinic.",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Organization\"`",
+          "description": "Always `\"Organization\"`.",
+          "const": "Organization"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2EyeExamResourceMeta"
+        },
+        "name": {
+          "title": "Required eye clinic or practice name (`1..=96` UTF-8 bytes)",
+          "description": "Required eye clinic or practice name (`1..=96` UTF-8 bytes).",
+          "examples": [
+            "Pacific Glaucoma & Optic Nerve Institute"
+          ],
+          "type": "string",
+          "maxLength": 96
+        },
+        "telecom": {
+          "title": "Optional clinic phone number (`1` `ContactPoint` with `system: \"phone\"`, `1..=32` UTF-8 bytes)",
+          "description": "Optional clinic phone number (`1` `ContactPoint` with `system: \"phone\"`, `1..=32` UTF-8 bytes).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2EyeExamPhone"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "resourceType",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamPatient": {
+      "title": "Closed FHIR R4 `Patient` (`shc2-eye-exam-patient`), required exactly once",
+      "description": "Closed FHIR R4 `Patient` (`shc2-eye-exam-patient`), required exactly once.",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Patient\"`",
+          "description": "Always `\"Patient\"`.",
+          "const": "Patient"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID (`\"0\"` on decoded output)",
+          "description": "Optional FHIR logical ID (`\"0\"` on decoded output).",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2EyeExamResourceMeta"
+        },
+        "name": {
+          "title": "Optional patient name (`1` entry with `family` and/or `1..=4` `given` names)",
+          "description": "Optional patient name (`1` entry with `family` and/or `1..=4` `given` names).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2EyeExamPatientName"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "gender": {
+          "title": "Optional patient administrative gender (`http://hl7.org/fhir/administrative-gender`)",
+          "description": "Optional patient administrative gender (`http://hl7.org/fhir/administrative-gender`).",
+          "$ref": "#/$defs/AdministrativeGender"
+        },
+        "birthDate": {
+          "title": "Optional patient date of birth (`YYYY-MM-DD`, `1900-01-01..=2155-12-31`)",
+          "description": "Optional patient date of birth (`YYYY-MM-DD`, `1900-01-01..=2155-12-31`).",
+          "$ref": "#/$defs/IsoDate"
+        }
+      },
+      "required": [
+        "resourceType"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamPatientName": {
+      "title": "Closed `HumanName` for `Patient` (`family` and/or `1..=4` `given` names)",
+      "description": "Closed `HumanName` for `Patient` (`family` and/or `1..=4` `given` names).",
+      "type": "object",
+      "properties": {
+        "family": {
+          "title": "Optional family name (`1..=64` UTF-8 bytes)",
+          "description": "Optional family name (`1..=64` UTF-8 bytes).",
+          "type": "string",
+          "maxLength": 64
+        },
+        "given": {
+          "title": "Optional given names (`1..=4` entries, each `1..=64` UTF-8 bytes)",
+          "description": "Optional given names (`1..=4` entries, each `1..=64` UTF-8 bytes).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        }
+      },
+      "additionalProperties": false
+    },
+    "Shc2EyeExamPdComponent": {
+      "title": "Closed `Observation.component` carrying a monocular PD `valueQuantity`",
+      "description": "Closed `Observation.component` carrying a monocular PD `valueQuantity`.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "`\"Right monocular pupillary distance\"` or `\"Left monocular pupillary distance\"`",
+          "description": "`\"Right monocular pupillary distance\"` or `\"Left monocular pupillary distance\"`.",
+          "$ref": "#/$defs/Shc2EyeExamTextOnlyConcept"
+        },
+        "valueQuantity": {
+          "title": "Monocular pupillary distance (`20.0..=45.0` mm, exact `0.5` mm steps, UCUM `mm`)",
+          "description": "Monocular pupillary distance (`20.0..=45.0` mm, exact `0.5` mm steps, UCUM `mm`).",
+          "$ref": "#/$defs/Shc2EyeExamQuantity"
+        }
+      },
+      "required": [
+        "code",
+        "valueQuantity"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamPhone": {
+      "title": "Closed phone `ContactPoint` (`system: \"phone\"`, `value` `1..=32` UTF-8 bytes)",
+      "description": "Closed phone `ContactPoint` (`system: \"phone\"`, `value` `1..=32` UTF-8 bytes).",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "Always `\"phone\"`",
+          "description": "Always `\"phone\"`.",
+          "const": "phone"
+        },
+        "value": {
+          "title": "Telephone number (`1..=32` UTF-8 bytes)",
+          "description": "Telephone number (`1..=32` UTF-8 bytes).",
+          "examples": [
+            "+1-415-555-0184"
+          ],
+          "type": "string",
+          "maxLength": 32
+        }
+      },
+      "required": [
+        "system",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamPractitioner": {
+      "title": "Closed FHIR R4 `Practitioner` (`shc2-eye-exam-practitioner`)",
+      "description": "Closed FHIR R4 `Practitioner` (`shc2-eye-exam-practitioner`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Practitioner\"`",
+          "description": "Always `\"Practitioner\"`.",
+          "const": "Practitioner"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2EyeExamResourceMeta"
+        },
+        "identifier": {
+          "title": "Optional 10-digit US National Provider Identifier (`http://hl7.org/fhir/sid/us-npi`)",
+          "description": "Optional 10-digit US National Provider Identifier (`http://hl7.org/fhir/sid/us-npi`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2EyeExamNpiIdentifier"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "name": {
+          "title": "Optional clinician display name (`1` `HumanName` carrying `text` only, `1..=80` UTF-8 bytes)",
+          "description": "Optional clinician display name (`1` `HumanName` carrying `text` only, `1..=80` UTF-8 bytes).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2EyeExamTextName"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "telecom": {
+          "title": "Optional clinician phone number (`1` `ContactPoint` with `system: \"phone\"`, `1..=32` UTF-8 bytes)",
+          "description": "Optional clinician phone number (`1` `ContactPoint` with `system: \"phone\"`, `1..=32` UTF-8 bytes).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2EyeExamPhone"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "resourceType"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamPrism": {
+      "title": "Closed `VisionPrescription.lensSpecification.prism` entry",
+      "description": "Closed `VisionPrescription.lensSpecification.prism` entry.",
       "type": "object",
       "properties": {
         "amount": {
-          "title": "Prism power in prism diopters (`Δ`), exact `0.25` steps in `0.25..=20.00`",
-          "description": "Prism power in prism diopters (`Δ`), exact `0.25` steps in `0.25..=20.00`. Maps to `lensSpecification.prism[].amount`.",
-          "examples": [
-            1.5
-          ],
+          "title": "Prism power in prism diopters (`0.25..=20.00`, exact `0.25` steps)",
+          "description": "Prism power in prism diopters (`0.25..=20.00`, exact `0.25` steps).",
           "type": "number",
           "minimum": 0.25,
           "maximum": 20
         },
         "base": {
-          "title": "Prism base direction (`lensSpecification.prism[].base`)",
-          "description": "Prism base direction (`lensSpecification.prism[].base`).",
-          "$ref": "#/$defs/PrismBase"
+          "title": "Prism base orientation (`http://hl7.org/fhir/vision-base-codes`)",
+          "description": "Prism base orientation (`http://hl7.org/fhir/vision-base-codes`).",
+          "$ref": "#/$defs/Shc2EyeExamPrismBase"
         }
       },
       "required": [
@@ -881,168 +980,386 @@
       ],
       "additionalProperties": false
     },
-    "PrismBase": {
-      "title": "Prism base orientation (`http://hl7.org/fhir/vision-base-codes`)",
-      "description": "Prism base orientation (`http://hl7.org/fhir/vision-base-codes`).",
+    "Shc2EyeExamPrismBase": {
+      "title": "Prism base orientation (`http://hl7.org/fhir/vision-base-codes`, required)",
+      "description": "Prism base orientation (`http://hl7.org/fhir/vision-base-codes`, required).",
       "type": "string",
-      "oneOf": [
-        {
-          "const": "up",
-          "description": "Base up (superior).",
-          "$comment": "concept http://hl7.org/fhir/vision-base-codes|up"
-        },
-        {
-          "const": "down",
-          "description": "Base down (inferior).",
-          "$comment": "concept http://hl7.org/fhir/vision-base-codes|down"
-        },
-        {
-          "const": "in",
-          "description": "Base in (nasal).",
-          "$comment": "concept http://hl7.org/fhir/vision-base-codes|in"
-        },
-        {
-          "const": "out",
-          "description": "Base out (temporal).",
-          "$comment": "concept http://hl7.org/fhir/vision-base-codes|out"
-        }
+      "enum": [
+        "up",
+        "down",
+        "in",
+        "out"
       ]
     },
-    "TimeHhMm": {
-      "title": "24-hour wall-clock time `HH:MM` (`00:00..=23:59`, encoded as an 11-bit minute-of-day integer `0..=1439`)",
-      "description": "24-hour wall-clock time `HH:MM` (`00:00..=23:59`, encoded as an 11-bit minute-of-day integer `0..=1439`).",
-      "examples": [
-        "09:15",
-        "15:45"
-      ],
-      "type": "string"
-    },
-    "TonometryCoding": {
-      "title": "One FHIR `Coding` inside a custom `TonometryMethodEscape` (`Observation.method.coding[0]`)",
-      "description": "One FHIR `Coding` inside a custom `TonometryMethodEscape` (`Observation.method.coding[0]`).",
+    "Shc2EyeExamQuantity": {
+      "title": "Closed UCUM `Quantity` without comparator or extensions",
+      "description": "Closed UCUM `Quantity` without comparator or extensions.",
       "type": "object",
       "properties": {
-        "system": {
-          "title": "CodeSystem URI (`1..=128` UTF-8 bytes, no ASCII control characters)",
-          "description": "CodeSystem URI (`1..=128` UTF-8 bytes, no ASCII control characters).",
-          "examples": [
-            "http://snomed.info/sct"
-          ],
+        "value": {
+          "title": "Exact decimal or integer measurement value",
+          "description": "Exact decimal or integer measurement value.",
+          "type": "number"
+        },
+        "unit": {
+          "title": "Human-readable unit (`1..=32` UTF-8 bytes)",
+          "description": "Human-readable unit (`1..=32` UTF-8 bytes).",
           "type": "string",
-          "maxLength": 128
+          "maxLength": 32
+        },
+        "system": {
+          "title": "Always `\"http://unitsofmeasure.org\"`",
+          "description": "Always `\"http://unitsofmeasure.org\"`.",
+          "const": "http://unitsofmeasure.org"
         },
         "code": {
-          "title": "Concept code (`1..=64` UTF-8 bytes, no ASCII control characters)",
-          "description": "Concept code (`1..=64` UTF-8 bytes, no ASCII control characters). Canonical rule: MUST NOT duplicate one of the 6 built-in SNOMED CT tonometry codes.",
+          "title": "UCUM unit code (`mm[Hg]`, `{LogMAR}`, `{ratio}`, `dB`, `um`, or `mm`)",
+          "description": "UCUM unit code (`mm[Hg]`, `{LogMAR}`, `{ratio}`, `dB`, `um`, or `mm`).",
+          "type": "string",
+          "maxLength": 32
+        }
+      },
+      "required": [
+        "value",
+        "unit",
+        "system",
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamReference": {
+      "title": "Closed FHIR R4 `Reference` carrying only an internal Bundle reference",
+      "description": "Closed FHIR R4 `Reference` carrying only an internal Bundle reference.",
+      "type": "object",
+      "properties": {
+        "reference": {
+          "title": "Internal Bundle reference URI (`resource:N`, `urn:uuid:...`, or `Type/id`), `1..=512` UTF-8 bytes",
+          "description": "Internal Bundle reference URI (`resource:N`, `urn:uuid:...`, or `Type/id`), `1..=512` UTF-8 bytes.",
           "examples": [
-            "164715003"
+            "resource:0"
           ],
           "type": "string",
-          "maxLength": 64
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "reference"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamResourceMeta": {
+      "title": "Closed resource `Meta` carrying only canonical `profile` URLs (`tag` forbidden)",
+      "description": "Closed resource `Meta` carrying only canonical `profile` URLs (`tag` forbidden).",
+      "type": "object",
+      "properties": {
+        "profile": {
+          "title": "Non-empty list of canonical StructureDefinition profile URLs",
+          "description": "Non-empty list of canonical StructureDefinition profile URLs.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "profile"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamRxExpirationExt": {
+      "title": "Authorized `shc2-eye-exam-rx-expiration` extension entry carrying `valueDate`",
+      "description": "Authorized `shc2-eye-exam-rx-expiration` extension entry carrying `valueDate`.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Always `\"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration\"`",
+          "description": "Always `\"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration\"`.",
+          "const": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration"
         },
-        "display": {
-          "title": "Optional human-readable display string (`1..=80` UTF-8 bytes, no ASCII control characters) preserved verbatim for offline display",
-          "description": "Optional human-readable display string (`1..=80` UTF-8 bytes, no ASCII control characters) preserved verbatim for offline display. Omitted: not recorded.",
+        "valueDate": {
+          "title": "Expiration calendar date (`YYYY-MM-DD`, strictly `1..=4095` days after `dateWritten`)",
+          "description": "Expiration calendar date (`YYYY-MM-DD`, strictly `1..=4095` days after `dateWritten`).",
+          "$ref": "#/$defs/IsoDate"
+        }
+      },
+      "required": [
+        "url",
+        "valueDate"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamSnellenComponent": {
+      "title": "Closed `Observation.component` carrying a derived Snellen `valueString`",
+      "description": "Closed `Observation.component` carrying a derived Snellen `valueString`.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "Always `{\"text\":\"Snellen equivalent (derived)\"}`",
+          "description": "Always `{\"text\":\"Snellen equivalent (derived)\"}`.",
+          "$ref": "#/$defs/Shc2EyeExamTextOnlyConcept"
+        },
+        "valueString": {
+          "title": "Deterministic Snellen equivalent string (e.g., `\"20/20\"`, `\"20/40\"`, `\"CF\"`, `\"NLP\"`)",
+          "description": "Deterministic Snellen equivalent string (e.g., `\"20/20\"`, `\"20/40\"`, `\"CF\"`, `\"NLP\"`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "valueString"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamTargetHighRange": {
+      "title": "Closed `Range` carrying only `high` (`5..=40` `mm[Hg]`)",
+      "description": "Closed `Range` carrying only `high` (`5..=40` `mm[Hg]`).",
+      "type": "object",
+      "properties": {
+        "high": {
+          "title": "Upper-bound target IOP (`5..=40` whole mmHg, UCUM `mm[Hg]`)",
+          "description": "Upper-bound target IOP (`5..=40` whole mmHg, UCUM `mm[Hg]`).",
+          "$ref": "#/$defs/Shc2EyeExamQuantity"
+        }
+      },
+      "required": [
+        "high"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamTargetIopGoal": {
+      "title": "Closed FHIR R4 `Goal` (`shc2-eye-exam-target-iop-goal`) for OD/OS target upper-bound IOP",
+      "description": "Closed FHIR R4 `Goal` (`shc2-eye-exam-target-iop-goal`) for OD/OS target upper-bound IOP.",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Goal\"`",
+          "description": "Always `\"Goal\"`.",
+          "const": "Goal"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2EyeExamResourceMeta"
+        },
+        "lifecycleStatus": {
+          "title": "Always `\"active\"` (`@profile-fixed`, excludes `entered-in-error`)",
+          "description": "Always `\"active\"` (`@profile-fixed`, excludes `entered-in-error`).",
+          "const": "active"
+        },
+        "description": {
+          "title": "Target description (`text` only, `1..=80` UTF-8 bytes)",
+          "description": "Target description (`text` only, `1..=80` UTF-8 bytes).",
+          "$ref": "#/$defs/Shc2EyeExamTextOnlyConcept"
+        },
+        "subject": {
+          "title": "Reference resolving to the Bundle's `Patient`",
+          "description": "Reference resolving to the Bundle's `Patient`.",
+          "$ref": "#/$defs/Shc2EyeExamReference"
+        },
+        "target": {
+          "title": "Single target carrying `measure` (`LOINC#79892-6` OD or `79893-4` OS) and `detailRange.high` (`5..=40` `mm[Hg]`)",
+          "description": "Single target carrying `measure` (`LOINC#79892-6` OD or `79893-4` OS) and `detailRange.high` (`5..=40` `mm[Hg]`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2EyeExamGoalTarget"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "resourceType",
+        "lifecycleStatus",
+        "description",
+        "subject",
+        "target"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamTextName": {
+      "title": "Closed `HumanName` for `Practitioner` (`text` only)",
+      "description": "Closed `HumanName` for `Practitioner` (`text` only).",
+      "type": "object",
+      "properties": {
+        "text": {
+          "title": "Full clinician display name (`1..=80` UTF-8 bytes)",
+          "description": "Full clinician display name (`1..=80` UTF-8 bytes).",
           "examples": [
-            "Schiotz tonometry"
+            "Dr. Elena Rostova, MD"
           ],
           "type": "string",
           "maxLength": 80
         }
       },
       "required": [
-        "system",
-        "code"
+        "text"
       ],
       "additionalProperties": false
     },
-    "TonometryMethod": {
-      "title": "Intraocular pressure tonometry measurement technique mapped to `Observation.method`",
-      "description": "Intraocular pressure tonometry measurement technique mapped to `Observation.method`. Accepts a built-in SNOMED CT keyword, `\"other\"`, or a custom `TonometryMethodEscape`.",
-      "anyOf": [
-        {
-          "type": "string",
-          "oneOf": [
-            {
-              "const": "goldmann",
-              "description": "Goldmann applanation tonometry (slit-lamp reference standard).",
-              "$comment": "concept http://snomed.info/sct|389152008"
-            },
-            {
-              "const": "icare-rebound",
-              "description": "iCare handheld rebound tonometry.",
-              "$comment": "concept http://snomed.info/sct|1286870002"
-            },
-            {
-              "const": "tonopen",
-              "description": "Tono-Pen handheld electronic applanation tonometry.",
-              "$comment": "concept http://snomed.info/sct|252803002"
-            },
-            {
-              "const": "non-contact-air",
-              "description": "Non-contact (air-puff) tonometry.",
-              "$comment": "concept http://snomed.info/sct|389150000"
-            },
-            {
-              "const": "pneumatonometry",
-              "description": "Pneumatic tonometry (pneumatonometry).",
-              "$comment": "concept http://snomed.info/sct|252804008"
-            },
-            {
-              "const": "perkins",
-              "description": "Perkins handheld applanation tonometry.",
-              "$comment": "concept http://snomed.info/sct|389151001"
-            },
-            {
-              "const": "other",
-              "description": "Other unspecified tonometry technique (`method.text = \"Other tonometry method\"`)."
-            }
-          ]
-        },
-        {
-          "description": "Custom FHIR `CodeableConcept` escape for any other coded or named tonometry technique.",
-          "$ref": "#/$defs/TonometryMethodEscape"
-        }
-      ]
-    },
-    "TonometryMethodEscape": {
-      "title": "Natural FHIR `CodeableConcept` escape hatch for custom tonometry instruments or techniques not in the built-in SNOMED CT keyword table (e.g., Schiøtz indentation, Pascal dynamic contour tonometry, Ocular Response Analyzer)",
-      "description": "Natural FHIR `CodeableConcept` escape hatch for custom tonometry instruments or techniques not in the built-in SNOMED CT keyword table (e.g., Schiøtz indentation, Pascal dynamic contour tonometry, Ocular Response Analyzer).\n\nCross-field rules: - At least one of `coding` or `text` MUST be supplied. - `coding` (if provided) MUST NOT match one of the 6 built-in SNOMED CT tonometry codes. - Text-only `{ \"text\": \"Other tonometry method\" }` is rejected (use `\"other\"` instead).",
+    "Shc2EyeExamTextOnlyConcept": {
+      "title": "Closed text-only `CodeableConcept`",
+      "description": "Closed text-only `CodeableConcept`.",
       "type": "object",
       "properties": {
-        "coding": {
-          "title": "Optional single-element `Coding` array (`Observation.method.coding[0]`)",
-          "description": "Optional single-element `Coding` array (`Observation.method.coding[0]`). Omitted: text-only `CodeableConcept`.",
+        "text": {
+          "title": "Required human-readable text (`1..=160` UTF-8 bytes)",
+          "description": "Required human-readable text (`1..=160` UTF-8 bytes).",
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamVisionPrescription": {
+      "title": "Closed FHIR R4 `VisionPrescription` (`shc2-eye-exam-vision-prescription`) with `1..1` `prescriber` (`Practitioner` reference or `data-absent-reason: unknown`) and optional `shc2-eye-exam-rx-expiration` extension",
+      "description": "Closed FHIR R4 `VisionPrescription` (`shc2-eye-exam-vision-prescription`) with `1..1` `prescriber` (`Practitioner` reference or `data-absent-reason: unknown`) and optional `shc2-eye-exam-rx-expiration` extension.",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"VisionPrescription\"`",
+          "description": "Always `\"VisionPrescription\"`.",
+          "const": "VisionPrescription"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2EyeExamResourceMeta"
+        },
+        "extension": {
+          "title": "Optional prescription expiration date extension (`shc2-eye-exam-rx-expiration`, `valueDate`)",
+          "description": "Optional prescription expiration date extension (`shc2-eye-exam-rx-expiration`, `valueDate`).",
           "type": "array",
-          "prefixItems": [
-            {
-              "$ref": "#/$defs/TonometryCoding"
-            }
-          ],
-          "items": false,
+          "items": {
+            "$ref": "#/$defs/Shc2EyeExamRxExpirationExt"
+          },
           "minItems": 1,
           "maxItems": 1
         },
-        "text": {
-          "title": "Optional human-readable method text (`Observation.method.text`), `1..=80` UTF-8 bytes, no ASCII control characters",
-          "description": "Optional human-readable method text (`Observation.method.text`), `1..=80` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.",
-          "examples": [
-            "Pascal dynamic contour tonometry"
-          ],
-          "type": "string",
-          "maxLength": 80
+        "status": {
+          "title": "Always `\"active\"` (`@profile-fixed`, excludes `entered-in-error`)",
+          "description": "Always `\"active\"` (`@profile-fixed`, excludes `entered-in-error`).",
+          "const": "active"
+        },
+        "created": {
+          "title": "Date prescription was created (`YYYY-MM-DD`, must equal `dateWritten`)",
+          "description": "Date prescription was created (`YYYY-MM-DD`, must equal `dateWritten`).",
+          "$ref": "#/$defs/IsoDate"
+        },
+        "patient": {
+          "title": "Reference resolving to the Bundle's `Patient`",
+          "description": "Reference resolving to the Bundle's `Patient`.",
+          "$ref": "#/$defs/Shc2EyeExamReference"
+        },
+        "dateWritten": {
+          "title": "Date prescription was written (`YYYY-MM-DD`, `1900-01-01..=2155-12-31`)",
+          "description": "Date prescription was written (`YYYY-MM-DD`, `1900-01-01..=2155-12-31`).",
+          "$ref": "#/$defs/IsoDate"
+        },
+        "prescriber": {
+          "title": "Required `1..1` prescribing `Practitioner` reference OR `data-absent-reason: unknown`",
+          "description": "Required `1..1` prescribing `Practitioner` reference OR `data-absent-reason: unknown`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Shc2EyeExamReference"
+            },
+            {
+              "$ref": "#/$defs/Shc2EyeExamDarUnknown"
+            }
+          ]
+        },
+        "lensSpecification": {
+          "title": "Optical lens specifications (`1..=4` entries in exact input order)",
+          "description": "Optical lens specifications (`1..=4` entries in exact input order).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2EyeExamLensSpec"
+          },
+          "minItems": 1,
+          "maxItems": 4
         }
       },
+      "required": [
+        "resourceType",
+        "status",
+        "created",
+        "patient",
+        "dateWritten",
+        "prescriber",
+        "lensSpecification"
+      ],
       "additionalProperties": false
     },
-    "UnixEpochSeconds": {
-      "title": "Non-negative integer UNIX epoch seconds",
-      "description": "Non-negative integer UNIX epoch seconds.",
-      "examples": [
-        1802000000
+    "ShlInput": {
+      "title": "Optional embedded SMART Health Link carried alongside `bundle` in card contents",
+      "description": "Optional embedded SMART Health Link carried alongside `bundle` in card contents.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Manifest URL (`1..=512` UTF-8 bytes; `\"https://\"` prefix is elided on the wire)",
+          "description": "Manifest URL (`1..=512` UTF-8 bytes; `\"https://\"` prefix is elided on the wire).",
+          "examples": [
+            "https://eyecare.example.org/shl/poag-ramirez-2026"
+          ],
+          "type": "string",
+          "maxLength": 512
+        },
+        "key": {
+          "title": "256-bit AES-GCM decryption key (43 base64url chars, no padding)",
+          "description": "256-bit AES-GCM decryption key (43 base64url chars, no padding).",
+          "$ref": "#/$defs/ShlKey"
+        },
+        "exp": {
+          "title": "Optional UNIX epoch expiration timestamp in seconds (`0..=9007199254740991`)",
+          "description": "Optional UNIX epoch expiration timestamp in seconds (`0..=9007199254740991`).",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "flag": {
+          "title": "Optional SMART Health Link flags (`\"L\"`, `\"P\"`, `\"LP\"`, or custom `1..=16` bytes)",
+          "description": "Optional SMART Health Link flags (`\"L\"`, `\"P\"`, `\"LP\"`, or custom `1..=16` bytes).",
+          "type": "string",
+          "maxLength": 16
+        },
+        "label": {
+          "title": "Optional human-readable link label (`1..=128` UTF-8 bytes)",
+          "description": "Optional human-readable link label (`1..=128` UTF-8 bytes).",
+          "type": "string",
+          "maxLength": 128
+        },
+        "v": {
+          "title": "Optional SMART Health Link protocol version (must be `1` if supplied; omitted on decode)",
+          "description": "Optional SMART Health Link protocol version (must be `1` if supplied; omitted on decode).",
+          "const": 1,
+          "minimum": 1,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "url",
+        "key"
       ],
-      "type": "number",
-      "minimum": 0
+      "additionalProperties": false
+    },
+    "ShlKey": {
+      "title": "Unpadded 43-character base64url-encoded 256-bit (32-byte) AES-GCM decryption key",
+      "description": "Unpadded 43-character base64url-encoded 256-bit (32-byte) AES-GCM decryption key.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
     }
   }
 }

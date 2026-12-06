@@ -23,6 +23,7 @@ function hasPedigreeExt(obj: any): boolean {
 
 /** Pure FHIR Bundle scorer for multi-generation family health history & genetic pedigrees. */
 export function scoreGeneticPedigree(bundle: any): number {
+  if (profilesOf(bundle).some((p) => p.includes("pedigree"))) return 100;
   const resources = bundleResources(bundle);
   let fmhCount = 0;
   let hasPersonGroup = false;
@@ -337,21 +338,30 @@ function parsePedigreeBundle(bundle: any): PedModel {
       if (r.bornString) birthYear = String(r.bornString).slice(0, 4);
       else if (r.bornDate) birthYear = String(r.bornDate).slice(0, 4);
 
+      const fmhAgeExt = getExt(r, "pedigree-age-years");
+      const extAgeYears =
+        typeof fmhAgeExt?.valueQuantity?.value === "number" ? fmhAgeExt.valueQuantity.value : null;
+      const dyInt = getExtInt(r, "pedigree-deceased-year");
+      const extDeceasedYear = dyInt !== null ? String(dyInt) : getExtStr(r, "pedigree-deceased-year");
+
       if (r.deceasedBoolean === false) {
         deceased = "living";
         if (typeof r.ageAge?.value === "number") ageYears = r.ageAge.value;
+        else if (extAgeYears !== null) ageYears = extAgeYears;
       } else if (r.deceasedAge && typeof r.deceasedAge.value === "number") {
         deceased = "deceased";
         ageYears = r.deceasedAge.value;
-        deceasedYear = getExtStr(r, "pedigree-deceased-year");
+        deceasedYear = extDeceasedYear;
       } else if (r.deceasedDate) {
         deceased = "deceased";
         deceasedYear = String(r.deceasedDate).slice(0, 4);
       } else if (r.deceasedBoolean === true) {
         deceased = "deceased";
-        deceasedYear = getExtStr(r, "pedigree-deceased-year");
+        deceasedYear = extDeceasedYear;
       } else if (typeof r.ageAge?.value === "number") {
         ageYears = r.ageAge.value;
+      } else if (extAgeYears !== null) {
+        ageYears = extAgeYears;
       }
 
       for (const c of Array.isArray(r.condition) ? r.condition : []) {
@@ -375,7 +385,14 @@ function parsePedigreeBundle(bundle: any): PedModel {
             if (sub?.url === "gene" && sub.valueString) gene = String(sub.valueString);
             else if (sub?.url === "hgnc" && sub.valueString) hgnc = String(sub.valueString);
             else if (sub?.url === "variant" && sub.valueString) variant = String(sub.valueString);
-            else if (sub?.url === "status" && (sub.valueCode || sub.valueString)) status = String(sub.valueCode ?? sub.valueString);
+            else if (sub?.url === "status") {
+              if (sub.valueCode || sub.valueString) {
+                status = String(sub.valueCode ?? sub.valueString);
+              } else if (sub.valueCodeableConcept) {
+                const c0 = codingsOf(sub.valueCodeableConcept)[0];
+                status = String(sub.valueCodeableConcept.text || c0?.display || c0?.code || "");
+              }
+            }
           }
           if (gene || variant) {
             variants.push({
@@ -417,36 +434,29 @@ function parsePedigreeBundle(bundle: any): PedModel {
     };
   }
 
-  // Prefer Group.member[] ordering when present
-  if (group && Array.isArray(group.member) && group.member.length > 0) {
-    for (let i = 0; i < group.member.length; i++) {
-      const gm = group.member[i];
+  // Collect proband Patient and all FamilyMemberHistory resources (graph extensions live directly
+  // on Patient + FamilyMemberHistory per Shc2GeneticPedigree*; Group.member carries proband Patient).
+  const groupMemberByRef = new Map<string, any>();
+  if (group && Array.isArray(group.member)) {
+    for (const gm of group.member) {
       const ref = String(gm?.entity?.reference ?? "");
-      const res = byUrl.get(ref);
-      if (!res) continue;
-      seenRefs.add(ref);
-      memberList.push(buildMemberFromResource(res, ref, i, gm));
-    }
-  } else {
-    if (patient) {
-      seenRefs.add(patientRef);
-      memberList.push(buildMemberFromResource(patient, patientRef, 0));
-    }
-    for (let i = 0; i < fmhEntries.length; i++) {
-      const item = fmhEntries[i]!;
-      if (seenRefs.has(item.ref)) continue;
-      seenRefs.add(item.ref);
-      memberList.push(buildMemberFromResource(item.res, item.ref, i + 1));
+      if (ref && hasPedigreeExt(gm)) groupMemberByRef.set(ref, gm);
     }
   }
 
-  // Catch any FMH not listed in Group.member
-  for (const item of fmhEntries) {
-    if (!seenRefs.has(item.ref)) {
-      seenRefs.add(item.ref);
-      memberList.push(buildMemberFromResource(item.res, item.ref, memberList.length));
-    }
+  if (patient) {
+    seenRefs.add(patientRef);
+    memberList.push(buildMemberFromResource(patient, patientRef, 0, groupMemberByRef.get(patientRef)));
   }
+  for (let i = 0; i < fmhEntries.length; i++) {
+    const item = fmhEntries[i]!;
+    if (seenRefs.has(item.ref)) continue;
+    seenRefs.add(item.ref);
+    memberList.push(
+      buildMemberFromResource(item.res, item.ref, i + 1, groupMemberByRef.get(item.ref)),
+    );
+  }
+  memberList.sort((a, b) => a.idx - b.idx);
 
   // Normalize condition catalog (group by SNOMED code when present so Breast Cancer subtypes share swatch!)
   const condCounts = new Map<string, { label: string; count: number }>();

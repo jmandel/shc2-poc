@@ -3,12 +3,12 @@
   "$id": "https://lab.smarthealth.cards/codecs/genetic-pedigree/model.schema.json",
   "$comment": "Derived from codecs/genetic-pedigree/model.d.ts by tools/gen-schema.ts. Do not edit by hand; model.d.ts is normative.",
   "title": "genetic-pedigree model",
-  "description": "Root input model for a `genetic-pedigree` card: a 1–48 member multi-generation family health history and pedigree adjacency graph with optional genetic variant findings and an optional embedded SMART Health Link.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`) containing the proband `Patient` (`resource:0`), optional `Practitioner` and `Organization`, a pedigree `Group`, proband `Condition` and variant `Observation` resources, and one `FamilyMemberHistory` per non-proband relative.",
-  "$ref": "#/$defs/GeneticPedigree",
+  "description": "Canonical CODEC-ABI v0.2 card-contents envelope accepted by `shc_encode` and emitted by `shc_decode` for `genetic-pedigree`.\n\nStrictly requires `bundle` (`Shc2GeneticPedigreeBundle`) and accepts an optional embedded SMART Health Link (`shlink`). Bare `{ \"resourceType\": \"Bundle\", ... }`, empty `{}`, link-only `{ \"shlink\": ... }`, and unknown keys are rejected.",
+  "$ref": "#/$defs/Shc2GeneticPedigreeCardContents",
   "$defs": {
-    "AdministrativeSex": {
-      "title": "Administrative sex (`http://hl7.org/fhir/administrative-gender`)",
-      "description": "Administrative sex (`http://hl7.org/fhir/administrative-gender`).",
+    "AdministrativeGender": {
+      "title": "FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`, required)",
+      "description": "FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`, required).",
       "type": "string",
       "oneOf": [
         {
@@ -41,305 +41,20 @@
       ],
       "type": "string"
     },
-    "BuiltInGene": {
-      "title": "31 built-in hereditary clinical genetics genes encoded in 5 bits on the wire with automatic HGNC (`http://www.genenames.org/geneId`) hydration on decode",
-      "description": "31 built-in hereditary clinical genetics genes encoded in 5 bits on the wire with automatic HGNC (`http://www.genenames.org/geneId`) hydration on decode. Any other gene symbol is preserved losslessly via the string-pool escape code (`31`).",
-      "type": "string",
-      "oneOf": [
-        {
-          "const": "BRCA1",
-          "description": "BRCA1 DNA repair associated.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:1100"
-        },
-        {
-          "const": "BRCA2",
-          "description": "BRCA2 DNA repair associated.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:1101"
-        },
-        {
-          "const": "PALB2",
-          "description": "Partner and localizer of BRCA2.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:26144"
-        },
-        {
-          "const": "CHEK2",
-          "description": "Checkpoint kinase 2.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:16627"
-        },
-        {
-          "const": "ATM",
-          "description": "ATM serine/threonine kinase.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:795"
-        },
-        {
-          "const": "TP53",
-          "description": "Tumor protein p53.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:11998"
-        },
-        {
-          "const": "PTEN",
-          "description": "Phosphatase and tensin homolog.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:9588"
-        },
-        {
-          "const": "CDH1",
-          "description": "Cadherin 1.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:1748"
-        },
-        {
-          "const": "MLH1",
-          "description": "MutL homolog 1.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:7127"
-        },
-        {
-          "const": "MSH2",
-          "description": "MutS homolog 2.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:7325"
-        },
-        {
-          "const": "MSH6",
-          "description": "MutS homolog 6.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:7329"
-        },
-        {
-          "const": "PMS2",
-          "description": "PMS1 homolog 2.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:9122"
-        },
-        {
-          "const": "EPCAM",
-          "description": "Epithelial cell adhesion molecule.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:11529"
-        },
-        {
-          "const": "APC",
-          "description": "APC regulator of WNT signaling pathway.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:583"
-        },
-        {
-          "const": "MUTYH",
-          "description": "MutY DNA glycosylase.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:7527"
-        },
-        {
-          "const": "MYBPC3",
-          "description": "Myosin binding protein C3.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:7551"
-        },
-        {
-          "const": "MYH7",
-          "description": "Myosin heavy chain 7.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:7577"
-        },
-        {
-          "const": "TNNT2",
-          "description": "Troponin T2, cardiac type.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:11949"
-        },
-        {
-          "const": "LMNA",
-          "description": "Lamin A/C.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:6636"
-        },
-        {
-          "const": "SCN5A",
-          "description": "Sodium voltage-gated channel alpha subunit 5.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:10593"
-        },
-        {
-          "const": "KCNQ1",
-          "description": "Potassium voltage-gated channel subfamily Q member 1.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:6294"
-        },
-        {
-          "const": "KCNH2",
-          "description": "Potassium voltage-gated channel subfamily H member 2.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:6251"
-        },
-        {
-          "const": "FBN1",
-          "description": "Fibrillin 1.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:3603"
-        },
-        {
-          "const": "LDLR",
-          "description": "Low density lipoprotein receptor.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:6547"
-        },
-        {
-          "const": "APOB",
-          "description": "Apolipoprotein B.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:603"
-        },
-        {
-          "const": "PCSK9",
-          "description": "Proprotein convertase subtilisin/kexin type 9.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:20001"
-        },
-        {
-          "const": "HTT",
-          "description": "Huntingtin.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:4851"
-        },
-        {
-          "const": "CFTR",
-          "description": "CF transmembrane conductance regulator.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:1884"
-        },
-        {
-          "const": "HBB",
-          "description": "Hemoglobin subunit beta.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:4827"
-        },
-        {
-          "const": "APOE",
-          "description": "Apolipoprotein E.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:613"
-        },
-        {
-          "const": "STK11",
-          "description": "Serine/threonine kinase 11.",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:11389"
-        }
-      ]
-    },
-    "CodeableConcept": {
-      "title": "Standard FHIR R4 `CodeableConcept` escape hatch accepted on all 3 clinical pedigree coded enums (`relationToProband`, `conditions[].condition`, and `variants[].status`)",
-      "description": "Standard FHIR R4 `CodeableConcept` escape hatch accepted on all 3 clinical pedigree coded enums (`relationToProband`, `conditions[].condition`, and `variants[].status`).\n\nWire encoding: signalled by the field's highest bitfield sentinel (`2^k - 1`), followed by `ncodings` (`3` bits, `0..=4`), `has_text` (`1` bit), per-coding `(has_system, has_code, has_display)` flags, and pooled UTF-8 strings.\n\nCross-field rule: At least one of non-empty `coding` (`1..=4` entries) or non-empty `text` MUST be present. When `coding` is present, it MUST contain at least 1 entry.",
-      "type": "object",
-      "properties": {
-        "coding": {
-          "title": "Optional coded representations (`1..=4` entries when present; omit when absent)",
-          "description": "Optional coded representations (`1..=4` entries when present; omit when absent).",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Coding"
-          },
-          "minItems": 1,
-          "maxItems": 4
-        },
-        "text": {
-          "title": "Optional human-readable text preserved offline (`1..=240` UTF-8 bytes, no ASCII control characters)",
-          "description": "Optional human-readable text preserved offline (`1..=240` UTF-8 bytes, no ASCII control characters).",
-          "examples": [
-            "Maternal granddaughter"
-          ],
-          "type": "string",
-          "maxLength": 240
-        }
-      },
-      "additionalProperties": false
-    },
-    "Coding": {
-      "title": "Standard FHIR R4 `Coding` entry carried inside a `CodeableConcept` escape hatch",
-      "description": "Standard FHIR R4 `Coding` entry carried inside a `CodeableConcept` escape hatch.\n\nCross-field rule: At least one of `system`, `code`, or `display` MUST be present. All present strings MUST be non-empty valid UTF-8 with no ASCII control characters (`< 0x20` or `0x7F`). Zero synthetic or placeholder URIs are fabricated by the codec.",
-      "type": "object",
-      "properties": {
-        "system": {
-          "title": "Code system URI (e.g., `\"http://terminology.hl7.org/CodeSystem/v3-RoleCode\"`, `\"http://snomed.info/sct\"`, `\"http://hl7.org/fhir/sid/icd-10-cm\"`, `\"http://purl.obolibrary.org/obo/mondo.owl\"`, `\"https://www.omim.org\"`, `\"http://loinc.org\"`), `1..=128` UTF-8 bytes",
-          "description": "Code system URI (e.g., `\"http://terminology.hl7.org/CodeSystem/v3-RoleCode\"`, `\"http://snomed.info/sct\"`, `\"http://hl7.org/fhir/sid/icd-10-cm\"`, `\"http://purl.obolibrary.org/obo/mondo.owl\"`, `\"https://www.omim.org\"`, `\"http://loinc.org\"`), `1..=128` UTF-8 bytes.",
-          "examples": [
-            "http://terminology.hl7.org/CodeSystem/v3-RoleCode"
-          ],
-          "type": "string",
-          "maxLength": 128
-        },
-        "code": {
-          "title": "Code symbol within `system`, `1..=64` UTF-8 bytes",
-          "description": "Code symbol within `system`, `1..=64` UTF-8 bytes.",
-          "examples": [
-            "GRNDDAU"
-          ],
-          "type": "string",
-          "maxLength": 64
-        },
-        "display": {
-          "title": "Human-readable offline display label, `1..=128` UTF-8 bytes",
-          "description": "Human-readable offline display label, `1..=128` UTF-8 bytes.",
-          "examples": [
-            "granddaughter"
-          ],
-          "type": "string",
-          "maxLength": 128
-        }
-      },
-      "additionalProperties": false
-    },
-    "EmbeddedLink": {
-      "title": "Embedded SMART Health Link carried inside card contents alongside the pedigree FHIR Bundle",
-      "description": "Embedded SMART Health Link carried inside card contents alongside the pedigree FHIR Bundle. When present, `shc_decode` emits `{\"bundle\":<FhirBundle>,\"shlink\":<EmbeddedLink>}`.",
-      "type": "object",
-      "properties": {
-        "url": {
-          "title": "Manifest or encrypted payload URL (`1..=512` UTF-8 bytes)",
-          "description": "Manifest or encrypted payload URL (`1..=512` UTF-8 bytes). Leading `\"https://\"` is elided to 1 bit on the wire.",
-          "examples": [
-            "https://lab.smarthealth.cards/demo-shl/pedigree-full.jwe"
-          ],
-          "type": "string",
-          "maxLength": 512
-        },
-        "key": {
-          "title": "32-byte symmetric decryption key encoded as 43 unpadded base64url characters with canonical zero trailing bits (stored raw outside the string pool on the wire)",
-          "description": "32-byte symmetric decryption key encoded as 43 unpadded base64url characters with canonical zero trailing bits (stored raw outside the string pool on the wire).",
-          "examples": [
-            "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
-          ],
-          "$ref": "#/$defs/Base64UrlKey32"
-        },
-        "exp": {
-          "title": "Optional link expiration as Unix epoch seconds (unsigned integer)",
-          "description": "Optional link expiration as Unix epoch seconds (unsigned integer). Omitted: no expiration encoded.",
-          "examples": [
-            1893456000
-          ],
-          "$ref": "#/$defs/UnixEpochSeconds",
-          "minimum": 0
-        },
-        "flag": {
-          "title": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes; `\"L\"`, `\"P\"`, and `\"LP\"` pack in 2 bits)",
-          "description": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes; `\"L\"`, `\"P\"`, and `\"LP\"` pack in 2 bits). Omitted: no flags encoded.",
-          "examples": [
-            "LP"
-          ],
-          "type": "string",
-          "maxLength": 16
-        },
-        "label": {
-          "title": "Optional human-readable link label (`1..=128` UTF-8 bytes)",
-          "description": "Optional human-readable link label (`1..=128` UTF-8 bytes). Omitted: no label encoded.",
-          "examples": [
-            "Full HBOC genetic counseling note & panel PDF"
-          ],
-          "type": "string",
-          "maxLength": 128
-        }
-      },
-      "required": [
-        "url",
-        "key"
-      ],
-      "additionalProperties": false
-    },
     "FamilyHistoryStatus": {
-      "title": "FHIR R4 required `FamilyMemberHistory.status` (`http://hl7.org/fhir/history-status`)",
-      "description": "FHIR R4 required `FamilyMemberHistory.status` (`http://hl7.org/fhir/history-status`).",
+      "title": "Closed `FamilyMemberHistory.status` (`http://hl7.org/fhir/history-status`) excluding `entered-in-error` per `Shc2GeneticPedigreeFmhStatusVS`",
+      "description": "Closed `FamilyMemberHistory.status` (`http://hl7.org/fhir/history-status`) excluding `entered-in-error` per `Shc2GeneticPedigreeFmhStatusVS`.",
       "type": "string",
       "oneOf": [
+        {
+          "const": "completed",
+          "description": "All available related health information is captured.",
+          "$comment": "concept http://hl7.org/fhir/history-status|completed"
+        },
         {
           "const": "partial",
           "description": "Some health information is known and captured, but not complete.",
           "$comment": "concept http://hl7.org/fhir/history-status|partial"
-        },
-        {
-          "const": "completed",
-          "description": "All available related health information is captured (default when omitted).",
-          "$comment": "concept http://hl7.org/fhir/history-status|completed"
-        },
-        {
-          "const": "entered-in-error",
-          "description": "This instance should not have been part of this patient's medical record.",
-          "$comment": "concept http://hl7.org/fhir/history-status|entered-in-error"
         },
         {
           "const": "health-unknown",
@@ -348,488 +63,775 @@
         }
       ]
     },
-    "GeneticPedigree": {
-      "title": "Root input model for a `genetic-pedigree` card: a 1–48 member multi-generation family health history and pedigree adjacency graph with optional genetic variant findings and an optional embedded SMART Health Link",
-      "description": "Root input model for a `genetic-pedigree` card: a 1–48 member multi-generation family health history and pedigree adjacency graph with optional genetic variant findings and an optional embedded SMART Health Link.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`) containing the proband `Patient` (`resource:0`), optional `Practitioner` and `Organization`, a pedigree `Group`, proband `Condition` and variant `Observation` resources, and one `FamilyMemberHistory` per non-proband relative.",
-      "type": "object",
-      "properties": {
-        "recordedDate": {
-          "title": "Date the pedigree was recorded or updated (`YYYY-MM-DD`, inclusive `1900-01-01..=2079-06-06`)",
-          "description": "Date the pedigree was recorded or updated (`YYYY-MM-DD`, inclusive `1900-01-01..=2079-06-06`). Maps to `Group.extension[pedigree-recorded-date]`, `FamilyMemberHistory.date`, proband `Condition.recordedDate`, and proband variant `Observation.effectiveDateTime`.",
-          "$ref": "#/$defs/IsoDate"
-        },
-        "counselorName": {
-          "title": "Optional genetic counselor or clinician display name (`1..=128` UTF-8 bytes)",
-          "description": "Optional genetic counselor or clinician display name (`1..=128` UTF-8 bytes). When present, emits a `Practitioner` resource referenced by `Group.extension[pedigree-counselor]` (and `Group.managingEntity` when `clinicName` is absent) plus proband variant `Observation.performer`. Omitted: no `Practitioner` resource is emitted.",
-          "examples": [
-            "Elena Rostova, MS, CGC"
-          ],
-          "type": "string",
-          "maxLength": 128
-        },
-        "clinicName": {
-          "title": "Optional genetics clinic or healthcare organization name (`1..=128` UTF-8 bytes)",
-          "description": "Optional genetics clinic or healthcare organization name (`1..=128` UTF-8 bytes). When present, emits an `Organization` resource referenced by `Group.managingEntity`. Omitted: no `Organization` resource is emitted.",
-          "examples": [
-            "Pacific Hereditary Cancer Center"
-          ],
-          "type": "string",
-          "maxLength": 128
-        },
-        "indication": {
-          "title": "Optional clinical indication for the pedigree assessment (`1..=240` UTF-8 bytes)",
-          "description": "Optional clinical indication for the pedigree assessment (`1..=240` UTF-8 bytes). Maps to `Group.extension[pedigree-indication]`. Omitted: not recorded.",
-          "examples": [
-            "Hereditary breast and ovarian cancer assessment"
-          ],
-          "type": "string",
-          "maxLength": 240
-        },
-        "ancestryNotes": {
-          "title": "Optional self-reported or clinically documented family ancestry notes (`1..=240` UTF-8 bytes)",
-          "description": "Optional self-reported or clinically documented family ancestry notes (`1..=240` UTF-8 bytes). Maps to `Group.extension[pedigree-ancestry-notes]`. Omitted: not recorded.",
-          "examples": [
-            "Ashkenazi Jewish (maternal); Northern European (paternal)"
-          ],
-          "type": "string",
-          "maxLength": 240
-        },
-        "members": {
-          "title": "Ordered array of pedigree individuals (`1..=48` entries)",
-          "description": "Ordered array of pedigree individuals (`1..=48` entries). Cross-field rules: - `members[0]` is ALWAYS the proband (index patient) and MUST have `relationToProband: \"self\"`. - Every `members[i]` with `i >= 1` MUST have `relationToProband !== \"self\"`. - Parent references (`motherIndex`, `fatherIndex`) MUST form an acyclic directed graph (DAG). - Any non-empty `id` strings MUST be unique across `members[]`.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/PedigreeMember"
-          },
-          "minItems": 1,
-          "maxItems": 48
-        },
-        "shlink": {
-          "title": "Optional embedded SMART Health Link pointing to a full genetic counseling note, multi-gene panel report, or extended pedigree archive",
-          "description": "Optional embedded SMART Health Link pointing to a full genetic counseling note, multi-gene panel report, or extended pedigree archive. When present, `shc_decode` returns `{ bundle, shlink }` card contents instead of a bare `Bundle`. Omitted: `shc_decode` returns a bare FHIR R4 `Bundle`.",
-          "$ref": "#/$defs/EmbeddedLink"
-        }
-      },
-      "required": [
-        "recordedDate",
-        "members"
-      ],
-      "additionalProperties": false
-    },
-    "GeneticVariant": {
-      "title": "A genetic test result or familial variant finding for a pedigree member",
-      "description": "A genetic test result or familial variant finding for a pedigree member. Maps to `Observation` (LOINC `69548-6`) for the proband or `FamilyMemberHistory.note[]` + `extension[pedigree-genetic-variant]` for relatives.",
-      "type": "object",
-      "properties": {
-        "gene": {
-          "title": "HGNC official gene symbol (`1..=24` UTF-8 bytes)",
-          "description": "HGNC official gene symbol (`1..=24` UTF-8 bytes). The 31 built-in ACMG hereditary genes (`BuiltInGene`) pack in 5 bits on the wire and automatically hydrate exact `http://www.genenames.org/geneId` (`HGNC:*`) codings on decode; any other valid gene symbol is preserved losslessly via the string pool.",
-          "examples": [
-            "BRCA1",
-            "MYBPC3"
-          ],
-          "anyOf": [
-            {
-              "$ref": "#/$defs/BuiltInGene"
-            },
-            {
-              "type": "string"
-            }
-          ],
-          "maxLength": 24
-        },
-        "variant": {
-          "title": "Optional HGVS or discrete variant designation (`1..=64` UTF-8 bytes)",
-          "description": "Optional HGVS or discrete variant designation (`1..=64` UTF-8 bytes). Maps to `Observation.component[LOINC 81252-9].valueCodeableConcept.text` (proband) or `extension[pedigree-genetic-variant].extension[variant]` + `note[].text` (relatives). Omitted: gene-level result without a specific variant notation.",
-          "examples": [
-            "c.5266dupC",
-            "p.Arg502Trp"
-          ],
-          "type": "string",
-          "maxLength": 64
-        },
-        "status": {
-          "title": "Clinical interpretation / segregation status of the variant for this individual: a built-in `VariantStatus` keyword or a standard FHIR R4 `CodeableConcept` escape",
-          "description": "Clinical interpretation / segregation status of the variant for this individual: a built-in `VariantStatus` keyword or a standard FHIR R4 `CodeableConcept` escape. Maps to LOINC `53037-8` clinical significance component (and `valueCodeableConcept` `LA9633-4` Present vs `LA9634-2` Absent for built-in statuses).",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/VariantStatus"
-            },
-            {
-              "$ref": "#/$defs/CodeableConcept"
-            }
-          ]
-        }
-      },
-      "required": [
-        "gene",
-        "status"
-      ],
-      "additionalProperties": false
-    },
-    "HereditaryCondition": {
-      "title": "Built-in hereditary and chronic condition taxonomy (27 SNOMED CT concepts + `\"other\"` escape)",
-      "description": "Built-in hereditary and chronic condition taxonomy (27 SNOMED CT concepts + `\"other\"` escape). Built-in codes hydrate exact `http://snomed.info/sct` codings on decode; `\"other\"` requires `customLabel`.",
+    "FhirId": {
+      "title": "FHIR R4 logical resource ID (`[A-Za-z0-9\\-\\.]{1,64}`)",
+      "description": "FHIR R4 logical resource ID (`[A-Za-z0-9\\-\\.]{1,64}`).",
       "type": "string",
-      "oneOf": [
-        {
-          "const": "breast-cancer",
-          "description": "Malignant neoplasm of breast.",
-          "$comment": "concept http://snomed.info/sct|254837009"
-        },
-        {
-          "const": "ovarian-cancer",
-          "description": "Malignant tumor of ovary.",
-          "$comment": "concept http://snomed.info/sct|363443007"
-        },
-        {
-          "const": "colorectal-cancer",
-          "description": "Malignant tumor of colon / colorectal cancer.",
-          "$comment": "concept http://snomed.info/sct|363406005"
-        },
-        {
-          "const": "prostate-cancer",
-          "description": "Malignant tumor of prostate.",
-          "$comment": "concept http://snomed.info/sct|399068003"
-        },
-        {
-          "const": "pancreatic-cancer",
-          "description": "Malignant tumor of pancreas.",
-          "$comment": "concept http://snomed.info/sct|363418001"
-        },
-        {
-          "const": "melanoma",
-          "description": "Malignant melanoma.",
-          "$comment": "concept http://snomed.info/sct|372244006"
-        },
-        {
-          "const": "endometrial-cancer",
-          "description": "Endometrial carcinoma.",
-          "$comment": "concept http://snomed.info/sct|254878006"
-        },
-        {
-          "const": "lynch-syndrome",
-          "description": "Hereditary nonpolyposis colon cancer (Lynch syndrome).",
-          "$comment": "concept http://snomed.info/sct|315058005"
-        },
-        {
-          "const": "hypertrophic-cardiomyopathy",
-          "description": "Hypertrophic cardiomyopathy.",
-          "$comment": "concept http://snomed.info/sct|233873004"
-        },
-        {
-          "const": "dilated-cardiomyopathy",
-          "description": "Dilated cardiomyopathy.",
-          "$comment": "concept http://snomed.info/sct|195021004"
-        },
-        {
-          "const": "long-qt-syndrome",
-          "description": "Long QT syndrome.",
-          "$comment": "concept http://snomed.info/sct|9651007"
-        },
-        {
-          "const": "marfan-syndrome",
-          "description": "Marfan syndrome.",
-          "$comment": "concept http://snomed.info/sct|19346006"
-        },
-        {
-          "const": "familial-hypercholesterolemia",
-          "description": "Familial hypercholesterolemia.",
-          "$comment": "concept http://snomed.info/sct|398036000"
-        },
-        {
-          "const": "coronary-artery-disease",
-          "description": "Coronary arteriosclerosis / coronary artery disease.",
-          "$comment": "concept http://snomed.info/sct|53741008"
-        },
-        {
-          "const": "stroke",
-          "description": "Cerebrovascular accident (stroke).",
-          "$comment": "concept http://snomed.info/sct|230690007"
-        },
-        {
-          "const": "type2-diabetes",
-          "description": "Diabetes mellitus type 2.",
-          "$comment": "concept http://snomed.info/sct|44054006"
-        },
-        {
-          "const": "type1-diabetes",
-          "description": "Diabetes mellitus type 1.",
-          "$comment": "concept http://snomed.info/sct|46635009"
-        },
-        {
-          "const": "hypertension",
-          "description": "Hypertensive disorder.",
-          "$comment": "concept http://snomed.info/sct|38341003"
-        },
-        {
-          "const": "alzheimers",
-          "description": "Alzheimer's disease.",
-          "$comment": "concept http://snomed.info/sct|26929004"
-        },
-        {
-          "const": "parkinsons",
-          "description": "Parkinson's disease.",
-          "$comment": "concept http://snomed.info/sct|49049000"
-        },
-        {
-          "const": "huntingtons",
-          "description": "Huntington's chorea.",
-          "$comment": "concept http://snomed.info/sct|58756001"
-        },
-        {
-          "const": "epilepsy",
-          "description": "Epilepsy.",
-          "$comment": "concept http://snomed.info/sct|84757009"
-        },
-        {
-          "const": "autism",
-          "description": "Autistic disorder.",
-          "$comment": "concept http://snomed.info/sct|408856003"
-        },
-        {
-          "const": "intellectual-disability",
-          "description": "Intellectual disability.",
-          "$comment": "concept http://snomed.info/sct|110359009"
-        },
-        {
-          "const": "cystic-fibrosis",
-          "description": "Cystic fibrosis.",
-          "$comment": "concept http://snomed.info/sct|190905008"
-        },
-        {
-          "const": "sickle-cell-disease",
-          "description": "Sickling disorder due to hemoglobin S (sickle cell disease).",
-          "$comment": "concept http://snomed.info/sct|417357006"
-        },
-        {
-          "const": "brca-carrier",
-          "description": "Carrier of BRCA gene mutation.",
-          "$comment": "concept http://snomed.info/sct|718220008"
-        },
-        {
-          "const": "other",
-          "description": "Free-text custom condition (requires `customLabel`; emits `code.text` without a SNOMED coding)."
-        }
-      ]
+      "pattern": "^[A-Za-z0-9\\-\\.]{1,64}$"
     },
-    "IsoDate": {
-      "title": "Strict Gregorian ISO-8601 calendar date (`YYYY-MM-DD`, inclusive `1900-01-01..=2079-06-06`), packed as a 16-bit day offset since `1900-01-01`",
-      "description": "Strict Gregorian ISO-8601 calendar date (`YYYY-MM-DD`, inclusive `1900-01-01..=2079-06-06`), packed as a 16-bit day offset since `1900-01-01`.",
+    "FhirInstant": {
+      "title": "FHIR R4 `instant` (`YYYY-MM-DDThh:mm:ss(.sss)?(Z|(+|-)hh:mm)`)",
+      "description": "FHIR R4 `instant` (`YYYY-MM-DDThh:mm:ss(.sss)?(Z|(+|-)hh:mm)`).",
       "examples": [
-        "2026-04-12"
+        "2026-04-12T12:00:00Z"
       ],
       "type": "string"
     },
-    "PedigreeCondition": {
-      "title": "A medical condition recorded for a pedigree member",
-      "description": "A medical condition recorded for a pedigree member. Maps to `Condition` (for `members[0]`) or `FamilyMemberHistory.condition[]` (for relatives).",
+    "IsoDate": {
+      "title": "Strict Gregorian ISO-8601 calendar date (`YYYY-MM-DD`, inclusive `1900-01-01..=2079-06-06`)",
+      "description": "Strict Gregorian ISO-8601 calendar date (`YYYY-MM-DD`, inclusive `1900-01-01..=2079-06-06`).",
+      "examples": [
+        "2026-04-12"
+      ],
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "Shc2GeneticPedigreeAge": {
+      "title": "Closed UCUM whole-year `Age` / `Quantity` (`1..=120` yr, code `\"a\"`)",
+      "description": "Closed UCUM whole-year `Age` / `Quantity` (`1..=120` yr, code `\"a\"`).",
       "type": "object",
       "properties": {
-        "condition": {
-          "title": "Built-in hereditary/chronic condition slug (mapped to SNOMED CT `http://snomed.info/sct` on decode), `\"other\"` for a legacy free-text condition with `customLabel`, or a standard FHIR R4 `CodeableConcept` escape carrying structured SNOMED/ICD-10/MONDO/OMIM `coding[]` and/or `text`",
-          "description": "Built-in hereditary/chronic condition slug (mapped to SNOMED CT `http://snomed.info/sct` on decode), `\"other\"` for a legacy free-text condition with `customLabel`, or a standard FHIR R4 `CodeableConcept` escape carrying structured SNOMED/ICD-10/MONDO/OMIM `coding[]` and/or `text`. Cross-field rule: `customLabel` MUST NOT be combined with a `CodeableConcept` escape (use `text` instead).",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/HereditaryCondition"
-            },
-            {
-              "$ref": "#/$defs/CodeableConcept"
-            }
-          ]
-        },
-        "customLabel": {
-          "title": "Optional free-text subtype or custom condition label (`1..=96` UTF-8 bytes)",
-          "description": "Optional free-text subtype or custom condition label (`1..=96` UTF-8 bytes). Cross-field rule: REQUIRED when `condition === \"other\"`; optional subtype/detail (e.g., `\"Triple-negative breast cancer\"`) for built-in conditions. Maps to `code.text`.",
-          "examples": [
-            "Triple-negative breast cancer"
-          ],
-          "type": "string",
-          "maxLength": 96
-        },
-        "onsetAgeYears": {
-          "title": "Optional age at diagnosis/onset in whole years (`0..=120`)",
-          "description": "Optional age at diagnosis/onset in whole years (`0..=120`). Cross-field rule: when the parent member records `ageYears`, MUST satisfy `onsetAgeYears <= ageYears`. Maps to `onsetAge` (UCUM `\"a\"` / `\"yr\"`). Omitted: onset age not recorded.",
-          "examples": [
-            38
-          ],
+        "value": {
+          "title": "Positive whole age in years (`1..=120`, obeying FHIR R4 `age-1`)",
+          "description": "Positive whole age in years (`1..=120`, obeying FHIR R4 `age-1`).",
           "type": "number",
-          "minimum": 0,
+          "minimum": 1,
           "maximum": 120
         },
-        "contributedToDeath": {
-          "title": "Optional indicator that this condition contributed to the individual's death",
-          "description": "Optional indicator that this condition contributed to the individual's death. Cross-field rule: `true` is ONLY allowed when `member.vitalStatus === \"deceased\"`. Maps to `FamilyMemberHistory.condition[].contributedToDeath` or proband `Condition.extension[pedigree-contributed-to-death]`.",
+        "unit": {
+          "title": "Always `\"yr\"`",
+          "description": "Always `\"yr\"`.",
+          "const": "yr"
+        },
+        "system": {
+          "title": "Always `\"http://unitsofmeasure.org\"`",
+          "description": "Always `\"http://unitsofmeasure.org\"`.",
+          "const": "http://unitsofmeasure.org"
+        },
+        "code": {
+          "title": "Always `\"a\"`",
+          "description": "Always `\"a\"`.",
+          "const": "a"
+        }
+      },
+      "required": [
+        "value",
+        "unit",
+        "system",
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreeAnnotation": {
+      "title": "Closed `Annotation` carrying only `text`",
+      "description": "Closed `Annotation` carrying only `text`.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "title": "Genetic finding annotation text (`1..=512` UTF-8 bytes)",
+          "description": "Genetic finding annotation text (`1..=512` UTF-8 bytes).",
+          "type": "string",
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreeBundle": {
+      "title": "Closed FHIR R4 `collection` `Bundle` profile (`shc2-genetic-pedigree-bundle`)",
+      "description": "Closed FHIR R4 `collection` `Bundle` profile (`shc2-genetic-pedigree-bundle`).\n\nEntry cardinalities enforced by `genetic-pedigree.wasm` and `Shc2GeneticPedigreeBundle`: - `Patient` (`Shc2GeneticPedigreePatient`, proband index `0`): exactly `1` - `Practitioner` (`Shc2GeneticPedigreePractitioner`, genetic counselor): `0..1` - `Organization` (`Shc2GeneticPedigreeOrganization`, genetics clinic): `0..1` - `Group` (`Shc2GeneticPedigreeGroup`, pedigree metadata + proband member): exactly `1` - `Condition` (`Shc2GeneticPedigreeCondition`, proband conditions): `0..8` - `Observation` (`Shc2GeneticPedigreeVariant`, proband LOINC `69548-6` variants): `0..4` - `FamilyMemberHistory` (`Shc2GeneticPedigreeFamilyMemberHistory`, relatives `1..N-1`): `0..47`",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Bundle\"`",
+          "description": "Always `\"Bundle\"`.",
+          "const": "Bundle"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID (`[A-Za-z0-9\\-\\.]{1,64}`)",
+          "description": "Optional FHIR logical ID (`[A-Za-z0-9\\-\\.]{1,64}`).",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed Bundle metadata (`profile` only; `tag` forbidden)",
+          "description": "Optional closed Bundle metadata (`profile` only; `tag` forbidden).",
+          "$ref": "#/$defs/Shc2GeneticPedigreeResourceMeta"
+        },
+        "identifier": {
+          "title": "Optional FHIR R4 `Bundle.identifier`",
+          "description": "Optional FHIR R4 `Bundle.identifier`.",
+          "$ref": "#/$defs/Shc2GeneticPedigreeIdentifier"
+        },
+        "type": {
+          "title": "Always `\"collection\"`",
+          "description": "Always `\"collection\"`.",
+          "const": "collection"
+        },
+        "timestamp": {
+          "title": "Optional FHIR R4 `Bundle.timestamp` (`instant`)",
+          "description": "Optional FHIR R4 `Bundle.timestamp` (`instant`).",
+          "$ref": "#/$defs/FhirInstant"
+        },
+        "entry": {
+          "title": "Closed list of Bundle entries (`>= 2`: 1 `Patient`, 1 `Group`, plus optional `Practitioner`, `Organization`, proband `Condition` / variant `Observation`, and `FamilyMemberHistory` entries)",
+          "description": "Closed list of Bundle entries (`>= 2`: 1 `Patient`, 1 `Group`, plus optional `Practitioner`, `Organization`, proband `Condition` / variant `Observation`, and `FamilyMemberHistory` entries).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2GeneticPedigreeBundleEntry"
+          },
+          "minItems": 2
+        }
+      },
+      "required": [
+        "resourceType",
+        "type",
+        "entry"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreeBundleEntry": {
+      "title": "Single closed `Bundle.entry` pairing a unique `fullUrl` with a closed pedigree resource",
+      "description": "Single closed `Bundle.entry` pairing a unique `fullUrl` with a closed pedigree resource.",
+      "type": "object",
+      "properties": {
+        "fullUrl": {
+          "title": "Unique entry URI (`resource:N`, `urn:uuid:...`, or absolute URL), `1..=512` UTF-8 bytes",
+          "description": "Unique entry URI (`resource:N`, `urn:uuid:...`, or absolute URL), `1..=512` UTF-8 bytes. Decoded output always uses sequential `\"resource:N\"`.",
+          "examples": [
+            "resource:0"
+          ],
+          "type": "string",
+          "maxLength": 512
+        },
+        "resource": {
+          "title": "Closed FHIR R4 resource conforming to one of the 7 `Shc2GeneticPedigree*` entry profiles",
+          "description": "Closed FHIR R4 resource conforming to one of the 7 `Shc2GeneticPedigree*` entry profiles.",
+          "$ref": "#/$defs/Shc2GeneticPedigreeBundleResource"
+        }
+      },
+      "required": [
+        "fullUrl",
+        "resource"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreeBundleResource": {
+      "title": "Discriminated union of all closed resource profiles permitted inside `Shc2GeneticPedigreeBundle.entry[]`",
+      "description": "Discriminated union of all closed resource profiles permitted inside `Shc2GeneticPedigreeBundle.entry[]`.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Shc2GeneticPedigreePatient"
+        },
+        {
+          "$ref": "#/$defs/Shc2GeneticPedigreePractitioner"
+        },
+        {
+          "$ref": "#/$defs/Shc2GeneticPedigreeOrganization"
+        },
+        {
+          "$ref": "#/$defs/Shc2GeneticPedigreeGroup"
+        },
+        {
+          "$ref": "#/$defs/Shc2GeneticPedigreeCondition"
+        },
+        {
+          "$ref": "#/$defs/Shc2GeneticPedigreeVariant"
+        },
+        {
+          "$ref": "#/$defs/Shc2GeneticPedigreeFamilyMemberHistory"
+        }
+      ]
+    },
+    "Shc2GeneticPedigreeCardContents": {
+      "title": "Canonical CODEC-ABI v0.2 card-contents envelope accepted by `shc_encode` and emitted by `shc_decode` for `genetic-pedigree`",
+      "description": "Canonical CODEC-ABI v0.2 card-contents envelope accepted by `shc_encode` and emitted by `shc_decode` for `genetic-pedigree`.\n\nStrictly requires `bundle` (`Shc2GeneticPedigreeBundle`) and accepts an optional embedded SMART Health Link (`shlink`). Bare `{ \"resourceType\": \"Bundle\", ... }`, empty `{}`, link-only `{ \"shlink\": ... }`, and unknown keys are rejected.",
+      "type": "object",
+      "properties": {
+        "bundle": {
+          "title": "Closed FHIR R4 `collection` `Bundle` conforming to `https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle`",
+          "description": "Closed FHIR R4 `collection` `Bundle` conforming to `https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle`.",
+          "$ref": "#/$defs/Shc2GeneticPedigreeBundle"
+        },
+        "shlink": {
+          "title": "Optional embedded SMART Health Link pointing to a full genetic counseling note, multi-gene panel report, or extended pedigree archive",
+          "description": "Optional embedded SMART Health Link pointing to a full genetic counseling note, multi-gene panel report, or extended pedigree archive.",
+          "$ref": "#/$defs/ShlInput"
+        }
+      },
+      "required": [
+        "bundle"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreeCodeableConcept": {
+      "title": "Closed FHIR R4 `CodeableConcept` (`0..=4` codings and/or `text`; at least one required)",
+      "description": "Closed FHIR R4 `CodeableConcept` (`0..=4` codings and/or `text`; at least one required).",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "title": "Optional coded representations (`1..=4` entries when present)",
+          "description": "Optional coded representations (`1..=4` entries when present).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2GeneticPedigreeCoding"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "text": {
+          "title": "Optional human-readable text (`1..=240` UTF-8 bytes)",
+          "description": "Optional human-readable text (`1..=240` UTF-8 bytes).",
+          "type": "string",
+          "maxLength": 240
+        }
+      },
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreeCoding": {
+      "title": "Closed FHIR R4 `Coding` (`system`, `code`, `display`; at least one required)",
+      "description": "Closed FHIR R4 `Coding` (`system`, `code`, `display`; at least one required).",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "Code system URI (`1..=128` UTF-8 bytes)",
+          "description": "Code system URI (`1..=128` UTF-8 bytes).",
+          "type": "string",
+          "maxLength": 128
+        },
+        "code": {
+          "title": "Code symbol (`1..=64` UTF-8 bytes)",
+          "description": "Code symbol (`1..=64` UTF-8 bytes).",
+          "type": "string",
+          "maxLength": 64
+        },
+        "display": {
+          "title": "Human-readable display (`1..=128` UTF-8 bytes)",
+          "description": "Human-readable display (`1..=128` UTF-8 bytes).",
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreeCondition": {
+      "title": "Closed FHIR R4 `Condition` (`shc2-genetic-pedigree-condition`) representing one hereditary or medical condition recorded for the proband (`0..8`)",
+      "description": "Closed FHIR R4 `Condition` (`shc2-genetic-pedigree-condition`) representing one hereditary or medical condition recorded for the proband (`0..8`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Condition\"`",
+          "description": "Always `\"Condition\"`.",
+          "const": "Condition"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID (`\"proband-cond-<1..8>\"` on decoded output)",
+          "description": "Optional FHIR logical ID (`\"proband-cond-<1..8>\"` on decoded output).",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2GeneticPedigreeResourceMeta"
+        },
+        "extension": {
+          "title": "Optional `pedigree-contributed-to-death` extension (`true` only when proband is deceased)",
+          "description": "Optional `pedigree-contributed-to-death` extension (`true` only when proband is deceased).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2GeneticPedigreeContributedToDeathExtension"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "clinicalStatus": {
+          "title": "Always `http://terminology.hl7.org/CodeSystem/condition-clinical#active`",
+          "description": "Always `http://terminology.hl7.org/CodeSystem/condition-clinical#active`.",
+          "$ref": "#/$defs/Shc2GeneticPedigreeCodeableConcept"
+        },
+        "verificationStatus": {
+          "title": "Always `http://terminology.hl7.org/CodeSystem/condition-ver-status#confirmed`",
+          "description": "Always `http://terminology.hl7.org/CodeSystem/condition-ver-status#confirmed`.",
+          "$ref": "#/$defs/Shc2GeneticPedigreeCodeableConcept"
+        },
+        "code": {
+          "title": "Condition concept: built-in SNOMED CT coding (+ optional `text` subtype), text-only custom label, or full lossless `CodeableConcept` (SNOMED, ICD-10-CM, MONDO, OMIM, etc.)",
+          "description": "Condition concept: built-in SNOMED CT coding (+ optional `text` subtype), text-only custom label, or full lossless `CodeableConcept` (SNOMED, ICD-10-CM, MONDO, OMIM, etc.).",
+          "$ref": "#/$defs/Shc2GeneticPedigreeCodeableConcept"
+        },
+        "subject": {
+          "title": "Reference to the proband `Patient`",
+          "description": "Reference to the proband `Patient`.",
+          "$ref": "#/$defs/Shc2GeneticPedigreeReference"
+        },
+        "onsetAge": {
+          "title": "Optional age at onset/diagnosis (`1..=120` yr, UCUM `\"a\"`)",
+          "description": "Optional age at onset/diagnosis (`1..=120` yr, UCUM `\"a\"`).",
+          "$ref": "#/$defs/Shc2GeneticPedigreeAge"
+        },
+        "recordedDate": {
+          "title": "Date the pedigree condition was recorded (`YYYY-MM-DD`, matching `pedigree-recorded-date`)",
+          "description": "Date the pedigree condition was recorded (`YYYY-MM-DD`, matching `pedigree-recorded-date`).",
+          "$ref": "#/$defs/IsoDate"
+        }
+      },
+      "required": [
+        "resourceType",
+        "clinicalStatus",
+        "verificationStatus",
+        "code",
+        "subject",
+        "recordedDate"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreeContributedToDeathExtension": {
+      "title": "`pedigree-contributed-to-death` extension on proband `Condition`",
+      "description": "`pedigree-contributed-to-death` extension on proband `Condition`.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-contributed-to-death"
+        },
+        "valueBoolean": {
           "type": "boolean"
         }
       },
       "required": [
-        "condition"
+        "url",
+        "valueBoolean"
       ],
       "additionalProperties": false
     },
-    "PedigreeMember": {
-      "title": "One individual node in the pedigree adjacency graph",
-      "description": "One individual node in the pedigree adjacency graph. Index `0` maps to FHIR `Patient` (`resource:0`) plus optional proband `Condition` and `Observation` resources; indices `1..N-1` each map to one FHIR `FamilyMemberHistory`.",
+    "Shc2GeneticPedigreeFamilyMemberHistory": {
+      "title": "Closed FHIR R4 `FamilyMemberHistory` (`shc2-genetic-pedigree-family-member-history`) representing one non-proband relative (`pedigree-member-index` in `1..=47`)",
+      "description": "Closed FHIR R4 `FamilyMemberHistory` (`shc2-genetic-pedigree-family-member-history`) representing one non-proband relative (`pedigree-member-index` in `1..=47`).\n\nStrictly enforces FHIR R4 `fhs-1` (`bornString` and `ageAge` are mutually exclusive; when both birth year and age exist on a living/unknown relative, age is carried via `pedigree-age-years`) and excludes `entered-in-error` from `status`.",
       "type": "object",
       "properties": {
+        "resourceType": {
+          "title": "Always `\"FamilyMemberHistory\"`",
+          "description": "Always `\"FamilyMemberHistory\"`.",
+          "const": "FamilyMemberHistory"
+        },
         "id": {
-          "title": "Optional short pedigree symbol or chart identifier (`1..=16` UTF-8 bytes, unique across `members[]` when present)",
-          "description": "Optional short pedigree symbol or chart identifier (`1..=16` UTF-8 bytes, unique across `members[]` when present). Maps to `extension[pedigree-member-id]`. Omitted: member is identified solely by its zero-based array index.",
-          "examples": [
-            "P0",
-            "MGM1"
-          ],
-          "type": "string",
-          "maxLength": 16
+          "title": "Optional FHIR logical ID (`\"member-<1..47>\"` on decoded output)",
+          "description": "Optional FHIR logical ID (`\"member-<1..47>\"` on decoded output).",
+          "$ref": "#/$defs/FhirId"
         },
-        "displayLabel": {
-          "title": "Optional privacy-preserving display label (`1..=64` UTF-8 bytes), typically used for relatives instead of legal names",
-          "description": "Optional privacy-preserving display label (`1..=64` UTF-8 bytes), typically used for relatives instead of legal names. Maps to `FamilyMemberHistory.name` (for relatives) and `extension[pedigree-display-label]`. Omitted: not recorded.",
-          "examples": [
-            "Maternal Aunt 1",
-            "Paternal Grandfather"
-          ],
-          "type": "string",
-          "maxLength": 64
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2GeneticPedigreeResourceMeta"
         },
-        "name": {
-          "title": "Optional structured personal name (`family` and/or `given[]`)",
-          "description": "Optional structured personal name (`family` and/or `given[]`). Typically provided for the proband (`Patient.name`) and omitted for relatives to preserve family privacy. When present, at least one of `family` or `given` MUST be provided.",
-          "$ref": "#/$defs/PersonName"
-        },
-        "sex": {
-          "title": "Administrative/recorded sex of the individual",
-          "description": "Administrative/recorded sex of the individual. Maps to `Patient.gender` (proband) or `FamilyMemberHistory.sex` (`http://hl7.org/fhir/administrative-gender`).",
-          "$ref": "#/$defs/AdministrativeSex"
-        },
-        "birthYear": {
-          "title": "Optional calendar year of birth (`1850..=2100`)",
-          "description": "Optional calendar year of birth (`1850..=2100`). Maps to `Patient.birthDate` (`\"YYYY\"`) for the proband or `FamilyMemberHistory.bornString` (`\"YYYY\"`) for relatives. Omitted: not recorded.",
-          "examples": [
-            1988
-          ],
-          "type": "number",
-          "minimum": 1850,
-          "maximum": 2100
-        },
-        "vitalStatus": {
-          "title": "Vital status of the individual (`\"living\"`, `\"deceased\"`, or `\"unknown\"`)",
-          "description": "Vital status of the individual (`\"living\"`, `\"deceased\"`, or `\"unknown\"`). Maps to `deceasedBoolean` / `deceasedAge` / `deceasedDate` / `deceasedDateTime` on decode.",
-          "$ref": "#/$defs/VitalStatus"
+        "extension": {
+          "title": "Required pedigree extensions carrying `pedigree-member-index` (`1..=47`), optional parent/ twin/adopted/consanguinity graph links, identity (`pedigree-member-id`, `pedigree-display-label`, `pedigree-person-family`, `pedigree-person-given`), `pedigree-age-years` (when `bornString` is present on a living/unknown relative), `pedigree-deceased-year` (when paired with `deceasedAge`), and `0..=4` `pedigree-genetic-variant` findings",
+          "description": "Required pedigree extensions carrying `pedigree-member-index` (`1..=47`), optional parent/ twin/adopted/consanguinity graph links, identity (`pedigree-member-id`, `pedigree-display-label`, `pedigree-person-family`, `pedigree-person-given`), `pedigree-age-years` (when `bornString` is present on a living/unknown relative), `pedigree-deceased-year` (when paired with `deceasedAge`), and `0..=4` `pedigree-genetic-variant` findings.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2GeneticPedigreeFmhExtension"
+          },
+          "minItems": 1
         },
         "status": {
-          "title": "Optional FHIR R4 `FamilyMemberHistory.status` (`http://hl7.org/fhir/history-status`, required) for non-proband family members (`members[1..]`)",
-          "description": "Optional FHIR R4 `FamilyMemberHistory.status` (`http://hl7.org/fhir/history-status`, required) for non-proband family members (`members[1..]`). Omitted or `\"completed\"`: emits `\"status\": \"completed\"` (default, 0 extra wire bits). Cross-field rule: non-completed values (`\"partial\"`, `\"entered-in-error\"`, `\"health-unknown\"`) are ONLY allowed on non-proband members (`members[1..]`).",
+          "title": "History status (`completed`, `partial`, or `health-unknown`; `entered-in-error` excluded)",
+          "description": "History status (`completed`, `partial`, or `health-unknown`; `entered-in-error` excluded).",
           "$ref": "#/$defs/FamilyHistoryStatus"
         },
-        "ageYears": {
-          "title": "Optional age in whole years (`0..=120`): current age when `vitalStatus === \"living\"`, age at death when `vitalStatus === \"deceased\"`, or last known age when `\"unknown\"`",
-          "description": "Optional age in whole years (`0..=120`): current age when `vitalStatus === \"living\"`, age at death when `vitalStatus === \"deceased\"`, or last known age when `\"unknown\"`. Maps to `Patient.extension[pedigree-age-years]` (proband) or `FamilyMemberHistory.ageAge` / `deceasedAge` (UCUM unit `\"a\"` / `\"yr\"`). Omitted: not recorded.",
-          "examples": [
-            42
-          ],
-          "type": "number",
-          "minimum": 0,
-          "maximum": 120
+        "patient": {
+          "title": "Reference to the proband `Patient`",
+          "description": "Reference to the proband `Patient`.",
+          "$ref": "#/$defs/Shc2GeneticPedigreeReference"
         },
-        "deceasedYear": {
-          "title": "Optional calendar year of death (`1850..=2100`)",
-          "description": "Optional calendar year of death (`1850..=2100`). Cross-field rules: - Only allowed when `vitalStatus === \"deceased\"`. - When `birthYear` is also provided, MUST satisfy `birthYear <= deceasedYear <= birthYear + 130`. Maps to `Patient.deceasedDateTime` (proband), `FamilyMemberHistory.deceasedDate` (when `ageYears` is absent), or `FamilyMemberHistory.extension[pedigree-deceased-year]` (when paired with `deceasedAge`).",
-          "examples": [
-            2019
-          ],
-          "type": "number",
-          "minimum": 1850,
-          "maximum": 2100
+        "date": {
+          "title": "Date recorded (`YYYY-MM-DD`, matching `pedigree-recorded-date`)",
+          "description": "Date recorded (`YYYY-MM-DD`, matching `pedigree-recorded-date`).",
+          "$ref": "#/$defs/IsoDate"
         },
-        "relationToProband": {
-          "title": "Relationship to the proband (`http://terminology.hl7.org/CodeSystem/v3-RoleCode`) or a standard FHIR R4 `CodeableConcept` escape (e.g., exact `v3-RoleCode` codes like `GRNDDAU`, `GRNDSON`, `STPMTH`, or `{ text }`)",
-          "description": "Relationship to the proband (`http://terminology.hl7.org/CodeSystem/v3-RoleCode`) or a standard FHIR R4 `CodeableConcept` escape (e.g., exact `v3-RoleCode` codes like `GRNDDAU`, `GRNDSON`, `STPMTH`, or `{ text }`). MUST be `\"self\"` for `members[0]` and MUST NOT be `\"self\"` for `members[1..]`. Maps to `FamilyMemberHistory.relationship` for relatives.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/RelationToProband"
-            },
-            {
-              "$ref": "#/$defs/CodeableConcept"
-            }
-          ]
+        "name": {
+          "title": "Optional relative display label or formatted name (`1..=256` UTF-8 bytes)",
+          "description": "Optional relative display label or formatted name (`1..=256` UTF-8 bytes).",
+          "type": "string",
+          "maxLength": 256
         },
-        "motherIndex": {
-          "title": "Optional zero-based index into `members[]` referencing this individual's biological/pedigree mother",
-          "description": "Optional zero-based index into `members[]` referencing this individual's biological/pedigree mother. Cross-field rules: MUST satisfy `0 <= motherIndex < members.length`, `motherIndex !== index`, `motherIndex !== fatherIndex` (when both present), and parent edges MUST NOT form a cycle. Maps to `extension[pedigree-mother-index]` on both the member resource and `Group.member`.",
-          "type": "number",
-          "minimum": 0,
-          "maximum": 47
+        "relationship": {
+          "title": "Relationship to proband (`http://terminology.hl7.org/CodeSystem/v3-RoleCode` built-in or lossless `CodeableConcept` escape; `ONESELF` forbidden)",
+          "description": "Relationship to proband (`http://terminology.hl7.org/CodeSystem/v3-RoleCode` built-in or lossless `CodeableConcept` escape; `ONESELF` forbidden).",
+          "$ref": "#/$defs/Shc2GeneticPedigreeCodeableConcept"
         },
-        "fatherIndex": {
-          "title": "Optional zero-based index into `members[]` referencing this individual's biological/pedigree father",
-          "description": "Optional zero-based index into `members[]` referencing this individual's biological/pedigree father. Cross-field rules: MUST satisfy `0 <= fatherIndex < members.length`, `fatherIndex !== index`, `fatherIndex !== motherIndex` (when both present), and parent edges MUST NOT form a cycle. Maps to `extension[pedigree-father-index]` on both the member resource and `Group.member`.",
-          "type": "number",
-          "minimum": 0,
-          "maximum": 47
+        "sex": {
+          "title": "Administrative sex (`http://hl7.org/fhir/administrative-gender` coding)",
+          "description": "Administrative sex (`http://hl7.org/fhir/administrative-gender` coding).",
+          "$ref": "#/$defs/Shc2GeneticPedigreeCodeableConcept"
         },
-        "adopted": {
-          "title": "Optional indicator that this individual was adopted into the family (`true` emits `extension[pedigree-adopted]`)",
-          "description": "Optional indicator that this individual was adopted into the family (`true` emits `extension[pedigree-adopted]`). Omitted or `false`: not adopted / not recorded.",
+        "bornString": {
+          "title": "Optional 4-digit calendar year of birth (`\"YYYY\"`, `1850..=2100`)",
+          "description": "Optional 4-digit calendar year of birth (`\"YYYY\"`, `1850..=2100`).",
+          "$ref": "#/$defs/YearString"
+        },
+        "ageAge": {
+          "title": "Optional current or last-known age (`1..=120` yr, UCUM `\"a\"`) for living/unknown relatives ONLY when `bornString` is absent (FHIR R4 `fhs-1`)",
+          "description": "Optional current or last-known age (`1..=120` yr, UCUM `\"a\"`) for living/unknown relatives ONLY when `bornString` is absent (FHIR R4 `fhs-1`).",
+          "$ref": "#/$defs/Shc2GeneticPedigreeAge"
+        },
+        "deceasedBoolean": {
+          "title": "Optional vital status boolean (`false` = living, `true` = deceased without age/year; mutually exclusive with `deceasedAge` and `deceasedDate`)",
+          "description": "Optional vital status boolean (`false` = living, `true` = deceased without age/year; mutually exclusive with `deceasedAge` and `deceasedDate`).",
           "type": "boolean"
         },
-        "twinGroup": {
-          "title": "Optional twin-group identifier (`1..=7`); twins or higher-order multiples share the same integer group ID",
-          "description": "Optional twin-group identifier (`1..=7`); twins or higher-order multiples share the same integer group ID. Maps to `extension[pedigree-twin-group]`. Omitted: not part of a recorded twin/multiple birth.",
-          "type": "number",
-          "minimum": 1,
-          "maximum": 7
+        "deceasedAge": {
+          "title": "Optional age at death (`1..=120` yr, UCUM `\"a\"`; mutually exclusive with `deceasedBoolean` and `deceasedDate`)",
+          "description": "Optional age at death (`1..=120` yr, UCUM `\"a\"`; mutually exclusive with `deceasedBoolean` and `deceasedDate`). Pair with `extension[pedigree-deceased-year]` when death year is also known.",
+          "$ref": "#/$defs/Shc2GeneticPedigreeAge"
         },
-        "monozygotic": {
-          "title": "Optional monozygotic (identical) twin flag",
-          "description": "Optional monozygotic (identical) twin flag. Only allowed when `twinGroup` is present; rejected if `twinGroup` is omitted. When `true`, emits `extension[pedigree-monozygotic]`.",
-          "type": "boolean"
+        "deceasedDate": {
+          "title": "Optional 4-digit calendar year of death (`\"YYYY\"`, `1850..=2100`) when age at death is not recorded (mutually exclusive with `deceasedBoolean` and `deceasedAge`)",
+          "description": "Optional 4-digit calendar year of death (`\"YYYY\"`, `1850..=2100`) when age at death is not recorded (mutually exclusive with `deceasedBoolean` and `deceasedAge`).",
+          "$ref": "#/$defs/YearString"
         },
-        "consanguineousPartnerIndex": {
-          "title": "Optional zero-based index into `members[]` referencing a consanguineous partner",
-          "description": "Optional zero-based index into `members[]` referencing a consanguineous partner. Cross-field rules: MUST satisfy `0 <= consanguineousPartnerIndex < members.length` and `consanguineousPartnerIndex !== index`. Maps to `extension[pedigree-consanguineous-partner-index]`.",
-          "type": "number",
-          "minimum": 0,
-          "maximum": 47
-        },
-        "conditions": {
-          "title": "Optional hereditary or relevant medical conditions (`0..=8` entries per member)",
-          "description": "Optional hereditary or relevant medical conditions (`0..=8` entries per member). Maps to proband `Condition` resources (`members[0]`) or `FamilyMemberHistory.condition[]` (relatives). Omitted or empty array: no conditions recorded for this member.",
+        "note": {
+          "title": "Optional deterministic genetic finding summary annotations (`1..=4`, matching `extension[pedigree-genetic-variant]` 1-to-1)",
+          "description": "Optional deterministic genetic finding summary annotations (`1..=4`, matching `extension[pedigree-genetic-variant]` 1-to-1).",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/PedigreeCondition"
+            "$ref": "#/$defs/Shc2GeneticPedigreeAnnotation"
           },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "condition": {
+          "title": "Optional medical conditions recorded for this relative (`1..=8` entries when present)",
+          "description": "Optional medical conditions recorded for this relative (`1..=8` entries when present).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2GeneticPedigreeFmhCondition"
+          },
+          "minItems": 1,
           "maxItems": 8
+        }
+      },
+      "required": [
+        "resourceType",
+        "extension",
+        "status",
+        "patient",
+        "date",
+        "relationship",
+        "sex"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreeFmhCondition": {
+      "title": "Closed `FamilyMemberHistory.condition` entry",
+      "description": "Closed `FamilyMemberHistory.condition` entry.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "Condition concept (SNOMED CT built-in + optional `text`, text-only, or full `CodeableConcept`)",
+          "description": "Condition concept (SNOMED CT built-in + optional `text`, text-only, or full `CodeableConcept`).",
+          "$ref": "#/$defs/Shc2GeneticPedigreeCodeableConcept"
         },
-        "variants": {
-          "title": "Optional genetic test results or carrier findings (`0..=4` entries per member)",
-          "description": "Optional genetic test results or carrier findings (`0..=4` entries per member). Maps to proband genetic variant `Observation` resources (LOINC `69548-6`) for `members[0]`, or `FamilyMemberHistory.note[]` plus `extension[pedigree-genetic-variant]` for relatives. Omitted or empty array: no genetic findings recorded for this member.",
+        "contributedToDeath": {
+          "title": "Optional indicator that this condition contributed to death (`true` only when deceased)",
+          "description": "Optional indicator that this condition contributed to death (`true` only when deceased).",
+          "type": "boolean"
+        },
+        "onsetAge": {
+          "title": "Optional age at onset/diagnosis (`1..=120` yr, UCUM `\"a\"`)",
+          "description": "Optional age at onset/diagnosis (`1..=120` yr, UCUM `\"a\"`).",
+          "$ref": "#/$defs/Shc2GeneticPedigreeAge"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreeFmhExtension": {
+      "title": "Pedigree graph, identity, age/death, and variant extensions permitted on `FamilyMemberHistory`",
+      "description": "Pedigree graph, identity, age/death, and variant extensions permitted on `FamilyMemberHistory`.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Shc2GeneticPedigreePatientExtension"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-person-family"
+            },
+            "valueString": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "url",
+            "valueString"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-person-given"
+            },
+            "valueString": {
+              "type": "string",
+              "maxLength": 48
+            }
+          },
+          "required": [
+            "url",
+            "valueString"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-deceased-year"
+            },
+            "valueInteger": {
+              "type": "number",
+              "minimum": 1850
+            }
+          },
+          "required": [
+            "url",
+            "valueInteger"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "$ref": "#/$defs/Shc2GeneticPedigreeGeneticVariantExtension"
+        }
+      ]
+    },
+    "Shc2GeneticPedigreeGeneticVariantExtension": {
+      "title": "Complex `pedigree-genetic-variant` extension carried on `FamilyMemberHistory`",
+      "description": "Complex `pedigree-genetic-variant` extension carried on `FamilyMemberHistory`.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-genetic-variant"
+        },
+        "extension": {
+          "title": "Closed sub-extensions: `gene` (required), optional `hgnc`, optional `variant`, and `status` (required: `valueCode` for built-in statuses or `valueCodeableConcept` for custom escapes)",
+          "description": "Closed sub-extensions: `gene` (required), optional `hgnc`, optional `variant`, and `status` (required: `valueCode` for built-in statuses or `valueCodeableConcept` for custom escapes).",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/GeneticVariant"
+            "$ref": "#/$defs/Shc2GeneticPedigreeVariantSubExtension"
           },
+          "minItems": 2,
           "maxItems": 4
         }
       },
       "required": [
-        "sex",
-        "vitalStatus",
-        "relationToProband"
+        "url",
+        "extension"
       ],
       "additionalProperties": false
     },
-    "PersonName": {
-      "title": "Structured human name for a pedigree member (`Patient.name[0]` for proband; `extension[pedigree-person-family]` and `extension[pedigree-person-given]` for relatives)",
-      "description": "Structured human name for a pedigree member (`Patient.name[0]` for proband; `extension[pedigree-person-family]` and `extension[pedigree-person-given]` for relatives). At least one of `family` or `given` MUST be provided.",
+    "Shc2GeneticPedigreeGroup": {
+      "title": "Closed FHIR R4 `Group` (`shc2-genetic-pedigree-group`) carrying pedigree-level metadata and referencing ONLY the proband `Patient` in `member[0]` (per FHIR R4 `Group.member.entity`)",
+      "description": "Closed FHIR R4 `Group` (`shc2-genetic-pedigree-group`) carrying pedigree-level metadata and referencing ONLY the proband `Patient` in `member[0]` (per FHIR R4 `Group.member.entity`). Required exactly once per Bundle (`id: \"pedigree\"` on decode).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Group\"`",
+          "description": "Always `\"Group\"`.",
+          "const": "Group"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID (`\"pedigree\"` on decoded output)",
+          "description": "Optional FHIR logical ID (`\"pedigree\"` on decoded output).",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2GeneticPedigreeResourceMeta"
+        },
+        "extension": {
+          "title": "Pedigree metadata extensions: required `pedigree-recorded-date` and `pedigree-proband`, plus optional `pedigree-counselor`, `pedigree-indication`, and `pedigree-ancestry-notes`",
+          "description": "Pedigree metadata extensions: required `pedigree-recorded-date` and `pedigree-proband`, plus optional `pedigree-counselor`, `pedigree-indication`, and `pedigree-ancestry-notes`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2GeneticPedigreeGroupExtension"
+          },
+          "minItems": 2,
+          "maxItems": 5
+        },
+        "type": {
+          "title": "Always `\"person\"`",
+          "description": "Always `\"person\"`.",
+          "const": "person"
+        },
+        "actual": {
+          "title": "Always `true`",
+          "description": "Always `true`.",
+          "const": true
+        },
+        "name": {
+          "title": "Always `\"Family Pedigree\"`",
+          "description": "Always `\"Family Pedigree\"`.",
+          "const": "Family Pedigree"
+        },
+        "quantity": {
+          "title": "Total number of individuals in the pedigree (`1..=48`, equal to `1 + FamilyMemberHistory` count)",
+          "description": "Total number of individuals in the pedigree (`1..=48`, equal to `1 + FamilyMemberHistory` count).",
+          "type": "number",
+          "minimum": 1,
+          "maximum": 48
+        },
+        "managingEntity": {
+          "title": "Optional reference to the managing `Organization` (when present) or `Practitioner` (when `Organization` is absent)",
+          "description": "Optional reference to the managing `Organization` (when present) or `Practitioner` (when `Organization` is absent).",
+          "$ref": "#/$defs/Shc2GeneticPedigreeReference"
+        },
+        "member": {
+          "title": "Single-element cohort member list referencing ONLY the proband `Patient` (`resource:0`)",
+          "description": "Single-element cohort member list referencing ONLY the proband `Patient` (`resource:0`). Relatives are represented as `FamilyMemberHistory` entries carrying pedigree graph extensions.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2GeneticPedigreeGroupMember"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "resourceType",
+        "extension",
+        "type",
+        "actual",
+        "name",
+        "quantity",
+        "member"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreeGroupExtension": {
+      "title": "Pedigree metadata extensions permitted on `Shc2GeneticPedigreeGroup`",
+      "description": "Pedigree metadata extensions permitted on `Shc2GeneticPedigreeGroup`.",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-recorded-date"
+            },
+            "valueDate": {
+              "$ref": "#/$defs/IsoDate"
+            }
+          },
+          "required": [
+            "url",
+            "valueDate"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-proband"
+            },
+            "valueReference": {
+              "$ref": "#/$defs/Shc2GeneticPedigreeReference"
+            }
+          },
+          "required": [
+            "url",
+            "valueReference"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-counselor"
+            },
+            "valueReference": {
+              "$ref": "#/$defs/Shc2GeneticPedigreeReference"
+            }
+          },
+          "required": [
+            "url",
+            "valueReference"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-indication"
+            },
+            "valueString": {
+              "type": "string",
+              "maxLength": 240
+            }
+          },
+          "required": [
+            "url",
+            "valueString"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-ancestry-notes"
+            },
+            "valueString": {
+              "type": "string",
+              "maxLength": 240
+            }
+          },
+          "required": [
+            "url",
+            "valueString"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Shc2GeneticPedigreeGroupMember": {
+      "title": "Closed `Group.member` entry referencing the proband `Patient`",
+      "description": "Closed `Group.member` entry referencing the proband `Patient`.",
+      "type": "object",
+      "properties": {
+        "entity": {
+          "title": "Reference to the proband `Patient` entry",
+          "description": "Reference to the proband `Patient` entry.",
+          "$ref": "#/$defs/Shc2GeneticPedigreeReference"
+        }
+      },
+      "required": [
+        "entity"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreeHumanName": {
+      "title": "Closed `HumanName` for proband `Patient.name[0]` (`family` and/or `1..=4` `given`)",
+      "description": "Closed `HumanName` for proband `Patient.name[0]` (`family` and/or `1..=4` `given`).",
       "type": "object",
       "properties": {
         "family": {
           "title": "Family name / surname (`1..=64` UTF-8 bytes)",
           "description": "Family name / surname (`1..=64` UTF-8 bytes).",
-          "examples": [
-            "Chen"
-          ],
           "type": "string",
           "maxLength": 64
         },
@@ -846,127 +848,677 @@
       },
       "additionalProperties": false
     },
-    "RelationToProband": {
-      "title": "Relationship of a pedigree member to the proband (`members[0]`), mapped to HL7 `http://terminology.hl7.org/CodeSystem/v3-RoleCode`",
-      "description": "Relationship of a pedigree member to the proband (`members[0]`), mapped to HL7 `http://terminology.hl7.org/CodeSystem/v3-RoleCode`.",
-      "type": "string",
-      "oneOf": [
+    "Shc2GeneticPedigreeIdentifier": {
+      "title": "Closed FHIR `Identifier` carrying optional `system` and required `value`",
+      "description": "Closed FHIR `Identifier` carrying optional `system` and required `value`.",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "Optional identifier system URI (`1..=128` UTF-8 bytes)",
+          "description": "Optional identifier system URI (`1..=128` UTF-8 bytes).",
+          "type": "string",
+          "maxLength": 128
+        },
+        "value": {
+          "title": "Required identifier value (`1..=128` UTF-8 bytes)",
+          "description": "Required identifier value (`1..=128` UTF-8 bytes).",
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreeOrganization": {
+      "title": "Closed FHIR R4 `Organization` (`shc2-genetic-pedigree-organization`) representing the genetics clinic or healthcare organization (`0..1`)",
+      "description": "Closed FHIR R4 `Organization` (`shc2-genetic-pedigree-organization`) representing the genetics clinic or healthcare organization (`0..1`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Organization\"`",
+          "description": "Always `\"Organization\"`.",
+          "const": "Organization"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID (`\"clinic\"` on decoded output)",
+          "description": "Optional FHIR logical ID (`\"clinic\"` on decoded output).",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2GeneticPedigreeResourceMeta"
+        },
+        "name": {
+          "title": "Genetics clinic display name (`1..=128` UTF-8 bytes)",
+          "description": "Genetics clinic display name (`1..=128` UTF-8 bytes).",
+          "examples": [
+            "Pacific Hereditary Cancer Center"
+          ],
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "resourceType",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreePatient": {
+      "title": "Closed FHIR R4 `Patient` (`shc2-genetic-pedigree-patient`) representing the proband (index `0`)",
+      "description": "Closed FHIR R4 `Patient` (`shc2-genetic-pedigree-patient`) representing the proband (index `0`). Required exactly once per Bundle (`resource:0` on decode).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Patient\"`",
+          "description": "Always `\"Patient\"`.",
+          "const": "Patient"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID (`\"0\"` on decoded output)",
+          "description": "Optional FHIR logical ID (`\"0\"` on decoded output).",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2GeneticPedigreeResourceMeta"
+        },
+        "extension": {
+          "title": "Required pedigree extensions carrying `pedigree-member-index` (`0`), optional parent/twin/ adopted/consanguinity graph links, `pedigree-member-id`, `pedigree-display-label`, and `pedigree-age-years`",
+          "description": "Required pedigree extensions carrying `pedigree-member-index` (`0`), optional parent/twin/ adopted/consanguinity graph links, `pedigree-member-id`, `pedigree-display-label`, and `pedigree-age-years`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2GeneticPedigreePatientExtension"
+          },
+          "minItems": 1
+        },
+        "name": {
+          "title": "Optional structured proband name (`1` entry carrying `family` and/or `1..=4` `given` names)",
+          "description": "Optional structured proband name (`1` entry carrying `family` and/or `1..=4` `given` names).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2GeneticPedigreeHumanName"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "gender": {
+          "title": "Proband administrative gender (`http://hl7.org/fhir/administrative-gender`)",
+          "description": "Proband administrative gender (`http://hl7.org/fhir/administrative-gender`).",
+          "$ref": "#/$defs/AdministrativeGender"
+        },
+        "birthDate": {
+          "title": "Optional 4-digit calendar year of birth (`\"YYYY\"`, `1850..=2100`)",
+          "description": "Optional 4-digit calendar year of birth (`\"YYYY\"`, `1850..=2100`).",
+          "$ref": "#/$defs/YearString"
+        },
+        "deceasedBoolean": {
+          "title": "Optional vital status indicator (`false` = living, `true` = deceased without exact year; omitted when unknown or when `deceasedDateTime` carries the exact year of death)",
+          "description": "Optional vital status indicator (`false` = living, `true` = deceased without exact year; omitted when unknown or when `deceasedDateTime` carries the exact year of death). Mutually exclusive with `deceasedDateTime`.",
+          "type": "boolean"
+        },
+        "deceasedDateTime": {
+          "title": "Optional 4-digit calendar year of death (`\"YYYY\"`, `1850..=2100`)",
+          "description": "Optional 4-digit calendar year of death (`\"YYYY\"`, `1850..=2100`). Mutually exclusive with `deceasedBoolean`.",
+          "$ref": "#/$defs/YearString"
+        }
+      },
+      "required": [
+        "resourceType",
+        "extension",
+        "gender"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreePatientExtension": {
+      "title": "Pedigree graph & identity extensions shared by `Patient` and `FamilyMemberHistory`",
+      "description": "Pedigree graph & identity extensions shared by `Patient` and `FamilyMemberHistory`.",
+      "anyOf": [
         {
-          "const": "self",
-          "description": "Proband / index patient (valid ONLY for `members[0]`).",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|ONESELF"
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index"
+            },
+            "valueInteger": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "url",
+            "valueInteger"
+          ],
+          "additionalProperties": false
         },
         {
-          "const": "mother",
-          "description": "Mother.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|MTH"
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index"
+            },
+            "valueInteger": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "url",
+            "valueInteger"
+          ],
+          "additionalProperties": false
         },
         {
-          "const": "father",
-          "description": "Father.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|FTH"
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-father-index"
+            },
+            "valueInteger": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "url",
+            "valueInteger"
+          ],
+          "additionalProperties": false
         },
         {
-          "const": "sister",
-          "description": "Sister.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|SIS"
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-adopted"
+            },
+            "valueBoolean": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "url",
+            "valueBoolean"
+          ],
+          "additionalProperties": false
         },
         {
-          "const": "brother",
-          "description": "Brother.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|BRO"
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-twin-group"
+            },
+            "valueInteger": {
+              "type": "number",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "url",
+            "valueInteger"
+          ],
+          "additionalProperties": false
         },
         {
-          "const": "daughter",
-          "description": "Daughter.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|DAUC"
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-monozygotic"
+            },
+            "valueBoolean": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "url",
+            "valueBoolean"
+          ],
+          "additionalProperties": false
         },
         {
-          "const": "son",
-          "description": "Son.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|SONC"
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-consanguineous-partner-index"
+            },
+            "valueInteger": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "url",
+            "valueInteger"
+          ],
+          "additionalProperties": false
         },
         {
-          "const": "maternal-grandmother",
-          "description": "Maternal grandmother.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|MGRMTH"
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id"
+            },
+            "valueString": {
+              "type": "string",
+              "maxLength": 16
+            }
+          },
+          "required": [
+            "url",
+            "valueString"
+          ],
+          "additionalProperties": false
         },
         {
-          "const": "maternal-grandfather",
-          "description": "Maternal grandfather.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|MGRFTH"
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label"
+            },
+            "valueString": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "url",
+            "valueString"
+          ],
+          "additionalProperties": false
         },
         {
-          "const": "paternal-grandmother",
-          "description": "Paternal grandmother.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|PGRMTH"
-        },
-        {
-          "const": "paternal-grandfather",
-          "description": "Paternal grandfather.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|PGRFTH"
-        },
-        {
-          "const": "maternal-aunt",
-          "description": "Maternal aunt.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|MAUNT"
-        },
-        {
-          "const": "maternal-uncle",
-          "description": "Maternal uncle.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|MUNCLE"
-        },
-        {
-          "const": "paternal-aunt",
-          "description": "Paternal aunt.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|PAUNT"
-        },
-        {
-          "const": "paternal-uncle",
-          "description": "Paternal uncle.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|PUNCLE"
-        },
-        {
-          "const": "maternal-cousin",
-          "description": "Maternal cousin.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|MCOUSN"
-        },
-        {
-          "const": "paternal-cousin",
-          "description": "Paternal cousin.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|PCOUSN"
-        },
-        {
-          "const": "niece",
-          "description": "Niece.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|NIECE"
-        },
-        {
-          "const": "nephew",
-          "description": "Nephew.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|NEPHEW"
-        },
-        {
-          "const": "half-sister",
-          "description": "Half-sister.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|HSIS"
-        },
-        {
-          "const": "half-brother",
-          "description": "Half-brother.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|HBRO"
-        },
-        {
-          "const": "partner",
-          "description": "Spouse or reproductive partner.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|SIGOTHR"
-        },
-        {
-          "const": "other",
-          "description": "Other relative (e.g., great-grandparent, great-aunt, grandchild; exact graph position encoded via parent indices).",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|FAMMEMB"
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years"
+            },
+            "valueQuantity": {
+              "$ref": "#/$defs/Shc2GeneticPedigreeAge"
+            }
+          },
+          "required": [
+            "url",
+            "valueQuantity"
+          ],
+          "additionalProperties": false
         }
       ]
+    },
+    "Shc2GeneticPedigreePractitioner": {
+      "title": "Closed FHIR R4 `Practitioner` (`shc2-genetic-pedigree-practitioner`) representing the genetic counselor or clinician (`0..1`)",
+      "description": "Closed FHIR R4 `Practitioner` (`shc2-genetic-pedigree-practitioner`) representing the genetic counselor or clinician (`0..1`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Practitioner\"`",
+          "description": "Always `\"Practitioner\"`.",
+          "const": "Practitioner"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID (`\"counselor\"` on decoded output)",
+          "description": "Optional FHIR logical ID (`\"counselor\"` on decoded output).",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2GeneticPedigreeResourceMeta"
+        },
+        "name": {
+          "title": "Genetic counselor display name (`1` entry with `text`)",
+          "description": "Genetic counselor display name (`1` entry with `text`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2GeneticPedigreePractitionerName"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "resourceType",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreePractitionerName": {
+      "title": "Closed `HumanName` for genetic counselor `Practitioner.name[0]` (`text` only)",
+      "description": "Closed `HumanName` for genetic counselor `Practitioner.name[0]` (`text` only).",
+      "type": "object",
+      "properties": {
+        "text": {
+          "title": "Counselor display name (`1..=128` UTF-8 bytes)",
+          "description": "Counselor display name (`1..=128` UTF-8 bytes).",
+          "examples": [
+            "Elena Rostova, MS, CGC"
+          ],
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreeReference": {
+      "title": "Closed FHIR `Reference` carrying only an internal `reference` string (`resource:N` or `urn:uuid:...` or `Type/id`)",
+      "description": "Closed FHIR `Reference` carrying only an internal `reference` string (`resource:N` or `urn:uuid:...` or `Type/id`).",
+      "type": "object",
+      "properties": {
+        "reference": {
+          "title": "Internal Bundle reference target (`1..=512` UTF-8 bytes)",
+          "description": "Internal Bundle reference target (`1..=512` UTF-8 bytes).",
+          "examples": [
+            "resource:0"
+          ],
+          "type": "string",
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "reference"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreeResourceMeta": {
+      "title": "Closed FHIR `Meta` carrying only `profile` URLs (`tag` forbidden)",
+      "description": "Closed FHIR `Meta` carrying only `profile` URLs (`tag` forbidden).",
+      "type": "object",
+      "properties": {
+        "profile": {
+          "title": "Canonical profile URLs asserted by this resource (`>= 1` entry)",
+          "description": "Canonical profile URLs asserted by this resource (`>= 1` entry).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "profile"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreeVariant": {
+      "title": "Closed FHIR R4 `Observation` (`shc2-genetic-pedigree-variant`, LOINC `69548-6`) representing one genetic variant finding recorded for the proband (`0..4`)",
+      "description": "Closed FHIR R4 `Observation` (`shc2-genetic-pedigree-variant`, LOINC `69548-6`) representing one genetic variant finding recorded for the proband (`0..4`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Observation\"`",
+          "description": "Always `\"Observation\"`.",
+          "const": "Observation"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID (`\"proband-var-<1..4>\"` on decoded output)",
+          "description": "Optional FHIR logical ID (`\"proband-var-<1..4>\"` on decoded output).",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2GeneticPedigreeResourceMeta"
+        },
+        "status": {
+          "title": "Always `\"final\"`",
+          "description": "Always `\"final\"`.",
+          "const": "final"
+        },
+        "category": {
+          "title": "Observation categories: `[observation-category#laboratory, v2-0074#GE]`",
+          "description": "Observation categories: `[observation-category#laboratory, v2-0074#GE]`.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2GeneticPedigreeCodeableConcept"
+            },
+            {
+              "$ref": "#/$defs/Shc2GeneticPedigreeCodeableConcept"
+            }
+          ],
+          "items": false,
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "code": {
+          "title": "Always LOINC `69548-6` (\"Genetic variant assessment\")",
+          "description": "Always LOINC `69548-6` (\"Genetic variant assessment\").",
+          "$ref": "#/$defs/Shc2GeneticPedigreeCodeableConcept"
+        },
+        "subject": {
+          "title": "Reference to the proband `Patient`",
+          "description": "Reference to the proband `Patient`.",
+          "$ref": "#/$defs/Shc2GeneticPedigreeReference"
+        },
+        "effectiveDateTime": {
+          "title": "Assessment date (`YYYY-MM-DD`, matching `pedigree-recorded-date`)",
+          "description": "Assessment date (`YYYY-MM-DD`, matching `pedigree-recorded-date`).",
+          "$ref": "#/$defs/IsoDate"
+        },
+        "performer": {
+          "title": "Optional reference to the genetic counselor `Practitioner` (`1` entry when present)",
+          "description": "Optional reference to the genetic counselor `Practitioner` (`1` entry when present).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2GeneticPedigreeReference"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "valueCodeableConcept": {
+          "title": "Optional LOINC presence/absence code (`LA9633-4` Present or `LA9634-2` Absent) for built-in variant statuses; omitted when clinical significance uses a custom `CodeableConcept` escape",
+          "description": "Optional LOINC presence/absence code (`LA9633-4` Present or `LA9634-2` Absent) for built-in variant statuses; omitted when clinical significance uses a custom `CodeableConcept` escape.",
+          "$ref": "#/$defs/Shc2GeneticPedigreeCodeableConcept"
+        },
+        "component": {
+          "title": "Structured variant components: required LOINC `48018-6` (Gene studied [ID]), required LOINC `53037-8` (Genetic variation clinical significance [Imp]), and optional LOINC `81252-9` (Discrete genetic variant)",
+          "description": "Structured variant components: required LOINC `48018-6` (Gene studied [ID]), required LOINC `53037-8` (Genetic variation clinical significance [Imp]), and optional LOINC `81252-9` (Discrete genetic variant).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2GeneticPedigreeVariantComponent"
+          },
+          "minItems": 2,
+          "maxItems": 3
+        }
+      },
+      "required": [
+        "resourceType",
+        "status",
+        "category",
+        "code",
+        "subject",
+        "effectiveDateTime",
+        "component"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreeVariantComponent": {
+      "title": "Closed `Observation.component` entry on `Shc2GeneticPedigreeVariant`",
+      "description": "Closed `Observation.component` entry on `Shc2GeneticPedigreeVariant`.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "LOINC component code (`48018-6`, `53037-8`, or `81252-9`)",
+          "description": "LOINC component code (`48018-6`, `53037-8`, or `81252-9`).",
+          "$ref": "#/$defs/Shc2GeneticPedigreeCodeableConcept"
+        },
+        "valueCodeableConcept": {
+          "title": "Component coded or text value",
+          "description": "Component coded or text value.",
+          "$ref": "#/$defs/Shc2GeneticPedigreeCodeableConcept"
+        }
+      },
+      "required": [
+        "code",
+        "valueCodeableConcept"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2GeneticPedigreeVariantSubExtension": {
+      "title": "Sub-extensions permitted inside `pedigree-genetic-variant`",
+      "description": "Sub-extensions permitted inside `pedigree-genetic-variant`.",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "gene"
+            },
+            "valueString": {
+              "type": "string",
+              "maxLength": 24
+            }
+          },
+          "required": [
+            "url",
+            "valueString"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "hgnc"
+            },
+            "valueString": {
+              "type": "string",
+              "maxLength": 24
+            }
+          },
+          "required": [
+            "url",
+            "valueString"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "variant"
+            },
+            "valueString": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "url",
+            "valueString"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "status"
+            },
+            "valueCode": {
+              "$ref": "#/$defs/VariantStatusCode"
+            }
+          },
+          "required": [
+            "url",
+            "valueCode"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "url": {
+              "const": "status"
+            },
+            "valueCodeableConcept": {
+              "$ref": "#/$defs/Shc2GeneticPedigreeCodeableConcept"
+            }
+          },
+          "required": [
+            "url",
+            "valueCodeableConcept"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ShlInput": {
+      "title": "Embedded SMART Health Link carried inside card contents alongside the closed pedigree Bundle",
+      "description": "Embedded SMART Health Link carried inside card contents alongside the closed pedigree Bundle. When present, `shc_decode` emits `{\"bundle\":<Bundle>,\"shlink\":<ShlInput>}`.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Manifest or encrypted payload URL (`1..=512` UTF-8 bytes)",
+          "description": "Manifest or encrypted payload URL (`1..=512` UTF-8 bytes). Leading `\"https://\"` elides to 1 bit on the wire.",
+          "examples": [
+            "https://lab.smarthealth.cards/demo-shl/hboc-pedigree-full.jwe"
+          ],
+          "type": "string",
+          "maxLength": 512
+        },
+        "key": {
+          "title": "32-byte symmetric decryption key encoded as 43 unpadded base64url characters with canonical zero trailing bits",
+          "description": "32-byte symmetric decryption key encoded as 43 unpadded base64url characters with canonical zero trailing bits.",
+          "examples": [
+            "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+          ],
+          "$ref": "#/$defs/Base64UrlKey32"
+        },
+        "exp": {
+          "title": "Optional link expiration as Unix epoch seconds (unsigned integer)",
+          "description": "Optional link expiration as Unix epoch seconds (unsigned integer).",
+          "examples": [
+            1893456000
+          ],
+          "$ref": "#/$defs/UnixEpochSeconds",
+          "minimum": 0
+        },
+        "flag": {
+          "title": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes; `\"L\"`, `\"P\"`, and `\"LP\"` pack in 2 bits)",
+          "description": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes; `\"L\"`, `\"P\"`, and `\"LP\"` pack in 2 bits).",
+          "examples": [
+            "LP"
+          ],
+          "type": "string",
+          "maxLength": 16
+        },
+        "label": {
+          "title": "Optional human-readable link label (`1..=128` UTF-8 bytes)",
+          "description": "Optional human-readable link label (`1..=128` UTF-8 bytes).",
+          "examples": [
+            "Full HBOC genetic counseling note & panel PDF"
+          ],
+          "type": "string",
+          "maxLength": 128
+        },
+        "v": {
+          "title": "Optional SHLink protocol version (must be `1` when present; omitted on decoded output)",
+          "description": "Optional SHLink protocol version (must be `1` when present; omitted on decoded output).",
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "url",
+        "key"
+      ],
+      "additionalProperties": false
     },
     "UnixEpochSeconds": {
       "title": "Non-negative integer Unix timestamp in seconds since `1970-01-01T00:00:00Z`",
@@ -977,9 +1529,9 @@
       "type": "number",
       "minimum": 0
     },
-    "VariantStatus": {
-      "title": "Clinical classification / familial segregation status of a genetic variant finding",
-      "description": "Clinical classification / familial segregation status of a genetic variant finding. Fields accepting `VariantStatus` also accept a `CodeableConcept` escape.",
+    "VariantStatusCode": {
+      "title": "Built-in `valueCode` variant segregation status keywords carried inside `pedigree-genetic-variant.extension[status].valueCode` (custom statuses use `valueCodeableConcept` on the same sub-extension)",
+      "description": "Built-in `valueCode` variant segregation status keywords carried inside `pedigree-genetic-variant.extension[status].valueCode` (custom statuses use `valueCodeableConcept` on the same sub-extension).",
       "type": "string",
       "oneOf": [
         {
@@ -1004,7 +1556,7 @@
         },
         {
           "const": "negative-tested",
-          "description": "Tested negative for the known familial variant (absent).",
+          "description": "Tested negative for the known familial variant.",
           "$comment": "concept https://lab.smarthealth.cards/CodeSystem/pedigree-variant-status|negative-tested"
         },
         {
@@ -1019,29 +1571,19 @@
         },
         {
           "const": "carrier",
-          "description": "Confirmed carrier (e.g., heterozygous autosomal recessive or X-linked carrier).",
+          "description": "Confirmed carrier.",
           "$comment": "concept https://lab.smarthealth.cards/CodeSystem/pedigree-variant-status|carrier"
         }
       ]
     },
-    "VitalStatus": {
-      "title": "Vital status of a pedigree individual (maps directly to FHIR R4 `deceasedBoolean`: `false`, `true`, or omitted)",
-      "description": "Vital status of a pedigree individual (maps directly to FHIR R4 `deceasedBoolean`: `false`, `true`, or omitted).",
+    "YearString": {
+      "title": "Exact 4-digit calendar year (`YYYY`, inclusive `1850..=2100`)",
+      "description": "Exact 4-digit calendar year (`YYYY`, inclusive `1850..=2100`).",
+      "examples": [
+        "1989"
+      ],
       "type": "string",
-      "oneOf": [
-        {
-          "const": "living",
-          "description": "Alive at the time the pedigree was recorded (`deceasedBoolean: false`)."
-        },
-        {
-          "const": "deceased",
-          "description": "Deceased (`deceasedBoolean: true`, `deceasedAge`, or `deceasedDate`/`deceasedDateTime`)."
-        },
-        {
-          "const": "unknown",
-          "description": "Vital status not known (`deceased[x]` omitted on decode)."
-        }
-      ]
+      "pattern": "^\\d{4}$"
     }
   }
 }

@@ -1,4 +1,4 @@
-//! Canonical bit-packed wire format v1 for `adi-polst` with `shc2-codec-kit::strpool`.
+//! Canonical bit-packed wire format for `adi-polst` with `shc2-codec-kit::strpool`.
 //! Wire layout: `[header byte (ver:4 | flags:4)][strpool section (Deflate8k)][MSB-first structured bitstream]`.
 
 use crate::model::*;
@@ -161,7 +161,17 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &AdiPolstModel) -> R<&'static [u8]>
     let mut str_pool = StrPoolWriter::new(pool_raw);
     let mut w = BitWriter::new(m, 512)?;
 
-    // 1. Document metadata
+    // 1. Document & Bundle metadata
+    w.write_bit(model.has_bundle_identifier)?;
+    if model.has_bundle_identifier {
+        str_pool.push(model.pool.slice_ref(model.bundle_identifier_system))?;
+        str_pool.push(model.pool.slice_ref(model.bundle_identifier_value))?;
+    }
+    w.write_bit(model.has_bundle_timestamp)?;
+    if model.has_bundle_timestamp {
+        str_pool.push(model.pool.slice_ref(model.bundle_timestamp))?;
+    }
+
     write_enum_cc(
         &mut w,
         &mut str_pool,
@@ -452,7 +462,20 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
     let mut model = AdiPolstModel::new(m)?;
     let mut r = BitReader::new(rest);
 
-    // 1. Document metadata
+    // 1. Document & Bundle metadata
+    model.has_bundle_identifier = r.read_bit()?;
+    if model.has_bundle_identifier {
+        model.bundle_identifier_system =
+            pull_text(&mut str_pool, m, &mut model.pool, MAX_BUNDLE_IDENT_LEN)?;
+        model.bundle_identifier_value =
+            pull_text(&mut str_pool, m, &mut model.pool, MAX_BUNDLE_IDENT_LEN)?;
+    }
+    model.has_bundle_timestamp = r.read_bit()?;
+    if model.has_bundle_timestamp {
+        model.bundle_timestamp = pull_text(&mut str_pool, m, &mut model.pool, MAX_BUNDLE_TS_LEN)?;
+        let _ = parse_fhir_instant_days(model.pool.slice_ref(model.bundle_timestamp))?;
+    }
+
     let (doc_type, doc_type_cc) = read_enum_cc(
         &mut r,
         &mut str_pool,
@@ -472,6 +495,12 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
         return Err(malformed("effectiveDate out of range"));
     }
     model.effective_days = eff;
+
+    if model.has_bundle_timestamp
+        && is_default_day_instant(model.pool.slice_ref(model.bundle_timestamp), eff)
+    {
+        return Err(malformed("explicit Bundle.timestamp matching default is non-canonical"));
+    }
 
     model.has_review_date = r.read_bit()?;
     if model.has_review_date {
@@ -800,28 +829,19 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                 pull_text(&mut str_pool, m, &mut model.pool, MAX_PHONE_LEN)?;
         }
         for i in 0..nwit as usize {
-            let wname = pull_text(&mut str_pool, m, &mut model.pool, MAX_FULL_NAME_LEN)?;
+            let wit = pull_text(&mut str_pool, m, &mut model.pool, MAX_FULL_NAME_LEN)?;
             if let Some(slot) = model.attestation.witnesses.get_mut(i) {
-                *slot = wname;
+                *slot = wit;
             }
         }
     }
 
     // 7. Embedded SMART Health Link
     if has_shlink {
-        let shl = decode_shlink_pooled(&mut r, m, &mut model.pool, &mut str_pool)?;
-        validate_text(model.pool.slice_ref(shl.url), shc2_codec_kit::shlink::MAX_SHL_URL_LEN)?;
-        if shl.has_flag {
-            validate_text(model.pool.slice_ref(shl.flag), shc2_codec_kit::shlink::MAX_SHL_FLAG_LEN)?;
-        }
-        if shl.has_label {
-            validate_text(model.pool.slice_ref(shl.label), shc2_codec_kit::shlink::MAX_SHL_LABEL_LEN)?;
-        }
-        model.shlink = shl;
+        model.shlink = decode_shlink_pooled(&mut r, m, &mut model.pool, &mut str_pool)?;
     }
 
     r.finish()?;
     str_pool.finish()?;
-
     Ok(model)
 }

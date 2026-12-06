@@ -209,7 +209,7 @@ function parseVisionBundle(entries: any[]): {
       ? vp.extension.find(
           (e: any) =>
             typeof e?.url === "string" &&
-            (e.url.toLowerCase().includes("expirationdate") || e.url.toLowerCase().includes("expires")),
+            (e.url.toLowerCase().includes("expiration") || e.url.toLowerCase().includes("expires")),
         )
       : null;
     if (typeof expExt?.valueDate === "string") return expExt.valueDate;
@@ -274,11 +274,11 @@ function parseVisionBundle(entries: any[]): {
   glasses.sort(sortEye);
   contacts.sort(sortEye);
 
-  // Pupillary Distance Observation (LOINC 79886-8)
+  // Pupillary Distance Observation (LOINC 8639-7; fallback 79886-8)
   const pdObs = resources.find(
     (r) =>
       r?.resourceType === "Observation" &&
-      (Array.isArray(r.code?.coding) && r.code.coding.some((c: any) => c?.code === "79886-8")),
+      (Array.isArray(r.code?.coding) && r.code.coding.some((c: any) => c?.code === "8639-7" || c?.code === "79886-8")),
   );
   let pd: PdInfo | null = null;
   if (pdObs) {
@@ -604,7 +604,7 @@ ${whoHtml}
 
   // Pupillary Distance KPI text
   let pdVal = "Not recorded";
-  let pdSub = "LOINC 79886-8";
+  let pdSub = "LOINC 8639-7";
   if (pd) {
     if (pd.rightMm != null && pd.leftMm != null) {
       pdVal = `${fmtMm(pd.rightMm)} / ${fmtMm(pd.leftMm)} mm`;
@@ -612,7 +612,7 @@ ${whoHtml}
       pdSub = `Monocular OD / OS · Total ${fmtMm(sum)} mm`;
     } else if (pd.binocularMm != null) {
       pdVal = `${fmtMm(pd.binocularMm)} mm`;
-      pdSub = "Binocular PD (LOINC 79886-8)";
+      pdSub = "Binocular PD (LOINC 8639-7)";
     } else if (pd.rightMm != null || pd.leftMm != null) {
       pdVal = pd.rightMm != null ? `OD ${fmtMm(pd.rightMm)} mm` : `OS ${fmtMm(pd.leftMm)} mm`;
       pdSub = "Monocular PD";

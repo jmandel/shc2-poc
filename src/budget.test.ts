@@ -36,7 +36,7 @@ import type {
 } from "../codecs/bp-smbp/model.d.ts";
 
 import { BUDGET_STEPS as EYE_STEPS } from "../codecs/eye-exam/budget.ts";
-import type { EyeExamRecord } from "../codecs/eye-exam/model.d.ts";
+import type { Shc2EyeExamCardContents } from "../codecs/eye-exam/model.d.ts";
 
 import { BUDGET_STEPS as ECG_STEPS } from "../codecs/ecg-strip/budget.ts";
 import type { EcgStrip, EcgStripInput } from "../codecs/ecg-strip/model.d.ts";
@@ -44,7 +44,8 @@ import type { EcgStrip, EcgStripInput } from "../codecs/ecg-strip/model.d.ts";
 import { BUDGET_STEPS as GROWTH_STEPS } from "../codecs/growth-chart/budget.ts";
 import type { GrowthChart } from "../codecs/growth-chart/model.d.ts";
 
-import { BUDGET_STEPS as PEDIGREE_STEPS, type GeneticPedigree } from "../codecs/genetic-pedigree/budget.ts";
+import { BUDGET_STEPS as PEDIGREE_STEPS, type Shc2GeneticPedigreeCardContents } from "../codecs/genetic-pedigree/budget.ts";
+import { buildPedigreeCard } from "../codecs/genetic-pedigree/test-helpers.ts";
 
 import { BUDGET_STEPS as ONC_STEPS } from "../codecs/oncology-mcode/budget.ts";
 import type {
@@ -891,45 +892,57 @@ describe("codecs/bp-smbp/budget.ts", () => {
 
 describe("codecs/eye-exam/budget.ts", () => {
   const encodeEye = makeHashCardEncoder("eye-exam");
+  const getVisitTimestamps = (card: Shc2EyeExamCardContents): string[] => {
+    const seen = new Set<string>();
+    for (const e of card.bundle.entry) {
+      const r = e.resource;
+      if (r.resourceType === "Observation" && typeof r.effectiveDateTime === "string" && r.bodySite !== undefined) {
+        seen.add(r.effectiveDateTime);
+      }
+    }
+    return [...seen];
+  };
+  const countPrescriptions = (card: Shc2EyeExamCardContents): number =>
+    card.bundle.entry.filter((e) => e.resource.resourceType === "VisionPrescription").length;
 
   test("universal invariants and real savings on poag-glaucoma-3yr and glasses-and-contacts-rx", async () => {
-    const poag = loadExample<EyeExamRecord>("eye-exam", "poag-glaucoma-3yr.json");
-    const rxOnly = loadExample<EyeExamRecord>("eye-exam", "glasses-and-contacts-rx.json");
+    const poag = loadExample<Shc2EyeExamCardContents>("eye-exam", "poag-glaucoma-3yr.json");
+    const rxOnly = loadExample<Shc2EyeExamCardContents>("eye-exam", "glasses-and-contacts-rx.json");
     await assertUniversalStepInvariants("eye-exam", EYE_STEPS, poag, encodeEye);
     await assertUniversalStepInvariants("eye-exam", EYE_STEPS, rxOnly, encodeEye);
 
     const evalRes = await evaluateBudgetSteps(poag, EYE_STEPS, encodeEye, { targetQrVersion: 25 });
     const last = evalRes.cumulative[evalRes.cumulative.length - 1]!;
     expect(last.savedBytes).toBeGreaterThan(0);
-    expect(last.measurement.model.visits).toHaveLength(1);
+    expect(getVisitTimestamps(last.measurement.model)).toHaveLength(1);
 
     const rxLatest = EYE_STEPS.find((s) => s.id === "keep-latest-visit-and-rx")!.apply(rxOnly);
     expect(rxLatest.changed).toBe(true);
-    expect(rxLatest.model.prescriptions).toHaveLength(1);
+    expect(countPrescriptions(rxLatest.model)).toBe(1);
     expect((await encodeEye(rxLatest.model)).length).toBeGreaterThan(0);
   });
 
   test("[L3] unsorted eye-exam draft visits are sorted chronologically before slicing last 3 or latest", () => {
-    const poag = loadExample<EyeExamRecord>("eye-exam", "poag-glaucoma-3yr.json");
-    const unsorted: EyeExamRecord = {
-      ...structuredClone(poag),
-      visits: [...structuredClone(poag.visits)].reverse(),
-    };
-    const expectedChron = [...poag.visits]
-      .map((v: { date: string; timeHhMm?: string }) => `${v.date}|${v.timeHhMm ?? ""}`)
-      .sort();
+    const poag = loadExample<Shc2EyeExamCardContents>("eye-exam", "poag-glaucoma-3yr.json");
+    const unsorted = structuredClone(poag);
+    const nonVisit = unsorted.bundle.entry.filter(
+      (e) => !(e.resource.resourceType === "Observation" && typeof e.resource.effectiveDateTime === "string" && e.resource.bodySite !== undefined),
+    );
+    const visitObs = unsorted.bundle.entry
+      .filter(
+        (e) => e.resource.resourceType === "Observation" && typeof e.resource.effectiveDateTime === "string" && e.resource.bodySite !== undefined,
+      )
+      .reverse();
+    unsorted.bundle.entry = [...nonVisit, ...visitObs];
+    const expectedChron = getVisitTimestamps(poag).sort();
 
     const last3 = EYE_STEPS.find((s) => s.id === "keep-last-3-visits")!.apply(unsorted);
     expect(last3.changed).toBe(true);
-    expect(
-      last3.model.visits.map((v: { date: string; timeHhMm?: string }) => `${v.date}|${v.timeHhMm ?? ""}`),
-    ).toEqual(expectedChron.slice(-3));
+    expect(getVisitTimestamps(last3.model).sort()).toEqual(expectedChron.slice(-3));
 
     const latest = EYE_STEPS.find((s) => s.id === "keep-latest-visit-and-rx")!.apply(unsorted);
     expect(latest.changed).toBe(true);
-    expect(
-      latest.model.visits.map((v: { date: string; timeHhMm?: string }) => `${v.date}|${v.timeHhMm ?? ""}`),
-    ).toEqual(expectedChron.slice(-1));
+    expect(getVisitTimestamps(latest.model)).toEqual(expectedChron.slice(-1));
   });
 });
 
@@ -1059,20 +1072,37 @@ describe("codecs/growth-chart/budget.ts", () => {
 
 describe("codecs/genetic-pedigree/budget.ts", () => {
   const encodePedigree = makeHashCardEncoder("genetic-pedigree");
+  const getGroup = (card: Shc2GeneticPedigreeCardContents) =>
+    card.bundle.entry.find((e) => e.resource.resourceType === "Group")!.resource as {
+      quantity: number;
+      extension?: Array<{ url: string; valueString?: string }>;
+    };
+  const getMemberResources = (card: Shc2GeneticPedigreeCardContents) =>
+    card.bundle.entry
+      .map((e) => e.resource)
+      .filter((r) => r.resourceType === "Patient" || r.resourceType === "FamilyMemberHistory") as Array<{
+      resourceType: string;
+      extension?: Array<{ url: string; valueString?: string; valueInteger?: number; valueBoolean?: boolean }>;
+      condition?: Array<{ code: { text?: string } }>;
+    }>;
+  const getExt = (
+    res: { extension?: Array<{ url: string; valueString?: string; valueInteger?: number; valueBoolean?: boolean }> },
+    suffix: string,
+  ) => res.extension?.find((e) => e.url.endsWith(`/${suffix}`));
 
   test("universal invariants and savings on lynch-syndrome-4gen, brca1-hboc-3gen, and synthetic twin/consanguinity graph", async () => {
-    const lynch = loadExample<GeneticPedigree>("genetic-pedigree", "lynch-syndrome-4gen.json");
-    const brca1 = loadExample<GeneticPedigree>("genetic-pedigree", "brca1-hboc-3gen.json");
+    const lynch = loadExample<Shc2GeneticPedigreeCardContents>("genetic-pedigree", "lynch-syndrome-4gen.json");
+    const brca1 = loadExample<Shc2GeneticPedigreeCardContents>("genetic-pedigree", "brca1-hboc-3gen.json");
     await assertUniversalStepInvariants("genetic-pedigree", PEDIGREE_STEPS, lynch, encodePedigree);
     await assertUniversalStepInvariants("genetic-pedigree", PEDIGREE_STEPS, brca1, encodePedigree);
 
     const evalLynch = await evaluateBudgetSteps(lynch, PEDIGREE_STEPS, encodePedigree);
     const lastLynch = evalLynch.cumulative[evalLynch.cumulative.length - 1]!;
     expect(lastLynch.savedBytes).toBeGreaterThan(0);
-    expect(lastLynch.measurement.model.members.length).toBeLessThan(lynch.members.length);
+    expect(getGroup(lastLynch.measurement.model).quantity).toBeLessThan(getGroup(lynch).quantity);
 
     // Synthetic graph with unaffected twin, consanguineous partner, and condition === "other"
-    const synth: GeneticPedigree = {
+    const synth = buildPedigreeCard({
       recordedDate: "2026-04-12",
       ancestryNotes: "Mixed European",
       members: [
@@ -1116,15 +1146,19 @@ describe("codecs/genetic-pedigree/budget.ts", () => {
           motherIndex: 4, // child of unaffected S2 -> both C1 and S2 prune in fixed-point!
         },
       ],
-    };
+    });
     await assertUniversalStepInvariants("genetic-pedigree-synth", PEDIGREE_STEPS, synth, encodePedigree);
 
     const afterNotes = PEDIGREE_STEPS[0]!.apply(synth);
     expect(afterNotes.changed).toBe(true);
-    expect(afterNotes.model.ancestryNotes).toBeUndefined();
+    expect(getExt(getGroup(afterNotes.model), "pedigree-ancestry-notes")).toBeUndefined();
     // [H7] customLabel preserved for BOTH condition === "other" AND built-in conditions (clinical subtype!)
-    expect(afterNotes.model.members[0]!.conditions![0]!.customLabel).toBe("Rare connective tissue disorder");
-    expect(afterNotes.model.members[3]!.conditions![0]!.customLabel).toBe("ER+ invasive ductal");
+    const probandCond = afterNotes.model.bundle.entry.find((e) => e.resource.resourceType === "Condition")!.resource as {
+      code: { text?: string };
+    };
+    expect(probandCond.code.text).toBe("Rare connective tissue disorder");
+    const afterMembers = getMemberResources(afterNotes.model);
+    expect(afterMembers[3]!.condition![0]!.code.text).toBe("ER+ invasive ductal");
 
     // [H7] drop-unaffected-leaf-relatives is classified moderate risk with Bayesian/Mendelian impact warning
     expect(PEDIGREE_STEPS[1]!.clinicalRisk).toBe("moderate");
@@ -1132,11 +1166,13 @@ describe("codecs/genetic-pedigree/budget.ts", () => {
 
     const afterPrune = PEDIGREE_STEPS[1]!.apply(afterNotes.model);
     expect(afterPrune.changed).toBe(true);
-    expect(afterPrune.model.members.map((m) => m.id)).toEqual(["P0", "M1", "F1", "S1"]);
+    expect(getGroup(afterPrune.model).quantity).toBe(4);
+    const prunedMembers = getMemberResources(afterPrune.model);
+    expect(prunedMembers.map((m) => getExt(m, "pedigree-member-id")?.valueString)).toEqual(["P0", "M1", "F1", "S1"]);
     // Singleton twin group on S1 cleaned up cleanly
-    expect(afterPrune.model.members[3]!.twinGroup).toBeUndefined();
-    expect(afterPrune.model.members[3]!.monozygotic).toBeUndefined();
-    expect(afterPrune.model.members[1]!.consanguineousPartnerIndex).toBe(2);
+    expect(getExt(prunedMembers[3]!, "pedigree-twin-group")).toBeUndefined();
+    expect(getExt(prunedMembers[3]!, "pedigree-monozygotic")).toBeUndefined();
+    expect(getExt(prunedMembers[1]!, "pedigree-consanguineous-partner-index")?.valueInteger).toBe(2);
   });
 });
 

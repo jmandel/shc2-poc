@@ -2,9 +2,10 @@
 
 > Standing: Explanation · Codec overview
 
-`adi-polst` is a hash-addressed, canonical WebAssembly codec conforming to CODEC-ABI v0.2. It packs emergency-ready, offline-readable Advance Directives, Healthcare Agent / Proxy designations, Portable Medical Orders (POLST), care experience goals, attestation metadata, and an optional embedded SMART Health Link (`shlink`) to a wet-signed PDF into a compact QR code, and decodes them deterministically into a FHIR R4 `document` `Bundle` aligned with PACIO ADI (`hl7.fhir.us.pacio-adi`), National POLST (`LOINC 100821-8`), and Universal Realm ADI (`PSS-2835`).
+`adi-polst` is a hash-addressed, canonical WebAssembly codec conforming to CODEC-ABI v0.2 and Full FHIR Lockdown. It accepts closed FHIR R4 `document` `Bundle` card contents (`{ "bundle": Shc2AdiPolstBundle, "shlink"?: ShlInput }`) aligned with HL7 PACIO ADI (`hl7.fhir.us.pacio-adi#1.0.0`) and National POLST (`LOINC 100821-8`), packs them into an ultra-compact canonical QR wire payload, and decodes deterministically back into closed FHIR R4 card contents (`{"bundle":...}` or `{"bundle":...,"shlink":...}`) with bit-for-bit idempotence (`shc_encode(shc_decode(wire)) === wire`).
 
-- **Input model:** [`model.d.ts`](./model.d.ts)
+- **Input & output contract:** [`model.d.ts`](./model.d.ts) ([`model.schema.json`](./model.schema.json))
+- **Closed FHIR R4 profiles:** [`profiles/`](./profiles/) (`Shc2AdiPolstBundle` and 14 closed resource/datatype StructureDefinitions)
 - **Wire format (normative):** [`FORMAT.md`](./FORMAT.md)
 - **FHIR R4 mapping (normative):** [`MAPPING.md`](./MAPPING.md)
 - **Sample records:** [`examples/`](./examples/)
@@ -18,8 +19,8 @@
 | Name | `adi-polst` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/adi-polst/adi-polst.wasm` |
-| SHA-256 | `a340bc19c925dd1ef9daec6b2b5d319b4162c7b152d9569086c84c8699def2cd` |
-| Module size | `99,436` B (`39,474` B brotli) |
+| SHA-256 | `cbbfd9137f2d7bd2e9d64d7fc2aacc7a67be82e4ea38fb828a64c6794439f465` |
+| Module size | `144,947` B (`52,697` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `256` pages (`16` MiB) |
 | Canonical | `true` |
@@ -32,8 +33,8 @@ The Rust core (`adi_polst_core`) is `#![no_std]` and `#![forbid(unsafe_code)]`, 
 
 ## Scope & Design Notes
 
-- **Emergency-ready structured orders in 14 bits:** All 7 discrete POLST medical order decisions (CPR, medical interventions level, intubation, artificial nutrition, IV fluids, antibiotics, and hospital transfer) pack into 14 bits alongside a shared `shc2-codec-kit::strpool` (`Deflate8k`) string pool for names, phone numbers, instructions, and personal values.
-- **Ordered healthcare proxies & legal authority:** Up to 4 prioritized healthcare agents (`RelatedPerson` with `v3-RoleCode|HPOWATT` and family relationship coding), issuing jurisdiction, effective/review dates, clinician NPI (`34` bits), witnesses, and notarization status map deterministically into a `Composition`-headed FHIR R4 Document `Bundle` with `Consent`, `ServiceRequest`, `Observation`, `Goal`, `Practitioner`, and `Provenance` resources.
+- **Emergency-ready structured orders in 19 bits:** All 7 discrete National POLST medical order decisions (CPR, initial medical interventions level, intubation, artificially administered nutrition, IV fluids, antibiotics, and hospital transfer) pack into compact bit-fields with inline `CodeableConcept` escapes alongside a shared `shc2-codec-kit::strpool` (`Deflate8k`) string pool for names, phone numbers, instructions, and personal values.
+- **Full FHIR R4 conformance & closed profiles:** Deterministically derives an RFC 4122 UUID v5 `Bundle.identifier` from `SHA-256(wire)` (`bdl-9`) when omitted and folds it back to 0 extra wire bytes on re-encode; always emits `Consent.policyRule` (`ppc-1`); uses `tx.fhir.org`-verified National POLST LOINC (`100821-8`, `100822-6`, `100823-4`, `100825-9`, `LA33473-2`/`LA33474-0`/`LA33475-7`), active SNOMED CT (`229912004`, `281800008`, `161034004`), and HL7 THO (`v3-DocumentCompletion#LA`, `v3-DataOperation#CREATE`, `v3-RoleCode#HPOWATT`) codes.
 - **Optional embedded link to wet-signed PDF:** Supports an optional embedded SMART Health Link (`shlink`) via `shc2-codec-kit::shlink` so first responders can read critical DNR/DNI and proxy phone numbers offline while hospitals can fetch the full signed scan online.
 
 ## Showcase Samples & Measurements
@@ -42,16 +43,16 @@ Four sample records live in [`examples/`](./examples/):
 
 - `dnr-comfort-polst`: Combined hospice/comfort-focused DNR/DNI POLST with primary and alternate healthcare proxies, care preferences, religious note, personal values, clinician NPI + witnesses, and an embedded SMART Health Link to the wet-signed PDF.
 - `selective-treatment-polst`: Selective-treatment DNR POLST permitting IV fluids, full antibiotics, and hospital transfer while prohibiting ICU intubation.
-- `full-code-advance-directive`: Healthy adult advance directive specifying full treatment, primary and alternate proxies, organ donation, notarized witness attestation, and personal care values.
+- `full-code-advance-directive`: Healthy adult advance directive specifying full treatment, primary and alternate proxies, organ donation, notarized witness attestation (`v3-DocumentCompletion#LA`), and personal care values.
 - `minimal-proxy-only`: Minimal healthcare proxy card carrying patient identity and a single primary healthcare agent with phone number.
 
 <!-- gen:sizes:adi-polst -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `dnr-comfort-polst` | 19 | 14,422 | 2,854 | Version 40-L | 427 | 462 | 31.2× | Version 15-L / Version 18-M |
-| `selective-treatment-polst` | 13 | 9,344 | 2,033 | Version 34-L | 185 | 220 | 42.5× | Version 10-L / Version 12-M |
-| `full-code-advance-directive` | 17 | 11,873 | 2,310 | Version 36-L | 218 | 253 | 46.9× | Version 11-L / Version 13-M |
-| `minimal-proxy-only` | 4 | 2,598 | 788 | Version 20-L | 43 | 78 | 33.3× | Version 6-L / Version 7-M |
+| `dnr-comfort-polst` | 19 | 16,704 | 3,158 | > Version 40 | 427 | 462 | 36.2× | Version 15-L / Version 18-M |
+| `selective-treatment-polst` | 13 | 10,931 | 2,228 | Version 35-L | 185 | 220 | 49.7× | Version 10-L / Version 12-M |
+| `full-code-advance-directive` | 17 | 13,854 | 2,575 | Version 38-L | 218 | 253 | 54.8× | Version 11-L / Version 13-M |
+| `minimal-proxy-only` | 4 | 3,239 | 961 | Version 23-L | 44 | 79 | 41.0× | Version 6-L / Version 7-M |
 <!-- /gen -->
 
 ## Build & Test
@@ -60,6 +61,9 @@ Four sample records live in [`examples/`](./examples/):
 # Rebuild adi-polst.wasm (requires rustup stable + wasm32-unknown-unknown target)
 bash codecs/adi-polst/rust/build.sh
 
-# Run full audit, round-trip, canonicality, validation, and fuzz test suite
-bun test codecs/adi-polst/adi-polst.test.ts
+# Run full audit, round-trip, canonicality, profile, viewer, and fuzz test suite
+bun test codecs/adi-polst/
+
+# Run HL7 FHIR Validator >= 7.0 gate (offline + live tx.fhir.org)
+FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts adi-polst --compile --tx online
 ```

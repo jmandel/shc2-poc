@@ -3,79 +3,14 @@
   "$id": "https://lab.smarthealth.cards/codecs/pgx-cpic/model.schema.json",
   "$comment": "Derived from codecs/pgx-cpic/model.d.ts by tools/gen-schema.ts. Do not edit by hand; model.d.ts is normative.",
   "title": "pgx-cpic model",
-  "description": "Root input model for a `pgx-cpic` card: tested pharmacogene diplotype calls from 1–14 core CPIC pharmacogenes, with patient demographics, optional testing laboratory, and optional embedded SMART Health Link.\n\nMaps to a FHIR R4 Genomics Reporting `Bundle` (`type: \"collection\"`) containing `Patient` (`resource:0`), optional `Organization` (`resource:1`), `DiagnosticReport` (`id: \"pgx-report\"`, `LOINC#51969-4`), per-gene genotype `Observation` (`LOINC#84413-4`) + `codec-derived` phenotype `Observation` (`LOINC#53040-2`), and `codec-derived` CPIC `DetectedIssue` alerts.",
-  "$ref": "#/$defs/PgxPanel",
+  "description": "Canonical CODEC-ABI v0.2 card-contents envelope accepted by `shc_encode` and emitted by `shc_decode` for `pgx-cpic`.\n\nStrictly requires `bundle` (`Shc2PgxCpicBundle`) and accepts an optional embedded SMART Health Link (`shlink`). Bare `{ \"resourceType\": \"Bundle\", ... }`, empty `{}`, link-only `{ \"shlink\": ... }`, and unknown keys are rejected.",
+  "$ref": "#/$defs/Shc2PgxCpicCardContents",
   "$defs": {
-    "Base64UrlKey": {
-      "title": "Base64url-encoded AES-256-GCM symmetric key (`1..=64` UTF-8 bytes; typically 43 unpadded base64url characters representing 32 random bytes)",
-      "description": "Base64url-encoded AES-256-GCM symmetric key (`1..=64` UTF-8 bytes; typically 43 unpadded base64url characters representing 32 random bytes).",
-      "examples": [
-        "cGd4LWNwaWMtMjAyNi1zaGwtbWwtZHNhLTY1LWtleSE"
-      ],
+    "FhirId": {
+      "title": "FHIR R4 logical ID (`[A-Za-z0-9\\-\\.]{1,64}`)",
+      "description": "FHIR R4 logical ID (`[A-Za-z0-9\\-\\.]{1,64}`).",
       "type": "string",
-      "maxLength": 64
-    },
-    "CodeableConcept": {
-      "title": "Standard FHIR R4 `CodeableConcept` escape hatch accepted on `PgxGeneResult.gene` for pharmacogenes outside the 14 built-in CPIC genes (e.g., `HLA-A*31:01`, `CYP2B6`, `RYR1`, `MT-RNR1`, `CACNA1S`, `IFNL3`, `CYP4F2`)",
-      "description": "Standard FHIR R4 `CodeableConcept` escape hatch accepted on `PgxGeneResult.gene` for pharmacogenes outside the 14 built-in CPIC genes (e.g., `HLA-A*31:01`, `CYP2B6`, `RYR1`, `MT-RNR1`, `CACNA1S`, `IFNL3`, `CYP4F2`).\n\nCross-field rules: - At least one of non-empty `coding` (`1..=4` entries) or non-empty `text` MUST be supplied. - MUST NOT canonically duplicate one of the 14 built-in `PgxGene` keywords.",
-      "type": "object",
-      "properties": {
-        "coding": {
-          "title": "Optional coded representations (`1..=4` entries when present; omit when absent)",
-          "description": "Optional coded representations (`1..=4` entries when present; omit when absent).",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Coding"
-          },
-          "minItems": 1,
-          "maxItems": 4
-        },
-        "text": {
-          "title": "Optional human-readable gene/allele label preserved offline (`1..=128` UTF-8 bytes, no ASCII control characters)",
-          "description": "Optional human-readable gene/allele label preserved offline (`1..=128` UTF-8 bytes, no ASCII control characters).",
-          "examples": [
-            "HLA-A*31:01"
-          ],
-          "type": "string",
-          "maxLength": 128
-        }
-      },
-      "additionalProperties": false
-    },
-    "Coding": {
-      "title": "Standard FHIR R4 `Coding` carried inside a `CodeableConcept` escape hatch on `PgxGeneResult.gene`",
-      "description": "Standard FHIR R4 `Coding` carried inside a `CodeableConcept` escape hatch on `PgxGeneResult.gene`.\n\nCross-field rule: At least one of `system`, `code`, or `display` MUST be present. Never invent fake code-system URIs; use `{ text }` on `CodeableConcept` when no real terminology system applies (or `http://www.genenames.org/geneId` with real HGNC IDs), and preserve offline-readable `display` whenever available.",
-      "type": "object",
-      "properties": {
-        "system": {
-          "title": "CodeSystem URI (e.g., `\"http://www.genenames.org/geneId\"`), `1..=128` UTF-8 bytes, no ASCII control characters",
-          "description": "CodeSystem URI (e.g., `\"http://www.genenames.org/geneId\"`), `1..=128` UTF-8 bytes, no ASCII control characters.",
-          "examples": [
-            "http://www.genenames.org/geneId"
-          ],
-          "type": "string",
-          "maxLength": 128
-        },
-        "code": {
-          "title": "Concept code within `system` (e.g., `\"HGNC:2615\"`), `1..=64` UTF-8 bytes, no ASCII control characters",
-          "description": "Concept code within `system` (e.g., `\"HGNC:2615\"`), `1..=64` UTF-8 bytes, no ASCII control characters.",
-          "examples": [
-            "HGNC:2615"
-          ],
-          "type": "string",
-          "maxLength": 64
-        },
-        "display": {
-          "title": "Human-readable offline display label (e.g., `\"CYP2B6\"`), `1..=128` UTF-8 bytes, no ASCII control characters",
-          "description": "Human-readable offline display label (e.g., `\"CYP2B6\"`), `1..=128` UTF-8 bytes, no ASCII control characters.",
-          "examples": [
-            "CYP2B6"
-          ],
-          "type": "string",
-          "maxLength": 128
-        }
-      },
-      "additionalProperties": false
+      "pattern": "^[A-Za-z0-9\\-\\.]{1,64}$"
     },
     "PgxDate": {
       "title": "ISO 8601 calendar date `YYYY-MM-DD` (valid Gregorian date in `1900-01-01..=2079-06-06`, encoded as `u16` day offset `0..=65535` from `1900-01-01`)",
@@ -83,128 +18,1013 @@
       "examples": [
         "2026-05-01"
       ],
-      "type": "string"
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
     },
-    "PgxGene": {
-      "title": "The 14 core CPIC pharmacogenes supported by `pgx-cpic`, listed in canonical wire index order (`0..=13`)",
-      "description": "The 14 core CPIC pharmacogenes supported by `pgx-cpic`, listed in canonical wire index order (`0..=13`). Each gene maps to `Observation.component` (`LOINC#48018-6`) with an HGNC coding (`http://www.genenames.org/geneId`).",
+    "PgxPhenotypeInterpCode": {
+      "title": "HL7 `v3-ObservationInterpretation` codes emitted on codec-derived predicted phenotype Observations",
+      "description": "HL7 `v3-ObservationInterpretation` codes emitted on codec-derived predicted phenotype Observations.",
       "type": "string",
       "oneOf": [
         {
-          "const": "CYP2C19",
-          "description": "Index 0 · `CYP2C19` (4 bits: 15 built-in diplotypes + escape 15).",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:2621"
+          "const": "N",
+          "description": "Normal.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation|N"
         },
         {
-          "const": "CYP2D6",
-          "description": "Index 1 · `CYP2D6` (5 bits: 31 built-in diplotypes + escape 31).",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:2625"
+          "const": "A",
+          "description": "Abnormal.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation|A"
         },
         {
-          "const": "CYP2C9",
-          "description": "Index 2 · `CYP2C9` (4 bits: 15 built-in diplotypes + escape 15).",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:2623"
+          "const": "H",
+          "description": "High.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation|H"
         },
         {
-          "const": "VKORC1",
-          "description": "Index 3 · `VKORC1` (2 bits: 3 built-in genotypes `G/G`, `G/A`, `A/A` + escape 3).",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:23663"
+          "const": "NEG",
+          "description": "Negative.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation|NEG"
         },
         {
-          "const": "SLCO1B1",
-          "description": "Index 4 · `SLCO1B1` (4 bits: 15 built-in diplotypes + escape 15).",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:10959"
+          "const": "POS",
+          "description": "Positive.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation|POS"
         },
         {
-          "const": "DPYD",
-          "description": "Index 5 · `DPYD` (4 bits: 15 built-in diplotypes + escape 15).",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:3012"
-        },
-        {
-          "const": "TPMT",
-          "description": "Index 6 · `TPMT` (4 bits: 15 built-in diplotypes + escape 15).",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:12014"
-        },
-        {
-          "const": "NUDT15",
-          "description": "Index 7 · `NUDT15` (3 bits: 7 built-in diplotypes + escape 7).",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:23063"
-        },
-        {
-          "const": "UGT1A1",
-          "description": "Index 8 · `UGT1A1` (3 bits: 7 built-in diplotypes + escape 7).",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:12530"
-        },
-        {
-          "const": "CYP3A5",
-          "description": "Index 9 · `CYP3A5` (3 bits: 7 built-in diplotypes + escape 7).",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:2638"
-        },
-        {
-          "const": "HLA-B*57:01",
-          "description": "Index 10 · `HLA-B*57:01` (HGNC symbol `HLA-B`; 2 bits: `negative`/`positive` + escape 2).",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:4932"
-        },
-        {
-          "const": "HLA-B*58:01",
-          "description": "Index 11 · `HLA-B*58:01` (HGNC symbol `HLA-B`; 2 bits: `negative`/`positive` + escape 2).",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:4932"
-        },
-        {
-          "const": "HLA-B*15:02",
-          "description": "Index 12 · `HLA-B*15:02` (HGNC symbol `HLA-B`; 2 bits: `negative`/`positive` + escape 2).",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:4932"
-        },
-        {
-          "const": "G6PD",
-          "description": "Index 13 · `G6PD` (2 bits: 3 built-in calls `normal`/`deficient`/`variable` + escape 3).",
-          "$comment": "concept http://www.genenames.org/geneId|HGNC:4057"
+          "const": "IND",
+          "description": "Indeterminate.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation|IND"
         }
       ]
     },
-    "PgxGeneResult": {
-      "title": "One tested pharmacogene call",
-      "description": "One tested pharmacogene call. Emits a pair of FHIR R4 `Observation` resources: - Source genotype (`id: \"geno-<slug>\"`, `LOINC#84413-4`) with gene-studied component `LOINC#48018-6` (HGNC). - Synthesized phenotype (`id: \"pheno-<slug>\"`, `LOINC#53040-2`, tagged `codec-derived`, `derivedFrom` genotype).",
+    "PgxPhenotypeLoincCode": {
+      "title": "LOINC Answer codes emitted on codec-derived CPIC phenotype and therapeutic-implication Observations",
+      "description": "LOINC Answer codes emitted on codec-derived CPIC phenotype and therapeutic-implication Observations.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "LA25391-6",
+          "description": "Normal metabolizer.",
+          "$comment": "concept http://loinc.org|LA25391-6"
+        },
+        {
+          "const": "LA10317-8",
+          "description": "Intermediate metabolizer.",
+          "$comment": "concept http://loinc.org|LA10317-8"
+        },
+        {
+          "const": "LA9657-3",
+          "description": "Poor metabolizer.",
+          "$comment": "concept http://loinc.org|LA9657-3"
+        },
+        {
+          "const": "LA25390-8",
+          "description": "Rapid metabolizer.",
+          "$comment": "concept http://loinc.org|LA25390-8"
+        },
+        {
+          "const": "LA10315-2",
+          "description": "Ultrarapid metabolizer.",
+          "$comment": "concept http://loinc.org|LA10315-2"
+        },
+        {
+          "const": "LA25393-2",
+          "description": "Normal function.",
+          "$comment": "concept http://loinc.org|LA25393-2"
+        },
+        {
+          "const": "LA25395-7",
+          "description": "Decreased function.",
+          "$comment": "concept http://loinc.org|LA25395-7"
+        },
+        {
+          "const": "LA25394-0",
+          "description": "Poor function.",
+          "$comment": "concept http://loinc.org|LA25394-0"
+        },
+        {
+          "const": "LA25392-4",
+          "description": "Increased function.",
+          "$comment": "concept http://loinc.org|LA25392-4"
+        },
+        {
+          "const": "LA19542-2",
+          "description": "Low risk.",
+          "$comment": "concept http://loinc.org|LA19542-2"
+        },
+        {
+          "const": "LA19541-4",
+          "description": "High risk.",
+          "$comment": "concept http://loinc.org|LA19541-4"
+        },
+        {
+          "const": "LA11884-6",
+          "description": "Indeterminate.",
+          "$comment": "concept http://loinc.org|LA11884-6"
+        }
+      ]
+    },
+    "PgxSeverity": {
+      "title": "CPIC clinical severity tier carried on codec-derived therapeutic-implication Observations",
+      "description": "CPIC clinical severity tier carried on codec-derived therapeutic-implication Observations.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "high",
+          "description": "High clinical risk (avoid drug / contraindicated due to severe toxicity or treatment failure)."
+        },
+        {
+          "const": "moderate",
+          "description": "Moderate clinical risk (dose reduction, therapeutic drug monitoring, or alternative therapy)."
+        },
+        {
+          "const": "low",
+          "description": "Low clinical risk (minor dose adjustment or heightened monitoring)."
+        }
+      ]
+    },
+    "PgxSeverityInterpCode": {
+      "title": "HL7 `v3-ObservationInterpretation` codes emitted on codec-derived therapeutic-implication Observations",
+      "description": "HL7 `v3-ObservationInterpretation` codes emitted on codec-derived therapeutic-implication Observations.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "AA",
+          "description": "Critical abnormal (high-risk avoid/contraindicated).",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation|AA"
+        },
+        {
+          "const": "A",
+          "description": "Abnormal (moderate dose-adjust or low monitor).",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation|A"
+        }
+      ]
+    },
+    "Shc2PgxCpicAnnotation": {
+      "title": "Closed FHIR `Annotation` carrying `text` only",
+      "description": "Closed FHIR `Annotation` carrying `text` only.",
       "type": "object",
       "properties": {
-        "gene": {
-          "title": "Tested pharmacogene (unique within `PgxPanel.results`)",
-          "description": "Tested pharmacogene (unique within `PgxPanel.results`). Accepts a compact built-in `PgxGene` keyword (0 extra bits, full CPIC phenotype/alert expansion) or a FHIR R4 `CodeableConcept` escape for any other gene (e.g., `HLA-A*31:01`, `CYP2B6`, `RYR1`, `MT-RNR1`), mapped verbatim to the `LOINC#48018-6` gene-studied component.",
-          "anyOf": [
+        "text": {
+          "title": "Annotation text, `1..=512` UTF-8 bytes",
+          "description": "Annotation text, `1..=512` UTF-8 bytes.",
+          "type": "string",
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicBundle": {
+      "title": "Closed FHIR R4 `collection` `Bundle` profile (`shc2-pgx-cpic-bundle`)",
+      "description": "Closed FHIR R4 `collection` `Bundle` profile (`shc2-pgx-cpic-bundle`).\n\nEntry cardinalities enforced by `pgx-cpic.wasm` and `Shc2PgxCpicBundle`: - `Patient` (`Shc2PgxCpicPatient`): exactly `1` - `Organization` (`Shc2PgxCpicOrganization`): `0..1` (performing genomics laboratory) - `DiagnosticReport` (`Shc2PgxCpicGenomicReport`): exactly `1` - `Observation` primary genotype (`Shc2PgxCpicGenotype`): `1..30` (up to 14 built-in + 16 custom) - `Observation` derived phenotype (`Shc2PgxCpicPhenotype`, `codec-derived`): `0..30` (optional on input; emitted 1-to-1 with genotypes on decode) - `Observation` derived therapeutic implication (`Shc2PgxCpicTherapeuticImplication`, `codec-derived`): `0..*` (optional on input; emitted for every actionable CPIC rule on decode)",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Bundle\"`",
+          "description": "Always `\"Bundle\"`.",
+          "const": "Bundle"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID (`[A-Za-z0-9\\-\\.]{1,64}`)",
+          "description": "Optional FHIR logical ID (`[A-Za-z0-9\\-\\.]{1,64}`).",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed Bundle metadata (`profile` only; `tag` forbidden on Bundle)",
+          "description": "Optional closed Bundle metadata (`profile` only; `tag` forbidden on Bundle).",
+          "$ref": "#/$defs/Shc2PgxCpicResourceMeta"
+        },
+        "type": {
+          "title": "Always `\"collection\"`",
+          "description": "Always `\"collection\"`.",
+          "const": "collection"
+        },
+        "entry": {
+          "title": "Closed list of Bundle entries (`>= 3`: 1 `Patient`, 1 `DiagnosticReport`, 1..30 `Genotype` Observations, optional performing `Organization`, and optional `codec-derived` `Phenotype` and `TherapeuticImplication` Observations)",
+          "description": "Closed list of Bundle entries (`>= 3`: 1 `Patient`, 1 `DiagnosticReport`, 1..30 `Genotype` Observations, optional performing `Organization`, and optional `codec-derived` `Phenotype` and `TherapeuticImplication` Observations).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2PgxCpicBundleEntry"
+          },
+          "minItems": 3
+        }
+      },
+      "required": [
+        "resourceType",
+        "type",
+        "entry"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicBundleEntry": {
+      "title": "Single closed `Bundle.entry` pairing a unique `fullUrl` with a closed resource",
+      "description": "Single closed `Bundle.entry` pairing a unique `fullUrl` with a closed resource.",
+      "type": "object",
+      "properties": {
+        "fullUrl": {
+          "title": "Unique entry URI (`resource:N`, `urn:uuid:...`, or absolute URL), `1..=512` UTF-8 bytes",
+          "description": "Unique entry URI (`resource:N`, `urn:uuid:...`, or absolute URL), `1..=512` UTF-8 bytes. Decoded output always uses sequential `\"resource:N\"`.",
+          "examples": [
+            "resource:0"
+          ],
+          "type": "string",
+          "maxLength": 512
+        },
+        "resource": {
+          "title": "Closed FHIR R4 resource conforming to one of the 6 `Shc2PgxCpic*` entry profiles",
+          "description": "Closed FHIR R4 resource conforming to one of the 6 `Shc2PgxCpic*` entry profiles.",
+          "$ref": "#/$defs/Shc2PgxCpicBundleResource"
+        }
+      },
+      "required": [
+        "fullUrl",
+        "resource"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicBundleResource": {
+      "title": "Discriminated union of all closed resource profiles permitted inside `Shc2PgxCpicBundle.entry[]`",
+      "description": "Discriminated union of all closed resource profiles permitted inside `Shc2PgxCpicBundle.entry[]`.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Shc2PgxCpicPatient"
+        },
+        {
+          "$ref": "#/$defs/Shc2PgxCpicOrganization"
+        },
+        {
+          "$ref": "#/$defs/Shc2PgxCpicGenomicReport"
+        },
+        {
+          "$ref": "#/$defs/Shc2PgxCpicGenotype"
+        },
+        {
+          "$ref": "#/$defs/Shc2PgxCpicPhenotype"
+        },
+        {
+          "$ref": "#/$defs/Shc2PgxCpicTherapeuticImplication"
+        }
+      ]
+    },
+    "Shc2PgxCpicCardContents": {
+      "title": "Canonical CODEC-ABI v0.2 card-contents envelope accepted by `shc_encode` and emitted by `shc_decode` for `pgx-cpic`",
+      "description": "Canonical CODEC-ABI v0.2 card-contents envelope accepted by `shc_encode` and emitted by `shc_decode` for `pgx-cpic`.\n\nStrictly requires `bundle` (`Shc2PgxCpicBundle`) and accepts an optional embedded SMART Health Link (`shlink`). Bare `{ \"resourceType\": \"Bundle\", ... }`, empty `{}`, link-only `{ \"shlink\": ... }`, and unknown keys are rejected.",
+      "type": "object",
+      "properties": {
+        "bundle": {
+          "title": "Closed FHIR R4 `collection` `Bundle` conforming to `https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-bundle`",
+          "description": "Closed FHIR R4 `collection` `Bundle` conforming to `https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-bundle`.",
+          "$ref": "#/$defs/Shc2PgxCpicBundle"
+        },
+        "shlink": {
+          "title": "Optional embedded SMART Health Link pointing to the full laboratory report or post-quantum signature manifest",
+          "description": "Optional embedded SMART Health Link pointing to the full laboratory report or post-quantum signature manifest.",
+          "$ref": "#/$defs/ShlInput"
+        }
+      },
+      "required": [
+        "bundle"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicCodeableConcept": {
+      "title": "Closed FHIR `CodeableConcept` carrying up to 4 codings and/or `text` (at least one required)",
+      "description": "Closed FHIR `CodeableConcept` carrying up to 4 codings and/or `text` (at least one required).",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "title": "Optional array of `1..=4` closed `Coding` entries",
+          "description": "Optional array of `1..=4` closed `Coding` entries.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2PgxCpicCoding"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "text": {
+          "title": "Optional plain-text label, `1..=128` UTF-8 bytes",
+          "description": "Optional plain-text label, `1..=128` UTF-8 bytes.",
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicCoding": {
+      "title": "Closed FHIR `Coding` carrying only `system`, `code`, and `display` (at least one required)",
+      "description": "Closed FHIR `Coding` carrying only `system`, `code`, and `display` (at least one required).",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "CodeSystem URI, `1..=128` UTF-8 bytes",
+          "description": "CodeSystem URI, `1..=128` UTF-8 bytes.",
+          "type": "string",
+          "maxLength": 128
+        },
+        "code": {
+          "title": "Concept code within `system`, `1..=64` UTF-8 bytes",
+          "description": "Concept code within `system`, `1..=64` UTF-8 bytes.",
+          "type": "string",
+          "maxLength": 64
+        },
+        "display": {
+          "title": "Human-readable display label, `1..=128` UTF-8 bytes",
+          "description": "Human-readable display label, `1..=128` UTF-8 bytes.",
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicConclusionStringComponent": {
+      "title": "`component:conclusion-string` carrying the actionable CPIC prescribing recommendation",
+      "description": "`component:conclusion-string` carrying the actionable CPIC prescribing recommendation.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "object",
+          "properties": {
+            "coding": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "system": {
+                      "const": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs"
+                    },
+                    "code": {
+                      "const": "conclusion-string"
+                    },
+                    "display": {
+                      "const": "Conclusion Text"
+                    }
+                  },
+                  "required": [
+                    "system",
+                    "code"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "items": false,
+              "minItems": 1,
+              "maxItems": 1
+            }
+          },
+          "required": [
+            "coding"
+          ],
+          "additionalProperties": false
+        },
+        "valueString": {
+          "title": "Actionable CPIC prescribing recommendation text",
+          "description": "Actionable CPIC prescribing recommendation text.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "valueString"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicDerivedMeta": {
+      "title": "Closed `Meta` for codec-derived resources (`profile` optional + required `codec-derived` `tag`)",
+      "description": "Closed `Meta` for codec-derived resources (`profile` optional + required `codec-derived` `tag`).",
+      "type": "object",
+      "properties": {
+        "profile": {
+          "title": "Optional declared profile canonical URLs (`1..*`)",
+          "description": "Optional declared profile canonical URLs (`1..*`).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "tag": {
+          "title": "Required `codec-derived` provenance tag (`1` entry)",
+          "description": "Required `codec-derived` provenance tag (`1` entry).",
+          "type": "array",
+          "prefixItems": [
             {
-              "$ref": "#/$defs/PgxGene"
+              "$ref": "#/$defs/Shc2PgxCpicProvenanceTag"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "tag"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicGeneStudiedComponent": {
+      "title": "Closed `gene-studied` `Observation.component` (`LOINC#48018-6`)",
+      "description": "Closed `gene-studied` `Observation.component` (`LOINC#48018-6`).",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "Fixed to `LOINC#48018-6` (*Gene studied [ID]*)",
+          "description": "Fixed to `LOINC#48018-6` (*Gene studied [ID]*).",
+          "type": "object",
+          "properties": {
+            "coding": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "system": {
+                      "const": "http://loinc.org"
+                    },
+                    "code": {
+                      "const": "48018-6"
+                    },
+                    "display": {
+                      "const": "Gene studied [ID]"
+                    }
+                  },
+                  "required": [
+                    "system",
+                    "code"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "items": false,
+              "minItems": 1,
+              "maxItems": 1
+            }
+          },
+          "required": [
+            "coding"
+          ],
+          "additionalProperties": false
+        },
+        "valueCodeableConcept": {
+          "title": "Tested pharmacogene (HGNC `http://www.genenames.org` coding and/or gene text)",
+          "description": "Tested pharmacogene (HGNC `http://www.genenames.org` coding and/or gene text).",
+          "$ref": "#/$defs/Shc2PgxCpicCodeableConcept"
+        }
+      },
+      "required": [
+        "code",
+        "valueCodeableConcept"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicGeneticsCategory": {
+      "title": "Closed `DiagnosticReport.category` (`v2-0074#GE`)",
+      "description": "Closed `DiagnosticReport.category` (`v2-0074#GE`).",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "object",
+              "properties": {
+                "system": {
+                  "const": "http://terminology.hl7.org/CodeSystem/v2-0074"
+                },
+                "code": {
+                  "const": "GE"
+                },
+                "display": {
+                  "const": "Genetics"
+                }
+              },
+              "required": [
+                "system",
+                "code"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "coding"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicGenomicReport": {
+      "title": "Closed FHIR R4 `DiagnosticReport` (`shc2-pgx-cpic-genomic-report`), derived directly from `http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genomic-report`",
+      "description": "Closed FHIR R4 `DiagnosticReport` (`shc2-pgx-cpic-genomic-report`), derived directly from `http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genomic-report`.",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"DiagnosticReport\"`",
+          "description": "Always `\"DiagnosticReport\"`.",
+          "const": "DiagnosticReport"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID (`\"pgx-report\"` on decoded output)",
+          "description": "Optional FHIR logical ID (`\"pgx-report\"` on decoded output).",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2PgxCpicResourceMeta"
+        },
+        "status": {
+          "title": "Always `\"final\"`",
+          "description": "Always `\"final\"`.",
+          "const": "final"
+        },
+        "category": {
+          "title": "Service category (`1` entry fixed to `v2-0074#GE` Genetics)",
+          "description": "Service category (`1` entry fixed to `v2-0074#GE` Genetics).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2PgxCpicGeneticsCategory"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "code": {
+          "title": "Report code fixed to `LOINC#51969-4` (*Genetic analysis report*)",
+          "description": "Report code fixed to `LOINC#51969-4` (*Genetic analysis report*).",
+          "$ref": "#/$defs/Shc2PgxCpicGenomicReportCode"
+        },
+        "subject": {
+          "title": "Reference to the single `Shc2PgxCpicPatient` entry in the Bundle",
+          "description": "Reference to the single `Shc2PgxCpicPatient` entry in the Bundle.",
+          "$ref": "#/$defs/Shc2PgxCpicReference"
+        },
+        "effectiveDateTime": {
+          "title": "Laboratory test / report date (`YYYY-MM-DD` in `1900-01-01..=2079-06-06`)",
+          "description": "Laboratory test / report date (`YYYY-MM-DD` in `1900-01-01..=2079-06-06`).",
+          "$ref": "#/$defs/PgxDate"
+        },
+        "performer": {
+          "title": "Optional reference to the performing `Shc2PgxCpicOrganization` entry (`1` entry when an `Organization` is present in the Bundle; omitted otherwise)",
+          "description": "Optional reference to the performing `Shc2PgxCpicOrganization` entry (`1` entry when an `Organization` is present in the Bundle; omitted otherwise).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2PgxCpicReference"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "result": {
+          "title": "References to every `Genotype`, `Phenotype`, and `TherapeuticImplication` Observation entry in the Bundle (each referenced exactly once)",
+          "description": "References to every `Genotype`, `Phenotype`, and `TherapeuticImplication` Observation entry in the Bundle (each referenced exactly once).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2PgxCpicReference"
+          },
+          "minItems": 1
+        },
+        "conclusion": {
+          "title": "Optional deterministic CPIC report conclusion string",
+          "description": "Optional deterministic CPIC report conclusion string. When present on input, must match the exact CPIC 2026-03 summary text synthesized on decode.",
+          "type": "string",
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "resourceType",
+        "status",
+        "category",
+        "code",
+        "subject",
+        "effectiveDateTime",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicGenomicReportCode": {
+      "title": "Closed `DiagnosticReport.code` (`LOINC#51969-4`)",
+      "description": "Closed `DiagnosticReport.code` (`LOINC#51969-4`).",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "object",
+              "properties": {
+                "system": {
+                  "const": "http://loinc.org"
+                },
+                "code": {
+                  "const": "51969-4"
+                },
+                "display": {
+                  "const": "Genetic analysis report"
+                }
+              },
+              "required": [
+                "system",
+                "code"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "text": {
+          "title": "Optional fixed panel title",
+          "description": "Optional fixed panel title.",
+          "const": "CPIC Pharmacogenomics Diplotype Panel"
+        }
+      },
+      "required": [
+        "coding"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicGenotype": {
+      "title": "Closed primary pharmacogene genotype/diplotype `Observation` (`shc2-pgx-cpic-genotype`), derived directly from `http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genotype`",
+      "description": "Closed primary pharmacogene genotype/diplotype `Observation` (`shc2-pgx-cpic-genotype`), derived directly from `http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genotype`.",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Observation\"`",
+          "description": "Always `\"Observation\"`.",
+          "const": "Observation"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID (`\"geno-<slug>\"` or `\"geno-custom-<1..K>\"` on decode)",
+          "description": "Optional FHIR logical ID (`\"geno-<slug>\"` or `\"geno-custom-<1..K>\"` on decode).",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only; primary genotypes MUST NOT carry `codec-derived` tag)",
+          "description": "Optional closed metadata (`profile` only; primary genotypes MUST NOT carry `codec-derived` tag).",
+          "$ref": "#/$defs/Shc2PgxCpicResourceMeta"
+        },
+        "status": {
+          "title": "Always `\"final\"`",
+          "description": "Always `\"final\"`.",
+          "const": "final"
+        },
+        "category": {
+          "title": "Required categories (`2` entries: `observation-category#laboratory` and `v2-0074#GE`)",
+          "description": "Required categories (`2` entries: `observation-category#laboratory` and `v2-0074#GE`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2PgxCpicObservationCategory"
             },
             {
-              "$ref": "#/$defs/CodeableConcept"
+              "$ref": "#/$defs/Shc2PgxCpicObservationCategory"
             }
-          ]
+          ],
+          "items": false,
+          "minItems": 2,
+          "maxItems": 2
         },
-        "diplotype": {
-          "title": "Star-allele diplotype, SNP genotype, or locus call (`1..=64` UTF-8 bytes, no ASCII control characters)",
-          "description": "Star-allele diplotype, SNP genotype, or locus call (`1..=64` UTF-8 bytes, no ASCII control characters). Values matching the gene's built-in CPIC table (e.g., `\"*1/*2\"`, `\"*2/*2\"`, `\"G/A\"`, `\"positive\"`, `\"deficient\"`) pack into `2..=5` bits and expand into CPIC phenotypes and drug-gene alerts; any other string is stored as a UTF-8 escape in the string pool and decodes with text-only genotype + `Indeterminate` (`LOINC#LA11884-6`) phenotype and zero alerts.",
+        "code": {
+          "title": "Fixed to `LOINC#84413-4` (*Genotype display name*)",
+          "description": "Fixed to `LOINC#84413-4` (*Genotype display name*).",
+          "$ref": "#/$defs/Shc2PgxCpicGenotypeCode"
+        },
+        "subject": {
+          "title": "Reference to the single `Shc2PgxCpicPatient` entry",
+          "description": "Reference to the single `Shc2PgxCpicPatient` entry.",
+          "$ref": "#/$defs/Shc2PgxCpicReference"
+        },
+        "effectiveDateTime": {
+          "title": "Test date matching `DiagnosticReport.effectiveDateTime` (`YYYY-MM-DD`)",
+          "description": "Test date matching `DiagnosticReport.effectiveDateTime` (`YYYY-MM-DD`).",
+          "$ref": "#/$defs/PgxDate"
+        },
+        "performer": {
+          "title": "Optional reference to the performing `Shc2PgxCpicOrganization` entry",
+          "description": "Optional reference to the performing `Shc2PgxCpicOrganization` entry.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2PgxCpicReference"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "valueCodeableConcept": {
+          "title": "Diplotype / genotype call (`text` required `1..=64` UTF-8 bytes; optional CPIC coding for built-in diplotypes)",
+          "description": "Diplotype / genotype call (`text` required `1..=64` UTF-8 bytes; optional CPIC coding for built-in diplotypes).",
+          "$ref": "#/$defs/Shc2PgxCpicGenotypeValue"
+        },
+        "component": {
+          "title": "Single `gene-studied` component (`LOINC#48018-6`) identifying the tested pharmacogene (built-in HGNC `http://www.genenames.org` coding or custom `CodeableConcept` escape)",
+          "description": "Single `gene-studied` component (`LOINC#48018-6`) identifying the tested pharmacogene (built-in HGNC `http://www.genenames.org` coding or custom `CodeableConcept` escape).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2PgxCpicGeneStudiedComponent"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "resourceType",
+        "status",
+        "category",
+        "code",
+        "subject",
+        "effectiveDateTime",
+        "valueCodeableConcept",
+        "component"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicGenotypeCode": {
+      "title": "Closed `Genotype` `Observation.code` (`LOINC#84413-4`)",
+      "description": "Closed `Genotype` `Observation.code` (`LOINC#84413-4`).",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "object",
+              "properties": {
+                "system": {
+                  "const": "http://loinc.org"
+                },
+                "code": {
+                  "const": "84413-4"
+                },
+                "display": {
+                  "const": "Genotype display name"
+                }
+              },
+              "required": [
+                "system",
+                "code"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "coding"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicGenotypeValue": {
+      "title": "Closed `Genotype` `Observation.valueCodeableConcept` (diplotype call)",
+      "description": "Closed `Genotype` `Observation.valueCodeableConcept` (diplotype call).",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "title": "Optional single CPIC diplotype coding (`https://cpicpgx.org/diplotype`) for built-in diplotypes",
+          "description": "Optional single CPIC diplotype coding (`https://cpicpgx.org/diplotype`) for built-in diplotypes.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "object",
+              "properties": {
+                "system": {
+                  "const": "https://cpicpgx.org/diplotype"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "display": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "system",
+                "code"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "text": {
+          "title": "Star-allele diplotype, SNP genotype, or locus call (`1..=64` UTF-8 bytes)",
+          "description": "Star-allele diplotype, SNP genotype, or locus call (`1..=64` UTF-8 bytes).",
           "examples": [
-            "*1/*17",
-            "A/A",
-            "positive"
+            "*2/*2"
           ],
           "type": "string",
           "maxLength": 64
         }
       },
       "required": [
-        "gene",
-        "diplotype"
+        "text"
       ],
       "additionalProperties": false
     },
-    "PgxLab": {
-      "title": "Performing clinical genomics laboratory mapped to FHIR R4 `Organization` at `resource:1`",
-      "description": "Performing clinical genomics laboratory mapped to FHIR R4 `Organization` at `resource:1`.",
+    "Shc2PgxCpicHumanName": {
+      "title": "Closed FHIR `HumanName` carrying optional `family` and/or `1..=8` `given` names",
+      "description": "Closed FHIR `HumanName` carrying optional `family` and/or `1..=8` `given` names.",
       "type": "object",
       "properties": {
+        "family": {
+          "title": "Patient family (last) name, `1..=128` UTF-8 bytes",
+          "description": "Patient family (last) name, `1..=128` UTF-8 bytes.",
+          "type": "string",
+          "maxLength": 128
+        },
+        "given": {
+          "title": "Patient given (first/middle) names, `1..=8` non-empty strings (`1..=64` UTF-8 bytes each)",
+          "description": "Patient given (first/middle) names, `1..=8` non-empty strings (`1..=64` UTF-8 bytes each).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 8
+        }
+      },
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicMedicationAssessedComponent": {
+      "title": "`component:medication-assessed` (`LOINC#51963-7`) carrying the RxNorm medication code and generic name",
+      "description": "`component:medication-assessed` (`LOINC#51963-7`) carrying the RxNorm medication code and generic name.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "object",
+          "properties": {
+            "coding": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "system": {
+                      "const": "http://loinc.org"
+                    },
+                    "code": {
+                      "const": "51963-7"
+                    },
+                    "display": {
+                      "const": "Medication assessed [ID]"
+                    }
+                  },
+                  "required": [
+                    "system",
+                    "code"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "items": false,
+              "minItems": 1,
+              "maxItems": 1
+            }
+          },
+          "required": [
+            "coding"
+          ],
+          "additionalProperties": false
+        },
+        "valueCodeableConcept": {
+          "type": "object",
+          "properties": {
+            "coding": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "system": {
+                      "const": "http://www.nlm.nih.gov/research/umls/rxnorm"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "display": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "system",
+                    "code"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "items": false,
+              "minItems": 1,
+              "maxItems": 1
+            },
+            "text": {
+              "title": "Generic medication name",
+              "description": "Generic medication name.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "coding",
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "code",
+        "valueCodeableConcept"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicObservationCategory": {
+      "title": "Closed `Observation.category` entry (`observation-category#laboratory` or `v2-0074#GE`)",
+      "description": "Closed `Observation.category` entry (`observation-category#laboratory` or `v2-0074#GE`).",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "coding": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "system": {
+                      "const": "http://terminology.hl7.org/CodeSystem/observation-category"
+                    },
+                    "code": {
+                      "const": "laboratory"
+                    },
+                    "display": {
+                      "const": "Laboratory"
+                    }
+                  },
+                  "required": [
+                    "system",
+                    "code"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "items": false,
+              "minItems": 1,
+              "maxItems": 1
+            }
+          },
+          "required": [
+            "coding"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "$ref": "#/$defs/Shc2PgxCpicGeneticsCategory"
+        }
+      ]
+    },
+    "Shc2PgxCpicOrganization": {
+      "title": "Closed FHIR R4 `Organization` (`shc2-pgx-cpic-organization`) representing the performing clinical genomics laboratory (`resource:1` on decode when present)",
+      "description": "Closed FHIR R4 `Organization` (`shc2-pgx-cpic-organization`) representing the performing clinical genomics laboratory (`resource:1` on decode when present).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Organization\"`",
+          "description": "Always `\"Organization\"`.",
+          "const": "Organization"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID (`\"1\"` on decoded output)",
+          "description": "Optional FHIR logical ID (`\"1\"` on decoded output).",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2PgxCpicResourceMeta"
+        },
         "name": {
-          "title": "Laboratory display name (`Organization.name`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
-          "description": "Laboratory display name (`Organization.name`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`). Required whenever `lab` is present.",
+          "title": "Laboratory display name, `1..=128` UTF-8 bytes, no ASCII control characters",
+          "description": "Laboratory display name, `1..=128` UTF-8 bytes, no ASCII control characters.",
           "examples": [
             "Meridian Clinical Genomics Lab"
           ],
@@ -213,93 +1033,699 @@
         }
       },
       "required": [
+        "resourceType",
         "name"
       ],
       "additionalProperties": false
     },
-    "PgxPanel": {
-      "title": "Root input model for a `pgx-cpic` card: tested pharmacogene diplotype calls from 1–14 core CPIC pharmacogenes, with patient demographics, optional testing laboratory, and optional embedded SMART Health Link",
-      "description": "Root input model for a `pgx-cpic` card: tested pharmacogene diplotype calls from 1–14 core CPIC pharmacogenes, with patient demographics, optional testing laboratory, and optional embedded SMART Health Link.\n\nMaps to a FHIR R4 Genomics Reporting `Bundle` (`type: \"collection\"`) containing `Patient` (`resource:0`), optional `Organization` (`resource:1`), `DiagnosticReport` (`id: \"pgx-report\"`, `LOINC#51969-4`), per-gene genotype `Observation` (`LOINC#84413-4`) + `codec-derived` phenotype `Observation` (`LOINC#53040-2`), and `codec-derived` CPIC `DetectedIssue` alerts.",
+    "Shc2PgxCpicPatient": {
+      "title": "Closed FHIR R4 `Patient` (`shc2-pgx-cpic-patient`)",
+      "description": "Closed FHIR R4 `Patient` (`shc2-pgx-cpic-patient`). Required exactly once per Bundle (`resource:0` on decode). An otherwise empty Patient (`{ \"resourceType\": \"Patient\", \"id\": \"0\" }`) is valid when demographics are omitted.",
       "type": "object",
       "properties": {
-        "patient": {
-          "title": "Patient identity mapped to FHIR R4 `Patient` at `resource:0`",
-          "description": "Patient identity mapped to FHIR R4 `Patient` at `resource:0`. Required object; `{}` (all properties omitted) is valid and emits bare `{\"resourceType\":\"Patient\",\"id\":\"0\"}`.",
-          "$ref": "#/$defs/PgxPatient"
+        "resourceType": {
+          "title": "Always `\"Patient\"`",
+          "description": "Always `\"Patient\"`.",
+          "const": "Patient"
         },
-        "lab": {
-          "title": "Optional performing genomics laboratory (`Organization` at `resource:1`, referenced by `DiagnosticReport.performer` and `Observation.performer`)",
-          "description": "Optional performing genomics laboratory (`Organization` at `resource:1`, referenced by `DiagnosticReport.performer` and `Observation.performer`). Omitted: no `Organization` emitted.",
-          "$ref": "#/$defs/PgxLab"
+        "id": {
+          "title": "Optional FHIR logical ID (`\"0\"` on decoded output)",
+          "description": "Optional FHIR logical ID (`\"0\"` on decoded output).",
+          "$ref": "#/$defs/FhirId"
         },
-        "testDate": {
-          "title": "Laboratory test / report date (`DiagnosticReport.effectiveDateTime`, `Observation.effectiveDateTime`, and `DetectedIssue.identifiedDateTime`) as `YYYY-MM-DD` in `1900-01-01..=2079-06-06`",
-          "description": "Laboratory test / report date (`DiagnosticReport.effectiveDateTime`, `Observation.effectiveDateTime`, and `DetectedIssue.identifiedDateTime`) as `YYYY-MM-DD` in `1900-01-01..=2079-06-06`.",
-          "$ref": "#/$defs/PgxDate"
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2PgxCpicResourceMeta"
         },
-        "results": {
-          "title": "Tested pharmacogene diplotype calls (`1..=30` entries: up to 14 built-in CPIC genes plus up to 16 custom `CodeableConcept` escaped genes; at least one gene is required)",
-          "description": "Tested pharmacogene diplotype calls (`1..=30` entries: up to 14 built-in CPIC genes plus up to 16 custom `CodeableConcept` escaped genes; at least one gene is required). Cross-field rules: - Each `gene` (built-in `PgxGene` or custom `CodeableConcept`) MUST be unique within `results`. - Built-in genes are canonicalized on encode into fixed gene index order `0..=13`; custom `CodeableConcept` genes follow in input order.",
+        "name": {
+          "title": "Optional patient name (`1` entry carrying `family` and/or `1..=8` `given` names)",
+          "description": "Optional patient name (`1` entry carrying `family` and/or `1..=8` `given` names).",
           "type": "array",
-          "items": {
-            "$ref": "#/$defs/PgxGeneResult"
-          },
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2PgxCpicHumanName"
+            }
+          ],
+          "items": false,
           "minItems": 1,
-          "maxItems": 30
+          "maxItems": 1
         },
-        "shlink": {
-          "title": "Optional embedded SMART Health Link pointing to the full laboratory report or post-quantum provenance bundle",
-          "description": "Optional embedded SMART Health Link pointing to the full laboratory report or post-quantum provenance bundle. Omitted: `shc_decode` emits a bare FHIR R4 `Bundle`. Present: `shc_decode` emits a card contents object `{\"bundle\": <Bundle>, \"shlink\": <ShLink>}`.",
-          "$ref": "#/$defs/ShLink"
+        "birthDate": {
+          "title": "Optional patient date of birth (`YYYY-MM-DD` in `1900-01-01..=2079-06-06`)",
+          "description": "Optional patient date of birth (`YYYY-MM-DD` in `1900-01-01..=2079-06-06`).",
+          "$ref": "#/$defs/PgxDate"
         }
       },
       "required": [
-        "patient",
-        "testDate",
-        "results"
+        "resourceType"
       ],
       "additionalProperties": false
     },
-    "PgxPatient": {
-      "title": "Patient identity mapped to FHIR R4 `Patient` at `resource:0`",
-      "description": "Patient identity mapped to FHIR R4 `Patient` at `resource:0`.",
+    "Shc2PgxCpicPhenotype": {
+      "title": "Closed codec-derived predicted metabolizer/function phenotype `Observation` (`shc2-pgx-cpic-phenotype`), derived from `hl7.fhir.uv.genomics-reporting#3.0.0` `finding`",
+      "description": "Closed codec-derived predicted metabolizer/function phenotype `Observation` (`shc2-pgx-cpic-phenotype`), derived from `hl7.fhir.uv.genomics-reporting#3.0.0` `finding`. Optional on input; when present, verified against the deterministic CPIC 2026-03 table.",
       "type": "object",
       "properties": {
-        "family": {
-          "title": "Patient family (last) name (`Patient.name[0].family`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
-          "description": "Patient family (last) name (`Patient.name[0].family`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded.",
-          "examples": [
-            "Vance"
-          ],
-          "type": "string",
-          "maxLength": 128
+        "resourceType": {
+          "title": "Always `\"Observation\"`",
+          "description": "Always `\"Observation\"`.",
+          "const": "Observation"
         },
-        "given": {
-          "title": "Patient given (first/middle) names (`Patient.name[0].given`), `1..=8` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters (`< 0x20` or `0x7F`)",
-          "description": "Patient given (first/middle) names (`Patient.name[0].given`), `1..=8` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded (empty array `[]` is rejected).",
+        "id": {
+          "title": "Optional FHIR logical ID (`\"pheno-<slug>\"` or `\"pheno-custom-<1..K>\"` on decode)",
+          "description": "Optional FHIR logical ID (`\"pheno-<slug>\"` or `\"pheno-custom-<1..K>\"` on decode).",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Required closed metadata carrying the `codec-derived` provenance tag",
+          "description": "Required closed metadata carrying the `codec-derived` provenance tag.",
+          "$ref": "#/$defs/Shc2PgxCpicDerivedMeta"
+        },
+        "status": {
+          "title": "Always `\"final\"`",
+          "description": "Always `\"final\"`.",
+          "const": "final"
+        },
+        "category": {
+          "title": "Required categories (`2` entries: `observation-category#laboratory` and `v2-0074#GE`)",
+          "description": "Required categories (`2` entries: `observation-category#laboratory` and `v2-0074#GE`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2PgxCpicObservationCategory"
+            },
+            {
+              "$ref": "#/$defs/Shc2PgxCpicObservationCategory"
+            }
+          ],
+          "items": false,
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "code": {
+          "title": "Fixed to `LOINC#53040-2` (*Genetic variation's effect on drug metabolism*)",
+          "description": "Fixed to `LOINC#53040-2` (*Genetic variation's effect on drug metabolism*).",
+          "$ref": "#/$defs/Shc2PgxCpicPhenotypeCode"
+        },
+        "subject": {
+          "title": "Reference to the single `Shc2PgxCpicPatient` entry",
+          "description": "Reference to the single `Shc2PgxCpicPatient` entry.",
+          "$ref": "#/$defs/Shc2PgxCpicReference"
+        },
+        "effectiveDateTime": {
+          "title": "Test date matching `DiagnosticReport.effectiveDateTime` (`YYYY-MM-DD`)",
+          "description": "Test date matching `DiagnosticReport.effectiveDateTime` (`YYYY-MM-DD`).",
+          "$ref": "#/$defs/PgxDate"
+        },
+        "performer": {
+          "title": "Optional reference to the performing `Shc2PgxCpicOrganization` entry",
+          "description": "Optional reference to the performing `Shc2PgxCpicOrganization` entry.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2PgxCpicReference"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "valueCodeableConcept": {
+          "title": "Predicted phenotype (`LOINC` LA answer coding + CPIC phenotype display text)",
+          "description": "Predicted phenotype (`LOINC` LA answer coding + CPIC phenotype display text).",
+          "$ref": "#/$defs/Shc2PgxCpicPhenotypeValue"
+        },
+        "interpretation": {
+          "title": "HL7 `v3-ObservationInterpretation` summary (`N`, `A`, `H`, `NEG`, `POS`, or `IND`)",
+          "description": "HL7 `v3-ObservationInterpretation` summary (`N`, `A`, `H`, `NEG`, `POS`, or `IND`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2PgxCpicPhenotypeInterpretation"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "derivedFrom": {
+          "title": "Reference to the primary `Shc2PgxCpicGenotype` Observation this phenotype is derived from",
+          "description": "Reference to the primary `Shc2PgxCpicGenotype` Observation this phenotype is derived from.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2PgxCpicReference"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "component": {
+          "title": "Single `gene-studied` component (`LOINC#48018-6`) matching the referenced genotype",
+          "description": "Single `gene-studied` component (`LOINC#48018-6`) matching the referenced genotype.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2PgxCpicGeneStudiedComponent"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "resourceType",
+        "meta",
+        "status",
+        "category",
+        "code",
+        "subject",
+        "effectiveDateTime",
+        "valueCodeableConcept",
+        "interpretation",
+        "derivedFrom",
+        "component"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicPhenotypeCode": {
+      "title": "Closed `Phenotype` `Observation.code` (`LOINC#53040-2`)",
+      "description": "Closed `Phenotype` `Observation.code` (`LOINC#53040-2`).",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "object",
+              "properties": {
+                "system": {
+                  "const": "http://loinc.org"
+                },
+                "code": {
+                  "const": "53040-2"
+                },
+                "display": {
+                  "const": "Genetic variation's effect on drug metabolism"
+                }
+              },
+              "required": [
+                "system",
+                "code"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "coding"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicPhenotypeInterpretation": {
+      "title": "Closed `Phenotype` `Observation.interpretation` entry",
+      "description": "Closed `Phenotype` `Observation.interpretation` entry.",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "object",
+              "properties": {
+                "system": {
+                  "const": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"
+                },
+                "code": {
+                  "$ref": "#/$defs/PgxPhenotypeInterpCode"
+                },
+                "display": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "system",
+                "code"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "coding"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicPhenotypeValue": {
+      "title": "Closed `Phenotype` `Observation.valueCodeableConcept`",
+      "description": "Closed `Phenotype` `Observation.valueCodeableConcept`.",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "object",
+              "properties": {
+                "system": {
+                  "const": "http://loinc.org"
+                },
+                "code": {
+                  "$ref": "#/$defs/PgxPhenotypeLoincCode"
+                },
+                "display": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "system",
+                "code"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "text": {
+          "title": "Human-readable CPIC phenotype display string (e.g., `\"Poor Metabolizer\"`)",
+          "description": "Human-readable CPIC phenotype display string (e.g., `\"Poor Metabolizer\"`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "coding",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicPredictedImplicationComponent": {
+      "title": "`component:therapeutic-implication` carrying the LOINC metabolizer/risk code and clinical implication text",
+      "description": "`component:therapeutic-implication` carrying the LOINC metabolizer/risk code and clinical implication text.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "object",
+          "properties": {
+            "coding": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "system": {
+                      "const": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs"
+                    },
+                    "code": {
+                      "const": "therapeutic-implication"
+                    },
+                    "display": {
+                      "const": "Therapeutic Implication"
+                    }
+                  },
+                  "required": [
+                    "system",
+                    "code"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "items": false,
+              "minItems": 1,
+              "maxItems": 1
+            }
+          },
+          "required": [
+            "coding"
+          ],
+          "additionalProperties": false
+        },
+        "valueCodeableConcept": {
+          "type": "object",
+          "properties": {
+            "coding": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "system": {
+                      "const": "http://loinc.org"
+                    },
+                    "code": {
+                      "$ref": "#/$defs/PgxPhenotypeLoincCode"
+                    },
+                    "display": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "system",
+                    "code"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "items": false,
+              "minItems": 1,
+              "maxItems": 1
+            },
+            "text": {
+              "title": "Deterministic implication text `\"<gene> <diplotype> (<phenotype>): <implication>\"`",
+              "description": "Deterministic implication text `\"<gene> <diplotype> (<phenotype>): <implication>\"`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "coding",
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "code",
+        "valueCodeableConcept"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicProvenanceTag": {
+      "title": "Closed `Coding` for the `codec-derived` provenance tag",
+      "description": "Closed `Coding` for the `codec-derived` provenance tag.",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "Always `\"https://lab.smarthealth.cards/CodeSystem/codec-provenance\"`",
+          "description": "Always `\"https://lab.smarthealth.cards/CodeSystem/codec-provenance\"`.",
+          "const": "https://lab.smarthealth.cards/CodeSystem/codec-provenance"
+        },
+        "code": {
+          "title": "Always `\"codec-derived\"`",
+          "description": "Always `\"codec-derived\"`.",
+          "const": "codec-derived"
+        },
+        "display": {
+          "title": "Optional human-readable provenance display string",
+          "description": "Optional human-readable provenance display string.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "system",
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicReference": {
+      "title": "Closed FHIR `Reference` carrying only `reference`",
+      "description": "Closed FHIR `Reference` carrying only `reference`.",
+      "type": "object",
+      "properties": {
+        "reference": {
+          "title": "Internal Bundle reference (`resource:N`, `urn:uuid:...`, or `ResourceType/id`), `1..=512` UTF-8 bytes",
+          "description": "Internal Bundle reference (`resource:N`, `urn:uuid:...`, or `ResourceType/id`), `1..=512` UTF-8 bytes.",
+          "type": "string",
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "reference"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicResourceMeta": {
+      "title": "Closed `Meta` for primary resources (`profile` only; `tag` forbidden)",
+      "description": "Closed `Meta` for primary resources (`profile` only; `tag` forbidden).",
+      "type": "object",
+      "properties": {
+        "profile": {
+          "title": "Declared profile canonical URLs (`1..*`)",
+          "description": "Declared profile canonical URLs (`1..*`).",
           "type": "array",
           "items": {
             "type": "string"
           },
-          "minItems": 1,
-          "maxItems": 8
-        },
-        "birthDate": {
-          "title": "Patient date of birth (`Patient.birthDate`) as `YYYY-MM-DD` in `1900-01-01..=2079-06-06`",
-          "description": "Patient date of birth (`Patient.birthDate`) as `YYYY-MM-DD` in `1900-01-01..=2079-06-06`. Omitted: not recorded.",
-          "$ref": "#/$defs/PgxDate"
+          "minItems": 1
         }
       },
+      "required": [
+        "profile"
+      ],
       "additionalProperties": false
     },
-    "ShLink": {
-      "title": "Embedded SMART Health Link payload carried alongside the pharmacogenomics panel in card contents (`{\"bundle\": <Bundle>, \"shlink\": <ShLink>}`) to reference the full laboratory report or post-quantum signature manifest",
-      "description": "Embedded SMART Health Link payload carried alongside the pharmacogenomics panel in card contents (`{\"bundle\": <Bundle>, \"shlink\": <ShLink>}`) to reference the full laboratory report or post-quantum signature manifest.",
+    "Shc2PgxCpicSeverityInterpretation": {
+      "title": "Closed `TherapeuticImplication` `Observation.interpretation` entry",
+      "description": "Closed `TherapeuticImplication` `Observation.interpretation` entry.",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "object",
+              "properties": {
+                "system": {
+                  "const": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"
+                },
+                "code": {
+                  "$ref": "#/$defs/PgxSeverityInterpCode"
+                },
+                "display": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "system",
+                "code"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "text": {
+          "title": "Deterministic CPIC clinical severity tier (`\"high\"`, `\"moderate\"`, or `\"low\"`)",
+          "description": "Deterministic CPIC clinical severity tier (`\"high\"`, `\"moderate\"`, or `\"low\"`).",
+          "$ref": "#/$defs/PgxSeverity"
+        }
+      },
+      "required": [
+        "coding",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicTherapeuticImplication": {
+      "title": "Closed codec-derived CPIC drug-gene therapeutic implication `Observation` (`shc2-pgx-cpic-therapeutic-implication`), derived directly from `http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/therapeutic-implication`",
+      "description": "Closed codec-derived CPIC drug-gene therapeutic implication `Observation` (`shc2-pgx-cpic-therapeutic-implication`), derived directly from `http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/therapeutic-implication`. Optional on input; when present, verified against the deterministic CPIC 2026-03 table.",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Observation\"`",
+          "description": "Always `\"Observation\"`.",
+          "const": "Observation"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID (`\"implication-<1..A>\"` on decode)",
+          "description": "Optional FHIR logical ID (`\"implication-<1..A>\"` on decode).",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Required closed metadata carrying the `codec-derived` provenance tag",
+          "description": "Required closed metadata carrying the `codec-derived` provenance tag.",
+          "$ref": "#/$defs/Shc2PgxCpicDerivedMeta"
+        },
+        "status": {
+          "title": "Always `\"final\"`",
+          "description": "Always `\"final\"`.",
+          "const": "final"
+        },
+        "category": {
+          "title": "Required categories (`2` entries: `observation-category#laboratory` and `v2-0074#GE`)",
+          "description": "Required categories (`2` entries: `observation-category#laboratory` and `v2-0074#GE`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2PgxCpicObservationCategory"
+            },
+            {
+              "$ref": "#/$defs/Shc2PgxCpicObservationCategory"
+            }
+          ],
+          "items": false,
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "code": {
+          "title": "Fixed to `tbd-codes-cs#therapeutic-implication` (*Therapeutic Implication*)",
+          "description": "Fixed to `tbd-codes-cs#therapeutic-implication` (*Therapeutic Implication*).",
+          "$ref": "#/$defs/Shc2PgxCpicTherapeuticImplicationCode"
+        },
+        "subject": {
+          "title": "Reference to the single `Shc2PgxCpicPatient` entry",
+          "description": "Reference to the single `Shc2PgxCpicPatient` entry.",
+          "$ref": "#/$defs/Shc2PgxCpicReference"
+        },
+        "effectiveDateTime": {
+          "title": "Test date matching `DiagnosticReport.effectiveDateTime` (`YYYY-MM-DD`)",
+          "description": "Test date matching `DiagnosticReport.effectiveDateTime` (`YYYY-MM-DD`).",
+          "$ref": "#/$defs/PgxDate"
+        },
+        "performer": {
+          "title": "Optional reference to the performing `Shc2PgxCpicOrganization` entry",
+          "description": "Optional reference to the performing `Shc2PgxCpicOrganization` entry.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2PgxCpicReference"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "interpretation": {
+          "title": "Clinical severity interpretation (`v3-ObservationInterpretation#AA` or `#A`, with `text` carrying `\"high\"`, `\"moderate\"`, or `\"low\"`)",
+          "description": "Clinical severity interpretation (`v3-ObservationInterpretation#AA` or `#A`, with `text` carrying `\"high\"`, `\"moderate\"`, or `\"low\"`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2PgxCpicSeverityInterpretation"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "note": {
+          "title": "Deterministic CPIC recommendation + immutable 2026-03 snapshot label (`note[0]`) and optional CPIC guideline URL (`note[1]`)",
+          "description": "Deterministic CPIC recommendation + immutable 2026-03 snapshot label (`note[0]`) and optional CPIC guideline URL (`note[1]`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2PgxCpicAnnotation"
+          },
+          "minItems": 1,
+          "maxItems": 2
+        },
+        "derivedFrom": {
+          "title": "Reference to the primary `Shc2PgxCpicGenotype` Observation driving this implication",
+          "description": "Reference to the primary `Shc2PgxCpicGenotype` Observation driving this implication.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2PgxCpicReference"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "component": {
+          "title": "Exactly 3 Genomics Reporting 3.0.0 components: `therapeutic-implication` (predicted metabolizer/risk code + clinical implication text), `medication-assessed` (`LOINC#51963-7` with RxNorm CUI), and `conclusion-string` (`tbd-codes-cs#conclusion-string` with CPIC recommendation `valueString`)",
+          "description": "Exactly 3 Genomics Reporting 3.0.0 components: `therapeutic-implication` (predicted metabolizer/risk code + clinical implication text), `medication-assessed` (`LOINC#51963-7` with RxNorm CUI), and `conclusion-string` (`tbd-codes-cs#conclusion-string` with CPIC recommendation `valueString`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2PgxCpicTherapeuticImplicationComponent"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        }
+      },
+      "required": [
+        "resourceType",
+        "meta",
+        "status",
+        "category",
+        "code",
+        "subject",
+        "effectiveDateTime",
+        "interpretation",
+        "note",
+        "derivedFrom",
+        "component"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicTherapeuticImplicationCode": {
+      "title": "Closed `TherapeuticImplication` `Observation.code` (`tbd-codes-cs#therapeutic-implication`)",
+      "description": "Closed `TherapeuticImplication` `Observation.code` (`tbd-codes-cs#therapeutic-implication`).",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "object",
+              "properties": {
+                "system": {
+                  "const": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs"
+                },
+                "code": {
+                  "const": "therapeutic-implication"
+                },
+                "display": {
+                  "const": "Therapeutic Implication"
+                }
+              },
+              "required": [
+                "system",
+                "code"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "text": {
+          "title": "Optional summary text `\"CPIC Drug-Gene Implication: <drug> / <gene>\"`",
+          "description": "Optional summary text `\"CPIC Drug-Gene Implication: <drug> / <gene>\"`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "coding"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2PgxCpicTherapeuticImplicationComponent": {
+      "title": "Union of the 3 closed components on `Shc2PgxCpicTherapeuticImplication`",
+      "description": "Union of the 3 closed components on `Shc2PgxCpicTherapeuticImplication`.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Shc2PgxCpicPredictedImplicationComponent"
+        },
+        {
+          "$ref": "#/$defs/Shc2PgxCpicMedicationAssessedComponent"
+        },
+        {
+          "$ref": "#/$defs/Shc2PgxCpicConclusionStringComponent"
+        }
+      ]
+    },
+    "ShlInput": {
+      "title": "Optional embedded SMART Health Link (`shlink`) pointing to the full laboratory report",
+      "description": "Optional embedded SMART Health Link (`shlink`) pointing to the full laboratory report.",
       "type": "object",
       "properties": {
         "url": {
-          "title": "Manifest URL for the SMART Health Link (`1..=512` UTF-8 bytes, no ASCII control characters)",
-          "description": "Manifest URL for the SMART Health Link (`1..=512` UTF-8 bytes, no ASCII control characters). On the wire, a leading `\"https://\"` followed by at least one byte is stripped into a 1-bit header flag automatically.",
+          "title": "Manifest URL (`1..=512` UTF-8 bytes, no ASCII control characters)",
+          "description": "Manifest URL (`1..=512` UTF-8 bytes, no ASCII control characters).",
           "examples": [
             "https://labs.meridian-genomics.example/shl/pgx-2026-vance-mldsa65"
           ],
@@ -307,24 +1733,27 @@
           "maxLength": 512
         },
         "key": {
-          "title": "Base64url-encoded 32-byte AES-256-GCM decryption key (`1..=64` UTF-8 bytes, no ASCII control characters)",
-          "description": "Base64url-encoded 32-byte AES-256-GCM decryption key (`1..=64` UTF-8 bytes, no ASCII control characters). Canonical 43-character unpadded base64url encodings of 32 bytes pack directly as 32 raw bytes outside the string pool.",
-          "$ref": "#/$defs/Base64UrlKey",
-          "maxLength": 64
+          "title": "32-byte AES-256-GCM symmetric key encoded as 43 unpadded base64url characters",
+          "description": "32-byte AES-256-GCM symmetric key encoded as 43 unpadded base64url characters.",
+          "examples": [
+            "cGd4LWNwaWMtMjAyNi1zaGwtbWwtZHNhLTY1LWtleSE"
+          ],
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$"
         },
         "exp": {
-          "title": "Optional Unix epoch expiration timestamp in whole seconds (`0..=9007199254740991`, JavaScript safe integer range)",
-          "description": "Optional Unix epoch expiration timestamp in whole seconds (`0..=9007199254740991`, JavaScript safe integer range). Omitted: no expiration advertised.",
+          "title": "Optional Unix epoch expiration timestamp in whole seconds (`0..=9007199254740991`)",
+          "description": "Optional Unix epoch expiration timestamp in whole seconds (`0..=9007199254740991`).",
           "examples": [
             1807574400
           ],
-          "$ref": "#/$defs/UnixEpochSeconds",
+          "type": "number",
           "minimum": 0,
           "maximum": 9007199254740991
         },
         "flag": {
-          "title": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes, no ASCII control characters; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 header bits without using the string pool)",
-          "description": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes, no ASCII control characters; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 header bits without using the string pool). Omitted: no flags set.",
+          "title": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes; `\"L\"`, `\"P\"`, `\"LP\"` pack in 2 bits)",
+          "description": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes; `\"L\"`, `\"P\"`, `\"LP\"` pack in 2 bits).",
           "examples": [
             "L"
           ],
@@ -332,13 +1761,18 @@
           "maxLength": 16
         },
         "label": {
-          "title": "Optional human-readable link label (`1..=80` UTF-8 bytes, no ASCII control characters)",
-          "description": "Optional human-readable link label (`1..=80` UTF-8 bytes, no ASCII control characters). Omitted: no label set.",
+          "title": "Optional human-readable link label (`1..=80` UTF-8 bytes)",
+          "description": "Optional human-readable link label (`1..=80` UTF-8 bytes).",
           "examples": [
             "Full 14-Gene PGx Lab Report & ML-DSA-65 Signature"
           ],
           "type": "string",
           "maxLength": 80
+        },
+        "v": {
+          "title": "Optional SHL protocol version (always `1` when present)",
+          "description": "Optional SHL protocol version (always `1` when present).",
+          "const": 1
         }
       },
       "required": [
@@ -346,16 +1780,6 @@
         "key"
       ],
       "additionalProperties": false
-    },
-    "UnixEpochSeconds": {
-      "title": "Non-negative Unix epoch timestamp in whole seconds (`0..=9007199254740991`)",
-      "description": "Non-negative Unix epoch timestamp in whole seconds (`0..=9007199254740991`).",
-      "examples": [
-        1807574400
-      ],
-      "type": "number",
-      "minimum": 0,
-      "maximum": 9007199254740991
     }
   }
 }

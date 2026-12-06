@@ -1,0 +1,61 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-genetic-pedigree-practitioner-name",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-practitioner-name",
+  "version": "0.1.0",
+  "name": "Shc2GeneticPedigreePractitionerName",
+  "title": "SHC2 Genetic Pedigree Closed Practitioner HumanName",
+  "status": "draft",
+  "description": "Closed HumanName carrying only counselor display text.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "HumanName",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/HumanName",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "HumanName.extension",
+        "path": "HumanName.extension",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.use",
+        "path": "HumanName.use",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.text",
+        "path": "HumanName.text",
+        "min": 1,
+        "maxLength": 128
+      },
+      {
+        "id": "HumanName.family",
+        "path": "HumanName.family",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.given",
+        "path": "HumanName.given",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.prefix",
+        "path": "HumanName.prefix",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.suffix",
+        "path": "HumanName.suffix",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.period",
+        "path": "HumanName.period",
+        "max": "0"
+      }
+    ]
+  }
+}

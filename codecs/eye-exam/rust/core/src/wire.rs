@@ -1,7 +1,8 @@
-//! Canonical bit-packed wire format v1 for `EyeExamRecord` using `shc2-codec-kit::strpool`
-//! (`PoolProfile::Deflate8k`), date-delta coding, per-eye 3-tier integer delta prediction,
-//! optical `VisionPrescription` bit-packing with adjacent lens string deduplication,
-//! and native pooled SMART Health Link (`shc2-codec-kit::shlink`).
+//! Canonical bit-packed wire format for `EyeExamRecord` using `shc2-codec-kit::strpool`
+//! (`PoolProfile::Deflate8k`), date-delta coding, timezone-offset prediction, per-eye 3-tier
+//! integer delta prediction, deduplicated Practitioner/Organization providers, optical
+//! `VisionPrescription` bit-packing with adjacent lens string deduplication, and native pooled
+//! SMART Health Link (`shc2-codec-kit::shlink`).
 //!
 //! Top-level layout:
 //! `[header: 1 byte][strpool section (Deflate8k)][MSB-first structured bitstream]`
@@ -36,6 +37,15 @@ struct EyePred {
     vf_psd: i32,
     has_rnfl: bool,
     rnfl: i32,
+}
+
+fn prac_idx_bits(nprac: u8) -> u8 {
+    match nprac {
+        0 | 1 => 0,
+        2 => 1,
+        3 | 4 => 2,
+        _ => 3,
+    }
 }
 
 fn write_date_delta(w: &mut BitWriter, delta: u32) -> R<()> {
@@ -612,27 +622,28 @@ fn encode_prescription(
     str_pool: &mut StrPoolWriter,
     text: &Buf,
     rx: &EyePrescription,
+    npractitioners: u8,
 ) -> R<()> {
     let has_pd = rx.has_any_pd();
-    w.write_bit(rx.prescriber.present)?;
+    let has_prescriber = rx.prescriber_idx != PRESCRIBER_NONE;
+    if has_prescriber && rx.prescriber_idx >= npractitioners {
+        return Err(malformed("prescription prescriber index out of range"));
+    }
+    if npractitioners > 0 {
+        w.write_bit(has_prescriber)?;
+        if has_prescriber {
+            let idx_bits = prac_idx_bits(npractitioners);
+            if idx_bits > 0 {
+                w.write_bits(rx.prescriber_idx as u64, idx_bits)?;
+            }
+        }
+    }
     w.write_bit(rx.has_expires)?;
     w.write_bit(has_pd)?;
     w.write_bits(rx.date_written_days as u64, 17)?;
 
     if rx.has_expires {
         w.write_bits(rx.expires_offset as u64, 12)?;
-    }
-
-    if rx.prescriber.present {
-        let p = &rx.prescriber;
-        w.write_bit(!p.name.is_empty())?;
-        w.write_bit(p.has_npi)?;
-        if !p.name.is_empty() {
-            str_pool.push(text.slice_ref(p.name))?;
-        }
-        if p.has_npi {
-            w.write_bits(p.npi, 34)?;
-        }
     }
 
     if has_pd {
@@ -729,9 +740,24 @@ fn decode_prescription<M: Mem>(
     str_pool: &mut StrPoolReader<'_>,
     m: &mut M,
     text: &mut Buf,
+    npractitioners: u8,
 ) -> R<EyePrescription> {
     let mut rx = EyePrescription::default();
-    let has_prescriber = r.read_bit()?;
+    if npractitioners > 0 {
+        let has_prescriber = r.read_bit()?;
+        if has_prescriber {
+            let idx_bits = prac_idx_bits(npractitioners);
+            let idx = if idx_bits > 0 {
+                r.read_bits(idx_bits)? as u8
+            } else {
+                0
+            };
+            if idx >= npractitioners {
+                return Err(malformed("prescription prescriber index out of range"));
+            }
+            rx.prescriber_idx = idx;
+        }
+    }
     let has_expires = r.read_bit()?;
     let has_pd = r.read_bit()?;
 
@@ -748,26 +774,6 @@ fn decode_prescription<M: Mem>(
         }
         rx.has_expires = true;
         rx.expires_offset = off;
-    }
-
-    if has_prescriber {
-        rx.prescriber.present = true;
-        let has_name = r.read_bit()?;
-        let has_npi = r.read_bit()?;
-        if !has_name && !has_npi {
-            return Err(malformed("empty prescriber with has_prescriber set"));
-        }
-        if has_name {
-            rx.prescriber.name = pull_text(str_pool, m, text, MAX_CLINICIAN_NAME_LEN)?;
-        }
-        if has_npi {
-            let npi = r.read_bits(34)?;
-            if npi > MAX_NPI {
-                return Err(malformed("prescriber npi out of range"));
-            }
-            rx.prescriber.has_npi = true;
-            rx.prescriber.npi = npi;
-        }
     }
 
     if has_pd {
@@ -935,13 +941,13 @@ pub fn encode_wire<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'st
     }
 
     let has_patient = !rec.patient.is_empty();
-    let has_clinician = rec.clinician.present;
+    let has_providers = rec.has_providers();
     let has_baseline = !rec.baseline.is_empty();
     let has_shlink = rec.shlink.present;
 
     let header: u8 = (FORMAT_VERSION << 4)
         | ((has_patient as u8) << 3)
-        | ((has_clinician as u8) << 2)
+        | ((has_providers as u8) << 2)
         | ((has_baseline as u8) << 1)
         | (has_shlink as u8);
 
@@ -967,24 +973,37 @@ pub fn encode_wire<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'st
         }
     }
 
-    // 2. Clinician
-    if has_clinician {
-        let c = &rec.clinician;
-        w.write_bit(!c.name.is_empty())?;
-        w.write_bit(c.has_npi)?;
-        w.write_bit(!c.clinic_name.is_empty())?;
-        w.write_bit(!c.phone.is_empty())?;
-        if !c.name.is_empty() {
-            str_pool.push(text.slice_ref(c.name))?;
+    // 2. Providers (Practitioner table + optional Organization)
+    if has_providers {
+        if rec.npractitioners as usize > MAX_PRACTITIONERS {
+            return Err(malformed("practitioner count out of range"));
         }
-        if c.has_npi {
-            w.write_bits(c.npi, 34)?;
+        w.write_bits(rec.npractitioners as u64, 3)?;
+        w.write_bit(rec.organization.present)?;
+        for i in 0..rec.npractitioners as usize {
+            let p = at(&rec.practitioners, i);
+            let has_name = !p.name.is_empty();
+            let has_phone = !p.phone.is_empty();
+            w.write_bit(has_name)?;
+            w.write_bit(p.has_npi)?;
+            w.write_bit(has_phone)?;
+            if has_name {
+                str_pool.push(text.slice_ref(p.name))?;
+            }
+            if p.has_npi {
+                w.write_bits(p.npi, 34)?;
+            }
+            if has_phone {
+                str_pool.push(text.slice_ref(p.phone))?;
+            }
         }
-        if !c.clinic_name.is_empty() {
-            str_pool.push(text.slice_ref(c.clinic_name))?;
-        }
-        if !c.phone.is_empty() {
-            str_pool.push(text.slice_ref(c.phone))?;
+        if rec.organization.present {
+            str_pool.push(text.slice_ref(rec.organization.name))?;
+            let has_phone = !rec.organization.phone.is_empty();
+            w.write_bit(has_phone)?;
+            if has_phone {
+                str_pool.push(text.slice_ref(rec.organization.phone))?;
+            }
         }
     }
 
@@ -1020,14 +1039,27 @@ pub fn encode_wire<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'st
         }
     }
 
-    // 4. Visits (0..=64)
+    // 4. Visits presence + Exam performer binding
     w.write_bit(nvisits > 0)?;
+    let has_exams = rec.has_exams();
+    if has_exams && has_providers {
+        if rec.npractitioners > 0 && rec.organization.present {
+            w.write_bits(rec.exam_perf as u64, 2)?;
+        } else if rec.npractitioners > 0 {
+            w.write_bit(rec.exam_perf == EXAM_PERF_PRAC0)?;
+        } else {
+            w.write_bit(rec.exam_perf == EXAM_PERF_ORG)?;
+        }
+    }
+
     if nvisits > 0 {
         w.write_bits((nvisits - 1) as u64, 6)?;
 
         let mut pred_od = EyePred::default();
         let mut pred_os = EyePred::default();
         let mut prev_date = 0u32;
+        let mut has_prev_tz = false;
+        let mut prev_tz: u8 = 0;
 
         for i in 0..nvisits {
             let v = rec.visits.get(i);
@@ -1045,6 +1077,8 @@ pub fn encode_wire<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'st
 
             if v.has_time {
                 w.write_bits(v.time_min as u64, 11)?;
+                let tz_u = (v.tz_q15 - TZ_Q15_MIN) as u8;
+                write_small_enum_pred(&mut w, tz_u, &mut has_prev_tz, &mut prev_tz, 7)?;
             }
             if v.has_od {
                 encode_eye(&mut w, &mut str_pool, text, &v.od, &mut pred_od)?;
@@ -1064,7 +1098,7 @@ pub fn encode_wire<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'st
         w.write_bits((nprescriptions - 1) as u64, 2)?;
         for i in 0..nprescriptions {
             let rx = rec.prescriptions.get(i);
-            encode_prescription(&mut w, &mut str_pool, text, &rx)?;
+            encode_prescription(&mut w, &mut str_pool, text, &rx, rec.npractitioners)?;
         }
     }
 
@@ -1115,7 +1149,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8], text: &mut Buf) -> R<EyeExam
     }
 
     let has_patient = (header & 0x08) != 0;
-    let has_clinician = (header & 0x04) != 0;
+    let has_providers = (header & 0x04) != 0;
     let has_baseline = (header & 0x02) != 0;
     let has_shlink = (header & 0x01) != 0;
 
@@ -1162,32 +1196,45 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8], text: &mut Buf) -> R<EyeExam
         rec.patient.gender = gender;
     }
 
-    // 2. Clinician
-    if has_clinician {
-        rec.clinician.present = true;
-        let has_name = r.read_bit()?;
-        let has_npi = r.read_bit()?;
-        let has_clinic = r.read_bit()?;
-        let has_phone = r.read_bit()?;
-        if !has_name && !has_npi && !has_clinic && !has_phone {
-            return Err(malformed("empty clinician with has_clinician set"));
+    // 2. Providers
+    if has_providers {
+        let nprac = r.read_bits(3)? as u8;
+        let has_org = r.read_bit()?;
+        if nprac as usize > MAX_PRACTITIONERS || (nprac == 0 && !has_org) {
+            return Err(malformed("invalid providers header"));
         }
-        if has_name {
-            rec.clinician.name = pull_text(&mut str_pool, m, text, MAX_CLINICIAN_NAME_LEN)?;
-        }
-        if has_npi {
-            let npi = r.read_bits(34)?;
-            if npi > MAX_NPI {
-                return Err(malformed("npi out of range"));
+        rec.npractitioners = nprac;
+        for i in 0..nprac as usize {
+            let has_name = r.read_bit()?;
+            let has_npi = r.read_bit()?;
+            let has_phone = r.read_bit()?;
+            if !has_name && !has_npi && !has_phone {
+                return Err(malformed("empty practitioner entry"));
             }
-            rec.clinician.has_npi = true;
-            rec.clinician.npi = npi;
+            let mut p = Practitioner::default();
+            if has_name {
+                p.name = pull_text(&mut str_pool, m, text, MAX_CLINICIAN_NAME_LEN)?;
+            }
+            if has_npi {
+                let npi = r.read_bits(34)?;
+                if npi > MAX_NPI {
+                    return Err(malformed("npi out of range"));
+                }
+                p.has_npi = true;
+                p.npi = npi;
+            }
+            if has_phone {
+                p.phone = pull_text(&mut str_pool, m, text, MAX_PHONE_LEN)?;
+            }
+            put(&mut rec.practitioners, i, p);
         }
-        if has_clinic {
-            rec.clinician.clinic_name = pull_text(&mut str_pool, m, text, MAX_CLINIC_NAME_LEN)?;
-        }
-        if has_phone {
-            rec.clinician.phone = pull_text(&mut str_pool, m, text, MAX_PHONE_LEN)?;
+        if has_org {
+            rec.organization.present = true;
+            rec.organization.name = pull_text(&mut str_pool, m, text, MAX_CLINIC_NAME_LEN)?;
+            let has_phone = r.read_bit()?;
+            if has_phone {
+                rec.organization.phone = pull_text(&mut str_pool, m, text, MAX_PHONE_LEN)?;
+            }
         }
     }
 
@@ -1243,7 +1290,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8], text: &mut Buf) -> R<EyeExam
             rec.baseline.dx = v;
             if v == DX_CUSTOM {
                 let cc = decode_codeable_concept(&mut r, &mut str_pool, m, text)?;
-                if is_canonical_builtin_dx_cc(&cc, text) {
+                if is_canonical_builtin_confirmed_dx_cc(&cc, text) {
                     return Err(malformed("non-canonical custom glaucomaDiagnosis"));
                 }
                 rec.baseline.dx_cc = cc;
@@ -1254,8 +1301,23 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8], text: &mut Buf) -> R<EyeExam
         }
     }
 
-    // 4. Visits (0..=64)
+    // 4. Visits presence + Exam performer binding
     let has_visits = r.read_bit()?;
+    let has_exams = has_visits || rec.baseline.has_pachy_od || rec.baseline.has_pachy_os;
+    if has_exams && has_providers {
+        if rec.npractitioners > 0 && rec.organization.present {
+            let ep = r.read_bits(2)? as u8;
+            if ep > EXAM_PERF_ORG {
+                return Err(malformed("invalid exam performer code"));
+            }
+            rec.exam_perf = ep;
+        } else if rec.npractitioners > 0 {
+            rec.exam_perf = if r.read_bit()? { EXAM_PERF_PRAC0 } else { EXAM_PERF_NONE };
+        } else {
+            rec.exam_perf = if r.read_bit()? { EXAM_PERF_ORG } else { EXAM_PERF_NONE };
+        }
+    }
+
     if has_visits {
         let nvisits = (r.read_bits(6)? as usize) + 1;
         rec.visits = Av::with_cap(m, nvisits)?;
@@ -1263,25 +1325,24 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8], text: &mut Buf) -> R<EyeExam
         let mut pred_od = EyePred::default();
         let mut pred_os = EyePred::default();
         let mut cur_date = 0u32;
-        let mut prev_has_time = false;
-        let mut prev_time_min = 0u16;
+        let mut has_prev_tz = false;
+        let mut prev_tz: u8 = 0;
+        let mut prev_visit = Visit::default();
 
         for i in 0..nvisits {
-            let delta = if i == 0 {
+            if i == 0 {
                 let d0 = r.read_bits(17)? as u32;
                 if d0 > MAX_DATE_DAYS {
                     return Err(malformed("visit date out of range"));
                 }
                 cur_date = d0;
-                1 // non-zero sentinel for same-day check
             } else {
                 let delta = read_date_delta(&mut r)?;
                 cur_date = cur_date.saturating_add(delta);
                 if cur_date > MAX_DATE_DAYS {
                     return Err(malformed("visit date exceeds 2155-12-31"));
                 }
-                delta
-            };
+            }
 
             let has_time = r.read_bit()?;
             let has_od = r.read_bit()?;
@@ -1302,17 +1363,16 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8], text: &mut Buf) -> R<EyeExam
             if has_time {
                 let tm = r.read_bits(11)? as u16;
                 if tm >= 1440 {
-                    return Err(malformed("timeHhMm out of range"));
+                    return Err(malformed("visit time out of range"));
                 }
                 v.time_min = tm;
+                let tz_u =
+                    read_small_enum_pred(&mut r, &mut has_prev_tz, &mut prev_tz, 7, TZ_Q15_RANGE)?;
+                v.tz_q15 = TZ_Q15_MIN + tz_u as i8;
             }
-            if i > 0 && delta == 0 {
-                if prev_has_time && (!has_time || v.time_min < prev_time_min) {
-                    return Err(malformed("same-day visits out of chronological order"));
-                }
+            if i > 0 && !v.strictly_after(&prev_visit) {
+                return Err(malformed("visits not strictly chronologically ordered"));
             }
-            prev_has_time = has_time;
-            prev_time_min = v.time_min;
 
             if has_od {
                 v.od = decode_eye(&mut r, &mut str_pool, m, text, &mut pred_od)?;
@@ -1324,6 +1384,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8], text: &mut Buf) -> R<EyeExam
                 v.note = pull_text(&mut str_pool, m, text, MAX_VISIT_NOTE_LEN)?;
             }
 
+            prev_visit = v;
             rec.visits.push(m, v)?;
         }
     }
@@ -1337,9 +1398,26 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8], text: &mut Buf) -> R<EyeExam
         let nprescriptions = (r.read_bits(2)? as usize) + 1;
         rec.prescriptions = Av::with_cap(m, nprescriptions)?;
         for _ in 0..nprescriptions {
-            let rx = decode_prescription(&mut r, &mut str_pool, m, text)?;
+            let rx = decode_prescription(&mut r, &mut str_pool, m, text, rec.npractitioners)?;
             rec.prescriptions.push(m, rx)?;
         }
+    }
+
+    // Canonical practitioner table check: every practitioner must be referenced, and in strict first-use order.
+    let mut next_unseen: u8 = if rec.exam_perf == EXAM_PERF_PRAC0 { 1 } else { 0 };
+    for i in 0..rec.prescriptions.n {
+        let rx = rec.prescriptions.get(i);
+        if rx.prescriber_idx != PRESCRIBER_NONE {
+            if rx.prescriber_idx > next_unseen {
+                return Err(malformed("non-canonical practitioner ordering"));
+            }
+            if rx.prescriber_idx == next_unseen {
+                next_unseen += 1;
+            }
+        }
+    }
+    if next_unseen != rec.npractitioners {
+        return Err(malformed("unreferenced practitioner in wire table"));
     }
 
     // 6. Optional shlink

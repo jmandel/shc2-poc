@@ -1,101 +1,1705 @@
 {
-  "patient": {
-    "family": "Kowalski",
-    "given": ["Arthur"],
-    "birthDate": "1951-09-22",
-    "gender": "male"
-  },
-  "clinician": {
-    "name": "Dr. Priya Nair, MD",
-    "clinicName": "Midwest Anterior Segment Surgery Center",
-    "phone": "+1-312-555-0149"
-  },
-  "glaucomaDiagnosis": "none",
-  "visits": [
-    {
-      "date": "2025-10-06",
-      "od": {
-        "iopMmHgTenths": 150,
-        "tonometryMethod": "goldmann",
-        "vaUncorrectedLogMarHundredths": 70,
-        "vaCorrectedLogMarHundredths": 60,
-        "cupToDiscTenths": 3
-      },
-      "os": {
-        "iopMmHgTenths": 145,
-        "tonometryMethod": "goldmann",
-        "vaUncorrectedLogMarHundredths": 30,
-        "vaCorrectedLogMarHundredths": 10,
-        "cupToDiscTenths": 3
-      },
-      "note": "Pre-op evaluation: 3+ nuclear sclerotic cataract OD (20/80 BCVA)"
-    },
-    {
-      "date": "2025-10-21",
-      "timeHhMm": "09:30",
-      "od": {
-        "iopMmHgTenths": 165,
-        "tonometryMethod": "tonopen",
-        "vaUncorrectedLogMarHundredths": 30
-      },
-      "note": "POD1 phaco + monofocal IOL OD; clear cornea, centered IOL"
-    },
-    {
-      "date": "2025-11-04",
-      "od": {
-        "iopMmHgTenths": 140,
-        "tonometryMethod": "non-contact-air",
-        "vaUncorrectedLogMarHundredths": 10,
-        "vaCorrectedLogMarHundredths": 10
-      },
-      "os": {
-        "iopMmHgTenths": 145,
-        "tonometryMethod": "non-contact-air",
-        "vaCorrectedLogMarHundredths": 10
-      },
-      "note": "POW2 OD: quiet AC, tapering prednisolone acetate"
-    },
-    {
-      "date": "2025-12-02",
-      "od": {
-        "iopMmHgTenths": 135,
-        "tonometryMethod": "goldmann",
-        "vaUncorrectedLogMarHundredths": 0,
-        "vaCorrectedLogMarHundredths": 0,
-        "cupToDiscTenths": 3
-      },
-      "os": {
-        "iopMmHgTenths": 140,
-        "tonometryMethod": "goldmann",
-        "vaCorrectedLogMarHundredths": 10,
-        "cupToDiscTenths": 3
-      },
-      "note": "Final post-op refraction OD: 20/20 uncorrected and best-corrected"
-    }
-  ],
-  "prescriptions": [
-    {
-      "dateWritten": "2025-12-02",
-      "expires": "2027-12-02",
-      "pdMm": 65,
-      "lensSpecifications": [
-        {
-          "product": "lens",
-          "eye": "right",
-          "sphere": 0,
-          "add": 2.5,
-          "note": "Post-op reading/computer progressives; monofocal IOL OD"
-        },
-        {
-          "product": "lens",
-          "eye": "left",
-          "sphere": -0.5,
-          "cylinder": -0.25,
-          "axis": 180,
-          "add": 2.5,
-          "note": "Post-op reading/computer progressives; monofocal IOL OD"
-        }
+  "bundle": {
+    "resourceType": "Bundle",
+    "meta": {
+      "profile": [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-bundle"
       ]
-    }
-  ]
+    },
+    "type": "collection",
+    "entry": [
+      {
+        "fullUrl": "resource:0",
+        "resource": {
+          "resourceType": "Patient",
+          "id": "0",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-patient"
+            ]
+          },
+          "name": [
+            {
+              "family": "Kowalski",
+              "given": [
+                "Arthur"
+              ]
+            }
+          ],
+          "gender": "male",
+          "birthDate": "1951-09-22"
+        }
+      },
+      {
+        "fullUrl": "resource:1",
+        "resource": {
+          "resourceType": "Practitioner",
+          "id": "1",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-practitioner"
+            ]
+          },
+          "name": [
+            {
+              "text": "Dr. Priya Nair, MD"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:2",
+        "resource": {
+          "resourceType": "Organization",
+          "id": "2",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-organization"
+            ]
+          },
+          "name": "Midwest Anterior Segment Surgery Center",
+          "telecom": [
+            {
+              "system": "phone",
+              "value": "+1-312-555-0149"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:3",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "3",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-condition"
+            ]
+          },
+          "verificationStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                "code": "refuted",
+                "display": "Refuted"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "23986001",
+                "display": "Glaucoma"
+              }
+            ],
+            "text": "No glaucoma"
+          },
+          "subject": {
+            "reference": "resource:0"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:4",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "4",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79892-6",
+                "display": "Right eye Intraocular pressure"
+              },
+              {
+                "system": "http://snomed.info/sct",
+                "code": "41633001",
+                "display": "Intraocular pressure"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-10-06",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290032005",
+                "display": "Structure of right eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 15,
+            "unit": "mmHg",
+            "system": "http://unitsofmeasure.org",
+            "code": "mm[Hg]"
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "389152008",
+                "display": "Goldmann applanation tonometry"
+              }
+            ]
+          },
+          "note": [
+            {
+              "text": "Pre-op evaluation: 3+ nuclear sclerotic cataract OD (20/80 BCVA)"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:5",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "5",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79882-7",
+                "display": "Visual acuity uncorrected Right eye by Snellen eye chart"
+              }
+            ],
+            "text": "Visual acuity uncorrected (LogMAR)"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-10-06",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290032005",
+                "display": "Structure of right eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 0.7,
+            "unit": "LogMAR",
+            "system": "http://unitsofmeasure.org",
+            "code": "{LogMAR}"
+          },
+          "component": [
+            {
+              "code": {
+                "text": "Snellen equivalent (derived)"
+              },
+              "valueString": "20/100"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:6",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "6",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79880-1",
+                "display": "Visual acuity best corrected Right eye by Snellen eye chart"
+              }
+            ],
+            "text": "Visual acuity best corrected (LogMAR)"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-10-06",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290032005",
+                "display": "Structure of right eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 0.6,
+            "unit": "LogMAR",
+            "system": "http://unitsofmeasure.org",
+            "code": "{LogMAR}"
+          },
+          "component": [
+            {
+              "code": {
+                "text": "Snellen equivalent (derived)"
+              },
+              "valueString": "20/80"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:7",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "7",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-cup-disc-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "71485-7",
+                "display": "Right optic nerve Cup-disc ratio by Ophthalmoscopy"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-10-06",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290032005",
+                "display": "Structure of right eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 0.3,
+            "unit": "{ratio}",
+            "system": "http://unitsofmeasure.org",
+            "code": "{ratio}"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:8",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "8",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79893-4",
+                "display": "Left eye Intraocular pressure"
+              },
+              {
+                "system": "http://snomed.info/sct",
+                "code": "41633001",
+                "display": "Intraocular pressure"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-10-06",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290031003",
+                "display": "Structure of left eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 14.5,
+            "unit": "mmHg",
+            "system": "http://unitsofmeasure.org",
+            "code": "mm[Hg]"
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "389152008",
+                "display": "Goldmann applanation tonometry"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:9",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "9",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79883-5",
+                "display": "Visual acuity uncorrected Left eye by Snellen eye chart"
+              }
+            ],
+            "text": "Visual acuity uncorrected (LogMAR)"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-10-06",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290031003",
+                "display": "Structure of left eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 0.3,
+            "unit": "LogMAR",
+            "system": "http://unitsofmeasure.org",
+            "code": "{LogMAR}"
+          },
+          "component": [
+            {
+              "code": {
+                "text": "Snellen equivalent (derived)"
+              },
+              "valueString": "20/40"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:10",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "10",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79881-9",
+                "display": "Visual acuity best corrected Left eye by Snellen eye chart"
+              }
+            ],
+            "text": "Visual acuity best corrected (LogMAR)"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-10-06",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290031003",
+                "display": "Structure of left eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 0.1,
+            "unit": "LogMAR",
+            "system": "http://unitsofmeasure.org",
+            "code": "{LogMAR}"
+          },
+          "component": [
+            {
+              "code": {
+                "text": "Snellen equivalent (derived)"
+              },
+              "valueString": "20/25"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:11",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "11",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-cup-disc-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "71484-0",
+                "display": "Left optic nerve Cup-disc ratio by Ophthalmoscopy"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-10-06",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290031003",
+                "display": "Structure of left eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 0.3,
+            "unit": "{ratio}",
+            "system": "http://unitsofmeasure.org",
+            "code": "{ratio}"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:12",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "12",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79892-6",
+                "display": "Right eye Intraocular pressure"
+              },
+              {
+                "system": "http://snomed.info/sct",
+                "code": "41633001",
+                "display": "Intraocular pressure"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-10-21T09:30:00-05:00",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290032005",
+                "display": "Structure of right eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 16.5,
+            "unit": "mmHg",
+            "system": "http://unitsofmeasure.org",
+            "code": "mm[Hg]"
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "252803002",
+                "display": "Applanation tonometry"
+              }
+            ],
+            "text": "Tono-Pen applanation tonometry"
+          },
+          "note": [
+            {
+              "text": "POD1 phaco + monofocal IOL OD; clear cornea, centered IOL"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:13",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "13",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79882-7",
+                "display": "Visual acuity uncorrected Right eye by Snellen eye chart"
+              }
+            ],
+            "text": "Visual acuity uncorrected (LogMAR)"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-10-21T09:30:00-05:00",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290032005",
+                "display": "Structure of right eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 0.3,
+            "unit": "LogMAR",
+            "system": "http://unitsofmeasure.org",
+            "code": "{LogMAR}"
+          },
+          "component": [
+            {
+              "code": {
+                "text": "Snellen equivalent (derived)"
+              },
+              "valueString": "20/40"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:14",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "14",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79892-6",
+                "display": "Right eye Intraocular pressure"
+              },
+              {
+                "system": "http://snomed.info/sct",
+                "code": "41633001",
+                "display": "Intraocular pressure"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-11-04",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290032005",
+                "display": "Structure of right eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 14,
+            "unit": "mmHg",
+            "system": "http://unitsofmeasure.org",
+            "code": "mm[Hg]"
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "389150000",
+                "display": "Non-contact tonometry"
+              }
+            ]
+          },
+          "note": [
+            {
+              "text": "POW2 OD: quiet AC, tapering prednisolone acetate"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:15",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "15",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79882-7",
+                "display": "Visual acuity uncorrected Right eye by Snellen eye chart"
+              }
+            ],
+            "text": "Visual acuity uncorrected (LogMAR)"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-11-04",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290032005",
+                "display": "Structure of right eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 0.1,
+            "unit": "LogMAR",
+            "system": "http://unitsofmeasure.org",
+            "code": "{LogMAR}"
+          },
+          "component": [
+            {
+              "code": {
+                "text": "Snellen equivalent (derived)"
+              },
+              "valueString": "20/25"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:16",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "16",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79880-1",
+                "display": "Visual acuity best corrected Right eye by Snellen eye chart"
+              }
+            ],
+            "text": "Visual acuity best corrected (LogMAR)"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-11-04",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290032005",
+                "display": "Structure of right eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 0.1,
+            "unit": "LogMAR",
+            "system": "http://unitsofmeasure.org",
+            "code": "{LogMAR}"
+          },
+          "component": [
+            {
+              "code": {
+                "text": "Snellen equivalent (derived)"
+              },
+              "valueString": "20/25"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:17",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "17",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79893-4",
+                "display": "Left eye Intraocular pressure"
+              },
+              {
+                "system": "http://snomed.info/sct",
+                "code": "41633001",
+                "display": "Intraocular pressure"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-11-04",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290031003",
+                "display": "Structure of left eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 14.5,
+            "unit": "mmHg",
+            "system": "http://unitsofmeasure.org",
+            "code": "mm[Hg]"
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "389150000",
+                "display": "Non-contact tonometry"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:18",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "18",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79881-9",
+                "display": "Visual acuity best corrected Left eye by Snellen eye chart"
+              }
+            ],
+            "text": "Visual acuity best corrected (LogMAR)"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-11-04",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290031003",
+                "display": "Structure of left eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 0.1,
+            "unit": "LogMAR",
+            "system": "http://unitsofmeasure.org",
+            "code": "{LogMAR}"
+          },
+          "component": [
+            {
+              "code": {
+                "text": "Snellen equivalent (derived)"
+              },
+              "valueString": "20/25"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:19",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "19",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79892-6",
+                "display": "Right eye Intraocular pressure"
+              },
+              {
+                "system": "http://snomed.info/sct",
+                "code": "41633001",
+                "display": "Intraocular pressure"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-12-02",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290032005",
+                "display": "Structure of right eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 13.5,
+            "unit": "mmHg",
+            "system": "http://unitsofmeasure.org",
+            "code": "mm[Hg]"
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "389152008",
+                "display": "Goldmann applanation tonometry"
+              }
+            ]
+          },
+          "note": [
+            {
+              "text": "Final post-op refraction OD: 20/20 uncorrected and best-corrected"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:20",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "20",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79882-7",
+                "display": "Visual acuity uncorrected Right eye by Snellen eye chart"
+              }
+            ],
+            "text": "Visual acuity uncorrected (LogMAR)"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-12-02",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290032005",
+                "display": "Structure of right eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 0,
+            "unit": "LogMAR",
+            "system": "http://unitsofmeasure.org",
+            "code": "{LogMAR}"
+          },
+          "component": [
+            {
+              "code": {
+                "text": "Snellen equivalent (derived)"
+              },
+              "valueString": "20/20"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:21",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "21",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79880-1",
+                "display": "Visual acuity best corrected Right eye by Snellen eye chart"
+              }
+            ],
+            "text": "Visual acuity best corrected (LogMAR)"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-12-02",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290032005",
+                "display": "Structure of right eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 0,
+            "unit": "LogMAR",
+            "system": "http://unitsofmeasure.org",
+            "code": "{LogMAR}"
+          },
+          "component": [
+            {
+              "code": {
+                "text": "Snellen equivalent (derived)"
+              },
+              "valueString": "20/20"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:22",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "22",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-cup-disc-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "71485-7",
+                "display": "Right optic nerve Cup-disc ratio by Ophthalmoscopy"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-12-02",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290032005",
+                "display": "Structure of right eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 0.3,
+            "unit": "{ratio}",
+            "system": "http://unitsofmeasure.org",
+            "code": "{ratio}"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:23",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "23",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79893-4",
+                "display": "Left eye Intraocular pressure"
+              },
+              {
+                "system": "http://snomed.info/sct",
+                "code": "41633001",
+                "display": "Intraocular pressure"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-12-02",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290031003",
+                "display": "Structure of left eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 14,
+            "unit": "mmHg",
+            "system": "http://unitsofmeasure.org",
+            "code": "mm[Hg]"
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "389152008",
+                "display": "Goldmann applanation tonometry"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:24",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "24",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79881-9",
+                "display": "Visual acuity best corrected Left eye by Snellen eye chart"
+              }
+            ],
+            "text": "Visual acuity best corrected (LogMAR)"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-12-02",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290031003",
+                "display": "Structure of left eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 0.1,
+            "unit": "LogMAR",
+            "system": "http://unitsofmeasure.org",
+            "code": "{LogMAR}"
+          },
+          "component": [
+            {
+              "code": {
+                "text": "Snellen equivalent (derived)"
+              },
+              "valueString": "20/25"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:25",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "25",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-cup-disc-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "71484-0",
+                "display": "Left optic nerve Cup-disc ratio by Ophthalmoscopy"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-12-02",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290031003",
+                "display": "Structure of left eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 0.3,
+            "unit": "{ratio}",
+            "system": "http://unitsofmeasure.org",
+            "code": "{ratio}"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:26",
+        "resource": {
+          "resourceType": "VisionPrescription",
+          "id": "26",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vision-prescription"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration",
+              "valueDate": "2027-12-02"
+            }
+          ],
+          "status": "active",
+          "created": "2025-12-02",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "dateWritten": "2025-12-02",
+          "prescriber": {
+            "reference": "resource:1"
+          },
+          "lensSpecification": [
+            {
+              "product": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct",
+                    "code": "lens",
+                    "display": "Lens"
+                  }
+                ]
+              },
+              "eye": "right",
+              "sphere": 0,
+              "add": 2.5,
+              "note": [
+                {
+                  "text": "Post-op reading/computer progressives; monofocal IOL OD"
+                }
+              ]
+            },
+            {
+              "product": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct",
+                    "code": "lens",
+                    "display": "Lens"
+                  }
+                ]
+              },
+              "eye": "left",
+              "sphere": -0.5,
+              "cylinder": -0.25,
+              "axis": 180,
+              "add": 2.5,
+              "note": [
+                {
+                  "text": "Post-op reading/computer progressives; monofocal IOL OD"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:27",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "27",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-pd-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "8639-7",
+                "display": "Eye Pupillary distance.binocular"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-12-02",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "valueQuantity": {
+            "value": 65,
+            "unit": "mm",
+            "system": "http://unitsofmeasure.org",
+            "code": "mm"
+          }
+        }
+      }
+    ]
+  }
 }

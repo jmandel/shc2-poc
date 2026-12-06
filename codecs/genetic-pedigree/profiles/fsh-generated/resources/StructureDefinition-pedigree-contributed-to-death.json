@@ -1,0 +1,52 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "pedigree-contributed-to-death",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-contributed-to-death",
+  "version": "0.1.0",
+  "name": "PedigreeContributedToDeath",
+  "title": "Pedigree Condition Contributed to Death",
+  "status": "draft",
+  "description": "True when a proband Condition contributed to the individual's death.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "context": [
+    {
+      "type": "element",
+      "expression": "Condition"
+    }
+  ],
+  "type": "Extension",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Extension",
+        "path": "Extension",
+        "short": "Pedigree Condition Contributed to Death",
+        "definition": "True when a proband Condition contributed to the individual's death."
+      },
+      {
+        "id": "Extension.extension",
+        "path": "Extension.extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.url",
+        "path": "Extension.url",
+        "fixedUri": "https://lab.smarthealth.cards/StructureDefinition/pedigree-contributed-to-death"
+      },
+      {
+        "id": "Extension.value[x]",
+        "path": "Extension.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "boolean"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2EyeExamEyeBodySiteVS",
+  "id": "shc2-eye-exam-eye-body-site",
+  "title": "SHC2 Eye Exam Lateralized Eye Body Site",
+  "description": "SNOMED CT anatomical body structures for right eye (OD) and left eye (OS).",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-eye-exam-eye-body-site",
+  "compose": {
+    "include": [
+      {
+        "system": "http://snomed.info/sct",
+        "concept": [
+          {
+            "code": "1290032005",
+            "display": "Structure of right eye proper"
+          },
+          {
+            "code": "1290031003",
+            "display": "Structure of left eye proper"
+          }
+        ]
+      }
+    ]
+  }
+}

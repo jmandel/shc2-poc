@@ -1,0 +1,319 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-eye-exam-condition",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-condition",
+  "version": "0.1.0",
+  "name": "Shc2EyeExamCondition",
+  "title": "SHC2 Eye Exam Closed Ophthalmic Condition",
+  "status": "draft",
+  "description": "Closed FHIR R4 Condition profile for glaucoma or ophthalmic diagnosis (excludes entered-in-error).",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Condition",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Condition",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Condition",
+        "path": "Condition",
+        "constraint": [
+          {
+            "key": "shc2-eye-cond-status",
+            "severity": "error",
+            "human": "Refuted diagnosis omits clinicalStatus (con-3); confirmed or provisional diagnosis requires clinicalStatus = active",
+            "expression": "(verificationStatus.coding.code = 'refuted' and clinicalStatus.empty()) or (verificationStatus.coding.code != 'refuted' and clinicalStatus.exists())",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-condition"
+          }
+        ]
+      },
+      {
+        "id": "Condition.meta.extension",
+        "path": "Condition.meta.extension",
+        "max": "0"
+      },
+      {
+        "id": "Condition.meta.versionId",
+        "path": "Condition.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Condition.meta.lastUpdated",
+        "path": "Condition.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Condition.meta.source",
+        "path": "Condition.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Condition.meta.security",
+        "path": "Condition.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Condition.meta.tag",
+        "path": "Condition.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Condition.implicitRules",
+        "path": "Condition.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Condition.language",
+        "path": "Condition.language",
+        "max": "0"
+      },
+      {
+        "id": "Condition.text",
+        "path": "Condition.text",
+        "max": "0"
+      },
+      {
+        "id": "Condition.contained",
+        "path": "Condition.contained",
+        "max": "0"
+      },
+      {
+        "id": "Condition.extension",
+        "path": "Condition.extension",
+        "max": "0"
+      },
+      {
+        "id": "Condition.modifierExtension",
+        "path": "Condition.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Condition.identifier",
+        "path": "Condition.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Condition.clinicalStatus",
+        "path": "Condition.clinicalStatus",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Condition.clinicalStatus.coding",
+        "path": "Condition.clinicalStatus.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Condition.clinicalStatus.coding.system",
+        "path": "Condition.clinicalStatus.coding.system",
+        "min": 1,
+        "fixedUri": "http://terminology.hl7.org/CodeSystem/condition-clinical"
+      },
+      {
+        "id": "Condition.clinicalStatus.coding.code",
+        "path": "Condition.clinicalStatus.coding.code",
+        "min": 1,
+        "fixedCode": "active"
+      },
+      {
+        "id": "Condition.clinicalStatus.text",
+        "path": "Condition.clinicalStatus.text",
+        "max": "0"
+      },
+      {
+        "id": "Condition.verificationStatus",
+        "path": "Condition.verificationStatus",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Condition.verificationStatus.coding",
+        "path": "Condition.verificationStatus.coding",
+        "min": 1,
+        "max": "1",
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-eye-exam-cond-ver-status"
+        }
+      },
+      {
+        "id": "Condition.verificationStatus.coding.system",
+        "path": "Condition.verificationStatus.coding.system",
+        "min": 1,
+        "fixedUri": "http://terminology.hl7.org/CodeSystem/condition-ver-status"
+      },
+      {
+        "id": "Condition.verificationStatus.coding.code",
+        "path": "Condition.verificationStatus.coding.code",
+        "min": 1
+      },
+      {
+        "id": "Condition.verificationStatus.text",
+        "path": "Condition.verificationStatus.text",
+        "max": "0"
+      },
+      {
+        "id": "Condition.category",
+        "path": "Condition.category",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Condition.category.coding",
+        "path": "Condition.category.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Condition.category.coding.system",
+        "path": "Condition.category.coding.system",
+        "min": 1,
+        "fixedUri": "http://terminology.hl7.org/CodeSystem/condition-category"
+      },
+      {
+        "id": "Condition.category.coding.code",
+        "path": "Condition.category.coding.code",
+        "min": 1,
+        "fixedCode": "problem-list-item"
+      },
+      {
+        "id": "Condition.category.text",
+        "path": "Condition.category.text",
+        "max": "0"
+      },
+      {
+        "id": "Condition.severity",
+        "path": "Condition.severity",
+        "max": "0"
+      },
+      {
+        "id": "Condition.code",
+        "path": "Condition.code",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Condition.bodySite",
+        "path": "Condition.bodySite",
+        "max": "0"
+      },
+      {
+        "id": "Condition.subject",
+        "path": "Condition.subject",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Condition.subject.id",
+        "path": "Condition.subject.id",
+        "max": "0"
+      },
+      {
+        "id": "Condition.subject.extension",
+        "path": "Condition.subject.extension",
+        "max": "0"
+      },
+      {
+        "id": "Condition.subject.reference",
+        "path": "Condition.subject.reference",
+        "min": 1
+      },
+      {
+        "id": "Condition.subject.type",
+        "path": "Condition.subject.type",
+        "max": "0"
+      },
+      {
+        "id": "Condition.subject.identifier",
+        "path": "Condition.subject.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Condition.subject.display",
+        "path": "Condition.subject.display",
+        "max": "0"
+      },
+      {
+        "id": "Condition.encounter",
+        "path": "Condition.encounter",
+        "max": "0"
+      },
+      {
+        "id": "Condition.onset[x]",
+        "path": "Condition.onset[x]",
+        "max": "0"
+      },
+      {
+        "id": "Condition.abatement[x]",
+        "path": "Condition.abatement[x]",
+        "max": "0"
+      },
+      {
+        "id": "Condition.recordedDate",
+        "path": "Condition.recordedDate",
+        "max": "0"
+      },
+      {
+        "id": "Condition.recorder",
+        "path": "Condition.recorder",
+        "max": "0"
+      },
+      {
+        "id": "Condition.asserter",
+        "path": "Condition.asserter",
+        "max": "0"
+      },
+      {
+        "id": "Condition.stage",
+        "path": "Condition.stage",
+        "max": "0"
+      },
+      {
+        "id": "Condition.evidence",
+        "path": "Condition.evidence",
+        "max": "0"
+      },
+      {
+        "id": "Condition.note",
+        "path": "Condition.note",
+        "max": "0"
+      }
+    ]
+  }
+}

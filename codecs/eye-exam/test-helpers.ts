@@ -1,60 +1,52 @@
 /**
- * Reference TypeScript FHIR R4 Bundle builder (`toBundle` / `toDecodedOutput`) and lossless lifter
- * (`fromDecodedOutput`) for `eye-exam`. Mirrors `rust/core/src/bundle.rs` byte-for-byte.
+ * Test & fixture builders for Full FHIR Lockdown `eye-exam` (`{ bundle, shlink? }`).
+ * Mirrors `rust/core/src/bundle.rs` canonical FHIR R4 emission so tests can construct
+ * closed `Shc2EyeExamCardContents` ergonomically and verify exact parity with `eye-exam.wasm`.
  */
 
 import type {
   AdministrativeGender,
-  CodeableConcept,
-  Coding,
-  DurationUnit,
-  EyeExamClinician,
-  EyeExamPatient,
-  EyeExamRecord,
-  EyeExamShlink,
-  EyeExamVisit,
-  EyeMeasurement,
-  EyePrescription,
-  EyePrescriptionPrescriber,
-  EyeSide,
-  GlaucomaDiagnosis,
-  LensDuration,
-  LensProduct,
-  LensSpec,
-  Prism,
-  PrismBase,
-  TonometryCoding,
-  TonometryMethod,
-  TonometryMethodEscape,
+  Shc2EyeExamBundle,
+  Shc2EyeExamBundleEntry,
+  Shc2EyeExamCardContents,
+  Shc2EyeExamCodeableConcept,
+  Shc2EyeExamDurationUnit,
+  Shc2EyeExamEyeSide,
+  Shc2EyeExamPrismBase,
+  ShlInput,
 } from "./model.d.ts";
 
-export type {
-  AdministrativeGender,
-  CodeableConcept,
-  Coding,
-  DurationUnit,
-  EyeExamClinician,
-  EyeExamPatient,
-  EyeExamRecord,
-  EyeExamShlink,
-  EyeExamVisit,
-  EyeMeasurement,
-  EyePrescription,
-  EyePrescriptionPrescriber,
-  EyeSide,
-  GlaucomaDiagnosis,
-  LensDuration,
-  LensProduct,
-  LensSpec,
-  Prism,
-  PrismBase,
-  TonometryCoding,
-  TonometryMethod,
-  TonometryMethodEscape,
-};
+export const EYE_EXAM_PROFILES = {
+  bundle: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-bundle",
+  patient: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-patient",
+  practitioner: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-practitioner",
+  organization: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-organization",
+  condition: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-condition",
+  medicationStatement:
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-medication-statement",
+  targetIopGoal: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-target-iop-goal",
+  pachymetryObs: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-pachymetry-obs",
+  iopObs: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs",
+  vaObs: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs",
+  cupDiscObs: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-cup-disc-obs",
+  vfObs: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vf-obs",
+  rnflObs: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rnfl-obs",
+  visionPrescription:
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vision-prescription",
+  pdObs: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-pd-obs",
+  rxExpirationExt: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration",
+} as const;
+
+export const DAR_UNKNOWN_EXTENSION = {
+  extension: [
+    {
+      url: "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+      valueCode: "unknown",
+    },
+  ],
+} as const;
 
 const PRODUCT_SYSTEM = "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct";
-const EXPIRES_EXT_URL = "http://hl7.org/fhir/StructureDefinition/visionprescription-expirationDate";
 const OTHER_TONOMETRY_TEXT = "Other tonometry method";
 
 const POW10_X1000 = [
@@ -113,6 +105,104 @@ export function snellenFromLogMarHundredths(m: number): string {
   return `20/${denom}`;
 }
 
+export type BuiltInTonometryMethod =
+  | "goldmann"
+  | "icare-rebound"
+  | "tonopen"
+  | "non-contact-air"
+  | "pneumatonometry"
+  | "perkins"
+  | "other";
+
+export type BuiltInGlaucomaDx =
+  | "none"
+  | "suspect"
+  | "poag"
+  | "pacg"
+  | "ntg"
+  | "secondary"
+  | "ocular-hypertension";
+
+export interface TestPractitionerSpec {
+  name?: string;
+  npi?: string;
+  phone?: string;
+}
+
+export interface TestOrganizationSpec {
+  name: string;
+  phone?: string;
+}
+
+export interface TestEyeSpec {
+  iopMmHg?: number;
+  tonometryMethod?: BuiltInTonometryMethod | Shc2EyeExamCodeableConcept;
+  vaUncorrectedLogMar?: number;
+  vaCorrectedLogMar?: number;
+  cupToDisc?: number;
+  vfMdDb?: number;
+  vfPsdDb?: number;
+  rnflAvgUm?: number;
+}
+
+export interface TestVisitSpec {
+  /** `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:00±HH:MM` */
+  effectiveDateTime: string;
+  od?: TestEyeSpec;
+  os?: TestEyeSpec;
+  note?: string;
+}
+
+export interface TestLensSpec {
+  product: "lens" | "contact" | Shc2EyeExamCodeableConcept;
+  eye: Shc2EyeExamEyeSide;
+  sphere?: number;
+  cylinder?: number;
+  axis?: number;
+  add?: number;
+  prism?: Array<{ amount: number; base: Shc2EyeExamPrismBase }>;
+  power?: number;
+  backCurve?: number;
+  diameter?: number;
+  duration?: { value: number; unit: Shc2EyeExamDurationUnit };
+  color?: string;
+  brand?: string;
+  note?: string;
+}
+
+export interface TestPrescriptionSpec {
+  dateWritten: string;
+  expires?: string;
+  /** Index into `practitioners[]`, or undefined for DAR unknown */
+  prescriberIndex?: number;
+  pdMm?: number;
+  pdRightMm?: number;
+  pdLeftMm?: number;
+  lensSpecifications: TestLensSpec[];
+}
+
+export interface TestEyeExamSpec {
+  patient: {
+    family?: string;
+    given?: string[];
+    birthDate?: string;
+    gender?: AdministrativeGender;
+  };
+  practitioners?: TestPractitionerSpec[];
+  organization?: TestOrganizationSpec;
+  /** `"practitioner:0"` | `"organization"` | undefined */
+  examPerformer?: "practitioner:0" | "organization";
+  targetIopOdMmHg?: number;
+  targetIopOsMmHg?: number;
+  pachymetryOdUm?: number;
+  pachymetryOsUm?: number;
+  glaucomaDiagnosis?: BuiltInGlaucomaDx | Shc2EyeExamCodeableConcept;
+  dropRegimen?: string;
+  visits?: TestVisitSpec[];
+  prescriptions?: TestPrescriptionSpec[];
+  shlink?: ShlInput;
+}
+
 const OBS_EXAM_CAT = [
   {
     coding: [
@@ -126,84 +216,89 @@ const OBS_EXAM_CAT = [
 ];
 
 const BODY_SITE_OD = {
-  coding: [{ system: "http://snomed.info/sct", code: "24028007", display: "Right eye" }],
+  coding: [
+    {
+      system: "http://snomed.info/sct",
+      code: "1290032005",
+      display: "Structure of right eye proper",
+    },
+  ],
 };
 
 const BODY_SITE_OS = {
-  coding: [{ system: "http://snomed.info/sct", code: "7771000", display: "Left eye" }],
+  coding: [
+    {
+      system: "http://snomed.info/sct",
+      code: "1290031003",
+      display: "Structure of left eye proper",
+    },
+  ],
 };
-
-type BuiltInTonometryMethod = Exclude<TonometryMethod, TonometryMethodEscape>;
 
 const TONO_TO_FHIR: Record<BuiltInTonometryMethod, Record<string, unknown>> = {
   goldmann: {
-    coding: [{ system: "http://snomed.info/sct", code: "389152008", display: "Goldmann applanation tonometry" }],
+    coding: [
+      {
+        system: "http://snomed.info/sct",
+        code: "389152008",
+        display: "Goldmann applanation tonometry",
+      },
+    ],
   },
   "icare-rebound": {
-    coding: [{ system: "http://snomed.info/sct", code: "1286870002", display: "Rebound tonometry" }],
+    coding: [
+      {
+        system: "http://snomed.info/sct",
+        code: "1286870002",
+        display: "Rebound tonometry",
+      },
+    ],
     text: "iCare rebound tonometry",
   },
   tonopen: {
-    coding: [{ system: "http://snomed.info/sct", code: "252803002", display: "Applanation tonometry" }],
+    coding: [
+      {
+        system: "http://snomed.info/sct",
+        code: "252803002",
+        display: "Applanation tonometry",
+      },
+    ],
     text: "Tono-Pen applanation tonometry",
   },
   "non-contact-air": {
-    coding: [{ system: "http://snomed.info/sct", code: "389150000", display: "Non-contact tonometry" }],
+    coding: [
+      {
+        system: "http://snomed.info/sct",
+        code: "389150000",
+        display: "Non-contact tonometry",
+      },
+    ],
   },
   pneumatonometry: {
-    coding: [{ system: "http://snomed.info/sct", code: "252804008", display: "Pneumatic tonometry" }],
+    coding: [
+      {
+        system: "http://snomed.info/sct",
+        code: "252804008",
+        display: "Pneumatic tonometry",
+      },
+    ],
   },
   perkins: {
-    coding: [{ system: "http://snomed.info/sct", code: "389151001", display: "Perkins applanation tonometry" }],
+    coding: [
+      {
+        system: "http://snomed.info/sct",
+        code: "389151001",
+        display: "Perkins applanation tonometry",
+      },
+    ],
   },
   other: {
     text: OTHER_TONOMETRY_TEXT,
   },
 };
 
-const SNOMED_TO_TONO: Record<string, BuiltInTonometryMethod> = {
-  "389152008": "goldmann",
-  "1286870002": "icare-rebound",
-  "252803002": "tonopen",
-  "389150000": "non-contact-air",
-  "252804008": "pneumatonometry",
-  "389151001": "perkins",
-};
-
-function tonometryMethodToFhir(m: TonometryMethod): Record<string, unknown> {
-  if (typeof m === "string") return TONO_TO_FHIR[m];
-  const out: Record<string, unknown> = {};
-  if (m.coding && m.coding.length > 0) {
-    const c = m.coding[0];
-    const cObj: Record<string, unknown> = { system: c.system, code: c.code };
-    if (c.display !== undefined) cObj.display = c.display;
-    out.coding = [cObj];
-  }
-  if (m.text !== undefined) out.text = m.text;
-  return out;
-}
-
-function tonometryMethodFromFhir(method: any): TonometryMethod | undefined {
-  if (!method) return undefined;
-  const c0 = method.coding?.[0];
-  if (c0?.system === "http://snomed.info/sct" && c0.code in SNOMED_TO_TONO) {
-    return SNOMED_TO_TONO[c0.code];
-  }
-  if (!c0 && method.text === OTHER_TONOMETRY_TEXT) {
-    return "other";
-  }
-  const esc: TonometryMethodEscape = {};
-  if (c0) {
-    const tc: TonometryCoding = { system: c0.system, code: c0.code };
-    if (c0.display !== undefined) tc.display = c0.display;
-    esc.coding = [tc];
-  }
-  if (method.text !== undefined) esc.text = method.text;
-  return esc;
-}
-
 const DX_TO_FHIR: Record<
-  GlaucomaDiagnosis,
+  BuiltInGlaucomaDx,
   { clinical: boolean; verCode: string; verDisplay: string; code: Record<string, unknown> }
 > = {
   none: {
@@ -219,14 +314,22 @@ const DX_TO_FHIR: Record<
     clinical: true,
     verCode: "provisional",
     verDisplay: "Provisional",
-    code: { coding: [{ system: "http://snomed.info/sct", code: "373413006", display: "Glaucoma suspect" }] },
+    code: {
+      coding: [{ system: "http://snomed.info/sct", code: "833278008", display: "Glaucoma suspect" }],
+    },
   },
   poag: {
     clinical: true,
     verCode: "confirmed",
     verDisplay: "Confirmed",
     code: {
-      coding: [{ system: "http://snomed.info/sct", code: "77075001", display: "Primary open angle glaucoma" }],
+      coding: [
+        {
+          system: "http://snomed.info/sct",
+          code: "77075001",
+          display: "Primary open angle glaucoma",
+        },
+      ],
     },
   },
   pacg: {
@@ -234,180 +337,130 @@ const DX_TO_FHIR: Record<
     verCode: "confirmed",
     verDisplay: "Confirmed",
     code: {
-      coding: [{ system: "http://snomed.info/sct", code: "392289008", display: "Primary angle-closure glaucoma" }],
+      coding: [
+        {
+          system: "http://snomed.info/sct",
+          code: "392288006",
+          display: "Primary angle-closure glaucoma",
+        },
+      ],
     },
   },
   ntg: {
     clinical: true,
     verCode: "confirmed",
     verDisplay: "Confirmed",
-    code: { coding: [{ system: "http://snomed.info/sct", code: "50485007", display: "Low tension glaucoma" }] },
+    code: {
+      coding: [
+        { system: "http://snomed.info/sct", code: "50485007", display: "Low tension glaucoma" },
+      ],
+    },
   },
   secondary: {
     clinical: true,
     verCode: "confirmed",
     verDisplay: "Confirmed",
-    code: { coding: [{ system: "http://snomed.info/sct", code: "95717004", display: "Secondary glaucoma" }] },
+    code: {
+      coding: [
+        { system: "http://snomed.info/sct", code: "95717004", display: "Secondary glaucoma" },
+      ],
+    },
   },
   "ocular-hypertension": {
     clinical: true,
     verCode: "confirmed",
     verDisplay: "Confirmed",
-    code: { coding: [{ system: "http://snomed.info/sct", code: "4210003", display: "Ocular hypertension" }] },
+    code: {
+      coding: [
+        { system: "http://snomed.info/sct", code: "4210003", display: "Ocular hypertension" },
+      ],
+    },
   },
 };
 
-function ccToFhir(cc: CodeableConcept): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  if (cc.coding && cc.coding.length > 0) {
-    out.coding = cc.coding.map((c) => {
-      const cObj: Record<string, unknown> = {};
-      if (c.system !== undefined) cObj.system = c.system;
-      if (c.code !== undefined) cObj.code = c.code;
-      if (c.display !== undefined) cObj.display = c.display;
-      return cObj;
-    });
-  }
-  if (cc.text !== undefined) out.text = cc.text;
-  return out;
-}
-
-function ccFromFhir(raw: any): CodeableConcept {
-  const out: CodeableConcept = {};
-  if (Array.isArray(raw?.coding) && raw.coding.length > 0) {
-    out.coding = raw.coding.map((c: any) => {
-      const co: Coding = {};
-      if (c.system !== undefined) co.system = c.system;
-      if (c.code !== undefined) co.code = c.code;
-      if (c.display !== undefined) co.display = c.display;
-      return co;
-    });
-  }
-  if (raw?.text !== undefined) out.text = raw.text;
-  return out;
-}
-
-function dxFromFhir(cond: any): GlaucomaDiagnosis | CodeableConcept | undefined {
-  const codeObj = cond?.code;
-  if (!codeObj) return undefined;
-  const verCode = cond?.verificationStatus?.coding?.[0]?.code;
-  const codings = codeObj.coding;
-  if (Array.isArray(codings) && codings.length === 1) {
-    const c0 = codings[0];
-    if (c0?.system === "http://snomed.info/sct" && c0.code in SNOMED_TO_DX) {
-      const candidate = SNOMED_TO_DX[c0.code]!;
-      const expected = DX_TO_FHIR[candidate];
-      if (
-        verCode === expected.verCode &&
-        JSON.stringify(codeObj) === JSON.stringify(expected.code)
-      ) {
-        return candidate;
-      }
-    }
-  }
-  return ccFromFhir(codeObj);
-}
-
-function productToFhir(p: LensProduct | CodeableConcept): Record<string, unknown> {
-  if (p === "lens") {
-    return { coding: [{ system: PRODUCT_SYSTEM, code: "lens", display: "Lens" }] };
-  }
-  if (p === "contact") {
-    return { coding: [{ system: PRODUCT_SYSTEM, code: "contact", display: "Contact Lens" }] };
-  }
-  return ccToFhir(p);
-}
-
-function productFromFhir(raw: any): LensProduct | CodeableConcept {
-  const codings = raw?.coding;
-  if (Array.isArray(codings) && codings.length === 1 && raw?.text === undefined) {
-    const c0 = codings[0];
-    if (c0?.system === PRODUCT_SYSTEM) {
-      if (c0.code === "lens" && c0.display === "Lens") return "lens";
-      if (c0.code === "contact" && c0.display === "Contact Lens") return "contact";
-    }
-  }
-  return ccFromFhir(raw);
-}
-
-const SNOMED_TO_DX: Record<string, GlaucomaDiagnosis> = {
-  "23986001": "none",
-  "373413006": "suspect",
-  "77075001": "poag",
-  "392289008": "pacg",
-  "50485007": "ntg",
-  "95717004": "secondary",
-  "4210003": "ocular-hypertension",
-};
-
-/** Exact decimal value from scaled integer (avoiding floating-point noise like 16.500000000000004). */
-function fromTenths(v: number): number {
-  return Number((v / 10).toFixed(1));
-}
-function fromHundredths(v: number): number {
-  return Number((v / 100).toFixed(2));
-}
 function normDec(v: number, dp: number): number {
   const n = Number(v.toFixed(dp));
   return Object.is(n, -0) ? 0 : n;
 }
 
-export function toBundle(rec: EyeExamRecord): Record<string, any> {
-  const entry: Record<string, any>[] = [];
+export function buildEyeExamBundle(spec: TestEyeExamSpec): Shc2EyeExamBundle {
+  const entry: Shc2EyeExamBundleEntry[] = [];
   const push = (resource: Record<string, any>) => {
     const idx = entry.length;
-    entry.push({ fullUrl: `resource:${idx}`, resource });
+    entry.push({ fullUrl: `resource:${idx}`, resource: resource as any });
     return idx;
   };
 
-  // 1. Patient
-  const pat: Record<string, any> = { resourceType: "Patient", id: "0" };
-  if (rec.patient.family || (rec.patient.given && rec.patient.given.length > 0)) {
-    const nameObj: Record<string, any> = {};
-    if (rec.patient.family) nameObj.family = rec.patient.family;
-    if (rec.patient.given && rec.patient.given.length > 0) nameObj.given = [...rec.patient.given];
-    pat.name = [nameObj];
+  // 1. Patient (resource:0)
+  const pat: Record<string, any> = {
+    resourceType: "Patient",
+    id: "0",
+    meta: { profile: [EYE_EXAM_PROFILES.patient] },
+  };
+  if (spec.patient.family || (spec.patient.given && spec.patient.given.length > 0)) {
+    const nm: Record<string, any> = {};
+    if (spec.patient.family) nm.family = spec.patient.family;
+    if (spec.patient.given && spec.patient.given.length > 0) nm.given = [...spec.patient.given];
+    pat.name = [nm];
   }
-  if (rec.patient.gender) pat.gender = rec.patient.gender;
-  if (rec.patient.birthDate) pat.birthDate = rec.patient.birthDate;
+  if (spec.patient.gender) pat.gender = spec.patient.gender;
+  if (spec.patient.birthDate) pat.birthDate = spec.patient.birthDate;
   push(pat);
 
-  // 2. Clinician / Clinic
-  let clinicianPracIdx: number | undefined;
-  let perfIdx: number | undefined;
-  if (rec.clinician) {
-    const c = rec.clinician;
-    const emitPrac = Boolean(c.name || c.npi || (!c.clinicName && c.phone));
-    if (emitPrac) {
-      const id = String(entry.length);
-      const prac: Record<string, any> = { resourceType: "Practitioner", id };
-      if (c.npi) prac.identifier = [{ system: "http://hl7.org/fhir/sid/us-npi", value: c.npi }];
-      if (c.name) prac.name = [{ text: c.name }];
-      if (!c.clinicName && c.phone) prac.telecom = [{ system: "phone", value: c.phone }];
-      clinicianPracIdx = push(prac);
-      perfIdx = clinicianPracIdx;
-    }
-    if (c.clinicName) {
-      const id = String(entry.length);
-      const org: Record<string, any> = { resourceType: "Organization", id, name: c.clinicName };
-      if (c.phone) org.telecom = [{ system: "phone", value: c.phone }];
-      const orgIdx = push(org);
-      if (perfIdx === undefined) perfIdx = orgIdx;
-    }
+  // 2. Practitioners (resource:1 ..)
+  const pracEntryIndices: number[] = [];
+  for (const pr of spec.practitioners ?? []) {
+    const id = String(entry.length);
+    const res: Record<string, any> = {
+      resourceType: "Practitioner",
+      id,
+      meta: { profile: [EYE_EXAM_PROFILES.practitioner] },
+    };
+    if (pr.npi) res.identifier = [{ system: "http://hl7.org/fhir/sid/us-npi", value: pr.npi }];
+    if (pr.name) res.name = [{ text: pr.name }];
+    if (pr.phone) res.telecom = [{ system: "phone", value: pr.phone }];
+    pracEntryIndices.push(push(res));
   }
 
-  // 3. Condition (glaucomaDiagnosis)
-  if (rec.glaucomaDiagnosis) {
-    const isCustom = typeof rec.glaucomaDiagnosis !== "string";
-    const d = isCustom
-      ? {
-          clinical: true,
-          verCode: "confirmed",
-          verDisplay: "Confirmed",
-          code: ccToFhir(rec.glaucomaDiagnosis as CodeableConcept),
-        }
-      : DX_TO_FHIR[rec.glaucomaDiagnosis as GlaucomaDiagnosis];
-    const cond: Record<string, any> = { resourceType: "Condition", id: String(entry.length) };
+  // 3. Organization
+  let orgEntryIdx: number | undefined;
+  if (spec.organization) {
+    const id = String(entry.length);
+    const res: Record<string, any> = {
+      resourceType: "Organization",
+      id,
+      meta: { profile: [EYE_EXAM_PROFILES.organization] },
+      name: spec.organization.name,
+    };
+    if (spec.organization.phone) {
+      res.telecom = [{ system: "phone", value: spec.organization.phone }];
+    }
+    orgEntryIdx = push(res);
+  }
+
+  const examPerfIdx =
+    spec.examPerformer === "practitioner:0"
+      ? pracEntryIndices[0]
+      : spec.examPerformer === "organization"
+        ? orgEntryIdx
+        : undefined;
+
+  // 4. Condition
+  if (spec.glaucomaDiagnosis) {
+    const d =
+      typeof spec.glaucomaDiagnosis !== "string"
+        ? {
+            clinical: true,
+            verCode: "confirmed",
+            verDisplay: "Confirmed",
+            code: spec.glaucomaDiagnosis,
+          }
+        : DX_TO_FHIR[spec.glaucomaDiagnosis];
+    const cond: Record<string, any> = {
+      resourceType: "Condition",
+      id: String(entry.length),
+      meta: { profile: [EYE_EXAM_PROFILES.condition] },
+    };
     if (d.clinical) {
       cond.clinicalStatus = {
         coding: [
@@ -444,29 +497,33 @@ export function toBundle(rec: EyeExamRecord): Record<string, any> {
     push(cond);
   }
 
-  // 4. MedicationStatement (dropRegimen)
-  if (rec.dropRegimen) {
+  // 5. MedicationStatement
+  if (spec.dropRegimen) {
     push({
       resourceType: "MedicationStatement",
       id: String(entry.length),
+      meta: { profile: [EYE_EXAM_PROFILES.medicationStatement] },
       status: "active",
-      medicationCodeableConcept: { text: rec.dropRegimen },
+      medicationCodeableConcept: { text: spec.dropRegimen },
       subject: { reference: "resource:0" },
       dosage: [
         {
           route: {
-            coding: [{ system: "http://snomed.info/sct", code: "54485002", display: "Ophthalmic route" }],
+            coding: [
+              { system: "http://snomed.info/sct", code: "54485002", display: "Ophthalmic route" },
+            ],
           },
         },
       ],
     });
   }
 
-  // 5. Target IOP Goals
+  // 6. Target IOP Goals
   const addGoal = (isOd: boolean, target: number) => {
     push({
       resourceType: "Goal",
       id: String(entry.length),
+      meta: { profile: [EYE_EXAM_PROFILES.targetIopGoal] },
       lifecycleStatus: "active",
       description: {
         text: isOd
@@ -481,7 +538,9 @@ export function toBundle(rec: EyeExamRecord): Record<string, any> {
               {
                 system: "http://loinc.org",
                 code: isOd ? "79892-6" : "79893-4",
-                display: isOd ? "Right eye Intraocular pressure" : "Left eye Intraocular pressure",
+                display: isOd
+                  ? "Right eye Intraocular pressure"
+                  : "Left eye Intraocular pressure",
               },
             ],
           },
@@ -497,66 +556,79 @@ export function toBundle(rec: EyeExamRecord): Record<string, any> {
       ],
     });
   };
-  if (rec.targetIopOdMmHg !== undefined) addGoal(true, rec.targetIopOdMmHg);
-  if (rec.targetIopOsMmHg !== undefined) addGoal(false, rec.targetIopOsMmHg);
+  if (spec.targetIopOdMmHg !== undefined) addGoal(true, spec.targetIopOdMmHg);
+  if (spec.targetIopOsMmHg !== undefined) addGoal(false, spec.targetIopOsMmHg);
 
-  // 6. Pachymetry Observations
+  // 7. Pachymetry Observations
   const makeObs = (
+    profile: string,
     code: Record<string, any>,
     isOd: boolean | null,
     eff?: string,
-    obsPerfIdx: number | undefined = perfIdx,
+    perfIdx: number | undefined = examPerfIdx,
   ): Record<string, any> => {
-    const obs: Record<string, any> = {
+    const o: Record<string, any> = {
       resourceType: "Observation",
       id: String(entry.length),
+      meta: { profile: [profile] },
       status: "final",
       category: OBS_EXAM_CAT,
       code,
       subject: { reference: "resource:0" },
     };
-    if (eff) obs.effectiveDateTime = eff;
-    if (obsPerfIdx !== undefined) obs.performer = [{ reference: `resource:${obsPerfIdx}` }];
-    if (isOd !== null) obs.bodySite = isOd ? BODY_SITE_OD : BODY_SITE_OS;
-    return obs;
+    if (eff) o.effectiveDateTime = eff;
+    if (perfIdx !== undefined) o.performer = [{ reference: `resource:${perfIdx}` }];
+    if (isOd !== null) o.bodySite = isOd ? BODY_SITE_OD : BODY_SITE_OS;
+    return o;
   };
 
-  if (rec.pachymetryOdUm !== undefined) {
+  if (spec.pachymetryOdUm !== undefined) {
     const o = makeObs(
+      EYE_EXAM_PROFILES.pachymetryObs,
       {
         coding: [
           {
             system: "http://loinc.org",
             code: "79825-6",
-            display: "Corneal thickness Right cornea by Pachymetry",
+            display: "Right cornea Central corneal thickness Pachymetry",
           },
         ],
       },
       true,
     );
-    o.valueQuantity = { value: rec.pachymetryOdUm, unit: "um", system: "http://unitsofmeasure.org", code: "um" };
+    o.valueQuantity = {
+      value: spec.pachymetryOdUm,
+      unit: "um",
+      system: "http://unitsofmeasure.org",
+      code: "um",
+    };
     push(o);
   }
-  if (rec.pachymetryOsUm !== undefined) {
+  if (spec.pachymetryOsUm !== undefined) {
     const o = makeObs(
+      EYE_EXAM_PROFILES.pachymetryObs,
       {
         coding: [
           {
             system: "http://loinc.org",
             code: "79826-4",
-            display: "Corneal thickness Left cornea by Pachymetry",
+            display: "Left cornea Central corneal thickness Pachymetry",
           },
         ],
       },
       false,
     );
-    o.valueQuantity = { value: rec.pachymetryOsUm, unit: "um", system: "http://unitsofmeasure.org", code: "um" };
+    o.valueQuantity = {
+      value: spec.pachymetryOsUm,
+      unit: "um",
+      system: "http://unitsofmeasure.org",
+      code: "um",
+    };
     push(o);
   }
 
-  // 7. Per-visit, per-eye Observations
-  for (const v of rec.visits) {
-    const eff = v.timeHhMm ? `${v.date}T${v.timeHhMm}:00Z` : v.date;
+  // 8. Visit Observations
+  for (const v of spec.visits ?? []) {
     let notePending: string | undefined = v.note;
     const attachNote = (o: Record<string, any>) => {
       if (notePending !== undefined) {
@@ -564,51 +636,65 @@ export function toBundle(rec: EyeExamRecord): Record<string, any> {
         notePending = undefined;
       }
     };
-    const emitEye = (isOd: boolean, eye: EyeMeasurement) => {
-      if (eye.iopMmHgTenths !== undefined) {
+    const emitEye = (isOd: boolean, eye: TestEyeSpec) => {
+      if (eye.iopMmHg !== undefined) {
         const o = makeObs(
+          EYE_EXAM_PROFILES.iopObs,
           {
             coding: [
               {
                 system: "http://loinc.org",
                 code: isOd ? "79892-6" : "79893-4",
-                display: isOd ? "Right eye Intraocular pressure" : "Left eye Intraocular pressure",
+                display: isOd
+                  ? "Right eye Intraocular pressure"
+                  : "Left eye Intraocular pressure",
               },
-              { system: "http://snomed.info/sct", code: "41633001", display: "Intraocular pressure" },
+              {
+                system: "http://snomed.info/sct",
+                code: "41633001",
+                display: "Intraocular pressure",
+              },
             ],
           },
           isOd,
-          eff,
+          v.effectiveDateTime,
         );
         o.valueQuantity = {
-          value: fromTenths(eye.iopMmHgTenths),
+          value: normDec(eye.iopMmHg, 1),
           unit: "mmHg",
           system: "http://unitsofmeasure.org",
           code: "mm[Hg]",
         };
-        if (eye.tonometryMethod !== undefined) o.method = tonometryMethodToFhir(eye.tonometryMethod);
+        if (eye.tonometryMethod !== undefined) {
+          o.method =
+            typeof eye.tonometryMethod === "string"
+              ? TONO_TO_FHIR[eye.tonometryMethod]
+              : eye.tonometryMethod;
+        }
         attachNote(o);
         push(o);
       }
-      if (eye.vaUncorrectedLogMarHundredths !== undefined) {
+      if (eye.vaUncorrectedLogMar !== undefined) {
+        const h = Math.round(eye.vaUncorrectedLogMar * 100);
         const o = makeObs(
+          EYE_EXAM_PROFILES.vaObs,
           {
             coding: [
               {
                 system: "http://loinc.org",
                 code: isOd ? "79882-7" : "79883-5",
                 display: isOd
-                  ? "Visual acuity uncorrected Right eye"
-                  : "Visual acuity uncorrected Left eye",
+                  ? "Visual acuity uncorrected Right eye by Snellen eye chart"
+                  : "Visual acuity uncorrected Left eye by Snellen eye chart",
               },
             ],
             text: "Visual acuity uncorrected (LogMAR)",
           },
           isOd,
-          eff,
+          v.effectiveDateTime,
         );
         o.valueQuantity = {
-          value: fromHundredths(eye.vaUncorrectedLogMarHundredths),
+          value: normDec(eye.vaUncorrectedLogMar, 2),
           unit: "LogMAR",
           system: "http://unitsofmeasure.org",
           code: "{LogMAR}",
@@ -617,30 +703,32 @@ export function toBundle(rec: EyeExamRecord): Record<string, any> {
         o.component = [
           {
             code: { text: "Snellen equivalent (derived)" },
-            valueString: snellenFromLogMarHundredths(eye.vaUncorrectedLogMarHundredths),
+            valueString: snellenFromLogMarHundredths(h),
           },
         ];
         push(o);
       }
-      if (eye.vaCorrectedLogMarHundredths !== undefined) {
+      if (eye.vaCorrectedLogMar !== undefined) {
+        const h = Math.round(eye.vaCorrectedLogMar * 100);
         const o = makeObs(
+          EYE_EXAM_PROFILES.vaObs,
           {
             coding: [
               {
                 system: "http://loinc.org",
                 code: isOd ? "79880-1" : "79881-9",
                 display: isOd
-                  ? "Visual acuity best corrected Right eye"
-                  : "Visual acuity best corrected Left eye",
+                  ? "Visual acuity best corrected Right eye by Snellen eye chart"
+                  : "Visual acuity best corrected Left eye by Snellen eye chart",
               },
             ],
             text: "Visual acuity best corrected (LogMAR)",
           },
           isOd,
-          eff,
+          v.effectiveDateTime,
         );
         o.valueQuantity = {
-          value: fromHundredths(eye.vaCorrectedLogMarHundredths),
+          value: normDec(eye.vaCorrectedLogMar, 2),
           unit: "LogMAR",
           system: "http://unitsofmeasure.org",
           code: "{LogMAR}",
@@ -649,27 +737,30 @@ export function toBundle(rec: EyeExamRecord): Record<string, any> {
         o.component = [
           {
             code: { text: "Snellen equivalent (derived)" },
-            valueString: snellenFromLogMarHundredths(eye.vaCorrectedLogMarHundredths),
+            valueString: snellenFromLogMarHundredths(h),
           },
         ];
         push(o);
       }
-      if (eye.cupToDiscTenths !== undefined) {
+      if (eye.cupToDisc !== undefined) {
         const o = makeObs(
+          EYE_EXAM_PROFILES.cupDiscObs,
           {
             coding: [
               {
                 system: "http://loinc.org",
                 code: isOd ? "71485-7" : "71484-0",
-                display: isOd ? "Right optic nerve Cup-disc ratio" : "Left optic nerve Cup-disc ratio",
+                display: isOd
+                  ? "Right optic nerve Cup-disc ratio by Ophthalmoscopy"
+                  : "Left optic nerve Cup-disc ratio by Ophthalmoscopy",
               },
             ],
           },
           isOd,
-          eff,
+          v.effectiveDateTime,
         );
         o.valueQuantity = {
-          value: fromTenths(eye.cupToDiscTenths),
+          value: normDec(eye.cupToDisc, 1),
           unit: "{ratio}",
           system: "http://unitsofmeasure.org",
           code: "{ratio}",
@@ -677,8 +768,9 @@ export function toBundle(rec: EyeExamRecord): Record<string, any> {
         attachNote(o);
         push(o);
       }
-      if (eye.vfMdTenthsDb !== undefined) {
+      if (eye.vfMdDb !== undefined) {
         const o = makeObs(
+          EYE_EXAM_PROFILES.vfObs,
           {
             coding: [
               {
@@ -689,10 +781,10 @@ export function toBundle(rec: EyeExamRecord): Record<string, any> {
             ],
           },
           isOd,
-          eff,
+          v.effectiveDateTime,
         );
         o.valueQuantity = {
-          value: fromTenths(eye.vfMdTenthsDb),
+          value: normDec(eye.vfMdDb, 1),
           unit: "dB",
           system: "http://unitsofmeasure.org",
           code: "dB",
@@ -700,8 +792,9 @@ export function toBundle(rec: EyeExamRecord): Record<string, any> {
         attachNote(o);
         push(o);
       }
-      if (eye.vfPsdTenthsDb !== undefined) {
+      if (eye.vfPsdDb !== undefined) {
         const o = makeObs(
+          EYE_EXAM_PROFILES.vfObs,
           {
             coding: [
               {
@@ -712,10 +805,10 @@ export function toBundle(rec: EyeExamRecord): Record<string, any> {
             ],
           },
           isOd,
-          eff,
+          v.effectiveDateTime,
         );
         o.valueQuantity = {
-          value: fromTenths(eye.vfPsdTenthsDb),
+          value: normDec(eye.vfPsdDb, 1),
           unit: "dB",
           system: "http://unitsofmeasure.org",
           code: "dB",
@@ -725,6 +818,7 @@ export function toBundle(rec: EyeExamRecord): Record<string, any> {
       }
       if (eye.rnflAvgUm !== undefined) {
         const o = makeObs(
+          EYE_EXAM_PROFILES.rnflObs,
           {
             coding: [
               {
@@ -735,7 +829,7 @@ export function toBundle(rec: EyeExamRecord): Record<string, any> {
             ],
           },
           isOd,
-          eff,
+          v.effectiveDateTime,
         );
         o.valueQuantity = {
           value: eye.rnflAvgUm,
@@ -751,40 +845,35 @@ export function toBundle(rec: EyeExamRecord): Record<string, any> {
     if (v.os) emitEye(false, v.os);
   }
 
-  // 8. Per-prescription VisionPrescription (+ optional prescriber Practitioner & PD Observation)
-  for (const rx of rec.prescriptions ?? []) {
-    let rxPrescriberIdx: number | undefined = clinicianPracIdx;
-    if (rx.prescriber) {
-      const pid = String(entry.length);
-      const prac: Record<string, any> = { resourceType: "Practitioner", id: pid };
-      if (rx.prescriber.npi) {
-        prac.identifier = [{ system: "http://hl7.org/fhir/sid/us-npi", value: rx.prescriber.npi }];
-      }
-      if (rx.prescriber.name) {
-        prac.name = [{ text: rx.prescriber.name }];
-      }
-      rxPrescriberIdx = push(prac);
-    }
+  // 9. VisionPrescriptions + optional Pupillary Distance Observations
+  for (const rx of spec.prescriptions ?? []) {
+    const rxPracEntryIdx =
+      rx.prescriberIndex !== undefined ? pracEntryIndices[rx.prescriberIndex] : undefined;
 
     const vp: Record<string, any> = {
       resourceType: "VisionPrescription",
       id: String(entry.length),
+      meta: { profile: [EYE_EXAM_PROFILES.visionPrescription] },
     };
     if (rx.expires) {
-      vp.extension = [{ url: EXPIRES_EXT_URL, valueDate: rx.expires }];
+      vp.extension = [{ url: EYE_EXAM_PROFILES.rxExpirationExt, valueDate: rx.expires }];
     }
     vp.status = "active";
     vp.created = rx.dateWritten;
     vp.patient = { reference: "resource:0" };
     vp.dateWritten = rx.dateWritten;
-    if (rxPrescriberIdx !== undefined) {
-      vp.prescriber = { reference: `resource:${rxPrescriberIdx}` };
-    }
+    vp.prescriber =
+      rxPracEntryIdx !== undefined
+        ? { reference: `resource:${rxPracEntryIdx}` }
+        : structuredClone(DAR_UNKNOWN_EXTENSION);
     vp.lensSpecification = rx.lensSpecifications.map((s) => {
-      const ls: Record<string, any> = {
-        product: productToFhir(s.product),
-        eye: s.eye,
-      };
+      const product =
+        s.product === "lens"
+          ? { coding: [{ system: PRODUCT_SYSTEM, code: "lens", display: "Lens" }] }
+          : s.product === "contact"
+            ? { coding: [{ system: PRODUCT_SYSTEM, code: "contact", display: "Contact Lens" }] }
+            : s.product;
+      const ls: Record<string, any> = { product, eye: s.eye };
       if (s.sphere !== undefined) ls.sphere = normDec(s.sphere, 2);
       if (s.cylinder !== undefined) ls.cylinder = normDec(s.cylinder, 2);
       if (s.axis !== undefined) ls.axis = s.axis;
@@ -811,11 +900,21 @@ export function toBundle(rec: EyeExamRecord): Record<string, any> {
     push(vp);
 
     if (rx.pdMm !== undefined || rx.pdRightMm !== undefined || rx.pdLeftMm !== undefined) {
+      const pdPerf = rxPracEntryIdx ?? examPerfIdx;
       const pdObs = makeObs(
-        { coding: [{ system: "http://loinc.org", code: "79886-8", display: "Pupillary distance" }] },
+        EYE_EXAM_PROFILES.pdObs,
+        {
+          coding: [
+            {
+              system: "http://loinc.org",
+              code: "8639-7",
+              display: "Eye Pupillary distance.binocular",
+            },
+          ],
+        },
         null,
         rx.dateWritten,
-        rxPrescriberIdx ?? perfIdx,
+        pdPerf,
       );
       if (rx.pdMm !== undefined) {
         pdObs.valueQuantity = {
@@ -825,244 +924,43 @@ export function toBundle(rec: EyeExamRecord): Record<string, any> {
           code: "mm",
         };
       }
-      if (rx.pdRightMm !== undefined || rx.pdLeftMm !== undefined) {
-        const comp: Record<string, any>[] = [];
-        if (rx.pdRightMm !== undefined) {
-          comp.push({
-            code: { text: "Right monocular pupillary distance" },
-            valueQuantity: {
-              value: normDec(rx.pdRightMm, 1),
-              unit: "mm",
-              system: "http://unitsofmeasure.org",
-              code: "mm",
-            },
-          });
-        }
-        if (rx.pdLeftMm !== undefined) {
-          comp.push({
-            code: { text: "Left monocular pupillary distance" },
-            valueQuantity: {
-              value: normDec(rx.pdLeftMm, 1),
-              unit: "mm",
-              system: "http://unitsofmeasure.org",
-              code: "mm",
-            },
-          });
-        }
-        pdObs.component = comp;
+      const comps: Record<string, any>[] = [];
+      if (rx.pdRightMm !== undefined) {
+        comps.push({
+          code: { text: "Right monocular pupillary distance" },
+          valueQuantity: {
+            value: normDec(rx.pdRightMm, 1),
+            unit: "mm",
+            system: "http://unitsofmeasure.org",
+            code: "mm",
+          },
+        });
       }
+      if (rx.pdLeftMm !== undefined) {
+        comps.push({
+          code: { text: "Left monocular pupillary distance" },
+          valueQuantity: {
+            value: normDec(rx.pdLeftMm, 1),
+            unit: "mm",
+            system: "http://unitsofmeasure.org",
+            code: "mm",
+          },
+        });
+      }
+      if (comps.length > 0) pdObs.component = comps;
       push(pdObs);
     }
   }
 
-  return { resourceType: "Bundle", type: "collection", entry };
+  return {
+    resourceType: "Bundle",
+    meta: { profile: [EYE_EXAM_PROFILES.bundle] },
+    type: "collection",
+    entry,
+  };
 }
 
-export function toDecodedOutput(rec: EyeExamRecord): Record<string, any> {
-  const bundle = toBundle(rec);
-  if (!rec.shlink) return bundle;
-  const shlink: Record<string, any> = { url: rec.shlink.url, key: rec.shlink.key };
-  if (rec.shlink.exp !== undefined) shlink.exp = rec.shlink.exp;
-  if (rec.shlink.flag !== undefined) shlink.flag = rec.shlink.flag;
-  if (rec.shlink.label !== undefined) shlink.label = rec.shlink.label;
-  return { bundle, shlink };
-}
-
-/** Losslessly lifts a decoded FHIR R4 Bundle (and optional `shlink`) back to an `EyeExamRecord`. */
-export function fromDecodedOutput(bundle: Record<string, any>, shlink?: EyeExamShlink): EyeExamRecord {
-  const entries: any[] = bundle.entry ?? [];
-  const patient: EyeExamPatient = {};
-  const clinician: EyeExamClinician = {};
-  let hasClinician = false;
-  let targetIopOdMmHg: number | undefined;
-  let targetIopOsMmHg: number | undefined;
-  let pachymetryOdUm: number | undefined;
-  let pachymetryOsUm: number | undefined;
-  let glaucomaDiagnosis: GlaucomaDiagnosis | CodeableConcept | undefined;
-  let dropRegimen: string | undefined;
-
-  // Map every Practitioner by fullUrl and classify whether resource:1 is the top-level clinician.
-  const pracByUrl = new Map<string, any>();
-  let hasOrg = false;
-  let nonPdObsRefsRes1 = false;
-  let vpRefRes1Count = 0;
-  for (const e of entries) {
-    const r = e.resource;
-    if (!r) continue;
-    if (r.resourceType === "Practitioner") {
-      pracByUrl.set(e.fullUrl, r);
-    } else if (r.resourceType === "Organization") {
-      hasOrg = true;
-    } else if (r.resourceType === "Observation") {
-      const code = r.code?.coding?.[0]?.code;
-      if (code !== "79886-8" && r.performer?.[0]?.reference === "resource:1") {
-        nonPdObsRefsRes1 = true;
-      }
-    } else if (r.resourceType === "VisionPrescription") {
-      if (r.prescriber?.reference === "resource:1") vpRefRes1Count++;
-    }
-  }
-
-  const res1Prac = entries[1]?.resource?.resourceType === "Practitioner" ? entries[1].resource : null;
-  const hasTopClinicianPrac = Boolean(
-    res1Prac &&
-      (res1Prac.telecom?.length > 0 ||
-        hasOrg ||
-        nonPdObsRefsRes1 ||
-        vpRefRes1Count > 1 ||
-        entries[2]?.resource?.resourceType !== "VisionPrescription"),
-  );
-
-  const visits: EyeExamVisit[] = [];
-  const prescriptions: EyePrescription[] = [];
-  let curVisitKey: string | undefined;
-  let curVisit: EyeExamVisit | undefined;
-  let lastRx: EyePrescription | undefined;
-
-  for (const e of entries) {
-    const r = e.resource;
-    if (!r) continue;
-    if (r.resourceType === "Patient") {
-      const n0 = r.name?.[0];
-      if (n0?.family) patient.family = n0.family;
-      if (n0?.given?.length) patient.given = [...n0.given];
-      if (r.birthDate) patient.birthDate = r.birthDate;
-      if (r.gender) patient.gender = r.gender as AdministrativeGender;
-    } else if (r.resourceType === "Practitioner") {
-      if (e.fullUrl === "resource:1" && hasTopClinicianPrac) {
-        hasClinician = true;
-        if (r.name?.[0]?.text) clinician.name = r.name[0].text;
-        if (r.identifier?.[0]?.value) clinician.npi = r.identifier[0].value;
-        if (r.telecom?.[0]?.value) clinician.phone = r.telecom[0].value;
-      }
-    } else if (r.resourceType === "Organization") {
-      hasClinician = true;
-      if (r.name) clinician.clinicName = r.name;
-      if (r.telecom?.[0]?.value) clinician.phone = r.telecom[0].value;
-    } else if (r.resourceType === "Condition") {
-      glaucomaDiagnosis = dxFromFhir(r);
-    } else if (r.resourceType === "MedicationStatement") {
-      if (r.medicationCodeableConcept?.text) dropRegimen = r.medicationCodeableConcept.text;
-    } else if (r.resourceType === "Goal") {
-      const c = r.target?.[0]?.measure?.coding?.[0]?.code;
-      const val = r.target?.[0]?.detailRange?.high?.value;
-      if (c === "79892-6") targetIopOdMmHg = val;
-      else if (c === "79893-4") targetIopOsMmHg = val;
-    } else if (r.resourceType === "VisionPrescription") {
-      const lensSpecifications: LensSpec[] = (r.lensSpecification ?? []).map((ls: any) => {
-        const spec: LensSpec = {
-          product: productFromFhir(ls.product),
-          eye: ls.eye as EyeSide,
-        };
-        if (ls.sphere !== undefined) spec.sphere = ls.sphere;
-        if (ls.cylinder !== undefined) spec.cylinder = ls.cylinder;
-        if (ls.axis !== undefined) spec.axis = ls.axis;
-        if (ls.add !== undefined) spec.add = ls.add;
-        if (ls.prism?.length) {
-          spec.prism = ls.prism.map((p: any) => ({ amount: p.amount, base: p.base as PrismBase }));
-        }
-        if (ls.power !== undefined) spec.power = ls.power;
-        if (ls.backCurve !== undefined) spec.backCurve = ls.backCurve;
-        if (ls.diameter !== undefined) spec.diameter = ls.diameter;
-        if (ls.duration) {
-          spec.duration = { value: ls.duration.value, unit: ls.duration.code as DurationUnit };
-        }
-        if (ls.color !== undefined) spec.color = ls.color;
-        if (ls.brand !== undefined) spec.brand = ls.brand;
-        if (ls.note?.[0]?.text !== undefined) spec.note = ls.note[0].text;
-        return spec;
-      });
-      const rx: EyePrescription = {
-        dateWritten: r.dateWritten,
-        lensSpecifications,
-      };
-      const expExt = r.extension?.find((ext: any) => ext.url === EXPIRES_EXT_URL);
-      if (expExt?.valueDate) rx.expires = expExt.valueDate;
-      const pref = r.prescriber?.reference;
-      if (pref && (!hasTopClinicianPrac || pref !== "resource:1")) {
-        const pr = pracByUrl.get(pref);
-        if (pr) {
-          const prescriber: EyePrescriptionPrescriber = {};
-          if (pr.name?.[0]?.text) prescriber.name = pr.name[0].text;
-          if (pr.identifier?.[0]?.value) prescriber.npi = pr.identifier[0].value;
-          rx.prescriber = prescriber;
-        }
-      }
-      prescriptions.push(rx);
-      lastRx = rx;
-    } else if (r.resourceType === "Observation") {
-      const code = r.code?.coding?.[0]?.code;
-      if (code === "79825-6") {
-        pachymetryOdUm = r.valueQuantity.value;
-        continue;
-      }
-      if (code === "79826-4") {
-        pachymetryOsUm = r.valueQuantity.value;
-        continue;
-      }
-      if (code === "79886-8") {
-        if (lastRx) {
-          if (r.valueQuantity?.value !== undefined) lastRx.pdMm = r.valueQuantity.value;
-          for (const c of r.component ?? []) {
-            const label = String(c?.code?.text ?? "").toLowerCase();
-            if (label.includes("right")) lastRx.pdRightMm = c.valueQuantity.value;
-            else if (label.includes("left")) lastRx.pdLeftMm = c.valueQuantity.value;
-          }
-        }
-        continue;
-      }
-      const eff: string = r.effectiveDateTime;
-      const side = r.bodySite?.coding?.[0]?.code === "24028007" ? "od" : "os";
-      const val: number = r.valueQuantity.value;
-      const isNewVisit =
-        curVisitKey !== eff ||
-        (curVisit && side === "od" && curVisit.os !== undefined) ||
-        (curVisit &&
-          curVisit[side] !== undefined &&
-          (code === "79892-6" || code === "79893-4") &&
-          curVisit[side]!.iopMmHgTenths !== undefined);
-      if (!curVisit || isNewVisit) {
-        const date = eff.slice(0, 10);
-        const timeHhMm = eff.length >= 16 ? eff.slice(11, 16) : undefined;
-        curVisit = { date };
-        if (timeHhMm) curVisit.timeHhMm = timeHhMm;
-        visits.push(curVisit);
-        curVisitKey = eff;
-      }
-      if (!curVisit[side]) curVisit[side] = {};
-      const eye = curVisit[side]!;
-      if (code === "79892-6" || code === "79893-4") {
-        eye.iopMmHgTenths = Math.round(val * 10);
-        const tm = tonometryMethodFromFhir(r.method);
-        if (tm !== undefined) eye.tonometryMethod = tm;
-      } else if (code === "79882-7" || code === "79883-5") {
-        eye.vaUncorrectedLogMarHundredths = Math.round(val * 100);
-      } else if (code === "79880-1" || code === "79881-9") {
-        eye.vaCorrectedLogMarHundredths = Math.round(val * 100);
-      } else if (code === "71485-7" || code === "71484-0") {
-        eye.cupToDiscTenths = Math.round(val * 10);
-      } else if (code === "vf-mean-deviation") {
-        eye.vfMdTenthsDb = Math.round(val * 10);
-      } else if (code === "vf-pattern-std-dev") {
-        eye.vfPsdTenthsDb = Math.round(val * 10);
-      } else if (code === "oct-rnfl-avg-thickness") {
-        eye.rnflAvgUm = val;
-      }
-      if (r.note?.[0]?.text && !curVisit.note) {
-        curVisit.note = r.note[0].text;
-      }
-    }
-  }
-
-  const out: EyeExamRecord = { patient, visits };
-  if (hasClinician) out.clinician = clinician;
-  if (targetIopOdMmHg !== undefined) out.targetIopOdMmHg = targetIopOdMmHg;
-  if (targetIopOsMmHg !== undefined) out.targetIopOsMmHg = targetIopOsMmHg;
-  if (pachymetryOdUm !== undefined) out.pachymetryOdUm = pachymetryOdUm;
-  if (pachymetryOsUm !== undefined) out.pachymetryOsUm = pachymetryOsUm;
-  if (glaucomaDiagnosis !== undefined) out.glaucomaDiagnosis = glaucomaDiagnosis;
-  if (dropRegimen !== undefined) out.dropRegimen = dropRegimen;
-  if (prescriptions.length > 0) out.prescriptions = prescriptions;
-  if (shlink !== undefined) out.shlink = { ...shlink };
-  return out;
+export function buildEyeExamCard(spec: TestEyeExamSpec): Shc2EyeExamCardContents {
+  const bundle = buildEyeExamBundle(spec);
+  return spec.shlink ? { bundle, shlink: spec.shlink } : { bundle };
 }

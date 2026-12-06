@@ -1,0 +1,12 @@
+{
+  "codec": "pgx-cpic",
+  "fhirVersion": "4.0.1",
+  "baseIg": "hl7.fhir.uv.genomics-reporting#3.0.0",
+  "baseBundleProfile": "http://hl7.org/fhir/StructureDefinition/Bundle",
+  "closedBundleProfile": "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-bundle",
+  "resourcesDir": "fsh-generated/resources",
+  "positiveDir": "fixtures/positive",
+  "negativeDir": "fixtures/negative",
+  "validateExamples": true,
+  "directFhirInput": true
+}

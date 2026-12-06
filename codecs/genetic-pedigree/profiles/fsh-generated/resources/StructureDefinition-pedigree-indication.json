@@ -1,0 +1,53 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "pedigree-indication",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-indication",
+  "version": "0.1.0",
+  "name": "PedigreeIndication",
+  "title": "Pedigree Clinical Indication",
+  "status": "draft",
+  "description": "Clinical indication for the family health history and genetic pedigree assessment.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "context": [
+    {
+      "type": "element",
+      "expression": "Group"
+    }
+  ],
+  "type": "Extension",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Extension",
+        "path": "Extension",
+        "short": "Pedigree Clinical Indication",
+        "definition": "Clinical indication for the family health history and genetic pedigree assessment."
+      },
+      {
+        "id": "Extension.extension",
+        "path": "Extension.extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.url",
+        "path": "Extension.url",
+        "fixedUri": "https://lab.smarthealth.cards/StructureDefinition/pedigree-indication"
+      },
+      {
+        "id": "Extension.value[x]",
+        "path": "Extension.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "string"
+          }
+        ],
+        "maxLength": 240
+      }
+    ]
+  }
+}

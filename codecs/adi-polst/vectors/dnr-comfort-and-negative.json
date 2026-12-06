@@ -6,66 +6,1141 @@
       "description": "Flagship combined POLST and advance directive with DNR/DNI comfort-focused orders, two proxies, care goals, clinician NPI + witnesses, and embedded shlink.",
       "codec": "adi-polst",
       "model": {
-        "patient": {
-          "family": "Kowalski",
-          "given": [
-            "Arthur",
-            "Joseph"
-          ],
-          "birthDate": "1941-09-14",
-          "gender": "male",
-          "addressCityState": "Cambridge, MA"
-        },
-        "documentType": "combined",
-        "effectiveDate": "2026-03-18",
-        "reviewDate": "2027-03-18",
-        "jurisdiction": "US-MA",
-        "orders": {
-          "cpr": "dnr",
-          "medicalInterventions": "comfort-focused",
-          "intubation": "do-not-intubate",
-          "artificialNutrition": "none",
-          "ivFluids": "comfort-only",
-          "antibiotics": "comfort-only",
-          "hospitalTransfer": "comfort-only-transfer",
-          "additionalOrderText": "Enrolled in home hospice. Manage dyspnea and pain with comfort kit; call hospice RN before EMS transfer."
-        },
-        "proxies": [
-          {
-            "name": "Margaret Kowalski",
-            "relationship": "spouse",
-            "phone": "+1-617-555-0142",
-            "alternatePhone": "+1-617-555-0188",
-            "email": "m.kowalski@example.org",
-            "scope": "full-healthcare"
+        "bundle": {
+          "resourceType": "Bundle",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle"
+            ]
           },
-          {
-            "name": "Daniel Kowalski",
-            "relationship": "child",
-            "phone": "+1-617-555-0194",
-            "email": "dkowalski@example.org",
-            "scope": "full-healthcare"
-          }
-        ],
-        "preferences": {
-          "organDonation": "no",
-          "autopsy": "not-wanted",
-          "preferredPlaceOfCare": "hospice",
-          "religiousOrCulturalNote": "Roman Catholic; please notify St. Paul parish priest for Anointing of the Sick.",
-          "whatMattersMost": "Staying peaceful and pain-free at home with Margaret and my grandchildren rather than returning to an ICU."
-        },
-        "attestation": {
-          "patientSignedDate": "2026-03-18",
-          "clinicianName": "Dr. Priya Nair",
-          "clinicianRole": "md-do",
-          "clinicianNpi": "1487923451",
-          "clinicianPhone": "+1-617-555-0110",
-          "clinicianSignedDate": "2026-03-18",
-          "witnesses": [
-            "Hannah Lindqvist",
-            "Samuel Brooks"
-          ],
-          "notarized": false
+          "identifier": {
+            "system": "urn:ietf:rfc:3986",
+            "value": "urn:uuid:00787f13-227f-5eed-a486-d4036ef97bf3"
+          },
+          "type": "document",
+          "timestamp": "2026-03-18T00:00:00Z",
+          "entry": [
+            {
+              "fullUrl": "resource:0",
+              "resource": {
+                "resourceType": "Composition",
+                "id": "0",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-composition"
+                  ]
+                },
+                "status": "final",
+                "type": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "100821-8",
+                      "display": "National POLST form: portable medical order panel"
+                    },
+                    {
+                      "system": "http://loinc.org",
+                      "code": "42348-3",
+                      "display": "Advance Healthcare Directives"
+                    }
+                  ],
+                  "text": "Advance Directive and Portable Medical Orders (POLST)"
+                },
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "42348-3",
+                        "display": "Advance Healthcare Directives"
+                      }
+                    ]
+                  }
+                ],
+                "subject": {
+                  "reference": "resource:1"
+                },
+                "date": "2026-03-18T00:00:00Z",
+                "author": [
+                  {
+                    "reference": "resource:17"
+                  }
+                ],
+                "title": "Advance Healthcare Directive and Portable Medical Orders (POLST)",
+                "attester": [
+                  {
+                    "mode": "personal",
+                    "time": "2026-03-18T00:00:00Z",
+                    "party": {
+                      "reference": "resource:1"
+                    }
+                  },
+                  {
+                    "mode": "professional",
+                    "time": "2026-03-18T00:00:00Z",
+                    "party": {
+                      "reference": "resource:17"
+                    }
+                  }
+                ],
+                "section": [
+                  {
+                    "title": "Portable Medical Orders",
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "93037-0",
+                          "display": "Portable Medical Order Form"
+                        }
+                      ]
+                    },
+                    "text": {
+                      "status": "generated",
+                      "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>CPR: Do Not Attempt Resuscitation (DNR)</li><li>Medical interventions: Comfort-focused treatment</li><li>Intubation: Do not intubate</li><li>Artificial nutrition: None</li><li>IV fluids: Comfort only</li><li>Antibiotics: Comfort only</li><li>Hospital transfer: Comfort-only transfer</li></ul></div>"
+                    },
+                    "entry": [
+                      {
+                        "reference": "resource:5"
+                      },
+                      {
+                        "reference": "resource:6"
+                      },
+                      {
+                        "reference": "resource:7"
+                      },
+                      {
+                        "reference": "resource:8"
+                      },
+                      {
+                        "reference": "resource:9"
+                      },
+                      {
+                        "reference": "resource:10"
+                      },
+                      {
+                        "reference": "resource:11"
+                      }
+                    ]
+                  },
+                  {
+                    "title": "Healthcare Agents",
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "81335-2",
+                          "display": "Patient Healthcare agent"
+                        }
+                      ]
+                    },
+                    "text": {
+                      "status": "generated",
+                      "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Priority 1: Margaret Kowalski (spouse, +1-617-555-0142)</li><li>Priority 2: Daniel Kowalski (child, +1-617-555-0194)</li></ul></div>"
+                    },
+                    "entry": [
+                      {
+                        "reference": "resource:2"
+                      },
+                      {
+                        "reference": "resource:3"
+                      }
+                    ]
+                  },
+                  {
+                    "title": "Care Experience Preferences and Goals",
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "81337-8",
+                          "display": "Patient Goals, preferences, and priorities upon death"
+                        }
+                      ]
+                    },
+                    "text": {
+                      "status": "generated",
+                      "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Organ donation: No</li><li>Autopsy: Not wanted</li><li>Preferred place of care: Hospice</li><li>Religious/cultural note: Roman Catholic; please notify St. Paul parish priest for Anointing of the Sick.</li><li>What matters most: Staying peaceful and pain-free at home with Margaret and my grandchildren rather than returning to an ICU.</li></ul></div>"
+                    },
+                    "entry": [
+                      {
+                        "reference": "resource:12"
+                      },
+                      {
+                        "reference": "resource:13"
+                      },
+                      {
+                        "reference": "resource:14"
+                      },
+                      {
+                        "reference": "resource:15"
+                      },
+                      {
+                        "reference": "resource:16"
+                      }
+                    ]
+                  },
+                  {
+                    "title": "Advance Directive Consent and Authority",
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "42348-3",
+                          "display": "Advance Healthcare Directives"
+                        }
+                      ]
+                    },
+                    "text": {
+                      "status": "generated",
+                      "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Effective 2026-03-18; review 2027-03-18 (US-MA)</li></ul></div>"
+                    },
+                    "entry": [
+                      {
+                        "reference": "resource:4"
+                      },
+                      {
+                        "reference": "resource:18"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:1",
+              "resource": {
+                "resourceType": "Patient",
+                "id": "1",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
+                  ]
+                },
+                "name": [
+                  {
+                    "family": "Kowalski",
+                    "given": [
+                      "Arthur",
+                      "Joseph"
+                    ]
+                  }
+                ],
+                "gender": "male",
+                "birthDate": "1941-09-14",
+                "address": [
+                  {
+                    "text": "Cambridge, MA"
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:2",
+              "resource": {
+                "resourceType": "RelatedPerson",
+                "id": "2",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
+                  ]
+                },
+                "active": true,
+                "patient": {
+                  "reference": "resource:1"
+                },
+                "relationship": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                        "code": "HPOWATT",
+                        "display": "healthcare power of attorney"
+                      }
+                    ],
+                    "text": "Priority 1: Full healthcare authority"
+                  },
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                        "code": "SPS",
+                        "display": "spouse"
+                      }
+                    ]
+                  }
+                ],
+                "name": [
+                  {
+                    "text": "Margaret Kowalski"
+                  }
+                ],
+                "telecom": [
+                  {
+                    "system": "phone",
+                    "value": "+1-617-555-0142",
+                    "use": "mobile",
+                    "rank": 1
+                  },
+                  {
+                    "system": "phone",
+                    "value": "+1-617-555-0188",
+                    "use": "home",
+                    "rank": 2
+                  },
+                  {
+                    "system": "email",
+                    "value": "m.kowalski@example.org"
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:3",
+              "resource": {
+                "resourceType": "RelatedPerson",
+                "id": "3",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
+                  ]
+                },
+                "active": true,
+                "patient": {
+                  "reference": "resource:1"
+                },
+                "relationship": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                        "code": "HPOWATT",
+                        "display": "healthcare power of attorney"
+                      }
+                    ],
+                    "text": "Priority 2: Full healthcare authority"
+                  },
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                        "code": "CHILD",
+                        "display": "child"
+                      }
+                    ]
+                  }
+                ],
+                "name": [
+                  {
+                    "text": "Daniel Kowalski"
+                  }
+                ],
+                "telecom": [
+                  {
+                    "system": "phone",
+                    "value": "+1-617-555-0194",
+                    "use": "mobile",
+                    "rank": 1
+                  },
+                  {
+                    "system": "email",
+                    "value": "dkowalski@example.org"
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:4",
+              "resource": {
+                "resourceType": "Consent",
+                "id": "4",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-consent"
+                  ]
+                },
+                "status": "active",
+                "scope": {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/consentscope",
+                      "code": "adr",
+                      "display": "Advanced Care Directive"
+                    }
+                  ]
+                },
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "42348-3",
+                        "display": "Advance Healthcare Directives"
+                      },
+                      {
+                        "system": "http://loinc.org",
+                        "code": "100821-8",
+                        "display": "National POLST form: portable medical order panel"
+                      }
+                    ]
+                  }
+                ],
+                "patient": {
+                  "reference": "resource:1"
+                },
+                "dateTime": "2026-03-18",
+                "performer": [
+                  {
+                    "reference": "resource:1"
+                  }
+                ],
+                "policyRule": {
+                  "text": "US-MA"
+                },
+                "provision": {
+                  "type": "permit",
+                  "period": {
+                    "start": "2026-03-18",
+                    "end": "2027-03-18"
+                  },
+                  "actor": [
+                    {
+                      "role": {
+                        "coding": [
+                          {
+                            "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                            "code": "HPOWATT",
+                            "display": "healthcare power of attorney"
+                          }
+                        ],
+                        "text": "Full healthcare authority"
+                      },
+                      "reference": {
+                        "reference": "resource:2"
+                      }
+                    },
+                    {
+                      "role": {
+                        "coding": [
+                          {
+                            "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                            "code": "HPOWATT",
+                            "display": "healthcare power of attorney"
+                          }
+                        ],
+                        "text": "Full healthcare authority"
+                      },
+                      "reference": {
+                        "reference": "resource:3"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:5",
+              "resource": {
+                "resourceType": "ServiceRequest",
+                "id": "5",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
+                  ]
+                },
+                "status": "active",
+                "intent": "order",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "93037-0",
+                        "display": "Portable Medical Order Form"
+                      },
+                      {
+                        "system": "http://loinc.org",
+                        "code": "100822-6",
+                        "display": "Cardiopulmonary resuscitation orders"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "304253006",
+                      "display": "Not for resuscitation"
+                    }
+                  ],
+                  "text": "Do Not Attempt Resuscitation (DNR)"
+                },
+                "doNotPerform": true,
+                "subject": {
+                  "reference": "resource:1"
+                },
+                "authoredOn": "2026-03-18",
+                "requester": {
+                  "reference": "resource:17"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:6",
+              "resource": {
+                "resourceType": "ServiceRequest",
+                "id": "6",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
+                  ]
+                },
+                "status": "active",
+                "intent": "order",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "93037-0",
+                        "display": "Portable Medical Order Form"
+                      },
+                      {
+                        "system": "http://loinc.org",
+                        "code": "100823-4",
+                        "display": "Initial portable medical treatment orders"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "LA33475-7",
+                      "display": "Comfort-focused treatments"
+                    },
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "133918004",
+                      "display": "Comfort measures"
+                    }
+                  ],
+                  "text": "Comfort-focused treatment"
+                },
+                "subject": {
+                  "reference": "resource:1"
+                },
+                "authoredOn": "2026-03-18",
+                "requester": {
+                  "reference": "resource:17"
+                },
+                "note": [
+                  {
+                    "text": "Enrolled in home hospice. Manage dyspnea and pain with comfort kit; call hospice RN before EMS transfer."
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:7",
+              "resource": {
+                "resourceType": "ServiceRequest",
+                "id": "7",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
+                  ]
+                },
+                "status": "active",
+                "intent": "order",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "93037-0",
+                        "display": "Portable Medical Order Form"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "112798008",
+                      "display": "Insertion of endotracheal tube"
+                    }
+                  ],
+                  "text": "Intubation: Do not intubate"
+                },
+                "orderDetail": [
+                  {
+                    "text": "do-not-intubate"
+                  }
+                ],
+                "doNotPerform": true,
+                "subject": {
+                  "reference": "resource:1"
+                },
+                "authoredOn": "2026-03-18",
+                "requester": {
+                  "reference": "resource:17"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:8",
+              "resource": {
+                "resourceType": "ServiceRequest",
+                "id": "8",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
+                  ]
+                },
+                "status": "active",
+                "intent": "order",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "93037-0",
+                        "display": "Portable Medical Order Form"
+                      },
+                      {
+                        "system": "http://loinc.org",
+                        "code": "100825-9",
+                        "display": "Medically assisted nutrition orders"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "229912004",
+                      "display": "Enteral feeding"
+                    }
+                  ],
+                  "text": "Artificial nutrition: None"
+                },
+                "orderDetail": [
+                  {
+                    "text": "none"
+                  }
+                ],
+                "doNotPerform": true,
+                "subject": {
+                  "reference": "resource:1"
+                },
+                "authoredOn": "2026-03-18",
+                "requester": {
+                  "reference": "resource:17"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:9",
+              "resource": {
+                "resourceType": "ServiceRequest",
+                "id": "9",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
+                  ]
+                },
+                "status": "active",
+                "intent": "order",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "93037-0",
+                        "display": "Portable Medical Order Form"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "281800008",
+                      "display": "Intravenous fluid replacement"
+                    }
+                  ],
+                  "text": "IV fluids: Comfort only"
+                },
+                "orderDetail": [
+                  {
+                    "text": "comfort-only"
+                  }
+                ],
+                "doNotPerform": false,
+                "subject": {
+                  "reference": "resource:1"
+                },
+                "authoredOn": "2026-03-18",
+                "requester": {
+                  "reference": "resource:17"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:10",
+              "resource": {
+                "resourceType": "ServiceRequest",
+                "id": "10",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
+                  ]
+                },
+                "status": "active",
+                "intent": "order",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "93037-0",
+                        "display": "Portable Medical Order Form"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "281789004",
+                      "display": "Antibiotic therapy"
+                    }
+                  ],
+                  "text": "Antibiotics: Comfort only"
+                },
+                "orderDetail": [
+                  {
+                    "text": "comfort-only"
+                  }
+                ],
+                "doNotPerform": false,
+                "subject": {
+                  "reference": "resource:1"
+                },
+                "authoredOn": "2026-03-18",
+                "requester": {
+                  "reference": "resource:17"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:11",
+              "resource": {
+                "resourceType": "ServiceRequest",
+                "id": "11",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
+                  ]
+                },
+                "status": "active",
+                "intent": "order",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "93037-0",
+                        "display": "Portable Medical Order Form"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "19712007",
+                      "display": "Patient transfer, to another health care facility"
+                    }
+                  ],
+                  "text": "Hospital transfer: Comfort-only transfer"
+                },
+                "orderDetail": [
+                  {
+                    "text": "comfort-only-transfer"
+                  }
+                ],
+                "doNotPerform": false,
+                "subject": {
+                  "reference": "resource:1"
+                },
+                "authoredOn": "2026-03-18",
+                "requester": {
+                  "reference": "resource:17"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:12",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "12",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "81337-8",
+                        "display": "Patient Goals, preferences, and priorities upon death"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "75781-5",
+                      "display": "Thoughts on organ and tissue donations Narrative - Reported"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:1"
+                },
+                "effectiveDateTime": "2026-03-18",
+                "valueCodeableConcept": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "161034004",
+                      "display": "Not willing to be a donor"
+                    }
+                  ],
+                  "text": "No organ or tissue donation"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:13",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "13",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "81337-8",
+                        "display": "Patient Goals, preferences, and priorities upon death"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "75782-3",
+                      "display": "Thoughts regarding autopsy Narrative - Reported"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:1"
+                },
+                "effectiveDateTime": "2026-03-18",
+                "valueString": "Not wanted"
+              }
+            },
+            {
+              "fullUrl": "resource:14",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "14",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "81337-8",
+                        "display": "Patient Goals, preferences, and priorities upon death"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "75780-7",
+                      "display": "Preferred location to spend final days if possible to choose Narrative - Reported"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:1"
+                },
+                "effectiveDateTime": "2026-03-18",
+                "valueString": "Hospice"
+              }
+            },
+            {
+              "fullUrl": "resource:15",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "15",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "81337-8",
+                        "display": "Patient Goals, preferences, and priorities upon death"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "81364-2",
+                      "display": "Religious or cultural beliefs Narrative - Reported"
+                    }
+                  ],
+                  "text": "Religious or cultural preferences"
+                },
+                "subject": {
+                  "reference": "resource:1"
+                },
+                "effectiveDateTime": "2026-03-18",
+                "valueString": "Roman Catholic; please notify St. Paul parish priest for Anointing of the Sick."
+              }
+            },
+            {
+              "fullUrl": "resource:16",
+              "resource": {
+                "resourceType": "Goal",
+                "id": "16",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-goal"
+                  ]
+                },
+                "lifecycleStatus": "active",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "87528-6",
+                        "display": "Personal health goal"
+                      }
+                    ]
+                  }
+                ],
+                "description": {
+                  "text": "Staying peaceful and pain-free at home with Margaret and my grandchildren rather than returning to an ICU."
+                },
+                "subject": {
+                  "reference": "resource:1"
+                },
+                "expressedBy": {
+                  "reference": "resource:1"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:17",
+              "resource": {
+                "resourceType": "Practitioner",
+                "id": "17",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-practitioner"
+                  ]
+                },
+                "identifier": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/us-npi",
+                    "value": "1487923451"
+                  }
+                ],
+                "name": [
+                  {
+                    "text": "Dr. Priya Nair"
+                  }
+                ],
+                "telecom": [
+                  {
+                    "system": "phone",
+                    "value": "+1-617-555-0110"
+                  }
+                ],
+                "qualification": [
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://terminology.hl7.org/CodeSystem/v2-0360",
+                          "code": "MD",
+                          "display": "Doctor of Medicine"
+                        }
+                      ],
+                      "text": "MD/DO"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:18",
+              "resource": {
+                "resourceType": "Provenance",
+                "id": "18",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-provenance"
+                  ]
+                },
+                "target": [
+                  {
+                    "reference": "resource:0"
+                  }
+                ],
+                "recorded": "2026-03-18T00:00:00Z",
+                "activity": {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/v3-DataOperation",
+                      "code": "CREATE",
+                      "display": "create"
+                    }
+                  ],
+                  "text": "Advance directive / POLST attestation"
+                },
+                "agent": [
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "http://terminology.hl7.org/CodeSystem/provenance-participant-type",
+                          "code": "author",
+                          "display": "Author"
+                        }
+                      ]
+                    },
+                    "who": {
+                      "reference": "resource:1"
+                    }
+                  },
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "http://terminology.hl7.org/CodeSystem/provenance-participant-type",
+                          "code": "verifier",
+                          "display": "Verifier"
+                        }
+                      ]
+                    },
+                    "who": {
+                      "reference": "resource:17"
+                    }
+                  },
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "http://terminology.hl7.org/CodeSystem/provenance-participant-type",
+                          "code": "attester",
+                          "display": "Attester"
+                        }
+                      ]
+                    },
+                    "who": {
+                      "display": "Hannah Lindqvist"
+                    }
+                  },
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "http://terminology.hl7.org/CodeSystem/provenance-participant-type",
+                          "code": "attester",
+                          "display": "Attester"
+                        }
+                      ]
+                    },
+                    "who": {
+                      "display": "Samuel Brooks"
+                    }
+                  }
+                ],
+                "signature": [
+                  {
+                    "type": [
+                      {
+                        "system": "urn:iso-astm:E1762-95:2013",
+                        "code": "1.2.840.10065.1.12.1.1",
+                        "display": "Author's Signature"
+                      }
+                    ],
+                    "when": "2026-03-18T00:00:00Z",
+                    "who": {
+                      "reference": "resource:1"
+                    }
+                  },
+                  {
+                    "type": [
+                      {
+                        "system": "urn:iso-astm:E1762-95:2013",
+                        "code": "1.2.840.10065.1.12.1.5",
+                        "display": "Verification Signature"
+                      }
+                    ],
+                    "when": "2026-03-18T00:00:00Z",
+                    "who": {
+                      "reference": "resource:17"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
         },
         "shlink": {
           "url": "https://shl.example.org/adi/molst-2026-kowalski",
@@ -75,14 +1150,23 @@
           "label": "Wet-Signed MA MOLST & Health Care Proxy PDF"
         }
       },
-      "inputHex": "1fbfaa02755a5d4f833014ed4fe9932f5a36ccd099bd38b79918451771f1b983220df261010dffde735b58b644df20e9057ab85fe79eee22112ed963f5835c9a6b6264596740d41b5567200cc5dee8e4435d702cda940306b07443452a08b1f2d0b79412092ce91bbc593a9246cfb7ce0fb7b42a51aedb057042133ad87114c9bd4a69f0bc092334a2b26c521a4785488780afe587cf3af7c5957f2d822010537f76797a3f9fb3c2cb87a5b7c30c9bea395bc367d5e73f8fb999b1e44fabd78aa4e095e5c43a5ef0da453278a24e6934e5a15ded48e2311a49b4369af04cadea46f30d2bf03bc21de938f758349c11a8f10f550acb111f772002dcc3a269c13a6c9dd6143d1a525cc4d47c236d92f0968dc9178b3ae7d4f6c0067f58ed3c4bdfe181bde4cf529bd3fdfa5312174a9951a0245fdf44df23545d007467aa2a6f1822c63b0262822a3e41366a5a41d12846b0d8bb6a05c5345c215cf2f0e5297ae367fc5838d952d2e4dbf53dfb05968235abf531dbfb3692a031172f3e2d04458afe8fb5a08e4e2743cbd1db13fb98bf70077b45eb21f58c2e5d374b00f1e53880ada957acc3c05ef66e0300",
-      "cardHex": "00a340bc19c925dd1ef9daec6b2b5d319b4162c7b152d9569086c84c8699def2cd1fbfaa02755a5d4f833014ed4fe9932f5a36ccd099bd38b79918451771f1b983220df261010dffde735b58b644df20e9057ab85fe79eee22112ed963f5835c9a6b6264596740d41b5567200cc5dee8e4435d702cda940306b07443452a08b1f2d0b79412092ce91bbc593a9246cfb7ce0fb7b42a51aedb057042133ad87114c9bd4a69f0bc092334a2b26c521a4785488780afe587cf3af7c5957f2d822010537f76797a3f9fb3c2cb87a5b7c30c9bea395bc367d5e73f8fb999b1e44fabd78aa4e095e5c43a5ef0da453278a24e6934e5a15ded48e2311a49b4369af04cadea46f30d2bf03bc21de938f758349c11a8f10f550acb111f772002dcc3a269c13a6c9dd6143d1a525cc4d47c236d92f0968dc9178b3ae7d4f6c0067f58ed3c4bdfe181bde4cf529bd3fdfa5312174a9951a0245fdf44df23545d007467aa2a6f1822c63b0262822a3e41366a5a41d12846b0d8bb6a05c5345c215cf2f0e5297ae367fc5838d952d2e4dbf53dfb05968235abf531dbfb3692a031172f3e2d04458afe8fb5a08e4e2743cbd1db13fb98bf70077b45eb21f58c2e5d374b00f1e53880ada957acc3c05ef66e03000266",
-      "qrText": "shc2:/001794984290409336224002832167197926231715720775601233199139054408443788682971454662347853449091305347135338083626237912539300120492370451678250255479281522170529775864330394050558042744619385630857722552269947925735713746118997606823383527694882864813083240387603713144086425036328303682000851779864708394024474562555791540258265449472645841173204555665335507120261222250081859849192322375353280589469190435148155859941525193751591871931328758330156025347885366270014648131773440990230693773546645419515308601258290736184195995224186001015906339024831280563258267234680652740182207072409520484520514898845479990436113585394337150370748549196132116034556907622824678523273149852473353071889440010554388908684088381074089077872056673084233447714229539189789147578374358450979843522253651906242416533171488403800541849229755512012976310994438260119338611944098475162370277276656623427622540511448365077652752393660816417261628143081540832926937844228577864418141043361174366507596417505231536086545840108612671070683172789451924625910527536166499122003559134698298324782126262379681120187443621973985098233626729600167969382",
+      "inputHex": "1fbfaa02755a5d4f833014ed4fe9932f5a36ccd099bd38b79918451771f1b983220df261010dffde735b58b644df20e9057ab85fe79eee22112ed963f5835c9a6b6264596740d41b5567200cc5dee8e4435d702cda940306b07443452a08b1f2d0b79412092ce91bbc593a9246cfb7ce0fb7b42a51aedb057042133ad87114c9bd4a69f0bc092334a2b26c521a4785488780afe587cf3af7c5957f2d822010537f76797a3f9fb3c2cb87a5b7c30c9bea395bc367d5e73f8fb999b1e44fabd78aa4e095e5c43a5ef0da453278a24e6934e5a15ded48e2311a49b4369af04cadea46f30d2bf03bc21de938f758349c11a8f10f550acb111f772002dcc3a269c13a6c9dd6143d1a525cc4d47c236d92f0968dc9178b3ae7d4f6c0067f58ed3c4bdfe181bde4cf529bd3fdfa5312174a9951a0245fdf44df23545d007467aa2a6f1822c63b0262822a3e41366a5a41d12846b0d8bb6a05c5345c215cf2f0e5297ae367fc5838d952d2e4dbf53dfb0525a08d6afd4c76fecda4a80c45cbcf8b411162bfa3ed68239389d0f2f476c4fee62fdc01ded17ac87d630b974dd2c03c794e202b6a55eb30f017bd9b80c0",
+      "cardHex": "00cbbfd9137f2d7bd2e9d64d7fc2aacc7a67be82e4ea38fb828a64c6794439f4651fbfaa02755a5d4f833014ed4fe9932f5a36ccd099bd38b79918451771f1b983220df261010dffde735b58b644df20e9057ab85fe79eee22112ed963f5835c9a6b6264596740d41b5567200cc5dee8e4435d702cda940306b07443452a08b1f2d0b79412092ce91bbc593a9246cfb7ce0fb7b42a51aedb057042133ad87114c9bd4a69f0bc092334a2b26c521a4785488780afe587cf3af7c5957f2d822010537f76797a3f9fb3c2cb87a5b7c30c9bea395bc367d5e73f8fb999b1e44fabd78aa4e095e5c43a5ef0da453278a24e6934e5a15ded48e2311a49b4369af04cadea46f30d2bf03bc21de938f758349c11a8f10f550acb111f772002dcc3a269c13a6c9dd6143d1a525cc4d47c236d92f0968dc9178b3ae7d4f6c0067f58ed3c4bdfe181bde4cf529bd3fdfa5312174a9951a0245fdf44df23545d007467aa2a6f1822c63b0262822a3e41366a5a41d12846b0d8bb6a05c5345c215cf2f0e5297ae367fc5838d952d2e4dbf53dfb0525a08d6afd4c76fecda4a80c45cbcf8b411162bfa3ed68239389d0f2f476c4fee62fdc01ded17ac87d630b974dd2c03c794e202b6a55eb30f017bd9b80c0b33c",
+      "qrText": "shc2:/002240248411256773485332390002681848075572139426532659277974283481023413348788608198347853449091305347135338083626237912539300120492370451678250255479281522170529775864330394050558042744619385630857722552269947925735713746118997606823383527694882864813083240387603713144086425036328303682000851779864708394024474562555791540258265449472645841173204555665335507120261222250081859849192322375353280589469190435148155859941525193751591871931328758330156025347885366270014648131773440990230693773546645419515308601258290736184195995224186001015906339024831280563258267234680652740182207072409520484520514898845479990436113585394337150370748549196132116034556907622824678523273149852473353071889440010554388908684088381074089077872056673084233447714229539189789147578374358450979843522253651906242416533171488403800541849229755512012976310994438260119338611944098475162370277276656623427622540511448365077652752393660816417261628143081540832926937844228577864418141043361061451914869294015985788341189304622339196564689757165293125141572451723343064631449088162717770109641483425882890469686540905493496274558406682400042038076",
       "expectedAuthKind": "none",
       "expectedStatus": "OK",
       "expectedEntries": 19,
       "expectedBundle": {
         "resourceType": "Bundle",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle"
+          ]
+        },
+        "identifier": {
+          "system": "urn:ietf:rfc:3986",
+          "value": "urn:uuid:00787f13-227f-5eed-a486-d4036ef97bf3"
+        },
         "type": "document",
         "timestamp": "2026-03-18T00:00:00Z",
         "entry": [
@@ -91,18 +1175,23 @@
             "resource": {
               "resourceType": "Composition",
               "id": "0",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-composition"
+                ]
+              },
               "status": "final",
               "type": {
                 "coding": [
                   {
                     "system": "http://loinc.org",
                     "code": "100821-8",
-                    "display": "National POLST form: portable medical order"
+                    "display": "National POLST form: portable medical order panel"
                   },
                   {
                     "system": "http://loinc.org",
                     "code": "42348-3",
-                    "display": "Advance healthcare directives"
+                    "display": "Advance Healthcare Directives"
                   }
                 ],
                 "text": "Advance Directive and Portable Medical Orders (POLST)"
@@ -113,7 +1202,7 @@
                     {
                       "system": "http://loinc.org",
                       "code": "42348-3",
-                      "display": "Advance healthcare directives"
+                      "display": "Advance Healthcare Directives"
                     }
                   ]
                 }
@@ -152,7 +1241,7 @@
                       {
                         "system": "http://loinc.org",
                         "code": "93037-0",
-                        "display": "Portable medical order form"
+                        "display": "Portable Medical Order Form"
                       }
                     ]
                   },
@@ -214,7 +1303,7 @@
                     "coding": [
                       {
                         "system": "http://loinc.org",
-                        "code": "81334-5",
+                        "code": "81337-8",
                         "display": "Patient Goals, preferences, and priorities upon death"
                       }
                     ]
@@ -248,7 +1337,7 @@
                       {
                         "system": "http://loinc.org",
                         "code": "42348-3",
-                        "display": "Advance healthcare directives"
+                        "display": "Advance Healthcare Directives"
                       }
                     ]
                   },
@@ -273,6 +1362,11 @@
             "resource": {
               "resourceType": "Patient",
               "id": "1",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
+                ]
+              },
               "name": [
                 {
                   "family": "Kowalski",
@@ -296,6 +1390,11 @@
             "resource": {
               "resourceType": "RelatedPerson",
               "id": "2",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
+                ]
+              },
               "active": true,
               "patient": {
                 "reference": "resource:1"
@@ -351,6 +1450,11 @@
             "resource": {
               "resourceType": "RelatedPerson",
               "id": "3",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
+                ]
+              },
               "active": true,
               "patient": {
                 "reference": "resource:1"
@@ -400,6 +1504,11 @@
             "resource": {
               "resourceType": "Consent",
               "id": "4",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-consent"
+                ]
+              },
               "status": "active",
               "scope": {
                 "coding": [
@@ -416,12 +1525,12 @@
                     {
                       "system": "http://loinc.org",
                       "code": "42348-3",
-                      "display": "Advance healthcare directives"
+                      "display": "Advance Healthcare Directives"
                     },
                     {
                       "system": "http://loinc.org",
                       "code": "100821-8",
-                      "display": "National POLST form: portable medical order"
+                      "display": "National POLST form: portable medical order panel"
                     }
                   ]
                 }
@@ -484,6 +1593,11 @@
             "resource": {
               "resourceType": "ServiceRequest",
               "id": "5",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
+                ]
+              },
               "status": "active",
               "intent": "order",
               "category": [
@@ -492,11 +1606,11 @@
                     {
                       "system": "http://loinc.org",
                       "code": "93037-0",
-                      "display": "Portable medical order form"
+                      "display": "Portable Medical Order Form"
                     },
                     {
                       "system": "http://loinc.org",
-                      "code": "75773-2",
+                      "code": "100822-6",
                       "display": "Cardiopulmonary resuscitation orders"
                     }
                   ]
@@ -527,6 +1641,11 @@
             "resource": {
               "resourceType": "ServiceRequest",
               "id": "6",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
+                ]
+              },
               "status": "active",
               "intent": "order",
               "category": [
@@ -535,12 +1654,12 @@
                     {
                       "system": "http://loinc.org",
                       "code": "93037-0",
-                      "display": "Portable medical order form"
+                      "display": "Portable Medical Order Form"
                     },
                     {
                       "system": "http://loinc.org",
-                      "code": "75774-0",
-                      "display": "Initial treatment orders"
+                      "code": "100823-4",
+                      "display": "Initial portable medical treatment orders"
                     }
                   ]
                 }
@@ -549,8 +1668,8 @@
                 "coding": [
                   {
                     "system": "http://loinc.org",
-                    "code": "LA22462-8",
-                    "display": "Comfort-focused treatment"
+                    "code": "LA33475-7",
+                    "display": "Comfort-focused treatments"
                   },
                   {
                     "system": "http://snomed.info/sct",
@@ -579,6 +1698,11 @@
             "resource": {
               "resourceType": "ServiceRequest",
               "id": "7",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
+                ]
+              },
               "status": "active",
               "intent": "order",
               "category": [
@@ -587,7 +1711,7 @@
                     {
                       "system": "http://loinc.org",
                       "code": "93037-0",
-                      "display": "Portable medical order form"
+                      "display": "Portable Medical Order Form"
                     }
                   ]
                 }
@@ -622,6 +1746,11 @@
             "resource": {
               "resourceType": "ServiceRequest",
               "id": "8",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
+                ]
+              },
               "status": "active",
               "intent": "order",
               "category": [
@@ -630,12 +1759,12 @@
                     {
                       "system": "http://loinc.org",
                       "code": "93037-0",
-                      "display": "Portable medical order form"
+                      "display": "Portable Medical Order Form"
                     },
                     {
                       "system": "http://loinc.org",
-                      "code": "75775-7",
-                      "display": "Artificially administered nutrition orders"
+                      "code": "100825-9",
+                      "display": "Medically assisted nutrition orders"
                     }
                   ]
                 }
@@ -644,8 +1773,8 @@
                 "coding": [
                   {
                     "system": "http://snomed.info/sct",
-                    "code": "61420007",
-                    "display": "Tube feeding of patient"
+                    "code": "229912004",
+                    "display": "Enteral feeding"
                   }
                 ],
                 "text": "Artificial nutrition: None"
@@ -670,6 +1799,11 @@
             "resource": {
               "resourceType": "ServiceRequest",
               "id": "9",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
+                ]
+              },
               "status": "active",
               "intent": "order",
               "category": [
@@ -678,7 +1812,7 @@
                     {
                       "system": "http://loinc.org",
                       "code": "93037-0",
-                      "display": "Portable medical order form"
+                      "display": "Portable Medical Order Form"
                     }
                   ]
                 }
@@ -687,8 +1821,8 @@
                 "coding": [
                   {
                     "system": "http://snomed.info/sct",
-                    "code": "430894005",
-                    "display": "Intravenous fluid therapy"
+                    "code": "281800008",
+                    "display": "Intravenous fluid replacement"
                   }
                 ],
                 "text": "IV fluids: Comfort only"
@@ -713,6 +1847,11 @@
             "resource": {
               "resourceType": "ServiceRequest",
               "id": "10",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
+                ]
+              },
               "status": "active",
               "intent": "order",
               "category": [
@@ -721,7 +1860,7 @@
                     {
                       "system": "http://loinc.org",
                       "code": "93037-0",
-                      "display": "Portable medical order form"
+                      "display": "Portable Medical Order Form"
                     }
                   ]
                 }
@@ -756,6 +1895,11 @@
             "resource": {
               "resourceType": "ServiceRequest",
               "id": "11",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
+                ]
+              },
               "status": "active",
               "intent": "order",
               "category": [
@@ -764,7 +1908,7 @@
                     {
                       "system": "http://loinc.org",
                       "code": "93037-0",
-                      "display": "Portable medical order form"
+                      "display": "Portable Medical Order Form"
                     }
                   ]
                 }
@@ -799,13 +1943,18 @@
             "resource": {
               "resourceType": "Observation",
               "id": "12",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
+                ]
+              },
               "status": "final",
               "category": [
                 {
                   "coding": [
                     {
                       "system": "http://loinc.org",
-                      "code": "81334-5",
+                      "code": "81337-8",
                       "display": "Patient Goals, preferences, and priorities upon death"
                     }
                   ]
@@ -816,7 +1965,7 @@
                   {
                     "system": "http://loinc.org",
                     "code": "75781-5",
-                    "display": "Organ donation preference"
+                    "display": "Thoughts on organ and tissue donations Narrative - Reported"
                   }
                 ]
               },
@@ -828,8 +1977,8 @@
                 "coding": [
                   {
                     "system": "http://snomed.info/sct",
-                    "code": "160654005",
-                    "display": "Refuses organ donation"
+                    "code": "161034004",
+                    "display": "Not willing to be a donor"
                   }
                 ],
                 "text": "No organ or tissue donation"
@@ -841,13 +1990,18 @@
             "resource": {
               "resourceType": "Observation",
               "id": "13",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
+                ]
+              },
               "status": "final",
               "category": [
                 {
                   "coding": [
                     {
                       "system": "http://loinc.org",
-                      "code": "81334-5",
+                      "code": "81337-8",
                       "display": "Patient Goals, preferences, and priorities upon death"
                     }
                   ]
@@ -858,7 +2012,7 @@
                   {
                     "system": "http://loinc.org",
                     "code": "75782-3",
-                    "display": "Autopsy preference"
+                    "display": "Thoughts regarding autopsy Narrative - Reported"
                   }
                 ]
               },
@@ -874,13 +2028,18 @@
             "resource": {
               "resourceType": "Observation",
               "id": "14",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
+                ]
+              },
               "status": "final",
               "category": [
                 {
                   "coding": [
                     {
                       "system": "http://loinc.org",
-                      "code": "81334-5",
+                      "code": "81337-8",
                       "display": "Patient Goals, preferences, and priorities upon death"
                     }
                   ]
@@ -890,8 +2049,8 @@
                 "coding": [
                   {
                     "system": "http://loinc.org",
-                    "code": "81365-9",
-                    "display": "Preferred location for care"
+                    "code": "75780-7",
+                    "display": "Preferred location to spend final days if possible to choose Narrative - Reported"
                   }
                 ]
               },
@@ -907,13 +2066,18 @@
             "resource": {
               "resourceType": "Observation",
               "id": "15",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
+                ]
+              },
               "status": "final",
               "category": [
                 {
                   "coding": [
                     {
                       "system": "http://loinc.org",
-                      "code": "81334-5",
+                      "code": "81337-8",
                       "display": "Patient Goals, preferences, and priorities upon death"
                     }
                   ]
@@ -923,8 +2087,8 @@
                 "coding": [
                   {
                     "system": "http://loinc.org",
-                    "code": "81336-0",
-                    "display": "Patient Goals, preferences, and priorities for care experience"
+                    "code": "81364-2",
+                    "display": "Religious or cultural beliefs Narrative - Reported"
                   }
                 ],
                 "text": "Religious or cultural preferences"
@@ -941,14 +2105,19 @@
             "resource": {
               "resourceType": "Goal",
               "id": "16",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-goal"
+                ]
+              },
               "lifecycleStatus": "active",
               "category": [
                 {
                   "coding": [
                     {
                       "system": "http://loinc.org",
-                      "code": "81334-5",
-                      "display": "Patient Goals, preferences, and priorities upon death"
+                      "code": "87528-6",
+                      "display": "Personal health goal"
                     }
                   ]
                 }
@@ -969,6 +2138,11 @@
             "resource": {
               "resourceType": "Practitioner",
               "id": "17",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-practitioner"
+                ]
+              },
               "identifier": [
                 {
                   "system": "http://hl7.org/fhir/sid/us-npi",
@@ -1007,6 +2181,11 @@
             "resource": {
               "resourceType": "Provenance",
               "id": "18",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-provenance"
+                ]
+              },
               "target": [
                 {
                   "reference": "resource:0"
@@ -1014,6 +2193,13 @@
               ],
               "recorded": "2026-03-18T00:00:00Z",
               "activity": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v3-DataOperation",
+                    "code": "CREATE",
+                    "display": "create"
+                  }
+                ],
                 "text": "Advance directive / POLST attestation"
               },
               "agent": [
@@ -1118,28 +2304,28 @@
       "name": "version-zero-malformed",
       "description": "Header version nibble 0 must be rejected as MALFORMED.",
       "codec": "adi-polst",
-      "inputHex": "00a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d18005683e00711b200",
+      "inputHex": "00a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d180015a0f801c46c8000",
       "expectedStatus": "MALFORMED"
     },
     {
       "name": "unsupported-version-2",
       "description": "Header version nibble 2 must be rejected as UNSUPPORTED.",
       "codec": "adi-polst",
-      "inputHex": "20a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d18005683e00711b200",
+      "inputHex": "20a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d180015a0f801c46c8000",
       "expectedStatus": "UNSUPPORTED"
     },
     {
       "name": "trailing-byte",
       "description": "Extra trailing byte after the structured bitstream must be rejected as MALFORMED.",
       "codec": "adi-polst",
-      "inputHex": "10a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d18005683e00711b20000",
+      "inputHex": "10a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d180015a0f801c46c800000",
       "expectedStatus": "MALFORMED"
     },
     {
       "name": "reserved-pool-mode-3",
       "description": "Reserved string pool compression mode 3 must be rejected as UNSUPPORTED.",
       "codec": "adi-polst",
-      "inputHex": "10c261000b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d18005683e00711b200",
+      "inputHex": "10c261000b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d180015a0f801c46c8000",
       "expectedStatus": "UNSUPPORTED"
     }
   ]

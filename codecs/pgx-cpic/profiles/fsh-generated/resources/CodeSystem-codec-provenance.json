@@ -1,0 +1,20 @@
+{
+  "resourceType": "CodeSystem",
+  "status": "draft",
+  "content": "complete",
+  "name": "Shc2PgxCpicCodecProvenanceCS",
+  "id": "codec-provenance",
+  "title": "SHC2 Codec Provenance",
+  "description": "Provenance tags distinguishing deterministically codec-synthesized pharmacogenomics interpretations from primary clinical genotype inputs.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+  "concept": [
+    {
+      "code": "codec-derived",
+      "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+    }
+  ],
+  "caseSensitive": true,
+  "experimental": false,
+  "count": 1
+}

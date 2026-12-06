@@ -1,0 +1,273 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-adi-polst-proxy",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy",
+  "version": "0.1.0",
+  "name": "Shc2AdiPolstProxy",
+  "title": "SHC2 ADI/POLST Closed Healthcare Proxy",
+  "status": "draft",
+  "description": "Closed FHIR R4 RelatedPerson profile for prioritized healthcare agents (v3-RoleCode#HPOWATT).",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "RelatedPerson",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/RelatedPerson",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "RelatedPerson",
+        "path": "RelatedPerson",
+        "constraint": [
+          {
+            "key": "shc2-adi-proxy-hpowatt",
+            "severity": "error",
+            "human": "Healthcare proxy RelatedPerson.relationship[0] must include v3-RoleCode#HPOWATT and priority/scope text",
+            "expression": "relationship.first().coding.where(system = 'http://terminology.hl7.org/CodeSystem/v3-RoleCode' and code = 'HPOWATT').exists() and relationship.first().text.exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
+          },
+          {
+            "key": "shc2-adi-proxy-phone",
+            "severity": "error",
+            "human": "Healthcare proxy must include at least one phone telecom entry",
+            "expression": "telecom.where(system = 'phone').exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
+          }
+        ]
+      },
+      {
+        "id": "RelatedPerson.meta.versionId",
+        "path": "RelatedPerson.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.meta.lastUpdated",
+        "path": "RelatedPerson.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.meta.source",
+        "path": "RelatedPerson.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.meta.security",
+        "path": "RelatedPerson.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.meta.tag",
+        "path": "RelatedPerson.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.implicitRules",
+        "path": "RelatedPerson.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.language",
+        "path": "RelatedPerson.language",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.text",
+        "path": "RelatedPerson.text",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.contained",
+        "path": "RelatedPerson.contained",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.extension",
+        "path": "RelatedPerson.extension",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.modifierExtension",
+        "path": "RelatedPerson.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.identifier",
+        "path": "RelatedPerson.identifier",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.active",
+        "path": "RelatedPerson.active",
+        "min": 1,
+        "fixedBoolean": true
+      },
+      {
+        "id": "RelatedPerson.patient",
+        "path": "RelatedPerson.patient",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "RelatedPerson.patient.extension",
+        "path": "RelatedPerson.patient.extension",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.patient.reference",
+        "path": "RelatedPerson.patient.reference",
+        "min": 1
+      },
+      {
+        "id": "RelatedPerson.patient.type",
+        "path": "RelatedPerson.patient.type",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.patient.identifier",
+        "path": "RelatedPerson.patient.identifier",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.patient.display",
+        "path": "RelatedPerson.patient.display",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.relationship",
+        "path": "RelatedPerson.relationship",
+        "min": 2,
+        "max": "2",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "RelatedPerson.name",
+        "path": "RelatedPerson.name",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "RelatedPerson.name.extension",
+        "path": "RelatedPerson.name.extension",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.name.use",
+        "path": "RelatedPerson.name.use",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.name.text",
+        "path": "RelatedPerson.name.text",
+        "min": 1,
+        "maxLength": 96
+      },
+      {
+        "id": "RelatedPerson.name.family",
+        "path": "RelatedPerson.name.family",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.name.given",
+        "path": "RelatedPerson.name.given",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.name.prefix",
+        "path": "RelatedPerson.name.prefix",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.name.suffix",
+        "path": "RelatedPerson.name.suffix",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.name.period",
+        "path": "RelatedPerson.name.period",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.telecom",
+        "path": "RelatedPerson.telecom",
+        "min": 1,
+        "max": "3"
+      },
+      {
+        "id": "RelatedPerson.telecom.extension",
+        "path": "RelatedPerson.telecom.extension",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.telecom.system",
+        "path": "RelatedPerson.telecom.system",
+        "min": 1,
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-adi-polst-telecom-system"
+        }
+      },
+      {
+        "id": "RelatedPerson.telecom.value",
+        "path": "RelatedPerson.telecom.value",
+        "min": 1,
+        "maxLength": 96
+      },
+      {
+        "id": "RelatedPerson.telecom.use",
+        "path": "RelatedPerson.telecom.use",
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-adi-polst-telecom-use"
+        }
+      },
+      {
+        "id": "RelatedPerson.telecom.period",
+        "path": "RelatedPerson.telecom.period",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.gender",
+        "path": "RelatedPerson.gender",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.birthDate",
+        "path": "RelatedPerson.birthDate",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.address",
+        "path": "RelatedPerson.address",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.photo",
+        "path": "RelatedPerson.photo",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.period",
+        "path": "RelatedPerson.period",
+        "max": "0"
+      },
+      {
+        "id": "RelatedPerson.communication",
+        "path": "RelatedPerson.communication",
+        "max": "0"
+      }
+    ]
+  }
+}

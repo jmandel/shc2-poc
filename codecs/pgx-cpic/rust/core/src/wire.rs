@@ -24,7 +24,7 @@ pub const MAX_CC_SYSTEM: usize = 128;
 pub const MAX_CC_CODE: usize = 64;
 pub const MAX_CC_DISPLAY: usize = 128;
 pub const MAX_CC_TEXT: usize = 128;
-pub const SYS_HGNC: &[u8] = b"http://www.genenames.org/geneId";
+pub const SYS_HGNC: &[u8] = b"http://www.genenames.org";
 
 const SHL_FLAG_EXP: u8 = 0x01;
 const SHL_FLAG_FLAG: u8 = 0x02;

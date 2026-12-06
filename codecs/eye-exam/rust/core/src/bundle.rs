@@ -1,15 +1,52 @@
 //! Canonical minified FHIR R4 `Bundle` (`collection`) renderer for `eye-exam`,
-//! emitting longitudinal ophthalmic `Observation`s, `Goal`s, `Condition`,
-//! `MedicationStatement`, `VisionPrescription`s, Pupillary Distance `Observation`s,
-//! and optional embedded SMART Health Link (`shlink`) card-contents wrapper.
+//! emitting closed `shc2-eye-exam-*` profiled resources (`Patient`, `Practitioner`,
+//! `Organization`, `Condition`, `MedicationStatement`, Target IOP `Goal`s,
+//! lateralized ophthalmic `Observation`s, `VisionPrescription`s with `1..1` `prescriber`,
+//! and Pupillary Distance `Observation`s) wrapped in the canonical CODEC-ABI v0.2
+//! card-contents envelope (`{"bundle":...}` or `{"bundle":...,"shlink":...}`).
 //! Zero floats, zero panics, fixed key order, strict `resource:N` references.
 
 use crate::model::*;
-use shc2_codec_kit::{at, emit_shlink_json, limit, Buf, Mem, R};
+use shc2_codec_kit::fhir_bundle::emit_card_contents_with_shl;
+use shc2_codec_kit::{at, limit, Buf, Mem, StrRef, R};
+
+pub const PROF_BUNDLE: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-bundle";
+pub const PROF_PATIENT: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-patient";
+pub const PROF_PRACTITIONER: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-practitioner";
+pub const PROF_ORGANIZATION: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-organization";
+pub const PROF_CONDITION: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-condition";
+pub const PROF_MED_STMT: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-medication-statement";
+pub const PROF_GOAL: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-target-iop-goal";
+pub const PROF_PACHY: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-pachymetry-obs";
+pub const PROF_IOP: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs";
+pub const PROF_VA: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs";
+pub const PROF_CD: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-cup-disc-obs";
+pub const PROF_VF: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vf-obs";
+pub const PROF_RNFL: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rnfl-obs";
+pub const PROF_VISION_RX: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vision-prescription";
+pub const PROF_PD: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-pd-obs";
+pub const EXT_RX_EXPIRATION: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration";
 
 const OBS_EXAM_CAT: &[u8] = b",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"exam\",\"display\":\"Exam\"}]}]";
-const BODY_SITE_OD: &[u8] = b",\"bodySite\":{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"24028007\",\"display\":\"Right eye\"}]}";
-const BODY_SITE_OS: &[u8] = b",\"bodySite\":{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"7771000\",\"display\":\"Left eye\"}]}";
+const BODY_SITE_OD: &[u8] = b",\"bodySite\":{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"1290032005\",\"display\":\"Structure of right eye proper\"}]}";
+const BODY_SITE_OS: &[u8] = b",\"bodySite\":{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"1290031003\",\"display\":\"Structure of left eye proper\"}]}";
+const DAR_UNKNOWN_PRESCRIBER: &[u8] = b"{\"extension\":[{\"url\":\"http://hl7.org/fhir/StructureDefinition/data-absent-reason\",\"valueCode\":\"unknown\"}]}";
 
 /// `round(1000 * 10^(r/100))` for `r = 0..99` (exact pure-integer Snellen conversion).
 const POW10_X1000: [u16; 100] = [
@@ -86,7 +123,7 @@ fn emit_mm_qty<M: Mem>(m: &mut M, b: &mut Buf, half_mm: u8) -> R<()> {
 }
 
 /// Pure-integer LogMAR hundredths -> clinical Snellen notation string (e.g. `0` -> `"20/20"`).
-fn write_snellen<M: Mem>(m: &mut M, out: &mut Buf, logmar_h: i16) -> R<()> {
+pub fn write_snellen<M: Mem>(m: &mut M, out: &mut Buf, logmar_h: i16) -> R<()> {
     let landmark: Option<&[u8]> = match logmar_h {
         -30 => Some(b"20/10"),
         -20 => Some(b"20/12.5"),
@@ -134,6 +171,12 @@ fn write_snellen<M: Mem>(m: &mut M, out: &mut Buf, logmar_h: i16) -> R<()> {
     };
     out.s(m, b"20/")?;
     out.u(m, denom)
+}
+
+fn emit_meta_profile<M: Mem>(m: &mut M, b: &mut Buf, profile_url: &[u8]) -> R<()> {
+    b.s(m, b",\"meta\":{\"profile\":[\"")?;
+    b.s(m, profile_url)?;
+    b.s(m, b"\"]}")
 }
 
 fn emit_codeable_concept<M: Mem>(
@@ -245,31 +288,31 @@ fn emit_tonometry_method<M: Mem>(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn emit_obs_start<M: Mem>(
     m: &mut M,
     b: &mut Buf,
     entry_idx: &mut usize,
+    profile_url: &[u8],
     code_json: &[u8],
     perf_idx: Option<usize>,
-    date_days: Option<u32>,
-    time_min: Option<u16>,
+    eff: Option<(u32, bool, u16, i8)>,
     body_site: &[u8],
 ) -> R<()> {
     b.s(m, b",{\"fullUrl\":\"resource:")?;
     b.u(m, *entry_idx as u64)?;
     b.s(m, b"\",\"resource\":{\"resourceType\":\"Observation\",\"id\":\"")?;
     b.u(m, *entry_idx as u64)?;
-    b.s(m, b"\",\"status\":\"final\"")?;
+    b.byte(m, b'"')?;
+    emit_meta_profile(m, b, profile_url)?;
+    b.s(m, b",\"status\":\"final\"")?;
     b.s(m, OBS_EXAM_CAT)?;
     b.s(m, b",\"code\":")?;
     b.s(m, code_json)?;
     b.s(m, b",\"subject\":{\"reference\":\"resource:0\"}")?;
-    if let Some(d) = date_days {
+    if let Some((d, has_time, time_min, tz_q15)) = eff {
         b.s(m, b",\"effectiveDateTime\":\"")?;
-        write_iso_date(m, b, d)?;
-        if let Some(tm) = time_min {
-            write_time_hhmm_z(m, b, tm)?;
-        }
+        write_visit_effective(m, b, d, has_time, time_min, tz_q15)?;
         b.byte(m, b'"')?;
     }
     if let Some(pidx) = perf_idx {
@@ -286,7 +329,7 @@ fn maybe_emit_visit_note<M: Mem>(
     m: &mut M,
     b: &mut Buf,
     text: &Buf,
-    note_pending: &mut Option<shc2_codec_kit::StrRef>,
+    note_pending: &mut Option<StrRef>,
 ) -> R<()> {
     if let Some(note_ref) = note_pending.take() {
         b.s(m, b",\"note\":[{\"text\":")?;
@@ -296,17 +339,17 @@ fn maybe_emit_visit_note<M: Mem>(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn emit_eye_observations<M: Mem>(
     m: &mut M,
     b: &mut Buf,
     entry_idx: &mut usize,
     perf_idx: Option<usize>,
-    date_days: u32,
-    time_min: Option<u16>,
+    eff: (u32, bool, u16, i8),
     is_od: bool,
     eye: &EyeMeasurement,
     text: &Buf,
-    note_pending: &mut Option<shc2_codec_kit::StrRef>,
+    note_pending: &mut Option<StrRef>,
 ) -> R<()> {
     let body_site = if is_od { BODY_SITE_OD } else { BODY_SITE_OS };
 
@@ -317,7 +360,7 @@ fn emit_eye_observations<M: Mem>(
         } else {
             b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"79893-4\",\"display\":\"Left eye Intraocular pressure\"},{\"system\":\"http://snomed.info/sct\",\"code\":\"41633001\",\"display\":\"Intraocular pressure\"}]}"
         };
-        emit_obs_start(m, b, entry_idx, code, perf_idx, Some(date_days), time_min, body_site)?;
+        emit_obs_start(m, b, entry_idx, PROF_IOP, code, perf_idx, Some(eff), body_site)?;
         b.s(m, b",\"valueQuantity\":{\"value\":")?;
         write_tenths(m, b, eye.iop_tenths as i32)?;
         b.s(m, b",\"unit\":\"mmHg\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"mm[Hg]\"}")?;
@@ -332,11 +375,11 @@ fn emit_eye_observations<M: Mem>(
     // 2. Visual Acuity — Uncorrected (LogMAR + derived Snellen equivalent)
     if (eye.mask & EYE_HAS_VA_UNCORR) != 0 {
         let code = if is_od {
-            b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"79882-7\",\"display\":\"Visual acuity uncorrected Right eye\"}],\"text\":\"Visual acuity uncorrected (LogMAR)\"}" as &[u8]
+            b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"79882-7\",\"display\":\"Visual acuity uncorrected Right eye by Snellen eye chart\"}],\"text\":\"Visual acuity uncorrected (LogMAR)\"}" as &[u8]
         } else {
-            b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"79883-5\",\"display\":\"Visual acuity uncorrected Left eye\"}],\"text\":\"Visual acuity uncorrected (LogMAR)\"}"
+            b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"79883-5\",\"display\":\"Visual acuity uncorrected Left eye by Snellen eye chart\"}],\"text\":\"Visual acuity uncorrected (LogMAR)\"}"
         };
-        emit_obs_start(m, b, entry_idx, code, perf_idx, Some(date_days), time_min, body_site)?;
+        emit_obs_start(m, b, entry_idx, PROF_VA, code, perf_idx, Some(eff), body_site)?;
         b.s(m, b",\"valueQuantity\":{\"value\":")?;
         write_hundredths(m, b, eye.va_uncorr as i32)?;
         b.s(m, b",\"unit\":\"LogMAR\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"{LogMAR}\"}")?;
@@ -349,11 +392,11 @@ fn emit_eye_observations<M: Mem>(
     // 3. Visual Acuity — Best Corrected (LogMAR + derived Snellen equivalent)
     if (eye.mask & EYE_HAS_VA_CORR) != 0 {
         let code = if is_od {
-            b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"79880-1\",\"display\":\"Visual acuity best corrected Right eye\"}],\"text\":\"Visual acuity best corrected (LogMAR)\"}" as &[u8]
+            b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"79880-1\",\"display\":\"Visual acuity best corrected Right eye by Snellen eye chart\"}],\"text\":\"Visual acuity best corrected (LogMAR)\"}" as &[u8]
         } else {
-            b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"79881-9\",\"display\":\"Visual acuity best corrected Left eye\"}],\"text\":\"Visual acuity best corrected (LogMAR)\"}"
+            b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"79881-9\",\"display\":\"Visual acuity best corrected Left eye by Snellen eye chart\"}],\"text\":\"Visual acuity best corrected (LogMAR)\"}"
         };
-        emit_obs_start(m, b, entry_idx, code, perf_idx, Some(date_days), time_min, body_site)?;
+        emit_obs_start(m, b, entry_idx, PROF_VA, code, perf_idx, Some(eff), body_site)?;
         b.s(m, b",\"valueQuantity\":{\"value\":")?;
         write_hundredths(m, b, eye.va_corr as i32)?;
         b.s(m, b",\"unit\":\"LogMAR\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"{LogMAR}\"}")?;
@@ -366,11 +409,11 @@ fn emit_eye_observations<M: Mem>(
     // 4. Vertical Cup-to-Disc Ratio
     if (eye.mask & EYE_HAS_CD) != 0 {
         let code = if is_od {
-            b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"71485-7\",\"display\":\"Right optic nerve Cup-disc ratio\"}]}" as &[u8]
+            b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"71485-7\",\"display\":\"Right optic nerve Cup-disc ratio by Ophthalmoscopy\"}]}" as &[u8]
         } else {
-            b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"71484-0\",\"display\":\"Left optic nerve Cup-disc ratio\"}]}"
+            b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"71484-0\",\"display\":\"Left optic nerve Cup-disc ratio by Ophthalmoscopy\"}]}"
         };
-        emit_obs_start(m, b, entry_idx, code, perf_idx, Some(date_days), time_min, body_site)?;
+        emit_obs_start(m, b, entry_idx, PROF_CD, code, perf_idx, Some(eff), body_site)?;
         b.s(m, b",\"valueQuantity\":{\"value\":")?;
         write_tenths(m, b, eye.cd_tenths as i32)?;
         b.s(m, b",\"unit\":\"{ratio}\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"{ratio}\"}")?;
@@ -381,7 +424,7 @@ fn emit_eye_observations<M: Mem>(
     // 5. Visual Field Mean Deviation (dB)
     if (eye.mask & EYE_HAS_VF_MD) != 0 {
         let code = b"{\"coding\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/eye-exam\",\"code\":\"vf-mean-deviation\",\"display\":\"Visual field mean deviation\"}]}";
-        emit_obs_start(m, b, entry_idx, code, perf_idx, Some(date_days), time_min, body_site)?;
+        emit_obs_start(m, b, entry_idx, PROF_VF, code, perf_idx, Some(eff), body_site)?;
         b.s(m, b",\"valueQuantity\":{\"value\":")?;
         write_tenths(m, b, eye.vf_md_tenths as i32)?;
         b.s(m, b",\"unit\":\"dB\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"dB\"}")?;
@@ -392,7 +435,7 @@ fn emit_eye_observations<M: Mem>(
     // 6. Visual Field Pattern Standard Deviation (dB)
     if (eye.mask & EYE_HAS_VF_PSD) != 0 {
         let code = b"{\"coding\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/eye-exam\",\"code\":\"vf-pattern-std-dev\",\"display\":\"Visual field pattern standard deviation\"}]}";
-        emit_obs_start(m, b, entry_idx, code, perf_idx, Some(date_days), time_min, body_site)?;
+        emit_obs_start(m, b, entry_idx, PROF_VF, code, perf_idx, Some(eff), body_site)?;
         b.s(m, b",\"valueQuantity\":{\"value\":")?;
         write_tenths(m, b, eye.vf_psd_tenths as i32)?;
         b.s(m, b",\"unit\":\"dB\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"dB\"}")?;
@@ -403,7 +446,7 @@ fn emit_eye_observations<M: Mem>(
     // 7. OCT Peripapillary RNFL Average Thickness (um)
     if (eye.mask & EYE_HAS_RNFL) != 0 {
         let code = b"{\"coding\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/eye-exam\",\"code\":\"oct-rnfl-avg-thickness\",\"display\":\"Peripapillary retinal nerve fiber layer average thickness by OCT\"}]}";
-        emit_obs_start(m, b, entry_idx, code, perf_idx, Some(date_days), time_min, body_site)?;
+        emit_obs_start(m, b, entry_idx, PROF_RNFL, code, perf_idx, Some(eff), body_site)?;
         b.s(m, b",\"valueQuantity\":{\"value\":")?;
         b.u(m, eye.rnfl_um as u64)?;
         b.s(m, b",\"unit\":\"um\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"um\"}")?;
@@ -425,7 +468,9 @@ fn emit_goal<M: Mem>(
     b.u(m, *entry_idx as u64)?;
     b.s(m, b"\",\"resource\":{\"resourceType\":\"Goal\",\"id\":\"")?;
     b.u(m, *entry_idx as u64)?;
-    b.s(m, b"\",\"lifecycleStatus\":\"active\",\"description\":{\"text\":\"")?;
+    b.byte(m, b'"')?;
+    emit_meta_profile(m, b, PROF_GOAL)?;
+    b.s(m, b",\"lifecycleStatus\":\"active\",\"description\":{\"text\":\"")?;
     if is_od {
         b.s(m, b"Target intraocular pressure (OD - Right eye)")?;
     } else {
@@ -448,49 +493,28 @@ fn emit_prescription<M: Mem>(
     m: &mut M,
     b: &mut Buf,
     entry_idx: &mut usize,
-    clinician_prac_idx: Option<usize>,
-    perf_idx: Option<usize>,
+    exam_perf_idx: Option<usize>,
     rx: &EyePrescription,
     text: &Buf,
 ) -> R<()> {
-    // 1. Optional per-prescription Practitioner
-    let rx_prescriber_idx = if rx.prescriber.present {
-        let pidx = *entry_idx;
-        let p = &rx.prescriber;
-        b.s(m, b",{\"fullUrl\":\"resource:")?;
-        b.u(m, pidx as u64)?;
-        b.s(m, b"\",\"resource\":{\"resourceType\":\"Practitioner\",\"id\":\"")?;
-        b.u(m, pidx as u64)?;
-        b.byte(m, b'"')?;
-        if p.has_npi {
-            b.s(m, b",\"identifier\":[{\"system\":\"http://hl7.org/fhir/sid/us-npi\",\"value\":\"")?;
-            write_npi(m, b, p.npi)?;
-            b.s(m, b"\"}]")?;
-        }
-        if !p.name.is_empty() {
-            b.s(m, b",\"name\":[{\"text\":")?;
-            b.jstr(m, text.slice_ref(p.name))?;
-            b.s(m, b"}]")?;
-        }
-        b.s(m, b"}}")?;
-        *entry_idx += 1;
-        Some(pidx)
+    // 1. VisionPrescription (Practitioner table sits at resource:1..=npractitioners)
+    let rx_prescriber_entry_idx: Option<usize> = if rx.prescriber_idx != PRESCRIBER_NONE {
+        Some(1 + rx.prescriber_idx as usize)
     } else {
-        clinician_prac_idx
+        None
     };
 
-    // 2. VisionPrescription
     let vp_idx = *entry_idx;
     b.s(m, b",{\"fullUrl\":\"resource:")?;
     b.u(m, vp_idx as u64)?;
     b.s(m, b"\",\"resource\":{\"resourceType\":\"VisionPrescription\",\"id\":\"")?;
     b.u(m, vp_idx as u64)?;
     b.byte(m, b'"')?;
+    emit_meta_profile(m, b, PROF_VISION_RX)?;
     if rx.has_expires {
-        b.s(
-            m,
-            b",\"extension\":[{\"url\":\"http://hl7.org/fhir/StructureDefinition/visionprescription-expirationDate\",\"valueDate\":\"",
-        )?;
+        b.s(m, b",\"extension\":[{\"url\":\"")?;
+        b.s(m, EXT_RX_EXPIRATION)?;
+        b.s(m, b"\",\"valueDate\":\"")?;
         write_iso_date(m, b, rx.date_written_days + rx.expires_offset as u32)?;
         b.s(m, b"\"}]")?;
     }
@@ -499,10 +523,13 @@ fn emit_prescription<M: Mem>(
     b.s(m, b"\",\"patient\":{\"reference\":\"resource:0\"},\"dateWritten\":\"")?;
     write_iso_date(m, b, rx.date_written_days)?;
     b.byte(m, b'"')?;
-    if let Some(pidx) = rx_prescriber_idx {
+    if let Some(pidx) = rx_prescriber_entry_idx {
         b.s(m, b",\"prescriber\":{\"reference\":\"resource:")?;
         b.u(m, pidx as u64)?;
         b.s(m, b"\"}")?;
+    } else {
+        b.s(m, b",\"prescriber\":")?;
+        b.s(m, DAR_UNKNOWN_PRESCRIBER)?;
     }
     b.s(m, b",\"lensSpecification\":[")?;
 
@@ -606,11 +633,20 @@ fn emit_prescription<M: Mem>(
     b.s(m, b"]}}")?;
     *entry_idx += 1;
 
-    // 3. Optional Pupillary Distance Observation (LOINC 79886-8)
+    // 2. Optional Pupillary Distance Observation (LOINC 8639-7)
     if rx.has_any_pd() {
-        let code = b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"79886-8\",\"display\":\"Pupillary distance\"}]}";
-        let pd_perf = rx_prescriber_idx.or(perf_idx);
-        emit_obs_start(m, b, entry_idx, code, pd_perf, Some(rx.date_written_days), None, b"")?;
+        let code = b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"8639-7\",\"display\":\"Eye Pupillary distance.binocular\"}]}";
+        let pd_perf = rx_prescriber_entry_idx.or(exam_perf_idx);
+        emit_obs_start(
+            m,
+            b,
+            entry_idx,
+            PROF_PD,
+            code,
+            pd_perf,
+            Some((rx.date_written_days, false, 0, 0)),
+            b"",
+        )?;
         if rx.has_pd {
             b.s(m, b",\"valueQuantity\":")?;
             emit_mm_qty(m, b, rx.pd_h)?;
@@ -644,20 +680,20 @@ pub fn render_output<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'
     let init_cap = rec
         .visits
         .n
-        .saturating_mul(2048)
-        .saturating_add(rec.prescriptions.n.saturating_mul(2048))
+        .saturating_mul(2560)
+        .saturating_add(rec.prescriptions.n.saturating_mul(2560))
         .saturating_add(4096);
     let mut b = Buf::new(m, init_cap)?;
 
-    if rec.shlink.present {
-        b.s(m, b"{\"bundle\":")?;
-    }
-    b.s(m, b"{\"resourceType\":\"Bundle\",\"type\":\"collection\",\"entry\":[")?;
+    b.s(m, b"{\"resourceType\":\"Bundle\"")?;
+    emit_meta_profile(m, &mut b, PROF_BUNDLE)?;
+    b.s(m, b",\"type\":\"collection\",\"entry\":[")?;
 
     let mut entry_idx: usize = 0;
 
     // 1. Patient (resource:0)
     b.s(m, b"{\"fullUrl\":\"resource:0\",\"resource\":{\"resourceType\":\"Patient\",\"id\":\"0\"")?;
+    emit_meta_profile(m, &mut b, PROF_PATIENT)?;
     let p = &rec.patient;
     if !p.family.is_empty() || p.ngiven > 0 {
         b.s(m, b",\"name\":[{")?;
@@ -701,60 +737,62 @@ pub fn render_output<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'
     b.s(m, b"}}")?;
     entry_idx += 1;
 
-    // 2. Optional Practitioner & Organization
-    let mut clinician_prac_idx: Option<usize> = None;
-    let mut perf_idx: Option<usize> = None;
-    if rec.clinician.present {
-        let c = &rec.clinician;
-        let emit_prac =
-            !c.name.is_empty() || c.has_npi || (c.clinic_name.is_empty() && !c.phone.is_empty());
-        if emit_prac {
-            clinician_prac_idx = Some(entry_idx);
-            perf_idx = Some(entry_idx);
-            b.s(m, b",{\"fullUrl\":\"resource:")?;
-            b.u(m, entry_idx as u64)?;
-            b.s(m, b"\",\"resource\":{\"resourceType\":\"Practitioner\",\"id\":\"")?;
-            b.u(m, entry_idx as u64)?;
-            b.byte(m, b'"')?;
-            if c.has_npi {
-                b.s(m, b",\"identifier\":[{\"system\":\"http://hl7.org/fhir/sid/us-npi\",\"value\":\"")?;
-                write_npi(m, &mut b, c.npi)?;
-                b.s(m, b"\"}]")?;
-            }
-            if !c.name.is_empty() {
-                b.s(m, b",\"name\":[{\"text\":")?;
-                b.jstr(m, text.slice_ref(c.name))?;
-                b.s(m, b"}]")?;
-            }
-            if c.clinic_name.is_empty() && !c.phone.is_empty() {
-                b.s(m, b",\"telecom\":[{\"system\":\"phone\",\"value\":")?;
-                b.jstr(m, text.slice_ref(c.phone))?;
-                b.s(m, b"}]")?;
-            }
-            b.s(m, b"}}")?;
-            entry_idx += 1;
+    // 2. Practitioners (resource:1 .. resource:npractitioners)
+    for i in 0..rec.npractitioners as usize {
+        let prac = at(&rec.practitioners, i);
+        b.s(m, b",{\"fullUrl\":\"resource:")?;
+        b.u(m, entry_idx as u64)?;
+        b.s(m, b"\",\"resource\":{\"resourceType\":\"Practitioner\",\"id\":\"")?;
+        b.u(m, entry_idx as u64)?;
+        b.byte(m, b'"')?;
+        emit_meta_profile(m, &mut b, PROF_PRACTITIONER)?;
+        if prac.has_npi {
+            b.s(m, b",\"identifier\":[{\"system\":\"http://hl7.org/fhir/sid/us-npi\",\"value\":\"")?;
+            write_npi(m, &mut b, prac.npi)?;
+            b.s(m, b"\"}]")?;
         }
-        if !c.clinic_name.is_empty() {
-            if perf_idx.is_none() {
-                perf_idx = Some(entry_idx);
-            }
-            b.s(m, b",{\"fullUrl\":\"resource:")?;
-            b.u(m, entry_idx as u64)?;
-            b.s(m, b"\",\"resource\":{\"resourceType\":\"Organization\",\"id\":\"")?;
-            b.u(m, entry_idx as u64)?;
-            b.s(m, b"\",\"name\":")?;
-            b.jstr(m, text.slice_ref(c.clinic_name))?;
-            if !c.phone.is_empty() {
-                b.s(m, b",\"telecom\":[{\"system\":\"phone\",\"value\":")?;
-                b.jstr(m, text.slice_ref(c.phone))?;
-                b.s(m, b"}]")?;
-            }
-            b.s(m, b"}}")?;
-            entry_idx += 1;
+        if !prac.name.is_empty() {
+            b.s(m, b",\"name\":[{\"text\":")?;
+            b.jstr(m, text.slice_ref(prac.name))?;
+            b.s(m, b"}]")?;
         }
+        if !prac.phone.is_empty() {
+            b.s(m, b",\"telecom\":[{\"system\":\"phone\",\"value\":")?;
+            b.jstr(m, text.slice_ref(prac.phone))?;
+            b.s(m, b"}]")?;
+        }
+        b.s(m, b"}}")?;
+        entry_idx += 1;
     }
 
-    // 3. Optional Condition (glaucomaDiagnosis)
+    // 3. Optional Organization
+    let mut org_entry_idx: Option<usize> = None;
+    if rec.organization.present {
+        org_entry_idx = Some(entry_idx);
+        b.s(m, b",{\"fullUrl\":\"resource:")?;
+        b.u(m, entry_idx as u64)?;
+        b.s(m, b"\",\"resource\":{\"resourceType\":\"Organization\",\"id\":\"")?;
+        b.u(m, entry_idx as u64)?;
+        b.byte(m, b'"')?;
+        emit_meta_profile(m, &mut b, PROF_ORGANIZATION)?;
+        b.s(m, b",\"name\":")?;
+        b.jstr(m, text.slice_ref(rec.organization.name))?;
+        if !rec.organization.phone.is_empty() {
+            b.s(m, b",\"telecom\":[{\"system\":\"phone\",\"value\":")?;
+            b.jstr(m, text.slice_ref(rec.organization.phone))?;
+            b.s(m, b"}]")?;
+        }
+        b.s(m, b"}}")?;
+        entry_idx += 1;
+    }
+
+    let exam_perf_idx: Option<usize> = match rec.exam_perf {
+        EXAM_PERF_PRAC0 => Some(1),
+        EXAM_PERF_ORG => org_entry_idx,
+        _ => None,
+    };
+
+    // 4. Optional Condition (glaucomaDiagnosis)
     let bl = &rec.baseline;
     if bl.has_dx {
         b.s(m, b",{\"fullUrl\":\"resource:")?;
@@ -762,6 +800,7 @@ pub fn render_output<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'
         b.s(m, b"\",\"resource\":{\"resourceType\":\"Condition\",\"id\":\"")?;
         b.u(m, entry_idx as u64)?;
         b.byte(m, b'"')?;
+        emit_meta_profile(m, &mut b, PROF_CONDITION)?;
         if bl.dx == DX_NONE {
             b.s(m, b",\"verificationStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-ver-status\",\"code\":\"refuted\",\"display\":\"Refuted\"}]}")?;
         } else if bl.dx == DX_SUSPECT {
@@ -775,9 +814,9 @@ pub fn render_output<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'
         } else {
             let dx_code: &[u8] = match bl.dx {
                 DX_NONE => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"23986001\",\"display\":\"Glaucoma\"}],\"text\":\"No glaucoma\"}",
-                DX_SUSPECT => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"373413006\",\"display\":\"Glaucoma suspect\"}]}",
+                DX_SUSPECT => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"833278008\",\"display\":\"Glaucoma suspect\"}]}",
                 DX_POAG => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"77075001\",\"display\":\"Primary open angle glaucoma\"}]}",
-                DX_PACG => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"392289008\",\"display\":\"Primary angle-closure glaucoma\"}]}",
+                DX_PACG => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"392288006\",\"display\":\"Primary angle-closure glaucoma\"}]}",
                 DX_NTG => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"50485007\",\"display\":\"Low tension glaucoma\"}]}",
                 DX_SECONDARY => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"95717004\",\"display\":\"Secondary glaucoma\"}]}",
                 _ => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"4210003\",\"display\":\"Ocular hypertension\"}]}",
@@ -788,19 +827,21 @@ pub fn render_output<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'
         entry_idx += 1;
     }
 
-    // 4. Optional MedicationStatement (dropRegimen)
+    // 5. Optional MedicationStatement (dropRegimen)
     if !bl.drop_regimen.is_empty() {
         b.s(m, b",{\"fullUrl\":\"resource:")?;
         b.u(m, entry_idx as u64)?;
         b.s(m, b"\",\"resource\":{\"resourceType\":\"MedicationStatement\",\"id\":\"")?;
         b.u(m, entry_idx as u64)?;
-        b.s(m, b"\",\"status\":\"active\",\"medicationCodeableConcept\":{\"text\":")?;
+        b.byte(m, b'"')?;
+        emit_meta_profile(m, &mut b, PROF_MED_STMT)?;
+        b.s(m, b",\"status\":\"active\",\"medicationCodeableConcept\":{\"text\":")?;
         b.jstr(m, text.slice_ref(bl.drop_regimen))?;
         b.s(m, b"},\"subject\":{\"reference\":\"resource:0\"},\"dosage\":[{\"route\":{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"54485002\",\"display\":\"Ophthalmic route\"}]}}]}}")?;
         entry_idx += 1;
     }
 
-    // 5. Optional Target IOP Goal(s) (OD then OS)
+    // 6. Optional Target IOP Goal(s) (OD then OS)
     if bl.has_target_od {
         emit_goal(m, &mut b, &mut entry_idx, true, bl.target_od)?;
     }
@@ -808,35 +849,34 @@ pub fn render_output<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'
         emit_goal(m, &mut b, &mut entry_idx, false, bl.target_os)?;
     }
 
-    // 6. Optional Pachymetry / Central Corneal Thickness Observation(s) (OD then OS)
+    // 7. Optional Pachymetry / Central Corneal Thickness Observation(s) (OD then OS)
     if bl.has_pachy_od {
-        let code = b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"79825-6\",\"display\":\"Corneal thickness Right cornea by Pachymetry\"}]}";
-        emit_obs_start(m, &mut b, &mut entry_idx, code, perf_idx, None, None, BODY_SITE_OD)?;
+        let code = b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"79825-6\",\"display\":\"Right cornea Central corneal thickness Pachymetry\"}]}";
+        emit_obs_start(m, &mut b, &mut entry_idx, PROF_PACHY, code, exam_perf_idx, None, BODY_SITE_OD)?;
         b.s(m, b",\"valueQuantity\":{\"value\":")?;
         b.u(m, bl.pachy_od as u64)?;
         b.s(m, b",\"unit\":\"um\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"um\"}}}")?;
     }
     if bl.has_pachy_os {
-        let code = b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"79826-4\",\"display\":\"Corneal thickness Left cornea by Pachymetry\"}]}";
-        emit_obs_start(m, &mut b, &mut entry_idx, code, perf_idx, None, None, BODY_SITE_OS)?;
+        let code = b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"79826-4\",\"display\":\"Left cornea Central corneal thickness Pachymetry\"}]}";
+        emit_obs_start(m, &mut b, &mut entry_idx, PROF_PACHY, code, exam_perf_idx, None, BODY_SITE_OS)?;
         b.s(m, b",\"valueQuantity\":{\"value\":")?;
         b.u(m, bl.pachy_os as u64)?;
         b.s(m, b",\"unit\":\"um\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"um\"}}}")?;
     }
 
-    // 7. Per-visit, per-eye lateralized Observations
+    // 8. Per-visit, per-eye lateralized Observations
     for i in 0..rec.visits.n {
         let v = rec.visits.get(i);
-        let tm = if v.has_time { Some(v.time_min) } else { None };
+        let eff = (v.date_days, v.has_time, v.time_min, v.tz_q15);
         let mut note_pending = if !v.note.is_empty() { Some(v.note) } else { None };
         if v.has_od {
             emit_eye_observations(
                 m,
                 &mut b,
                 &mut entry_idx,
-                perf_idx,
-                v.date_days,
-                tm,
+                exam_perf_idx,
+                eff,
                 true,
                 &v.od,
                 text,
@@ -848,9 +888,8 @@ pub fn render_output<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'
                 m,
                 &mut b,
                 &mut entry_idx,
-                perf_idx,
-                v.date_days,
-                tm,
+                exam_perf_idx,
+                eff,
                 false,
                 &v.os,
                 text,
@@ -859,28 +898,23 @@ pub fn render_output<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'
         }
     }
 
-    // 8. Per-prescription VisionPrescription (+ optional prescriber Practitioner & PD Observation)
+    // 9. Per-prescription VisionPrescription (+ optional PD Observation)
     for i in 0..rec.prescriptions.n {
         let rx = rec.prescriptions.get(i);
-        emit_prescription(
-            m,
-            &mut b,
-            &mut entry_idx,
-            clinician_prac_idx,
-            perf_idx,
-            &rx,
-            text,
-        )?;
+        emit_prescription(m, &mut b, &mut entry_idx, exam_perf_idx, &rx, text)?;
     }
 
     b.s(m, b"]}")?;
-    if rec.shlink.present {
-        b.s(m, b",\"shlink\":")?;
-        emit_shlink_json(m, &mut b, text, &rec.shlink);
-        b.byte(m, b'}')?;
-    }
     if b.oom {
         return Err(limit("output buffer exceeded memory limit"));
     }
-    Ok(b.into_slice())
+
+    let bundle_bytes = b.as_slice();
+    let mut env = Buf::new(m, bundle_bytes.len().saturating_add(512))?;
+    let shl_opt = if rec.shlink.present { Some(&rec.shlink) } else { None };
+    emit_card_contents_with_shl(m, &mut env, Some(bundle_bytes), text, shl_opt)?;
+    if env.oom {
+        return Err(limit("output buffer exceeded memory limit"));
+    }
+    Ok(env.into_slice())
 }

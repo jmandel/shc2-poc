@@ -12,7 +12,7 @@ Every valid `genetic-pedigree` codec input is a non-empty byte sequence of lengt
 [header: 1 byte][strpool section][structured bit-stream]
 ```
 
-The structured bit-stream is packed MSB-first (`shc2_codec_kit::BitWriter` / `BitReader`) and zero-padded to the final byte boundary. Calendar dates (`recordedDate`) are unsigned 16-bit day offsets since `1900-01-01` (`0..=65535`, covering `1900-01-01..=2079-06-06`).
+The structured bit-stream is packed MSB-first (`shc2_codec_kit::BitWriter` / `BitReader`) and zero-padded to the final byte boundary. Calendar dates (`pedigree-recorded-date`) are unsigned 16-bit day offsets since `1900-01-01` (`0..=65535`, covering `1900-01-01..=2079-06-06`).
 
 ## 2. Header Byte (Byte 0)
 
@@ -20,10 +20,10 @@ The structured bit-stream is packed MSB-first (`shc2_codec_kit::BitWriter` / `Bi
 |---|---|---|---|
 | `7..5` | `0xE0` | `version` | Must be `0`; any non-zero value (`1..=7`) returns `UNSUPPORTED`. |
 | `4` | `0x10` | `has_shlink` | `1` if an embedded SMART Health Link is present. |
-| `3` | `0x08` | `has_counselor` | `1` if `counselorName` is present. |
-| `2` | `0x04` | `has_clinic` | `1` if `clinicName` is present. |
-| `1` | `0x02` | `has_indication` | `1` if `indication` is present. |
-| `0` | `0x01` | `has_ancestry` | `1` if `ancestryNotes` is present. |
+| `3` | `0x08` | `has_counselor` | `1` if a genetic counselor `Practitioner` is present. |
+| `2` | `0x04` | `has_clinic` | `1` if a genetics clinic `Organization` is present. |
+| `1` | `0x02` | `has_indication` | `1` if `pedigree-indication` is present. |
+| `0` | `0x01` | `has_ancestry` | `1` if `pedigree-ancestry-notes` is present. |
 
 ## 3. String Pool Section (`shc2-codec-kit::strpool`)
 
@@ -40,25 +40,26 @@ Immediately after Byte 0 sits a byte-aligned `shc2-codec-kit::strpool` section u
 Every string MUST be non-empty valid UTF-8 with no ASCII control bytes (`< 0x20` or `0x7F`). Strings are pushed and pulled sequentially in exact deterministic traversal order:
 
 1. **Header metadata strings** (each present only when its header bit is `1`):
-   - `counselorName` (`1..=128` B)
-   - `clinicName` (`1..=128` B)
-   - `indication` (`1..=240` B)
-   - `ancestryNotes` (`1..=240` B)
-2. **Per-member strings** (in array index order `0..N-1`):
-   - `relationToProband` custom `CodeableConcept` strings when `relation == 31`.
-   - `id` when `has_id == 1` (`1..=16` B; unique across all members).
-   - `displayLabel` when `label_mode == 2` (`1..=64` B; rejected as non-canonical if equal to `RELATIONS[relation].default_label`).
-   - `name.family` when `has_family == 1` (`1..=64` B).
-   - `name.given[0..given_len]` when `given_len > 0` (`1..=4` strings, each `1..=48` B).
+   - `Practitioner.name[0].text` (`1..=128` B)
+   - `Organization.name` (`1..=128` B)
+   - `Group.extension[pedigree-indication]` (`1..=240` B)
+   - `Group.extension[pedigree-ancestry-notes]` (`1..=240` B)
+2. **Per-member strings** (in member index order `0..N-1`):
+   - `relationship` custom `CodeableConcept` strings when `relation == 31`.
+   - `pedigree-member-id` when `has_id == 1` (`1..=16` B; unique across all members).
+   - `pedigree-display-label` when `label_mode == 2` (`1..=64` B; rejected as non-canonical if equal to `RELATIONS[relation].default_label`).
+   - `family` name when `has_family == 1` (`1..=64` B).
+   - `given[0..given_len]` when `given_len > 0` (`1..=4` strings, each `1..=48` B).
    - For each condition `0..cond_len`:
-     - `condition` custom `CodeableConcept` strings when `condition == 31`.
-     - `customLabel` when `has_custom_label == 1` (`1..=96` B).
+     - `code` custom `CodeableConcept` strings when `condition == 31`.
+     - `code.text` label when `has_custom_label == 1` (`1..=96` B).
    - For each variant `0..var_len`:
      - `status` custom `CodeableConcept` strings when `status == 15`.
      - `gene` when `gene_code == 31` (`1..=24` B; MUST NOT match any of the 31 built-in gene symbols).
      - `variant` when `has_variant == 1` and either no prior variant string has been seen or `same_as_last == 0` (`1..=64` B; MUST NOT equal `last_variant` when `same_as_last == 0`).
 
 Each custom `CodeableConcept` escape packs `ncodings` (`3` bits, `0..=4`), `has_text` (`1` bit; `ncodings == 0 && !has_text` returns `MALFORMED`), then per coding `3` presence bits `(has_system, has_code, has_display)` (at least one `1`) with present strings in `strpool` (`system` `1..=128` B, `code` `1..=64` B, `display` `1..=128` B), followed by `text` (`1..=240` B) in `strpool` when `has_text == 1`.
+
 3. **Embedded SMART Health Link text** (when `has_shlink == 1`, via `shc2_codec_kit::shlink::encode_shlink_pooled`):
    - `url` body (suffix after `"https://"` when `is_https == 1`, else full URL).
    - Custom `flag` (when `has_flag == 1` and `flag_kind == 3`).
@@ -89,7 +90,7 @@ Immediately following the string pool section (MSB-first bit stream):
      - `has_extra_graph` (`1` bit)
    - **Optional scalar & graph fields (present only when their bit is `1`):**
      - `birth_year_off` (`8` bits): `birthYear - 1850` (`0..=250`; `251..=255` returns `MALFORMED`).
-     - `age_years` (`7` bits): `0..=120` (`121..=127` returns `MALFORMED`).
+     - `age_years` (`7` bits): `1..=120` (`0` and `121..=127` return `MALFORMED`, enforcing FHIR R4 `age-1`).
      - `deceased_year_off` (`8` bits): `deceasedYear - 1850` (`0..=250`; `251..=255` returns `MALFORMED`; when `has_birth_year == 1`, MUST satisfy `birthYear <= deceasedYear <= birthYear + 130`).
      - `mother_index` (`6` bits): `< N`, `!= i`.
      - `father_index` (`6` bits): `< N`, `!= i`, and `!= mother_index` when both are present.
@@ -99,15 +100,15 @@ Immediately following the string pool section (MSB-first bit stream):
        - `monozygotic` (`1` bit, present ONLY when `twin_group > 0`)
        - `has_consang` (`1` bit)
        - `consang_partner_index` (`6` bits, present ONLY when `has_consang == 1`; `< N`, `!= i`)
-       - `fmh_status` (`2` bits): `0` = `completed` (default), `1` = `partial`, `2` = `entered-in-error`, `3` = `health-unknown` (non-zero MUST only appear on `i > 0`)
+       - `fmh_status` (`2` bits): `0` = `completed` (default), `1` = `partial`, `2` = `health-unknown`, `3` = reserved (`MALFORMED`); non-zero MUST only appear on `i > 0`
    - **Conditions (`0..=8`):**
      - `has_conditions` (`1` bit).
      - When `1`: `cond_count_minus_1` (`3` bits, `0..=7` -> `1..=8`), followed by each condition:
        - `condition` (`5` bits, `0..=27` built-ins, `28..=30` reserved/`MALFORMED`, `31` = `CodeableConcept` escape payload immediately following).
-       - `has_custom_label` (`1` bit; MUST be `1` when `condition == 27` (`other`), MUST be `0` when `condition == 31`).
+       - `has_custom_label` (`1` bit; MUST be `1` when `condition == 27` (text-only), MUST be `0` when `condition == 31`).
        - `has_onset_age` (`1` bit).
        - `contributed_to_death` (`1` bit; MUST be `0` unless `vital_status == deceased`).
-       - `onset_age` (`7` bits, present ONLY when `has_onset_age == 1`; `0..=120` and `<= age_years` when `has_age_years == 1`).
+       - `onset_age` (`7` bits, present ONLY when `has_onset_age == 1`; `1..=120` and `<= age_years` when `has_age_years == 1`).
    - **Genetic Variants (`0..=4`):**
      - `has_variants` (`1` bit).
      - When `1`: `var_count_minus_1` (`2` bits, `0..=3` -> `1..=4`), followed by each variant:
@@ -121,9 +122,9 @@ Immediately following the string pool section (MSB-first bit stream):
 
 ## 5. Graph Validation & Canonicality
 
-Both `shc_encode` and `shc_decode` run an iterative 3-color depth-first search over all `(motherIndex, fatherIndex)` edges and reject any cycle (including self-loops and multi-node cycles) as `MALFORMED`.
+Both `shc_encode` and `shc_decode` run an iterative 3-color depth-first search over all `(mother_index, father_index)` edges and reject any cycle (including self-loops and multi-node cycles) as `MALFORMED`.
 
-After decoding and validating the `Pedigree`, `decode_wire` re-encodes it with `encode_wire` and requires exact byte-for-byte equality with the input. Any non-optimal string-pool compression mode, un-elided default `displayLabel`, repeated variant string not using `same_as_last`, built-in gene placed in the escape pool, unpacked `"https://"` URL, or non-zero padding bits returns `MALFORMED`.
+After decoding and validating the `Pedigree`, `decode_wire` re-encodes it with `encode_wire` and requires exact byte-for-byte equality with the input. Any non-optimal string-pool compression mode, un-elided default display label, repeated variant string not using `same_as_last`, built-in gene/relationship/condition/status placed in an escape slot, unpacked `"https://"` URL, or non-zero padding bits returns `MALFORMED`.
 
 ## 6. Test Vectors
 

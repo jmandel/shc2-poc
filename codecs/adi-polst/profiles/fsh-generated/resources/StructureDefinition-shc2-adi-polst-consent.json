@@ -1,0 +1,393 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-adi-polst-consent",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-consent",
+  "version": "0.1.0",
+  "name": "Shc2AdiPolstConsent",
+  "title": "SHC2 ADI/POLST Closed Consent",
+  "status": "draft",
+  "description": "Closed FHIR R4 Consent profile for Advance Directives & POLST legal authority; always emits policyRule to satisfy R4 ppc-1.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Consent",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Consent",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Consent",
+        "path": "Consent",
+        "constraint": [
+          {
+            "key": "shc2-adi-consent-cat-loinc",
+            "severity": "error",
+            "human": "Consent.category[0] must include LOINC#42348-3",
+            "expression": "category.first().coding.where(system = 'http://loinc.org' and code = '42348-3').exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-consent"
+          }
+        ]
+      },
+      {
+        "id": "Consent.meta.versionId",
+        "path": "Consent.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Consent.meta.lastUpdated",
+        "path": "Consent.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Consent.meta.source",
+        "path": "Consent.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Consent.meta.security",
+        "path": "Consent.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Consent.meta.tag",
+        "path": "Consent.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Consent.implicitRules",
+        "path": "Consent.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Consent.language",
+        "path": "Consent.language",
+        "max": "0"
+      },
+      {
+        "id": "Consent.text",
+        "path": "Consent.text",
+        "max": "0"
+      },
+      {
+        "id": "Consent.contained",
+        "path": "Consent.contained",
+        "max": "0"
+      },
+      {
+        "id": "Consent.extension",
+        "path": "Consent.extension",
+        "max": "0"
+      },
+      {
+        "id": "Consent.modifierExtension",
+        "path": "Consent.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Consent.identifier",
+        "path": "Consent.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Consent.status",
+        "path": "Consent.status",
+        "fixedCode": "active"
+      },
+      {
+        "id": "Consent.scope",
+        "path": "Consent.scope",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "adr",
+              "system": "http://terminology.hl7.org/CodeSystem/consentscope"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Consent.category",
+        "path": "Consent.category",
+        "max": "2",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Consent.patient",
+        "path": "Consent.patient",
+        "min": 1,
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Consent.patient.extension",
+        "path": "Consent.patient.extension",
+        "max": "0"
+      },
+      {
+        "id": "Consent.patient.reference",
+        "path": "Consent.patient.reference",
+        "min": 1
+      },
+      {
+        "id": "Consent.patient.type",
+        "path": "Consent.patient.type",
+        "max": "0"
+      },
+      {
+        "id": "Consent.patient.identifier",
+        "path": "Consent.patient.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Consent.patient.display",
+        "path": "Consent.patient.display",
+        "max": "0"
+      },
+      {
+        "id": "Consent.dateTime",
+        "path": "Consent.dateTime",
+        "min": 1
+      },
+      {
+        "id": "Consent.performer",
+        "path": "Consent.performer",
+        "max": "1",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Consent.performer.extension",
+        "path": "Consent.performer.extension",
+        "max": "0"
+      },
+      {
+        "id": "Consent.performer.reference",
+        "path": "Consent.performer.reference",
+        "min": 1
+      },
+      {
+        "id": "Consent.performer.type",
+        "path": "Consent.performer.type",
+        "max": "0"
+      },
+      {
+        "id": "Consent.performer.identifier",
+        "path": "Consent.performer.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Consent.performer.display",
+        "path": "Consent.performer.display",
+        "max": "0"
+      },
+      {
+        "id": "Consent.organization",
+        "path": "Consent.organization",
+        "max": "0"
+      },
+      {
+        "id": "Consent.source[x]",
+        "path": "Consent.source[x]",
+        "max": "0"
+      },
+      {
+        "id": "Consent.policy",
+        "path": "Consent.policy",
+        "max": "0"
+      },
+      {
+        "id": "Consent.policyRule",
+        "path": "Consent.policyRule",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Consent.policyRule.coding",
+        "path": "Consent.policyRule.coding",
+        "max": "0"
+      },
+      {
+        "id": "Consent.policyRule.text",
+        "path": "Consent.policyRule.text",
+        "min": 1
+      },
+      {
+        "id": "Consent.verification",
+        "path": "Consent.verification",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision",
+        "path": "Consent.provision",
+        "min": 1
+      },
+      {
+        "id": "Consent.provision.extension",
+        "path": "Consent.provision.extension",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.modifierExtension",
+        "path": "Consent.provision.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.type",
+        "path": "Consent.provision.type",
+        "min": 1,
+        "fixedCode": "permit"
+      },
+      {
+        "id": "Consent.provision.period",
+        "path": "Consent.provision.period",
+        "min": 1,
+        "type": [
+          {
+            "code": "Period",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-period"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Consent.provision.actor",
+        "path": "Consent.provision.actor",
+        "max": "4"
+      },
+      {
+        "id": "Consent.provision.actor.extension",
+        "path": "Consent.provision.actor.extension",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.actor.modifierExtension",
+        "path": "Consent.provision.actor.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.actor.role",
+        "path": "Consent.provision.actor.role",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Consent.provision.actor.reference",
+        "path": "Consent.provision.actor.reference",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Consent.provision.actor.reference.extension",
+        "path": "Consent.provision.actor.reference.extension",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.actor.reference.reference",
+        "path": "Consent.provision.actor.reference.reference",
+        "min": 1
+      },
+      {
+        "id": "Consent.provision.actor.reference.type",
+        "path": "Consent.provision.actor.reference.type",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.actor.reference.identifier",
+        "path": "Consent.provision.actor.reference.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.actor.reference.display",
+        "path": "Consent.provision.actor.reference.display",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.action",
+        "path": "Consent.provision.action",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.securityLabel",
+        "path": "Consent.provision.securityLabel",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.purpose",
+        "path": "Consent.provision.purpose",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.class",
+        "path": "Consent.provision.class",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.code",
+        "path": "Consent.provision.code",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.dataPeriod",
+        "path": "Consent.provision.dataPeriod",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.data",
+        "path": "Consent.provision.data",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.provision",
+        "path": "Consent.provision.provision",
+        "max": "0"
+      }
+    ]
+  }
+}

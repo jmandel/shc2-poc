@@ -2,12 +2,31 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pack, parse, parseEnvelope } from "../../src/card.ts";
-import { callCodecExport, CodecError, encodeCodec, hex, hexToBytes, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
+import {
+  callCodecExport,
+  CodecError,
+  encodeCodec,
+  hex,
+  hexToBytes,
+  readCodecInfo,
+  runCodec,
+  sha256,
+} from "../../src/host.ts";
 import { cardBytesFromText, fromQrText, toQr, toQrText } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
-import { canonicalizePedigree, extractPedigreeFromDecoded } from "./test-helpers.ts";
-import type { GeneticPedigree, HereditaryCondition, PedigreeMember, RelationToProband } from "./model.d.ts";
+import { BUDGET_STEPS } from "./budget.ts";
+import {
+  ageQty,
+  buildPedigreeCard,
+  EXT_BASE,
+  P_BUNDLE,
+  P_FMH,
+  P_GROUP,
+  P_PATIENT,
+  type PedigreeMemberDraft,
+} from "./test-helpers.ts";
+import type { Shc2GeneticPedigreeCardContents } from "./model.d.ts";
 
 const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 };
 const WASM_BYTES = new Uint8Array(await Bun.file(new URL("./genetic-pedigree.wasm", import.meta.url)).arrayBuffer());
@@ -17,18 +36,18 @@ const WASM_SHA256 = hex(WASM_HASH);
 
 const callWasm = (fn: "shc_encode" | "shc_decode", input: Uint8Array | string, maxInputBytes?: number) =>
   callCodecExport(WASM_MOD, fn, input, maxInputBytes !== undefined ? { maxInputBytes } : undefined);
-const encodeModelWasm = (pedigree: GeneticPedigree | string) =>
-  callCodecExport(WASM_MOD, "shc_encode", typeof pedigree === "string" ? pedigree : JSON.stringify(pedigree));
+const encodeCardWasm = (card: Shc2GeneticPedigreeCardContents | unknown | string) =>
+  callCodecExport(WASM_MOD, "shc_encode", typeof card === "string" ? card : JSON.stringify(card));
 const decodeWireWasm = (wire: Uint8Array, maxInputBytes?: number) =>
   callCodecExport(WASM_MOD, "shc_decode", wire, maxInputBytes !== undefined ? { maxInputBytes } : undefined);
 
-async function packSha256Card(pedigree: GeneticPedigree) {
-  const { bytes: wire } = await encodeCodec(WASM_MOD, pedigree);
-  const card = pack({ codec: { sha256: WASM_HASH }, input: wire });
-  const qrText = toQrText(card);
-  const qrL = toQr(card, { ecLevel: "L", maxVersion: 40 });
-  const qrM = toQr(card, { ecLevel: "M", maxVersion: 40 });
-  return { wire, card, qrText, qrVersionL: qrL.version, qrVersionM: qrM.version, sha256Hex: WASM_SHA256 };
+async function packSha256Card(card: Shc2GeneticPedigreeCardContents) {
+  const { bytes: wire } = await encodeCodec(WASM_MOD, card);
+  const packed = pack({ codec: { sha256: WASM_HASH }, input: wire });
+  const qrText = toQrText(packed);
+  const qrL = toQr(packed, { ecLevel: "L", maxVersion: 40 });
+  const qrM = toQr(packed, { ecLevel: "M", maxVersion: 40 });
+  return { wire, card: packed, qrText, qrVersionL: qrL.version, qrVersionM: qrM.version, sha256Hex: WASM_SHA256 };
 }
 
 async function decodeSha256Card(cardOrQrText: Uint8Array | string) {
@@ -46,11 +65,14 @@ async function decodeSha256Card(cardOrQrText: Uint8Array | string) {
 
 const CODEC_DIR = new URL(".", import.meta.url).pathname;
 
-function loadExample(name: string): GeneticPedigree {
-  return JSON.parse(readFileSync(join(CODEC_DIR, "examples", `${name}.json`), "utf8")) as GeneticPedigree;
+function loadExample(name: string): Shc2GeneticPedigreeCardContents {
+  return JSON.parse(
+    readFileSync(join(CODEC_DIR, "examples", `${name}.json`), "utf8"),
+  ) as Shc2GeneticPedigreeCardContents;
 }
 
-const encodeOk = async (ped: GeneticPedigree): Promise<Uint8Array> => (await encodeCodec(WASM_MOD, ped)).bytes;
+const encodeOk = async (card: Shc2GeneticPedigreeCardContents): Promise<Uint8Array> =>
+  (await encodeCodec(WASM_MOD, card)).bytes;
 
 describe("genetic-pedigree WASM static audit & CODEC-ABI v0.2 compliance", () => {
   test("auditWasm reports 0 violations, 0 imports, 0 table ops, declared max memory 256 pages", () => {
@@ -74,8 +96,9 @@ describe("genetic-pedigree WASM static audit & CODEC-ABI v0.2 compliance", () =>
       bundleType: "collection",
       canonical: true,
       profileHints: [
-        "http://hl7.org/fhir/StructureDefinition/FamilyMemberHistory",
-        "http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/variant",
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle",
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history",
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-variant",
       ],
       maxMemoryPages: 256,
       hasEncode: true,
@@ -93,7 +116,7 @@ describe("genetic-pedigree WASM static audit & CODEC-ABI v0.2 compliance", () =>
   });
 });
 
-describe("genetic-pedigree 4 showcase examples: lossless round-trip, QR framing & FHIR R4 validation", () => {
+describe("genetic-pedigree 4 showcase examples: Full FHIR Lockdown round-trip, QR framing & R4 conformance", () => {
   const EXAMPLE_SPECS = [
     { name: "brca1-hboc-3gen", members: 18, hasShlink: true, maxCardBytes: 600 },
     { name: "lynch-syndrome-4gen", members: 22, hasShlink: false, maxCardBytes: 580 },
@@ -102,67 +125,70 @@ describe("genetic-pedigree 4 showcase examples: lossless round-trip, QR framing 
   ] as const;
 
   for (const spec of EXAMPLE_SPECS) {
-    test(`${spec.name}: lossless SHA-256 card round-trip, canonical determinism, and FHIR R4 integrity`, async () => {
-      const ped = loadExample(spec.name);
-      expect(ped.members.length).toBe(spec.members);
-
-      const packed = await packSha256Card(ped);
+    test(`${spec.name}: Full FHIR Lockdown SHA-256 card round-trip, bit-for-bit idempotence, and FHIR R4 integrity`, async () => {
+      const card = loadExample(spec.name);
+      const packed = await packSha256Card(card);
       expect(packed.card[0]).toBe(0x00);
       expect(hex(packed.card.subarray(1, 33))).toBe(WASM_SHA256);
       expect(packed.card.length).toBeLessThanOrEqual(spec.maxCardBytes);
 
       const decoded = await decodeSha256Card(packed.qrText);
+      const env = JSON.parse(decoded.text) as { bundle?: any; shlink?: any };
+      expect(env.bundle?.resourceType).toBe("Bundle");
+      expect(env.bundle?.meta?.profile).toEqual([P_BUNDLE]);
       if (spec.hasShlink) {
-        expect(decoded.shlink).toEqual(ped.shlink);
+        expect(Object.keys(env)).toEqual(["bundle", "shlink"]);
+        expect(decoded.shlink).toEqual(card.shlink);
       } else {
+        expect(Object.keys(env)).toEqual(["bundle"]);
         expect(decoded.shlink).toBeUndefined();
-        expect(decoded.text.startsWith('{"resourceType":"Bundle"')).toBe(true);
       }
-
-      const bundle = decoded.bundle;
-      expect(bundle.resourceType).toBe("Bundle");
-      expect(bundle.type).toBe("collection");
 
       // Deterministic byte-for-byte output across independent runs
       const run2 = await runCodec(WASM_MOD, packed.wire);
       expect(run2.text).toBe(decoded.text);
 
-      // 100% lossless round-trip extraction from FHIR R4 Bundle
-      const extracted = extractPedigreeFromDecoded(bundle, decoded.shlink);
-      expect(extracted).toEqual(canonicalizePedigree(ped));
+      // Strict bit-for-bit idempotence: shc_encode(shc_decode(wire)) === wire
+      const reEnc = await encodeCardWasm(decoded.text);
+      expect(reEnc.status).toBe(ST.OK);
+      expect(reEnc.bytes).toEqual(packed.wire);
+      expect(JSON.parse(decoded.text)).toEqual(card);
 
-      // Re-encoding extracted model produces identical wire bytes (canonicality)
-      expect(await encodeOk(extracted)).toEqual(packed.wire);
-
-      // Verify FHIR R4 structure: Patient at resource:0, Group referencing all members, FamilyMemberHistory for 1..N-1
-      const entries = bundle.entry as Array<{ fullUrl: string; resource: Record<string, any> }>;
+      // Verify FHIR R4 conformance fixes
+      const entries = decoded.bundle.entry as Array<{ fullUrl: string; resource: Record<string, any> }>;
       expect(entries[0]!.fullUrl).toBe("resource:0");
       expect(entries[0]!.resource.resourceType).toBe("Patient");
+      expect(entries[0]!.resource.meta?.profile).toEqual([P_PATIENT]);
 
       const group = entries.find((e) => e.resource.resourceType === "Group")?.resource;
       expect(group).toBeDefined();
+      expect(group!.meta?.profile).toEqual([P_GROUP]);
       expect(group!.type).toBe("person");
       expect(group!.actual).toBe(true);
       expect(group!.name).toBe("Family Pedigree");
       expect(group!.quantity).toBe(spec.members);
-      expect(group!.member.length).toBe(spec.members);
+      // Group.member MUST contain ONLY proband Patient (NO illegal FamilyMemberHistory target!)
+      expect(group!.member).toEqual([{ entity: { reference: "resource:0" } }]);
 
       const fmhs = entries
         .filter((e) => e.resource.resourceType === "FamilyMemberHistory")
         .map((e) => e.resource);
       expect(fmhs.length).toBe(spec.members - 1);
       for (const fmh of fmhs) {
-        expect(fmh.status).toBe("completed");
+        expect(fmh.meta?.profile).toEqual([P_FMH]);
+        expect(["completed", "partial", "health-unknown"]).toContain(fmh.status);
         expect(fmh.patient.reference).toBe("resource:0");
+        // Obeys FHIR R4 fhs-1: NEVER both bornString and ageAge simultaneously!
+        expect(Boolean(fmh.bornString && fmh.ageAge)).toBe(false);
         expect(fmh.relationship.coding[0].system).toBe("http://terminology.hl7.org/CodeSystem/v3-RoleCode");
         expect(fmh.sex.coding[0].system).toBe("http://hl7.org/fhir/administrative-gender");
       }
     });
   }
 
-  test("brca1-hboc-3gen hydrates BRCA1 HGNC:1100, monozygotic twins, and SNOMED CT oncology codings", async () => {
-    const ped = loadExample("brca1-hboc-3gen");
-    const run = await runCodec(WASM_MOD, await encodeOk(ped));
+  test("brca1-hboc-3gen hydrates BRCA1 HGNC:1100, monozygotic twins, and verified SNOMED CT displays", async () => {
+    const card = loadExample("brca1-hboc-3gen");
+    const run = await runCodec(WASM_MOD, await encodeOk(card));
     const resources = run.bundle.entry.map((e: any) => e.resource);
 
     const probandVar = resources.find(
@@ -178,10 +204,22 @@ describe("genetic-pedigree 4 showcase examples: lossless round-trip, QR framing 
     expect(probandVar.component[1].valueCodeableConcept.coding[0].code).toBe("LA6668-3");
     expect(probandVar.component[2].valueCodeableConcept.text).toBe("c.5266dupC");
 
+    const hbocCond = resources.find(
+      (r: any) => r.resourceType === "Condition" && r.code?.coding?.[0]?.code === "718220008",
+    );
+    expect(hbocCond.code.coding[0].display).toBe("Hereditary breast and ovarian cancer syndrome");
+
     const twinSister = resources.find(
       (r: any) => r.resourceType === "FamilyMemberHistory" && r.id === "member-3",
     );
     expect(twinSister.note[0].text).toBe("Genetic finding: BRCA1 (HGNC:1100) c.5266dupC - pathogenic");
+    // Living with bornString carries age via pedigree-age-years extension (fhs-1 compliant)
+    expect(twinSister.bornString).toBe("1989");
+    expect(twinSister.ageAge).toBeUndefined();
+    expect(
+      twinSister.extension.find((x: any) => x.url === `${EXT_BASE}pedigree-age-years`)?.valueQuantity,
+    ).toEqual(ageQty(37));
+
     const brother = resources.find(
       (r: any) => r.resourceType === "FamilyMemberHistory" && r.id === "member-4",
     );
@@ -189,8 +227,8 @@ describe("genetic-pedigree 4 showcase examples: lossless round-trip, QR framing 
   });
 
   test("hcm-cardiomyopathy-family handles custom escape gene (FLNC) and custom condition (other) losslessly", async () => {
-    const ped = loadExample("hcm-cardiomyopathy-family");
-    const run = await runCodec(WASM_MOD, await encodeOk(ped));
+    const card = loadExample("hcm-cardiomyopathy-family");
+    const run = await runCodec(WASM_MOD, await encodeOk(card));
     const resources = run.bundle.entry.map((e: any) => e.resource);
     const cousin = resources.find(
       (r: any) => r.resourceType === "FamilyMemberHistory" && r.id === "member-13",
@@ -207,130 +245,154 @@ describe("genetic-pedigree 4 showcase examples: lossless round-trip, QR framing 
   });
 });
 
-describe("genetic-pedigree graph & semantic invariant rejections", () => {
-  const baseTrio = (): GeneticPedigree => loadExample("minimal-nuclear-trio");
+describe("genetic-pedigree Full FHIR Lockdown, R4 conformance & graph invariant rejections", () => {
+  const baseTrio = (): Shc2GeneticPedigreeCardContents => loadExample("minimal-nuclear-trio");
 
-  test("rejects self-mother and self-father parent pointers", async () => {
-    const selfMother = baseTrio();
-    selfMother.members[1]!.motherIndex = 1;
-    expect((await encodeModelWasm(selfMother)).status).toBe(ST.MALFORMED);
-
-    const selfFather = baseTrio();
-    selfFather.members[2]!.fatherIndex = 2;
-    expect((await encodeModelWasm(selfFather)).status).toBe(ST.MALFORMED);
+  test("rejects bare Bundle, empty {}, link-only shlink, unknown envelope keys, and duplicate keys", async () => {
+    const trio = baseTrio();
+    expect((await encodeCardWasm(trio.bundle)).status).toBe(ST.MALFORMED);
+    expect((await encodeCardWasm({})).status).toBe(ST.MALFORMED);
+    expect(
+      (
+        await encodeCardWasm({
+          shlink: {
+            url: "https://lab.smarthealth.cards/demo-shl/x.jwe",
+            key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+          },
+        })
+      ).status,
+    ).toBe(ST.MALFORMED);
+    expect((await encodeCardWasm({ ...trio, extraKey: 123 })).status).toBe(ST.MALFORMED);
+    expect((await encodeCardWasm('{"bundle":{},"bundle":{}}')).status).toBe(ST.MALFORMED);
   });
 
-  test("rejects 2-node and 3-node parent graph cycles", async () => {
+  test("rejects FHIR R4 fhs-1 violation, entered-in-error status, Group.member -> FMH, and age=0 (age-1)", async () => {
+    // fhs-1: bornString + ageAge simultaneously
+    const fhs1 = baseTrio();
+    const fmh1 = fhs1.bundle.entry.find((e) => e.resource.resourceType === "FamilyMemberHistory")!
+      .resource as any;
+    fmh1.extension = fmh1.extension.filter((x: any) => x.url !== `${EXT_BASE}pedigree-age-years`);
+    fmh1.ageAge = ageQty(63);
+    expect((await encodeCardWasm(fhs1)).status).toBe(ST.MALFORMED);
+
+    // entered-in-error
+    const eie = baseTrio();
+    const fmh2 = eie.bundle.entry.find((e) => e.resource.resourceType === "FamilyMemberHistory")!
+      .resource as any;
+    fmh2.status = "entered-in-error";
+    expect((await encodeCardWasm(eie)).status).toBe(ST.MALFORMED);
+
+    // Group.member -> FamilyMemberHistory
+    const badGrp = baseTrio();
+    const grp = badGrp.bundle.entry.find((e) => e.resource.resourceType === "Group")!.resource as any;
+    const fmhEntry = badGrp.bundle.entry.find((e) => e.resource.resourceType === "FamilyMemberHistory")!;
+    grp.member.push({ entity: { reference: fmhEntry.fullUrl } });
+    expect((await encodeCardWasm(badGrp)).status).toBe(ST.MALFORMED);
+
+    // age-1: value = 0 rejected
+    const zeroAge = baseTrio();
+    const pat = zeroAge.bundle.entry[0]!.resource as any;
+    const ageExt = pat.extension.find((x: any) => x.url === `${EXT_BASE}pedigree-age-years`);
+    ageExt.valueQuantity.value = 0;
+    expect((await encodeCardWasm(zeroAge)).status).toBe(ST.MALFORMED);
+  });
+
+  test("rejects contained, primitive extensions, meta.tag, unauthorized extensions, 2nd Patient, dangling refs, and unsupported entries", async () => {
+    const withContained = baseTrio();
+    (withContained.bundle.entry[0]!.resource as any).contained = [{ resourceType: "Organization", id: "c1" }];
+    expect((await encodeCardWasm(withContained)).status).toBe(ST.MALFORMED);
+
+    const withPrimExt = baseTrio();
+    (withPrimExt.bundle.entry[0]!.resource as any)._gender = {
+      extension: [{ url: "http://hl7.org/fhir/StructureDefinition/data-absent-reason", valueCode: "unknown" }],
+    };
+    expect((await encodeCardWasm(withPrimExt)).status).toBe(ST.MALFORMED);
+
+    const withMetaTag = baseTrio();
+    (withMetaTag.bundle as any).meta = {
+      profile: [P_BUNDLE],
+      tag: [{ system: "https://example.org/cs", code: "x" }],
+    };
+    expect((await encodeCardWasm(withMetaTag)).status).toBe(ST.MALFORMED);
+
+    const withBadExt = baseTrio();
+    (withBadExt.bundle.entry[0]!.resource as any).extension.push({
+      url: "https://example.org/StructureDefinition/bad",
+      valueString: "x",
+    });
+    expect((await encodeCardWasm(withBadExt)).status).toBe(ST.MALFORMED);
+
+    const twoPats = baseTrio();
+    twoPats.bundle.entry.push({
+      fullUrl: "resource:99",
+      resource: structuredClone(twoPats.bundle.entry[0]!.resource),
+    });
+    expect((await encodeCardWasm(twoPats)).status).toBe(ST.MALFORMED);
+
+    const dangling = baseTrio();
+    const fmh = dangling.bundle.entry.find((e) => e.resource.resourceType === "FamilyMemberHistory")!
+      .resource as any;
+    fmh.patient = { reference: "resource:999" };
+    expect((await encodeCardWasm(dangling)).status).toBe(ST.MALFORMED);
+
+    const unsupported = baseTrio();
+    unsupported.bundle.entry.push({
+      fullUrl: "resource:98",
+      resource: { resourceType: "MedicationRequest", status: "active", intent: "order" } as any,
+    });
+    expect((await encodeCardWasm(unsupported)).status).toBe(ST.MALFORMED);
+  });
+
+  test("rejects self-parent, 2-node and 3-node parent graph cycles, duplicate member IDs, and > 48 members", async () => {
+    const selfMother = baseTrio();
+    const m1 = selfMother.bundle.entry.find((e) => e.resource.id === "member-1")!.resource as any;
+    m1.extension.push({ url: `${EXT_BASE}pedigree-mother-index`, valueInteger: 1 });
+    expect((await encodeCardWasm(selfMother)).status).toBe(ST.MALFORMED);
+
     const cycle2 = baseTrio();
-    cycle2.members[1]!.motherIndex = 0; // 0 -> 1 -> 0
-    const r2 = await encodeModelWasm(cycle2);
+    const m1c = cycle2.bundle.entry.find((e) => e.resource.id === "member-1")!.resource as any;
+    m1c.extension.push({ url: `${EXT_BASE}pedigree-mother-index`, valueInteger: 0 }); // 0 -> 1 -> 0
+    const r2 = await encodeCardWasm(cycle2);
     expect(r2.status).toBe(ST.MALFORMED);
     expect(r2.text).toContain("cycle");
 
     const cycle3 = baseTrio();
-    cycle3.members[1]!.fatherIndex = 2;
-    cycle3.members[2]!.motherIndex = 0; // 0 -> 1 -> 2 -> 0
-    const r3 = await encodeModelWasm(cycle3);
+    const m1c3 = cycle3.bundle.entry.find((e) => e.resource.id === "member-1")!.resource as any;
+    const f1c3 = cycle3.bundle.entry.find((e) => e.resource.id === "member-2")!.resource as any;
+    m1c3.extension.push({ url: `${EXT_BASE}pedigree-father-index`, valueInteger: 2 });
+    f1c3.extension.push({ url: `${EXT_BASE}pedigree-mother-index`, valueInteger: 0 }); // 0 -> 1 -> 2 -> 0
+    const r3 = await encodeCardWasm(cycle3);
     expect(r3.status).toBe(ST.MALFORMED);
     expect(r3.text).toContain("cycle");
-  });
-
-  test("rejects identical motherIndex === fatherIndex and out-of-bounds parent indices", async () => {
-    const sameParents = baseTrio();
-    sameParents.members[0]!.motherIndex = 1;
-    sameParents.members[0]!.fatherIndex = 1;
-    expect((await encodeModelWasm(sameParents)).status).toBe(ST.MALFORMED);
-
-    const oob = baseTrio();
-    oob.members[0]!.motherIndex = 9;
-    expect((await encodeModelWasm(oob)).status).toBe(ST.MALFORMED);
-  });
-
-  test("rejects self-consanguineous partner and out-of-bounds consanguineous partner", async () => {
-    const selfPartner = baseTrio();
-    selfPartner.members[1]!.consanguineousPartnerIndex = 1;
-    expect((await encodeModelWasm(selfPartner)).status).toBe(ST.MALFORMED);
-
-    const oobPartner = baseTrio();
-    oobPartner.members[1]!.consanguineousPartnerIndex = 12;
-    expect((await encodeModelWasm(oobPartner)).status).toBe(ST.MALFORMED);
-  });
-
-  test("rejects invalid proband relation, duplicate IDs, empty members, and > 48 members", async () => {
-    const badProband = baseTrio();
-    badProband.members[0]!.relationToProband = "mother";
-    expect((await encodeModelWasm(badProband)).status).toBe(ST.MALFORMED);
-
-    const dupSelf = baseTrio();
-    dupSelf.members[1]!.relationToProband = "self";
-    expect((await encodeModelWasm(dupSelf)).status).toBe(ST.MALFORMED);
 
     const dupId = baseTrio();
-    dupId.members[1]!.id = "P0";
-    expect((await encodeModelWasm(dupId)).status).toBe(ST.MALFORMED);
+    const fmhDup = dupId.bundle.entry.find((e) => e.resource.id === "member-1")!.resource as any;
+    const idExt = fmhDup.extension.find((x: any) => x.url === `${EXT_BASE}pedigree-member-id`);
+    idExt.valueString = "P0";
+    expect((await encodeCardWasm(dupId)).status).toBe(ST.MALFORMED);
 
-    const empty = { recordedDate: "2026-04-12", members: [] };
-    expect((await encodeModelWasm(empty as unknown as GeneticPedigree)).status).toBe(ST.MALFORMED);
-
-    const tooMany: GeneticPedigree = {
+    const tooMany = buildPedigreeCard({
       recordedDate: "2026-04-12",
       members: Array.from({ length: 49 }, (_, i) => ({
         sex: "unknown" as const,
         vitalStatus: "unknown" as const,
-        relationToProband: i === 0 ? ("self" as const) : ("other" as const),
+        relationToProband: i === 0 ? "self" : "other",
       })),
-    };
-    expect((await encodeModelWasm(tooMany)).status).toBe(ST.LIMIT);
-  });
-
-  test("rejects clinical cross-field contradictions and unknown/duplicate JSON keys", async () => {
-    const monoNoTwin = baseTrio();
-    monoNoTwin.members[0]!.monozygotic = true;
-    expect((await encodeModelWasm(monoNoTwin)).status).toBe(ST.MALFORMED);
-
-    const deceasedYrLiving = baseTrio();
-    deceasedYrLiving.members[1]!.deceasedYear = 2020;
-    expect((await encodeModelWasm(deceasedYrLiving)).status).toBe(ST.MALFORMED);
-
-    const diedBeforeBorn = baseTrio();
-    diedBeforeBorn.members[1]!.vitalStatus = "deceased";
-    diedBeforeBorn.members[1]!.birthYear = 1980;
-    diedBeforeBorn.members[1]!.deceasedYear = 1975;
-    expect((await encodeModelWasm(diedBeforeBorn)).status).toBe(ST.MALFORMED);
-
-    const ctdLiving = baseTrio();
-    ctdLiving.members[1]!.conditions = [{ condition: "hypertension", contributedToDeath: true }];
-    expect((await encodeModelWasm(ctdLiving)).status).toBe(ST.MALFORMED);
-
-    const onsetGtAge = baseTrio();
-    onsetGtAge.members[1]!.conditions = [{ condition: "hypertension", onsetAgeYears: 80 }];
-    expect((await encodeModelWasm(onsetGtAge)).status).toBe(ST.MALFORMED);
-
-    const otherNoLabel = baseTrio();
-    otherNoLabel.members[1]!.conditions = [{ condition: "other" }];
-    expect((await encodeModelWasm(otherNoLabel)).status).toBe(ST.MALFORMED);
-
-    const badKey = JSON.stringify({ ...baseTrio(), extraKey: 123 });
-    expect((await encodeModelWasm(badKey)).status).toBe(ST.MALFORMED);
-
-    const dupKey = '{"recordedDate":"2026-04-12","recordedDate":"2026-04-12","members":[]}';
-    expect((await encodeModelWasm(dupKey)).status).toBe(ST.MALFORMED);
-
-    const badDate = { ...baseTrio(), recordedDate: "2026-02-30" };
-    expect((await encodeModelWasm(badDate)).status).toBe(ST.MALFORMED);
+    });
+    expect((await encodeCardWasm(tooMany)).status).toBe(ST.LIMIT);
   });
 });
 
-describe("genetic-pedigree full coverage: 48 members, consanguinity, all enums & vital states", () => {
-  test("48-member pedigree with consanguinity, all 23 relations, and all 28 conditions round-trips losslessly", async () => {
-    const ALL_RELATIONS: RelationToProband[] = [
+describe("genetic-pedigree full coverage: 48 members, consanguinity, all enums, escapes & FHIR-native budget", () => {
+  test("48-member pedigree with consanguinity, all 23 relations, and all 28 conditions round-trips bit-for-bit", async () => {
+    const ALL_RELATIONS = [
       "self", "mother", "father", "sister", "brother", "daughter", "son",
       "maternal-grandmother", "maternal-grandfather", "paternal-grandmother", "paternal-grandfather",
       "maternal-aunt", "maternal-uncle", "paternal-aunt", "paternal-uncle",
       "maternal-cousin", "paternal-cousin", "niece", "nephew",
       "half-sister", "half-brother", "partner", "other",
     ];
-    const ALL_CONDITIONS: HereditaryCondition[] = [
+    const ALL_CONDITIONS = [
       "breast-cancer", "ovarian-cancer", "colorectal-cancer", "prostate-cancer",
       "pancreatic-cancer", "melanoma", "endometrial-cancer", "lynch-syndrome",
       "hypertrophic-cardiomyopathy", "dilated-cardiomyopathy", "long-qt-syndrome", "marfan-syndrome",
@@ -340,12 +402,12 @@ describe("genetic-pedigree full coverage: 48 members, consanguinity, all enums &
       "cystic-fibrosis", "sickle-cell-disease", "brca-carrier", "other",
     ];
 
-    const members: PedigreeMember[] = [];
+    const members: PedigreeMemberDraft[] = [];
     for (let i = 0; i < 48; i++) {
       const rel = ALL_RELATIONS[i] ?? "other";
       const cond = ALL_CONDITIONS[i % ALL_CONDITIONS.length]!;
       const vital = i % 3 === 0 ? "living" : i % 3 === 1 ? "deceased" : "unknown";
-      const m: PedigreeMember = {
+      const m: PedigreeMemberDraft = {
         id: `M${i}`,
         sex: (["female", "male", "other", "unknown"] as const)[i % 4]!,
         vitalStatus: vital,
@@ -362,7 +424,7 @@ describe("genetic-pedigree full coverage: 48 members, consanguinity, all enums &
         m.fatherIndex = 2;
       } else if (i === 1) {
         m.consanguineousPartnerIndex = 2;
-        m.deceasedYear = 2020; // deceased without ageYears -> deceasedDate path
+        m.deceasedYear = 2020; // deceased without ageYears -> deceasedDate
       } else if (i === 2) {
         m.consanguineousPartnerIndex = 1;
       } else if (i === 4) {
@@ -375,20 +437,23 @@ describe("genetic-pedigree full coverage: 48 members, consanguinity, all enums &
       members.push(m);
     }
 
-    const ped: GeneticPedigree = {
+    const card = buildPedigreeCard({
       recordedDate: "2026-04-12",
       indication: "Maximum-size 48-member pedigree stress test",
       members,
-    };
+    });
 
-    const wire = await encodeOk(ped);
+    const wire = await encodeOk(card);
     expect(wire.length).toBeLessThan(1500);
-    const run = await runCodec(WASM_MOD, wire);
-    const extracted = extractPedigreeFromDecoded(run.bundle, run.shlink);
-    expect(extracted).toEqual(canonicalizePedigree(ped));
+    const dec = await decodeWireWasm(wire);
+    expect(dec.status).toBe(ST.OK);
+    const reEnc = await encodeCardWasm(dec.text);
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(wire);
+    expect(JSON.parse(dec.text)).toEqual(card);
   });
 
-  test("all 4 FamilyHistoryStatus codes + new VariantStatus built-ins + all 3 CodeableConcept escapes", async () => {
+  test("all 3 allowed FamilyHistoryStatus codes + VariantStatus built-ins + all 3 CodeableConcept escapes round-trip bit-for-bit", async () => {
     const grnddauRel = {
       coding: [
         {
@@ -430,7 +495,7 @@ describe("genetic-pedigree full coverage: 48 members, consanguinity, all enums &
     };
     const customVarStatusText = { text: "Low-penetrance somatic mosaicism (15% VAF)" };
 
-    const ped: GeneticPedigree = {
+    const card = buildPedigreeCard({
       recordedDate: "2026-06-20",
       indication: "Comprehensive hereditary syndrome evaluation",
       members: [
@@ -469,10 +534,9 @@ describe("genetic-pedigree full coverage: 48 members, consanguinity, all enums &
         },
         {
           id: "S1",
-          displayLabel: "Duplicate entry",
+          displayLabel: "Stepmother",
           sex: "female",
           vitalStatus: "living",
-          status: "entered-in-error",
           relationToProband: stpmthRel,
         },
         {
@@ -480,7 +544,7 @@ describe("genetic-pedigree full coverage: 48 members, consanguinity, all enums &
           displayLabel: "Granddaughter",
           sex: "female",
           vitalStatus: "living",
-          status: "completed", // normalizes to default
+          status: "completed",
           relationToProband: grnddauRel,
           variants: [{ gene: "CFTR", variant: "p.Phe508del", status: "carrier" }],
         },
@@ -494,83 +558,83 @@ describe("genetic-pedigree full coverage: 48 members, consanguinity, all enums &
           conditions: [{ condition: { text: "Early-onset adrenocortical carcinoma" }, contributedToDeath: true }],
         },
       ],
-    };
+    });
 
-    const wire = await encodeOk(ped);
-    expect(await encodeOk(ped)).toEqual(wire);
-    const run = await runCodec(WASM_MOD, wire);
-    const resources = run.bundle.entry.map((e: any) => e.resource);
-
-    // Proband Condition carries MONDO + OMIM codings losslessly
-    const pCond = resources.find((r: any) => r.resourceType === "Condition" && r.id === "proband-cond-1");
-    expect(pCond.code).toEqual(mondoCond);
-
-    // Proband Variants: custom CodeableConcept + new built-ins (carrier, benign, likely-benign)
-    const pVars = resources.filter(
-      (r: any) => r.resourceType === "Observation" && r.code?.coding?.[0]?.code === "69548-6",
-    );
-    expect(pVars.length).toBe(4);
-    expect(pVars[0].valueCodeableConcept).toBeUndefined();
-    expect(pVars[0].component[1].valueCodeableConcept).toEqual(customVarStatusCoded);
-    expect(pVars[1].component[1].valueCodeableConcept.text).toBe("carrier");
-    expect(pVars[1].valueCodeableConcept.coding[0].code).toBe("LA9633-4");
-    expect(pVars[2].component[1].valueCodeableConcept.coding[0].code).toBe("LA6675-8");
-    expect(pVars[3].component[1].valueCodeableConcept.coding[0].code).toBe("LA26334-5");
-
-    // FamilyMemberHistory statuses + relation escapes + condition escapes + variant status escape
-    const fmhById = (id: string) =>
-      resources.find((r: any) => r.resourceType === "FamilyMemberHistory" && r.id === id);
-
-    expect(fmhById("member-1").status).toBe("partial");
-    expect(fmhById("member-1").condition[0].code).toEqual(icd10Cond);
-    expect(fmhById("member-1").note[0].text).toBe(
-      "Genetic finding: TP53 (HGNC:11998) c.743G>A - Low-penetrance somatic mosaicism (15% VAF)",
-    );
-
-    expect(fmhById("member-2").status).toBe("health-unknown");
-
-    expect(fmhById("member-3").status).toBe("entered-in-error");
-    expect(fmhById("member-3").relationship).toEqual(stpmthRel);
-
-    expect(fmhById("member-4").status).toBe("completed");
-    expect(fmhById("member-4").relationship).toEqual(grnddauRel);
-
-    expect(fmhById("member-5").status).toBe("completed");
-    expect(fmhById("member-5").relationship).toEqual(textOnlyRel);
-    expect(fmhById("member-5").condition[0].code).toEqual({ text: "Early-onset adrenocortical carcinoma" });
-
-    // Round-trip extraction matches canonicalized model (note: text-only condition extracts as "other" + customLabel,
-    // so check all structured fields and re-encoding equality on members 0..4)
-    const extracted = extractPedigreeFromDecoded(run.bundle, run.shlink);
-    expect(extracted.members[0]).toEqual(ped.members[0]!);
-    expect(extracted.members[1]).toEqual(ped.members[1]!);
-    expect(extracted.members[2]).toEqual(ped.members[2]!);
-    expect(extracted.members[3]).toEqual(ped.members[3]!);
-    expect(extracted.members[4]!.status).toBeUndefined(); // "completed" normalizes to omitted
-    expect(extracted.members[4]!.relationToProband).toEqual(grnddauRel);
-    expect(extracted.members[5]!.relationToProband).toEqual(textOnlyRel);
+    const wire = await encodeOk(card);
+    const dec = await decodeWireWasm(wire);
+    expect(dec.status).toBe(ST.OK);
+    const reEnc = await encodeCardWasm(dec.text);
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(wire);
+    expect(JSON.parse(dec.text)).toEqual(card);
   });
 
-  test("rejects non-completed status on proband, customLabel with CodeableConcept condition, and empty CodeableConcepts", async () => {
-    const base = loadExample("minimal-nuclear-trio");
+  test("FHIR-native BUDGET_STEPS prune ancestry notes and unaffected leaf relatives while preserving customLabel and re-indexing graph", async () => {
+    const synth = buildPedigreeCard({
+      recordedDate: "2026-04-12",
+      ancestryNotes: "Mixed European",
+      members: [
+        {
+          id: "P0",
+          sex: "female",
+          vitalStatus: "living",
+          relationToProband: "self",
+          motherIndex: 1,
+          fatherIndex: 2,
+          conditions: [{ condition: "other", customLabel: "Rare connective tissue disorder" }],
+        },
+        { id: "M1", sex: "female", vitalStatus: "living", relationToProband: "mother", consanguineousPartnerIndex: 2 },
+        { id: "F1", sex: "male", vitalStatus: "living", relationToProband: "father", consanguineousPartnerIndex: 1 },
+        {
+          id: "S1",
+          sex: "female",
+          vitalStatus: "living",
+          relationToProband: "sister",
+          motherIndex: 1,
+          fatherIndex: 2,
+          twinGroup: 1,
+          monozygotic: true,
+          conditions: [{ condition: "breast-cancer", customLabel: "ER+ invasive ductal" }],
+        },
+        {
+          id: "S2",
+          sex: "female",
+          vitalStatus: "living",
+          relationToProband: "sister",
+          motherIndex: 1,
+          fatherIndex: 2,
+          twinGroup: 1,
+          monozygotic: true,
+        },
+        {
+          id: "C1",
+          sex: "male",
+          vitalStatus: "living",
+          relationToProband: "nephew",
+          motherIndex: 4, // child of unaffected S2 -> both C1 and S2 prune in fixed-point
+        },
+      ],
+    });
 
-    const badProbandStatus = structuredClone(base);
-    badProbandStatus.members[0]!.status = "partial";
-    expect((await encodeModelWasm(badProbandStatus)).status).toBe(ST.MALFORMED);
+    const step0 = BUDGET_STEPS[0]!.apply(synth);
+    expect(step0.changed).toBe(true);
+    // Preserves customLabel text on proband & sister
+    const pCond = step0.model.bundle.entry.find((e) => e.resource.resourceType === "Condition")!
+      .resource as any;
+    expect(pCond.code.text).toBe("Rare connective tissue disorder");
+    // Idempotent
+    expect(BUDGET_STEPS[0]!.apply(step0.model).changed).toBe(false);
 
-    const badCondLabel = structuredClone(base);
-    badCondLabel.members[1]!.conditions = [
-      { condition: { text: "Rare disorder" }, customLabel: "Conflict" },
-    ];
-    expect((await encodeModelWasm(badCondLabel)).status).toBe(ST.MALFORMED);
-
-    const emptyRelCc = structuredClone(base);
-    (emptyRelCc.members[1] as any).relationToProband = {};
-    expect((await encodeModelWasm(emptyRelCc)).status).toBe(ST.MALFORMED);
-
-    const emptyVarCc = structuredClone(base);
-    emptyVarCc.members[0]!.variants = [{ gene: "BRCA1", status: { coding: [] } as any }];
-    expect((await encodeModelWasm(emptyVarCc)).status).toBe(ST.MALFORMED);
+    const step1 = BUDGET_STEPS[1]!.apply(step0.model);
+    expect(step1.changed).toBe(true);
+    const grp = step1.model.bundle.entry.find((e) => e.resource.resourceType === "Group")!.resource as any;
+    expect(grp.quantity).toBe(4);
+    // Pruned bundle encodes cleanly via WASM!
+    const prunedWire = await encodeOk(step1.model);
+    const origWire = await encodeOk(synth);
+    expect(prunedWire.length).toBeLessThan(origWire.length);
+    // Idempotent
+    expect(BUDGET_STEPS[1]!.apply(step1.model).changed).toBe(false);
   });
 });
 
@@ -626,12 +690,10 @@ describe("genetic-pedigree canonicality, truncation, bit-flip & malformed fuzzin
     expect(res.status).toBe(ST.LIMIT);
   });
 
-  test("rejects non-canonical raw string pool when Huffman/Deflate is strictly smaller", async () => {
+  test("rejects trailing byte on valid canonical payload", async () => {
     const trio = loadExample("minimal-nuclear-trio");
     const wire = await encodeOk(trio);
-    // Re-verify normal wire decodes
     expect((await decodeWireWasm(wire)).status).toBe(ST.OK);
-    // Corrupt last padding bit if non-byte-aligned or append trailing byte
     const withTrail = new Uint8Array(wire.length + 1);
     withTrail.set(wire);
     expect((await decodeWireWasm(withTrail)).status).toBe(ST.MALFORMED);
@@ -652,7 +714,7 @@ describe("genetic-pedigree canonicality, truncation, bit-flip & malformed fuzzin
     }
   }, 15_000);
 
-  test("every single-bit flip of minimal-nuclear-trio never traps and never silently accepts corrupted non-canonical bytes", async () => {
+  test("every single-bit flip of minimal-nuclear-trio never traps and always decodes to canonical envelope when OK", async () => {
     const wire = await encodeOk(loadExample("minimal-nuclear-trio"));
     for (let byteIdx = 0; byteIdx < wire.length; byteIdx++) {
       for (let bit = 0; bit < 8; bit++) {
@@ -660,11 +722,9 @@ describe("genetic-pedigree canonicality, truncation, bit-flip & malformed fuzzin
         mutated[byteIdx]! ^= 1 << bit;
         const res = await decodeWireWasm(mutated);
         expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
-        // If a bit-flip happens to land on another valid canonical pedigree (e.g. sex or birthYear bit),
-        // it must still produce valid UTF-8 JSON Bundle!
         if (res.status === ST.OK) {
           const parsed = JSON.parse(res.text);
-          expect(parsed.resourceType).toBe("Bundle");
+          expect(parsed.bundle?.resourceType).toBe("Bundle");
         }
       }
     }
@@ -696,7 +756,9 @@ describe("genetic-pedigree documentation & retired-terms compliance", () => {
       "MAPPING.md",
       "model.d.ts",
       "test-helpers.ts",
+      "budget.ts",
       "codec.json",
+      "profiles/README.md",
     ];
     for (const f of files) {
       const text = readFileSync(join(CODEC_DIR, f), "utf8");

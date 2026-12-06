@@ -1,0 +1,309 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-genetic-pedigree-bundle",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle",
+  "version": "0.1.0",
+  "name": "Shc2GeneticPedigreeBundle",
+  "title": "SHC2 Genetic Pedigree Closed Collection Bundle",
+  "status": "draft",
+  "description": "Strictly closed FHIR R4 collection Bundle profile for genetic-pedigree Full FHIR Lockdown.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Bundle",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Bundle",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Bundle",
+        "path": "Bundle",
+        "constraint": [
+          {
+            "key": "shc2-ped-bdl-unique-fullurl",
+            "severity": "error",
+            "human": "Every Bundle.entry.fullUrl must be unique",
+            "expression": "entry.fullUrl.isDistinct()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle"
+          },
+          {
+            "key": "shc2-ped-bdl-no-contained",
+            "severity": "error",
+            "human": "Contained resources are forbidden; use top-level Bundle entries instead",
+            "expression": "entry.resource.contained.empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle"
+          },
+          {
+            "key": "shc2-ped-bdl-no-ext",
+            "severity": "error",
+            "human": "No modifierExtensions anywhere, and no extensions except the exact pedigree extensions defined in this IG",
+            "expression": "descendants().modifierExtension.empty() and descendants().extension.where(url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-recorded-date' and url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-proband' and url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-counselor' and url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-indication' and url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-ancestry-notes' and url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index' and url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index' and url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-father-index' and url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-adopted' and url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-twin-group' and url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-monozygotic' and url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-consanguineous-partner-index' and url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id' and url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label' and url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years' and url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-person-family' and url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-person-given' and url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-deceased-year' and url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-genetic-variant' and url != 'https://lab.smarthealth.cards/StructureDefinition/pedigree-contributed-to-death' and url != 'gene' and url != 'hgnc' and url != 'variant' and url != 'status').empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle"
+          },
+          {
+            "key": "shc2-ped-bdl-refs-resolve",
+            "severity": "error",
+            "human": "Every internal Reference.reference must resolve to an entry in this Bundle (fullUrl or Type/id)",
+            "expression": "entry.resource.descendants().ofType(Reference).reference.all($this in %resource.entry.fullUrl or %resource.entry.where(resource.id.exists() and ($this = resource.type().name + '/' + resource.id)).exists())",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle"
+          }
+        ]
+      },
+      {
+        "id": "Bundle.meta.versionId",
+        "path": "Bundle.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.lastUpdated",
+        "path": "Bundle.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.source",
+        "path": "Bundle.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.security",
+        "path": "Bundle.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.tag",
+        "path": "Bundle.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.implicitRules",
+        "path": "Bundle.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.language",
+        "path": "Bundle.language",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.identifier",
+        "path": "Bundle.identifier",
+        "type": [
+          {
+            "code": "Identifier",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-identifier"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.type",
+        "path": "Bundle.type",
+        "fixedCode": "collection"
+      },
+      {
+        "id": "Bundle.total",
+        "path": "Bundle.total",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.link",
+        "path": "Bundle.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry",
+        "path": "Bundle.entry",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "profile",
+              "path": "resource"
+            }
+          ],
+          "rules": "closed",
+          "ordered": false
+        },
+        "min": 2
+      },
+      {
+        "id": "Bundle.entry.extension",
+        "path": "Bundle.entry.extension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.modifierExtension",
+        "path": "Bundle.entry.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.fullUrl",
+        "path": "Bundle.entry.fullUrl",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.resource",
+        "path": "Bundle.entry.resource",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.search",
+        "path": "Bundle.entry.search",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.request",
+        "path": "Bundle.entry.request",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.response",
+        "path": "Bundle.entry.response",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:patient",
+        "path": "Bundle.entry",
+        "sliceName": "patient",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:patient.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Patient",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:practitioner",
+        "path": "Bundle.entry",
+        "sliceName": "practitioner",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:practitioner.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Practitioner",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-practitioner"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:organization",
+        "path": "Bundle.entry",
+        "sliceName": "organization",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:organization.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Organization",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-organization"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:group",
+        "path": "Bundle.entry",
+        "sliceName": "group",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:group.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Group",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-group"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:probandCondition",
+        "path": "Bundle.entry",
+        "sliceName": "probandCondition",
+        "min": 0,
+        "max": "8"
+      },
+      {
+        "id": "Bundle.entry:probandCondition.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Condition",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-condition"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:probandVariant",
+        "path": "Bundle.entry",
+        "sliceName": "probandVariant",
+        "min": 0,
+        "max": "4"
+      },
+      {
+        "id": "Bundle.entry:probandVariant.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-variant"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:familyMemberHistory",
+        "path": "Bundle.entry",
+        "sliceName": "familyMemberHistory",
+        "min": 0,
+        "max": "47"
+      },
+      {
+        "id": "Bundle.entry:familyMemberHistory.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "FamilyMemberHistory",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.signature",
+        "path": "Bundle.signature",
+        "max": "0"
+      }
+    ]
+  }
+}

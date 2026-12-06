@@ -97,7 +97,7 @@ export function scoreAdiPolst(bundle: any): number {
       if (tCodes.includes("100821-8") || tCodes.includes("42348-3")) return 100;
     } else if (r.resourceType === "ServiceRequest") {
       const cats: FhirCoding[] = Array.isArray(r.category) ? r.category.flatMap(codingsOf) : [];
-      if (cats.some((c) => c.code === "93037-0" || c.code === "75773-2" || c.code === "75774-0")) {
+      if (cats.some((c) => c.code === "93037-0" || c.code === "100822-6" || c.code === "100823-4" || c.code === "75773-2" || c.code === "75774-0")) {
         score = Math.max(score, 85);
       }
     } else if (r.resourceType === "RelatedPerson") {
@@ -237,7 +237,9 @@ function parseBundle(bundle: any): AdiModel {
     } else if (r.resourceType === "Consent") {
       if (r.status) consentStatus = String(r.status);
       if (r.dateTime && !effectiveDate) effectiveDate = String(r.dateTime).slice(0, 10);
-      if (r.policyRule?.text) jurisdiction = String(r.policyRule.text);
+      if (r.policyRule?.text && String(r.policyRule.text) !== "Unspecified jurisdiction") {
+        jurisdiction = String(r.policyRule.text);
+      }
       if (r.provision?.period?.start && !effectiveDate) effectiveDate = String(r.provision.period.start).slice(0, 10);
       if (r.provision?.period?.end) reviewDate = String(r.provision.period.end).slice(0, 10);
     } else if (r.resourceType === "RelatedPerson") {
@@ -278,23 +280,23 @@ function parseBundle(bundle: any): AdiModel {
       let orderTitle = text;
       let codeSlug = detail;
 
-      if (cats.some((c) => c.code === "75773-2") || codes.some((c) => c.code === "304252001" || c.code === "304253006")) {
+      if (cats.some((c) => c.code === "100822-6" || c.code === "75773-2") || codes.some((c) => c.code === "304252001" || c.code === "304253006")) {
         kind = "cpr";
         orderTitle = "Cardiopulmonary Resuscitation (CPR)";
         codeSlug = dnp === true || codes.some((c) => c.code === "304253006") ? "dnr" : "attempt-cpr";
-      } else if (cats.some((c) => c.code === "75774-0") || codes.some((c) => c.code === "LA22460-2" || c.code === "LA22461-0" || c.code === "LA22462-8")) {
+      } else if (cats.some((c) => c.code === "100823-4" || c.code === "75774-0") || codes.some((c) => c.code === "LA33473-2" || c.code === "LA33474-0" || c.code === "LA33475-7" || c.code === "LA22460-2" || c.code === "LA22461-0" || c.code === "LA22462-8")) {
         kind = "interventions";
         orderTitle = "Medical Interventions";
-        if (codes.some((c) => c.code === "LA22462-8" || c.code === "133918004") || /comfort/i.test(text)) codeSlug = "comfort-focused";
-        else if (codes.some((c) => c.code === "LA22461-0") || /selective/i.test(text)) codeSlug = "selective-treatment";
-        else if (codes.some((c) => c.code === "LA22460-2") || /full/i.test(text)) codeSlug = "full-treatment";
+        if (codes.some((c) => c.code === "LA33475-7" || c.code === "133918004" || c.code === "LA22462-8") || /comfort/i.test(text)) codeSlug = "comfort-focused";
+        else if (codes.some((c) => c.code === "LA33474-0" || c.code === "LA22461-0") || /selective/i.test(text)) codeSlug = "selective-treatment";
+        else if (codes.some((c) => c.code === "LA33473-2" || c.code === "LA22460-2") || /full/i.test(text)) codeSlug = "full-treatment";
       } else if (codes.some((c) => c.code === "112798008")) {
         kind = "intubation";
         orderTitle = "Intubation / Mechanical Ventilation";
-      } else if (cats.some((c) => c.code === "75775-7") || codes.some((c) => c.code === "61420007")) {
+      } else if (cats.some((c) => c.code === "100825-9" || c.code === "75775-7") || codes.some((c) => c.code === "229912004" || c.code === "61420007")) {
         kind = "nutrition";
         orderTitle = "Artificially Administered Nutrition";
-      } else if (codes.some((c) => c.code === "430894005")) {
+      } else if (codes.some((c) => c.code === "281800008" || c.code === "103744005" || c.code === "430894005")) {
         kind = "iv-fluids";
         orderTitle = "IV Fluids";
       } else if (codes.some((c) => c.code === "281789004")) {
@@ -326,8 +328,8 @@ function parseBundle(bundle: any): AdiModel {
       let label = String(r.code?.text || c0?.display || "Care preference");
       if (codes.some((c) => c.code === "75781-5")) label = "Organ & Tissue Donation";
       else if (codes.some((c) => c.code === "75782-3")) label = "Autopsy Preference";
-      else if (codes.some((c) => c.code === "81365-9")) label = "Preferred Place of Care";
-      else if (codes.some((c) => c.code === "81336-0")) label = "Religious, Spiritual, or Cultural Guidance";
+      else if (codes.some((c) => c.code === "75780-7" || c.code === "81365-9")) label = "Preferred Place of Care";
+      else if (codes.some((c) => c.code === "81364-2" || c.code === "81336-0")) label = "Religious, Spiritual, or Cultural Guidance";
       preferences.push({ label, value: val, code: c0?.code ?? "" });
     } else if (r.resourceType === "Goal") {
       const desc = String(r.description?.text ?? "");
@@ -346,7 +348,7 @@ function parseBundle(bundle: any): AdiModel {
       if (ph) attestation.clinicianPhone = String(ph.value);
     } else if (r.resourceType === "Provenance") {
       if (r.recorded) attestation.recorded = String(r.recorded).slice(0, 10);
-      if (codingsOf(r.activity).some((c) => c.code === "NOTARIZE")) attestation.notarized = true;
+      if (codingsOf(r.activity).some((c) => c.code === "LA" || c.code === "NOTARY")) attestation.notarized = true;
       const agents: any[] = Array.isArray(r.agent) ? r.agent : [];
       for (const ag of agents) {
         const types = codingsOf(ag?.type).map((c) => c.code);
@@ -685,7 +687,7 @@ ${
     `<div><dt>Signing Clinician</dt><dd>${clinLine ? `${esc(clinLine)}${a.clinicianNpi ? ` · NPI <span class="mono">${esc(a.clinicianNpi)}</span>` : ""}` : "Not recorded"}${a.clinicianSignedDate ? ` · Signed <span class="mono">${esc(fmtDate(a.clinicianSignedDate))}</span>` : ""}</dd></div>`,
     `<div><dt>Clinician Phone</dt><dd>${a.clinicianPhone ? (clinPhoneHref ? `<a class="adi-call-btn adi-call-alt" href="${esc(clinPhoneHref)}">☎ ${esc(a.clinicianPhone)}</a>` : `<span class="mono">${esc(a.clinicianPhone)}</span>`) : "Not recorded"}</dd></div>`,
     `<div><dt>Witnesses</dt><dd>${a.witnesses.length > 0 ? esc(a.witnesses.join(" · ")) : "Not recorded"}</dd></div>`,
-    `<div><dt>Notarization</dt><dd>${a.notarized ? "<strong>✓ Notarized</strong> (v3-ActCode NOTARIZE)" : "Not recorded"}</dd></div>`,
+    `<div><dt>Notarization</dt><dd>${a.notarized ? "<strong>✓ Notarized</strong> (v3-DocumentCompletion LA)" : "Not recorded"}</dd></div>`,
   ];
 
   const attestationHtml = `<section id="adi-attestation">

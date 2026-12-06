@@ -1,0 +1,191 @@
+{
+  "resourceType": "Bundle",
+  "meta": {
+    "profile": [
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-bundle"
+    ]
+  },
+  "type": "collection",
+  "entry": [
+    {
+      "fullUrl": "resource:0",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "0",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-patient"
+          ]
+        },
+        "name": [
+          {
+            "family": "Okafor",
+            "given": [
+              "Amara"
+            ]
+          }
+        ],
+        "gender": "female",
+        "birthDate": "1986-02-19"
+      }
+    },
+    {
+      "fullUrl": "resource:1",
+      "resource": {
+        "resourceType": "Condition",
+        "id": "1",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-condition"
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active",
+              "display": "Active"
+            }
+          ]
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+              "code": "confirmed",
+              "display": "Confirmed"
+            }
+          ]
+        },
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                "code": "problem-list-item",
+                "display": "Problem List Item"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "77075001",
+              "display": "Primary open angle glaucoma"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:2",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "2",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "79892-6",
+              "display": "Right eye Intraocular pressure"
+            },
+            {
+              "system": "http://snomed.info/sct",
+              "code": "41633001",
+              "display": "Intraocular pressure"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-04-12",
+        "bodySite": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "1290032005",
+              "display": "Structure of right eye proper"
+            }
+          ]
+        },
+        "valueQuantity": {
+          "value": 15,
+          "unit": "mmHg",
+          "system": "http://unitsofmeasure.org",
+          "code": "mm[Hg]"
+        },
+        "method": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "389152008",
+              "display": "Goldmann applanation tonometry"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:3",
+      "resource": {
+        "resourceType": "VisionPrescription",
+        "id": "3",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vision-prescription"
+          ]
+        },
+        "extension": [
+          {
+            "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration",
+            "valueDate": "2028-04-12"
+          }
+        ],
+        "status": "active",
+        "created": "2026-04-12",
+        "patient": {
+          "reference": "resource:0"
+        },
+        "dateWritten": "2026-04-12",
+        "lensSpecification": [
+          {
+            "product": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct",
+                  "code": "lens",
+                  "display": "Lens"
+                }
+              ]
+            },
+            "eye": "right",
+            "sphere": -1.5
+          }
+        ]
+      }
+    }
+  ]
+}

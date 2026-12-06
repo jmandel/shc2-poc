@@ -30,12 +30,18 @@ const EYE_EXAM_LOINC = new Set([
 /** Pure FHIR Bundle scorer for ophthalmology / glaucoma eye exam records. */
 export function scoreEyeExam(bundle: any): number {
   let score = 0;
+  let hasExamProfile = false;
+  let hasNonRxExamContent = false;
   for (const r of bundleResources(bundle)) {
-    if (profilesOf(r).some((p) => p.includes("eye-exam") || p.includes("ophthalmology"))) {
-      return 100;
+    const profs = profilesOf(r);
+    if (profs.some((p) => p.includes("eye-exam") || p.includes("ophthalmology"))) {
+      hasExamProfile = true;
     }
     if (r.resourceType === "Observation") {
-      for (const c of codingsOf(r.code)) {
+      const codes = codingsOf(r.code);
+      const isPdOnly = codes.some((c) => c.code === "8639-7" || c.code === "79886-8");
+      if (!isPdOnly) hasNonRxExamContent = true;
+      for (const c of codes) {
         if (c.system.includes(EYE_EXAM_CS)) return 100;
         if ((c.system.includes("loinc.org") || !c.system) && EYE_EXAM_LOINC.has(c.code)) {
           score = Math.max(score, 95);
@@ -48,11 +54,15 @@ export function scoreEyeExam(bundle: any): number {
       const targets = Array.isArray(r.target) ? r.target : [];
       for (const t of targets) {
         if (codingsOf(t?.measure).some((c) => c.code === "79892-6" || c.code === "79893-4")) {
+          hasNonRxExamContent = true;
           score = Math.max(score, 95);
         }
       }
+    } else if (r.resourceType === "Condition" || r.resourceType === "MedicationStatement") {
+      hasNonRxExamContent = true;
     }
   }
+  if (hasExamProfile && hasNonRxExamContent) return 100;
   return score;
 }
 
@@ -224,8 +234,8 @@ interface EyeExamModel {
 
 function inferSide(obs: any): EyeSide | null {
   const bodyCodings = codingsOf(obs?.bodySite);
-  if (bodyCodings.some((c) => c.code === "24028007")) return "OD";
-  if (bodyCodings.some((c) => c.code === "7771000")) return "OS";
+  if (bodyCodings.some((c) => c.code === "1290032005" || c.code === "18944008" || c.code === "24028007")) return "OD";
+  if (bodyCodings.some((c) => c.code === "1290031003" || c.code === "8966001" || c.code === "7771000")) return "OS";
   const bodyText = String(obs?.bodySite?.text ?? "").toLowerCase();
   if (bodyText.includes("right") || /\bod\b/.test(bodyText)) return "OD";
   if (bodyText.includes("left") || /\bos\b/.test(bodyText)) return "OS";
@@ -330,7 +340,7 @@ function parseEyeExamBundle(bundle: any): EyeExamModel {
           clinicalStatus: clin,
           verificationStatus: ver,
           isRefuted: ver === "refuted",
-          isSuspect: ver === "provisional" || c0?.code === "373413006",
+          isSuspect: ver === "provisional" || c0?.code === "833278008",
         };
       }
     } else if (r.resourceType === "MedicationStatement") {
@@ -354,7 +364,7 @@ function parseEyeExamBundle(bundle: any): EyeExamModel {
         ? r.extension.find(
             (e: any) =>
               typeof e?.url === "string" &&
-              (e.url.toLowerCase().includes("expirationdate") || e.url.toLowerCase().includes("expires")),
+              (e.url.toLowerCase().includes("expiration") || e.url.toLowerCase().includes("expires")),
           )
         : null;
       const expires =
@@ -432,8 +442,8 @@ function parseEyeExamBundle(bundle: any): EyeExamModel {
       const val = r.valueQuantity?.value;
       const side = inferSide(r);
 
-      // Pupillary Distance (LOINC 79886-8)
-      if (codeSet.has("79886-8")) {
+      // Pupillary Distance (LOINC 8639-7; fallback 79886-8)
+      if (codeSet.has("8639-7") || codeSet.has("79886-8")) {
         const info: EyePdInfo = model.pd ?? {};
         if (isFiniteNum(val)) info.binocularMm = val;
         if (Array.isArray(r.component)) {
@@ -1005,7 +1015,7 @@ function buildVisionRxSection(model: EyeExamModel): string {
 
   const pdOnlyRow =
     pdText && !model.visionPrescriptions.some((rx) => rx.glasses.length > 0)
-      ? `<p class="eye-rx-pd-note"><strong>Pupillary Distance (LOINC 79886-8):</strong> <span class="mono">${esc(pdText)}</span></p>`
+      ? `<p class="eye-rx-pd-note"><strong>Pupillary Distance (LOINC 8639-7):</strong> <span class="mono">${esc(pdText)}</span></p>`
       : "";
 
   return `<section id="vision-prescriptions">

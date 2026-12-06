@@ -1,56 +1,158 @@
-// Sender-side budget steps for `eye-exam` (`EyeExamRecord`).
-// Pure, deterministic, and idempotent; never mutates input models.
+// Sender-side budget steps for `eye-exam` (`Shc2EyeExamCardContents`: `{ bundle, shlink? }`).
+// Pure, deterministic, and idempotent; never mutates input card contents.
 
 import type { BudgetStep } from "../../src/budget.ts";
-import type { EyeExamRecord, EyeExamVisit, EyePrescription } from "./model.d.ts";
+import type {
+  Shc2EyeExamBundleEntry,
+  Shc2EyeExamCardContents,
+  Shc2EyeExamObservation,
+  Shc2EyeExamVisionPrescription,
+} from "./model.d.ts";
 
-function cloneRecord(model: EyeExamRecord): EyeExamRecord {
+function cloneCard(model: Shc2EyeExamCardContents): Shc2EyeExamCardContents {
   return structuredClone(model);
 }
 
-function compareVisitsChronologically(a: EyeExamVisit, b: EyeExamVisit): number {
-  if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-  const aTime = a.timeHhMm ?? "";
-  const bTime = b.timeHhMm ?? "";
-  if (aTime !== bTime) return aTime < bTime ? -1 : 1;
-  return 0;
+function isVisitObservation(entry: Shc2EyeExamBundleEntry): entry is Shc2EyeExamBundleEntry & {
+  resource: Shc2EyeExamObservation & { effectiveDateTime: string };
+} {
+  const r = entry.resource;
+  return (
+    r.resourceType === "Observation" &&
+    typeof r.effectiveDateTime === "string" &&
+    r.bodySite !== undefined
+  );
 }
 
-function latestPrescription(prescriptions: EyePrescription[]): EyePrescription {
-  let best = prescriptions[0]!;
-  for (let i = 1; i < prescriptions.length; i++) {
-    const candidate = prescriptions[i]!;
-    if (candidate.dateWritten >= best.dateWritten) {
-      best = candidate;
+function isPdObservation(entry: Shc2EyeExamBundleEntry): entry is Shc2EyeExamBundleEntry & {
+  resource: Shc2EyeExamObservation;
+} {
+  const r = entry.resource;
+  if (r.resourceType !== "Observation") return false;
+  return r.code.coding?.some((c) => c.code === "8639-7" || c.code === "79886-8") === true;
+}
+
+function isVisionPrescription(entry: Shc2EyeExamBundleEntry): entry is Shc2EyeExamBundleEntry & {
+  resource: Shc2EyeExamVisionPrescription;
+} {
+  return entry.resource.resourceType === "VisionPrescription";
+}
+
+/**
+ * Chronological comparator for FHIR R4 visit `effectiveDateTime` strings:
+ * date `YYYY-MM-DD`, untimed before timed on the same calendar date, then `HH:MM`, then offset.
+ */
+function compareEffectiveChronologically(a: string, b: string): number {
+  const aDate = a.slice(0, 10);
+  const bDate = b.slice(0, 10);
+  if (aDate !== bDate) return aDate < bDate ? -1 : 1;
+  const aTimed = a.length > 10;
+  const bTimed = b.length > 10;
+  if (aTimed !== bTimed) return aTimed ? 1 : -1;
+  if (!aTimed) return 0;
+  const aHm = a.slice(11, 16);
+  const bHm = b.slice(11, 16);
+  if (aHm !== bHm) return aHm < bHm ? -1 : 1;
+  const aTz = a.slice(19);
+  const bTz = b.slice(19);
+  if (aTz === bTz) return 0;
+  return aTz < bTz ? -1 : 1;
+}
+
+/**
+ * Drop any `Practitioner` entries no longer referenced by any remaining `Observation.performer`
+ * or `VisionPrescription.prescriber` so pruned Bundles remain strictly valid under `eye-exam.wasm`.
+ */
+function pruneUnreferencedPractitioners(
+  entries: Shc2EyeExamBundleEntry[],
+): Shc2EyeExamBundleEntry[] {
+  const referenced = new Set<string>();
+  for (const e of entries) {
+    const r = e.resource;
+    if (r.resourceType === "Observation" && Array.isArray(r.performer)) {
+      for (const p of r.performer) {
+        if (typeof p.reference === "string") referenced.add(p.reference);
+      }
+    } else if (r.resourceType === "VisionPrescription" && "reference" in r.prescriber) {
+      referenced.add(r.prescriber.reference);
     }
   }
-  return best;
+  return entries.filter((e) => {
+    const r = e.resource;
+    if (r.resourceType !== "Practitioner") return true;
+    if (referenced.has(e.fullUrl)) return true;
+    if (typeof r.id === "string" && referenced.has(`Practitioner/${r.id}`)) return true;
+    return false;
+  });
 }
 
-export const BUDGET_STEPS: readonly BudgetStep<EyeExamRecord>[] = [
+/**
+ * Map each `VisionPrescription` entry index to its paired Pupillary Distance `Observation` entry index (if any).
+ */
+function pairPdEntries(entries: Shc2EyeExamBundleEntry[]): Map<number, number> {
+  const vpIndices: number[] = [];
+  const pdIndices: number[] = [];
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i]!;
+    if (isVisionPrescription(e)) vpIndices.push(i);
+    else if (isPdObservation(e)) pdIndices.push(i);
+  }
+  const paired = new Map<number, number>(); // vpEntryIdx -> pdEntryIdx
+  const usedPd = new Set<number>();
+
+  // Pass 1: immediately following a VisionPrescription
+  for (const pdIdx of pdIndices) {
+    const prev = pdIdx - 1;
+    if (prev >= 0 && isVisionPrescription(entries[prev]!) && !paired.has(prev)) {
+      const vp = entries[prev]!.resource as Shc2EyeExamVisionPrescription;
+      const pd = entries[pdIdx]!.resource as Shc2EyeExamObservation;
+      if (pd.effectiveDateTime === vp.dateWritten) {
+        paired.set(prev, pdIdx);
+        usedPd.add(pdIdx);
+      }
+    }
+  }
+  // Pass 2: fallback matching by dateWritten
+  for (const pdIdx of pdIndices) {
+    if (usedPd.has(pdIdx)) continue;
+    const pd = entries[pdIdx]!.resource as Shc2EyeExamObservation;
+    for (const vpIdx of vpIndices) {
+      if (paired.has(vpIdx)) continue;
+      const vp = entries[vpIdx]!.resource as Shc2EyeExamVisionPrescription;
+      if (pd.effectiveDateTime === vp.dateWritten) {
+        paired.set(vpIdx, pdIdx);
+        usedPd.add(pdIdx);
+        break;
+      }
+    }
+  }
+  return paired;
+}
+
+export const BUDGET_STEPS: readonly BudgetStep<Shc2EyeExamCardContents>[] = [
   {
     id: "drop-visit-and-rx-notes",
     label: "Drop visit and prescription notes",
-    description: "Remove optional clinical notes on exam visits and dispensing notes on optical lens specifications.",
+    description:
+      "Remove optional clinical notes on exam visit Observations and dispensing notes on optical lens specifications.",
     lossKind: "omission-only",
     clinicalRisk: "low",
     setsSubsetted: true,
     apply(model) {
-      const next = cloneRecord(model);
+      const next = cloneCard(model);
       let visitNotes = 0;
       let rxNotes = 0;
 
-      for (const v of next.visits) {
-        if (v.note !== undefined) {
-          delete v.note;
+      for (const e of next.bundle.entry) {
+        if (isVisitObservation(e) && e.resource.note !== undefined) {
+          delete e.resource.note;
           visitNotes++;
-        }
-      }
-      for (const rx of next.prescriptions ?? []) {
-        for (const spec of rx.lensSpecifications) {
-          if (spec.note !== undefined) {
-            delete spec.note;
-            rxNotes++;
+        } else if (isVisionPrescription(e)) {
+          for (const spec of e.resource.lensSpecification) {
+            if (spec.note !== undefined) {
+              delete spec.note;
+              rxNotes++;
+            }
           }
         }
       }
@@ -68,21 +170,32 @@ export const BUDGET_STEPS: readonly BudgetStep<EyeExamRecord>[] = [
   {
     id: "keep-last-3-visits",
     label: "Keep last 3 exam visits",
-    description: "Retain the 3 most recent longitudinal eye exam visits while preserving all prescriptions and baseline parameters.",
+    description:
+      "Retain the 3 most recent chronological eye exam visits while preserving all prescriptions and baseline parameters.",
     lossKind: "omission-only",
     clinicalRisk: "low",
     setsSubsetted: true,
     apply(model) {
-      const next = cloneRecord(model);
-      if (next.visits.length <= 3) {
+      const next = cloneCard(model);
+      const distinctVisits = new Set<string>();
+      for (const e of next.bundle.entry) {
+        if (isVisitObservation(e)) {
+          distinctVisits.add(e.resource.effectiveDateTime);
+        }
+      }
+      if (distinctVisits.size <= 3) {
         return {
           model: next,
           changed: false,
-          receipt: `Record already has ${next.visits.length} visit(s) (<= 3)`,
+          receipt: `Record already has ${distinctVisits.size} visit(s) (<= 3)`,
         };
       }
-      const dropped = next.visits.length - 3;
-      next.visits = [...next.visits].sort(compareVisitsChronologically).slice(-3);
+      const sorted = [...distinctVisits].sort(compareEffectiveChronologically);
+      const kept = new Set(sorted.slice(-3));
+      const dropped = sorted.length - kept.size;
+      next.bundle.entry = pruneUnreferencedPractitioners(
+        next.bundle.entry.filter((e) => !isVisitObservation(e) || kept.has(e.resource.effectiveDateTime)),
+      );
       return {
         model: next,
         changed: true,
@@ -93,22 +206,58 @@ export const BUDGET_STEPS: readonly BudgetStep<EyeExamRecord>[] = [
   {
     id: "keep-latest-visit-and-rx",
     label: "Keep latest visit and prescription",
-    description: "Retain only the most recent eye exam visit (when visits exist) and the most recent optical VisionPrescription (when multiple exist).",
+    description:
+      "Retain only the most recent chronological eye exam visit (when visits exist) and the most recent optical VisionPrescription (when multiple exist).",
     lossKind: "omission-only",
     clinicalRisk: "moderate",
     setsSubsetted: true,
     apply(model) {
-      const next = cloneRecord(model);
+      const next = cloneCard(model);
+      const distinctVisits = new Set<string>();
+      const vpEntryIndices: number[] = [];
+      for (let i = 0; i < next.bundle.entry.length; i++) {
+        const e = next.bundle.entry[i]!;
+        if (isVisitObservation(e)) {
+          distinctVisits.add(e.resource.effectiveDateTime);
+        } else if (isVisionPrescription(e)) {
+          vpEntryIndices.push(i);
+        }
+      }
+
       let droppedVisits = 0;
       let droppedRx = 0;
+      let keptVisitKey: string | null = null;
+      let keptVpIdx: number | null = null;
 
-      if (next.visits.length > 1) {
-        droppedVisits = next.visits.length - 1;
-        next.visits = [...next.visits].sort(compareVisitsChronologically).slice(-1);
+      if (distinctVisits.size > 1) {
+        const sorted = [...distinctVisits].sort(compareEffectiveChronologically);
+        keptVisitKey = sorted[sorted.length - 1]!;
+        droppedVisits = sorted.length - 1;
       }
-      if (next.prescriptions && next.prescriptions.length > 1) {
-        droppedRx = next.prescriptions.length - 1;
-        next.prescriptions = [latestPrescription(next.prescriptions)];
+
+      const pdPairing = pairPdEntries(next.bundle.entry);
+      const droppedPdIndices = new Set<number>();
+
+      if (vpEntryIndices.length > 1) {
+        let bestIdx = vpEntryIndices[0]!;
+        let bestDate = (next.bundle.entry[bestIdx]!.resource as Shc2EyeExamVisionPrescription)
+          .dateWritten;
+        for (let k = 1; k < vpEntryIndices.length; k++) {
+          const idx = vpEntryIndices[k]!;
+          const d = (next.bundle.entry[idx]!.resource as Shc2EyeExamVisionPrescription).dateWritten;
+          if (d >= bestDate) {
+            bestDate = d;
+            bestIdx = idx;
+          }
+        }
+        keptVpIdx = bestIdx;
+        droppedRx = vpEntryIndices.length - 1;
+        for (const vpIdx of vpEntryIndices) {
+          if (vpIdx !== keptVpIdx) {
+            const pdIdx = pdPairing.get(vpIdx);
+            if (pdIdx !== undefined) droppedPdIndices.add(pdIdx);
+          }
+        }
       }
 
       if (droppedVisits + droppedRx === 0) {
@@ -118,6 +267,22 @@ export const BUDGET_STEPS: readonly BudgetStep<EyeExamRecord>[] = [
           receipt: "Record already has at most 1 visit and 1 prescription",
         };
       }
+
+      next.bundle.entry = pruneUnreferencedPractitioners(
+        next.bundle.entry.filter((e, i) => {
+          if (keptVisitKey !== null && isVisitObservation(e)) {
+            return e.resource.effectiveDateTime === keptVisitKey;
+          }
+          if (keptVpIdx !== null && isVisionPrescription(e)) {
+            return i === keptVpIdx;
+          }
+          if (droppedPdIndices.has(i)) {
+            return false;
+          }
+          return true;
+        }),
+      );
+
       return {
         model: next,
         changed: true,

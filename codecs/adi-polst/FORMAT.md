@@ -2,7 +2,7 @@
 
 > Standing: Normative · Wire format
 
-This document specifies the canonical binary payload encoded by `shc_encode` and decoded by `shc_decode` for `adi-polst` (source: `rust/core/src/wire.rs`, `model.rs`, `json.rs`).
+This document specifies the canonical binary payload encoded by `shc_encode` and decoded by `shc_decode` for `adi-polst` (source: `rust/core/src/wire.rs`, `model.rs`, `json.rs`, `sha256.rs`).
 
 ## 1. Top-Level Layout & Bounds
 
@@ -19,9 +19,9 @@ The structured bitstream is packed MSB-first into bytes and zero-padded to the f
 | Bits | Mask | Field | Meaning |
 |---|---|---|---|
 | `7..4` | `0xF0` | `version` | Must be `1`. `0` returns `MALFORMED`; `2..=15` return `UNSUPPORTED`. |
-| `3` | `0x08` | `has_orders` | `1` iff `orders` (Portable Medical Orders) is present. |
-| `2` | `0x04` | `has_preferences` | `1` iff `preferences` (Care Experience & Goals) is present. |
-| `1` | `0x02` | `has_attestation` | `1` iff `attestation` (Signers / Witnesses / Notary) is present. |
+| `3` | `0x08` | `has_orders` | `1` iff portable medical orders (`ServiceRequest`s) are present. |
+| `2` | `0x04` | `has_preferences` | `1` iff care experience preferences (`Observation`s) and/or personal `Goal` are present. |
+| `1` | `0x02` | `has_attestation` | `1` iff attestation (`Provenance` and optional `Practitioner`) is present. |
 | `0` | `0x01` | `has_shlink` | `1` iff an embedded SMART Health Link (`shlink`) is present. |
 
 ## 3. String Pool Section (`shc2-codec-kit::strpool`)
@@ -33,16 +33,18 @@ Immediately after Byte 0 is a byte-aligned `shc2-codec-kit::strpool` section usi
 
 Every clinical text string must be non-empty valid UTF-8 with no ASCII control bytes (`< 0x20` or `0x7F`). Strings are pushed and pulled sequentially in exact canonical order as fields (and any inline `CodeableConcept` escapes) are visited:
 
-1. `documentType` `CodeableConcept` strings — when `document_type == 3`.
-2. `jurisdiction` — when `has_jurisdiction == 1` (`1..=16` B).
-3. `patient.family` (`1..=64` B).
-4. `patient.given[0..ngiven]` (`1..=4` strings, each `1..=64` B).
-5. `patient.addressCityState` — when `has_address == 1` (`1..=80` B).
-6. When `has_orders == 1`: inline `CodeableConcept` strings (in order) for any escaped `cpr`, `medicalInterventions`, `intubation`, `artificialNutrition`, `ivFluids`, `antibiotics`, `hospitalTransfer`, followed by `orders.additionalOrderText` when `has_additional_text == 1` (`1..=240` B).
-7. For each proxy `i = 0..nproxies - 1`, in order: inline `CodeableConcept` strings for escaped `relationship` (`== 15`) and escaped `scope` (`== 3`), then `name` (`1..=96` B), `phone` (`1..=32` B), optional `alternatePhone` (`1..=32` B), optional `email` (`1..=96` B).
-8. When `has_preferences == 1`: inline `CodeableConcept` strings (in order) for escaped `organDonation` (`== 7`), `autopsy` (`== 3`), `preferredPlaceOfCare` (`== 7`), followed by optional `religiousOrCulturalNote` (`1..=240` B) and optional `whatMattersMost` (`1..=280` B).
-9. When `has_attestation == 1`: inline `CodeableConcept` strings for escaped `clinicianRole` (`== 7`), followed by optional `clinicianName` (`1..=96` B), optional `clinicianPhone` (`1..=32` B), and `witnesses[0..nwitnesses]` (`0..=2` strings, each `1..=96` B).
-10. Embedded link strings — when `has_shlink == 1`, via `shc2-codec-kit::shlink::encode_shlink_pooled`: `url` body (`https://` stripped when `is_https == 1`, total URL `1..=512` B), custom `flag` (`1..=16` B when `flag_kind == 3`), optional `label` (`1..=128` B).
+1. `Bundle.identifier.system` (`1..=128` B) and `Bundle.identifier.value` (`1..=128` B) — when `has_bundle_identifier == 1`.
+2. `Bundle.timestamp` (`1..=64` B, valid FHIR R4 `instant` not equal to `<effectiveDate>T00:00:00Z`) — when `has_bundle_timestamp == 1`.
+3. `Composition.type` `CodeableConcept` strings — when `document_type == 3`.
+4. `jurisdiction` (`Consent.policyRule.text`, `1..=16` B) — when `has_jurisdiction == 1`.
+5. `Patient.name[0].family` (`1..=64` B).
+6. `Patient.name[0].given[0..ngiven]` (`1..=4` strings, each `1..=64` B).
+7. `Patient.address[0].text` (`1..=80` B) — when `has_address == 1`.
+8. When `has_orders == 1`: inline `CodeableConcept` strings (in order) for any escaped `cpr`, `medical_interventions`, `intubation`, `artificial_nutrition`, `iv_fluids`, `antibiotics`, `hospital_transfer`, followed by `additional_text` (`ServiceRequest.note[0].text`, `1..=240` B) when `has_additional_text == 1`.
+9. For each proxy `i = 0..nproxies - 1`, in order: inline `CodeableConcept` strings for escaped `relationship` (`== 15`) and escaped `scope` (`== 3`), then `name` (`1..=96` B), primary `phone` (`1..=32` B), optional alternate `phone` (`1..=32` B), optional `email` (`1..=96` B).
+10. When `has_preferences == 1`: inline `CodeableConcept` strings (in order) for escaped `organ_donation` (`== 7`), `autopsy` (`== 3`), `preferred_place` (`== 7`), followed by optional `religious_note` (`1..=240` B) and optional `what_matters` (`1..=280` B).
+11. When `has_attestation == 1`: inline `CodeableConcept` strings for escaped `clinician_role` (`== 7`), followed by optional `clinician_name` (`1..=96` B), optional `clinician_phone` (`1..=32` B), and `witnesses[0..nwitnesses]` (`0..=2` strings, each `1..=96` B).
+12. Embedded link strings — when `has_shlink == 1`, via `shc2-codec-kit::shlink::encode_shlink_pooled`: `url` body (`https://` stripped when `is_https == 1`, total URL `1..=512` B), custom `flag` (`1..=16` B when `flag_kind == 3`), optional `label` (`1..=128` B).
 
 After finishing the structured bitstream, `str_pool.finish()` rejects any unconsumed bytes as `MALFORMED`.
 
@@ -61,37 +63,39 @@ Whenever a coded enum field carries its highest sentinel value (`2^k - 1`), an i
 | Per coding `0..ncodings`: `has_system`, `has_code`, `has_display` | `1 + 1 + 1` | At least one must be `1`; pulls present `system` (`1..=128` B), `code` (`1..=64` B), `display` (`1..=128` B) from pool in that order |
 | `text` *(if `has_text == 1`)* | pooled | Pulls `text` (`1..=240` B) from pool after all codings |
 
-### 4.1 Document Metadata
+### 4.1 Bundle & Document Metadata
 
 | Field | Bits | Valid Value |
 |---|---:|---|
-| `document_type` | `2` | `0 = "polst"`, `1 = "advance-directive"`, `2 = "combined"`, `3 = CodeableConcept` escape |
+| `has_bundle_identifier` | `1` | `1` = explicit `Bundle.identifier.{system,value}` pulled from pool; `0` = deterministic RFC 4122 UUID v5 derived from `SHA-256(wire)` |
+| `has_bundle_timestamp` | `1` | `1` = explicit `Bundle.timestamp` (`instant`) pulled from pool (must differ from `<effectiveDate>T00:00:00Z`); `0` = `<effectiveDate>T00:00:00Z` |
+| `document_type` | `2` | `0 = POLST`, `1 = Advance Directive`, `2 = Combined`, `3 = CodeableConcept` escape |
 | `effective_days` | `17` | `0..=93501` |
-| `has_review_date` | `1` | `1` iff `reviewDate` is present |
+| `has_review_date` | `1` | `1` iff `Consent.provision.period.end` is present |
 | `review_days` *(if `has_review_date`)* | `17` | `effective_days..=93501` |
-| `has_jurisdiction` | `1` | Pulls `jurisdiction` from pool if `1` |
+| `has_jurisdiction` | `1` | `1` = explicit `Consent.policyRule.text` pulled from pool; `0` = canonical default `"Unspecified jurisdiction"` |
 
 ### 4.2 Patient
 
 | Field | Bits | Valid Value / Notes |
 |---|---:|---|
-| `ngiven - 1` | `2` | `0..=3` → `1..=4` given names |
+| `ngiven - 1` | `2` | `0..=3` -> `1..=4` given names |
 | `gender` | `3` | `0` = omitted, `1 = "male"`, `2 = "female"`, `3 = "other"`, `4 = "unknown"` (`5..=7` return `MALFORMED`) |
-| `has_address` | `1` | Pulls `addressCityState` from pool if `1` |
+| `has_address` | `1` | Pulls `Patient.address[0].text` from pool if `1` |
 | `birth_days` | `17` | `0..=93501` |
 
 ### 4.3 Portable Medical Orders *(if `has_orders == 1`)*
 
 | Field | Bits | Valid Value |
 |---|---:|---|
-| `cpr` | `2` | `0 = "attempt-cpr"`, `1 = "dnr"`, `3 = CodeableConcept` escape (`2` returns `MALFORMED`) |
-| `medical_interventions` | `2` | `0 = "full-treatment"`, `1 = "selective-treatment"`, `2 = "comfort-focused"`, `3 = CodeableConcept` escape |
-| `intubation` | `3` | `0` = omitted, `1 = "allowed"`, `2 = "trial-only"`, `3 = "do-not-intubate"`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
-| `artificial_nutrition` | `3` | `0` = omitted, `1 = "long-term"`, `2 = "trial-only"`, `3 = "none"`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
-| `iv_fluids` | `3` | `0` = omitted, `1 = "allowed"`, `2 = "comfort-only"`, `3 = "none"`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
-| `antibiotics` | `3` | `0` = omitted, `1 = "full"`, `2 = "comfort-only"`, `3 = "none"`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
-| `hospital_transfer` | `3` | `0` = omitted, `1 = "transfer-if-needed"`, `2 = "comfort-only-transfer"`, `3 = "do-not-transfer"`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
-| `has_additional_text` | `1` | Pulls `additionalOrderText` from pool if `1` |
+| `cpr` | `2` | `0 = attempt-cpr`, `1 = dnr`, `3 = CodeableConcept` escape (`2` returns `MALFORMED`) |
+| `medical_interventions` | `2` | `0 = full-treatment`, `1 = selective-treatment`, `2 = comfort-focused`, `3 = CodeableConcept` escape |
+| `intubation` | `3` | `0` = omitted, `1 = allowed`, `2 = trial-only`, `3 = do-not-intubate`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
+| `artificial_nutrition` | `3` | `0` = omitted, `1 = long-term`, `2 = trial-only`, `3 = none`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
+| `iv_fluids` | `3` | `0` = omitted, `1 = allowed`, `2 = comfort-only`, `3 = none`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
+| `antibiotics` | `3` | `0` = omitted, `1 = full`, `2 = comfort-only`, `3 = none`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
+| `hospital_transfer` | `3` | `0` = omitted, `1 = transfer-if-needed`, `2 = comfort-only-transfer`, `3 = do-not-transfer`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
+| `has_additional_text` | `1` | Pulls `ServiceRequest.note[0].text` from pool if `1` |
 
 ### 4.4 Healthcare Agents / Proxies
 
@@ -101,20 +105,20 @@ For each proxy `i = 0..nproxies - 1`:
 
 | Field | Bits | Valid Value |
 |---|---:|---|
-| `relationship` | `4` | `0 = "spouse"`, `1 = "child"`, `2 = "parent"`, `3 = "sibling"`, `4 = "domestic-partner"`, `5 = "friend"`, `6 = "attorney"`, `7 = "guardian"`, `8 = "other"`, `15 = CodeableConcept` escape (`9..=14` return `MALFORMED`) |
-| `scope` | `2` | `0 = "full-healthcare"`, `1 = "end-of-life-only"`, `2 = "mental-health-included"`, `3 = CodeableConcept` escape |
-| `has_alt_phone` | `1` | Pulls `alternatePhone` from pool if `1` |
-| `has_email` | `1` | Pulls `email` from pool if `1` |
+| `relationship` | `4` | `0 = spouse`, `1 = child`, `2 = parent`, `3 = sibling`, `4 = domestic-partner`, `5 = friend`, `6 = attorney`, `7 = guardian`, `8 = other`, `15 = CodeableConcept` escape (`9..=14` return `MALFORMED`) |
+| `scope` | `2` | `0 = full-healthcare`, `1 = end-of-life-only`, `2 = mental-health-included`, `3 = CodeableConcept` escape |
+| `has_alt_phone` | `1` | Pulls alternate phone from pool if `1` |
+| `has_email` | `1` | Pulls email from pool if `1` |
 
 ### 4.5 Care Experience & Personal Goals *(if `has_preferences == 1`)*
 
 | Field | Bits | Valid Value |
 |---|---:|---|
-| `organ_donation` | `3` | `0 = "unspecified"`, `1 = "yes-any"`, `2 = "yes-specified"`, `3 = "no"`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
-| `autopsy` | `2` | `0 = "unspecified"`, `1 = "allowed"`, `2 = "not-wanted"`, `3 = CodeableConcept` escape |
-| `preferred_place` | `3` | `0 = "no-preference"`, `1 = "home"`, `2 = "hospice"`, `3 = "hospital"`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
-| `has_religious_note` | `1` | Pulls `religiousOrCulturalNote` from pool if `1` |
-| `has_what_matters` | `1` | Pulls `whatMattersMost` from pool if `1` |
+| `organ_donation` | `3` | `0 = unspecified`, `1 = yes-any`, `2 = yes-specified`, `3 = no`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
+| `autopsy` | `2` | `0 = unspecified`, `1 = allowed`, `2 = not-wanted`, `3 = CodeableConcept` escape |
+| `preferred_place` | `3` | `0 = no-preference`, `1 = home`, `2 = hospice`, `3 = hospital`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
+| `has_religious_note` | `1` | Pulls religious/cultural note from pool if `1` |
+| `has_what_matters` | `1` | Pulls "What Matters Most" `Goal.description.text` from pool if `1` |
 
 Canonical rule: at least one of the five fields must be non-zero / `1`; otherwise `MALFORMED`.
 
@@ -124,14 +128,14 @@ Canonical rule: at least one of the five fields must be non-zero / `1`; otherwis
 
 | Field | Bits | Valid Value |
 |---|---:|---|
-| `has_patient_signed` | `1` | `1` iff `patientSignedDate` is present |
-| `has_clinician_name` | `1` | Pulls `clinicianName` from pool if `1` |
-| `clinician_role` | `3` | `0` = omitted, `1 = "md-do"`, `2 = "np"`, `3 = "pa"`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
-| `has_clinician_npi` | `1` | `1` iff `clinicianNpi` is present |
-| `has_clinician_phone` | `1` | Pulls `clinicianPhone` from pool if `1` |
-| `has_clinician_signed` | `1` | `1` iff `clinicianSignedDate` is present |
+| `has_patient_signed` | `1` | `1` iff patient signature timestamp is present |
+| `has_clinician_name` | `1` | Pulls `Practitioner.name[0].text` from pool if `1` |
+| `clinician_role` | `3` | `0` = omitted, `1 = MD/DO`, `2 = NP`, `3 = PA`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
+| `has_clinician_npi` | `1` | `1` iff 10-digit US NPI is present |
+| `has_clinician_phone` | `1` | Pulls `Practitioner.telecom[0].value` from pool if `1` |
+| `has_clinician_signed` | `1` | `1` iff clinician signature timestamp is present |
 | `nwitnesses` | `2` | `0..=2` (`3` returns `MALFORMED`) |
-| `notarized` | `1` | `1` iff document is notarized |
+| `notarized` | `1` | `1` iff `Provenance.activity` is `v3-DocumentCompletion#LA` |
 | `clinician_role_cc` *(if `clinician_role == 7`)* | escape | Inline `CodeableConcept` (Section 4.0) |
 | `patient_signed_days` *(if `has_patient_signed`)* | `17` | `0..=93501` |
 | `clinician_npi` *(if `has_clinician_npi`)* | `34` | `0..=9_999_999_999` (10-digit US NPI) |
@@ -151,9 +155,10 @@ Bit-packed via `shc2-codec-kit::shlink::encode_shlink_pooled` / `decode_shlink_p
 | `exp` *(if `has_exp`)* | ULEB128 | Unsigned 64-bit Unix epoch seconds |
 | `flag_kind` *(if `has_flag`)* | `2` | `0 = "L"`, `1 = "P"`, `2 = "LP"`, `3` = custom flag pulled from pool (must not be `"L"`, `"P"`, or `"LP"`) |
 
-## 5. Canonicality
+## 5. Canonicality & Deterministic UUID v5 Folding
 
-After finishing the bitstream and string pool, `decode` re-encodes the decoded `AdiPolstModel` with `encode_wire` and verifies exact byte equality with the input. Any non-optimal string pool compression mode, literal `"L"`/`"P"`/`"LP"` custom link flag, non-elided `"https://"` link prefix, non-zero padding bit, or trailing byte returns `MALFORMED`.
+- After finishing the bitstream and string pool, `decode` re-encodes the decoded `AdiPolstModel` with `encode_wire` and verifies exact byte equality with the input. Any non-optimal string pool compression mode, explicit `Bundle.timestamp` equal to `<effectiveDate>T00:00:00Z`, literal `"L"`/`"P"`/`"LP"` custom link flag, non-elided `"https://"` link prefix, non-zero padding bit, or trailing byte returns `MALFORMED`.
+- On `shc_encode`, an explicit `Bundle.identifier` of `{ "system": "urn:ietf:rfc:3986", "value": "urn:uuid:<uuid>" }` matching the deterministic RFC 4122 UUID v5 derived from `SHA-256(wire)` with `has_bundle_identifier = 0` is folded back to `has_bundle_identifier = 0`, ensuring `shc_encode(shc_decode(wire)) === wire` bit-for-bit at 0 extra bytes.
 
 ## 6. Test Vectors
 

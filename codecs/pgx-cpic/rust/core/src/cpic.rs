@@ -45,7 +45,7 @@ impl Phenotype {
             },
             Self::IntermediateMetabolizer => PhenoMeta {
                 display: "Intermediate Metabolizer",
-                loinc_code: "LA10315-2",
+                loinc_code: "LA10317-8",
                 loinc_display: "Intermediate metabolizer",
                 interp_code: "A",
                 interp_display: "Abnormal",
@@ -66,7 +66,7 @@ impl Phenotype {
             },
             Self::UltrarapidMetabolizer => PhenoMeta {
                 display: "Ultrarapid Metabolizer",
-                loinc_code: "LA10317-8",
+                loinc_code: "LA10315-2",
                 loinc_display: "Ultrarapid metabolizer",
                 interp_code: "A",
                 interp_display: "Abnormal",
@@ -80,14 +80,14 @@ impl Phenotype {
             },
             Self::DecreasedFunction => PhenoMeta {
                 display: "Decreased Function",
-                loinc_code: "LA25394-0",
+                loinc_code: "LA25395-7",
                 loinc_display: "Decreased function",
                 interp_code: "A",
                 interp_display: "Abnormal",
             },
             Self::PoorFunction => PhenoMeta {
                 display: "Poor Function",
-                loinc_code: "LA25395-7",
+                loinc_code: "LA25394-0",
                 loinc_display: "Poor function",
                 interp_code: "A",
                 interp_display: "Abnormal",
@@ -108,42 +108,42 @@ impl Phenotype {
             },
             Self::IntermediateWarfarin => PhenoMeta {
                 display: "Intermediate Warfarin Sensitivity",
-                loinc_code: "LA25394-0",
+                loinc_code: "LA25395-7",
                 loinc_display: "Decreased function",
                 interp_code: "A",
                 interp_display: "Abnormal",
             },
             Self::HighWarfarin => PhenoMeta {
                 display: "High Warfarin Sensitivity",
-                loinc_code: "LA25395-7",
-                loinc_display: "Poor function",
+                loinc_code: "LA19541-4",
+                loinc_display: "High risk",
                 interp_code: "H",
                 interp_display: "High",
             },
             Self::LowRiskNegative => PhenoMeta {
                 display: "Low Risk Negative",
-                loinc_code: "LA6577-6",
-                loinc_display: "Negative",
+                loinc_code: "LA19542-2",
+                loinc_display: "Low risk",
                 interp_code: "NEG",
                 interp_display: "Negative",
             },
             Self::HighRiskPositive => PhenoMeta {
                 display: "High Risk Positive",
-                loinc_code: "LA6576-8",
-                loinc_display: "Positive",
+                loinc_code: "LA19541-4",
+                loinc_display: "High risk",
                 interp_code: "POS",
                 interp_display: "Positive",
             },
             Self::Deficient => PhenoMeta {
                 display: "Deficient",
-                loinc_code: "LA25395-7",
+                loinc_code: "LA25394-0",
                 loinc_display: "Poor function",
                 interp_code: "A",
                 interp_display: "Abnormal",
             },
             Self::VariableFunction => PhenoMeta {
                 display: "Variable Function",
-                loinc_code: "LA25394-0",
+                loinc_code: "LA25395-7",
                 loinc_display: "Decreased function",
                 interp_code: "A",
                 interp_display: "Abnormal",
@@ -173,6 +173,16 @@ pub struct AlertRule {
     pub implication: &'static str,
     pub recommendation: &'static str,
     pub guideline_url: &'static str,
+}
+
+impl AlertRule {
+    pub fn severity_interp(&self) -> (&'static str, &'static str) {
+        if self.severity.as_bytes() == b"high" {
+            ("AA", "Critical abnormal")
+        } else {
+            ("A", "Abnormal")
+        }
+    }
 }
 
 pub struct GeneDef {
@@ -683,7 +693,7 @@ const CYP2C9_PM_ALERTS: &[AlertRule] = &[
     },
     AlertRule {
         severity: "high",
-        rxnorm: "2123111",
+        rxnorm: "2121085",
         drug: "siponimod",
         implication: "Substantially increased systemic exposure and risk of bradycardia and lymphopenia.",
         recommendation: "Siponimod is contraindicated in CYP2C9 *3/*3; for CYP2C9 *2/*3 use reduced maintenance dose of 1 mg daily.",
@@ -718,7 +728,7 @@ const CYP2C9_IM_ALERTS: &[AlertRule] = &[
     },
     AlertRule {
         severity: "moderate",
-        rxnorm: "2123111",
+        rxnorm: "2121085",
         drug: "siponimod",
         implication: "Increased systemic exposure in CYP2C9 *1/*3 genotypes.",
         recommendation: "Use reduced maintenance dose (1 mg daily) for CYP2C9 *1/*3 per FDA/CPIC guidance.",
@@ -1017,7 +1027,7 @@ const HLA_B1502_POS_ALERTS: &[AlertRule] = &[
 const G6PD_DEF_ALERTS: &[AlertRule] = &[
     AlertRule {
         severity: "high",
-        rxnorm: "283810",
+        rxnorm: "283821",
         drug: "rasburicase",
         implication: "High risk of life-threatening acute hemolytic anemia and methemoglobinemia.",
         recommendation: "Rasburicase is CONTRAINDICATED; use an alternative agent (e.g., allopurinol if HLA-B*58:01 negative).",
@@ -1025,7 +1035,7 @@ const G6PD_DEF_ALERTS: &[AlertRule] = &[
     },
     AlertRule {
         severity: "high",
-        rxnorm: "8686",
+        rxnorm: "8687",
         drug: "primaquine",
         implication: "High risk of severe acute hemolytic anemia at standard daily doses.",
         recommendation: "Avoid standard-dose primaquine; use modified weekly regimen only under close clinical supervision or select alternative antimalarial therapy.",
@@ -1036,7 +1046,7 @@ const G6PD_DEF_ALERTS: &[AlertRule] = &[
 const G6PD_VAR_ALERTS: &[AlertRule] = &[
     AlertRule {
         severity: "moderate",
-        rxnorm: "283810",
+        rxnorm: "283821",
         drug: "rasburicase",
         implication: "Unpredictable G6PD enzyme activity (e.g., heterozygous female).",
         recommendation: "Confirm G6PD enzyme activity by quantitative assay before administering rasburicase; avoid if enzyme activity is deficient.",
@@ -1044,7 +1054,7 @@ const G6PD_VAR_ALERTS: &[AlertRule] = &[
     },
     AlertRule {
         severity: "moderate",
-        rxnorm: "8686",
+        rxnorm: "8687",
         drug: "primaquine",
         implication: "Unpredictable G6PD enzyme activity.",
         recommendation: "Confirm G6PD enzyme activity by quantitative assay before administering standard-dose primaquine.",

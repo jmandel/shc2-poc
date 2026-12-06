@@ -1,0 +1,74 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-genetic-pedigree-human-name",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-human-name",
+  "version": "0.1.0",
+  "name": "Shc2GeneticPedigreeHumanName",
+  "title": "SHC2 Genetic Pedigree Closed Proband HumanName",
+  "status": "draft",
+  "description": "Closed HumanName carrying family and/or 1..4 given names.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "HumanName",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/HumanName",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "HumanName",
+        "path": "HumanName",
+        "constraint": [
+          {
+            "key": "shc2-ped-name-nonempty",
+            "severity": "error",
+            "human": "HumanName must provide family and/or given",
+            "expression": "family.exists() or given.exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-human-name"
+          }
+        ]
+      },
+      {
+        "id": "HumanName.extension",
+        "path": "HumanName.extension",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.use",
+        "path": "HumanName.use",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.text",
+        "path": "HumanName.text",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.family",
+        "path": "HumanName.family",
+        "maxLength": 64
+      },
+      {
+        "id": "HumanName.given",
+        "path": "HumanName.given",
+        "max": "4",
+        "maxLength": 48
+      },
+      {
+        "id": "HumanName.prefix",
+        "path": "HumanName.prefix",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.suffix",
+        "path": "HumanName.suffix",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.period",
+        "path": "HumanName.period",
+        "max": "0"
+      }
+    ]
+  }
+}

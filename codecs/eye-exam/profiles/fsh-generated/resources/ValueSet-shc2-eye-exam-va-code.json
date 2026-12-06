@@ -1,0 +1,35 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2EyeExamVaCodeVS",
+  "id": "shc2-eye-exam-va-code",
+  "title": "SHC2 Eye Exam Visual Acuity LOINC Codes",
+  "description": "Lateralized LOINC codes for uncorrected and best-corrected distance visual acuity.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-eye-exam-va-code",
+  "compose": {
+    "include": [
+      {
+        "system": "http://loinc.org",
+        "concept": [
+          {
+            "code": "79882-7",
+            "display": "Visual acuity uncorrected Right eye by Snellen eye chart"
+          },
+          {
+            "code": "79883-5",
+            "display": "Visual acuity uncorrected Left eye by Snellen eye chart"
+          },
+          {
+            "code": "79880-1",
+            "display": "Visual acuity best corrected Right eye by Snellen eye chart"
+          },
+          {
+            "code": "79881-9",
+            "display": "Visual acuity best corrected Left eye by Snellen eye chart"
+          }
+        ]
+      }
+    ]
+  }
+}

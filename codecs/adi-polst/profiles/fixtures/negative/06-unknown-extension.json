@@ -1,0 +1,243 @@
+{
+  "resourceType": "Bundle",
+  "meta": {
+    "profile": [
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle"
+    ]
+  },
+  "identifier": {
+    "system": "urn:ietf:rfc:3986",
+    "value": "urn:uuid:c6747e99-d78c-50c1-837d-533cac067e64"
+  },
+  "type": "document",
+  "timestamp": "2026-04-01T00:00:00Z",
+  "entry": [
+    {
+      "fullUrl": "resource:0",
+      "resource": {
+        "resourceType": "Composition",
+        "id": "0",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-composition"
+          ]
+        },
+        "status": "final",
+        "type": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "42348-3",
+              "display": "Advance Healthcare Directives"
+            }
+          ]
+        },
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "42348-3",
+                "display": "Advance Healthcare Directives"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "resource:1"
+        },
+        "date": "2026-04-01T00:00:00Z",
+        "author": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "title": "Advance Healthcare Directive",
+        "section": [
+          {
+            "title": "Healthcare Agents",
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "81335-2",
+                  "display": "Patient Healthcare agent"
+                }
+              ]
+            },
+            "text": {
+              "status": "generated",
+              "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Priority 1: Carlos Rivera (spouse, +1-617-555-0192)</li></ul></div>"
+            },
+            "entry": [
+              {
+                "reference": "resource:2"
+              }
+            ]
+          },
+          {
+            "title": "Advance Directive Consent and Authority",
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "42348-3",
+                  "display": "Advance Healthcare Directives"
+                }
+              ]
+            },
+            "text": {
+              "status": "generated",
+              "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Effective 2026-04-01</li></ul></div>"
+            },
+            "entry": [
+              {
+                "reference": "resource:3"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:1",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "1",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
+          ]
+        },
+        "name": [
+          {
+            "family": "Rivera",
+            "given": [
+              "Elena"
+            ]
+          }
+        ],
+        "birthDate": "1979-04-12",
+        "extension": [
+          {
+            "url": "https://example.org/ext/extra",
+            "valueString": "disallowed"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:2",
+      "resource": {
+        "resourceType": "RelatedPerson",
+        "id": "2",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
+          ]
+        },
+        "active": true,
+        "patient": {
+          "reference": "resource:1"
+        },
+        "relationship": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "HPOWATT",
+                "display": "healthcare power of attorney"
+              }
+            ],
+            "text": "Priority 1: Full healthcare authority"
+          },
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "SPS",
+                "display": "spouse"
+              }
+            ]
+          }
+        ],
+        "name": [
+          {
+            "text": "Carlos Rivera"
+          }
+        ],
+        "telecom": [
+          {
+            "system": "phone",
+            "value": "+1-617-555-0192",
+            "use": "mobile",
+            "rank": 1
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:3",
+      "resource": {
+        "resourceType": "Consent",
+        "id": "3",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-consent"
+          ]
+        },
+        "status": "active",
+        "scope": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/consentscope",
+              "code": "adr",
+              "display": "Advanced Care Directive"
+            }
+          ]
+        },
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "42348-3",
+                "display": "Advance Healthcare Directives"
+              }
+            ]
+          }
+        ],
+        "patient": {
+          "reference": "resource:1"
+        },
+        "dateTime": "2026-04-01",
+        "policyRule": {
+          "text": "Unspecified jurisdiction"
+        },
+        "provision": {
+          "type": "permit",
+          "period": {
+            "start": "2026-04-01"
+          },
+          "actor": [
+            {
+              "role": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                    "code": "HPOWATT",
+                    "display": "healthcare power of attorney"
+                  }
+                ],
+                "text": "Full healthcare authority"
+              },
+              "reference": {
+                "reference": "resource:2"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+canonical: https://lab.smarthealth.cards
+status: draft
+version: 0.1.0
+fhirVersion: 4.0.1
+dependencies:
+  hl7.fhir.uv.genomics-reporting: 3.0.0
+FSHOnly: true

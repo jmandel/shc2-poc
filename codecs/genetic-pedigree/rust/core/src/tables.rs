@@ -1,10 +1,11 @@
 //! Embedded clinical terminology tables for `genetic-pedigree`:
 //! - 4 administrative sexes (`http://hl7.org/fhir/administrative-gender`)
 //! - 3 vital statuses
+//! - 3 FamilyMemberHistory statuses (`http://hl7.org/fhir/history-status`, excluding `entered-in-error`)
 //! - 23 HL7 v3-RoleCode family relationships (`http://terminology.hl7.org/CodeSystem/v3-RoleCode`)
 //! - 28 hereditary & chronic conditions (`http://snomed.info/sct` + `"other"` escape)
 //! - 31 ACMG hereditary clinical genetics genes (`http://www.genenames.org/geneId` + escape code 31)
-//! - 5 genetic variant clinical statuses (`http://loinc.org` + pedigree status code system)
+//! - 8 genetic variant clinical statuses (`http://loinc.org` + pedigree status code system)
 
 pub const SEX_NAMES: &[&[u8]] = &[b"female", b"male", b"other", b"unknown"];
 pub const SEX_DISPLAYS: &[&[u8]] = &[b"Female", b"Male", b"Other", b"Unknown"];
@@ -41,18 +42,12 @@ pub fn lookup_vital(s: &[u8]) -> Option<u8> {
     None
 }
 
-// FHIR R4 required FamilyMemberHistory.status (`http://hl7.org/fhir/history-status`)
+// FHIR R4 FamilyMemberHistory.status (`http://hl7.org/fhir/history-status`), excluding `entered-in-error`
 pub const FMH_COMPLETED: u8 = 0;
 pub const FMH_PARTIAL: u8 = 1;
-pub const FMH_ENTERED_IN_ERROR: u8 = 2;
-pub const FMH_HEALTH_UNKNOWN: u8 = 3;
+pub const FMH_HEALTH_UNKNOWN: u8 = 2;
 
-pub const FMH_STATUS_NAMES: &[&[u8]] = &[
-    b"completed",
-    b"partial",
-    b"entered-in-error",
-    b"health-unknown",
-];
+pub const FMH_STATUS_NAMES: &[&[u8]] = &[b"completed", b"partial", b"health-unknown"];
 
 pub fn lookup_fmh_status(s: &[u8]) -> Option<u8> {
     let mut i = 0usize;
@@ -118,6 +113,19 @@ pub fn lookup_relation(s: &[u8]) -> Option<u8> {
     None
 }
 
+pub fn lookup_relation_by_role_code(code: &[u8]) -> Option<u8> {
+    let mut i = 0usize;
+    while i < RELATIONS.len() {
+        if let Some(spec) = RELATIONS.get(i) {
+            if spec.role_code == code {
+                return Some(i as u8);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
 pub struct ConditionSpec {
     pub slug: &'static [u8],
     pub snomed_code: &'static [u8],
@@ -139,7 +147,7 @@ pub const CONDITIONS: [ConditionSpec; COND_COUNT] = [
     ConditionSpec { slug: b"endometrial-cancer", snomed_code: b"254878006", snomed_display: b"Endometrial carcinoma" },
     ConditionSpec { slug: b"lynch-syndrome", snomed_code: b"315058005", snomed_display: b"Hereditary nonpolyposis colon cancer" },
     ConditionSpec { slug: b"hypertrophic-cardiomyopathy", snomed_code: b"233873004", snomed_display: b"Hypertrophic cardiomyopathy" },
-    ConditionSpec { slug: b"dilated-cardiomyopathy", snomed_code: b"195021004", snomed_display: b"Dilated cardiomyopathy" },
+    ConditionSpec { slug: b"dilated-cardiomyopathy", snomed_code: b"195021004", snomed_display: b"Primary dilated cardiomyopathy" },
     ConditionSpec { slug: b"long-qt-syndrome", snomed_code: b"9651007", snomed_display: b"Long QT syndrome" },
     ConditionSpec { slug: b"marfan-syndrome", snomed_code: b"19346006", snomed_display: b"Marfan syndrome" },
     ConditionSpec { slug: b"familial-hypercholesterolemia", snomed_code: b"398036000", snomed_display: b"Familial hypercholesterolemia" },
@@ -156,7 +164,7 @@ pub const CONDITIONS: [ConditionSpec; COND_COUNT] = [
     ConditionSpec { slug: b"intellectual-disability", snomed_code: b"110359009", snomed_display: b"Intellectual disability" },
     ConditionSpec { slug: b"cystic-fibrosis", snomed_code: b"190905008", snomed_display: b"Cystic fibrosis" },
     ConditionSpec { slug: b"sickle-cell-disease", snomed_code: b"417357006", snomed_display: b"Sickling disorder due to hemoglobin S" },
-    ConditionSpec { slug: b"brca-carrier", snomed_code: b"718220008", snomed_display: b"Carrier of BRCA gene mutation" },
+    ConditionSpec { slug: b"brca-carrier", snomed_code: b"718220008", snomed_display: b"Hereditary breast and ovarian cancer syndrome" },
     ConditionSpec { slug: b"other", snomed_code: b"", snomed_display: b"" },
 ];
 
@@ -165,6 +173,22 @@ pub fn lookup_condition(s: &[u8]) -> Option<u8> {
     while i < CONDITIONS.len() {
         if let Some(spec) = CONDITIONS.get(i) {
             if spec.slug == s {
+                return Some(i as u8);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+pub fn lookup_condition_by_snomed(code: &[u8]) -> Option<u8> {
+    if code.is_empty() {
+        return None;
+    }
+    let mut i = 0usize;
+    while i < COND_OTHER as usize {
+        if let Some(spec) = CONDITIONS.get(i) {
+            if spec.snomed_code == code {
                 return Some(i as u8);
             }
         }
@@ -220,6 +244,19 @@ pub fn lookup_gene(s: &[u8]) -> Option<u8> {
     while i < GENES.len() {
         if let Some(spec) = GENES.get(i) {
             if spec.symbol == s {
+                return Some(i as u8);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+pub fn lookup_gene_by_hgnc(hgnc: &[u8]) -> Option<u8> {
+    let mut i = 0usize;
+    while i < GENES.len() {
+        if let Some(spec) = GENES.get(i) {
+            if spec.hgnc_id == hgnc {
                 return Some(i as u8);
             }
         }
@@ -313,6 +350,19 @@ pub fn lookup_variant_status(s: &[u8]) -> Option<u8> {
     while i < VARIANT_STATUSES.len() {
         if let Some(spec) = VARIANT_STATUSES.get(i) {
             if spec.slug == s {
+                return Some(i as u8);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+pub fn lookup_variant_status_by_coding(system: &[u8], code: &[u8]) -> Option<u8> {
+    let mut i = 0usize;
+    while i < VARIANT_STATUSES.len() {
+        if let Some(spec) = VARIANT_STATUSES.get(i) {
+            if spec.system == system && spec.code == code {
                 return Some(i as u8);
             }
         }

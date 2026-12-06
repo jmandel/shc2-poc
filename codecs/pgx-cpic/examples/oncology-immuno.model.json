@@ -1,18 +1,2505 @@
 {
-  "patient": {
-    "family": "Takahashi",
-    "given": ["Kenji"],
-    "birthDate": "1968-02-27"
-  },
-  "lab": {
-    "name": "Pacific Oncology Genomics"
-  },
-  "testDate": "2026-06-15",
-  "results": [
-    { "gene": "DPYD", "diplotype": "*2A/*2A" },
-    { "gene": "TPMT", "diplotype": "*1/*3A" },
-    { "gene": "NUDT15", "diplotype": "*1/*3" },
-    { "gene": "UGT1A1", "diplotype": "*28/*28" },
-    { "gene": "CYP3A5", "diplotype": "*1/*3" }
-  ]
+  "bundle": {
+    "resourceType": "Bundle",
+    "meta": {
+      "profile": [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-bundle"
+      ]
+    },
+    "type": "collection",
+    "entry": [
+      {
+        "fullUrl": "resource:0",
+        "resource": {
+          "resourceType": "Patient",
+          "id": "0",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-patient"
+            ]
+          },
+          "name": [
+            {
+              "family": "Takahashi",
+              "given": [
+                "Kenji"
+              ]
+            }
+          ],
+          "birthDate": "1968-02-27"
+        }
+      },
+      {
+        "fullUrl": "resource:1",
+        "resource": {
+          "resourceType": "Organization",
+          "id": "1",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-organization"
+            ]
+          },
+          "name": "Pacific Oncology Genomics"
+        }
+      },
+      {
+        "fullUrl": "resource:2",
+        "resource": {
+          "resourceType": "DiagnosticReport",
+          "id": "pgx-report",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-genomic-report"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "51969-4",
+                "display": "Genetic analysis report"
+              }
+            ],
+            "text": "CPIC Pharmacogenomics Diplotype Panel"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "result": [
+            {
+              "reference": "resource:3"
+            },
+            {
+              "reference": "resource:4"
+            },
+            {
+              "reference": "resource:5"
+            },
+            {
+              "reference": "resource:6"
+            },
+            {
+              "reference": "resource:7"
+            },
+            {
+              "reference": "resource:8"
+            },
+            {
+              "reference": "resource:9"
+            },
+            {
+              "reference": "resource:10"
+            },
+            {
+              "reference": "resource:11"
+            },
+            {
+              "reference": "resource:12"
+            },
+            {
+              "reference": "resource:13"
+            },
+            {
+              "reference": "resource:14"
+            },
+            {
+              "reference": "resource:15"
+            },
+            {
+              "reference": "resource:16"
+            },
+            {
+              "reference": "resource:17"
+            },
+            {
+              "reference": "resource:18"
+            },
+            {
+              "reference": "resource:19"
+            },
+            {
+              "reference": "resource:20"
+            },
+            {
+              "reference": "resource:21"
+            },
+            {
+              "reference": "resource:22"
+            }
+          ],
+          "conclusion": "5 CPIC pharmacogenes analyzed; 10 actionable CPIC drug-gene therapeutic implications (3 high, 7 moderate, 0 low)."
+        }
+      },
+      {
+        "fullUrl": "resource:3",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "geno-dpyd",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-genotype"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "84413-4",
+                "display": "Genotype display name"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "https://cpicpgx.org/diplotype",
+                "code": "DPYD *2A/*2A",
+                "display": "DPYD *2A/*2A"
+              }
+            ],
+            "text": "*2A/*2A"
+          },
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "48018-6",
+                    "display": "Gene studied [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.genenames.org",
+                    "code": "HGNC:3012",
+                    "display": "DPYD"
+                  }
+                ],
+                "text": "DPYD"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:4",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "pheno-dpyd",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-phenotype"
+            ],
+            "tag": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                "code": "codec-derived",
+                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+              }
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "53040-2",
+                "display": "Genetic variation's effect on drug metabolism"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "LA9657-3",
+                "display": "Poor metabolizer"
+              }
+            ],
+            "text": "Poor Metabolizer"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "A",
+                  "display": "Abnormal"
+                }
+              ]
+            }
+          ],
+          "derivedFrom": [
+            {
+              "reference": "resource:3"
+            }
+          ],
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "48018-6",
+                    "display": "Gene studied [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.genenames.org",
+                    "code": "HGNC:3012",
+                    "display": "DPYD"
+                  }
+                ],
+                "text": "DPYD"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:5",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "geno-tpmt",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-genotype"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "84413-4",
+                "display": "Genotype display name"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "https://cpicpgx.org/diplotype",
+                "code": "TPMT *1/*3A",
+                "display": "TPMT *1/*3A"
+              }
+            ],
+            "text": "*1/*3A"
+          },
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "48018-6",
+                    "display": "Gene studied [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.genenames.org",
+                    "code": "HGNC:12014",
+                    "display": "TPMT"
+                  }
+                ],
+                "text": "TPMT"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:6",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "pheno-tpmt",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-phenotype"
+            ],
+            "tag": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                "code": "codec-derived",
+                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+              }
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "53040-2",
+                "display": "Genetic variation's effect on drug metabolism"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "LA10317-8",
+                "display": "Intermediate metabolizer"
+              }
+            ],
+            "text": "Intermediate Metabolizer"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "A",
+                  "display": "Abnormal"
+                }
+              ]
+            }
+          ],
+          "derivedFrom": [
+            {
+              "reference": "resource:5"
+            }
+          ],
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "48018-6",
+                    "display": "Gene studied [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.genenames.org",
+                    "code": "HGNC:12014",
+                    "display": "TPMT"
+                  }
+                ],
+                "text": "TPMT"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:7",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "geno-nudt15",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-genotype"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "84413-4",
+                "display": "Genotype display name"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "https://cpicpgx.org/diplotype",
+                "code": "NUDT15 *1/*3",
+                "display": "NUDT15 *1/*3"
+              }
+            ],
+            "text": "*1/*3"
+          },
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "48018-6",
+                    "display": "Gene studied [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.genenames.org",
+                    "code": "HGNC:23063",
+                    "display": "NUDT15"
+                  }
+                ],
+                "text": "NUDT15"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:8",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "pheno-nudt15",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-phenotype"
+            ],
+            "tag": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                "code": "codec-derived",
+                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+              }
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "53040-2",
+                "display": "Genetic variation's effect on drug metabolism"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "LA10317-8",
+                "display": "Intermediate metabolizer"
+              }
+            ],
+            "text": "Intermediate Metabolizer"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "A",
+                  "display": "Abnormal"
+                }
+              ]
+            }
+          ],
+          "derivedFrom": [
+            {
+              "reference": "resource:7"
+            }
+          ],
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "48018-6",
+                    "display": "Gene studied [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.genenames.org",
+                    "code": "HGNC:23063",
+                    "display": "NUDT15"
+                  }
+                ],
+                "text": "NUDT15"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:9",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "geno-ugt1a1",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-genotype"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "84413-4",
+                "display": "Genotype display name"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "https://cpicpgx.org/diplotype",
+                "code": "UGT1A1 *28/*28",
+                "display": "UGT1A1 *28/*28"
+              }
+            ],
+            "text": "*28/*28"
+          },
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "48018-6",
+                    "display": "Gene studied [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.genenames.org",
+                    "code": "HGNC:12530",
+                    "display": "UGT1A1"
+                  }
+                ],
+                "text": "UGT1A1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:10",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "pheno-ugt1a1",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-phenotype"
+            ],
+            "tag": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                "code": "codec-derived",
+                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+              }
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "53040-2",
+                "display": "Genetic variation's effect on drug metabolism"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "LA9657-3",
+                "display": "Poor metabolizer"
+              }
+            ],
+            "text": "Poor Metabolizer"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "A",
+                  "display": "Abnormal"
+                }
+              ]
+            }
+          ],
+          "derivedFrom": [
+            {
+              "reference": "resource:9"
+            }
+          ],
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "48018-6",
+                    "display": "Gene studied [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.genenames.org",
+                    "code": "HGNC:12530",
+                    "display": "UGT1A1"
+                  }
+                ],
+                "text": "UGT1A1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:11",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "geno-cyp3a5",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-genotype"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "84413-4",
+                "display": "Genotype display name"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "https://cpicpgx.org/diplotype",
+                "code": "CYP3A5 *1/*3",
+                "display": "CYP3A5 *1/*3"
+              }
+            ],
+            "text": "*1/*3"
+          },
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "48018-6",
+                    "display": "Gene studied [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.genenames.org",
+                    "code": "HGNC:2638",
+                    "display": "CYP3A5"
+                  }
+                ],
+                "text": "CYP3A5"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:12",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "pheno-cyp3a5",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-phenotype"
+            ],
+            "tag": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                "code": "codec-derived",
+                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+              }
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "53040-2",
+                "display": "Genetic variation's effect on drug metabolism"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "LA10317-8",
+                "display": "Intermediate metabolizer"
+              }
+            ],
+            "text": "Intermediate Metabolizer"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "A",
+                  "display": "Abnormal"
+                }
+              ]
+            }
+          ],
+          "derivedFrom": [
+            {
+              "reference": "resource:11"
+            }
+          ],
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "48018-6",
+                    "display": "Gene studied [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.genenames.org",
+                    "code": "HGNC:2638",
+                    "display": "CYP3A5"
+                  }
+                ],
+                "text": "CYP3A5"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:13",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "implication-1",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-therapeutic-implication"
+            ],
+            "tag": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                "code": "codec-derived",
+                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+              }
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                "code": "therapeutic-implication",
+                "display": "Therapeutic Implication"
+              }
+            ],
+            "text": "CPIC Drug-Gene Implication: fluorouracil / DPYD"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "AA",
+                  "display": "Critical abnormal"
+                }
+              ],
+              "text": "high"
+            }
+          ],
+          "note": [
+            {
+              "text": "Recommendation: AVOID fluorouracil (5-FU); select an alternative non-fluoropyrimidine chemotherapy regimen. [CPIC guideline snapshot 2026-03 (immutable codec table)]"
+            },
+            {
+              "text": "CPIC Guideline: https://cpicpgx.org/guidelines/guideline-for-fluoropyrimidines-and-dpyd/"
+            }
+          ],
+          "derivedFrom": [
+            {
+              "reference": "resource:3"
+            }
+          ],
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "therapeutic-implication",
+                    "display": "Therapeutic Implication"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "LA9657-3",
+                    "display": "Poor metabolizer"
+                  }
+                ],
+                "text": "DPYD *2A/*2A (Poor Metabolizer): Complete or near-complete DPD deficiency causes severe, potentially fatal hematologic, gastrointestinal, and neurologic toxicity."
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "51963-7",
+                    "display": "Medication assessed [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                    "code": "4492",
+                    "display": "fluorouracil"
+                  }
+                ],
+                "text": "fluorouracil"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "conclusion-string",
+                    "display": "Conclusion Text"
+                  }
+                ]
+              },
+              "valueString": "AVOID fluorouracil (5-FU); select an alternative non-fluoropyrimidine chemotherapy regimen."
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:14",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "implication-2",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-therapeutic-implication"
+            ],
+            "tag": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                "code": "codec-derived",
+                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+              }
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                "code": "therapeutic-implication",
+                "display": "Therapeutic Implication"
+              }
+            ],
+            "text": "CPIC Drug-Gene Implication: capecitabine / DPYD"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "AA",
+                  "display": "Critical abnormal"
+                }
+              ],
+              "text": "high"
+            }
+          ],
+          "note": [
+            {
+              "text": "Recommendation: AVOID capecitabine; select an alternative non-fluoropyrimidine chemotherapy regimen. [CPIC guideline snapshot 2026-03 (immutable codec table)]"
+            },
+            {
+              "text": "CPIC Guideline: https://cpicpgx.org/guidelines/guideline-for-fluoropyrimidines-and-dpyd/"
+            }
+          ],
+          "derivedFrom": [
+            {
+              "reference": "resource:3"
+            }
+          ],
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "therapeutic-implication",
+                    "display": "Therapeutic Implication"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "LA9657-3",
+                    "display": "Poor metabolizer"
+                  }
+                ],
+                "text": "DPYD *2A/*2A (Poor Metabolizer): Complete or near-complete DPD deficiency causes severe, potentially fatal fluoropyrimidine toxicity."
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "51963-7",
+                    "display": "Medication assessed [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                    "code": "194000",
+                    "display": "capecitabine"
+                  }
+                ],
+                "text": "capecitabine"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "conclusion-string",
+                    "display": "Conclusion Text"
+                  }
+                ]
+              },
+              "valueString": "AVOID capecitabine; select an alternative non-fluoropyrimidine chemotherapy regimen."
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:15",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "implication-3",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-therapeutic-implication"
+            ],
+            "tag": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                "code": "codec-derived",
+                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+              }
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                "code": "therapeutic-implication",
+                "display": "Therapeutic Implication"
+              }
+            ],
+            "text": "CPIC Drug-Gene Implication: azathioprine / TPMT"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "A",
+                  "display": "Abnormal"
+                }
+              ],
+              "text": "moderate"
+            }
+          ],
+          "note": [
+            {
+              "text": "Recommendation: Start with reduced dose (30-80% of normal) and adjust based on myelosuppression and disease-specific guidelines. [CPIC guideline snapshot 2026-03 (immutable codec table)]"
+            },
+            {
+              "text": "CPIC Guideline: https://cpicpgx.org/guidelines/guideline-for-thiopurines-and-tpmt/"
+            }
+          ],
+          "derivedFrom": [
+            {
+              "reference": "resource:5"
+            }
+          ],
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "therapeutic-implication",
+                    "display": "Therapeutic Implication"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "LA10317-8",
+                    "display": "Intermediate metabolizer"
+                  }
+                ],
+                "text": "TPMT *1/*3A (Intermediate Metabolizer): Increased TGN metabolite accumulation and elevated risk of myelosuppression."
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "51963-7",
+                    "display": "Medication assessed [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                    "code": "1256",
+                    "display": "azathioprine"
+                  }
+                ],
+                "text": "azathioprine"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "conclusion-string",
+                    "display": "Conclusion Text"
+                  }
+                ]
+              },
+              "valueString": "Start with reduced dose (30-80% of normal) and adjust based on myelosuppression and disease-specific guidelines."
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:16",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "implication-4",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-therapeutic-implication"
+            ],
+            "tag": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                "code": "codec-derived",
+                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+              }
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                "code": "therapeutic-implication",
+                "display": "Therapeutic Implication"
+              }
+            ],
+            "text": "CPIC Drug-Gene Implication: mercaptopurine / TPMT"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "A",
+                  "display": "Abnormal"
+                }
+              ],
+              "text": "moderate"
+            }
+          ],
+          "note": [
+            {
+              "text": "Recommendation: Start with reduced dose (30-80% of normal) and monitor CBC closely. [CPIC guideline snapshot 2026-03 (immutable codec table)]"
+            },
+            {
+              "text": "CPIC Guideline: https://cpicpgx.org/guidelines/guideline-for-thiopurines-and-tpmt/"
+            }
+          ],
+          "derivedFrom": [
+            {
+              "reference": "resource:5"
+            }
+          ],
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "therapeutic-implication",
+                    "display": "Therapeutic Implication"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "LA10317-8",
+                    "display": "Intermediate metabolizer"
+                  }
+                ],
+                "text": "TPMT *1/*3A (Intermediate Metabolizer): Increased TGN metabolite accumulation and elevated risk of myelosuppression."
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "51963-7",
+                    "display": "Medication assessed [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                    "code": "103",
+                    "display": "mercaptopurine"
+                  }
+                ],
+                "text": "mercaptopurine"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "conclusion-string",
+                    "display": "Conclusion Text"
+                  }
+                ]
+              },
+              "valueString": "Start with reduced dose (30-80% of normal) and monitor CBC closely."
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:17",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "implication-5",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-therapeutic-implication"
+            ],
+            "tag": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                "code": "codec-derived",
+                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+              }
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                "code": "therapeutic-implication",
+                "display": "Therapeutic Implication"
+              }
+            ],
+            "text": "CPIC Drug-Gene Implication: thioguanine / TPMT"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "A",
+                  "display": "Abnormal"
+                }
+              ],
+              "text": "moderate"
+            }
+          ],
+          "note": [
+            {
+              "text": "Recommendation: Start with reduced dose (50-80% of normal) and monitor CBC closely. [CPIC guideline snapshot 2026-03 (immutable codec table)]"
+            },
+            {
+              "text": "CPIC Guideline: https://cpicpgx.org/guidelines/guideline-for-thiopurines-and-tpmt/"
+            }
+          ],
+          "derivedFrom": [
+            {
+              "reference": "resource:5"
+            }
+          ],
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "therapeutic-implication",
+                    "display": "Therapeutic Implication"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "LA10317-8",
+                    "display": "Intermediate metabolizer"
+                  }
+                ],
+                "text": "TPMT *1/*3A (Intermediate Metabolizer): Increased risk of myelosuppression."
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "51963-7",
+                    "display": "Medication assessed [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                    "code": "10485",
+                    "display": "thioguanine"
+                  }
+                ],
+                "text": "thioguanine"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "conclusion-string",
+                    "display": "Conclusion Text"
+                  }
+                ]
+              },
+              "valueString": "Start with reduced dose (50-80% of normal) and monitor CBC closely."
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:18",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "implication-6",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-therapeutic-implication"
+            ],
+            "tag": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                "code": "codec-derived",
+                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+              }
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                "code": "therapeutic-implication",
+                "display": "Therapeutic Implication"
+              }
+            ],
+            "text": "CPIC Drug-Gene Implication: azathioprine / NUDT15"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "A",
+                  "display": "Abnormal"
+                }
+              ],
+              "text": "moderate"
+            }
+          ],
+          "note": [
+            {
+              "text": "Recommendation: Start with reduced dose (30-80% of standard; if also TPMT Intermediate consider further reduction) and monitor CBC closely. [CPIC guideline snapshot 2026-03 (immutable codec table)]"
+            },
+            {
+              "text": "CPIC Guideline: https://cpicpgx.org/guidelines/guideline-for-thiopurines-and-tpmt/"
+            }
+          ],
+          "derivedFrom": [
+            {
+              "reference": "resource:7"
+            }
+          ],
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "therapeutic-implication",
+                    "display": "Therapeutic Implication"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "LA10317-8",
+                    "display": "Intermediate metabolizer"
+                  }
+                ],
+                "text": "NUDT15 *1/*3 (Intermediate Metabolizer): Increased risk of thiopurine-induced myelosuppression."
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "51963-7",
+                    "display": "Medication assessed [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                    "code": "1256",
+                    "display": "azathioprine"
+                  }
+                ],
+                "text": "azathioprine"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "conclusion-string",
+                    "display": "Conclusion Text"
+                  }
+                ]
+              },
+              "valueString": "Start with reduced dose (30-80% of standard; if also TPMT Intermediate consider further reduction) and monitor CBC closely."
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:19",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "implication-7",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-therapeutic-implication"
+            ],
+            "tag": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                "code": "codec-derived",
+                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+              }
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                "code": "therapeutic-implication",
+                "display": "Therapeutic Implication"
+              }
+            ],
+            "text": "CPIC Drug-Gene Implication: mercaptopurine / NUDT15"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "A",
+                  "display": "Abnormal"
+                }
+              ],
+              "text": "moderate"
+            }
+          ],
+          "note": [
+            {
+              "text": "Recommendation: Start with reduced dose (30-80% of standard) and adjust based on hematologic tolerance. [CPIC guideline snapshot 2026-03 (immutable codec table)]"
+            },
+            {
+              "text": "CPIC Guideline: https://cpicpgx.org/guidelines/guideline-for-thiopurines-and-tpmt/"
+            }
+          ],
+          "derivedFrom": [
+            {
+              "reference": "resource:7"
+            }
+          ],
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "therapeutic-implication",
+                    "display": "Therapeutic Implication"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "LA10317-8",
+                    "display": "Intermediate metabolizer"
+                  }
+                ],
+                "text": "NUDT15 *1/*3 (Intermediate Metabolizer): Increased risk of thiopurine-induced myelosuppression."
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "51963-7",
+                    "display": "Medication assessed [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                    "code": "103",
+                    "display": "mercaptopurine"
+                  }
+                ],
+                "text": "mercaptopurine"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "conclusion-string",
+                    "display": "Conclusion Text"
+                  }
+                ]
+              },
+              "valueString": "Start with reduced dose (30-80% of standard) and adjust based on hematologic tolerance."
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:20",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "implication-8",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-therapeutic-implication"
+            ],
+            "tag": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                "code": "codec-derived",
+                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+              }
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                "code": "therapeutic-implication",
+                "display": "Therapeutic Implication"
+              }
+            ],
+            "text": "CPIC Drug-Gene Implication: irinotecan / UGT1A1"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "AA",
+                  "display": "Critical abnormal"
+                }
+              ],
+              "text": "high"
+            }
+          ],
+          "note": [
+            {
+              "text": "Recommendation: Reduce irinotecan starting dose by at least 30% (for doses >=180 mg/m2) and monitor CBC and GI toxicity closely. [CPIC guideline snapshot 2026-03 (immutable codec table)]"
+            }
+          ],
+          "derivedFrom": [
+            {
+              "reference": "resource:9"
+            }
+          ],
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "therapeutic-implication",
+                    "display": "Therapeutic Implication"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "LA9657-3",
+                    "display": "Poor metabolizer"
+                  }
+                ],
+                "text": "UGT1A1 *28/*28 (Poor Metabolizer): Markedly reduced glucuronidation of active SN-38 metabolite causing high risk of severe neutropenia and diarrhea."
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "51963-7",
+                    "display": "Medication assessed [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                    "code": "51499",
+                    "display": "irinotecan"
+                  }
+                ],
+                "text": "irinotecan"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "conclusion-string",
+                    "display": "Conclusion Text"
+                  }
+                ]
+              },
+              "valueString": "Reduce irinotecan starting dose by at least 30% (for doses >=180 mg/m2) and monitor CBC and GI toxicity closely."
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:21",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "implication-9",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-therapeutic-implication"
+            ],
+            "tag": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                "code": "codec-derived",
+                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+              }
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                "code": "therapeutic-implication",
+                "display": "Therapeutic Implication"
+              }
+            ],
+            "text": "CPIC Drug-Gene Implication: atazanavir / UGT1A1"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "A",
+                  "display": "Abnormal"
+                }
+              ],
+              "text": "moderate"
+            }
+          ],
+          "note": [
+            {
+              "text": "Recommendation: Consider an alternative antiretroviral agent, particularly where jaundice would be of concern. [CPIC guideline snapshot 2026-03 (immutable codec table)]"
+            },
+            {
+              "text": "CPIC Guideline: https://cpicpgx.org/guidelines/guideline-for-atazanavir-and-ugt1a1/"
+            }
+          ],
+          "derivedFrom": [
+            {
+              "reference": "resource:9"
+            }
+          ],
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "therapeutic-implication",
+                    "display": "Therapeutic Implication"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "LA9657-3",
+                    "display": "Poor metabolizer"
+                  }
+                ],
+                "text": "UGT1A1 *28/*28 (Poor Metabolizer): Very high likelihood of unconjugated hyperbilirubinemia and clinically visible jaundice leading to discontinuation."
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "51963-7",
+                    "display": "Medication assessed [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                    "code": "343047",
+                    "display": "atazanavir"
+                  }
+                ],
+                "text": "atazanavir"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "conclusion-string",
+                    "display": "Conclusion Text"
+                  }
+                ]
+              },
+              "valueString": "Consider an alternative antiretroviral agent, particularly where jaundice would be of concern."
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:22",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "implication-10",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-therapeutic-implication"
+            ],
+            "tag": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                "code": "codec-derived",
+                "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+              }
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                "code": "therapeutic-implication",
+                "display": "Therapeutic Implication"
+              }
+            ],
+            "text": "CPIC Drug-Gene Implication: tacrolimus / CYP3A5"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-06-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "A",
+                  "display": "Abnormal"
+                }
+              ],
+              "text": "moderate"
+            }
+          ],
+          "note": [
+            {
+              "text": "Recommendation: Increase starting dose 1.5 to 2 times recommended starting dose (not exceeding 0.3 mg/kg/day) and guide titration with therapeutic drug monitoring. [CPIC guideline snapshot 2026-03 (immutable codec table)]"
+            },
+            {
+              "text": "CPIC Guideline: https://cpicpgx.org/guidelines/guideline-for-tacrolimus-and-cyp3a5/"
+            }
+          ],
+          "derivedFrom": [
+            {
+              "reference": "resource:11"
+            }
+          ],
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "therapeutic-implication",
+                    "display": "Therapeutic Implication"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "LA10317-8",
+                    "display": "Intermediate metabolizer"
+                  }
+                ],
+                "text": "CYP3A5 *1/*3 (Intermediate Metabolizer): CYP3A5 expresser genotype accelerates tacrolimus metabolism, lowering trough concentrations and increasing risk of subtherapeutic exposure and acute rejection."
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "51963-7",
+                    "display": "Medication assessed [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                    "code": "42316",
+                    "display": "tacrolimus"
+                  }
+                ],
+                "text": "tacrolimus"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/uv/genomics-reporting/CodeSystem/tbd-codes-cs",
+                    "code": "conclusion-string",
+                    "display": "Conclusion Text"
+                  }
+                ]
+              },
+              "valueString": "Increase starting dose 1.5 to 2 times recommended starting dose (not exceeding 0.3 mg/kg/day) and guide titration with therapeutic drug monitoring."
+            }
+          ]
+        }
+      }
+    ]
+  }
 }

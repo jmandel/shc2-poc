@@ -1,353 +1,1930 @@
 {
-  "recordedDate": "2026-04-12",
-  "counselorName": "Elena Rostova, MS, CGC",
-  "clinicName": "Pacific Hereditary Cancer Center",
-  "indication": "Hereditary breast and ovarian cancer assessment",
-  "ancestryNotes": "Ashkenazi Jewish (maternal); Northern European (paternal)",
-  "members": [
-    {
-      "id": "P0",
-      "displayLabel": "Proband",
-      "name": {
-        "family": "Goldstein",
-        "given": ["Hannah", "Rachel"]
+  "bundle": {
+    "resourceType": "Bundle",
+    "meta": {
+      "profile": [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle"
+      ]
+    },
+    "type": "collection",
+    "entry": [
+      {
+        "fullUrl": "resource:0",
+        "resource": {
+          "resourceType": "Patient",
+          "id": "0",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-patient"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+              "valueInteger": 0
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index",
+              "valueInteger": 1
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-father-index",
+              "valueInteger": 2
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-twin-group",
+              "valueInteger": 1
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-monozygotic",
+              "valueBoolean": true
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+              "valueString": "P0"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+              "valueString": "Proband"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+              "valueQuantity": {
+                "value": 37,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            }
+          ],
+          "name": [
+            {
+              "family": "Goldstein",
+              "given": [
+                "Hannah",
+                "Rachel"
+              ]
+            }
+          ],
+          "gender": "female",
+          "birthDate": "1989",
+          "deceasedBoolean": false
+        }
       },
-      "sex": "female",
-      "birthYear": 1989,
-      "vitalStatus": "living",
-      "ageYears": 37,
-      "relationToProband": "self",
-      "motherIndex": 1,
-      "fatherIndex": 2,
-      "twinGroup": 1,
-      "monozygotic": true,
-      "conditions": [
-        {
-          "condition": "breast-cancer",
-          "customLabel": "Triple-negative breast cancer",
-          "onsetAgeYears": 35
-        },
-        {
-          "condition": "brca-carrier"
+      {
+        "fullUrl": "resource:1",
+        "resource": {
+          "resourceType": "Practitioner",
+          "id": "counselor",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-practitioner"
+            ]
+          },
+          "name": [
+            {
+              "text": "Elena Rostova, MS, CGC"
+            }
+          ]
         }
-      ],
-      "variants": [
-        {
-          "gene": "BRCA1",
-          "variant": "c.5266dupC",
-          "status": "pathogenic"
+      },
+      {
+        "fullUrl": "resource:2",
+        "resource": {
+          "resourceType": "Organization",
+          "id": "clinic",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-organization"
+            ]
+          },
+          "name": "Pacific Hereditary Cancer Center"
         }
-      ]
-    },
-    {
-      "id": "M1",
-      "displayLabel": "Mother",
-      "sex": "female",
-      "birthYear": 1961,
-      "vitalStatus": "living",
-      "ageYears": 65,
-      "relationToProband": "mother",
-      "motherIndex": 8,
-      "fatherIndex": 9,
-      "conditions": [
-        {
-          "condition": "breast-cancer",
-          "onsetAgeYears": 44
-        },
-        {
-          "condition": "ovarian-cancer",
-          "onsetAgeYears": 56
+      },
+      {
+        "fullUrl": "resource:3",
+        "resource": {
+          "resourceType": "Group",
+          "id": "pedigree",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-group"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-recorded-date",
+              "valueDate": "2026-04-12"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-proband",
+              "valueReference": {
+                "reference": "resource:0"
+              }
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-counselor",
+              "valueReference": {
+                "reference": "resource:1"
+              }
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-indication",
+              "valueString": "Hereditary breast and ovarian cancer assessment"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-ancestry-notes",
+              "valueString": "Ashkenazi Jewish (maternal); Northern European (paternal)"
+            }
+          ],
+          "type": "person",
+          "actual": true,
+          "name": "Family Pedigree",
+          "quantity": 18,
+          "managingEntity": {
+            "reference": "resource:2"
+          },
+          "member": [
+            {
+              "entity": {
+                "reference": "resource:0"
+              }
+            }
+          ]
         }
-      ],
-      "variants": [
-        {
-          "gene": "BRCA1",
-          "variant": "c.5266dupC",
-          "status": "pathogenic"
+      },
+      {
+        "fullUrl": "resource:4",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "proband-cond-1",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "verificationStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                "code": "confirmed"
+              }
+            ]
+          },
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "254837009",
+                "display": "Malignant neoplasm of breast"
+              }
+            ],
+            "text": "Triple-negative breast cancer"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "onsetAge": {
+            "value": 35,
+            "unit": "yr",
+            "system": "http://unitsofmeasure.org",
+            "code": "a"
+          },
+          "recordedDate": "2026-04-12"
         }
-      ]
-    },
-    {
-      "id": "F1",
-      "displayLabel": "Father",
-      "sex": "male",
-      "birthYear": 1959,
-      "vitalStatus": "living",
-      "ageYears": 67,
-      "relationToProband": "father",
-      "motherIndex": 10,
-      "fatherIndex": 11,
-      "conditions": [
-        {
-          "condition": "hypertension",
-          "onsetAgeYears": 54
+      },
+      {
+        "fullUrl": "resource:5",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "proband-cond-2",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "verificationStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                "code": "confirmed"
+              }
+            ]
+          },
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "718220008",
+                "display": "Hereditary breast and ovarian cancer syndrome"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "recordedDate": "2026-04-12"
         }
-      ]
-    },
-    {
-      "id": "S1",
-      "displayLabel": "Identical Twin Sister",
-      "sex": "female",
-      "birthYear": 1989,
-      "vitalStatus": "living",
-      "ageYears": 37,
-      "relationToProband": "sister",
-      "motherIndex": 1,
-      "fatherIndex": 2,
-      "twinGroup": 1,
-      "monozygotic": true,
-      "conditions": [
-        {
-          "condition": "brca-carrier"
+      },
+      {
+        "fullUrl": "resource:6",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "proband-var-1",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-variant"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            },
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "GE",
+                  "display": "Genetics"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "69548-6",
+                "display": "Genetic variant assessment"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-04-12",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "LA9633-4",
+                "display": "Present"
+              }
+            ]
+          },
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "48018-6",
+                    "display": "Gene studied [ID]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.genenames.org/geneId",
+                    "code": "HGNC:1100",
+                    "display": "BRCA1"
+                  }
+                ],
+                "text": "BRCA1"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "53037-8",
+                    "display": "Genetic variation clinical significance [Imp]"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "LA6668-3",
+                    "display": "Pathogenic"
+                  }
+                ],
+                "text": "pathogenic"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "81252-9",
+                    "display": "Discrete genetic variant"
+                  }
+                ]
+              },
+              "valueCodeableConcept": {
+                "text": "c.5266dupC"
+              }
+            }
+          ]
         }
-      ],
-      "variants": [
-        {
-          "gene": "BRCA1",
-          "variant": "c.5266dupC",
-          "status": "pathogenic"
+      },
+      {
+        "fullUrl": "resource:7",
+        "resource": {
+          "resourceType": "FamilyMemberHistory",
+          "id": "member-1",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+              "valueInteger": 1
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index",
+              "valueInteger": 8
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-father-index",
+              "valueInteger": 9
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+              "valueString": "M1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+              "valueString": "Mother"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+              "valueQuantity": {
+                "value": 65,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-genetic-variant",
+              "extension": [
+                {
+                  "url": "gene",
+                  "valueString": "BRCA1"
+                },
+                {
+                  "url": "hgnc",
+                  "valueString": "HGNC:1100"
+                },
+                {
+                  "url": "variant",
+                  "valueString": "c.5266dupC"
+                },
+                {
+                  "url": "status",
+                  "valueCode": "pathogenic"
+                }
+              ]
+            }
+          ],
+          "status": "completed",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "date": "2026-04-12",
+          "name": "Mother",
+          "relationship": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "MTH",
+                "display": "mother"
+              }
+            ]
+          },
+          "sex": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/administrative-gender",
+                "code": "female",
+                "display": "Female"
+              }
+            ]
+          },
+          "bornString": "1961",
+          "deceasedBoolean": false,
+          "note": [
+            {
+              "text": "Genetic finding: BRCA1 (HGNC:1100) c.5266dupC - pathogenic"
+            }
+          ],
+          "condition": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "254837009",
+                    "display": "Malignant neoplasm of breast"
+                  }
+                ]
+              },
+              "onsetAge": {
+                "value": 44,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "363443007",
+                    "display": "Malignant tumor of ovary"
+                  }
+                ]
+              },
+              "onsetAge": {
+                "value": 56,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            }
+          ]
         }
-      ]
-    },
-    {
-      "id": "B1",
-      "displayLabel": "Brother",
-      "sex": "male",
-      "birthYear": 1993,
-      "vitalStatus": "living",
-      "ageYears": 33,
-      "relationToProband": "brother",
-      "motherIndex": 1,
-      "fatherIndex": 2,
-      "variants": [
-        {
-          "gene": "BRCA1",
-          "variant": "c.5266dupC",
-          "status": "negative-tested"
+      },
+      {
+        "fullUrl": "resource:8",
+        "resource": {
+          "resourceType": "FamilyMemberHistory",
+          "id": "member-2",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+              "valueInteger": 2
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index",
+              "valueInteger": 10
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-father-index",
+              "valueInteger": 11
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+              "valueString": "F1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+              "valueString": "Father"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+              "valueQuantity": {
+                "value": 67,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            }
+          ],
+          "status": "completed",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "date": "2026-04-12",
+          "name": "Father",
+          "relationship": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "FTH",
+                "display": "father"
+              }
+            ]
+          },
+          "sex": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/administrative-gender",
+                "code": "male",
+                "display": "Male"
+              }
+            ]
+          },
+          "bornString": "1959",
+          "deceasedBoolean": false,
+          "condition": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "38341003",
+                    "display": "Hypertensive disorder"
+                  }
+                ]
+              },
+              "onsetAge": {
+                "value": 54,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            }
+          ]
         }
-      ]
-    },
-    {
-      "id": "PT1",
-      "displayLabel": "Partner",
-      "sex": "male",
-      "birthYear": 1988,
-      "vitalStatus": "living",
-      "ageYears": 38,
-      "relationToProband": "partner"
-    },
-    {
-      "id": "D1",
-      "displayLabel": "Daughter",
-      "sex": "female",
-      "birthYear": 2018,
-      "vitalStatus": "living",
-      "ageYears": 8,
-      "relationToProband": "daughter",
-      "motherIndex": 0,
-      "fatherIndex": 5
-    },
-    {
-      "id": "SO1",
-      "displayLabel": "Son",
-      "sex": "male",
-      "birthYear": 2021,
-      "vitalStatus": "living",
-      "ageYears": 5,
-      "relationToProband": "son",
-      "motherIndex": 0,
-      "fatherIndex": 5
-    },
-    {
-      "id": "MGM1",
-      "displayLabel": "Maternal Grandmother",
-      "sex": "female",
-      "birthYear": 1934,
-      "vitalStatus": "deceased",
-      "ageYears": 54,
-      "deceasedYear": 1988,
-      "relationToProband": "maternal-grandmother",
-      "conditions": [
-        {
-          "condition": "ovarian-cancer",
-          "onsetAgeYears": 51,
-          "contributedToDeath": true
+      },
+      {
+        "fullUrl": "resource:9",
+        "resource": {
+          "resourceType": "FamilyMemberHistory",
+          "id": "member-3",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+              "valueInteger": 3
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index",
+              "valueInteger": 1
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-father-index",
+              "valueInteger": 2
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-twin-group",
+              "valueInteger": 1
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-monozygotic",
+              "valueBoolean": true
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+              "valueString": "S1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+              "valueString": "Identical Twin Sister"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+              "valueQuantity": {
+                "value": 37,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-genetic-variant",
+              "extension": [
+                {
+                  "url": "gene",
+                  "valueString": "BRCA1"
+                },
+                {
+                  "url": "hgnc",
+                  "valueString": "HGNC:1100"
+                },
+                {
+                  "url": "variant",
+                  "valueString": "c.5266dupC"
+                },
+                {
+                  "url": "status",
+                  "valueCode": "pathogenic"
+                }
+              ]
+            }
+          ],
+          "status": "completed",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "date": "2026-04-12",
+          "name": "Identical Twin Sister",
+          "relationship": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "SIS",
+                "display": "sister"
+              }
+            ]
+          },
+          "sex": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/administrative-gender",
+                "code": "female",
+                "display": "Female"
+              }
+            ]
+          },
+          "bornString": "1989",
+          "deceasedBoolean": false,
+          "note": [
+            {
+              "text": "Genetic finding: BRCA1 (HGNC:1100) c.5266dupC - pathogenic"
+            }
+          ],
+          "condition": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "718220008",
+                    "display": "Hereditary breast and ovarian cancer syndrome"
+                  }
+                ]
+              }
+            }
+          ]
         }
-      ],
-      "variants": [
-        {
-          "gene": "BRCA1",
-          "variant": "c.5266dupC",
-          "status": "obligate-carrier"
+      },
+      {
+        "fullUrl": "resource:10",
+        "resource": {
+          "resourceType": "FamilyMemberHistory",
+          "id": "member-4",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+              "valueInteger": 4
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index",
+              "valueInteger": 1
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-father-index",
+              "valueInteger": 2
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+              "valueString": "B1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+              "valueString": "Brother"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+              "valueQuantity": {
+                "value": 33,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-genetic-variant",
+              "extension": [
+                {
+                  "url": "gene",
+                  "valueString": "BRCA1"
+                },
+                {
+                  "url": "hgnc",
+                  "valueString": "HGNC:1100"
+                },
+                {
+                  "url": "variant",
+                  "valueString": "c.5266dupC"
+                },
+                {
+                  "url": "status",
+                  "valueCode": "negative-tested"
+                }
+              ]
+            }
+          ],
+          "status": "completed",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "date": "2026-04-12",
+          "name": "Brother",
+          "relationship": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "BRO",
+                "display": "brother"
+              }
+            ]
+          },
+          "sex": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/administrative-gender",
+                "code": "male",
+                "display": "Male"
+              }
+            ]
+          },
+          "bornString": "1993",
+          "deceasedBoolean": false,
+          "note": [
+            {
+              "text": "Genetic finding: BRCA1 (HGNC:1100) c.5266dupC - negative-tested"
+            }
+          ]
         }
-      ]
-    },
-    {
-      "id": "MGF1",
-      "displayLabel": "Maternal Grandfather",
-      "sex": "male",
-      "birthYear": 1932,
-      "vitalStatus": "deceased",
-      "ageYears": 82,
-      "deceasedYear": 2014,
-      "relationToProband": "maternal-grandfather",
-      "conditions": [
-        {
-          "condition": "coronary-artery-disease",
-          "onsetAgeYears": 70
-        },
-        {
-          "condition": "stroke",
-          "onsetAgeYears": 82,
-          "contributedToDeath": true
+      },
+      {
+        "fullUrl": "resource:11",
+        "resource": {
+          "resourceType": "FamilyMemberHistory",
+          "id": "member-5",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+              "valueInteger": 5
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+              "valueString": "PT1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+              "valueString": "Partner"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+              "valueQuantity": {
+                "value": 38,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            }
+          ],
+          "status": "completed",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "date": "2026-04-12",
+          "name": "Partner",
+          "relationship": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "SIGOTHR",
+                "display": "significant other"
+              }
+            ]
+          },
+          "sex": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/administrative-gender",
+                "code": "male",
+                "display": "Male"
+              }
+            ]
+          },
+          "bornString": "1988",
+          "deceasedBoolean": false
         }
-      ]
-    },
-    {
-      "id": "PGM1",
-      "displayLabel": "Paternal Grandmother",
-      "sex": "female",
-      "birthYear": 1935,
-      "vitalStatus": "living",
-      "ageYears": 91,
-      "relationToProband": "paternal-grandmother",
-      "conditions": [
-        {
-          "condition": "type2-diabetes",
-          "onsetAgeYears": 72
+      },
+      {
+        "fullUrl": "resource:12",
+        "resource": {
+          "resourceType": "FamilyMemberHistory",
+          "id": "member-6",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+              "valueInteger": 6
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index",
+              "valueInteger": 0
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-father-index",
+              "valueInteger": 5
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+              "valueString": "D1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+              "valueString": "Daughter"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+              "valueQuantity": {
+                "value": 8,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            }
+          ],
+          "status": "completed",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "date": "2026-04-12",
+          "name": "Daughter",
+          "relationship": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "DAUC",
+                "display": "daughter"
+              }
+            ]
+          },
+          "sex": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/administrative-gender",
+                "code": "female",
+                "display": "Female"
+              }
+            ]
+          },
+          "bornString": "2018",
+          "deceasedBoolean": false
         }
-      ]
-    },
-    {
-      "id": "PGF1",
-      "displayLabel": "Paternal Grandfather",
-      "sex": "male",
-      "birthYear": 1931,
-      "vitalStatus": "deceased",
-      "ageYears": 84,
-      "deceasedYear": 2015,
-      "relationToProband": "paternal-grandfather",
-      "conditions": [
-        {
-          "condition": "prostate-cancer",
-          "onsetAgeYears": 76
+      },
+      {
+        "fullUrl": "resource:13",
+        "resource": {
+          "resourceType": "FamilyMemberHistory",
+          "id": "member-7",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+              "valueInteger": 7
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index",
+              "valueInteger": 0
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-father-index",
+              "valueInteger": 5
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+              "valueString": "SO1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+              "valueString": "Son"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+              "valueQuantity": {
+                "value": 5,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            }
+          ],
+          "status": "completed",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "date": "2026-04-12",
+          "name": "Son",
+          "relationship": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "SONC",
+                "display": "son"
+              }
+            ]
+          },
+          "sex": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/administrative-gender",
+                "code": "male",
+                "display": "Male"
+              }
+            ]
+          },
+          "bornString": "2021",
+          "deceasedBoolean": false
         }
-      ]
-    },
-    {
-      "id": "MA1",
-      "displayLabel": "Maternal Aunt 1",
-      "sex": "female",
-      "birthYear": 1958,
-      "vitalStatus": "deceased",
-      "ageYears": 47,
-      "deceasedYear": 2005,
-      "relationToProband": "maternal-aunt",
-      "motherIndex": 8,
-      "fatherIndex": 9,
-      "conditions": [
-        {
-          "condition": "breast-cancer",
-          "customLabel": "Bilateral invasive ductal carcinoma",
-          "onsetAgeYears": 41,
-          "contributedToDeath": true
+      },
+      {
+        "fullUrl": "resource:14",
+        "resource": {
+          "resourceType": "FamilyMemberHistory",
+          "id": "member-8",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+              "valueInteger": 8
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+              "valueString": "MGM1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+              "valueString": "Maternal Grandmother"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-deceased-year",
+              "valueInteger": 1988
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-genetic-variant",
+              "extension": [
+                {
+                  "url": "gene",
+                  "valueString": "BRCA1"
+                },
+                {
+                  "url": "hgnc",
+                  "valueString": "HGNC:1100"
+                },
+                {
+                  "url": "variant",
+                  "valueString": "c.5266dupC"
+                },
+                {
+                  "url": "status",
+                  "valueCode": "obligate-carrier"
+                }
+              ]
+            }
+          ],
+          "status": "completed",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "date": "2026-04-12",
+          "name": "Maternal Grandmother",
+          "relationship": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "MGRMTH",
+                "display": "maternal grandmother"
+              }
+            ]
+          },
+          "sex": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/administrative-gender",
+                "code": "female",
+                "display": "Female"
+              }
+            ]
+          },
+          "bornString": "1934",
+          "deceasedAge": {
+            "value": 54,
+            "unit": "yr",
+            "system": "http://unitsofmeasure.org",
+            "code": "a"
+          },
+          "note": [
+            {
+              "text": "Genetic finding: BRCA1 (HGNC:1100) c.5266dupC - obligate-carrier"
+            }
+          ],
+          "condition": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "363443007",
+                    "display": "Malignant tumor of ovary"
+                  }
+                ]
+              },
+              "contributedToDeath": true,
+              "onsetAge": {
+                "value": 51,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            }
+          ]
         }
-      ],
-      "variants": [
-        {
-          "gene": "BRCA1",
-          "variant": "c.5266dupC",
-          "status": "pathogenic"
+      },
+      {
+        "fullUrl": "resource:15",
+        "resource": {
+          "resourceType": "FamilyMemberHistory",
+          "id": "member-9",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+              "valueInteger": 9
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+              "valueString": "MGF1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+              "valueString": "Maternal Grandfather"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-deceased-year",
+              "valueInteger": 2014
+            }
+          ],
+          "status": "completed",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "date": "2026-04-12",
+          "name": "Maternal Grandfather",
+          "relationship": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "MGRFTH",
+                "display": "maternal grandfather"
+              }
+            ]
+          },
+          "sex": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/administrative-gender",
+                "code": "male",
+                "display": "Male"
+              }
+            ]
+          },
+          "bornString": "1932",
+          "deceasedAge": {
+            "value": 82,
+            "unit": "yr",
+            "system": "http://unitsofmeasure.org",
+            "code": "a"
+          },
+          "condition": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "53741008",
+                    "display": "Coronary arteriosclerosis"
+                  }
+                ]
+              },
+              "onsetAge": {
+                "value": 70,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "230690007",
+                    "display": "Cerebrovascular accident"
+                  }
+                ]
+              },
+              "contributedToDeath": true,
+              "onsetAge": {
+                "value": 82,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            }
+          ]
         }
-      ]
-    },
-    {
-      "id": "MU1",
-      "displayLabel": "Maternal Uncle 1",
-      "sex": "male",
-      "birthYear": 1965,
-      "vitalStatus": "living",
-      "ageYears": 61,
-      "relationToProband": "maternal-uncle",
-      "motherIndex": 8,
-      "fatherIndex": 9,
-      "conditions": [
-        {
-          "condition": "pancreatic-cancer",
-          "onsetAgeYears": 59
+      },
+      {
+        "fullUrl": "resource:16",
+        "resource": {
+          "resourceType": "FamilyMemberHistory",
+          "id": "member-10",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+              "valueInteger": 10
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+              "valueString": "PGM1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+              "valueString": "Paternal Grandmother"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+              "valueQuantity": {
+                "value": 91,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            }
+          ],
+          "status": "completed",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "date": "2026-04-12",
+          "name": "Paternal Grandmother",
+          "relationship": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "PGRMTH",
+                "display": "paternal grandmother"
+              }
+            ]
+          },
+          "sex": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/administrative-gender",
+                "code": "female",
+                "display": "Female"
+              }
+            ]
+          },
+          "bornString": "1935",
+          "deceasedBoolean": false,
+          "condition": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "44054006",
+                    "display": "Diabetes mellitus type 2"
+                  }
+                ]
+              },
+              "onsetAge": {
+                "value": 72,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            }
+          ]
         }
-      ],
-      "variants": [
-        {
-          "gene": "BRCA1",
-          "variant": "c.5266dupC",
-          "status": "pathogenic"
+      },
+      {
+        "fullUrl": "resource:17",
+        "resource": {
+          "resourceType": "FamilyMemberHistory",
+          "id": "member-11",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+              "valueInteger": 11
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+              "valueString": "PGF1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+              "valueString": "Paternal Grandfather"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-deceased-year",
+              "valueInteger": 2015
+            }
+          ],
+          "status": "completed",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "date": "2026-04-12",
+          "name": "Paternal Grandfather",
+          "relationship": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "PGRFTH",
+                "display": "paternal grandfather"
+              }
+            ]
+          },
+          "sex": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/administrative-gender",
+                "code": "male",
+                "display": "Male"
+              }
+            ]
+          },
+          "bornString": "1931",
+          "deceasedAge": {
+            "value": 84,
+            "unit": "yr",
+            "system": "http://unitsofmeasure.org",
+            "code": "a"
+          },
+          "condition": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "399068003",
+                    "display": "Malignant tumor of prostate"
+                  }
+                ]
+              },
+              "onsetAge": {
+                "value": 76,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            }
+          ]
         }
-      ]
-    },
-    {
-      "id": "MC1",
-      "displayLabel": "Maternal Cousin 1",
-      "sex": "female",
-      "birthYear": 1985,
-      "vitalStatus": "living",
-      "ageYears": 41,
-      "relationToProband": "maternal-cousin",
-      "motherIndex": 12,
-      "variants": [
-        {
-          "gene": "BRCA1",
-          "variant": "c.5266dupC",
-          "status": "pathogenic"
+      },
+      {
+        "fullUrl": "resource:18",
+        "resource": {
+          "resourceType": "FamilyMemberHistory",
+          "id": "member-12",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+              "valueInteger": 12
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index",
+              "valueInteger": 8
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-father-index",
+              "valueInteger": 9
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+              "valueString": "MA1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+              "valueString": "Maternal Aunt 1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-deceased-year",
+              "valueInteger": 2005
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-genetic-variant",
+              "extension": [
+                {
+                  "url": "gene",
+                  "valueString": "BRCA1"
+                },
+                {
+                  "url": "hgnc",
+                  "valueString": "HGNC:1100"
+                },
+                {
+                  "url": "variant",
+                  "valueString": "c.5266dupC"
+                },
+                {
+                  "url": "status",
+                  "valueCode": "pathogenic"
+                }
+              ]
+            }
+          ],
+          "status": "completed",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "date": "2026-04-12",
+          "name": "Maternal Aunt 1",
+          "relationship": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "MAUNT",
+                "display": "maternal aunt"
+              }
+            ]
+          },
+          "sex": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/administrative-gender",
+                "code": "female",
+                "display": "Female"
+              }
+            ]
+          },
+          "bornString": "1958",
+          "deceasedAge": {
+            "value": 47,
+            "unit": "yr",
+            "system": "http://unitsofmeasure.org",
+            "code": "a"
+          },
+          "note": [
+            {
+              "text": "Genetic finding: BRCA1 (HGNC:1100) c.5266dupC - pathogenic"
+            }
+          ],
+          "condition": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "254837009",
+                    "display": "Malignant neoplasm of breast"
+                  }
+                ],
+                "text": "Bilateral invasive ductal carcinoma"
+              },
+              "contributedToDeath": true,
+              "onsetAge": {
+                "value": 41,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            }
+          ]
         }
-      ]
-    },
-    {
-      "id": "MC2",
-      "displayLabel": "Maternal Cousin 2",
-      "sex": "male",
-      "birthYear": 1987,
-      "vitalStatus": "living",
-      "ageYears": 39,
-      "relationToProband": "maternal-cousin",
-      "motherIndex": 12,
-      "variants": [
-        {
-          "gene": "BRCA1",
-          "variant": "c.5266dupC",
-          "status": "negative-tested"
+      },
+      {
+        "fullUrl": "resource:19",
+        "resource": {
+          "resourceType": "FamilyMemberHistory",
+          "id": "member-13",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+              "valueInteger": 13
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index",
+              "valueInteger": 8
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-father-index",
+              "valueInteger": 9
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+              "valueString": "MU1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+              "valueString": "Maternal Uncle 1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+              "valueQuantity": {
+                "value": 61,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-genetic-variant",
+              "extension": [
+                {
+                  "url": "gene",
+                  "valueString": "BRCA1"
+                },
+                {
+                  "url": "hgnc",
+                  "valueString": "HGNC:1100"
+                },
+                {
+                  "url": "variant",
+                  "valueString": "c.5266dupC"
+                },
+                {
+                  "url": "status",
+                  "valueCode": "pathogenic"
+                }
+              ]
+            }
+          ],
+          "status": "completed",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "date": "2026-04-12",
+          "name": "Maternal Uncle 1",
+          "relationship": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "MUNCLE",
+                "display": "maternal uncle"
+              }
+            ]
+          },
+          "sex": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/administrative-gender",
+                "code": "male",
+                "display": "Male"
+              }
+            ]
+          },
+          "bornString": "1965",
+          "deceasedBoolean": false,
+          "note": [
+            {
+              "text": "Genetic finding: BRCA1 (HGNC:1100) c.5266dupC - pathogenic"
+            }
+          ],
+          "condition": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "363418001",
+                    "display": "Malignant tumor of pancreas"
+                  }
+                ]
+              },
+              "onsetAge": {
+                "value": 59,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            }
+          ]
         }
-      ]
-    },
-    {
-      "id": "PA1",
-      "displayLabel": "Paternal Aunt 1",
-      "sex": "female",
-      "birthYear": 1963,
-      "vitalStatus": "living",
-      "ageYears": 63,
-      "relationToProband": "paternal-aunt",
-      "motherIndex": 10,
-      "fatherIndex": 11
-    },
-    {
-      "id": "PU1",
-      "displayLabel": "Paternal Uncle 1",
-      "sex": "male",
-      "birthYear": 1956,
-      "vitalStatus": "living",
-      "ageYears": 70,
-      "relationToProband": "paternal-uncle",
-      "motherIndex": 10,
-      "fatherIndex": 11,
-      "conditions": [
-        {
-          "condition": "melanoma",
-          "onsetAgeYears": 62
+      },
+      {
+        "fullUrl": "resource:20",
+        "resource": {
+          "resourceType": "FamilyMemberHistory",
+          "id": "member-14",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+              "valueInteger": 14
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index",
+              "valueInteger": 12
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+              "valueString": "MC1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+              "valueString": "Maternal Cousin 1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+              "valueQuantity": {
+                "value": 41,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-genetic-variant",
+              "extension": [
+                {
+                  "url": "gene",
+                  "valueString": "BRCA1"
+                },
+                {
+                  "url": "hgnc",
+                  "valueString": "HGNC:1100"
+                },
+                {
+                  "url": "variant",
+                  "valueString": "c.5266dupC"
+                },
+                {
+                  "url": "status",
+                  "valueCode": "pathogenic"
+                }
+              ]
+            }
+          ],
+          "status": "completed",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "date": "2026-04-12",
+          "name": "Maternal Cousin 1",
+          "relationship": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "MCOUSN",
+                "display": "maternal cousin"
+              }
+            ]
+          },
+          "sex": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/administrative-gender",
+                "code": "female",
+                "display": "Female"
+              }
+            ]
+          },
+          "bornString": "1985",
+          "deceasedBoolean": false,
+          "note": [
+            {
+              "text": "Genetic finding: BRCA1 (HGNC:1100) c.5266dupC - pathogenic"
+            }
+          ]
         }
-      ]
-    }
-  ],
+      },
+      {
+        "fullUrl": "resource:21",
+        "resource": {
+          "resourceType": "FamilyMemberHistory",
+          "id": "member-15",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+              "valueInteger": 15
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index",
+              "valueInteger": 12
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+              "valueString": "MC2"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+              "valueString": "Maternal Cousin 2"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+              "valueQuantity": {
+                "value": 39,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-genetic-variant",
+              "extension": [
+                {
+                  "url": "gene",
+                  "valueString": "BRCA1"
+                },
+                {
+                  "url": "hgnc",
+                  "valueString": "HGNC:1100"
+                },
+                {
+                  "url": "variant",
+                  "valueString": "c.5266dupC"
+                },
+                {
+                  "url": "status",
+                  "valueCode": "negative-tested"
+                }
+              ]
+            }
+          ],
+          "status": "completed",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "date": "2026-04-12",
+          "name": "Maternal Cousin 2",
+          "relationship": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "MCOUSN",
+                "display": "maternal cousin"
+              }
+            ]
+          },
+          "sex": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/administrative-gender",
+                "code": "male",
+                "display": "Male"
+              }
+            ]
+          },
+          "bornString": "1987",
+          "deceasedBoolean": false,
+          "note": [
+            {
+              "text": "Genetic finding: BRCA1 (HGNC:1100) c.5266dupC - negative-tested"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:22",
+        "resource": {
+          "resourceType": "FamilyMemberHistory",
+          "id": "member-16",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+              "valueInteger": 16
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index",
+              "valueInteger": 10
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-father-index",
+              "valueInteger": 11
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+              "valueString": "PA1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+              "valueString": "Paternal Aunt 1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+              "valueQuantity": {
+                "value": 63,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            }
+          ],
+          "status": "completed",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "date": "2026-04-12",
+          "name": "Paternal Aunt 1",
+          "relationship": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "PAUNT",
+                "display": "paternal aunt"
+              }
+            ]
+          },
+          "sex": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/administrative-gender",
+                "code": "female",
+                "display": "Female"
+              }
+            ]
+          },
+          "bornString": "1963",
+          "deceasedBoolean": false
+        }
+      },
+      {
+        "fullUrl": "resource:23",
+        "resource": {
+          "resourceType": "FamilyMemberHistory",
+          "id": "member-17",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+              "valueInteger": 17
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index",
+              "valueInteger": 10
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-father-index",
+              "valueInteger": 11
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+              "valueString": "PU1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+              "valueString": "Paternal Uncle 1"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+              "valueQuantity": {
+                "value": 70,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            }
+          ],
+          "status": "completed",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "date": "2026-04-12",
+          "name": "Paternal Uncle 1",
+          "relationship": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                "code": "PUNCLE",
+                "display": "paternal uncle"
+              }
+            ]
+          },
+          "sex": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/administrative-gender",
+                "code": "male",
+                "display": "Male"
+              }
+            ]
+          },
+          "bornString": "1956",
+          "deceasedBoolean": false,
+          "condition": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "372244006",
+                    "display": "Malignant melanoma"
+                  }
+                ]
+              },
+              "onsetAge": {
+                "value": 62,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
   "shlink": {
     "url": "https://lab.smarthealth.cards/demo-shl/hboc-pedigree-full.jwe",
     "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",

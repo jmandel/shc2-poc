@@ -1,872 +1,1681 @@
-//! Strict zero-float JSON parser for `EyeExamRecord`.
-//! Rejects unknown keys, duplicate keys, control characters, scientific notation,
-//! non-stepped values, `-0`, out-of-range fields, and non-chronological visits.
+//! Strict `#![no_std]`, zero-float, zero-panic Full FHIR Lockdown parser for `eye-exam`.
+//!
+//! Accepts ONLY the canonical CODEC-ABI v0.2 card-contents envelope:
+//! `{ "bundle": <Shc2EyeExamBundle>, "shlink"?: <ShlInput> }`.
+//!
+//! Strictly validates every resource against the closed `shc2-eye-exam-*` FHIR R4 profile
+//! family, resolves all internal references (`fullUrl` and `ResourceType/id`), enforces
+//! exact fixed-point bounds and zero-float decimal precision, verifies derived Snellen
+//! components when present, and projects into the canonical `EyeExamRecord` wire struct.
 
+use crate::bundle::{write_snellen, EXT_RX_EXPIRATION};
 use crate::model::*;
-use shc2_codec_kit::{
-    malformed, parse_shlink_json, put, Av, Buf, JsonReader, Mem, StrRef, R,
+use shc2_codec_kit::fhir_bundle::{
+    check_domain_resource_closed, check_keys, check_no_unexpected_primitive_exts, parse_annotation,
+    parse_bundle_envelope, parse_card_input, parse_codeable_concept, parse_contact_point,
+    parse_human_name, parse_identifier, parse_reference, parse_reference_or_dar, CardInput,
+    JsonDoc, NodeId, ParsedBundle, ParsedCodeableConcept,
 };
+use shc2_codec_kit::{at, limit, malformed, put, Av, Buf, Mem, Pod, StrRef, R};
 
-fn mark_seen(seen: &mut u32, bit: u32) -> R<()> {
-    let m = 1u32 << bit;
-    if (*seen & m) != 0 {
-        return Err(malformed("duplicate JSON key"));
+const LOINC: &str = "http://loinc.org";
+const SNOMED: &str = "http://snomed.info/sct";
+const UCUM: &str = "http://unitsofmeasure.org";
+const OBS_CAT: &str = "http://terminology.hl7.org/CodeSystem/observation-category";
+const COND_CLIN: &str = "http://terminology.hl7.org/CodeSystem/condition-clinical";
+const COND_VER: &str = "http://terminology.hl7.org/CodeSystem/condition-ver-status";
+const COND_CAT: &str = "http://terminology.hl7.org/CodeSystem/condition-category";
+const US_NPI: &str = "http://hl7.org/fhir/sid/us-npi";
+const EYE_CS: &str = "https://lab.smarthealth.cards/CodeSystem/eye-exam";
+const EXT_RX_EXPIRATION_STR: &str =
+    "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration";
+const PRODUCT_SYSTEM_STR: &str =
+    "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PerfTarget {
+    Prac(u8), // index into raw_pracs
+    Org,
+}
+
+#[derive(Clone, Copy, Default)]
+struct ParsedPd {
+    prev_vp_idx: u8, // 0..4 or 0xFF
+    date_days: u32,
+    has_pd: bool,
+    pd_h: u8,
+    has_pd_right: bool,
+    pd_right_h: u8,
+    has_pd_left: bool,
+    pd_left_h: u8,
+    perf_kind: u8, // 0=none, 1=prac, 2=org
+    perf_raw_prac: u8,
+    paired: bool,
+}
+impl Pod for ParsedPd {}
+
+impl ParsedPd {
+    fn perf(&self) -> Option<PerfTarget> {
+        match self.perf_kind {
+            1 => Some(PerfTarget::Prac(self.perf_raw_prac)),
+            2 => Some(PerfTarget::Org),
+            _ => None,
+        }
     }
-    *seen |= m;
+}
+
+fn check_meta_no_tag(doc: &JsonDoc, node: NodeId) -> R<()> {
+    if let Some(meta) = doc.get_object(node, "meta") {
+        if doc.get(meta, "tag").is_some() {
+            return Err(malformed("meta.tag is not allowed in closed eye-exam Bundle"));
+        }
+    }
     Ok(())
 }
 
-/// Strict JSON integer parser: rejects decimals, exponents, leading zeros, and `-0`.
-fn parse_i32_bounded(jr: &mut JsonReader, min: i32, max: i32) -> R<i32> {
-    jr.skip_ws();
-    let mut neg = false;
-    if jr.s.get(jr.p) == Some(&b'-') {
-        neg = true;
-        jr.p += 1;
+fn push_checked_text<M: Mem>(
+    m: &mut M,
+    text: &mut Buf,
+    s: &str,
+    max_len: usize,
+) -> R<StrRef> {
+    let b = s.as_bytes();
+    if b.is_empty() {
+        return Err(malformed("text must not be empty"));
     }
-    let first = *jr.s.get(jr.p).ok_or(malformed("expected integer"))?;
-    if !first.is_ascii_digit() {
-        return Err(malformed("expected integer"));
+    if b.len() > max_len {
+        return Err(limit("text exceeds max length"));
     }
-    if first == b'0' {
-        if neg {
-            return Err(malformed("-0 is not allowed"));
+    validate_text(b, max_len)?;
+    text.push_str(m, b)
+}
+
+/// Exact zero-float fixed-point parser from raw JSON number slice.
+/// Rejects scientific notation, leading `+`, `-0`, excess precision, non-step multiples, and out-of-range values.
+fn parse_fixed_scaled_i64(
+    raw: &str,
+    max_dp: u8,
+    scale_pow10: i64,
+    step_div: i64,
+    min: i64,
+    max: i64,
+) -> R<i64> {
+    let b = raw.as_bytes();
+    if b.is_empty() {
+        return Err(malformed("empty number"));
+    }
+    for &c in b {
+        if c == b'e' || c == b'E' {
+            return Err(malformed("scientific notation is not allowed"));
         }
-        jr.p += 1;
-        if let Some(&next) = jr.s.get(jr.p) {
-            if next.is_ascii_digit() || next == b'.' || next == b'e' || next == b'E' {
-                return Err(malformed("expected canonical integer"));
+    }
+    let (neg, rest) = if at(b, 0) == b'-' {
+        (true, b.get(1..).unwrap_or(&[]))
+    } else {
+        (false, b)
+    };
+    if rest.is_empty() {
+        return Err(malformed("invalid number"));
+    }
+    let mut dot_pos: Option<usize> = None;
+    for (i, &c) in rest.iter().enumerate() {
+        if c == b'.' {
+            if dot_pos.is_some() {
+                return Err(malformed("invalid number"));
             }
+            dot_pos = Some(i);
+        } else if !c.is_ascii_digit() {
+            return Err(malformed("invalid digit in number"));
         }
-        if 0 < min || 0 > max {
-            return Err(malformed("integer out of range"));
-        }
-        return Ok(0);
     }
-    let mut mag: i64 = 0;
-    while let Some(&c) = jr.s.get(jr.p) {
-        if c.is_ascii_digit() {
-            mag = mag
-                .checked_mul(10)
-                .and_then(|x| x.checked_add((c - b'0') as i64))
-                .ok_or(malformed("integer overflow"))?;
-            if mag > 2_000_000 {
-                return Err(malformed("integer out of range"));
-            }
-            jr.p += 1;
-        } else if c == b'.' || c == b'e' || c == b'E' {
-            return Err(malformed("expected integer, got decimal/exponent"));
-        } else {
+    let (int_part, frac_part_raw) = match dot_pos {
+        Some(p) => (rest.get(..p).unwrap_or(&[]), rest.get(p + 1..).unwrap_or(&[])),
+        None => (rest, &[][..]),
+    };
+    if int_part.is_empty() {
+        return Err(malformed("missing integer part"));
+    }
+    if int_part.len() > 1 && at(int_part, 0) == b'0' {
+        return Err(malformed("leading zero in number"));
+    }
+    if dot_pos.is_some() && frac_part_raw.is_empty() {
+        return Err(malformed("trailing decimal point"));
+    }
+    // Strip trailing fractional zeros for step check (e.g., 16.50 -> 16.5)
+    let mut frac_len = frac_part_raw.len();
+    while frac_len > 0 && at(frac_part_raw, frac_len - 1) == b'0' {
+        frac_len -= 1;
+    }
+    if frac_len > max_dp as usize {
+        return Err(malformed("number exceeds permitted decimal precision"));
+    }
+    let frac_part = frac_part_raw.get(..frac_len).unwrap_or(&[]);
+
+    let mut whole: i64 = 0;
+    for &c in int_part {
+        whole = whole
+            .checked_mul(10)
+            .and_then(|x| x.checked_add((c - b'0') as i64))
+            .ok_or(malformed("number overflow"))?;
+    }
+    let mut frac: i64 = 0;
+    for &c in frac_part {
+        frac = frac
+            .checked_mul(10)
+            .and_then(|x| x.checked_add((c - b'0') as i64))
+            .ok_or(malformed("number overflow"))?;
+    }
+    let mut pad = (max_dp as usize).saturating_sub(frac_part.len());
+    while pad > 0 {
+        frac = frac.checked_mul(10).ok_or(malformed("number overflow"))?;
+        pad -= 1;
+    }
+    let abs_scaled = whole
+        .checked_mul(scale_pow10)
+        .and_then(|x| x.checked_add(frac))
+        .ok_or(malformed("number overflow"))?;
+    if neg && abs_scaled == 0 {
+        return Err(malformed("negative zero is not allowed"));
+    }
+    if abs_scaled % step_div != 0 {
+        return Err(malformed("number is not an exact multiple of required step"));
+    }
+    let units = abs_scaled / step_div;
+    let signed = if neg { -units } else { units };
+    if signed < min || signed > max {
+        return Err(malformed("number out of range"));
+    }
+    Ok(signed)
+}
+
+fn parse_node_scaled(
+    doc: &JsonDoc,
+    node: NodeId,
+    max_dp: u8,
+    scale_pow10: i64,
+    step_div: i64,
+    min: i64,
+    max: i64,
+) -> R<i64> {
+    let raw = doc.as_number_str(node).ok_or(malformed("expected JSON number"))?;
+    parse_fixed_scaled_i64(raw, max_dp, scale_pow10, step_div, min, max)
+}
+
+fn parse_closed_ucum_qty(
+    doc: &JsonDoc,
+    node: NodeId,
+    expected_code: &str,
+    alt_units: &[&str],
+    max_dp: u8,
+    scale_pow10: i64,
+    step_div: i64,
+    min: i64,
+    max: i64,
+) -> R<i64> {
+    check_keys(doc, node, &["value", "unit", "system", "code"])?;
+    let val_node = doc.get(node, "value").ok_or(malformed("Quantity.value is required"))?;
+    let unit = doc.req_str(node, "unit", 32)?;
+    let system = doc.req_str(node, "system", 64)?;
+    let code = doc.req_str(node, "code", 32)?;
+    if system != UCUM {
+        return Err(malformed("Quantity.system must be http://unitsofmeasure.org"));
+    }
+    if code != expected_code {
+        return Err(malformed("unexpected UCUM Quantity.code"));
+    }
+    let mut unit_ok = unit == expected_code;
+    for &u in alt_units {
+        if unit == u {
+            unit_ok = true;
             break;
         }
     }
-    let val = if neg { -mag } else { mag };
-    if val < min as i64 || val > max as i64 {
-        return Err(malformed("integer out of range"));
+    if !unit_ok {
+        return Err(malformed("unexpected Quantity.unit"));
     }
-    Ok(val as i32)
+    parse_node_scaled(doc, val_node, max_dp, scale_pow10, step_div, min, max)
 }
 
-/// Strict zero-float JSON decimal parser returning exact hundredths (`val * 100`).
-/// Rejects exponents (`e`/`E`), leading zeros (`01`), `-0`/`-0.0`, trailing dot (`1.`),
-/// and non-zero digits beyond hundredths.
-fn parse_hundredths(jr: &mut JsonReader) -> R<i32> {
-    jr.skip_ws();
-    let mut neg = false;
-    if jr.s.get(jr.p) == Some(&b'-') {
-        neg = true;
-        jr.p += 1;
+fn validate_closed_cc<'a>(doc: &'a JsonDoc, node: NodeId) -> R<ParsedCodeableConcept<'a>> {
+    let cc = parse_codeable_concept(doc, node, MAX_CC_CODINGS, MAX_CC_TEXT_LEN)?;
+    if let Some(t) = cc.text {
+        validate_text(t.as_bytes(), MAX_CC_TEXT_LEN)?;
     }
-    let first = *jr.s.get(jr.p).ok_or(malformed("expected number"))?;
-    let mut int_part: i32 = 0;
-    if first == b'0' {
-        jr.p += 1;
-        if let Some(&nxt) = jr.s.get(jr.p) {
-            if nxt.is_ascii_digit() {
-                return Err(malformed("leading zero in number"));
-            }
+    for i in 0..cc.coding_len() {
+        let Some(c) = cc.coding(doc, i) else {
+            return Err(malformed("invalid Coding"));
+        };
+        if let Some(s) = c.system {
+            validate_text(s.as_bytes(), MAX_CC_SYSTEM_LEN)?;
         }
-    } else if (b'1'..=b'9').contains(&first) {
-        while let Some(&c) = jr.s.get(jr.p) {
-            if c.is_ascii_digit() {
-                int_part = int_part
-                    .checked_mul(10)
-                    .and_then(|v| v.checked_add((c - b'0') as i32))
-                    .ok_or(malformed("number overflow"))?;
-                if int_part > 100_000 {
-                    return Err(malformed("number out of range"));
-                }
-                jr.p += 1;
-            } else {
-                break;
-            }
+        if let Some(code) = c.code {
+            validate_text(code.as_bytes(), MAX_CC_CODE_LEN)?;
         }
-    } else {
-        return Err(malformed("expected number"));
-    }
-
-    let mut frac_hundredths: i32 = 0;
-    if jr.s.get(jr.p) == Some(&b'.') {
-        jr.p += 1;
-        let mut fdigits = 0usize;
-        while let Some(&c) = jr.s.get(jr.p) {
-            if c.is_ascii_digit() {
-                let d = (c - b'0') as i32;
-                if fdigits == 0 {
-                    frac_hundredths += d * 10;
-                } else if fdigits == 1 {
-                    frac_hundredths += d;
-                } else if d != 0 {
-                    return Err(malformed("decimal precision exceeds step"));
-                }
-                fdigits += 1;
-                jr.p += 1;
-            } else {
-                break;
-            }
+        if let Some(disp) = c.display {
+            validate_text(disp.as_bytes(), MAX_CC_DISPLAY_LEN)?;
         }
-        if fdigits == 0 {
-            return Err(malformed("trailing decimal point"));
-        }
-    }
-
-    if let Some(&c) = jr.s.get(jr.p) {
-        if c == b'e' || c == b'E' {
-            return Err(malformed("scientific notation not allowed"));
-        }
-    }
-
-    let mag = int_part
-        .checked_mul(100)
-        .and_then(|v| v.checked_add(frac_hundredths))
-        .ok_or(malformed("number overflow"))?;
-    if neg && mag == 0 {
-        return Err(malformed("-0 is not allowed"));
-    }
-    Ok(if neg { -mag } else { mag })
-}
-
-fn parse_stepped(jr: &mut JsonReader, divisor: i32, min_v: i32, max_v: i32) -> R<i32> {
-    let c = parse_hundredths(jr)?;
-    if divisor == 0 || c % divisor != 0 {
-        return Err(malformed("value is not an exact step multiple"));
-    }
-    let v = c / divisor;
-    if v < min_v || v > max_v {
-        return Err(malformed("stepped numeric value out of range"));
-    }
-    Ok(v)
-}
-
-fn parse_text_str<M: Mem>(
-    jr: &mut JsonReader,
-    m: &mut M,
-    text: &mut Buf,
-    max_len: usize,
-) -> R<StrRef> {
-    let r = jr.parse_str(m, text, max_len)?;
-    validate_text(text.slice_ref(r), max_len)?;
-    Ok(r)
-}
-
-fn parse_patient<M: Mem>(jr: &mut JsonReader, m: &mut M, text: &mut Buf) -> R<Patient> {
-    let mut pat = Patient::default();
-    let mut seen = 0u32;
-    jr.read_object(|r, key| {
-        if key == b"family" {
-            mark_seen(&mut seen, 0)?;
-            pat.family = parse_text_str(r, m, text, MAX_NAME_PART_LEN)?;
-        } else if key == b"given" {
-            mark_seen(&mut seen, 1)?;
-            let mut count = 0usize;
-            r.read_array(|ar| {
-                if count >= MAX_GIVEN {
-                    return Err(malformed("patient.given exceeds 4 entries"));
-                }
-                let g = parse_text_str(ar, m, text, MAX_NAME_PART_LEN)?;
-                put(&mut pat.given, count, g);
-                count += 1;
-                Ok(())
-            })?;
-            if count == 0 {
-                return Err(malformed("patient.given must not be empty"));
-            }
-            pat.ngiven = count as u8;
-        } else if key == b"birthDate" {
-            mark_seen(&mut seen, 2)?;
-            let s = r.parse_str(m, text, 16)?;
-            pat.birth_days = parse_iso_date(text.slice_ref(s))?;
-            pat.has_birth_date = true;
-        } else if key == b"gender" {
-            mark_seen(&mut seen, 3)?;
-            let s = r.parse_str(m, text, 16)?;
-            pat.gender = match text.slice_ref(s) {
-                b"male" => GENDER_MALE,
-                b"female" => GENDER_FEMALE,
-                b"other" => GENDER_OTHER,
-                b"unknown" => GENDER_UNKNOWN,
-                _ => return Err(malformed("invalid patient.gender")),
-            };
-        } else {
-            return Err(malformed("unknown key in patient"));
-        }
-        Ok(())
-    })?;
-    Ok(pat)
-}
-
-fn parse_clinician<M: Mem>(jr: &mut JsonReader, m: &mut M, text: &mut Buf) -> R<Clinician> {
-    let mut cl = Clinician { present: true, ..Clinician::default() };
-    let mut seen = 0u32;
-    jr.read_object(|r, key| {
-        if key == b"name" {
-            mark_seen(&mut seen, 0)?;
-            cl.name = parse_text_str(r, m, text, MAX_CLINICIAN_NAME_LEN)?;
-        } else if key == b"npi" {
-            mark_seen(&mut seen, 1)?;
-            let s = r.parse_str(m, text, 16)?;
-            cl.npi = parse_npi(text.slice_ref(s))?;
-            cl.has_npi = true;
-        } else if key == b"clinicName" {
-            mark_seen(&mut seen, 2)?;
-            cl.clinic_name = parse_text_str(r, m, text, MAX_CLINIC_NAME_LEN)?;
-        } else if key == b"phone" {
-            mark_seen(&mut seen, 3)?;
-            cl.phone = parse_text_str(r, m, text, MAX_PHONE_LEN)?;
-        } else {
-            return Err(malformed("unknown key in clinician"));
-        }
-        Ok(())
-    })?;
-    if cl.is_empty() {
-        return Err(malformed("clinician object must not be empty"));
-    }
-    Ok(cl)
-}
-
-fn parse_prescriber<M: Mem>(jr: &mut JsonReader, m: &mut M, text: &mut Buf) -> R<Prescriber> {
-    let mut pr = Prescriber { present: true, ..Prescriber::default() };
-    let mut seen = 0u32;
-    jr.read_object(|r, key| {
-        if key == b"name" {
-            mark_seen(&mut seen, 0)?;
-            pr.name = parse_text_str(r, m, text, MAX_CLINICIAN_NAME_LEN)?;
-        } else if key == b"npi" {
-            mark_seen(&mut seen, 1)?;
-            let s = r.parse_str(m, text, 16)?;
-            pr.npi = parse_npi(text.slice_ref(s))?;
-            pr.has_npi = true;
-        } else {
-            return Err(malformed("unknown key in prescriber"));
-        }
-        Ok(())
-    })?;
-    if pr.is_empty() {
-        return Err(malformed("prescriber object must not be empty"));
-    }
-    Ok(pr)
-}
-
-fn parse_tonometry_method_str(s: &[u8]) -> R<u8> {
-    match s {
-        b"goldmann" => Ok(TONO_GOLDMANN),
-        b"icare-rebound" => Ok(TONO_ICARE_REBOUND),
-        b"tonopen" => Ok(TONO_TONOPEN),
-        b"non-contact-air" => Ok(TONO_NON_CONTACT_AIR),
-        b"pneumatonometry" => Ok(TONO_PNEUMATONOMETRY),
-        b"perkins" => Ok(TONO_PERKINS),
-        b"other" => Ok(TONO_OTHER),
-        _ => Err(malformed("invalid tonometryMethod")),
-    }
-}
-
-fn parse_tonometry_method_escape<M: Mem>(
-    jr: &mut JsonReader,
-    m: &mut M,
-    text: &mut Buf,
-    e: &mut EyeMeasurement,
-) -> R<()> {
-    let mut seen = 0u32;
-    let mut has_coding = false;
-    jr.read_object(|r, key| {
-        if key == b"coding" {
-            mark_seen(&mut seen, 0)?;
-            let mut count = 0usize;
-            r.read_array(|ar| {
-                if count >= 1 {
-                    return Err(malformed("tonometryMethod.coding must have exactly 1 entry"));
-                }
-                let mut cseen = 0u32;
-                ar.read_object(|cr, ckey| {
-                    if ckey == b"system" {
-                        mark_seen(&mut cseen, 0)?;
-                        e.method_system = parse_text_str(cr, m, text, MAX_METHOD_SYSTEM_LEN)?;
-                    } else if ckey == b"code" {
-                        mark_seen(&mut cseen, 1)?;
-                        e.method_code = parse_text_str(cr, m, text, MAX_METHOD_CODE_LEN)?;
-                    } else if ckey == b"display" {
-                        mark_seen(&mut cseen, 2)?;
-                        e.method_display = parse_text_str(cr, m, text, MAX_METHOD_DISPLAY_LEN)?;
-                    } else {
-                        return Err(malformed("unknown key in tonometryMethod.coding"));
-                    }
-                    Ok(())
-                })?;
-                if e.method_system.is_empty() || e.method_code.is_empty() {
-                    return Err(malformed("tonometryMethod.coding requires system and code"));
-                }
-                count += 1;
-                Ok(())
-            })?;
-            if count != 1 {
-                return Err(malformed("tonometryMethod.coding must have exactly 1 entry"));
-            }
-            has_coding = true;
-        } else if key == b"text" {
-            mark_seen(&mut seen, 1)?;
-            e.method_text = parse_text_str(r, m, text, MAX_METHOD_TEXT_LEN)?;
-        } else {
-            return Err(malformed("unknown key in tonometryMethod escape"));
-        }
-        Ok(())
-    })?;
-    if !has_coding && e.method_text.is_empty() {
-        return Err(malformed("tonometryMethod escape requires coding or text"));
-    }
-    if has_coding
-        && is_builtin_tonometry_coding(
-            text.slice_ref(e.method_system),
-            text.slice_ref(e.method_code),
-        )
-    {
-        return Err(malformed("use built-in tonometryMethod keyword instead of escape"));
-    }
-    if !has_coding && text.slice_ref(e.method_text) == OTHER_TONOMETRY_TEXT {
-        return Err(malformed("use built-in tonometryMethod \"other\" instead of escape"));
-    }
-    e.method = TONO_CUSTOM;
-    Ok(())
-}
-
-fn parse_codeable_concept<M: Mem>(
-    jr: &mut JsonReader,
-    m: &mut M,
-    text: &mut Buf,
-) -> R<CodeableConcept> {
-    let mut cc = CodeableConcept::default();
-    let mut seen = 0u32;
-    jr.read_object(|r, key| {
-        if key == b"coding" {
-            mark_seen(&mut seen, 0)?;
-            let mut count = 0usize;
-            r.read_array(|ar| {
-                if count >= MAX_CC_CODINGS {
-                    return Err(malformed("CodeableConcept.coding exceeds 4 entries"));
-                }
-                let mut c = Coding::default();
-                let mut cseen = 0u32;
-                ar.read_object(|cr, ckey| {
-                    if ckey == b"system" {
-                        mark_seen(&mut cseen, 0)?;
-                        c.system = parse_text_str(cr, m, text, MAX_CC_SYSTEM_LEN)?;
-                    } else if ckey == b"code" {
-                        mark_seen(&mut cseen, 1)?;
-                        c.code = parse_text_str(cr, m, text, MAX_CC_CODE_LEN)?;
-                    } else if ckey == b"display" {
-                        mark_seen(&mut cseen, 2)?;
-                        c.display = parse_text_str(cr, m, text, MAX_CC_DISPLAY_LEN)?;
-                    } else {
-                        return Err(malformed("unknown key in Coding"));
-                    }
-                    Ok(())
-                })?;
-                if c.system.is_empty() && c.code.is_empty() && c.display.is_empty() {
-                    return Err(malformed("Coding must not be empty"));
-                }
-                put(&mut cc.codings, count, c);
-                count += 1;
-                Ok(())
-            })?;
-            if count == 0 {
-                return Err(malformed("CodeableConcept.coding must not be empty"));
-            }
-            cc.ncodings = count as u8;
-        } else if key == b"text" {
-            mark_seen(&mut seen, 1)?;
-            cc.text = parse_text_str(r, m, text, MAX_CC_TEXT_LEN)?;
-        } else {
-            return Err(malformed("unknown key in CodeableConcept"));
-        }
-        Ok(())
-    })?;
-    if cc.ncodings == 0 && cc.text.is_empty() {
-        return Err(malformed("CodeableConcept requires coding or text"));
     }
     Ok(cc)
 }
 
-fn parse_diagnosis(s: &[u8]) -> R<u8> {
-    match s {
-        b"none" => Ok(DX_NONE),
-        b"suspect" => Ok(DX_SUSPECT),
-        b"poag" => Ok(DX_POAG),
-        b"pacg" => Ok(DX_PACG),
-        b"ntg" => Ok(DX_NTG),
-        b"secondary" => Ok(DX_SECONDARY),
-        b"ocular-hypertension" => Ok(DX_OHT),
-        _ => Err(malformed("invalid glaucomaDiagnosis")),
-    }
-}
-
-fn parse_eye<M: Mem>(jr: &mut JsonReader, m: &mut M, text: &mut Buf) -> R<EyeMeasurement> {
-    let mut e = EyeMeasurement::default();
-    let mut seen = 0u32;
-    jr.read_object(|r, key| {
-        if key == b"iopMmHgTenths" {
-            mark_seen(&mut seen, 0)?;
-            e.iop_tenths =
-                parse_i32_bounded(r, IOP_TENTHS_MIN as i32, IOP_TENTHS_MAX as i32)? as u16;
-            e.mask |= EYE_HAS_IOP;
-        } else if key == b"tonometryMethod" {
-            mark_seen(&mut seen, 1)?;
-            match r.peek() {
-                Some(b'"') => {
-                    let s = r.parse_str(m, text, 32)?;
-                    e.method = parse_tonometry_method_str(text.slice_ref(s))?;
-                }
-                Some(b'{') => {
-                    parse_tonometry_method_escape(r, m, text, &mut e)?;
-                }
-                _ => return Err(malformed("invalid tonometryMethod")),
-            }
-            e.mask |= EYE_HAS_METHOD;
-        } else if key == b"vaUncorrectedLogMarHundredths" {
-            mark_seen(&mut seen, 2)?;
-            e.va_uncorr =
-                parse_i32_bounded(r, VA_LOGMAR_MIN as i32, VA_LOGMAR_MAX as i32)? as i16;
-            e.mask |= EYE_HAS_VA_UNCORR;
-        } else if key == b"vaCorrectedLogMarHundredths" {
-            mark_seen(&mut seen, 3)?;
-            e.va_corr =
-                parse_i32_bounded(r, VA_LOGMAR_MIN as i32, VA_LOGMAR_MAX as i32)? as i16;
-            e.mask |= EYE_HAS_VA_CORR;
-        } else if key == b"cupToDiscTenths" {
-            mark_seen(&mut seen, 4)?;
-            e.cd_tenths =
-                parse_i32_bounded(r, CD_TENTHS_MIN as i32, CD_TENTHS_MAX as i32)? as u8;
-            e.mask |= EYE_HAS_CD;
-        } else if key == b"vfMdTenthsDb" {
-            mark_seen(&mut seen, 5)?;
-            e.vf_md_tenths =
-                parse_i32_bounded(r, VF_MD_MIN as i32, VF_MD_MAX as i32)? as i16;
-            e.mask |= EYE_HAS_VF_MD;
-        } else if key == b"vfPsdTenthsDb" {
-            mark_seen(&mut seen, 6)?;
-            e.vf_psd_tenths =
-                parse_i32_bounded(r, VF_PSD_MIN as i32, VF_PSD_MAX as i32)? as u16;
-            e.mask |= EYE_HAS_VF_PSD;
-        } else if key == b"rnflAvgUm" {
-            mark_seen(&mut seen, 7)?;
-            e.rnfl_um = parse_i32_bounded(r, RNFL_MIN as i32, RNFL_MAX as i32)? as u16;
-            e.mask |= EYE_HAS_RNFL;
-        } else {
-            return Err(malformed("unknown key in eye measurement"));
-        }
-        Ok(())
-    })?;
-    if e.mask == 0 {
-        return Err(malformed("eye measurement object must not be empty"));
-    }
-    if (e.mask & EYE_HAS_METHOD) != 0 && (e.mask & EYE_HAS_IOP) == 0 {
-        return Err(malformed("tonometryMethod requires iopMmHgTenths"));
-    }
-    Ok(e)
-}
-
-fn parse_visit<M: Mem>(jr: &mut JsonReader, m: &mut M, text: &mut Buf) -> R<Visit> {
-    let mut v = Visit::default();
-    let mut seen = 0u32;
-    let mut has_date = false;
-    jr.read_object(|r, key| {
-        if key == b"date" {
-            mark_seen(&mut seen, 0)?;
-            let s = r.parse_str(m, text, 16)?;
-            v.date_days = parse_iso_date(text.slice_ref(s))?;
-            has_date = true;
-        } else if key == b"timeHhMm" {
-            mark_seen(&mut seen, 1)?;
-            let s = r.parse_str(m, text, 8)?;
-            v.time_min = parse_time_hhmm(text.slice_ref(s))?;
-            v.has_time = true;
-        } else if key == b"od" {
-            mark_seen(&mut seen, 2)?;
-            v.od = parse_eye(r, m, text)?;
-            v.has_od = true;
-        } else if key == b"os" {
-            mark_seen(&mut seen, 3)?;
-            v.os = parse_eye(r, m, text)?;
-            v.has_os = true;
-        } else if key == b"note" {
-            mark_seen(&mut seen, 4)?;
-            v.note = parse_text_str(r, m, text, MAX_VISIT_NOTE_LEN)?;
-        } else {
-            return Err(malformed("unknown key in visit"));
-        }
-        Ok(())
-    })?;
-    if !has_date {
-        return Err(malformed("visit.date is required"));
-    }
-    if !v.has_od && !v.has_os {
-        return Err(malformed("visit must include at least od or os"));
-    }
-    Ok(v)
-}
-
-fn parse_prism<M: Mem>(jr: &mut JsonReader, m: &mut M, text: &mut Buf) -> R<Prism> {
-    let mut pr = Prism::default();
-    let mut seen = 0u32;
-    jr.read_object(|r, key| {
-        if key == b"amount" {
-            mark_seen(&mut seen, 0)?;
-            pr.amount_q = parse_stepped(r, 25, PRISM_Q_MIN as i32, PRISM_Q_MAX as i32)? as u8;
-        } else if key == b"base" {
-            mark_seen(&mut seen, 1)?;
-            let s = r.parse_str(m, text, 8)?;
-            pr.base = match text.slice_ref(s) {
-                b"up" => BASE_UP,
-                b"down" => BASE_DOWN,
-                b"in" => BASE_IN,
-                b"out" => BASE_OUT,
-                _ => return Err(malformed("invalid prism.base")),
-            };
-        } else {
-            return Err(malformed("unknown key in prism"));
-        }
-        Ok(())
-    })?;
-    if seen != 3 {
-        return Err(malformed("prism requires amount and base"));
-    }
-    Ok(pr)
-}
-
-fn parse_duration<M: Mem>(jr: &mut JsonReader, m: &mut M, text: &mut Buf) -> R<LensDuration> {
-    let mut dur = LensDuration::default();
-    let mut seen = 0u32;
-    jr.read_object(|r, key| {
-        if key == b"value" {
-            mark_seen(&mut seen, 0)?;
-            dur.value = parse_i32_bounded(r, DURATION_MIN as i32, DURATION_MAX as i32)? as u16;
-        } else if key == b"unit" {
-            mark_seen(&mut seen, 1)?;
-            let s = r.parse_str(m, text, 8)?;
-            dur.unit = match text.slice_ref(s) {
-                b"d" => DUR_DAY,
-                b"wk" => DUR_WEEK,
-                b"mo" => DUR_MONTH,
-                b"a" => DUR_YEAR,
-                _ => return Err(malformed("invalid duration.unit")),
-            };
-        } else {
-            return Err(malformed("unknown key in duration"));
-        }
-        Ok(())
-    })?;
-    if seen != 3 {
-        return Err(malformed("duration requires value and unit"));
-    }
-    Ok(dur)
-}
-
-fn parse_lens_spec<M: Mem>(jr: &mut JsonReader, m: &mut M, text: &mut Buf) -> R<LensSpec> {
-    let mut s = LensSpec::default();
-    let mut seen = 0u32;
-    jr.read_object(|r, key| {
-        if key == b"product" {
-            mark_seen(&mut seen, 0)?;
-            match r.peek() {
-                Some(b'"') => {
-                    let v = r.parse_str(m, text, 16)?;
-                    s.product = match text.slice_ref(v) {
-                        b"lens" => PROD_LENS,
-                        b"contact" => PROD_CONTACT,
-                        _ => return Err(malformed("invalid lensSpecification.product")),
-                    };
-                }
-                Some(b'{') => {
-                    let cc = parse_codeable_concept(r, m, text)?;
-                    if is_canonical_builtin_product_cc(&cc, text) {
-                        return Err(malformed(
-                            "use built-in lensSpecification.product keyword instead of escape",
-                        ));
-                    }
-                    s.product = PROD_CUSTOM;
-                    s.product_cc = cc;
-                }
-                _ => return Err(malformed("invalid lensSpecification.product")),
-            }
-        } else if key == b"eye" {
-            mark_seen(&mut seen, 1)?;
-            let v = r.parse_str(m, text, 16)?;
-            s.eye = match text.slice_ref(v) {
-                b"right" => EYE_RIGHT,
-                b"left" => EYE_LEFT,
-                _ => return Err(malformed("invalid lensSpecification.eye")),
-            };
-        } else if key == b"sphere" {
-            mark_seen(&mut seen, 2)?;
-            s.sphere_q = parse_stepped(r, 25, SPHERE_Q_MIN as i32, SPHERE_Q_MAX as i32)? as i16;
-            s.has_sphere = true;
-        } else if key == b"cylinder" {
-            mark_seen(&mut seen, 3)?;
-            s.cylinder_q = parse_stepped(r, 25, CYL_Q_MIN as i32, CYL_Q_MAX as i32)? as i16;
-            s.has_cylinder = true;
-        } else if key == b"axis" {
-            mark_seen(&mut seen, 4)?;
-            s.axis = parse_i32_bounded(r, AXIS_MIN as i32, AXIS_MAX as i32)? as u8;
-            s.has_axis = true;
-        } else if key == b"add" {
-            mark_seen(&mut seen, 5)?;
-            s.add_q = parse_stepped(r, 25, ADD_Q_MIN as i32, ADD_Q_MAX as i32)? as u8;
-            s.has_add = true;
-        } else if key == b"prism" {
-            mark_seen(&mut seen, 6)?;
-            let mut n = 0usize;
-            r.read_array(|ar| {
-                if n >= MAX_PRISM {
-                    return Err(malformed("prism exceeds 2 entries"));
-                }
-                let pr = parse_prism(ar, m, text)?;
-                put(&mut s.prism, n, pr);
-                n += 1;
-                Ok(())
-            })?;
-            if n == 0 {
-                return Err(malformed("prism array must not be empty"));
-            }
-            s.nprism = n as u8;
-        } else if key == b"power" {
-            mark_seen(&mut seen, 7)?;
-            s.power_q = parse_stepped(r, 25, SPHERE_Q_MIN as i32, SPHERE_Q_MAX as i32)? as i16;
-            s.has_power = true;
-        } else if key == b"backCurve" {
-            mark_seen(&mut seen, 8)?;
-            s.back_curve_c =
-                parse_stepped(r, 1, BACK_CURVE_C_MIN as i32, BACK_CURVE_C_MAX as i32)? as u16;
-            s.has_back_curve = true;
-        } else if key == b"diameter" {
-            mark_seen(&mut seen, 9)?;
-            s.diameter_t =
-                parse_stepped(r, 10, DIAMETER_T_MIN as i32, DIAMETER_T_MAX as i32)? as u8;
-            s.has_diameter = true;
-        } else if key == b"duration" {
-            mark_seen(&mut seen, 10)?;
-            s.duration = parse_duration(r, m, text)?;
-            s.has_duration = true;
-        } else if key == b"color" {
-            mark_seen(&mut seen, 11)?;
-            s.color = parse_text_str(r, m, text, MAX_LENS_COLOR_LEN)?;
-        } else if key == b"brand" {
-            mark_seen(&mut seen, 12)?;
-            s.brand = parse_text_str(r, m, text, MAX_LENS_BRAND_LEN)?;
-        } else if key == b"note" {
-            mark_seen(&mut seen, 13)?;
-            s.note = parse_text_str(r, m, text, MAX_LENS_NOTE_LEN)?;
-        } else {
-            return Err(malformed("unknown key in lensSpecification"));
-        }
-        Ok(())
-    })?;
-    if (seen & 3) != 3 {
-        return Err(malformed("lensSpecification requires product and eye"));
-    }
-    Ok(s)
-}
-
-fn parse_prescription<M: Mem>(
-    jr: &mut JsonReader,
+fn store_cc<M: Mem>(
+    doc: &JsonDoc,
+    cc: &ParsedCodeableConcept<'_>,
     m: &mut M,
     text: &mut Buf,
-) -> R<EyePrescription> {
-    let mut rx = EyePrescription::default();
-    let mut seen = 0u32;
-    let mut has_expires = false;
-    let mut expires_days = 0u32;
-
-    jr.read_object(|r, key| {
-        if key == b"dateWritten" {
-            mark_seen(&mut seen, 0)?;
-            let s = r.parse_str(m, text, 16)?;
-            rx.date_written_days = parse_iso_date(text.slice_ref(s))?;
-        } else if key == b"expires" {
-            mark_seen(&mut seen, 1)?;
-            let s = r.parse_str(m, text, 16)?;
-            expires_days = parse_iso_date(text.slice_ref(s))?;
-            has_expires = true;
-        } else if key == b"prescriber" {
-            mark_seen(&mut seen, 2)?;
-            rx.prescriber = parse_prescriber(r, m, text)?;
-        } else if key == b"pdMm" {
-            mark_seen(&mut seen, 3)?;
-            rx.pd_h = parse_stepped(r, 50, PD_BINOC_H_MIN as i32, PD_BINOC_H_MAX as i32)? as u8;
-            rx.has_pd = true;
-        } else if key == b"pdRightMm" {
-            mark_seen(&mut seen, 4)?;
-            rx.pd_right_h =
-                parse_stepped(r, 50, PD_MONO_H_MIN as i32, PD_MONO_H_MAX as i32)? as u8;
-            rx.has_pd_right = true;
-        } else if key == b"pdLeftMm" {
-            mark_seen(&mut seen, 5)?;
-            rx.pd_left_h =
-                parse_stepped(r, 50, PD_MONO_H_MIN as i32, PD_MONO_H_MAX as i32)? as u8;
-            rx.has_pd_left = true;
-        } else if key == b"lensSpecifications" {
-            mark_seen(&mut seen, 6)?;
-            let mut n = 0usize;
-            r.read_array(|ar| {
-                if n >= MAX_LENS_SPECS {
-                    return Err(malformed("lensSpecifications exceeds 4 entries"));
-                }
-                let sp = parse_lens_spec(ar, m, text)?;
-                put(&mut rx.specs, n, sp);
-                n += 1;
-                Ok(())
-            })?;
-            if n == 0 {
-                return Err(malformed("lensSpecifications must contain 1..=4 entries"));
-            }
-            rx.nspecs = n as u8;
-        } else {
-            return Err(malformed("unknown key in prescription"));
+) -> R<CodeableConcept> {
+    let mut out = CodeableConcept { ncodings: cc.coding_len() as u8, ..CodeableConcept::default() };
+    for i in 0..cc.coding_len() {
+        let Some(c) = cc.coding(doc, i) else {
+            return Err(malformed("invalid Coding"));
+        };
+        let mut co = Coding::default();
+        if let Some(s) = c.system {
+            co.system = push_checked_text(m, text, s, MAX_CC_SYSTEM_LEN)?;
         }
-        Ok(())
-    })?;
+        if let Some(code) = c.code {
+            co.code = push_checked_text(m, text, code, MAX_CC_CODE_LEN)?;
+        }
+        if let Some(disp) = c.display {
+            co.display = push_checked_text(m, text, disp, MAX_CC_DISPLAY_LEN)?;
+        }
+        put(&mut out.codings, i, co);
+    }
+    if let Some(t) = cc.text {
+        out.text = push_checked_text(m, text, t, MAX_CC_TEXT_LEN)?;
+    }
+    Ok(out)
+}
 
-    if (seen & (1 << 0)) == 0 || (seen & (1 << 6)) == 0 || rx.nspecs == 0 {
-        return Err(malformed("prescription requires dateWritten and lensSpecifications"));
+fn check_single_coding_cc(
+    doc: &JsonDoc,
+    node: NodeId,
+    expected_sys: &str,
+    expected_code: &str,
+) -> R<()> {
+    let cc = validate_closed_cc(doc, node)?;
+    if cc.text.is_some() || cc.coding_len() != 1 {
+        return Err(malformed("expected single-coding CodeableConcept without text"));
+    }
+    let Some(c0) = cc.coding(doc, 0) else {
+        return Err(malformed("missing coding"));
+    };
+    if c0.system != Some(expected_sys) || c0.code != Some(expected_code) {
+        return Err(malformed("unexpected CodeableConcept coding"));
+    }
+    Ok(())
+}
+
+fn check_ref_to_patient(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    node: NodeId,
+    pat_entry_idx: usize,
+) -> R<()> {
+    let r = parse_reference(doc, node)?;
+    if bundle.resolve_ref(doc, r) != Some(pat_entry_idx) {
+        return Err(malformed("reference must resolve to Bundle Patient"));
+    }
+    Ok(())
+}
+
+fn parse_eye_body_site(doc: &JsonDoc, node: NodeId) -> R<bool> {
+    let cc = validate_closed_cc(doc, node)?;
+    if cc.text.is_some() || cc.coding_len() != 1 {
+        return Err(malformed("bodySite must carry exactly one SNOMED eye coding"));
+    }
+    let Some(c0) = cc.coding(doc, 0) else {
+        return Err(malformed("missing bodySite coding"));
+    };
+    if c0.system != Some(SNOMED) {
+        return Err(malformed("bodySite.system must be SNOMED CT"));
+    }
+    match c0.code {
+        Some("1290032005") => Ok(true),  // OD
+        Some("1290031003") => Ok(false), // OS
+        _ => Err(malformed("bodySite must be SNOMED 1290032005 (OD) or 1290031003 (OS)")),
+    }
+}
+
+fn parse_patient<M: Mem>(doc: &JsonDoc, node: NodeId, m: &mut M, text: &mut Buf) -> R<Patient> {
+    check_domain_resource_closed(doc, node, &["name", "gender", "birthDate"], false)?;
+    check_meta_no_tag(doc, node)?;
+    let mut pat = Patient::default();
+    if let Some(names_node) = doc.get(node, "name") {
+        let names = doc.as_array(names_node).ok_or(malformed("Patient.name must be an array"))?;
+        if names.len() != 1 {
+            return Err(malformed("Patient.name must have 1 entry when present"));
+        }
+        let hn = parse_human_name(doc, at(names, 0), MAX_NAME_PART_LEN, MAX_GIVEN)?;
+        if hn.text.is_some() {
+            return Err(malformed("Patient.name[0].text is not allowed"));
+        }
+        if hn.family.is_none() && hn.given_len() == 0 {
+            return Err(malformed("Patient.name[0] requires family or given"));
+        }
+        if let Some(fam) = hn.family {
+            pat.family = push_checked_text(m, text, fam, MAX_NAME_PART_LEN)?;
+        }
+        pat.ngiven = hn.given_len() as u8;
+        for i in 0..hn.given_len() {
+            let g = hn.given(doc, i).ok_or(malformed("invalid given name"))?;
+            let gref = push_checked_text(m, text, g, MAX_NAME_PART_LEN)?;
+            put(&mut pat.given, i, gref);
+        }
+    }
+    if let Some(g) = doc.opt_str(node, "gender", 16)? {
+        pat.gender = match g {
+            "male" => GENDER_MALE,
+            "female" => GENDER_FEMALE,
+            "other" => GENDER_OTHER,
+            "unknown" => GENDER_UNKNOWN,
+            _ => return Err(malformed("invalid Patient.gender")),
+        };
+    }
+    if let Some(bd) = doc.opt_str(node, "birthDate", 16)? {
+        pat.birth_days = parse_iso_date(bd.as_bytes())?;
+        pat.has_birth_date = true;
+    }
+    Ok(pat)
+}
+
+fn parse_practitioner<M: Mem>(
+    doc: &JsonDoc,
+    node: NodeId,
+    m: &mut M,
+    text: &mut Buf,
+) -> R<Practitioner> {
+    check_domain_resource_closed(doc, node, &["identifier", "name", "telecom"], false)?;
+    check_meta_no_tag(doc, node)?;
+    let mut prac = Practitioner::default();
+    if let Some(ids_node) = doc.get(node, "identifier") {
+        let ids =
+            doc.as_array(ids_node).ok_or(malformed("Practitioner.identifier must be an array"))?;
+        if ids.len() != 1 {
+            return Err(malformed("Practitioner.identifier must have 1 entry"));
+        }
+        let (sys, val) = parse_identifier(doc, at(ids, 0), 64)?;
+        if sys != Some(US_NPI) {
+            return Err(malformed("Practitioner.identifier.system must be US NPI"));
+        }
+        prac.npi = parse_npi(val.as_bytes())?;
+        prac.has_npi = true;
+    }
+    if let Some(names_node) = doc.get(node, "name") {
+        let names =
+            doc.as_array(names_node).ok_or(malformed("Practitioner.name must be an array"))?;
+        if names.len() != 1 {
+            return Err(malformed("Practitioner.name must have 1 entry"));
+        }
+        let hn = parse_human_name(doc, at(names, 0), MAX_CLINICIAN_NAME_LEN, 0)?;
+        if hn.family.is_some() || hn.given_len() > 0 {
+            return Err(malformed("Practitioner.name must carry text only"));
+        }
+        let t = hn.text.ok_or(malformed("Practitioner.name[0].text is required"))?;
+        prac.name = push_checked_text(m, text, t, MAX_CLINICIAN_NAME_LEN)?;
+    }
+    if let Some(tels_node) = doc.get(node, "telecom") {
+        let tels =
+            doc.as_array(tels_node).ok_or(malformed("Practitioner.telecom must be an array"))?;
+        if tels.len() != 1 {
+            return Err(malformed("Practitioner.telecom must have 1 entry"));
+        }
+        let cp = parse_contact_point(doc, at(tels, 0))?;
+        if cp.system != "phone" || cp.use_code.is_some() {
+            return Err(malformed("Practitioner.telecom must be phone without use"));
+        }
+        prac.phone = push_checked_text(m, text, cp.value, MAX_PHONE_LEN)?;
+    }
+    if prac.is_empty() {
+        return Err(malformed("Practitioner must have identifier, name, or telecom"));
+    }
+    Ok(prac)
+}
+
+fn parse_organization<M: Mem>(
+    doc: &JsonDoc,
+    node: NodeId,
+    m: &mut M,
+    text: &mut Buf,
+) -> R<Organization> {
+    check_domain_resource_closed(doc, node, &["name", "telecom"], false)?;
+    check_meta_no_tag(doc, node)?;
+    let name = doc.req_str(node, "name", MAX_CLINIC_NAME_LEN)?;
+    let mut org = Organization {
+        present: true,
+        name: push_checked_text(m, text, name, MAX_CLINIC_NAME_LEN)?,
+        phone: StrRef::EMPTY,
+    };
+    if let Some(tels_node) = doc.get(node, "telecom") {
+        let tels =
+            doc.as_array(tels_node).ok_or(malformed("Organization.telecom must be an array"))?;
+        if tels.len() != 1 {
+            return Err(malformed("Organization.telecom must have 1 entry"));
+        }
+        let cp = parse_contact_point(doc, at(tels, 0))?;
+        if cp.system != "phone" || cp.use_code.is_some() {
+            return Err(malformed("Organization.telecom must be phone without use"));
+        }
+        org.phone = push_checked_text(m, text, cp.value, MAX_PHONE_LEN)?;
+    }
+    Ok(org)
+}
+
+fn parse_condition<M: Mem>(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    node: NodeId,
+    pat_entry_idx: usize,
+    m: &mut M,
+    text: &mut Buf,
+    baseline: &mut Baseline,
+) -> R<()> {
+    if baseline.has_dx {
+        return Err(malformed("duplicate Condition in eye-exam Bundle"));
+    }
+    check_domain_resource_closed(
+        doc,
+        node,
+        &["clinicalStatus", "verificationStatus", "category", "code", "subject"],
+        false,
+    )?;
+    check_meta_no_tag(doc, node)?;
+
+    let subj = doc.get(node, "subject").ok_or(malformed("Condition.subject is required"))?;
+    check_ref_to_patient(doc, bundle, subj, pat_entry_idx)?;
+
+    let cat_arr = doc
+        .get_array(node, "category")
+        .ok_or(malformed("Condition.category is required"))?;
+    if cat_arr.len() != 1 {
+        return Err(malformed("Condition.category must have 1 entry"));
+    }
+    check_single_coding_cc(doc, at(cat_arr, 0), COND_CAT, "problem-list-item")?;
+
+    let ver_node = doc
+        .get(node, "verificationStatus")
+        .ok_or(malformed("Condition.verificationStatus is required"))?;
+    let ver_cc = validate_closed_cc(doc, ver_node)?;
+    if ver_cc.text.is_some() || ver_cc.coding_len() != 1 {
+        return Err(malformed("Condition.verificationStatus must have 1 coding"));
+    }
+    let Some(vc0) = ver_cc.coding(doc, 0) else {
+        return Err(malformed("missing verificationStatus coding"));
+    };
+    if vc0.system != Some(COND_VER) {
+        return Err(malformed("unexpected verificationStatus system"));
+    }
+    let ver_code = vc0.code.ok_or(malformed("missing verificationStatus code"))?;
+
+    let clin_node = doc.get(node, "clinicalStatus");
+    match ver_code {
+        "refuted" => {
+            if clin_node.is_some() {
+                return Err(malformed("refuted Condition must omit clinicalStatus (con-3)"));
+            }
+        }
+        "provisional" | "confirmed" => {
+            let cn = clin_node.ok_or(malformed("Condition.clinicalStatus is required"))?;
+            check_single_coding_cc(doc, cn, COND_CLIN, "active")?;
+        }
+        _ => return Err(malformed("unsupported Condition.verificationStatus (entered-in-error forbidden)")),
     }
 
-    if has_expires {
-        if expires_days <= rx.date_written_days {
-            return Err(malformed("expires must be strictly after dateWritten"));
+    let code_node = doc.get(node, "code").ok_or(malformed("Condition.code is required"))?;
+    let code_cc = validate_closed_cc(doc, code_node)?;
+
+    baseline.has_dx = true;
+    match ver_code {
+        "refuted" => {
+            if code_cc.coding_len() != 1 {
+                return Err(malformed("refuted glaucoma Condition must use SNOMED 23986001"));
+            }
+            let c0 = code_cc.coding(doc, 0).ok_or(malformed("missing coding"))?;
+            if c0.system != Some(SNOMED)
+                || c0.code != Some("23986001")
+                || (c0.display.is_some() && c0.display != Some("Glaucoma"))
+                || (code_cc.text.is_some() && code_cc.text != Some("No glaucoma"))
+            {
+                return Err(malformed("refuted Condition must be SNOMED 23986001 Glaucoma"));
+            }
+            baseline.dx = DX_NONE;
         }
-        let diff = expires_days - rx.date_written_days;
-        if diff > MAX_EXPIRES_OFFSET as u32 {
-            return Err(malformed("expires exceeds 4095 days after dateWritten"));
+        "provisional" => {
+            if code_cc.coding_len() != 1 || code_cc.text.is_some() {
+                return Err(malformed("provisional Condition must be SNOMED 833278008 Glaucoma suspect"));
+            }
+            let c0 = code_cc.coding(doc, 0).ok_or(malformed("missing coding"))?;
+            if c0.system != Some(SNOMED)
+                || c0.code != Some("833278008")
+                || (c0.display.is_some() && c0.display != Some("Glaucoma suspect"))
+            {
+                return Err(malformed("provisional Condition must be SNOMED 833278008 Glaucoma suspect"));
+            }
+            baseline.dx = DX_SUSPECT;
+        }
+        _ => {
+            // confirmed
+            if code_cc.coding_len() == 1 && code_cc.text.is_none() {
+                if let Some(c0) = code_cc.coding(doc, 0) {
+                    if c0.system == Some(SNOMED) {
+                        let builtin = match c0.code {
+                            Some("77075001")
+                                if c0.display.is_none()
+                                    || c0.display == Some("Primary open angle glaucoma") =>
+                            {
+                                Some(DX_POAG)
+                            }
+                            Some("392288006")
+                                if c0.display.is_none()
+                                    || c0.display == Some("Primary angle-closure glaucoma") =>
+                            {
+                                Some(DX_PACG)
+                            }
+                            Some("50485007")
+                                if c0.display.is_none()
+                                    || c0.display == Some("Low tension glaucoma") =>
+                            {
+                                Some(DX_NTG)
+                            }
+                            Some("95717004")
+                                if c0.display.is_none()
+                                    || c0.display == Some("Secondary glaucoma") =>
+                            {
+                                Some(DX_SECONDARY)
+                            }
+                            Some("4210003")
+                                if c0.display.is_none()
+                                    || c0.display == Some("Ocular hypertension") =>
+                            {
+                                Some(DX_OHT)
+                            }
+                            _ => None,
+                        };
+                        if let Some(dx_code) = builtin {
+                            baseline.dx = dx_code;
+                            return Ok(());
+                        }
+                    }
+                }
+            }
+            baseline.dx = DX_CUSTOM;
+            baseline.dx_cc = store_cc(doc, &code_cc, m, text)?;
+        }
+    }
+    Ok(())
+}
+
+fn parse_medication_statement<M: Mem>(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    node: NodeId,
+    pat_entry_idx: usize,
+    m: &mut M,
+    text: &mut Buf,
+    baseline: &mut Baseline,
+) -> R<()> {
+    if !baseline.drop_regimen.is_empty() {
+        return Err(malformed("duplicate MedicationStatement in eye-exam Bundle"));
+    }
+    check_domain_resource_closed(
+        doc,
+        node,
+        &["status", "medicationCodeableConcept", "subject", "dosage"],
+        false,
+    )?;
+    check_meta_no_tag(doc, node)?;
+    if doc.get_str(node, "status") != Some("active") {
+        return Err(malformed("MedicationStatement.status must be \"active\""));
+    }
+    let subj =
+        doc.get(node, "subject").ok_or(malformed("MedicationStatement.subject is required"))?;
+    check_ref_to_patient(doc, bundle, subj, pat_entry_idx)?;
+
+    let med_cc_node = doc
+        .get(node, "medicationCodeableConcept")
+        .ok_or(malformed("medicationCodeableConcept is required"))?;
+    check_keys(doc, med_cc_node, &["text"])?;
+    let med_text = doc.req_str(med_cc_node, "text", MAX_DROP_REGIMEN_LEN)?;
+    baseline.drop_regimen = push_checked_text(m, text, med_text, MAX_DROP_REGIMEN_LEN)?;
+
+    let dosage_arr = doc
+        .get_array(node, "dosage")
+        .ok_or(malformed("MedicationStatement.dosage is required"))?;
+    if dosage_arr.len() != 1 {
+        return Err(malformed("MedicationStatement.dosage must have 1 entry"));
+    }
+    let d0 = at(dosage_arr, 0);
+    check_keys(doc, d0, &["route"])?;
+    let route = doc.get(d0, "route").ok_or(malformed("dosage.route is required"))?;
+    check_single_coding_cc(doc, route, SNOMED, "54485002")?;
+    Ok(())
+}
+
+fn parse_goal(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    node: NodeId,
+    pat_entry_idx: usize,
+    baseline: &mut Baseline,
+) -> R<()> {
+    check_domain_resource_closed(
+        doc,
+        node,
+        &["lifecycleStatus", "description", "subject", "target"],
+        false,
+    )?;
+    check_meta_no_tag(doc, node)?;
+    if doc.get_str(node, "lifecycleStatus") != Some("active") {
+        return Err(malformed("Goal.lifecycleStatus must be \"active\""));
+    }
+    let desc = doc.get(node, "description").ok_or(malformed("Goal.description is required"))?;
+    check_keys(doc, desc, &["text"])?;
+    let desc_txt = doc.req_str(desc, "text", 80)?;
+    validate_text(desc_txt.as_bytes(), 80)?;
+
+    let subj = doc.get(node, "subject").ok_or(malformed("Goal.subject is required"))?;
+    check_ref_to_patient(doc, bundle, subj, pat_entry_idx)?;
+
+    let targets = doc.get_array(node, "target").ok_or(malformed("Goal.target is required"))?;
+    if targets.len() != 1 {
+        return Err(malformed("Goal.target must have 1 entry"));
+    }
+    let t0 = at(targets, 0);
+    check_keys(doc, t0, &["measure", "detailRange"])?;
+    let measure = doc.get(t0, "measure").ok_or(malformed("Goal.target.measure is required"))?;
+    let mcc = validate_closed_cc(doc, measure)?;
+    if mcc.text.is_some() || mcc.coding_len() != 1 {
+        return Err(malformed("Goal.target.measure must have 1 LOINC coding"));
+    }
+    let c0 = mcc.coding(doc, 0).ok_or(malformed("missing measure coding"))?;
+    if c0.system != Some(LOINC) {
+        return Err(malformed("Goal.target.measure must be LOINC"));
+    }
+    let is_od = match c0.code {
+        Some("79892-6") => true,
+        Some("79893-4") => false,
+        _ => return Err(malformed("Goal.target.measure must be LOINC 79892-6 or 79893-4")),
+    };
+
+    let dr = doc.get(t0, "detailRange").ok_or(malformed("Goal.target.detailRange is required"))?;
+    check_keys(doc, dr, &["high"])?;
+    let high = doc.get(dr, "high").ok_or(malformed("Goal.target.detailRange.high is required"))?;
+    let mmhg = parse_closed_ucum_qty(
+        doc,
+        high,
+        "mm[Hg]",
+        &["mmHg"],
+        0,
+        1,
+        1,
+        TARGET_IOP_MIN as i64,
+        TARGET_IOP_MAX as i64,
+    )? as u8;
+
+    if is_od {
+        if baseline.has_target_od {
+            return Err(malformed("duplicate OD target IOP Goal"));
+        }
+        baseline.has_target_od = true;
+        baseline.target_od = mmhg;
+    } else {
+        if baseline.has_target_os {
+            return Err(malformed("duplicate OS target IOP Goal"));
+        }
+        baseline.has_target_os = true;
+        baseline.target_os = mmhg;
+    }
+    Ok(())
+}
+
+fn parse_obs_performer(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    node: NodeId,
+    raw_prac_entries: &[usize],
+    org_entry_idx: Option<usize>,
+) -> R<Option<PerfTarget>> {
+    let Some(perf_node) = doc.get(node, "performer") else {
+        return Ok(None);
+    };
+    let arr = doc.as_array(perf_node).ok_or(malformed("Observation.performer must be an array"))?;
+    if arr.len() != 1 {
+        return Err(malformed("Observation.performer must have 1 reference"));
+    }
+    let r = parse_reference(doc, at(arr, 0))?;
+    let idx = bundle.resolve_ref(doc, r).ok_or(malformed("dangling Observation.performer reference"))?;
+    for (i, &pe) in raw_prac_entries.iter().enumerate() {
+        if pe == idx {
+            return Ok(Some(PerfTarget::Prac(i as u8)));
+        }
+    }
+    if org_entry_idx == Some(idx) {
+        return Ok(Some(PerfTarget::Org));
+    }
+    Err(malformed("Observation.performer must reference Bundle Practitioner or Organization"))
+}
+
+fn parse_tonometry_method<M: Mem>(
+    doc: &JsonDoc,
+    node: NodeId,
+    m: &mut M,
+    text: &mut Buf,
+    eye: &mut EyeMeasurement,
+) -> R<()> {
+    let cc = validate_closed_cc(doc, node)?;
+    if cc.coding_len() > 1 {
+        return Err(malformed("IOP Observation.method supports at most 1 coding"));
+    }
+    if cc.coding_len() == 1 {
+        let c0 = cc.coding(doc, 0).ok_or(malformed("missing coding"))?;
+        if c0.system == Some(SNOMED) {
+            let builtin = match c0.code {
+                Some("389152008")
+                    if cc.text.is_none()
+                        && (c0.display.is_none()
+                            || c0.display == Some("Goldmann applanation tonometry")) =>
+                {
+                    Some(TONO_GOLDMANN)
+                }
+                Some("1286870002")
+                    if (cc.text.is_none() || cc.text == Some("iCare rebound tonometry"))
+                        && (c0.display.is_none() || c0.display == Some("Rebound tonometry")) =>
+                {
+                    Some(TONO_ICARE_REBOUND)
+                }
+                Some("252803002")
+                    if (cc.text.is_none() || cc.text == Some("Tono-Pen applanation tonometry"))
+                        && (c0.display.is_none() || c0.display == Some("Applanation tonometry")) =>
+                {
+                    Some(TONO_TONOPEN)
+                }
+                Some("389150000")
+                    if cc.text.is_none()
+                        && (c0.display.is_none()
+                            || c0.display == Some("Non-contact tonometry")) =>
+                {
+                    Some(TONO_NON_CONTACT_AIR)
+                }
+                Some("252804008")
+                    if cc.text.is_none()
+                        && (c0.display.is_none()
+                            || c0.display == Some("Pneumatic tonometry")) =>
+                {
+                    Some(TONO_PNEUMATONOMETRY)
+                }
+                Some("389151001")
+                    if cc.text.is_none()
+                        && (c0.display.is_none()
+                            || c0.display == Some("Perkins applanation tonometry")) =>
+                {
+                    Some(TONO_PERKINS)
+                }
+                _ => None,
+            };
+            if let Some(mcode) = builtin {
+                eye.method = mcode;
+                return Ok(());
+            }
+            if let Some(code_str) = c0.code {
+                if is_builtin_tonometry_coding(SNOMED.as_bytes(), code_str.as_bytes()) {
+                    return Err(malformed(
+                        "non-canonical display or text on built-in SNOMED tonometry method",
+                    ));
+                }
+            }
+        }
+        // Custom coded escape: requires both system and code
+        let sys = c0.system.ok_or(malformed("custom tonometry method coding requires system"))?;
+        let code = c0.code.ok_or(malformed("custom tonometry method coding requires code"))?;
+        eye.method = TONO_CUSTOM;
+        eye.method_system = push_checked_text(m, text, sys, MAX_METHOD_SYSTEM_LEN)?;
+        eye.method_code = push_checked_text(m, text, code, MAX_METHOD_CODE_LEN)?;
+        if let Some(disp) = c0.display {
+            eye.method_display = push_checked_text(m, text, disp, MAX_METHOD_DISPLAY_LEN)?;
+        }
+        if let Some(t) = cc.text {
+            eye.method_text = push_checked_text(m, text, t, MAX_METHOD_TEXT_LEN)?;
+        }
+        return Ok(());
+    }
+    // Text-only method
+    let t = cc.text.ok_or(malformed("empty Observation.method"))?;
+    if t.as_bytes() == OTHER_TONOMETRY_TEXT {
+        eye.method = TONO_OTHER;
+    } else {
+        eye.method = TONO_CUSTOM;
+        eye.method_text = push_checked_text(m, text, t, MAX_METHOD_TEXT_LEN)?;
+    }
+    Ok(())
+}
+
+fn check_snellen_component<M: Mem>(doc: &JsonDoc, node: NodeId, logmar_h: i16, m: &mut M) -> R<()> {
+    let Some(comp_node) = doc.get(node, "component") else {
+        return Ok(());
+    };
+    let comps = doc.as_array(comp_node).ok_or(malformed("Observation.component must be an array"))?;
+    if comps.len() != 1 {
+        return Err(malformed("VA Observation.component must have at most 1 entry"));
+    }
+    let c0 = at(comps, 0);
+    check_keys(doc, c0, &["code", "valueString"])?;
+    let cc_node = doc.get(c0, "code").ok_or(malformed("component.code is required"))?;
+    check_keys(doc, cc_node, &["text"])?;
+    if doc.get_str(cc_node, "text") != Some("Snellen equivalent (derived)") {
+        return Err(malformed("VA component.code.text must be \"Snellen equivalent (derived)\""));
+    }
+    let actual = doc.req_str(c0, "valueString", 16)?;
+    let mut expected = Buf::new(m, 16)?;
+    write_snellen(m, &mut expected, logmar_h)?;
+    if actual.as_bytes() != expected.as_slice() {
+        return Err(malformed("derived Snellen equivalent does not match LogMAR value"));
+    }
+    Ok(())
+}
+
+fn parse_visit_note<M: Mem>(doc: &JsonDoc, node: NodeId, m: &mut M, text: &mut Buf) -> R<Option<StrRef>> {
+    let Some(notes_node) = doc.get(node, "note") else {
+        return Ok(None);
+    };
+    let notes = doc.as_array(notes_node).ok_or(malformed("Observation.note must be an array"))?;
+    if notes.len() != 1 {
+        return Err(malformed("Observation.note must have 1 entry"));
+    }
+    let txt = parse_annotation(doc, at(notes, 0), MAX_VISIT_NOTE_LEN)?;
+    let r = push_checked_text(m, text, txt, MAX_VISIT_NOTE_LEN)?;
+    Ok(Some(r))
+}
+
+fn record_exam_perf(
+    has_exam_obs: &mut bool,
+    exam_perf: &mut Option<PerfTarget>,
+    cur_perf: Option<PerfTarget>,
+) -> R<()> {
+    if !*has_exam_obs {
+        *has_exam_obs = true;
+        *exam_perf = cur_perf;
+        Ok(())
+    } else if *exam_perf == cur_perf {
+        Ok(())
+    } else {
+        Err(malformed("all exam Observations must share the same performer"))
+    }
+}
+
+fn find_or_create_visit<M: Mem>(
+    m: &mut M,
+    visits: &mut Av<Visit>,
+    eff: (u32, bool, u16, i8),
+) -> R<usize> {
+    for i in 0..visits.n {
+        let v = visits.get(i);
+        if v.date_days == eff.0
+            && v.has_time == eff.1
+            && v.time_min == eff.2
+            && v.tz_q15 == eff.3
+        {
+            return Ok(i);
+        }
+    }
+    if visits.n >= MAX_VISITS {
+        return Err(limit("too many visits (max 64)"));
+    }
+    let idx = visits.n;
+    visits.push(
+        m,
+        Visit {
+            date_days: eff.0,
+            has_time: eff.1,
+            time_min: eff.2,
+            tz_q15: eff.3,
+            ..Visit::default()
+        },
+    )?;
+    Ok(idx)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn parse_observation<M: Mem>(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    node: NodeId,
+    pat_entry_idx: usize,
+    raw_prac_entries: &[usize],
+    org_entry_idx: Option<usize>,
+    prev_vp_idx: u8,
+    m: &mut M,
+    text: &mut Buf,
+    baseline: &mut Baseline,
+    visits: &mut Av<Visit>,
+    pds: &mut Av<ParsedPd>,
+    has_exam_obs: &mut bool,
+    exam_perf: &mut Option<PerfTarget>,
+) -> R<()> {
+    check_domain_resource_closed(
+        doc,
+        node,
+        &[
+            "status",
+            "category",
+            "code",
+            "subject",
+            "effectiveDateTime",
+            "performer",
+            "valueQuantity",
+            "note",
+            "bodySite",
+            "method",
+            "component",
+        ],
+        false,
+    )?;
+    check_meta_no_tag(doc, node)?;
+
+    if doc.get_str(node, "status") != Some("final") {
+        return Err(malformed("Observation.status must be \"final\" (entered-in-error forbidden)"));
+    }
+    let cats = doc.get_array(node, "category").ok_or(malformed("Observation.category is required"))?;
+    if cats.len() != 1 {
+        return Err(malformed("Observation.category must have 1 entry"));
+    }
+    check_single_coding_cc(doc, at(cats, 0), OBS_CAT, "exam")?;
+
+    let subj = doc.get(node, "subject").ok_or(malformed("Observation.subject is required"))?;
+    check_ref_to_patient(doc, bundle, subj, pat_entry_idx)?;
+
+    let perf = parse_obs_performer(doc, bundle, node, raw_prac_entries, org_entry_idx)?;
+
+    let code_node = doc.get(node, "code").ok_or(malformed("Observation.code is required"))?;
+    let code_cc = validate_closed_cc(doc, code_node)?;
+    if code_cc.coding_len() == 0 {
+        return Err(malformed("Observation.code requires a coding"));
+    }
+    let c0 = code_cc.coding(doc, 0).ok_or(malformed("missing Observation.code.coding[0]"))?;
+
+    // 1. Pupillary Distance (LOINC 8639-7)
+    if code_cc.coding_len() == 1 && c0.system == Some(LOINC) && c0.code == Some("8639-7") {
+        if code_cc.text.is_some()
+            || doc.get(node, "bodySite").is_some()
+            || doc.get(node, "method").is_some()
+            || doc.get(node, "note").is_some()
+        {
+            return Err(malformed("unexpected field on Pupillary Distance Observation"));
+        }
+        let eff_s = doc.req_str(node, "effectiveDateTime", 32)?;
+        let date_days = parse_iso_date(eff_s.as_bytes())?;
+        let mut pd = ParsedPd {
+            prev_vp_idx,
+            date_days,
+            ..ParsedPd::default()
+        };
+        match perf {
+            Some(PerfTarget::Prac(idx)) => {
+                pd.perf_kind = 1;
+                pd.perf_raw_prac = idx;
+            }
+            Some(PerfTarget::Org) => {
+                pd.perf_kind = 2;
+            }
+            None => {}
+        }
+        if let Some(vq) = doc.get(node, "valueQuantity") {
+            let h = parse_closed_ucum_qty(
+                doc,
+                vq,
+                "mm",
+                &[],
+                1,
+                10,
+                5,
+                PD_BINOC_H_MIN as i64,
+                PD_BINOC_H_MAX as i64,
+            )? as u8;
+            pd.has_pd = true;
+            pd.pd_h = h;
+        }
+        if let Some(comp_node) = doc.get(node, "component") {
+            let comps = doc.as_array(comp_node).ok_or(malformed("PD component must be array"))?;
+            if comps.is_empty() || comps.len() > 2 {
+                return Err(malformed("PD component must have 1..2 entries"));
+            }
+            for &cn in comps {
+                check_keys(doc, cn, &["code", "valueQuantity"])?;
+                let c_code = doc.get(cn, "code").ok_or(malformed("PD component.code required"))?;
+                check_keys(doc, c_code, &["text"])?;
+                let c_txt = doc.req_str(c_code, "text", 64)?;
+                let vq = doc
+                    .get(cn, "valueQuantity")
+                    .ok_or(malformed("PD component.valueQuantity required"))?;
+                let h = parse_closed_ucum_qty(
+                    doc,
+                    vq,
+                    "mm",
+                    &[],
+                    1,
+                    10,
+                    5,
+                    PD_MONO_H_MIN as i64,
+                    PD_MONO_H_MAX as i64,
+                )? as u8;
+                if c_txt == "Right monocular pupillary distance" {
+                    if pd.has_pd_right {
+                        return Err(malformed("duplicate right monocular PD"));
+                    }
+                    pd.has_pd_right = true;
+                    pd.pd_right_h = h;
+                } else if c_txt == "Left monocular pupillary distance" {
+                    if pd.has_pd_left {
+                        return Err(malformed("duplicate left monocular PD"));
+                    }
+                    pd.has_pd_left = true;
+                    pd.pd_left_h = h;
+                } else {
+                    return Err(malformed("unexpected PD component.code.text"));
+                }
+            }
+        }
+        if !pd.has_pd && !pd.has_pd_right && !pd.has_pd_left {
+            return Err(malformed("PD Observation requires valueQuantity and/or component"));
+        }
+        if pds.n >= MAX_PRESCRIPTIONS {
+            return Err(limit("too many Pupillary Distance Observations"));
+        }
+        pds.push(m, pd)?;
+        return Ok(());
+    }
+
+    // All remaining Observations are lateralized exam Observations requiring bodySite
+    let bs_node = doc.get(node, "bodySite").ok_or(malformed("exam Observation requires bodySite"))?;
+    let is_od = parse_eye_body_site(doc, bs_node)?;
+    record_exam_perf(has_exam_obs, exam_perf, perf)?;
+
+    // 2. Pachymetry (LOINC 79825-6 OD / 79826-4 OS)
+    if code_cc.coding_len() == 1
+        && c0.system == Some(LOINC)
+        && (c0.code == Some("79825-6") || c0.code == Some("79826-4"))
+    {
+        let code_is_od = c0.code == Some("79825-6");
+        if code_is_od != is_od {
+            return Err(malformed("Pachymetry LOINC code disagrees with bodySite laterality"));
+        }
+        if code_cc.text.is_some()
+            || doc.get(node, "effectiveDateTime").is_some()
+            || doc.get(node, "method").is_some()
+            || doc.get(node, "note").is_some()
+            || doc.get(node, "component").is_some()
+        {
+            return Err(malformed("unexpected field on Pachymetry Observation"));
+        }
+        let vq = doc.get(node, "valueQuantity").ok_or(malformed("Pachymetry valueQuantity required"))?;
+        let um = parse_closed_ucum_qty(
+            doc,
+            vq,
+            "um",
+            &["µm"],
+            0,
+            1,
+            1,
+            PACHY_MIN as i64,
+            PACHY_MAX as i64,
+        )? as u16;
+        if is_od {
+            if baseline.has_pachy_od {
+                return Err(malformed("duplicate OD Pachymetry Observation"));
+            }
+            baseline.has_pachy_od = true;
+            baseline.pachy_od = um;
+        } else {
+            if baseline.has_pachy_os {
+                return Err(malformed("duplicate OS Pachymetry Observation"));
+            }
+            baseline.has_pachy_os = true;
+            baseline.pachy_os = um;
+        }
+        return Ok(());
+    }
+
+    // All remaining exam Observations are timed/dated visit Observations
+    let eff_s = doc.req_str(node, "effectiveDateTime", 32)?;
+    let eff = parse_visit_effective(eff_s.as_bytes())?;
+    let v_idx = find_or_create_visit(m, visits, eff)?;
+    let note_opt = parse_visit_note(doc, node, m, text)?;
+
+    let mut visit = visits.get(v_idx);
+    if let Some(nr) = note_opt {
+        if !visit.note.is_empty() && text.slice_ref(visit.note) != text.slice_ref(nr) {
+            return Err(malformed("conflicting notes within the same eye-exam visit"));
+        }
+        visit.note = nr;
+    }
+    let eye = if is_od {
+        visit.has_od = true;
+        &mut visit.od
+    } else {
+        visit.has_os = true;
+        &mut visit.os
+    };
+
+    let vq = doc.get(node, "valueQuantity").ok_or(malformed("visit Observation requires valueQuantity"))?;
+
+    // 3. IOP (2 codings: LOINC 79892-6/79893-4 + SNOMED 41633001)
+    if code_cc.coding_len() == 2 {
+        if code_cc.text.is_some() || doc.get(node, "component").is_some() {
+            return Err(malformed("unexpected field on IOP Observation"));
+        }
+        let c1 = code_cc.coding(doc, 1).ok_or(malformed("missing IOP coding[1]"))?;
+        let (loinc_c, snomed_c) = if c0.system == Some(LOINC) && c1.system == Some(SNOMED) {
+            (c0, c1)
+        } else if c1.system == Some(LOINC) && c0.system == Some(SNOMED) {
+            (c1, c0)
+        } else {
+            return Err(malformed("IOP Observation requires LOINC and SNOMED codings"));
+        };
+        if snomed_c.code != Some("41633001") {
+            return Err(malformed("IOP SNOMED coding must be 41633001"));
+        }
+        let code_is_od = match loinc_c.code {
+            Some("79892-6") => true,
+            Some("79893-4") => false,
+            _ => return Err(malformed("IOP LOINC coding must be 79892-6 or 79893-4")),
+        };
+        if code_is_od != is_od {
+            return Err(malformed("IOP LOINC code disagrees with bodySite laterality"));
+        }
+        if (eye.mask & EYE_HAS_IOP) != 0 {
+            return Err(malformed("duplicate IOP measurement for eye in same visit"));
+        }
+        let tenths = parse_closed_ucum_qty(
+            doc,
+            vq,
+            "mm[Hg]",
+            &["mmHg"],
+            1,
+            10,
+            1,
+            IOP_TENTHS_MIN as i64,
+            IOP_TENTHS_MAX as i64,
+        )? as u16;
+        eye.mask |= EYE_HAS_IOP;
+        eye.iop_tenths = tenths;
+        if let Some(mnode) = doc.get(node, "method") {
+            parse_tonometry_method(doc, mnode, m, text, eye)?;
+            eye.mask |= EYE_HAS_METHOD;
+        }
+        put(visits.b, v_idx, visit);
+        return Ok(());
+    }
+
+    // All other visit metrics have exactly 1 coding and forbid `method`
+    if code_cc.coding_len() != 1 || doc.get(node, "method").is_some() {
+        return Err(malformed("unexpected coding count or method on visit Observation"));
+    }
+
+    match (c0.system, c0.code) {
+        // 4. Uncorrected Visual Acuity
+        (Some(LOINC), Some("79882-7") | Some("79883-5")) => {
+            let code_is_od = c0.code == Some("79882-7");
+            if code_is_od != is_od {
+                return Err(malformed("uncorrected VA LOINC code disagrees with bodySite"));
+            }
+            if let Some(t) = code_cc.text {
+                if t != "Visual acuity uncorrected (LogMAR)" {
+                    return Err(malformed("unexpected uncorrected VA code.text"));
+                }
+            }
+            if (eye.mask & EYE_HAS_VA_UNCORR) != 0 {
+                return Err(malformed("duplicate uncorrected VA for eye in same visit"));
+            }
+            let h = parse_closed_ucum_qty(
+                doc,
+                vq,
+                "{LogMAR}",
+                &["LogMAR"],
+                2,
+                100,
+                1,
+                VA_LOGMAR_MIN as i64,
+                VA_LOGMAR_MAX as i64,
+            )? as i16;
+            check_snellen_component(doc, node, h, m)?;
+            eye.mask |= EYE_HAS_VA_UNCORR;
+            eye.va_uncorr = h;
+        }
+        // 5. Best-Corrected Visual Acuity
+        (Some(LOINC), Some("79880-1") | Some("79881-9")) => {
+            let code_is_od = c0.code == Some("79880-1");
+            if code_is_od != is_od {
+                return Err(malformed("best-corrected VA LOINC code disagrees with bodySite"));
+            }
+            if let Some(t) = code_cc.text {
+                if t != "Visual acuity best corrected (LogMAR)" {
+                    return Err(malformed("unexpected best-corrected VA code.text"));
+                }
+            }
+            if (eye.mask & EYE_HAS_VA_CORR) != 0 {
+                return Err(malformed("duplicate best-corrected VA for eye in same visit"));
+            }
+            let h = parse_closed_ucum_qty(
+                doc,
+                vq,
+                "{LogMAR}",
+                &["LogMAR"],
+                2,
+                100,
+                1,
+                VA_LOGMAR_MIN as i64,
+                VA_LOGMAR_MAX as i64,
+            )? as i16;
+            check_snellen_component(doc, node, h, m)?;
+            eye.mask |= EYE_HAS_VA_CORR;
+            eye.va_corr = h;
+        }
+        // 6. Cup-to-Disc Ratio
+        (Some(LOINC), Some("71485-7") | Some("71484-0")) => {
+            let code_is_od = c0.code == Some("71485-7");
+            if code_is_od != is_od {
+                return Err(malformed("C/D ratio LOINC code disagrees with bodySite"));
+            }
+            if code_cc.text.is_some() || doc.get(node, "component").is_some() {
+                return Err(malformed("unexpected field on C/D Observation"));
+            }
+            if (eye.mask & EYE_HAS_CD) != 0 {
+                return Err(malformed("duplicate C/D ratio for eye in same visit"));
+            }
+            let tenths = parse_closed_ucum_qty(
+                doc,
+                vq,
+                "{ratio}",
+                &["ratio"],
+                1,
+                10,
+                1,
+                CD_TENTHS_MIN as i64,
+                CD_TENTHS_MAX as i64,
+            )? as u8;
+            eye.mask |= EYE_HAS_CD;
+            eye.cd_tenths = tenths;
+        }
+        // 7. Visual Field Mean Deviation
+        (Some(EYE_CS), Some("vf-mean-deviation")) => {
+            if code_cc.text.is_some() || doc.get(node, "component").is_some() {
+                return Err(malformed("unexpected field on VF MD Observation"));
+            }
+            if (eye.mask & EYE_HAS_VF_MD) != 0 {
+                return Err(malformed("duplicate VF MD for eye in same visit"));
+            }
+            let tenths = parse_closed_ucum_qty(
+                doc,
+                vq,
+                "dB",
+                &[],
+                1,
+                10,
+                1,
+                VF_MD_MIN as i64,
+                VF_MD_MAX as i64,
+            )? as i16;
+            eye.mask |= EYE_HAS_VF_MD;
+            eye.vf_md_tenths = tenths;
+        }
+        // 8. Visual Field Pattern Standard Deviation
+        (Some(EYE_CS), Some("vf-pattern-std-dev")) => {
+            if code_cc.text.is_some() || doc.get(node, "component").is_some() {
+                return Err(malformed("unexpected field on VF PSD Observation"));
+            }
+            if (eye.mask & EYE_HAS_VF_PSD) != 0 {
+                return Err(malformed("duplicate VF PSD for eye in same visit"));
+            }
+            let tenths = parse_closed_ucum_qty(
+                doc,
+                vq,
+                "dB",
+                &[],
+                1,
+                10,
+                1,
+                VF_PSD_MIN as i64,
+                VF_PSD_MAX as i64,
+            )? as u16;
+            eye.mask |= EYE_HAS_VF_PSD;
+            eye.vf_psd_tenths = tenths;
+        }
+        // 9. OCT RNFL Average Thickness
+        (Some(EYE_CS), Some("oct-rnfl-avg-thickness")) => {
+            if code_cc.text.is_some() || doc.get(node, "component").is_some() {
+                return Err(malformed("unexpected field on OCT RNFL Observation"));
+            }
+            if (eye.mask & EYE_HAS_RNFL) != 0 {
+                return Err(malformed("duplicate OCT RNFL for eye in same visit"));
+            }
+            let um = parse_closed_ucum_qty(
+                doc,
+                vq,
+                "um",
+                &["µm"],
+                0,
+                1,
+                1,
+                RNFL_MIN as i64,
+                RNFL_MAX as i64,
+            )? as u16;
+            eye.mask |= EYE_HAS_RNFL;
+            eye.rnfl_um = um;
+        }
+        _ => return Err(malformed("unsupported Observation.code in eye-exam Bundle")),
+    }
+
+    put(visits.b, v_idx, visit);
+    Ok(())
+}
+
+fn parse_vision_prescription<M: Mem>(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    node: NodeId,
+    pat_entry_idx: usize,
+    raw_prac_entries: &[usize],
+    m: &mut M,
+    text: &mut Buf,
+) -> R<(EyePrescription, Option<u8>)> {
+    check_domain_resource_closed(
+        doc,
+        node,
+        &[
+            "extension",
+            "status",
+            "created",
+            "patient",
+            "dateWritten",
+            "prescriber",
+            "lensSpecification",
+        ],
+        false,
+    )?;
+    check_meta_no_tag(doc, node)?;
+
+    if doc.get_str(node, "status") != Some("active") {
+        return Err(malformed("VisionPrescription.status must be \"active\""));
+    }
+    let created_s = doc.req_str(node, "created", 16)?;
+    let written_s = doc.req_str(node, "dateWritten", 16)?;
+    if created_s != written_s {
+        return Err(malformed("VisionPrescription.created must equal dateWritten"));
+    }
+    let dw_days = parse_iso_date(written_s.as_bytes())?;
+
+    let pat_node =
+        doc.get(node, "patient").ok_or(malformed("VisionPrescription.patient is required"))?;
+    check_ref_to_patient(doc, bundle, pat_node, pat_entry_idx)?;
+
+    let mut rx = EyePrescription {
+        date_written_days: dw_days,
+        ..EyePrescription::default()
+    };
+
+    // Optional authorized expiration extension
+    if let Some(ext_node) = doc.get(node, "extension") {
+        let exts = doc
+            .as_array(ext_node)
+            .ok_or(malformed("VisionPrescription.extension must be an array"))?;
+        if exts.len() != 1 {
+            return Err(malformed("VisionPrescription.extension allows at most 1 entry"));
+        }
+        let e0 = at(exts, 0);
+        check_keys(doc, e0, &["url", "valueDate"])?;
+        let url = doc.req_str(e0, "url", 128)?;
+        if url != EXT_RX_EXPIRATION_STR || url.as_bytes() != EXT_RX_EXPIRATION {
+            return Err(malformed("unauthorized extension on VisionPrescription"));
+        }
+        let exp_s = doc.req_str(e0, "valueDate", 16)?;
+        let exp_days = parse_iso_date(exp_s.as_bytes())?;
+        if exp_days <= dw_days || exp_days - dw_days > MAX_EXPIRES_OFFSET as u32 {
+            return Err(malformed("prescription expiration must be 1..=4095 days after dateWritten"));
         }
         rx.has_expires = true;
-        rx.expires_offset = diff as u16;
+        rx.expires_offset = (exp_days - dw_days) as u16;
     }
 
-    Ok(rx)
+    // Required 1..1 prescriber: Practitioner reference OR data-absent-reason: unknown
+    let presc_node = doc
+        .get(node, "prescriber")
+        .ok_or(malformed("VisionPrescription.prescriber is required (1..1 in FHIR R4)"))?;
+    let presc_raw: Option<u8> = match parse_reference_or_dar(doc, presc_node)? {
+        None => None,
+        Some(ref_str) => {
+            let idx = bundle
+                .resolve_ref(doc, ref_str)
+                .ok_or(malformed("dangling VisionPrescription.prescriber reference"))?;
+            let mut found = None;
+            for (i, &pe) in raw_prac_entries.iter().enumerate() {
+                if pe == idx {
+                    found = Some(i as u8);
+                    break;
+                }
+            }
+            Some(found.ok_or(malformed("VisionPrescription.prescriber must reference Practitioner"))?)
+        }
+    };
+
+    let specs_arr = doc
+        .get_array(node, "lensSpecification")
+        .ok_or(malformed("VisionPrescription.lensSpecification is required"))?;
+    if specs_arr.is_empty() || specs_arr.len() > MAX_LENS_SPECS {
+        return Err(malformed("lensSpecification must have 1..=4 entries"));
+    }
+    rx.nspecs = specs_arr.len() as u8;
+
+    for (j, &sn) in specs_arr.iter().enumerate() {
+        check_keys(
+            doc,
+            sn,
+            &[
+                "product",
+                "eye",
+                "sphere",
+                "cylinder",
+                "axis",
+                "prism",
+                "add",
+                "power",
+                "backCurve",
+                "diameter",
+                "duration",
+                "color",
+                "brand",
+                "note",
+            ],
+        )?;
+        let mut s = LensSpec::default();
+        let prod_node = doc.get(sn, "product").ok_or(malformed("lensSpecification.product required"))?;
+        let prod_cc = validate_closed_cc(doc, prod_node)?;
+        if prod_cc.coding_len() == 1 && prod_cc.text.is_none() {
+            if let Some(c0) = prod_cc.coding(doc, 0) {
+                if c0.system == Some(PRODUCT_SYSTEM_STR) {
+                    if c0.code == Some("lens")
+                        && (c0.display.is_none() || c0.display == Some("Lens"))
+                    {
+                        s.product = PROD_LENS;
+                    } else if c0.code == Some("contact")
+                        && (c0.display.is_none() || c0.display == Some("Contact Lens"))
+                    {
+                        s.product = PROD_CONTACT;
+                    } else {
+                        s.product = PROD_CUSTOM;
+                        s.product_cc = store_cc(doc, &prod_cc, m, text)?;
+                    }
+                } else {
+                    s.product = PROD_CUSTOM;
+                    s.product_cc = store_cc(doc, &prod_cc, m, text)?;
+                }
+            } else {
+                return Err(malformed("invalid lensSpecification.product"));
+            }
+        } else {
+            s.product = PROD_CUSTOM;
+            s.product_cc = store_cc(doc, &prod_cc, m, text)?;
+        }
+
+        s.eye = match doc.req_str(sn, "eye", 8)? {
+            "right" => EYE_RIGHT,
+            "left" => EYE_LEFT,
+            _ => return Err(malformed("lensSpecification.eye must be right or left")),
+        };
+
+        if let Some(v) = doc.get(sn, "sphere") {
+            s.sphere_q = parse_node_scaled(doc, v, 2, 100, 25, SPHERE_Q_MIN as i64, SPHERE_Q_MAX as i64)? as i16;
+            s.has_sphere = true;
+        }
+        if let Some(v) = doc.get(sn, "cylinder") {
+            s.cylinder_q = parse_node_scaled(doc, v, 2, 100, 25, CYL_Q_MIN as i64, CYL_Q_MAX as i64)? as i16;
+            s.has_cylinder = true;
+        }
+        if let Some(v) = doc.get(sn, "axis") {
+            let ax = doc.as_strict_u64(v).ok_or(malformed("axis must be an integer"))?;
+            if ax < AXIS_MIN as u64 || ax > AXIS_MAX as u64 {
+                return Err(malformed("axis out of 1..=180 range"));
+            }
+            s.axis = ax as u8;
+            s.has_axis = true;
+        }
+        if let Some(v) = doc.get(sn, "prism") {
+            let parr = doc.as_array(v).ok_or(malformed("prism must be an array"))?;
+            if parr.is_empty() || parr.len() > MAX_PRISM {
+                return Err(malformed("prism must have 1..=2 entries"));
+            }
+            s.nprism = parr.len() as u8;
+            for (k, &pn) in parr.iter().enumerate() {
+                check_keys(doc, pn, &["amount", "base"])?;
+                let amt_n = doc.get(pn, "amount").ok_or(malformed("prism.amount required"))?;
+                let amt_q = parse_node_scaled(
+                    doc,
+                    amt_n,
+                    2,
+                    100,
+                    25,
+                    PRISM_Q_MIN as i64,
+                    PRISM_Q_MAX as i64,
+                )? as u8;
+                let base = match doc.req_str(pn, "base", 8)? {
+                    "up" => BASE_UP,
+                    "down" => BASE_DOWN,
+                    "in" => BASE_IN,
+                    "out" => BASE_OUT,
+                    _ => return Err(malformed("invalid prism.base")),
+                };
+                put(&mut s.prism, k, Prism { amount_q: amt_q, base });
+            }
+        }
+        if let Some(v) = doc.get(sn, "add") {
+            s.add_q = parse_node_scaled(doc, v, 2, 100, 25, ADD_Q_MIN as i64, ADD_Q_MAX as i64)? as u8;
+            s.has_add = true;
+        }
+        if let Some(v) = doc.get(sn, "power") {
+            s.power_q = parse_node_scaled(doc, v, 2, 100, 25, POWER_Q_MIN as i64, POWER_Q_MAX as i64)? as i16;
+            s.has_power = true;
+        }
+        if let Some(v) = doc.get(sn, "backCurve") {
+            s.back_curve_c = parse_node_scaled(
+                doc,
+                v,
+                2,
+                100,
+                1,
+                BACK_CURVE_C_MIN as i64,
+                BACK_CURVE_C_MAX as i64,
+            )? as u16;
+            s.has_back_curve = true;
+        }
+        if let Some(v) = doc.get(sn, "diameter") {
+            s.diameter_t = parse_node_scaled(
+                doc,
+                v,
+                1,
+                10,
+                1,
+                DIAMETER_T_MIN as i64,
+                DIAMETER_T_MAX as i64,
+            )? as u8;
+            s.has_diameter = true;
+        }
+        if let Some(dur_node) = doc.get(sn, "duration") {
+            check_keys(doc, dur_node, &["value", "unit", "system", "code"])?;
+            let val_n = doc.get(dur_node, "value").ok_or(malformed("duration.value required"))?;
+            let val = parse_node_scaled(
+                doc,
+                val_n,
+                0,
+                1,
+                1,
+                DURATION_MIN as i64,
+                DURATION_MAX as i64,
+            )? as u16;
+            let unit = doc.req_str(dur_node, "unit", 8)?;
+            let sys = doc.req_str(dur_node, "system", 64)?;
+            let code = doc.req_str(dur_node, "code", 8)?;
+            if sys != UCUM || unit != code {
+                return Err(malformed("duration must use UCUM system and matching unit/code"));
+            }
+            let u = match code {
+                "d" => DUR_DAY,
+                "wk" => DUR_WEEK,
+                "mo" => DUR_MONTH,
+                "a" => DUR_YEAR,
+                _ => return Err(malformed("duration unit must be d, wk, mo, or a")),
+            };
+            s.duration = LensDuration { value: val, unit: u };
+            s.has_duration = true;
+        }
+        if let Some(c) = doc.opt_str(sn, "color", MAX_LENS_COLOR_LEN)? {
+            s.color = push_checked_text(m, text, c, MAX_LENS_COLOR_LEN)?;
+        }
+        if let Some(br) = doc.opt_str(sn, "brand", MAX_LENS_BRAND_LEN)? {
+            s.brand = push_checked_text(m, text, br, MAX_LENS_BRAND_LEN)?;
+        }
+        if let Some(note_node) = doc.get(sn, "note") {
+            let narr = doc.as_array(note_node).ok_or(malformed("lensSpecification.note must be array"))?;
+            if narr.len() != 1 {
+                return Err(malformed("lensSpecification.note must have 1 entry"));
+            }
+            let txt = parse_annotation(doc, at(narr, 0), MAX_LENS_NOTE_LEN)?;
+            s.note = push_checked_text(m, text, txt, MAX_LENS_NOTE_LEN)?;
+        }
+
+        put(&mut rx.specs, j, s);
+    }
+
+    Ok((rx, presc_raw))
+}
+
+fn sort_visits(visits: &mut Av<Visit>) {
+    // Insertion sort by strict canonical chronological order (n <= 64).
+    for i in 1..visits.n {
+        let key = visits.get(i);
+        let mut j = i;
+        while j > 0 {
+            let prev = visits.get(j - 1);
+            if key.strictly_after(&prev) {
+                break;
+            }
+            put(visits.b, j, prev);
+            j -= 1;
+        }
+        put(visits.b, j, key);
+    }
 }
 
 pub fn parse_model_json<M: Mem>(m: &mut M, input: &[u8], text: &mut Buf) -> R<EyeExamRecord> {
-    let mut jr = JsonReader::new(input);
+    let doc = JsonDoc::parse(m, input)?;
     let mut rec = EyeExamRecord::empty();
-    rec.visits = Av::with_cap(m, 16)?;
-    rec.prescriptions = Av::with_cap(m, MAX_PRESCRIPTIONS)?;
 
-    let mut seen = 0u32;
-    let mut has_patient_field = false;
-    let mut has_visits_field = false;
-
-    jr.read_object(|r, key| {
-        if key == b"patient" {
-            mark_seen(&mut seen, 0)?;
-            rec.patient = parse_patient(r, m, text)?;
-            has_patient_field = true;
-        } else if key == b"clinician" {
-            mark_seen(&mut seen, 1)?;
-            rec.clinician = parse_clinician(r, m, text)?;
-        } else if key == b"targetIopOdMmHg" {
-            mark_seen(&mut seen, 2)?;
-            rec.baseline.target_od =
-                parse_i32_bounded(r, TARGET_IOP_MIN as i32, TARGET_IOP_MAX as i32)? as u8;
-            rec.baseline.has_target_od = true;
-        } else if key == b"targetIopOsMmHg" {
-            mark_seen(&mut seen, 3)?;
-            rec.baseline.target_os =
-                parse_i32_bounded(r, TARGET_IOP_MIN as i32, TARGET_IOP_MAX as i32)? as u8;
-            rec.baseline.has_target_os = true;
-        } else if key == b"pachymetryOdUm" {
-            mark_seen(&mut seen, 4)?;
-            rec.baseline.pachy_od =
-                parse_i32_bounded(r, PACHY_MIN as i32, PACHY_MAX as i32)? as u16;
-            rec.baseline.has_pachy_od = true;
-        } else if key == b"pachymetryOsUm" {
-            mark_seen(&mut seen, 5)?;
-            rec.baseline.pachy_os =
-                parse_i32_bounded(r, PACHY_MIN as i32, PACHY_MAX as i32)? as u16;
-            rec.baseline.has_pachy_os = true;
-        } else if key == b"glaucomaDiagnosis" {
-            mark_seen(&mut seen, 6)?;
-            match r.peek() {
-                Some(b'"') => {
-                    let s = r.parse_str(m, text, 32)?;
-                    rec.baseline.dx = parse_diagnosis(text.slice_ref(s))?;
-                }
-                Some(b'{') => {
-                    let cc = parse_codeable_concept(r, m, text)?;
-                    if is_canonical_builtin_dx_cc(&cc, text) {
-                        return Err(malformed(
-                            "use built-in glaucomaDiagnosis keyword instead of escape",
-                        ));
-                    }
-                    rec.baseline.dx = DX_CUSTOM;
-                    rec.baseline.dx_cc = cc;
-                }
-                _ => return Err(malformed("invalid glaucomaDiagnosis")),
-            }
-            rec.baseline.has_dx = true;
-        } else if key == b"dropRegimen" {
-            mark_seen(&mut seen, 7)?;
-            rec.baseline.drop_regimen = parse_text_str(r, m, text, MAX_DROP_REGIMEN_LEN)?;
-        } else if key == b"visits" {
-            mark_seen(&mut seen, 8)?;
-            has_visits_field = true;
-            r.read_array(|ar| {
-                if rec.visits.n >= MAX_VISITS {
-                    return Err(malformed("visits exceeds 64 entries"));
-                }
-                let v = parse_visit(ar, m, text)?;
-                if rec.visits.n > 0 {
-                    let prev = rec.visits.get(rec.visits.n - 1);
-                    if v.date_days < prev.date_days {
-                        return Err(malformed("visits must be chronologically sorted"));
-                    }
-                    if v.date_days == prev.date_days {
-                        if prev.has_time && !v.has_time {
-                            return Err(malformed("same-day visits must be sorted by timeHhMm"));
-                        }
-                        if prev.has_time && v.has_time && v.time_min < prev.time_min {
-                            return Err(malformed("same-day visits must be sorted by timeHhMm"));
-                        }
-                    }
-                }
-                rec.visits.push(m, v)?;
-                Ok(())
-            })?;
-        } else if key == b"prescriptions" {
-            mark_seen(&mut seen, 9)?;
-            r.read_array(|ar| {
-                if rec.prescriptions.n >= MAX_PRESCRIPTIONS {
-                    return Err(malformed("prescriptions exceeds 4 entries"));
-                }
-                let rx = parse_prescription(ar, m, text)?;
-                rec.prescriptions.push(m, rx)?;
-                Ok(())
-            })?;
-            if rec.prescriptions.n == 0 {
-                return Err(malformed("prescriptions array must not be empty"));
-            }
-        } else if key == b"shlink" {
-            mark_seen(&mut seen, 10)?;
-            let shl = parse_shlink_json(r, m, text)?;
+    let bundle_node = match parse_card_input(&doc, doc.root, m, text, false)? {
+        CardInput::BundleOnly(b) => b,
+        CardInput::BundleAndShlink(b, shl) => {
             validate_text(text.slice_ref(shl.url), shc2_codec_kit::shlink::MAX_SHL_URL_LEN)?;
             if shl.has_flag {
-                validate_text(text.slice_ref(shl.flag), shc2_codec_kit::shlink::MAX_SHL_FLAG_LEN)?;
+                validate_text(
+                    text.slice_ref(shl.flag),
+                    shc2_codec_kit::shlink::MAX_SHL_FLAG_LEN,
+                )?;
             }
             if shl.has_label {
                 validate_text(
@@ -875,23 +1684,249 @@ pub fn parse_model_json<M: Mem>(m: &mut M, input: &[u8], text: &mut Buf) -> R<Ey
                 )?;
             }
             rec.shlink = shl;
-        } else {
-            return Err(malformed("unknown top-level key"));
+            b
         }
-        Ok(())
-    })?;
+        CardInput::ShlinkOnly(_) => {
+            return Err(malformed("bundle is required"));
+        }
+    };
 
-    jr.ensure_eof()?;
+    check_no_unexpected_primitive_exts(&doc, bundle_node, &[])?;
+    check_meta_no_tag(&doc, bundle_node)?;
 
-    if !has_patient_field {
-        return Err(malformed("patient is required"));
-    }
-    if !has_visits_field {
-        return Err(malformed("visits is required"));
-    }
-    if rec.visits.n == 0 && rec.prescriptions.n == 0 {
-        return Err(malformed("at least one visit or prescription is required"));
+    let bundle = parse_bundle_envelope(&doc, m, bundle_node, "collection", false, false)?;
+
+    // Pass 1: Locate Patient, Practitioners, Organization
+    let mut pat_entry_idx: Option<usize> = None;
+    let mut n_raw_pracs: usize = 0;
+    let mut raw_prac_entries = [0usize; MAX_PRACTITIONERS];
+    let mut raw_pracs = [Practitioner::default(); MAX_PRACTITIONERS];
+    let mut org_entry_idx: Option<usize> = None;
+
+    for e in bundle.entries() {
+        let rt = doc.str_from_ref(e.resource_type);
+        match rt {
+            "Patient" => {
+                if pat_entry_idx.is_some() {
+                    return Err(malformed("eye-exam Bundle must contain exactly 1 Patient"));
+                }
+                pat_entry_idx = Some(e.index as usize);
+                rec.patient = parse_patient(&doc, e.resource, m, text)?;
+            }
+            "Practitioner" => {
+                if n_raw_pracs >= MAX_PRACTITIONERS {
+                    return Err(limit("too many Practitioner resources (max 5)"));
+                }
+                let p = parse_practitioner(&doc, e.resource, m, text)?;
+                put(&mut raw_prac_entries, n_raw_pracs, e.index as usize);
+                put(&mut raw_pracs, n_raw_pracs, p);
+                n_raw_pracs += 1;
+            }
+            "Organization" => {
+                if org_entry_idx.is_some() {
+                    return Err(malformed("eye-exam Bundle allows at most 1 Organization"));
+                }
+                org_entry_idx = Some(e.index as usize);
+                rec.organization = parse_organization(&doc, e.resource, m, text)?;
+            }
+            "Condition" | "MedicationStatement" | "Goal" | "Observation" | "VisionPrescription" => {
+            }
+            _ => return Err(malformed("unsupported resourceType in eye-exam Bundle")),
+        }
     }
 
+    let pat_idx = pat_entry_idx.ok_or(malformed("eye-exam Bundle requires a Patient"))?;
+
+    // Pass 2: Parse clinical resources & collect Observations / VisionPrescriptions / PDs
+    let mut visits: Av<Visit> = Av::with_cap(m, 16)?;
+    let mut prescriptions: Av<EyePrescription> = Av::with_cap(m, MAX_PRESCRIPTIONS)?;
+    let mut rx_presc_raw = [PRESCRIBER_NONE; MAX_PRESCRIPTIONS];
+    let mut pds: Av<ParsedPd> = Av::with_cap(m, MAX_PRESCRIPTIONS)?;
+    let mut has_exam_obs = false;
+    let mut exam_perf_raw: Option<PerfTarget> = None;
+    let mut last_vp_idx: u8 = 0xFF;
+
+    let prac_entry_slice = raw_prac_entries.get(..n_raw_pracs).unwrap_or(&[]);
+
+    for e in bundle.entries() {
+        let rt = doc.str_from_ref(e.resource_type);
+        let prev_vp = last_vp_idx;
+        last_vp_idx = 0xFF;
+
+        match rt {
+            "Patient" | "Practitioner" | "Organization" => {}
+            "Condition" => {
+                parse_condition(&doc, &bundle, e.resource, pat_idx, m, text, &mut rec.baseline)?;
+            }
+            "MedicationStatement" => {
+                parse_medication_statement(
+                    &doc,
+                    &bundle,
+                    e.resource,
+                    pat_idx,
+                    m,
+                    text,
+                    &mut rec.baseline,
+                )?;
+            }
+            "Goal" => {
+                parse_goal(&doc, &bundle, e.resource, pat_idx, &mut rec.baseline)?;
+            }
+            "Observation" => {
+                parse_observation(
+                    &doc,
+                    &bundle,
+                    e.resource,
+                    pat_idx,
+                    prac_entry_slice,
+                    org_entry_idx,
+                    prev_vp,
+                    m,
+                    text,
+                    &mut rec.baseline,
+                    &mut visits,
+                    &mut pds,
+                    &mut has_exam_obs,
+                    &mut exam_perf_raw,
+                )?;
+            }
+            "VisionPrescription" => {
+                if prescriptions.n >= MAX_PRESCRIPTIONS {
+                    return Err(limit("too many VisionPrescription resources (max 4)"));
+                }
+                let (rx, praw) = parse_vision_prescription(
+                    &doc,
+                    &bundle,
+                    e.resource,
+                    pat_idx,
+                    prac_entry_slice,
+                    m,
+                    text,
+                )?;
+                let idx = prescriptions.n;
+                if let Some(ri) = praw {
+                    put(&mut rx_presc_raw, idx, ri);
+                }
+                prescriptions.push(m, rx)?;
+                last_vp_idx = idx as u8;
+            }
+            _ => return Err(malformed("unsupported resourceType")),
+        }
+    }
+
+    if visits.n == 0 && prescriptions.n == 0 {
+        return Err(malformed(
+            "eye-exam Bundle must contain at least one visit Observation or VisionPrescription",
+        ));
+    }
+
+    // Build canonical practitioner table in strict first-use order:
+    // exam performer Practitioner first (slot 0), then prescription prescribers in Rx order.
+    let mut raw_to_canon = [PRESCRIBER_NONE; MAX_PRACTITIONERS];
+    match exam_perf_raw {
+        Some(PerfTarget::Prac(raw_i)) => {
+            put(&mut raw_to_canon, raw_i as usize, 0);
+            put(&mut rec.practitioners, 0, at(&raw_pracs, raw_i as usize));
+            rec.npractitioners = 1;
+            rec.exam_perf = EXAM_PERF_PRAC0;
+        }
+        Some(PerfTarget::Org) => {
+            rec.exam_perf = EXAM_PERF_ORG;
+        }
+        None => {
+            rec.exam_perf = EXAM_PERF_NONE;
+        }
+    }
+
+    for k in 0..prescriptions.n {
+        let ri = at(&rx_presc_raw, k);
+        if ri != PRESCRIBER_NONE {
+            let mut slot = at(&raw_to_canon, ri as usize);
+            if slot == PRESCRIBER_NONE {
+                slot = rec.npractitioners;
+                put(&mut raw_to_canon, ri as usize, slot);
+                put(&mut rec.practitioners, slot as usize, at(&raw_pracs, ri as usize));
+                rec.npractitioners += 1;
+            }
+            let mut rx = prescriptions.get(k);
+            rx.prescriber_idx = slot;
+            put(prescriptions.b, k, rx);
+        }
+    }
+
+    // Reject unreferenced / orphan Practitioner entries so nothing is silently dropped
+    if rec.npractitioners as usize != n_raw_pracs {
+        return Err(malformed("unreferenced Practitioner resource in eye-exam Bundle"));
+    }
+
+    // Pair Pupillary Distance Observations with VisionPrescriptions:
+    // Pass A: immediately following a VisionPrescription
+    for i in 0..pds.n {
+        let mut pd = pds.get(i);
+        if pd.prev_vp_idx != 0xFF {
+            let k = pd.prev_vp_idx as usize;
+            let mut rx = prescriptions.get(k);
+            let expected_perf = if at(&rx_presc_raw, k) != PRESCRIBER_NONE {
+                Some(PerfTarget::Prac(at(&rx_presc_raw, k)))
+            } else {
+                exam_perf_raw
+            };
+            if !rx.has_any_pd()
+                && pd.date_days == rx.date_written_days
+                && pd.perf() == expected_perf
+            {
+                rx.has_pd = pd.has_pd;
+                rx.pd_h = pd.pd_h;
+                rx.has_pd_right = pd.has_pd_right;
+                rx.pd_right_h = pd.pd_right_h;
+                rx.has_pd_left = pd.has_pd_left;
+                rx.pd_left_h = pd.pd_left_h;
+                put(prescriptions.b, k, rx);
+                pd.paired = true;
+                put(pds.b, i, pd);
+            }
+        }
+    }
+    // Pass B: fallback matching by dateWritten + performer for non-adjacent PD Observations
+    for i in 0..pds.n {
+        let mut pd = pds.get(i);
+        if pd.paired {
+            continue;
+        }
+        let mut matched = false;
+        for k in 0..prescriptions.n {
+            let mut rx = prescriptions.get(k);
+            let expected_perf = if at(&rx_presc_raw, k) != PRESCRIBER_NONE {
+                Some(PerfTarget::Prac(at(&rx_presc_raw, k)))
+            } else {
+                exam_perf_raw
+            };
+            if !rx.has_any_pd()
+                && pd.date_days == rx.date_written_days
+                && pd.perf() == expected_perf
+            {
+                rx.has_pd = pd.has_pd;
+                rx.pd_h = pd.pd_h;
+                rx.has_pd_right = pd.has_pd_right;
+                rx.pd_right_h = pd.pd_right_h;
+                rx.has_pd_left = pd.has_pd_left;
+                rx.pd_left_h = pd.pd_left_h;
+                put(prescriptions.b, k, rx);
+                pd.paired = true;
+                put(pds.b, i, pd);
+                matched = true;
+                break;
+            }
+        }
+        if !matched {
+            return Err(malformed(
+                "Pupillary Distance Observation does not match any VisionPrescription",
+            ));
+        }
+    }
+
+    sort_visits(&mut visits);
+    rec.visits = visits;
+    rec.prescriptions = prescriptions;
     Ok(rec)
 }

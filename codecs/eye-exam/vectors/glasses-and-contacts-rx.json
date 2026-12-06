@@ -1,109 +1,326 @@
 {
   "name": "glasses-and-contacts-rx",
-  "description": "Pure VisionPrescription card (visits: []) carrying progressive eyeglasses with prism, monocular PD (LOINC 79886-8), and daily toric contact lenses.",
+  "description": "Pure VisionPrescription card carrying progressive eyeglasses with prism, monocular PD (LOINC 8639-7), and daily toric contact lenses.",
   "codec": "eye-exam",
   "model": {
-    "patient": {
-      "family": "Vance",
-      "given": [
-        "Eleanor",
-        "M."
-      ],
-      "birthDate": "1968-11-04",
-      "gender": "female"
-    },
-    "clinician": {
-      "name": "Dr. Chidi Okafor, OD",
-      "npi": "1000000012",
-      "clinicName": "Harborview Optometry & Contact Lens Clinic",
-      "phone": "+1-206-555-0137"
-    },
-    "visits": [],
-    "prescriptions": [
-      {
-        "dateWritten": "2026-03-15",
-        "expires": "2028-03-15",
-        "pdRightMm": 31.5,
-        "pdLeftMm": 32,
-        "lensSpecifications": [
-          {
-            "product": "lens",
-            "eye": "right",
-            "sphere": -3.25,
-            "cylinder": -1.25,
-            "axis": 175,
-            "add": 2.25,
-            "prism": [
-              {
-                "amount": 1.5,
-                "base": "up"
-              }
-            ],
-            "note": "High-index 1.67, anti-reflective, photochromic progressive"
-          },
-          {
-            "product": "lens",
-            "eye": "left",
-            "sphere": -2.75,
-            "cylinder": -0.75,
-            "axis": 10,
-            "add": 2.25,
-            "prism": [
-              {
-                "amount": 1.5,
-                "base": "down"
-              }
-            ],
-            "note": "High-index 1.67, anti-reflective, photochromic progressive"
-          }
+    "bundle": {
+      "resourceType": "Bundle",
+      "meta": {
+        "profile": [
+          "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-bundle"
         ]
       },
-      {
-        "dateWritten": "2026-03-15",
-        "expires": "2027-03-15",
-        "lensSpecifications": [
-          {
-            "product": "contact",
-            "eye": "right",
-            "sphere": -3,
-            "cylinder": -1.25,
-            "axis": 180,
-            "backCurve": 8.5,
-            "diameter": 14.5,
-            "duration": {
-              "value": 1,
-              "unit": "d"
+      "type": "collection",
+      "entry": [
+        {
+          "fullUrl": "resource:0",
+          "resource": {
+            "resourceType": "Patient",
+            "id": "0",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-patient"
+              ]
             },
-            "color": "Visibility tint",
-            "brand": "Acuvue Oasys 1-Day for Astigmatism"
-          },
-          {
-            "product": "contact",
-            "eye": "left",
-            "sphere": -2.5,
-            "cylinder": -0.75,
-            "axis": 170,
-            "backCurve": 8.5,
-            "diameter": 14.5,
-            "duration": {
-              "value": 1,
-              "unit": "d"
-            },
-            "color": "Visibility tint",
-            "brand": "Acuvue Oasys 1-Day for Astigmatism"
+            "name": [
+              {
+                "family": "Vance",
+                "given": [
+                  "Eleanor",
+                  "M."
+                ]
+              }
+            ],
+            "gender": "female",
+            "birthDate": "1968-11-04"
           }
-        ]
-      }
-    ]
+        },
+        {
+          "fullUrl": "resource:1",
+          "resource": {
+            "resourceType": "Practitioner",
+            "id": "1",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-practitioner"
+              ]
+            },
+            "identifier": [
+              {
+                "system": "http://hl7.org/fhir/sid/us-npi",
+                "value": "1000000012"
+              }
+            ],
+            "name": [
+              {
+                "text": "Dr. Chidi Okafor, OD"
+              }
+            ]
+          }
+        },
+        {
+          "fullUrl": "resource:2",
+          "resource": {
+            "resourceType": "Organization",
+            "id": "2",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-organization"
+              ]
+            },
+            "name": "Harborview Optometry & Contact Lens Clinic",
+            "telecom": [
+              {
+                "system": "phone",
+                "value": "+1-206-555-0137"
+              }
+            ]
+          }
+        },
+        {
+          "fullUrl": "resource:3",
+          "resource": {
+            "resourceType": "VisionPrescription",
+            "id": "3",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vision-prescription"
+              ]
+            },
+            "extension": [
+              {
+                "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration",
+                "valueDate": "2028-03-15"
+              }
+            ],
+            "status": "active",
+            "created": "2026-03-15",
+            "patient": {
+              "reference": "resource:0"
+            },
+            "dateWritten": "2026-03-15",
+            "prescriber": {
+              "reference": "resource:1"
+            },
+            "lensSpecification": [
+              {
+                "product": {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct",
+                      "code": "lens",
+                      "display": "Lens"
+                    }
+                  ]
+                },
+                "eye": "right",
+                "sphere": -3.25,
+                "cylinder": -1.25,
+                "axis": 175,
+                "prism": [
+                  {
+                    "amount": 1.5,
+                    "base": "up"
+                  }
+                ],
+                "add": 2.25,
+                "note": [
+                  {
+                    "text": "High-index 1.67, anti-reflective, photochromic progressive"
+                  }
+                ]
+              },
+              {
+                "product": {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct",
+                      "code": "lens",
+                      "display": "Lens"
+                    }
+                  ]
+                },
+                "eye": "left",
+                "sphere": -2.75,
+                "cylinder": -0.75,
+                "axis": 10,
+                "prism": [
+                  {
+                    "amount": 1.5,
+                    "base": "down"
+                  }
+                ],
+                "add": 2.25,
+                "note": [
+                  {
+                    "text": "High-index 1.67, anti-reflective, photochromic progressive"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "fullUrl": "resource:4",
+          "resource": {
+            "resourceType": "Observation",
+            "id": "4",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-pd-obs"
+              ]
+            },
+            "status": "final",
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                    "code": "exam",
+                    "display": "Exam"
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "8639-7",
+                  "display": "Eye Pupillary distance.binocular"
+                }
+              ]
+            },
+            "subject": {
+              "reference": "resource:0"
+            },
+            "effectiveDateTime": "2026-03-15",
+            "performer": [
+              {
+                "reference": "resource:1"
+              }
+            ],
+            "component": [
+              {
+                "code": {
+                  "text": "Right monocular pupillary distance"
+                },
+                "valueQuantity": {
+                  "value": 31.5,
+                  "unit": "mm",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "mm"
+                }
+              },
+              {
+                "code": {
+                  "text": "Left monocular pupillary distance"
+                },
+                "valueQuantity": {
+                  "value": 32,
+                  "unit": "mm",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "mm"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "fullUrl": "resource:5",
+          "resource": {
+            "resourceType": "VisionPrescription",
+            "id": "5",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vision-prescription"
+              ]
+            },
+            "extension": [
+              {
+                "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration",
+                "valueDate": "2027-03-15"
+              }
+            ],
+            "status": "active",
+            "created": "2026-03-15",
+            "patient": {
+              "reference": "resource:0"
+            },
+            "dateWritten": "2026-03-15",
+            "prescriber": {
+              "reference": "resource:1"
+            },
+            "lensSpecification": [
+              {
+                "product": {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct",
+                      "code": "contact",
+                      "display": "Contact Lens"
+                    }
+                  ]
+                },
+                "eye": "right",
+                "sphere": -3,
+                "cylinder": -1.25,
+                "axis": 180,
+                "backCurve": 8.5,
+                "diameter": 14.5,
+                "duration": {
+                  "value": 1,
+                  "unit": "d",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "d"
+                },
+                "color": "Visibility tint",
+                "brand": "Acuvue Oasys 1-Day for Astigmatism"
+              },
+              {
+                "product": {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct",
+                      "code": "contact",
+                      "display": "Contact Lens"
+                    }
+                  ]
+                },
+                "eye": "left",
+                "sphere": -2.5,
+                "cylinder": -0.75,
+                "axis": 170,
+                "backCurve": 8.5,
+                "diameter": 14.5,
+                "duration": {
+                  "value": 1,
+                  "unit": "d",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "d"
+                },
+                "color": "Visibility tint",
+                "brand": "Acuvue Oasys 1-Day for Astigmatism"
+              }
+            ]
+          }
+        }
+      ]
+    }
   },
-  "inputHex": "1c7f51f70a44a1cf321456874f1c34371867bce461d7dc3bd5bcc1d7a21d02db95b81977875e0eb4276c43ff30cea8e3170d44950cf33438c3ed9cbc59793e2e2f47a3d1c5c9cbf0fd18741dd7f11a48bc03978fe2fa3e601473e262df328b9f02f30617abac6f65a1c43065b98ab53e050f71d4f71ccdf1073478668db85883ac6b8d43978b40e21bd583355ceea0b9d690f1aa311c7877359418ad681c5b6d7611e8157575c80a1f40acad0940569681c2daae1f2c2bb37d41000f87cb4b6a5f504006",
-  "cardHex": "00eb1ab83f65674ec4d0d3588acc6e492bcd865948434db50f7bfdd4e562fc46f81c7f51f70a44a1cf321456874f1c34371867bce461d7dc3bd5bcc1d7a21d02db95b81977875e0eb4276c43ff30cea8e3170d44950cf33438c3ed9cbc59793e2e2f47a3d1c5c9cbf0fd18741dd7f11a48bc03978fe2fa3e601473e262df328b9f02f30617abac6f65a1c43065b98ab53e050f71d4f71ccdf1073478668db85883ac6b8d43978b40e21bd583355ceea0b9d690f1aa311c7877359418ad681c5b6d7611e8157575c80a1f40acad0940569681c2daae1f2c2bb37d41000f87cb4b6a5f504006f8ea",
-  "qrText": "shc2:/002584999928395272217144936146810831042699918727496189442634838174286456660532868620723071096586751794057246386820352550686946042418582016842030308631069008043860387081032647481472911052713738023641877828419540102226093894411718883909175920164844708285424712400561037601542047292193688037817557089515889375142272639010749674832181546396984028632978045142287320408301735733831476908064862016348531950462798656636439485799047504524032747960171308013752743237805293045765819642640604012323865376048603951239960193548465868640204033525584060519508329941145807550698",
+  "inputHex": "1c7f51f70a44a1cf321456874f1c34371867bce461d7dc3bd5bcc1d7a21d02db95b81977875e0eb4276c43ff30cea8e3170d44950cf33438c3ed9cbc59793e2e2f47a3d1c5c9cbf0fd18741dd7f11a48bc03978fe2fa3e601473e262df328b9f02f30617abac6f65a1c43065b98ab53e050f71d4f71ccdf1073478668db85883ac6b8d43978b40e21bd583355ceea0b9d690f1aa311c1e0ee6b2832bd681c5b6d7611e8157575c80a1f40acad0940579681c2daae1f2c2bb37d41000f87cb4b6a5f5040060",
+  "cardHex": "00eab357a5e5380f01acdc4ba916225c9b537a21b02ad53a8872780ff2e11f44c51c7f51f70a44a1cf321456874f1c34371867bce461d7dc3bd5bcc1d7a21d02db95b81977875e0eb4276c43ff30cea8e3170d44950cf33438c3ed9cbc59793e2e2f47a3d1c5c9cbf0fd18741dd7f11a48bc03978fe2fa3e601473e262df328b9f02f30617abac6f65a1c43065b98ab53e050f71d4f71ccdf1073478668db85883ac6b8d43978b40e21bd583355ceea0b9d690f1aa311c1e0ee6b2832bd681c5b6d7611e8157575c80a1f40acad0940579681c2daae1f2c2bb37d41000f87cb4b6a5f5040060adf1",
+  "qrText": "shc2:/002580559905354800422396659260853409671971398361520120563963958702236836446877798310323071096586751794057246386820352550686946042418582016842030308631069008043860387081032647481472911052713738023641877828419540102226093894411718883909175920164844708285424712400561037601542047292193688037817557089515889375142272639010749674832181546396984028632978045142287320408301735733831476908064862016348531950462798656636439485799047504524032747960171307914348696732459603783311921892143640630472137982803037746952501608079315113063717711571428891993618051410917514043565241",
   "expectedAuthKind": "none",
   "expectedStatus": "OK",
   "expectedEntries": 6,
   "expectedBundle": {
     "resourceType": "Bundle",
+    "meta": {
+      "profile": [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-bundle"
+      ]
+    },
     "type": "collection",
     "entry": [
       {
@@ -111,6 +328,11 @@
         "resource": {
           "resourceType": "Patient",
           "id": "0",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-patient"
+            ]
+          },
           "name": [
             {
               "family": "Vance",
@@ -129,6 +351,11 @@
         "resource": {
           "resourceType": "Practitioner",
           "id": "1",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-practitioner"
+            ]
+          },
           "identifier": [
             {
               "system": "http://hl7.org/fhir/sid/us-npi",
@@ -147,6 +374,11 @@
         "resource": {
           "resourceType": "Organization",
           "id": "2",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-organization"
+            ]
+          },
           "name": "Harborview Optometry & Contact Lens Clinic",
           "telecom": [
             {
@@ -161,9 +393,14 @@
         "resource": {
           "resourceType": "VisionPrescription",
           "id": "3",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vision-prescription"
+            ]
+          },
           "extension": [
             {
-              "url": "http://hl7.org/fhir/StructureDefinition/visionprescription-expirationDate",
+              "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration",
               "valueDate": "2028-03-15"
             }
           ],
@@ -239,6 +476,11 @@
         "resource": {
           "resourceType": "Observation",
           "id": "4",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-pd-obs"
+            ]
+          },
           "status": "final",
           "category": [
             {
@@ -255,8 +497,8 @@
             "coding": [
               {
                 "system": "http://loinc.org",
-                "code": "79886-8",
-                "display": "Pupillary distance"
+                "code": "8639-7",
+                "display": "Eye Pupillary distance.binocular"
               }
             ]
           },
@@ -300,9 +542,14 @@
         "resource": {
           "resourceType": "VisionPrescription",
           "id": "5",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vision-prescription"
+            ]
+          },
           "extension": [
             {
-              "url": "http://hl7.org/fhir/StructureDefinition/visionprescription-expirationDate",
+              "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration",
               "valueDate": "2027-03-15"
             }
           ],

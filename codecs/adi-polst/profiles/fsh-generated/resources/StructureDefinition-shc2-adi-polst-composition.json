@@ -1,0 +1,794 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-adi-polst-composition",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-composition",
+  "version": "0.1.0",
+  "name": "Shc2AdiPolstComposition",
+  "title": "SHC2 ADI/POLST Closed Composition",
+  "status": "draft",
+  "description": "Closed FHIR R4 Composition profile for Advance Directives & Portable Medical Orders (POLST).",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Composition",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Composition",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Composition.meta.versionId",
+        "path": "Composition.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Composition.meta.lastUpdated",
+        "path": "Composition.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Composition.meta.source",
+        "path": "Composition.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Composition.meta.security",
+        "path": "Composition.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Composition.meta.tag",
+        "path": "Composition.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Composition.implicitRules",
+        "path": "Composition.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Composition.language",
+        "path": "Composition.language",
+        "max": "0"
+      },
+      {
+        "id": "Composition.text",
+        "path": "Composition.text",
+        "max": "0"
+      },
+      {
+        "id": "Composition.contained",
+        "path": "Composition.contained",
+        "max": "0"
+      },
+      {
+        "id": "Composition.extension",
+        "path": "Composition.extension",
+        "max": "0"
+      },
+      {
+        "id": "Composition.modifierExtension",
+        "path": "Composition.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Composition.identifier",
+        "path": "Composition.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Composition.status",
+        "path": "Composition.status",
+        "fixedCode": "final"
+      },
+      {
+        "id": "Composition.type",
+        "path": "Composition.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Composition.category",
+        "path": "Composition.category",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "42348-3",
+              "system": "http://loinc.org"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Composition.subject",
+        "path": "Composition.subject",
+        "min": 1,
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Composition.subject.extension",
+        "path": "Composition.subject.extension",
+        "max": "0"
+      },
+      {
+        "id": "Composition.subject.reference",
+        "path": "Composition.subject.reference",
+        "min": 1
+      },
+      {
+        "id": "Composition.subject.type",
+        "path": "Composition.subject.type",
+        "max": "0"
+      },
+      {
+        "id": "Composition.subject.identifier",
+        "path": "Composition.subject.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Composition.subject.display",
+        "path": "Composition.subject.display",
+        "max": "0"
+      },
+      {
+        "id": "Composition.encounter",
+        "path": "Composition.encounter",
+        "max": "0"
+      },
+      {
+        "id": "Composition.author",
+        "path": "Composition.author",
+        "max": "1",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient",
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-practitioner"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Composition.author.extension",
+        "path": "Composition.author.extension",
+        "max": "0"
+      },
+      {
+        "id": "Composition.author.reference",
+        "path": "Composition.author.reference",
+        "min": 1
+      },
+      {
+        "id": "Composition.author.type",
+        "path": "Composition.author.type",
+        "max": "0"
+      },
+      {
+        "id": "Composition.author.identifier",
+        "path": "Composition.author.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Composition.author.display",
+        "path": "Composition.author.display",
+        "max": "0"
+      },
+      {
+        "id": "Composition.confidentiality",
+        "path": "Composition.confidentiality",
+        "max": "0"
+      },
+      {
+        "id": "Composition.attester",
+        "path": "Composition.attester",
+        "max": "2"
+      },
+      {
+        "id": "Composition.attester.extension",
+        "path": "Composition.attester.extension",
+        "max": "0"
+      },
+      {
+        "id": "Composition.attester.modifierExtension",
+        "path": "Composition.attester.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Composition.attester.mode",
+        "path": "Composition.attester.mode",
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-adi-polst-attester-mode"
+        }
+      },
+      {
+        "id": "Composition.attester.time",
+        "path": "Composition.attester.time",
+        "min": 1
+      },
+      {
+        "id": "Composition.attester.party",
+        "path": "Composition.attester.party",
+        "min": 1,
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient",
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-practitioner"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Composition.attester.party.extension",
+        "path": "Composition.attester.party.extension",
+        "max": "0"
+      },
+      {
+        "id": "Composition.attester.party.reference",
+        "path": "Composition.attester.party.reference",
+        "min": 1
+      },
+      {
+        "id": "Composition.attester.party.type",
+        "path": "Composition.attester.party.type",
+        "max": "0"
+      },
+      {
+        "id": "Composition.attester.party.identifier",
+        "path": "Composition.attester.party.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Composition.attester.party.display",
+        "path": "Composition.attester.party.display",
+        "max": "0"
+      },
+      {
+        "id": "Composition.custodian",
+        "path": "Composition.custodian",
+        "max": "0"
+      },
+      {
+        "id": "Composition.relatesTo",
+        "path": "Composition.relatesTo",
+        "max": "0"
+      },
+      {
+        "id": "Composition.event",
+        "path": "Composition.event",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section",
+        "path": "Composition.section",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "pattern",
+              "path": "code"
+            }
+          ],
+          "rules": "closed",
+          "ordered": false
+        },
+        "min": 1,
+        "max": "4"
+      },
+      {
+        "id": "Composition.section:orders",
+        "path": "Composition.section",
+        "sliceName": "orders",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Composition.section:orders.extension",
+        "path": "Composition.section.extension",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:orders.modifierExtension",
+        "path": "Composition.section.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:orders.title",
+        "path": "Composition.section.title",
+        "min": 1
+      },
+      {
+        "id": "Composition.section:orders.code",
+        "path": "Composition.section.code",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "93037-0",
+              "system": "http://loinc.org"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Composition.section:orders.author",
+        "path": "Composition.section.author",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:orders.focus",
+        "path": "Composition.section.focus",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:orders.text",
+        "path": "Composition.section.text",
+        "min": 1
+      },
+      {
+        "id": "Composition.section:orders.text.status",
+        "path": "Composition.section.text.status",
+        "fixedCode": "generated"
+      },
+      {
+        "id": "Composition.section:orders.mode",
+        "path": "Composition.section.mode",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:orders.orderedBy",
+        "path": "Composition.section.orderedBy",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:orders.entry",
+        "path": "Composition.section.entry",
+        "min": 2,
+        "max": "7",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Composition.section:orders.entry.extension",
+        "path": "Composition.section.entry.extension",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:orders.entry.reference",
+        "path": "Composition.section.entry.reference",
+        "min": 1
+      },
+      {
+        "id": "Composition.section:orders.entry.type",
+        "path": "Composition.section.entry.type",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:orders.entry.identifier",
+        "path": "Composition.section.entry.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:orders.entry.display",
+        "path": "Composition.section.entry.display",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:orders.emptyReason",
+        "path": "Composition.section.emptyReason",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:orders.section",
+        "path": "Composition.section.section",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:proxies",
+        "path": "Composition.section",
+        "sliceName": "proxies",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Composition.section:proxies.extension",
+        "path": "Composition.section.extension",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:proxies.modifierExtension",
+        "path": "Composition.section.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:proxies.title",
+        "path": "Composition.section.title",
+        "min": 1
+      },
+      {
+        "id": "Composition.section:proxies.code",
+        "path": "Composition.section.code",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "81335-2",
+              "system": "http://loinc.org"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Composition.section:proxies.author",
+        "path": "Composition.section.author",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:proxies.focus",
+        "path": "Composition.section.focus",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:proxies.text",
+        "path": "Composition.section.text",
+        "min": 1
+      },
+      {
+        "id": "Composition.section:proxies.text.status",
+        "path": "Composition.section.text.status",
+        "fixedCode": "generated"
+      },
+      {
+        "id": "Composition.section:proxies.mode",
+        "path": "Composition.section.mode",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:proxies.orderedBy",
+        "path": "Composition.section.orderedBy",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:proxies.entry",
+        "path": "Composition.section.entry",
+        "min": 1,
+        "max": "4",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Composition.section:proxies.entry.extension",
+        "path": "Composition.section.entry.extension",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:proxies.entry.reference",
+        "path": "Composition.section.entry.reference",
+        "min": 1
+      },
+      {
+        "id": "Composition.section:proxies.entry.type",
+        "path": "Composition.section.entry.type",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:proxies.entry.identifier",
+        "path": "Composition.section.entry.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:proxies.entry.display",
+        "path": "Composition.section.entry.display",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:proxies.emptyReason",
+        "path": "Composition.section.emptyReason",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:proxies.section",
+        "path": "Composition.section.section",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:preferences",
+        "path": "Composition.section",
+        "sliceName": "preferences",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Composition.section:preferences.extension",
+        "path": "Composition.section.extension",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:preferences.modifierExtension",
+        "path": "Composition.section.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:preferences.title",
+        "path": "Composition.section.title",
+        "min": 1
+      },
+      {
+        "id": "Composition.section:preferences.code",
+        "path": "Composition.section.code",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "81337-8",
+              "system": "http://loinc.org"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Composition.section:preferences.author",
+        "path": "Composition.section.author",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:preferences.focus",
+        "path": "Composition.section.focus",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:preferences.text",
+        "path": "Composition.section.text",
+        "min": 1
+      },
+      {
+        "id": "Composition.section:preferences.text.status",
+        "path": "Composition.section.text.status",
+        "fixedCode": "generated"
+      },
+      {
+        "id": "Composition.section:preferences.mode",
+        "path": "Composition.section.mode",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:preferences.orderedBy",
+        "path": "Composition.section.orderedBy",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:preferences.entry",
+        "path": "Composition.section.entry",
+        "min": 1,
+        "max": "5",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation",
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-goal"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Composition.section:preferences.entry.extension",
+        "path": "Composition.section.entry.extension",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:preferences.entry.reference",
+        "path": "Composition.section.entry.reference",
+        "min": 1
+      },
+      {
+        "id": "Composition.section:preferences.entry.type",
+        "path": "Composition.section.entry.type",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:preferences.entry.identifier",
+        "path": "Composition.section.entry.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:preferences.entry.display",
+        "path": "Composition.section.entry.display",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:preferences.emptyReason",
+        "path": "Composition.section.emptyReason",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:preferences.section",
+        "path": "Composition.section.section",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:authority",
+        "path": "Composition.section",
+        "sliceName": "authority",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Composition.section:authority.extension",
+        "path": "Composition.section.extension",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:authority.modifierExtension",
+        "path": "Composition.section.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:authority.title",
+        "path": "Composition.section.title",
+        "min": 1
+      },
+      {
+        "id": "Composition.section:authority.code",
+        "path": "Composition.section.code",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "42348-3",
+              "system": "http://loinc.org"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Composition.section:authority.author",
+        "path": "Composition.section.author",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:authority.focus",
+        "path": "Composition.section.focus",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:authority.text",
+        "path": "Composition.section.text",
+        "min": 1
+      },
+      {
+        "id": "Composition.section:authority.text.status",
+        "path": "Composition.section.text.status",
+        "fixedCode": "generated"
+      },
+      {
+        "id": "Composition.section:authority.mode",
+        "path": "Composition.section.mode",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:authority.orderedBy",
+        "path": "Composition.section.orderedBy",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:authority.entry",
+        "path": "Composition.section.entry",
+        "min": 1,
+        "max": "2",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-consent",
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-provenance"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Composition.section:authority.entry.extension",
+        "path": "Composition.section.entry.extension",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:authority.entry.reference",
+        "path": "Composition.section.entry.reference",
+        "min": 1
+      },
+      {
+        "id": "Composition.section:authority.entry.type",
+        "path": "Composition.section.entry.type",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:authority.entry.identifier",
+        "path": "Composition.section.entry.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:authority.entry.display",
+        "path": "Composition.section.entry.display",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:authority.emptyReason",
+        "path": "Composition.section.emptyReason",
+        "max": "0"
+      },
+      {
+        "id": "Composition.section:authority.section",
+        "path": "Composition.section.section",
+        "max": "0"
+      }
+    ]
+  }
+}

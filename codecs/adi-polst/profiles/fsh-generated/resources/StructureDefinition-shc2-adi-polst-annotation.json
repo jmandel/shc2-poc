@@ -1,0 +1,40 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-adi-polst-annotation",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-annotation",
+  "version": "0.1.0",
+  "name": "Shc2AdiPolstAnnotation",
+  "title": "SHC2 ADI/POLST Closed Annotation",
+  "status": "draft",
+  "description": "Closed Annotation carrying only additional clinical order guidance text (<=240).",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Annotation",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Annotation",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Annotation.extension",
+        "path": "Annotation.extension",
+        "max": "0"
+      },
+      {
+        "id": "Annotation.author[x]",
+        "path": "Annotation.author[x]",
+        "max": "0"
+      },
+      {
+        "id": "Annotation.time",
+        "path": "Annotation.time",
+        "max": "0"
+      },
+      {
+        "id": "Annotation.text",
+        "path": "Annotation.text",
+        "maxLength": 240
+      }
+    ]
+  }
+}

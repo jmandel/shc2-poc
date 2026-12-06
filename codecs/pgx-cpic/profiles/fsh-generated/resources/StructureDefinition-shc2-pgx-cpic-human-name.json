@@ -1,0 +1,74 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-pgx-cpic-human-name",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-human-name",
+  "version": "0.1.0",
+  "name": "Shc2PgxCpicHumanName",
+  "title": "SHC2 PGx-CPIC Closed HumanName",
+  "status": "draft",
+  "description": "Closed Patient HumanName carrying optional family and 0..8 given names.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "HumanName",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/HumanName",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "HumanName",
+        "path": "HumanName",
+        "constraint": [
+          {
+            "key": "shc2-pgx-human-name-nonempty",
+            "severity": "error",
+            "human": "HumanName must have family and/or given",
+            "expression": "family.exists() or given.exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-human-name"
+          }
+        ]
+      },
+      {
+        "id": "HumanName.extension",
+        "path": "HumanName.extension",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.use",
+        "path": "HumanName.use",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.text",
+        "path": "HumanName.text",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.family",
+        "path": "HumanName.family",
+        "maxLength": 128
+      },
+      {
+        "id": "HumanName.given",
+        "path": "HumanName.given",
+        "max": "8",
+        "maxLength": 64
+      },
+      {
+        "id": "HumanName.prefix",
+        "path": "HumanName.prefix",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.suffix",
+        "path": "HumanName.suffix",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.period",
+        "path": "HumanName.period",
+        "max": "0"
+      }
+    ]
+  }
+}

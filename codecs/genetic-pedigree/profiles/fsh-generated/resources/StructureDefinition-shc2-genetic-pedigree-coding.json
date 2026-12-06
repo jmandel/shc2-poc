@@ -1,0 +1,63 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-genetic-pedigree-coding",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-coding",
+  "version": "0.1.0",
+  "name": "Shc2GeneticPedigreeCoding",
+  "title": "SHC2 Genetic Pedigree Closed Coding",
+  "status": "draft",
+  "description": "Closed Coding carrying only system, code, and display.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Coding",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Coding",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Coding",
+        "path": "Coding",
+        "constraint": [
+          {
+            "key": "shc2-ped-coding-nonempty",
+            "severity": "error",
+            "human": "Coding must have at least one of system, code, or display",
+            "expression": "system.exists() or code.exists() or display.exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-coding"
+          }
+        ]
+      },
+      {
+        "id": "Coding.extension",
+        "path": "Coding.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coding.system",
+        "path": "Coding.system",
+        "maxLength": 128
+      },
+      {
+        "id": "Coding.version",
+        "path": "Coding.version",
+        "max": "0"
+      },
+      {
+        "id": "Coding.code",
+        "path": "Coding.code",
+        "maxLength": 64
+      },
+      {
+        "id": "Coding.display",
+        "path": "Coding.display",
+        "maxLength": 128
+      },
+      {
+        "id": "Coding.userSelected",
+        "path": "Coding.userSelected",
+        "max": "0"
+      }
+    ]
+  }
+}

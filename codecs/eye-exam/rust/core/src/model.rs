@@ -1,8 +1,8 @@
 //! Data structures, exact domain bounds, and calendar/text helpers for `eye-exam`.
 
 use shc2_codec_kit::{
-    at, civil_from_days, days_from_civil, days_in_month, is_valid_utf8, malformed, Av, Buf, Mem,
-    Pod, ShlInput, StrRef, R,
+    at, civil_from_days, days_from_civil, days_in_month, is_valid_utf8, malformed, put, Av, Buf,
+    Mem, Pod, ShlInput, StrRef, R,
 };
 
 pub const FORMAT_VERSION: u8 = 1;
@@ -16,7 +16,13 @@ pub const MAX_DATE_DAYS: u32 = 93_501;
 /// Unix epoch day offset for `1900-01-01` (-25,567).
 pub const EPOCH_1900_DAYS: i64 = days_from_civil(1900, 1, 1);
 
+/// UTC offset in 15-minute increments: `-48..=+56` (`-12:00..=+14:00`).
+pub const TZ_Q15_MIN: i8 = -48;
+pub const TZ_Q15_MAX: i8 = 56;
+pub const TZ_Q15_RANGE: u8 = (TZ_Q15_MAX - TZ_Q15_MIN) as u8; // 104
+
 pub const MAX_GIVEN: usize = 4;
+pub const MAX_PRACTITIONERS: usize = 5;
 pub const MAX_VISITS: usize = 64;
 pub const MAX_PRESCRIPTIONS: usize = 4;
 pub const MAX_LENS_SPECS: usize = 4;
@@ -103,6 +109,14 @@ pub const GENDER_FEMALE: u8 = 2;
 pub const GENDER_OTHER: u8 = 3;
 pub const GENDER_UNKNOWN: u8 = 4;
 
+// Exam observation performer wire codes
+pub const EXAM_PERF_NONE: u8 = 0;
+pub const EXAM_PERF_PRAC0: u8 = 1;
+pub const EXAM_PERF_ORG: u8 = 2;
+
+// Sentinel for VisionPrescription without an explicit Practitioner (emits DAR unknown)
+pub const PRESCRIBER_NONE: u8 = 0xFF;
+
 // Glaucoma diagnosis codes (when has_dx == true: 0..=7; 7 = CodeableConcept escape)
 pub const DX_NONE: u8 = 0;
 pub const DX_SUSPECT: u8 = 1;
@@ -172,9 +186,9 @@ pub struct CodeableConcept {
     pub text: StrRef,
 }
 
-/// Returns `true` if `cc` duplicates one of the 7 built-in SNOMED CT glaucomaDiagnosis keywords.
-pub fn is_canonical_builtin_dx_cc(cc: &CodeableConcept, text: &Buf) -> bool {
-    if cc.ncodings != 1 {
+/// Returns `true` if `cc` duplicates one of the 5 built-in confirmed SNOMED CT glaucomaDiagnosis codes.
+pub fn is_canonical_builtin_confirmed_dx_cc(cc: &CodeableConcept, text: &Buf) -> bool {
+    if cc.ncodings != 1 || !cc.text.is_empty() {
         return false;
     }
     let c0 = at(&cc.codings, 0);
@@ -183,15 +197,12 @@ pub fn is_canonical_builtin_dx_cc(cc: &CodeableConcept, text: &Buf) -> bool {
     }
     let code = text.slice_ref(c0.code);
     let disp = text.slice_ref(c0.display);
-    let txt = text.slice_ref(cc.text);
     match code {
-        b"23986001" => (disp.is_empty() || disp == b"Glaucoma") && (txt.is_empty() || txt == b"No glaucoma"),
-        b"373413006" => txt.is_empty() && (disp.is_empty() || disp == b"Glaucoma suspect"),
-        b"77075001" => txt.is_empty() && (disp.is_empty() || disp == b"Primary open angle glaucoma"),
-        b"392289008" => txt.is_empty() && (disp.is_empty() || disp == b"Primary angle-closure glaucoma"),
-        b"50485007" => txt.is_empty() && (disp.is_empty() || disp == b"Low tension glaucoma"),
-        b"95717004" => txt.is_empty() && (disp.is_empty() || disp == b"Secondary glaucoma"),
-        b"4210003" => txt.is_empty() && (disp.is_empty() || disp == b"Ocular hypertension"),
+        b"77075001" => disp.is_empty() || disp == b"Primary open angle glaucoma",
+        b"392288006" => disp.is_empty() || disp == b"Primary angle-closure glaucoma",
+        b"50485007" => disp.is_empty() || disp == b"Low tension glaucoma",
+        b"95717004" => disp.is_empty() || disp == b"Secondary glaucoma",
+        b"4210003" => disp.is_empty() || disp == b"Ocular hypertension",
         _ => false,
     }
 }
@@ -242,19 +253,24 @@ impl Patient {
 }
 
 #[derive(Clone, Copy, Default)]
-pub struct Clinician {
-    pub present: bool,
+pub struct Practitioner {
     pub name: StrRef,
     pub has_npi: bool,
     pub npi: u64,
-    pub clinic_name: StrRef,
     pub phone: StrRef,
 }
 
-impl Clinician {
+impl Practitioner {
     pub fn is_empty(&self) -> bool {
-        self.name.is_empty() && !self.has_npi && self.clinic_name.is_empty() && self.phone.is_empty()
+        self.name.is_empty() && !self.has_npi && self.phone.is_empty()
     }
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Organization {
+    pub present: bool,
+    pub name: StrRef,
+    pub phone: StrRef,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -308,6 +324,7 @@ pub struct Visit {
     pub date_days: u32,
     pub has_time: bool,
     pub time_min: u16, // 0..=1439
+    pub tz_q15: i8,    // -48..=+56 (-12:00..=+14:00 in 15-min increments)
     pub has_od: bool,
     pub has_os: bool,
     pub od: EyeMeasurement,
@@ -317,17 +334,22 @@ pub struct Visit {
 
 impl Pod for Visit {}
 
-#[derive(Clone, Copy, Default)]
-pub struct Prescriber {
-    pub present: bool,
-    pub name: StrRef,
-    pub has_npi: bool,
-    pub npi: u64,
-}
-
-impl Prescriber {
-    pub fn is_empty(&self) -> bool {
-        self.name.is_empty() && !self.has_npi
+impl Visit {
+    /// Strict canonical ordering key `(date_days, has_time, time_min, tz_q15)`.
+    pub fn strictly_after(&self, prev: &Visit) -> bool {
+        if self.date_days != prev.date_days {
+            return self.date_days > prev.date_days;
+        }
+        if self.has_time != prev.has_time {
+            return self.has_time;
+        }
+        if !self.has_time {
+            return false;
+        }
+        if self.time_min != prev.time_min {
+            return self.time_min > prev.time_min;
+        }
+        self.tz_q15 > prev.tz_q15
     }
 }
 
@@ -377,13 +399,14 @@ pub struct LensSpec {
     pub note: StrRef,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 pub struct EyePrescription {
     pub date_written_days: u32,
     pub has_expires: bool,
     /// Strict day offset after `date_written_days`: `1..=4095`.
     pub expires_offset: u16,
-    pub prescriber: Prescriber,
+    /// Index into `EyeExamRecord.practitioners[0..npractitioners]`, or `PRESCRIBER_NONE`.
+    pub prescriber_idx: u8,
     pub has_pd: bool,
     pub pd_h: u8,
     pub has_pd_right: bool,
@@ -392,6 +415,25 @@ pub struct EyePrescription {
     pub pd_left_h: u8,
     pub nspecs: u8,
     pub specs: [LensSpec; MAX_LENS_SPECS],
+}
+
+impl Default for EyePrescription {
+    fn default() -> Self {
+        Self {
+            date_written_days: 0,
+            has_expires: false,
+            expires_offset: 0,
+            prescriber_idx: PRESCRIBER_NONE,
+            has_pd: false,
+            pd_h: 0,
+            has_pd_right: false,
+            pd_right_h: 0,
+            has_pd_left: false,
+            pd_left_h: 0,
+            nspecs: 0,
+            specs: [LensSpec::default(); MAX_LENS_SPECS],
+        }
+    }
 }
 
 impl EyePrescription {
@@ -404,7 +446,10 @@ impl Pod for EyePrescription {}
 
 pub struct EyeExamRecord {
     pub patient: Patient,
-    pub clinician: Clinician,
+    pub npractitioners: u8,
+    pub practitioners: [Practitioner; MAX_PRACTITIONERS],
+    pub organization: Organization,
+    pub exam_perf: u8, // EXAM_PERF_NONE | EXAM_PERF_PRAC0 | EXAM_PERF_ORG
     pub baseline: Baseline,
     pub visits: Av<Visit>,
     pub prescriptions: Av<EyePrescription>,
@@ -415,12 +460,23 @@ impl EyeExamRecord {
     pub fn empty() -> Self {
         Self {
             patient: Patient::default(),
-            clinician: Clinician::default(),
+            npractitioners: 0,
+            practitioners: [Practitioner::default(); MAX_PRACTITIONERS],
+            organization: Organization::default(),
+            exam_perf: EXAM_PERF_NONE,
             baseline: Baseline::default(),
             visits: Av::empty(),
             prescriptions: Av::empty(),
             shlink: ShlInput::default(),
         }
+    }
+
+    pub fn has_providers(&self) -> bool {
+        self.npractitioners > 0 || self.organization.present
+    }
+
+    pub fn has_exams(&self) -> bool {
+        self.visits.n > 0 || self.baseline.has_pachy_od || self.baseline.has_pachy_os
     }
 }
 
@@ -473,28 +529,88 @@ pub fn write_iso_date<M: Mem>(m: &mut M, out: &mut Buf, days: u32) -> R<()> {
     out.u_pad2(m, d)
 }
 
-/// Parse strict `HH:MM` (`00:00..=23:59`) -> minute of day `0..=1439`.
-pub fn parse_time_hhmm(s: &[u8]) -> R<u16> {
-    if s.len() != 5 || at(s, 2) != b':' {
-        return Err(malformed("expected HH:MM time"));
+/// Parse FHIR R4 visit `effectiveDateTime`:
+/// - Date-only `YYYY-MM-DD` -> `(date_days, false, 0, 0)`
+/// - Timed `YYYY-MM-DDTHH:MM:00Z` -> `(date_days, true, time_min, 0)`
+/// - Timed `YYYY-MM-DDTHH:MM:00±HH:MM` (15-min offset in `-12:00..=+14:00`, `-00:00` rejected)
+pub fn parse_visit_effective(s: &[u8]) -> R<(u32, bool, u16, i8)> {
+    if s.len() == 10 {
+        let days = parse_iso_date(s)?;
+        return Ok((days, false, 0, 0));
     }
-    let hh = parse_digits_u32(s.get(0..2).unwrap_or(&[]))?;
-    let mm = parse_digits_u32(s.get(3..5).unwrap_or(&[]))?;
+    if s.len() != 20 && s.len() != 25 {
+        return Err(malformed("expected YYYY-MM-DD or YYYY-MM-DDTHH:MM:00±HH:MM"));
+    }
+    let days = parse_iso_date(s.get(0..10).unwrap_or(&[]))?;
+    if at(s, 10) != b'T'
+        || at(s, 13) != b':'
+        || at(s, 16) != b':'
+        || at(s, 17) != b'0'
+        || at(s, 18) != b'0'
+    {
+        return Err(malformed("invalid visit effectiveDateTime format"));
+    }
+    let hh = parse_digits_u32(s.get(11..13).unwrap_or(&[]))?;
+    let mm = parse_digits_u32(s.get(14..16).unwrap_or(&[]))?;
     if hh > 23 || mm > 59 {
-        return Err(malformed("time out of range"));
+        return Err(malformed("visit time out of range"));
     }
-    Ok((hh * 60 + mm) as u16)
+    let time_min = (hh * 60 + mm) as u16;
+    if s.len() == 20 {
+        if at(s, 19) != b'Z' {
+            return Err(malformed("expected Z or ±HH:MM timezone offset"));
+        }
+        return Ok((days, true, time_min, 0));
+    }
+    let sign_b = at(s, 19);
+    if (sign_b != b'+' && sign_b != b'-') || at(s, 22) != b':' {
+        return Err(malformed("invalid timezone offset in effectiveDateTime"));
+    }
+    let oh = parse_digits_u32(s.get(20..22).unwrap_or(&[]))?;
+    let om = parse_digits_u32(s.get(23..25).unwrap_or(&[]))?;
+    if oh > 14 || om >= 60 || om % 15 != 0 {
+        return Err(malformed("timezone offset must be a 15-minute multiple in -12:00..=+14:00"));
+    }
+    if sign_b == b'-' && oh == 0 && om == 0 {
+        return Err(malformed("negative zero timezone offset -00:00 is not allowed"));
+    }
+    let abs_q15 = (oh * 4 + om / 15) as i32;
+    let q15 = if sign_b == b'-' { -abs_q15 } else { abs_q15 };
+    if q15 < TZ_Q15_MIN as i32 || q15 > TZ_Q15_MAX as i32 {
+        return Err(malformed("timezone offset out of -12:00..=+14:00 range"));
+    }
+    Ok((days, true, time_min, q15 as i8))
 }
 
-/// Format minute of day `0..=1439` as `THH:MM:00Z` into `out`.
-pub fn write_time_hhmm_z<M: Mem>(m: &mut M, out: &mut Buf, time_min: u16) -> R<()> {
-    let hh = (time_min / 60) as u32;
-    let mm = (time_min % 60) as u32;
-    out.byte(m, b'T')?;
-    out.u_pad2(m, hh)?;
-    out.byte(m, b':')?;
-    out.u_pad2(m, mm)?;
-    out.s(m, b":00Z")
+/// Format visit `effectiveDateTime` (`YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:00±HH:MM`) into `out`.
+pub fn write_visit_effective<M: Mem>(
+    m: &mut M,
+    out: &mut Buf,
+    date_days: u32,
+    has_time: bool,
+    time_min: u16,
+    tz_q15: i8,
+) -> R<()> {
+    write_iso_date(m, out, date_days)?;
+    if has_time {
+        let hh = (time_min / 60) as u32;
+        let mm = (time_min % 60) as u32;
+        out.byte(m, b'T')?;
+        out.u_pad2(m, hh)?;
+        out.byte(m, b':')?;
+        out.u_pad2(m, mm)?;
+        out.s(m, b":00")?;
+        if tz_q15 < 0 {
+            out.byte(m, b'-')?;
+        } else {
+            out.byte(m, b'+')?;
+        }
+        let abs_min = (tz_q15.unsigned_abs() as u32) * 15;
+        out.u_pad2(m, abs_min / 60)?;
+        out.byte(m, b':')?;
+        out.u_pad2(m, abs_min % 60)?;
+    }
+    Ok(())
 }
 
 /// Parse exact 10-digit US NPI string into `u64`.
@@ -518,7 +634,7 @@ pub fn write_npi<M: Mem>(m: &mut M, out: &mut Buf, mut npi: u64) -> R<()> {
     let mut i = 10usize;
     while i > 0 {
         i -= 1;
-        shc2_codec_kit::put(&mut tmp, i, b'0' + (npi % 10) as u8);
+        put(&mut tmp, i, b'0' + (npi % 10) as u8);
         npi /= 10;
     }
     out.s(m, &tmp)

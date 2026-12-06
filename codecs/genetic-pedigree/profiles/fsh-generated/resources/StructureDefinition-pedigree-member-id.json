@@ -1,0 +1,57 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "pedigree-member-id",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+  "version": "0.1.0",
+  "name": "PedigreeMemberId",
+  "title": "Pedigree Chart Member Identifier",
+  "status": "draft",
+  "description": "Short unique pedigree chart symbol or identifier (e.g., P0, M1, IV-1).",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "context": [
+    {
+      "type": "element",
+      "expression": "Patient"
+    },
+    {
+      "type": "element",
+      "expression": "FamilyMemberHistory"
+    }
+  ],
+  "type": "Extension",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Extension",
+        "path": "Extension",
+        "short": "Pedigree Chart Member Identifier",
+        "definition": "Short unique pedigree chart symbol or identifier (e.g., P0, M1, IV-1)."
+      },
+      {
+        "id": "Extension.extension",
+        "path": "Extension.extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.url",
+        "path": "Extension.url",
+        "fixedUri": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id"
+      },
+      {
+        "id": "Extension.value[x]",
+        "path": "Extension.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "string"
+          }
+        ],
+        "maxLength": 16
+      }
+    ]
+  }
+}

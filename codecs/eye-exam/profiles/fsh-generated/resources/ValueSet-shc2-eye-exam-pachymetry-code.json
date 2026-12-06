@@ -1,0 +1,27 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2EyeExamPachymetryCodeVS",
+  "id": "shc2-eye-exam-pachymetry-code",
+  "title": "SHC2 Eye Exam Pachymetry LOINC Codes",
+  "description": "Lateralized LOINC codes for central corneal thickness by pachymetry.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-eye-exam-pachymetry-code",
+  "compose": {
+    "include": [
+      {
+        "system": "http://loinc.org",
+        "concept": [
+          {
+            "code": "79825-6",
+            "display": "Right cornea Central corneal thickness Pachymetry"
+          },
+          {
+            "code": "79826-4",
+            "display": "Left cornea Central corneal thickness Pachymetry"
+          }
+        ]
+      }
+    ]
+  }
+}

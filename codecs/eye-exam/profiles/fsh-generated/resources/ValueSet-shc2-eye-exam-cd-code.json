@@ -1,0 +1,27 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2EyeExamCdCodeVS",
+  "id": "shc2-eye-exam-cd-code",
+  "title": "SHC2 Eye Exam Cup-to-Disc Ratio LOINC Codes",
+  "description": "Lateralized LOINC codes for optic nerve cup-to-disc ratio.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-eye-exam-cd-code",
+  "compose": {
+    "include": [
+      {
+        "system": "http://loinc.org",
+        "concept": [
+          {
+            "code": "71485-7",
+            "display": "Right optic nerve Cup-disc ratio by Ophthalmoscopy"
+          },
+          {
+            "code": "71484-0",
+            "display": "Left optic nerve Cup-disc ratio by Ophthalmoscopy"
+          }
+        ]
+      }
+    ]
+  }
+}

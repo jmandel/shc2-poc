@@ -1,0 +1,35 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2AdiPolstPrefObsCodeVS",
+  "id": "shc2-adi-polst-pref-obs-code",
+  "title": "SHC2 ADI/POLST Care Preference Observation Codes",
+  "description": "LOINC codes for patient care experience preferences supported by adi-polst.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-adi-polst-pref-obs-code",
+  "compose": {
+    "include": [
+      {
+        "system": "http://loinc.org",
+        "concept": [
+          {
+            "code": "75781-5",
+            "display": "Thoughts on organ and tissue donations Narrative - Reported"
+          },
+          {
+            "code": "75782-3",
+            "display": "Thoughts regarding autopsy Narrative - Reported"
+          },
+          {
+            "code": "75780-7",
+            "display": "Preferred location to spend final days if possible to choose Narrative - Reported"
+          },
+          {
+            "code": "81364-2",
+            "display": "Religious or cultural beliefs Narrative - Reported"
+          }
+        ]
+      }
+    ]
+  }
+}

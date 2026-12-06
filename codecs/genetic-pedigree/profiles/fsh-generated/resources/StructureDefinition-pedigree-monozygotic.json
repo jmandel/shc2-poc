@@ -1,0 +1,56 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "pedigree-monozygotic",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-monozygotic",
+  "version": "0.1.0",
+  "name": "PedigreeMonozygotic",
+  "title": "Pedigree Monozygotic Twin Indicator",
+  "status": "draft",
+  "description": "True when the individual belongs to a monozygotic (identical) twin group.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "context": [
+    {
+      "type": "element",
+      "expression": "Patient"
+    },
+    {
+      "type": "element",
+      "expression": "FamilyMemberHistory"
+    }
+  ],
+  "type": "Extension",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Extension",
+        "path": "Extension",
+        "short": "Pedigree Monozygotic Twin Indicator",
+        "definition": "True when the individual belongs to a monozygotic (identical) twin group."
+      },
+      {
+        "id": "Extension.extension",
+        "path": "Extension.extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.url",
+        "path": "Extension.url",
+        "fixedUri": "https://lab.smarthealth.cards/StructureDefinition/pedigree-monozygotic"
+      },
+      {
+        "id": "Extension.value[x]",
+        "path": "Extension.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "boolean"
+          }
+        ]
+      }
+    ]
+  }
+}

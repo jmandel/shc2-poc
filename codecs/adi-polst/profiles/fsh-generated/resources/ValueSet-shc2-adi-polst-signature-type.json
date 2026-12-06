@@ -1,0 +1,27 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2AdiPolstSignatureTypeVS",
+  "id": "shc2-adi-polst-signature-type",
+  "title": "SHC2 ADI/POLST Signature Type",
+  "description": "ASTM E1762-95 signature purpose codes for patient author and clinician verification signatures.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-adi-polst-signature-type",
+  "compose": {
+    "include": [
+      {
+        "system": "urn:iso-astm:E1762-95:2013",
+        "concept": [
+          {
+            "code": "1.2.840.10065.1.12.1.1",
+            "display": "Author's Signature"
+          },
+          {
+            "code": "1.2.840.10065.1.12.1.5",
+            "display": "Verification Signature"
+          }
+        ]
+      }
+    ]
+  }
+}

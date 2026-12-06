@@ -1,19 +1,36 @@
-//! Deterministic FHIR R4 `collection` `Bundle` (and optional embedded `shlink` envelope) emitter.
+//! Deterministic FHIR R4 `collection` `Bundle` and canonical card-contents envelope
+//! (`{"bundle":<Bundle>}` or `{"bundle":<Bundle>,"shlink":<ShLink>}`) emitter for
+//! `genetic-pedigree`, conforming to `Shc2GeneticPedigree*` closed profiles.
 //!
 //! Uses strict sequential `resource:N` `fullUrl`s and references everywhere.
 
 use crate::model::*;
 use crate::tables::*;
+use shc2_codec_kit::fhir_bundle::emit_card_contents_with_shl;
 use shc2_codec_kit::mem::*;
-use shc2_codec_kit::shlink::emit_shlink_json;
 
-const EXT_BASE: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/";
+pub const EXT_BASE: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/";
+pub const P_BUNDLE: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle";
+pub const P_PATIENT: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-patient";
+pub const P_PRACTITIONER: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-practitioner";
+pub const P_ORGANIZATION: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-organization";
+pub const P_GROUP: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-group";
+pub const P_CONDITION: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-condition";
+pub const P_VARIANT: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-variant";
+pub const P_FMH: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history";
+
 const SNOMED_SYS: &[u8] = b"http://snomed.info/sct";
 const LOINC_SYS: &[u8] = b"http://loinc.org";
 const HGNC_SYS: &[u8] = b"http://www.genenames.org/geneId";
 const ROLE_SYS: &[u8] = b"http://terminology.hl7.org/CodeSystem/v3-RoleCode";
 const GENDER_SYS: &[u8] = b"http://hl7.org/fhir/administrative-gender";
 const UCUM_SYS: &[u8] = b"http://unitsofmeasure.org";
+
+fn write_meta_profile<M: Mem>(m: &mut M, out: &mut Buf, profile: &[u8]) {
+    out.ws(m, b",\"meta\":{\"profile\":[");
+    out.wjstr(m, profile);
+    out.ws(m, b"]}");
+}
 
 fn write_iso_date<M: Mem>(m: &mut M, out: &mut Buf, days: u16) {
     let (y, mo, d) = days1900_to_civil(days);
@@ -92,6 +109,38 @@ fn cc_summary<'a>(text: &'a Buf, codings: &Av<Coding>, cc: CustomCc) -> &'a [u8]
         }
     }
     b"Custom"
+}
+
+/// Format raw UTF-8 text of the deterministic `FamilyMemberHistory.note[].text` for a variant.
+pub fn format_variant_note_raw<M: Mem>(
+    m: &mut M,
+    out: &mut Buf,
+    text: &Buf,
+    codings: &Av<Coding>,
+    var: &GeneticVariant,
+) {
+    out.ws(m, b"Genetic finding: ");
+    if var.gene_code < GENE_ESCAPE {
+        if let Some(gs) = GENES.get(var.gene_code as usize) {
+            out.ws(m, gs.symbol);
+            out.ws(m, b" (");
+            out.ws(m, gs.hgnc_id);
+            out.wb(m, b')');
+        }
+    } else {
+        out.ws(m, text.slice_ref(var.custom_gene));
+    }
+    if var.has_variant {
+        out.wb(m, b' ');
+        out.ws(m, text.slice_ref(var.variant));
+    }
+    if var.status == STATUS_CUSTOM {
+        out.ws(m, b" - ");
+        out.ws(m, cc_summary(text, codings, var.status_cc));
+    } else if let Some(st) = VARIANT_STATUSES.get(var.status as usize) {
+        out.ws(m, b" - ");
+        out.ws(m, st.slug);
+    }
 }
 
 #[inline(never)]
@@ -217,6 +266,25 @@ fn write_graph_extensions<M: Mem>(
     }
 }
 
+pub fn format_member_name_raw<M: Mem>(m: &mut M, out: &mut Buf, text: &Buf, mem: &PedigreeMember) {
+    let mut need_sp = false;
+    let mut g = 0usize;
+    while g < mem.given_len as usize {
+        if need_sp {
+            out.wb(m, b' ');
+        }
+        out.ws(m, text.slice_ref(at(&mem.given, g)));
+        need_sp = true;
+        g += 1;
+    }
+    if mem.has_family {
+        if need_sp {
+            out.wb(m, b' ');
+        }
+        out.ws(m, text.slice_ref(mem.family));
+    }
+}
+
 fn write_member_formatted_name<M: Mem>(m: &mut M, out: &mut Buf, text: &Buf, mem: &PedigreeMember) {
     out.wb(m, b'"');
     let mut need_sp = false;
@@ -225,7 +293,6 @@ fn write_member_formatted_name<M: Mem>(m: &mut M, out: &mut Buf, text: &Buf, mem
         if need_sp {
             out.wb(m, b' ');
         }
-        // Write inner string escaped via temporary slice? Reuse jstr without outer quotes.
         let s = text.slice_ref(at(&mem.given, g));
         write_jstr_inner(m, out, s);
         need_sp = true;
@@ -258,8 +325,9 @@ fn write_jstr_inner<M: Mem>(m: &mut M, out: &mut Buf, xs: &[u8]) {
 
 fn emit_proband_patient<M: Mem>(m: &mut M, out: &mut Buf, ped: &Pedigree, p: &PedigreeMember) {
     out.ws(m, b"{\"fullUrl\":\"resource:0\",\"resource\":{\"resourceType\":\"Patient\",\"id\":\"0\"");
+    write_meta_profile(m, out, P_PATIENT);
 
-    // Extensions on Patient for exact proband pedigree metadata
+    // Extensions on Patient for exact proband pedigree metadata & adjacency graph
     out.ws(m, b",\"extension\":[");
     let mut first = true;
     write_graph_extensions(m, out, &mut first, 0, p);
@@ -348,6 +416,7 @@ fn emit_proband_condition<M: Mem>(
     out.ws(m, b"\",\"resource\":{\"resourceType\":\"Condition\",\"id\":\"proband-cond-");
     out.wu(m, (cond_ord + 1) as u64);
     out.wb(m, b'"');
+    write_meta_profile(m, out, P_CONDITION);
     if cond.contributed_to_death {
         out.ws(m, b",\"extension\":[{\"url\":\"");
         out.ws(m, EXT_BASE);
@@ -381,9 +450,11 @@ fn emit_proband_variant<M: Mem>(
     out.wu(m, res_idx as u64);
     out.ws(m, b"\",\"resource\":{\"resourceType\":\"Observation\",\"id\":\"proband-var-");
     out.wu(m, (var_ord + 1) as u64);
+    out.wb(m, b'"');
+    write_meta_profile(m, out, P_VARIANT);
     out.ws(
         m,
-        b"\",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"laboratory\",\"display\":\"Laboratory\"}]},{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/v2-0074\",\"code\":\"GE\",\"display\":\"Genetics\"}]}],\"code\":{\"coding\":[{\"system\":\"",
+        b",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"laboratory\",\"display\":\"Laboratory\"}]},{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/v2-0074\",\"code\":\"GE\",\"display\":\"Genetics\"}]}],\"code\":{\"coding\":[{\"system\":\"",
     );
     out.ws(m, LOINC_SYS);
     out.ws(
@@ -479,8 +550,10 @@ fn emit_family_member_history<M: Mem>(
     out.ws(m, b"\",\"resource\":{\"resourceType\":\"FamilyMemberHistory\",\"id\":\"member-");
     out.wu(m, member_idx as u64);
     out.wb(m, b'"');
+    write_meta_profile(m, out, P_FMH);
 
-    // Structured extensions preserving graph edges, identity, deceasedYear (when paired with deceasedAge), and variants
+    // Structured extensions preserving graph edges, identity, age (when paired with bornString
+    // to obey FHIR R4 fhs-1), deceasedYear (when paired with deceasedAge), and variants.
     out.ws(m, b",\"extension\":[");
     let mut first = true;
     write_graph_extensions(m, out, &mut first, member_idx, mem);
@@ -515,6 +588,13 @@ fn emit_family_member_history<M: Mem>(
             ped.text.slice_ref(at(&mem.given, g)),
         );
         g += 1;
+    }
+    // FHIR R4 fhs-1: age.empty() or born.empty() -> carry age in pedigree-age-years when bornString is present!
+    if mem.vital_status != VITAL_DECEASED && mem.has_birth_year && mem.has_age_years {
+        write_ext_prefix(m, out, &mut first, b"pedigree-age-years");
+        out.ws(m, b"\"valueQuantity\":");
+        write_age_quantity(m, out, mem.age_years);
+        out.wb(m, b'}');
     }
     if mem.vital_status == VITAL_DECEASED && mem.has_age_years && mem.has_deceased_year {
         write_ext_int(m, out, &mut first, b"pedigree-deceased-year", mem.deceased_year as u64);
@@ -605,7 +685,7 @@ fn emit_family_member_history<M: Mem>(
     }
 
     if mem.vital_status == VITAL_LIVING {
-        if mem.has_age_years {
+        if mem.has_age_years && !mem.has_birth_year {
             out.ws(m, b",\"ageAge\":");
             write_age_quantity(m, out, mem.age_years);
         }
@@ -621,8 +701,8 @@ fn emit_family_member_history<M: Mem>(
         } else {
             out.ws(m, b",\"deceasedBoolean\":true");
         }
-    } else if mem.has_age_years {
-        // vital_status == unknown: omit deceased[x], emit ageAge if known
+    } else if mem.has_age_years && !mem.has_birth_year {
+        // vital_status == unknown: omit deceased[x], emit ageAge when bornString is absent
         out.ws(m, b",\"ageAge\":");
         write_age_quantity(m, out, mem.age_years);
     }
@@ -719,7 +799,9 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, ped: &Pedigree) -> R<()> {
     next_idx += proband.var_len as usize;
     let fmh_base = next_idx;
 
-    out.ws(m, b"{\"resourceType\":\"Bundle\",\"type\":\"collection\",\"entry\":[");
+    out.ws(m, b"{\"resourceType\":\"Bundle\"");
+    write_meta_profile(m, out, P_BUNDLE);
+    out.ws(m, b",\"type\":\"collection\",\"entry\":[");
 
     // 1. Proband Patient (resource:0)
     emit_proband_patient(m, out, ped, proband);
@@ -728,10 +810,9 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, ped: &Pedigree) -> R<()> {
     if let Some(pi) = prac_idx {
         out.ws(m, b",{\"fullUrl\":\"resource:");
         out.wu(m, pi as u64);
-        out.ws(
-            m,
-            b"\",\"resource\":{\"resourceType\":\"Practitioner\",\"id\":\"counselor\",\"name\":[{\"text\":",
-        );
+        out.ws(m, b"\",\"resource\":{\"resourceType\":\"Practitioner\",\"id\":\"counselor\"");
+        write_meta_profile(m, out, P_PRACTITIONER);
+        out.ws(m, b",\"name\":[{\"text\":");
         out.wjstr(m, ped.text.slice_ref(ped.counselor_name));
         out.ws(m, b"}]}}");
     }
@@ -740,18 +821,19 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, ped: &Pedigree) -> R<()> {
     if let Some(oi) = org_idx {
         out.ws(m, b",{\"fullUrl\":\"resource:");
         out.wu(m, oi as u64);
-        out.ws(
-            m,
-            b"\",\"resource\":{\"resourceType\":\"Organization\",\"id\":\"clinic\",\"name\":",
-        );
+        out.ws(m, b"\",\"resource\":{\"resourceType\":\"Organization\",\"id\":\"clinic\"");
+        write_meta_profile(m, out, P_ORGANIZATION);
+        out.ws(m, b",\"name\":");
         out.wjstr(m, ped.text.slice_ref(ped.clinic_name));
         out.ws(m, b"}}");
     }
 
-    // 4. Family Pedigree Group
+    // 4. Family Pedigree Group (references ONLY proband Patient in member[0] per FHIR R4 Group.member.entity)
     out.ws(m, b",{\"fullUrl\":\"resource:");
     out.wu(m, group_idx as u64);
-    out.ws(m, b"\",\"resource\":{\"resourceType\":\"Group\",\"id\":\"pedigree\",\"extension\":[");
+    out.ws(m, b"\",\"resource\":{\"resourceType\":\"Group\",\"id\":\"pedigree\"");
+    write_meta_profile(m, out, P_GROUP);
+    out.ws(m, b",\"extension\":[");
     let mut gfirst = true;
     write_ext_prefix(m, out, &mut gfirst, b"pedigree-recorded-date");
     out.ws(m, b"\"valueDate\":\"");
@@ -786,24 +868,7 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, ped: &Pedigree) -> R<()> {
         out.wu(m, me as u64);
         out.ws(m, b"\"}");
     }
-    out.ws(m, b",\"member\":[");
-    let mut i = 0usize;
-    while i < members.len() {
-        if i > 0 {
-            out.wb(m, b',');
-        }
-        if let Some(mem) = members.get(i) {
-            let ref_idx = if i == 0 { 0 } else { fmh_base + (i - 1) };
-            out.ws(m, b"{\"extension\":[");
-            let mut mf = true;
-            write_graph_extensions(m, out, &mut mf, i, mem);
-            out.ws(m, b"],\"entity\":{\"reference\":\"resource:");
-            out.wu(m, ref_idx as u64);
-            out.ws(m, b"\"}}");
-        }
-        i += 1;
-    }
-    out.ws(m, b"]}}");
+    out.ws(m, b",\"member\":[{\"entity\":{\"reference\":\"resource:0\"}}]}}");
 
     // 5. Proband Conditions
     let mut ci = 0usize;
@@ -837,16 +902,15 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, ped: &Pedigree) -> R<()> {
 }
 
 pub fn emit_output<M: Mem>(m: &mut M, ped: &Pedigree) -> R<&'static [u8]> {
-    let mut out = Buf::new(m, 4096)?;
-    if ped.shlink.present {
-        out.ws(m, b"{\"bundle\":");
-        emit_bundle(m, &mut out, ped)?;
-        out.ws(m, b",\"shlink\":");
-        emit_shlink_json(m, &mut out, &ped.text, &ped.shlink);
-        out.wb(m, b'}');
-    } else {
-        emit_bundle(m, &mut out, ped)?;
+    let mut bundle_buf = Buf::new(m, 4096)?;
+    emit_bundle(m, &mut bundle_buf, ped)?;
+    if bundle_buf.oom {
+        return Err(limit("output JSON exceeds memory limit"));
     }
+    let bundle_bytes = bundle_buf.into_slice();
+    let mut out = Buf::new(m, bundle_bytes.len().saturating_add(256))?;
+    let shl_opt = if ped.shlink.present { Some(&ped.shlink) } else { None };
+    emit_card_contents_with_shl(m, &mut out, Some(bundle_bytes), &ped.text, shl_opt)?;
     if out.oom {
         return Err(limit("output JSON exceeds memory limit"));
     }

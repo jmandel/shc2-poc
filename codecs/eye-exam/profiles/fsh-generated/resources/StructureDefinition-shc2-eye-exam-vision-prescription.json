@@ -1,0 +1,348 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-eye-exam-vision-prescription",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vision-prescription",
+  "version": "0.1.0",
+  "name": "Shc2EyeExamVisionPrescription",
+  "title": "SHC2 Eye Exam Closed VisionPrescription",
+  "status": "draft",
+  "description": "Closed FHIR R4 VisionPrescription profile with 1..1 prescriber (Practitioner reference or data-absent-reason: unknown) and optional shc2-eye-exam-rx-expiration extension.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "VisionPrescription",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/VisionPrescription",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "VisionPrescription",
+        "path": "VisionPrescription",
+        "constraint": [
+          {
+            "key": "shc2-eye-vp-created-eq-written",
+            "severity": "error",
+            "human": "VisionPrescription.created must equal dateWritten",
+            "expression": "created = dateWritten",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vision-prescription"
+          }
+        ]
+      },
+      {
+        "id": "VisionPrescription.meta.extension",
+        "path": "VisionPrescription.meta.extension",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.meta.versionId",
+        "path": "VisionPrescription.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.meta.lastUpdated",
+        "path": "VisionPrescription.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.meta.source",
+        "path": "VisionPrescription.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.meta.security",
+        "path": "VisionPrescription.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.meta.tag",
+        "path": "VisionPrescription.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.implicitRules",
+        "path": "VisionPrescription.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.language",
+        "path": "VisionPrescription.language",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.text",
+        "path": "VisionPrescription.text",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.contained",
+        "path": "VisionPrescription.contained",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.extension",
+        "path": "VisionPrescription.extension",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "url"
+            }
+          ],
+          "rules": "closed"
+        }
+      },
+      {
+        "id": "VisionPrescription.extension:rxExpiration",
+        "path": "VisionPrescription.extension",
+        "sliceName": "rxExpiration",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "VisionPrescription.modifierExtension",
+        "path": "VisionPrescription.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.identifier",
+        "path": "VisionPrescription.identifier",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.status",
+        "path": "VisionPrescription.status",
+        "fixedCode": "active"
+      },
+      {
+        "id": "VisionPrescription.patient",
+        "path": "VisionPrescription.patient",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "VisionPrescription.patient.id",
+        "path": "VisionPrescription.patient.id",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.patient.extension",
+        "path": "VisionPrescription.patient.extension",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.patient.reference",
+        "path": "VisionPrescription.patient.reference",
+        "min": 1
+      },
+      {
+        "id": "VisionPrescription.patient.type",
+        "path": "VisionPrescription.patient.type",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.patient.identifier",
+        "path": "VisionPrescription.patient.identifier",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.patient.display",
+        "path": "VisionPrescription.patient.display",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.encounter",
+        "path": "VisionPrescription.encounter",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.prescriber",
+        "path": "VisionPrescription.prescriber",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-practitioner"
+            ]
+          }
+        ],
+        "constraint": [
+          {
+            "key": "shc2-eye-prescriber-ref-or-dar",
+            "severity": "error",
+            "human": "VisionPrescription.prescriber must carry either a Practitioner reference or data-absent-reason: unknown",
+            "expression": "reference.exists() xor extension.exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vision-prescription"
+          }
+        ]
+      },
+      {
+        "id": "VisionPrescription.prescriber.id",
+        "path": "VisionPrescription.prescriber.id",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.prescriber.extension",
+        "path": "VisionPrescription.prescriber.extension",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "url"
+            }
+          ],
+          "description": "Extensions are always sliced by (at least) url",
+          "rules": "closed"
+        }
+      },
+      {
+        "id": "VisionPrescription.prescriber.extension:dataAbsentReason",
+        "path": "VisionPrescription.prescriber.extension",
+        "sliceName": "dataAbsentReason",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "http://hl7.org/fhir/StructureDefinition/data-absent-reason"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "VisionPrescription.prescriber.extension:dataAbsentReason.value[x]",
+        "path": "VisionPrescription.prescriber.extension.value[x]",
+        "fixedCode": "unknown"
+      },
+      {
+        "id": "VisionPrescription.prescriber.type",
+        "path": "VisionPrescription.prescriber.type",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.prescriber.identifier",
+        "path": "VisionPrescription.prescriber.identifier",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.prescriber.display",
+        "path": "VisionPrescription.prescriber.display",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.lensSpecification",
+        "path": "VisionPrescription.lensSpecification",
+        "max": "4"
+      },
+      {
+        "id": "VisionPrescription.lensSpecification.extension",
+        "path": "VisionPrescription.lensSpecification.extension",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.lensSpecification.modifierExtension",
+        "path": "VisionPrescription.lensSpecification.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.lensSpecification.product",
+        "path": "VisionPrescription.lensSpecification.product",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "VisionPrescription.lensSpecification.prism",
+        "path": "VisionPrescription.lensSpecification.prism",
+        "max": "2"
+      },
+      {
+        "id": "VisionPrescription.lensSpecification.prism.extension",
+        "path": "VisionPrescription.lensSpecification.prism.extension",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.lensSpecification.prism.modifierExtension",
+        "path": "VisionPrescription.lensSpecification.prism.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.lensSpecification.duration.extension",
+        "path": "VisionPrescription.lensSpecification.duration.extension",
+        "max": "0"
+      },
+      {
+        "id": "VisionPrescription.lensSpecification.duration.value",
+        "path": "VisionPrescription.lensSpecification.duration.value",
+        "min": 1
+      },
+      {
+        "id": "VisionPrescription.lensSpecification.duration.unit",
+        "path": "VisionPrescription.lensSpecification.duration.unit",
+        "min": 1
+      },
+      {
+        "id": "VisionPrescription.lensSpecification.duration.system",
+        "path": "VisionPrescription.lensSpecification.duration.system",
+        "min": 1,
+        "fixedUri": "http://unitsofmeasure.org"
+      },
+      {
+        "id": "VisionPrescription.lensSpecification.duration.code",
+        "path": "VisionPrescription.lensSpecification.duration.code",
+        "min": 1,
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-eye-exam-duration-unit"
+        }
+      },
+      {
+        "id": "VisionPrescription.lensSpecification.color",
+        "path": "VisionPrescription.lensSpecification.color",
+        "maxLength": 32
+      },
+      {
+        "id": "VisionPrescription.lensSpecification.brand",
+        "path": "VisionPrescription.lensSpecification.brand",
+        "maxLength": 64
+      },
+      {
+        "id": "VisionPrescription.lensSpecification.note",
+        "path": "VisionPrescription.lensSpecification.note",
+        "max": "1",
+        "type": [
+          {
+            "code": "Annotation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-annotation"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "VisionPrescription.lensSpecification.note.text",
+        "path": "VisionPrescription.lensSpecification.note.text",
+        "maxLength": 128
+      }
+    ]
+  }
+}

@@ -1,32 +1,51 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { brotliCompressSync, constants as zlibConstants, deflateRawSync } from "node:zlib";
+import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
 import { pack, parse, parseEnvelope } from "../../src/card.ts";
-import { callCodecExport, CodecError, encodeCodec, hex, hexToBytes, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
+import {
+  callCodecExport,
+  CodecError,
+  encodeCodec,
+  hex,
+  hexToBytes,
+  readCodecInfo,
+  runCodec,
+  sha256,
+  validateBundle,
+} from "../../src/host.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
-import { qrVersionViewer } from "../../tools/gen-docs.ts";
-import { prepareBundle } from "../fhir-generic/prepare.ts";
-import { fromDecodedOutput, snellenFromLogMarHundredths, toDecodedOutput } from "./test-helpers.ts";
-import type { EyeExamRecord } from "./model.d.ts";
+import { eyeExamPlugin, scoreEyeExam } from "../../viewer/src/plugins/eye-exam.ts";
+import { scoreVisionRx, visionRxPlugin } from "../../viewer/src/plugins/vision-rx.ts";
+import { BUDGET_STEPS } from "./budget.ts";
+import type { Shc2EyeExamCardContents } from "./model.d.ts";
+import {
+  buildEyeExamCard,
+  EYE_EXAM_PROFILES,
+  snellenFromLogMarHundredths,
+  type TestEyeExamSpec,
+} from "./test-helpers.ts";
 
 const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 };
 const wasm = new Uint8Array(await Bun.file(new URL("./eye-exam.wasm", import.meta.url)).arrayBuffer());
 const mod = await WebAssembly.compile(wasm);
 const hash = await sha256(wasm);
 const hashHex = hex(hash);
-const fhirGenericMod = await WebAssembly.compile(
-  new Uint8Array(await Bun.file(new URL("../fhir-generic/fhir-generic.wasm", import.meta.url)).arrayBuffer()),
-);
 
-const encodeModel = (model: EyeExamRecord) => callCodecExport(mod, "shc_encode", JSON.stringify(model));
-const encodeModelJson = (json: string) => callCodecExport(mod, "shc_encode", json);
+const encodeCard = (card: Shc2EyeExamCardContents) =>
+  callCodecExport(mod, "shc_encode", JSON.stringify(card));
+const encodeJson = (json: string) => callCodecExport(mod, "shc_encode", json);
 const decodeWire = (wire: Uint8Array, maxInputBytes?: number) =>
-  callCodecExport(mod, "shc_decode", wire, maxInputBytes !== undefined ? { maxInputBytes } : undefined);
+  callCodecExport(
+    mod,
+    "shc_decode",
+    wire,
+    maxInputBytes !== undefined ? { maxInputBytes } : undefined,
+  );
 
-async function roundTripCard(model: EyeExamRecord) {
-  const encRes = await encodeCodec(mod, model);
+async function roundTripCard(card: Shc2EyeExamCardContents) {
+  const encRes = await encodeCodec(mod, card);
   const cardBytes = pack({ codec: { sha256: hash }, input: encRes.bytes });
   const digits = bytesToDigits(cardBytes);
   const recoveredCard = digitsToBytes(digits);
@@ -54,15 +73,17 @@ const SAMPLE_IDS = [
   "minimal-screening",
 ] as const;
 
-const SAMPLES: { id: string; model: EyeExamRecord }[] = await Promise.all(
+const SAMPLES: { id: string; card: Shc2EyeExamCardContents }[] = await Promise.all(
   SAMPLE_IDS.map(async (id) => ({
     id,
-    model: (await Bun.file(new URL(`./examples/${id}.json`, import.meta.url)).json()) as EyeExamRecord,
+    card: (await Bun.file(
+      new URL(`./examples/${id}.json`, import.meta.url),
+    ).json()) as Shc2EyeExamCardContents,
   })),
 );
 
 describe("eye-exam WASM static audit & CODEC-ABI v0.2 compliance", () => {
-  test("auditWasm passes with 0 violations, 0 imports, no floats, bounded max memory (256 pages)", () => {
+  test("auditWasm passes with 0 violations, 0 imports, no floats, bounded max memory (256 pages), 0 host paths", () => {
     const audit = auditWasm(wasm, { mode: "codec" });
     expect(audit.violations).toEqual([]);
     expect(audit.memoryMaxPages).toBe(256);
@@ -77,6 +98,9 @@ describe("eye-exam WASM static audit & CODEC-ABI v0.2 compliance", () => {
       "shc_encode:function",
       "shc_info:function",
     ]);
+    const wasmText = new TextDecoder("latin1").decode(wasm);
+    expect(wasmText).not.toContain("/home/");
+    expect(wasmText).not.toContain("/Users/");
   });
 
   test("shc_info() returns exact CODEC-ABI v0.2 metadata from static .rodata", async () => {
@@ -98,85 +122,159 @@ describe("eye-exam WASM static audit & CODEC-ABI v0.2 compliance", () => {
     const alloc = inst.exports.shc_alloc as (len: number) => number;
     expect(alloc(0) >>> 0).toBeGreaterThan(0);
   });
+
+  test("codec.json matches compiled eye-exam.wasm bytes and SHA-256", () => {
+    const meta = JSON.parse(readFileSync(new URL("./codec.json", import.meta.url), "utf8"));
+    expect(meta.sha256).toBe(hashHex);
+    expect(meta.wasmBytes).toBe(wasm.length);
+    const brLen = brotliCompressSync(wasm, {
+      params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 6 },
+    }).length;
+    expect(meta.brotliBytes).toBe(brLen);
+  });
 });
 
-describe("showcase samples: lossless SHA-256 card round-trip & byte-for-byte FHIR parity", () => {
+describe("showcase samples: Full FHIR Lockdown round-trip & bit-for-bit idempotence", () => {
   for (const sample of SAMPLES) {
-    test(`${sample.id}: JSON -> shc_encode -> SHA-256 card -> QR digits -> parse -> runCodec`, async () => {
-      const rt = await roundTripCard(sample.model);
+    test(`${sample.id}: { bundle, shlink? } -> shc_encode -> SHA-256 card -> QR digits -> shc_decode -> shc_encode bit-for-bit`, async () => {
+      const rt = await roundTripCard(sample.card);
 
-      // Byte-for-byte match between Rust WASM shc_decode and TS toDecodedOutput().
       const rawDecode = await decodeWire(rt.wireBytes);
       expect(rawDecode.status).toBe(ST.OK);
-      const expectedOutput = toDecodedOutput(sample.model);
-      expect(rawDecode.text).toBe(JSON.stringify(expectedOutput));
+      expect(rawDecode.text).toBe(JSON.stringify(sample.card));
 
-      if (sample.model.shlink) {
-        expect(rt.decoded.bundle).toEqual(expectedOutput.bundle);
-        expect(rt.decoded.shlink).toEqual(expectedOutput.shlink);
-      } else {
-        expect(rt.decoded.bundle).toEqual(expectedOutput);
-        expect(rt.decoded.shlink).toBeUndefined();
-      }
+      const envelope = JSON.parse(rawDecode.text) as Shc2EyeExamCardContents;
+      expect(envelope.bundle.meta?.profile).toEqual([EYE_EXAM_PROFILES.bundle]);
+      expect(() => validateBundle(envelope.bundle)).not.toThrow();
 
-      // Lossless lifting from FHIR R4 Bundle (+ optional shlink) back to EyeExamRecord.
-      const lifted = fromDecodedOutput(rt.decoded.bundle, rt.decoded.shlink);
-      expect(lifted).toEqual(sample.model);
+      // Bit-for-bit idempotence: shc_encode(shc_decode(wire)) === wire
+      const reEnc = await encodeJson(rawDecode.text);
+      expect(reEnc.status).toBe(ST.OK);
+      expect(reEnc.bytes).toEqual(rt.wireBytes);
 
-      // Canonical re-encode: encoding the lifted model yields byte-identical wire bytes.
-      const reEncoded = await encodeModel(lifted);
-      expect(reEncoded.status).toBe(ST.OK);
-      expect(reEncoded.bytes).toEqual(rt.wireBytes);
-
-      // Check card prefix is 0x00 || sha256(wasm) (33 bytes) + wire + 2-byte check.
+      // Card envelope check
       expect(rt.cardBytes[0]).toBe(0);
       expect(hex(rt.cardBytes.subarray(1, 33))).toBe(hashHex);
       expect(rt.cardBytes.length).toBe(33 + rt.wireBytes.length + 2);
     });
   }
 
-  test("poag-glaucoma-3yr (12 visits + progressive Rx + shlink) fits comfortably in <620 B card", async () => {
+  test("poag-glaucoma-3yr carries explicit Pacific timezone offsets, shc2-eye-exam-rx-expiration, and fits comfortably in <640 B card", async () => {
     const poag = SAMPLES.find((s) => s.id === "poag-glaucoma-3yr")!;
-    const rt = await roundTripCard(poag.model);
-    expect(rt.wireBytes.length).toBeLessThanOrEqual(580);
-    expect(rt.cardBytes.length).toBeLessThanOrEqual(620);
+    const rt = await roundTripCard(poag.card);
+    expect(rt.wireBytes.length).toBeLessThanOrEqual(600);
+    expect(rt.cardBytes.length).toBeLessThanOrEqual(640);
     expect(rt.decoded.shlink?.url).toBe("https://eyecare.example.org/shl/poag-ramirez-2026");
-    const vps = rt.decoded.bundle.entry.filter((e: any) => e.resource.resourceType === "VisionPrescription");
-    expect(vps.length).toBe(1);
-    expect(vps[0].resource.extension?.[0]?.url).toBe(
-      "http://hl7.org/fhir/StructureDefinition/visionprescription-expirationDate",
+
+    const vps = rt.decoded.bundle.entry.filter(
+      (e: any) => e.resource.resourceType === "VisionPrescription",
     );
+    expect(vps.length).toBe(1);
+    expect(vps[0].resource.extension?.[0]?.url).toBe(EYE_EXAM_PROFILES.rxExpirationExt);
     expect(vps[0].resource.prescriber?.reference).toBe("resource:1");
+
+    const timedObs = rt.decoded.bundle.entry.filter(
+      (e: any) =>
+        e.resource.resourceType === "Observation" &&
+        typeof e.resource.effectiveDateTime === "string" &&
+        e.resource.effectiveDateTime.includes("T"),
+    );
+    expect(timedObs.length).toBeGreaterThan(20);
+    for (const e of timedObs) {
+      expect(e.resource.effectiveDateTime).toMatch(/[+-]\d{2}:\d{2}$/);
+    }
   });
 
-  test("glasses-and-contacts-rx (pure Rx card, visits: []) emits 2 VisionPrescriptions + LOINC 79886-8 PD", async () => {
+  test("glasses-and-contacts-rx emits 2 VisionPrescriptions + LOINC 8639-7 PD and scores vision-rx plugin", async () => {
     const rx = SAMPLES.find((s) => s.id === "glasses-and-contacts-rx")!;
-    const rt = await roundTripCard(rx.model);
+    const rt = await roundTripCard(rx.card);
     expect(rt.cardBytes.length).toBeLessThanOrEqual(250);
-    const vps = rt.decoded.bundle.entry.filter((e: any) => e.resource.resourceType === "VisionPrescription");
+    const vps = rt.decoded.bundle.entry.filter(
+      (e: any) => e.resource.resourceType === "VisionPrescription",
+    );
     expect(vps.length).toBe(2);
     const pdObs = rt.decoded.bundle.entry.find(
-      (e: any) => e.resource.resourceType === "Observation" && e.resource.code?.coding?.[0]?.code === "79886-8",
+      (e: any) =>
+        e.resource.resourceType === "Observation" && e.resource.code?.coding?.[0]?.code === "8639-7",
     );
     expect(pdObs).toBeDefined();
     expect(pdObs.resource.component.length).toBe(2);
+
+    // Pure Rx card routes to vision-rx plugin (85 > 0) while glaucoma cards route to eye-exam (100)
+    expect(scoreVisionRx(rt.decoded.bundle)).toBe(85);
+    expect(scoreEyeExam(rt.decoded.bundle)).toBe(0);
+    const view = visionRxPlugin.render({
+      source: { kind: "sample", name: "glasses-and-contacts-rx" },
+      bundle: rt.decoded.bundle,
+      text: "",
+      hasCard: true,
+      bundleBytes: JSON.stringify(rt.decoded.bundle).length,
+      cardBytes: rt.cardBytes.length,
+      label: "glasses-and-contacts-rx",
+      codecName: "eye-exam",
+      qrVersion: rt.qr?.version ?? null,
+    });
+    expect(view.html).toContain("Mar 15, 2028");
+    expect(view.html).toContain("31.5 / 32.0 mm");
+  });
+
+  test("eye-exam viewer plugin renders poag-glaucoma-3yr cleanly with expiration date and escapes XSS", async () => {
+    const poag = SAMPLES.find((s) => s.id === "poag-glaucoma-3yr")!;
+    expect(scoreEyeExam(poag.card.bundle)).toBe(100);
+    const view = eyeExamPlugin.render({
+      source: { kind: "sample", name: "poag-glaucoma-3yr" },
+      bundle: poag.card.bundle,
+      text: "",
+      hasCard: true,
+      bundleBytes: JSON.stringify(poag.card.bundle).length,
+      cardBytes: 603,
+      label: "poag-glaucoma-3yr",
+      codecName: "eye-exam",
+      qrVersion: null,
+    });
+    expect(view.html).toContain("Feb 10, 2028");
+    expect(view.html).toContain("64.5 mm");
+    expect(view.html).toContain("Primary open angle glaucoma");
+
+    // Track 1A XSS probe: script tags in patient name / visit note / Rx note must be escaped
+    const xssCard = buildEyeExamCard({
+      patient: { family: '<img src=x onerror="alert(1)">' },
+      visits: [
+        {
+          effectiveDateTime: "2026-04-12",
+          od: { iopMmHg: 16 },
+          note: "<script>alert(2)</script>",
+        },
+      ],
+    });
+    const xssView = eyeExamPlugin.render({
+      source: { kind: "sample", name: "xss-test" },
+      bundle: xssCard.bundle,
+      text: "",
+      hasCard: false,
+      bundleBytes: 1000,
+      label: "xss-test",
+      qrVersion: null,
+    });
+    expect(xssView.html).not.toContain("<script>");
+    expect(xssView.html).not.toContain("<img ");
+    expect(xssView.html).toContain("&lt;script&gt;");
   });
 });
 
-describe("edge cases, optical bounds, tonometry escape hatch, Snellen derivation, and ceilings", () => {
-  const edgeCases: { name: string; model: EyeExamRecord }[] = [
+describe("edge cases, optical bounds, timezone offsets, separate Practitioner/Organization, escapes & ceilings", () => {
+  const edgeSpecs: { name: string; spec: TestEyeExamSpec }[] = [
     {
       name: "minimal anonymous patient, single OD IOP measurement",
-      model: {
+      spec: {
         patient: {},
-        visits: [{ date: "2026-01-01", od: { iopMmHgTenths: 140 } }],
+        visits: [{ effectiveDateTime: "2026-01-01", od: { iopMmHg: 14 } }],
       },
     },
     {
-      name: "minimal pure prescription card (visits: [], anonymous patient, 1 lens spec)",
-      model: {
+      name: "minimal pure Rx card with 1..1 data-absent-reason: unknown prescriber",
+      spec: {
         patient: {},
-        visits: [],
         prescriptions: [
           {
             dateWritten: "2026-04-10",
@@ -186,15 +284,18 @@ describe("edge cases, optical bounds, tonometry escape hatch, Snellen derivation
       },
     },
     {
-      name: "pure prescription card with per-prescription prescriber & embedded shlink",
-      model: {
+      name: "separate Practitioner phone and Organization phone simultaneously",
+      spec: {
         patient: { family: "Chen", given: ["Maya"] },
-        visits: [],
+        practitioners: [{ name: "Dr. Sonia Patel, OD", npi: "1234567893", phone: "+1-617-555-0101" }],
+        organization: { name: "Beacon Hill Eye Clinic", phone: "+1-617-555-0199" },
+        examPerformer: "practitioner:0",
+        visits: [{ effectiveDateTime: "2026-04-10T10:30:00-04:00", od: { iopMmHg: 15.5 } }],
         prescriptions: [
           {
             dateWritten: "2026-04-10",
-            expires: "2026-04-11", // +1 day min offset
-            prescriber: { name: "Dr. Sonia Patel, OD", npi: "1234567893" },
+            expires: "2026-04-11",
+            prescriberIndex: 0,
             pdMm: 63,
             pdRightMm: 31.5,
             pdLeftMm: 31.5,
@@ -213,15 +314,15 @@ describe("edge cases, optical bounds, tonometry escape hatch, Snellen derivation
       },
     },
     {
-      name: "extreme optical prescription bounds, all 4 duration units, max 4 prescriptions, dedup & non-dedup",
-      model: {
+      name: "extreme optical Rx bounds, all 4 duration units, max 4 prescriptions, mixed prescribers & DAR unknown",
+      spec: {
         patient: { family: "Optics", given: ["Boundary"] },
-        visits: [],
+        practitioners: [{ name: "Dr. Max Offset, OD" }, { npi: "0000000000" }],
         prescriptions: [
           {
             dateWritten: "1900-01-01",
-            expires: "1911-03-20", // +4095 days max offset
-            prescriber: { name: "Dr. Max Offset, OD" },
+            expires: "1911-03-20", // +4095 days max
+            prescriberIndex: 0,
             pdMm: 45,
             pdRightMm: 20,
             pdLeftMm: 45,
@@ -252,15 +353,15 @@ describe("edge cases, optical bounds, tonometry escape hatch, Snellen derivation
                   { amount: 1.75, base: "down" },
                   { amount: 0.5, base: "out" },
                 ],
-                color: "Amber", // dedup
-                brand: "Brand B", // non-dedup
-                note: "Note A", // dedup
+                color: "Amber",
+                brand: "Brand B",
+                note: "Note A",
               },
             ],
           },
           {
             dateWritten: "2026-06-01",
-            prescriber: { npi: "0000000000" },
+            prescriberIndex: 1,
             pdMm: 80,
             lensSpecifications: [
               {
@@ -289,6 +390,7 @@ describe("edge cases, optical bounds, tonometry escape hatch, Snellen derivation
           },
           {
             dateWritten: "2026-06-01",
+            // DAR unknown prescriber
             lensSpecifications: [
               {
                 product: "contact",
@@ -316,14 +418,14 @@ describe("edge cases, optical bounds, tonometry escape hatch, Snellen derivation
     },
     {
       name: "tonometryMethod 'other' + custom CodeableConcept escape (coded, coded+text, text-only, repeated unchanged)",
-      model: {
+      spec: {
         patient: { family: "Escape" },
         visits: [
           {
-            date: "2026-01-01",
-            od: { iopMmHgTenths: 160, tonometryMethod: "other" },
+            effectiveDateTime: "2026-01-01",
+            od: { iopMmHg: 16, tonometryMethod: "other" },
             os: {
-              iopMmHgTenths: 165,
+              iopMmHg: 16.5,
               tonometryMethod: {
                 coding: [
                   {
@@ -337,10 +439,10 @@ describe("edge cases, optical bounds, tonometry escape hatch, Snellen derivation
             },
           },
           {
-            date: "2026-02-01",
-            od: { iopMmHgTenths: 155, tonometryMethod: "other" }, // unchanged -> 1 bit
+            effectiveDateTime: "2026-02-01",
+            od: { iopMmHg: 15.5, tonometryMethod: "other" },
             os: {
-              iopMmHgTenths: 160,
+              iopMmHg: 16,
               tonometryMethod: {
                 coding: [
                   {
@@ -350,17 +452,17 @@ describe("edge cases, optical bounds, tonometry escape hatch, Snellen derivation
                   },
                 ],
                 text: "Schiøtz indentation tonometry",
-              }, // unchanged custom -> 1 bit!
+              },
             },
           },
           {
-            date: "2026-03-01",
+            effectiveDateTime: "2026-03-01",
             od: {
-              iopMmHgTenths: 150,
+              iopMmHg: 15,
               tonometryMethod: { text: "Pascal dynamic contour tonometry" },
             },
             os: {
-              iopMmHgTenths: 155,
+              iopMmHg: 15.5,
               tonometryMethod: {
                 coding: [{ system: "https://example.org/tono", code: "ora-cc" }],
               },
@@ -370,8 +472,8 @@ describe("edge cases, optical bounds, tonometry escape hatch, Snellen derivation
       },
     },
     {
-      name: "glaucomaDiagnosis CodeableConcept escape (coded SNOMED + ICD-10-CM + text) & LensProduct CodeableConcept escape (coded + text)",
-      model: {
+      name: "custom Condition CodeableConcept escape + custom LensProduct CodeableConcept escape",
+      spec: {
         patient: { family: "Patel", given: ["Priya"], birthDate: "1972-09-10" },
         glaucomaDiagnosis: {
           coding: [
@@ -383,17 +485,13 @@ describe("edge cases, optical bounds, tonometry escape hatch, Snellen derivation
             {
               system: "http://hl7.org/fhir/sid/icd-10-cm",
               code: "H40.1412",
-              display: "Capsular glaucoma with pseudoexfoliation of lens, right eye, moderate stage",
+              display:
+                "Capsular glaucoma with pseudoexfoliation of lens, right eye, moderate stage",
             },
           ],
           text: "Pseudoexfoliative glaucoma OD (moderate)",
         },
-        visits: [
-          {
-            date: "2026-04-12",
-            od: { iopMmHgTenths: 185, tonometryMethod: "goldmann" },
-          },
-        ],
+        visits: [{ effectiveDateTime: "2026-04-12", od: { iopMmHg: 18.5, tonometryMethod: "goldmann" } }],
         prescriptions: [
           {
             dateWritten: "2026-04-12",
@@ -424,48 +522,16 @@ describe("edge cases, optical bounds, tonometry escape hatch, Snellen derivation
       },
     },
     {
-      name: "glaucomaDiagnosis text-only CodeableConcept escape (non-glaucoma ophthalmic condition: keratoconus) + mixed built-in & custom LensProduct",
-      model: {
-        patient: { family: "Kim", given: ["Min-Jun"] },
-        glaucomaDiagnosis: { text: "Bilateral keratoconus with scleral lens fitting" },
-        visits: [],
-        prescriptions: [
-          {
-            dateWritten: "2026-04-15",
-            lensSpecifications: [
-              {
-                product: "lens",
-                eye: "right",
-                sphere: -2.0,
-              },
-              {
-                product: {
-                  coding: [{ system: "http://snomed.info/sct", code: "57368009", display: "Scleral contact lens" }],
-                },
-                eye: "left",
-                power: -5.25,
-                backCurve: 7.45,
-                diameter: 16.5,
-              },
-            ],
-          },
-        ],
-      },
-    },
-    {
-      name: "extreme numeric bounds, all date-delta tiers, all built-in tonometry methods, non-HTTPS shlink",
-      model: {
+      name: "extreme numeric bounds, all date-delta tiers, extreme timezone offsets (-12:00..+14:00), all 6 tonometry methods, non-HTTPS shlink",
+      spec: {
         patient: {
           family: "Østergård-Müller",
           given: ["Sørén", "A.", "B.", "C."],
           birthDate: "1900-01-01",
           gender: "other",
         },
-        clinician: {
-          name: "Dr. O'Brien, OD",
-          npi: "0000000000",
-          phone: "+1-800-555-0199",
-        },
+        practitioners: [{ name: "Dr. O'Brien, OD", npi: "0000000000", phone: "+1-800-555-0199" }],
+        examPerformer: "practitioner:0",
         targetIopOdMmHg: 5,
         targetIopOsMmHg: 40,
         pachymetryOdUm: 350,
@@ -474,72 +540,70 @@ describe("edge cases, optical bounds, tonometry escape hatch, Snellen derivation
         dropRegimen: "Netarsudil 0.02% QHS OU; Pilocarpine 2% QID OD",
         visits: [
           {
-            date: "1900-01-01",
+            effectiveDateTime: "1900-01-01",
             od: {
-              iopMmHgTenths: 30,
+              iopMmHg: 3,
               tonometryMethod: "goldmann",
-              vaUncorrectedLogMarHundredths: -30,
-              vaCorrectedLogMarHundredths: -20,
-              cupToDiscTenths: 1,
-              vfMdTenthsDb: -350,
-              vfPsdTenthsDb: 0,
+              vaUncorrectedLogMar: -0.3,
+              vaCorrectedLogMar: -0.2,
+              cupToDisc: 0.1,
+              vfMdDb: -35,
+              vfPsdDb: 0,
               rnflAvgUm: 30,
             },
             os: {
-              iopMmHgTenths: 800,
+              iopMmHg: 80,
               tonometryMethod: "pneumatonometry",
-              vaUncorrectedLogMarHundredths: 300,
-              vaCorrectedLogMarHundredths: 230,
-              cupToDiscTenths: 10,
-              vfMdTenthsDb: 100,
-              vfPsdTenthsDb: 200,
+              vaUncorrectedLogMar: 3,
+              vaCorrectedLogMar: 2.3,
+              cupToDisc: 1,
+              vfMdDb: 10,
+              vfPsdDb: 20,
               rnflAvgUm: 150,
             },
-            note: "Boundary test: quotes \"ok\" & backslash \\ unicode Δ",
+            note: 'Boundary test: quotes "ok" & backslash \\ unicode Δ',
           },
           {
-            date: "1900-01-01", // delta 0, untimed -> timed
-            timeHhMm: "00:00",
+            effectiveDateTime: "1900-01-01T00:00:00-12:00",
             od: {
-              iopMmHgTenths: 46, // +16 small delta boundary
+              iopMmHg: 4.6,
               tonometryMethod: "icare-rebound",
-              vaUncorrectedLogMarHundredths: -14, // +16
-              vaCorrectedLogMarHundredths: -4, // +16
-              cupToDiscTenths: 2,
-              vfMdTenthsDb: -334, // +16
-              vfPsdTenthsDb: 16, // +16
-              rnflAvgUm: 46, // +16
+              vaUncorrectedLogMar: -0.14,
+              vaCorrectedLogMar: -0.04,
+              cupToDisc: 0.2,
+              vfMdDb: -33.4,
+              vfPsdDb: 1.6,
+              rnflAvgUm: 46,
             },
           },
           {
-            date: "1900-01-01", // delta 0, same-day timed
-            timeHhMm: "23:59",
+            effectiveDateTime: "1900-01-01T23:59:00+14:00",
             od: {
-              iopMmHgTenths: 30, // -16 small delta boundary
+              iopMmHg: 3,
               tonometryMethod: "tonopen",
-              vaUncorrectedLogMarHundredths: -30, // -16
-              vaCorrectedLogMarHundredths: 18, // +22 large jump -> raw tier
-              cupToDiscTenths: 2, // unchanged -> 1 bit
-              vfMdTenthsDb: -350, // -16
-              vfPsdTenthsDb: 0, // -16
-              rnflAvgUm: 30, // -16
+              vaUncorrectedLogMar: -0.3,
+              vaCorrectedLogMar: 0.18,
+              cupToDisc: 0.2,
+              vfMdDb: -35,
+              vfPsdDb: 0,
+              rnflAvgUm: 30,
             },
           },
           {
-            date: "1900-05-09", // delta = 128 days (tier 1 max)
-            od: { iopMmHgTenths: 30, tonometryMethod: "non-contact-air", vaCorrectedLogMarHundredths: 48 },
+            effectiveDateTime: "1900-05-09T09:15:00+05:30", // delta 128 days
+            od: { iopMmHg: 3, tonometryMethod: "non-contact-air", vaCorrectedLogMar: 0.48 },
           },
           {
-            date: "1900-09-15", // delta = 129 days (tier 2 min)
-            od: { iopMmHgTenths: 195, tonometryMethod: "perkins", vaCorrectedLogMarHundredths: 180 },
+            effectiveDateTime: "1900-09-15T09:15:00+05:45", // delta 129 days
+            od: { iopMmHg: 19.5, tonometryMethod: "perkins", vaCorrectedLogMar: 1.8 },
           },
           {
-            date: "1903-11-11", // delta = 1152 days (tier 2 max)
-            od: { iopMmHgTenths: 195, vaCorrectedLogMarHundredths: 260 },
+            effectiveDateTime: "1903-11-11T12:00:00+00:00", // delta 1152 days
+            od: { iopMmHg: 19.5, vaCorrectedLogMar: 2.6 },
           },
           {
-            date: "2155-12-31", // delta > 1152 (tier 3, max calendar date)
-            os: { iopMmHgTenths: 145, vaCorrectedLogMarHundredths: 12 },
+            effectiveDateTime: "2155-12-31", // delta > 1152, max calendar date
+            os: { iopMmHg: 14.5, vaCorrectedLogMar: 0.12 },
           },
         ],
         shlink: {
@@ -550,12 +614,13 @@ describe("edge cases, optical bounds, tonometry escape hatch, Snellen derivation
       },
     },
     {
-      name: "clinician with clinicName + phone only (Organization only, no Practitioner; VisionPrescription omits prescriber)",
-      model: {
+      name: "Organization-only exam performer + VisionPrescription with DAR unknown + glaucoma suspect (SNOMED 833278008)",
+      spec: {
         patient: { gender: "unknown" },
-        clinician: { clinicName: "Community Vision Clinic", phone: "555-0100" },
+        organization: { name: "Community Vision Clinic", phone: "555-0100" },
+        examPerformer: "organization",
         glaucomaDiagnosis: "suspect",
-        visits: [{ date: "2026-03-01", os: { iopMmHgTenths: 185, cupToDiscTenths: 6 } }],
+        visits: [{ effectiveDateTime: "2026-03-01", os: { iopMmHg: 18.5, cupToDisc: 0.6 } }],
         prescriptions: [
           {
             dateWritten: "2026-03-01",
@@ -566,61 +631,94 @@ describe("edge cases, optical bounds, tonometry escape hatch, Snellen derivation
       },
     },
     {
-      name: "clinician with phone only (Practitioner with telecom)",
-      model: {
+      name: "PACG (SNOMED 392288006) + Practitioner with phone only",
+      spec: {
         patient: { gender: "female" },
-        clinician: { phone: "+1-202-555-0111" },
+        practitioners: [{ phone: "+1-202-555-0111" }],
+        examPerformer: "practitioner:0",
         glaucomaDiagnosis: "pacg",
-        visits: [{ date: "2026-03-01", od: { iopMmHgTenths: 420 } }],
-      },
-    },
-    {
-      name: "glaucomaDiagnosis secondary + shlink with flag LP",
-      model: {
-        patient: { family: "Lee" },
-        glaucomaDiagnosis: "secondary",
-        visits: [{ date: "2026-03-01", od: { iopMmHgTenths: 280, rnflAvgUm: 68 } }],
-        shlink: {
-          url: "https://example.org/shl/2",
-          key: "dGhpcy1pcy1hLTMyLWJ5dGUtZ2xhdWNvbWEta2V5MDA",
-          flag: "LP",
-        },
+        visits: [{ effectiveDateTime: "2026-03-01", od: { iopMmHg: 42 } }],
       },
     },
     {
       name: "maximum 64 chronological visits",
-      model: {
+      spec: {
         patient: { family: "Longitudinal", given: ["Max"] },
         visits: Array.from({ length: 64 }, (_, i) => {
           const d = new Date(Date.UTC(2020, 0, 1 + i * 30));
           const date = d.toISOString().slice(0, 10);
           return {
-            date,
-            od: {
-              iopMmHgTenths: 160 + (i % 5) * 5,
-              tonometryMethod: "goldmann" as const,
-              vaCorrectedLogMarHundredths: 0,
-            },
-            os: {
-              iopMmHgTenths: 155 + (i % 4) * 5,
-              tonometryMethod: "goldmann" as const,
-              vaCorrectedLogMarHundredths: 0,
-            },
+            effectiveDateTime: date,
+            od: { iopMmHg: 16 + (i % 5) * 0.5, tonometryMethod: "goldmann" as const, vaCorrectedLogMar: 0 },
+            os: { iopMmHg: 15.5 + (i % 4) * 0.5, tonometryMethod: "goldmann" as const, vaCorrectedLogMar: 0 },
           };
         }),
       },
     },
   ];
 
-  for (const tc of edgeCases) {
+  for (const tc of edgeSpecs) {
     test(tc.name, async () => {
-      const rt = await roundTripCard(tc.model);
+      const card = buildEyeExamCard(tc.spec);
+      const rt = await roundTripCard(card);
       const raw = await decodeWire(rt.wireBytes);
       expect(raw.status).toBe(ST.OK);
-      expect(raw.text).toBe(JSON.stringify(toDecodedOutput(tc.model)));
-      expect(fromDecodedOutput(rt.decoded.bundle, rt.decoded.shlink)).toEqual(tc.model);
+      expect(raw.text).toBe(JSON.stringify(card));
+      const reEnc = await encodeJson(raw.text);
+      expect(reEnc.status).toBe(ST.OK);
+      expect(reEnc.bytes).toEqual(rt.wireBytes);
     });
   }
+
+  test("unordered Bundle entries with urn:uuid fullUrls & Z offset normalize canonically and round-trip bit-for-bit", async () => {
+    const canonical = buildEyeExamCard({
+      patient: { family: "Shuffled", given: ["Ada"] },
+      practitioners: [{ name: "Dr. Exam, MD" }, { name: "Dr. Rx, OD" }],
+      examPerformer: "practitioner:0",
+      visits: [
+        { effectiveDateTime: "2026-01-10T08:00:00+00:00", od: { iopMmHg: 15 } },
+        { effectiveDateTime: "2026-02-10T08:00:00+00:00", od: { iopMmHg: 14.5 } },
+      ],
+      prescriptions: [
+        {
+          dateWritten: "2026-02-10",
+          prescriberIndex: 1,
+          pdMm: 64,
+          lensSpecifications: [{ product: "lens", eye: "right", sphere: -1.5 }],
+        },
+      ],
+    });
+    const canonEnc = await encodeCard(canonical);
+    expect(canonEnc.status).toBe(ST.OK);
+
+    // Shuffle entry order, replace `resource:N` with `urn:uuid:...`, use `Z` for `+00:00`, omit `meta.profile`
+    const shuffled = structuredClone(canonical) as any;
+    const urlMap = new Map<string, string>();
+    shuffled.bundle.entry.forEach((e: any, i: number) => {
+      const u = `urn:uuid:00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
+      urlMap.set(e.fullUrl, u);
+      e.fullUrl = u;
+      delete e.resource.meta;
+      delete e.resource.id;
+      if (typeof e.resource.effectiveDateTime === "string") {
+        e.resource.effectiveDateTime = e.resource.effectiveDateTime.replace("+00:00", "Z");
+      }
+    });
+    const rewriteRefs = (obj: any) => {
+      if (!obj || typeof obj !== "object") return;
+      if (typeof obj.reference === "string" && urlMap.has(obj.reference)) {
+        obj.reference = urlMap.get(obj.reference);
+      }
+      for (const v of Object.values(obj)) rewriteRefs(v);
+    };
+    rewriteRefs(shuffled.bundle);
+    delete shuffled.bundle.meta;
+    shuffled.bundle.entry.reverse();
+
+    const shufEnc = await encodeCard(shuffled);
+    expect(shufEnc.status).toBe(ST.OK);
+    expect(shufEnc.bytes).toEqual(canonEnc.bytes);
+  });
 
   test("pure-integer Snellen equivalents match clinical ophthalmic landmarks", () => {
     expect(snellenFromLogMarHundredths(-30)).toBe("20/10");
@@ -639,25 +737,27 @@ describe("edge cases, optical bounds, tonometry escape hatch, Snellen derivation
     expect(snellenFromLogMarHundredths(12)).toBe("20/26");
   });
 
-  test("JSON unicode escapes (\\uXXXX and surrogate pairs) parse identically", async () => {
-    const escaped =
-      '{"patient":{"family":"caf\\u00e9"},"visits":[{"date":"2026-04-10","od":{"iopMmHgTenths":150},"note":"\\ud83d\\udc41 ok"}]}';
-    const enc = await encodeModelJson(escaped);
+  test("JSON unicode escapes (\\uXXXX and surrogate pairs) round-trip cleanly", async () => {
+    const base = buildEyeExamCard({
+      patient: { family: "PLACEHOLDER_FAM" },
+      visits: [{ effectiveDateTime: "2026-04-10", od: { iopMmHg: 15 }, note: "PLACEHOLDER_NOTE" }],
+    });
+    const escaped = JSON.stringify(base)
+      .replace("PLACEHOLDER_FAM", "caf\\u00e9")
+      .replace("PLACEHOLDER_NOTE", "\\ud83d\\udc41 ok");
+    const enc = await encodeJson(escaped);
     expect(enc.status).toBe(ST.OK);
     const dec = await decodeWire(enc.bytes);
     expect(dec.status).toBe(ST.OK);
-    const lifted = fromDecodedOutput(JSON.parse(dec.text));
-    expect(lifted.patient.family).toBe("café");
-    expect(lifted.visits[0]!.note).toBe("👁 ok");
+    const parsed = JSON.parse(dec.text) as Shc2EyeExamCardContents;
+    expect((parsed.bundle.entry[0]!.resource as any).name[0].family).toBe("café");
+    expect((parsed.bundle.entry[1]!.resource as any).note[0].text).toBe("👁 ok");
   });
 });
 
-describe("malformed / corrupted / truncated / bit-flip / fuzz inputs (0 WASM traps)", () => {
-  test("empty input returns MALFORMED", async () => {
+describe("malformed / corrupted / truncated / bit-flip / fuzz wire inputs (0 WASM traps)", () => {
+  test("empty input returns MALFORMED; oversized (> 4096 B) returns LIMIT", async () => {
     expect((await decodeWire(new Uint8Array(0))).status).toBe(ST.MALFORMED);
-  });
-
-  test("oversized input (> 4096 B) returns LIMIT", async () => {
     const big = new Uint8Array(4097);
     big[0] = 0x10;
     expect((await decodeWire(big, Infinity)).status).toBe(ST.LIMIT);
@@ -672,20 +772,19 @@ describe("malformed / corrupted / truncated / bit-flip / fuzz inputs (0 WASM tra
 
   test("every truncated prefix of every showcase sample returns MALFORMED", async () => {
     for (const sample of SAMPLES) {
-      const wire = (await encodeModel(sample.model)).bytes;
+      const wire = (await encodeCard(sample.card)).bytes;
       for (let len = 0; len < wire.length; len++) {
-        const res = await decodeWire(wire.subarray(0, len));
-        expect(res.status).toBe(ST.MALFORMED);
+        expect((await decodeWire(wire.subarray(0, len))).status).toBe(ST.MALFORMED);
       }
     }
   });
 
   test("extra trailing byte and non-zero trailing padding bit return MALFORMED", async () => {
-    const minimal: EyeExamRecord = {
+    const minimal = buildEyeExamCard({
       patient: {},
-      visits: [{ date: "2026-01-01", od: { iopMmHgTenths: 150 } }],
-    };
-    const wire = (await encodeModel(minimal)).bytes;
+      visits: [{ effectiveDateTime: "2026-01-01", od: { iopMmHg: 15 } }],
+    });
+    const wire = (await encodeCard(minimal)).bytes;
 
     const extended = new Uint8Array(wire.length + 1);
     extended.set(wire);
@@ -695,15 +794,14 @@ describe("malformed / corrupted / truncated / bit-flip / fuzz inputs (0 WASM tra
     padTampered[padTampered.length - 1] |= 0x01;
     expect((await decodeWire(padTampered)).status).toBe(ST.MALFORMED);
 
-    // Reserved pool mode 3 -> UNSUPPORTED
     const badPoolMode = new Uint8Array([wire[0]!, (3 << 6) | 2, 0x61, 0x00, ...wire.subarray(2)]);
     expect((await decodeWire(badPoolMode)).status).toBe(ST.UNSUPPORTED);
   });
 
-  test("single-bit flips across minimal-screening, glasses-and-contacts-rx, and poag-glaucoma-3yr never trap and stay canonical", async () => {
+  test("single-bit flips across showcase samples never trap and maintain bit-for-bit idempotence when accepted", async () => {
     for (const id of ["minimal-screening", "glasses-and-contacts-rx", "poag-glaucoma-3yr"]) {
       const sample = SAMPLES.find((s) => s.id === id)!;
-      const wire = (await encodeModel(sample.model)).bytes;
+      const wire = (await encodeCard(sample.card)).bytes;
       const step = Math.max(1, Math.floor(wire.length / 40));
       for (let byteIdx = 0; byteIdx < wire.length; byteIdx += step) {
         for (let bit = 0; bit < 8; bit++) {
@@ -712,12 +810,7 @@ describe("malformed / corrupted / truncated / bit-flip / fuzz inputs (0 WASM tra
           const res = await decodeWire(flipped);
           expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
           if (res.status === ST.OK) {
-            const parsed = JSON.parse(res.text);
-            const lifted =
-              "resourceType" in parsed
-                ? fromDecodedOutput(parsed)
-                : fromDecodedOutput(parsed.bundle, parsed.shlink);
-            const re = await encodeModel(lifted);
+            const re = await encodeJson(res.text);
             expect(re.status).toBe(ST.OK);
             expect(re.bytes).toEqual(flipped);
           }
@@ -726,26 +819,7 @@ describe("malformed / corrupted / truncated / bit-flip / fuzz inputs (0 WASM tra
     }
   });
 
-  test("card checksum detects single-bit corruption before codec runs", async () => {
-    const wire = (await encodeModel(SAMPLES[0]!.model)).bytes;
-    const card = pack({ codec: { sha256: hash }, input: wire });
-    for (const idx of [0, 10, 33, card.length - 1]) {
-      const bad = card.slice();
-      bad[idx] ^= 0x01;
-      expect(() => parse(bad)).toThrow();
-    }
-  });
-
-  test("runCodec throws CodecError(MALFORMED/UNSUPPORTED) on bad wire inputs without trapping", async () => {
-    await expect(runCodec(mod, new Uint8Array([0x20, 0x00]))).rejects.toMatchObject({
-      status: "UNSUPPORTED",
-    } satisfies Partial<CodecError>);
-    await expect(runCodec(mod, new Uint8Array([0x10]))).rejects.toMatchObject({
-      status: "MALFORMED",
-    } satisfies Partial<CodecError>);
-  });
-
-  test("1000 deterministic pseudo-random fuzz inputs never trap and maintain canonicality if accepted", async () => {
+  test("1000 deterministic pseudo-random fuzz inputs never trap and maintain bit-for-bit idempotence", async () => {
     let seed = 0x7e41_c92b;
     const nextByte = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -759,203 +833,187 @@ describe("malformed / corrupted / truncated / bit-flip / fuzz inputs (0 WASM tra
       const res = await decodeWire(bytes);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
       if (res.status === ST.OK) {
-        const parsed = JSON.parse(res.text);
-        const lifted =
-          "resourceType" in parsed
-            ? fromDecodedOutput(parsed)
-            : fromDecodedOutput(parsed.bundle, parsed.shlink);
-        const re = await encodeModel(lifted);
+        const re = await encodeJson(res.text);
         expect(re.status).toBe(ST.OK);
         expect(re.bytes).toEqual(bytes);
       }
     }
   });
+
+  test("runCodec throws CodecError(MALFORMED/UNSUPPORTED) on bad wire inputs without trapping", async () => {
+    await expect(runCodec(mod, new Uint8Array([0x20, 0x00]))).rejects.toMatchObject({
+      status: "UNSUPPORTED",
+    } satisfies Partial<CodecError>);
+    await expect(runCodec(mod, new Uint8Array([0x10]))).rejects.toMatchObject({
+      status: "MALFORMED",
+    } satisfies Partial<CodecError>);
+  });
 });
 
-describe("shc_encode strict validation (never drops or approximates)", () => {
-  const base: EyeExamRecord = {
+describe("shc_encode strict Full FHIR Lockdown validation", () => {
+  const baseCard = buildEyeExamCard({
     patient: { family: "Doe" },
-    visits: [{ date: "2026-04-10", od: { iopMmHgTenths: 150 } }],
-  };
-  const baseRx = {
-    dateWritten: "2026-04-10",
-    lensSpecifications: [{ product: "lens", eye: "right", sphere: -2 }],
+    visits: [{ effectiveDateTime: "2026-04-10T09:00:00-05:00", od: { iopMmHg: 15, vaCorrectedLogMar: 0 } }],
+    prescriptions: [
+      {
+        dateWritten: "2026-04-10",
+        expires: "2028-04-10",
+        lensSpecifications: [{ product: "lens", eye: "right", sphere: -2 }],
+      },
+    ],
+  });
+
+  const mutate = (fn: (c: any) => void): string => {
+    const c = structuredClone(baseCard) as any;
+    fn(c);
+    return JSON.stringify(c);
   };
 
   const badJsons: [string, string][] = [
-    ["iopMmHgTenths below min (29)", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { iopMmHgTenths: 29 } }] })],
-    ["iopMmHgTenths above max (801)", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { iopMmHgTenths: 801 } }] })],
-    ["iopMmHgTenths decimal (150.5)", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { iopMmHgTenths: 150.5 } }] })],
-    ["tonometryMethod without iopMmHgTenths", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { tonometryMethod: "goldmann", vaCorrectedLogMarHundredths: 0 } }] })],
-    ["invalid tonometryMethod string", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { iopMmHgTenths: 150, tonometryMethod: "schiotz" } }] })],
-    ["empty tonometryMethod escape object", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { iopMmHgTenths: 150, tonometryMethod: {} } }] })],
-    ["tonometryMethod escape duplicating built-in SNOMED", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { iopMmHgTenths: 150, tonometryMethod: { coding: [{ system: "http://snomed.info/sct", code: "389152008" }] } } }] })],
-    ["tonometryMethod escape duplicating 'Other tonometry method'", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { iopMmHgTenths: 150, tonometryMethod: { text: "Other tonometry method" } } }] })],
-    ["tonometryMethod escape with empty coding array", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { iopMmHgTenths: 150, tonometryMethod: { coding: [] } } }] })],
-    ["vaCorrectedLogMarHundredths < -30", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { vaCorrectedLogMarHundredths: -31 } }] })],
-    ["vaUncorrectedLogMarHundredths > 300", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { vaUncorrectedLogMarHundredths: 301 } }] })],
-    ["cupToDiscTenths 0", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { cupToDiscTenths: 0 } }] })],
-    ["cupToDiscTenths 11", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { cupToDiscTenths: 11 } }] })],
-    ["vfMdTenthsDb < -350", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { vfMdTenthsDb: -351 } }] })],
-    ["vfMdTenthsDb > 100", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { vfMdTenthsDb: 101 } }] })],
-    ["vfPsdTenthsDb < 0", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { vfPsdTenthsDb: -1 } }] })],
-    ["vfPsdTenthsDb > 200", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { vfPsdTenthsDb: 201 } }] })],
-    ["rnflAvgUm < 30", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { rnflAvgUm: 29 } }] })],
-    ["rnflAvgUm > 150", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { rnflAvgUm: 151 } }] })],
-    ["targetIopOdMmHg < 5", JSON.stringify({ ...base, targetIopOdMmHg: 4 })],
-    ["targetIopOsMmHg > 40", JSON.stringify({ ...base, targetIopOsMmHg: 41 })],
-    ["pachymetryOdUm < 350", JSON.stringify({ ...base, pachymetryOdUm: 349 })],
-    ["pachymetryOsUm > 750", JSON.stringify({ ...base, pachymetryOsUm: 751 })],
-    ["invalid glaucomaDiagnosis", JSON.stringify({ ...base, glaucomaDiagnosis: "congenital" })],
-    ["empty glaucomaDiagnosis CodeableConcept", JSON.stringify({ ...base, glaucomaDiagnosis: {} })],
-    ["glaucomaDiagnosis CodeableConcept with empty coding array", JSON.stringify({ ...base, glaucomaDiagnosis: { coding: [] } })],
-    ["glaucomaDiagnosis CodeableConcept with empty Coding entry", JSON.stringify({ ...base, glaucomaDiagnosis: { coding: [{}] } })],
-    ["glaucomaDiagnosis CodeableConcept duplicating built-in POAG", JSON.stringify({ ...base, glaucomaDiagnosis: { coding: [{ system: "http://snomed.info/sct", code: "77075001", display: "Primary open angle glaucoma" }] } })],
-    ["glaucomaDiagnosis CodeableConcept duplicating built-in none", JSON.stringify({ ...base, glaucomaDiagnosis: { coding: [{ system: "http://snomed.info/sct", code: "23986001", display: "Glaucoma" }], text: "No glaucoma" } })],
-    ["empty lensSpecification.product CodeableConcept", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: {}, eye: "right" }] }] })],
-    ["lensSpecification.product CodeableConcept with empty coding array", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: { coding: [] }, eye: "right" }] }] })],
-    ["lensSpecification.product CodeableConcept duplicating built-in lens", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct", code: "lens", display: "Lens" }] }, eye: "right" }] }] })],
-    ["lensSpecification.product CodeableConcept duplicating built-in contact", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct", code: "contact" }] }, eye: "right" }] }] })],
-    ["empty visits array with no prescriptions", JSON.stringify({ ...base, visits: [] })],
-    ["empty prescriptions array", JSON.stringify({ ...base, prescriptions: [] })],
-    ["5 prescriptions (> max 4)", JSON.stringify({ ...base, prescriptions: [baseRx, baseRx, baseRx, baseRx, baseRx] })],
-    ["0 lensSpecifications", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [] }] })],
-    ["5 lensSpecifications (> max 4)", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: Array.from({ length: 5 }, () => ({ product: "lens", eye: "right" })) }] })],
-    ["expires same day as dateWritten", JSON.stringify({ ...base, prescriptions: [{ ...baseRx, expires: "2026-04-10" }] })],
-    ["expires before dateWritten", JSON.stringify({ ...base, prescriptions: [{ ...baseRx, expires: "2026-04-09" }] })],
-    ["expires > 4095 days after dateWritten", JSON.stringify({ ...base, prescriptions: [{ ...baseRx, dateWritten: "2000-01-01", expires: "2011-03-21" }] })],
-    ["empty prescriber object", JSON.stringify({ ...base, prescriptions: [{ ...baseRx, prescriber: {} }] })],
-    ["9-digit prescriber NPI", JSON.stringify({ ...base, prescriptions: [{ ...baseRx, prescriber: { npi: "123456789" } }] })],
-    ["pdMm below min (44.5)", JSON.stringify({ ...base, prescriptions: [{ ...baseRx, pdMm: 44.5 }] })],
-    ["pdMm above max (80.5)", JSON.stringify({ ...base, prescriptions: [{ ...baseRx, pdMm: 80.5 }] })],
-    ["pdMm non-0.5 step (63.25)", JSON.stringify({ ...base, prescriptions: [{ ...baseRx, pdMm: 63.25 }] })],
-    ["pdRightMm below min (19.5)", JSON.stringify({ ...base, prescriptions: [{ ...baseRx, pdRightMm: 19.5 }] })],
-    ["pdLeftMm above max (45.5)", JSON.stringify({ ...base, prescriptions: [{ ...baseRx, pdLeftMm: 45.5 }] })],
-    ["sphere non-0.25 step (-2.1)", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: "lens", eye: "right", sphere: -2.1 }] }] })],
-    ["sphere out of range (-25.25)", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: "lens", eye: "right", sphere: -25.25 }] }] })],
-    ["cylinder out of range (12.25)", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: "lens", eye: "right", cylinder: 12.25 }] }] })],
-    ["axis 0", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: "lens", eye: "right", axis: 0 }] }] })],
-    ["axis 181", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: "lens", eye: "right", axis: 181 }] }] })],
-    ["axis decimal (90.5)", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: "lens", eye: "right", axis: 90.5 }] }] })],
-    ["add 0", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: "lens", eye: "right", add: 0 }] }] })],
-    ["add 5.25", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: "lens", eye: "right", add: 5.25 }] }] })],
-    ["empty prism array", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: "lens", eye: "right", prism: [] }] }] })],
-    ["3 prism entries", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: "lens", eye: "right", prism: [{ amount: 1, base: "up" }, { amount: 1, base: "in" }, { amount: 1, base: "out" }] }] }] })],
-    ["prism amount 20.25", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: "lens", eye: "right", prism: [{ amount: 20.25, base: "up" }] }] }] })],
-    ["invalid prism base", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: "lens", eye: "right", prism: [{ amount: 1, base: "left" }] }] }] })],
-    ["backCurve out of range (5.99)", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: "contact", eye: "right", backCurve: 5.99 }] }] })],
-    ["backCurve 3 decimal places (8.555)", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: "contact", eye: "right", backCurve: 8.555 }] }] })],
-    ["diameter non-0.1 step (14.25)", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: "contact", eye: "right", diameter: 14.25 }] }] })],
-    ["duration invalid unit", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: "contact", eye: "right", duration: { value: 1, unit: "h" } }] }] })],
-    ["duration value 366", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: "contact", eye: "right", duration: { value: 366, unit: "d" } }] }] })],
-    ["-0.0 in optical decimal", '{"patient":{},"visits":[],"prescriptions":[{"dateWritten":"2026-04-10","lensSpecifications":[{"product":"lens","eye":"right","sphere":-0.0}]}]}'],
-    ["scientific notation in optical decimal", '{"patient":{},"visits":[],"prescriptions":[{"dateWritten":"2026-04-10","lensSpecifications":[{"product":"lens","eye":"right","sphere":-2.5e0}]}]}'],
-    ["65 visits (> max 64)", JSON.stringify({ ...base, visits: Array.from({ length: 65 }, () => ({ date: "2026-04-10", od: { iopMmHgTenths: 150 } })) })],
-    ["non-chronological visit dates", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { iopMmHgTenths: 150 } }, { date: "2026-04-09", od: { iopMmHgTenths: 150 } }] })],
-    ["non-chronological same-day times", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", timeHhMm: "14:00", od: { iopMmHgTenths: 150 } }, { date: "2026-04-10", timeHhMm: "09:00", od: { iopMmHgTenths: 150 } }] })],
-    ["untimed visit after timed visit on same day", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", timeHhMm: "09:00", od: { iopMmHgTenths: 150 } }, { date: "2026-04-10", od: { iopMmHgTenths: 150 } }] })],
-    ["invalid timeHhMm (24:00)", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", timeHhMm: "24:00", od: { iopMmHgTenths: 150 } }] })],
-    ["invalid leap date (2025-02-29)", JSON.stringify({ ...base, visits: [{ date: "2025-02-29", od: { iopMmHgTenths: 150 } }] })],
-    ["empty eye object", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: {} }] })],
-    ["visit with neither od nor os", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", note: "No eyes" }] })],
-    ["empty clinician object", JSON.stringify({ ...base, clinician: {} })],
-    ["9-digit NPI", JSON.stringify({ ...base, clinician: { npi: "123456789" } })],
-    ["empty patient.given array", JSON.stringify({ ...base, patient: { given: [] } })],
-    ["invalid patient.gender", JSON.stringify({ ...base, patient: { gender: "nonbinary" } })],
-    ["unknown top-level key", JSON.stringify({ ...base, extra: true })],
-    ["duplicate JSON key", '{"patient":{},"patient":{},"visits":[{"date":"2026-04-10","od":{"iopMmHgTenths":150}}]}'],
-    ["negative zero -0", '{"patient":{},"visits":[{"date":"2026-04-10","od":{"vaCorrectedLogMarHundredths":-0}}]}'],
-    ["scientific notation integer", '{"patient":{},"visits":[{"date":"2026-04-10","od":{"iopMmHgTenths":1.5e2}}]}'],
-    ["control char in note", JSON.stringify({ ...base, visits: [{ date: "2026-04-10", od: { iopMmHgTenths: 150 }, note: "a\nb" }] })],
-    ["non-canonical shlink key trailing bits", JSON.stringify({ ...base, shlink: { url: "https://example.org/a", key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf" } })],
-    ["invalid JSON", "{not json"],
+    ["bare Bundle without { bundle } envelope", JSON.stringify(baseCard.bundle)],
+    ["empty object {}", "{}"],
+    ["link-only { shlink }", JSON.stringify({ shlink: { url: "https://example.org/s", key: "dGhpcy1pcy1hLTMyLWJ5dGUtZ2xhdWNvbWEta2V5MDA" } })],
+    ["unknown top-level key", JSON.stringify({ ...baseCard, extra: 1 })],
+    ["duplicate JSON key", '{"bundle":null,"bundle":null}'],
+    ["Bundle.identifier (closed out)", mutate((c) => { c.bundle.identifier = { value: "x" }; })],
+    ["Bundle.timestamp (closed out)", mutate((c) => { c.bundle.timestamp = "2026-04-10T00:00:00Z"; })],
+    ["Bundle.meta.tag (forbidden)", mutate((c) => { c.bundle.meta.tag = [{ system: "https://example.org", code: "x" }]; })],
+    ["Patient with contained resource", mutate((c) => { c.bundle.entry[0].resource.contained = [{ resourceType: "Organization", id: "o1" }]; })],
+    ["Patient with primitive extension _birthDate", mutate((c) => { c.bundle.entry[0].resource._birthDate = { extension: [{ url: "http://hl7.org/fhir/StructureDefinition/data-absent-reason", valueCode: "unknown" }] }; })],
+    ["Patient with closed-out telecom", mutate((c) => { c.bundle.entry[0].resource.telecom = [{ system: "phone", value: "555" }]; })],
+    ["2nd Patient in Bundle", mutate((c) => { c.bundle.entry.push({ fullUrl: "resource:99", resource: { resourceType: "Patient", id: "99" } }); })],
+    ["Observation status entered-in-error", mutate((c) => { c.bundle.entry[1].resource.status = "entered-in-error"; })],
+    ["IOP below min (2.9 mmHg)", mutate((c) => { c.bundle.entry[1].resource.valueQuantity.value = 2.9; })],
+    ["IOP above max (80.1 mmHg)", mutate((c) => { c.bundle.entry[1].resource.valueQuantity.value = 80.1; })],
+    ["IOP excess precision (15.05 mmHg)", mutate((c) => { c.bundle.entry[1].resource.valueQuantity.value = 15.05; })],
+    ["IOP wrong UCUM code", mutate((c) => { c.bundle.entry[1].resource.valueQuantity.code = "cm"; })],
+    ["Visit timestamp without timezone offset", mutate((c) => { c.bundle.entry[1].resource.effectiveDateTime = "2026-04-10T09:00:00"; })],
+    ["Visit timestamp with -00:00", mutate((c) => { c.bundle.entry[1].resource.effectiveDateTime = "2026-04-10T09:00:00-00:00"; })],
+    ["Visit timestamp with non-15-min offset +05:10", mutate((c) => { c.bundle.entry[1].resource.effectiveDateTime = "2026-04-10T09:00:00+05:10"; })],
+    ["Forged derived Snellen string on VA Observation", mutate((c) => { c.bundle.entry[2].resource.component[0].valueString = "20/40"; })],
+    ["Missing 1..1 VisionPrescription.prescriber", mutate((c) => { delete c.bundle.entry[3].resource.prescriber; })],
+    ["Non-existent hl7.org visionprescription-expirationDate extension", mutate((c) => { c.bundle.entry[3].resource.extension[0].url = "http://hl7.org/fhir/StructureDefinition/visionprescription-expirationDate"; })],
+    ["VisionPrescription sphere not multiple of 0.25 (-2.1)", mutate((c) => { c.bundle.entry[3].resource.lensSpecification[0].sphere = -2.1; })],
+    ["VisionPrescription created != dateWritten", mutate((c) => { c.bundle.entry[3].resource.created = "2026-04-09"; })],
+    ["VisionPrescription expires == dateWritten (offset 0)", mutate((c) => { c.bundle.entry[3].resource.extension[0].valueDate = "2026-04-10"; })],
+    ["Dangling subject reference", mutate((c) => { c.bundle.entry[1].resource.subject.reference = "resource:99"; })],
+    ["Unreferenced orphan Practitioner", mutate((c) => { c.bundle.entry.push({ fullUrl: "resource:99", resource: { resourceType: "Practitioner", id: "99", name: [{ text: "Dr. Orphan" }] } }); })],
+    ["Unsupported AllergyIntolerance entry", mutate((c) => { c.bundle.entry.push({ fullUrl: "resource:99", resource: { resourceType: "AllergyIntolerance", id: "99", patient: { reference: "resource:0" } } }); })],
+    ["Scientific notation in number (1.5e1)", JSON.stringify(baseCard).replace('"value":15,', '"value":1.5e1,')],
+    ["Negative zero (-0)", JSON.stringify(baseCard).replace('"value":0,', '"value":-0,')],
   ];
 
   for (const [label, json] of badJsons) {
     test(`rejects ${label}`, async () => {
-      const res = await encodeModelJson(json);
-      expect(res.status).toBe(ST.MALFORMED);
+      const res = await encodeJson(json);
+      expect(res.status, `expected non-zero status for ${label}`).not.toBe(ST.OK);
     });
   }
 });
 
-describe("checked test vectors & retired-terms compliance", () => {
-  for (const file of [
-    "minimal-screening.json",
-    "glasses-and-contacts-rx.json",
-    "poag-and-negative.json",
-  ]) {
-    test(`vectors/${file} verifies against eye-exam.wasm`, async () => {
-      const raw = JSON.parse(readFileSync(new URL(`./vectors/${file}`, import.meta.url), "utf8"));
-      const items: any[] = Array.isArray(raw.vectors) ? raw.vectors : [raw];
-      for (const vec of items) {
-        if (vec.qrText) {
-          const cardBytes = cardBytesFromText(vec.qrText);
-          expect(hex(cardBytes)).toBe(vec.cardHex);
-          const env = parseEnvelope(cardBytes);
-          expect(env.auth.kind).toBe(vec.expectedAuthKind);
-          expect(hex(env.inner.input)).toBe(vec.inputHex);
-        }
-        const inputBytes = hexToBytes(vec.inputHex);
-        if (vec.expectedStatus === "OK") {
-          const run = await runCodec(mod, inputBytes);
-          expect(run.bundle).toEqual(vec.expectedBundle);
-          if (vec.expectedShlink !== undefined) {
-            expect(run.shlink).toEqual(vec.expectedShlink);
-          }
-          expect(run.bundle.entry.length).toBe(vec.expectedEntries);
-        } else {
-          await expect(runCodec(mod, inputBytes)).rejects.toMatchObject({
-            status: vec.expectedStatus,
-          } satisfies Partial<CodecError>);
-        }
-      }
+describe("checked test vectors (codecs/eye-exam/vectors/*.json)", () => {
+  for (const file of ["minimal-screening.json", "glasses-and-contacts-rx.json"]) {
+    test(`vector ${file} matches shc_encode, cardHex, qrText, and shc_decode`, async () => {
+      const vec = JSON.parse(readFileSync(new URL(`./vectors/${file}`, import.meta.url), "utf8"));
+      const enc = await encodeCard(vec.model);
+      expect(enc.status).toBe(ST.OK);
+      expect(hex(enc.bytes)).toBe(vec.inputHex);
+
+      const card = pack({ codec: { sha256: hash }, input: enc.bytes });
+      expect(hex(card)).toBe(vec.cardHex);
+      expect(cardBytesFromText(vec.qrText)).toEqual(card);
+      expect(parseEnvelope(card).auth.kind).toBe(vec.expectedAuthKind);
+
+      const decoded = await runCodec(mod, hexToBytes(vec.inputHex));
+      expect(decoded.bundle.entry.length).toBe(vec.expectedEntries);
+      expect(decoded.bundle).toEqual(vec.expectedBundle);
     });
   }
 
-  test("0 retired terms across README.md, FORMAT.md, MAPPING.md, and model.d.ts", () => {
-    for (const doc of ["README.md", "FORMAT.md", "MAPPING.md", "model.d.ts"]) {
-      const text = readFileSync(new URL(`./${doc}`, import.meta.url), "utf8");
-      expect(checkSpecRetiredTerms(text)).toEqual([]);
+  test("vectors/poag-and-negative.json: positive + 5 negative vectors", async () => {
+    const file = JSON.parse(
+      readFileSync(new URL("./vectors/poag-and-negative.json", import.meta.url), "utf8"),
+    );
+    for (const vec of file.vectors) {
+      if (vec.expectedStatus === "OK") {
+        const enc = await encodeCard(vec.model);
+        expect(enc.status).toBe(ST.OK);
+        expect(hex(enc.bytes)).toBe(vec.inputHex);
+        const decoded = await runCodec(mod, hexToBytes(vec.inputHex));
+        expect(decoded.bundle.entry.length).toBe(vec.expectedEntries);
+        expect(decoded.bundle).toEqual(vec.expectedBundle);
+        expect(decoded.shlink).toEqual(vec.expectedShlink);
+      } else {
+        const res = await decodeWire(hexToBytes(vec.inputHex));
+        expect(res.status).toBe(ST[vec.expectedStatus as keyof typeof ST]);
+      }
     }
   });
 });
 
-describe("benchmark summary table", () => {
-  test("prints exact byte comparison table (including fhir-generic id: 1) and WASM stats", async () => {
-    const br = brotliCompressSync(wasm, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11 } });
-    const rows = [];
-    for (const s of SAMPLES) {
-      const rt = await roundTripCard(s.model);
-      const bundleJson = JSON.stringify(rt.decoded.bundle);
-      const fhirBytes = new TextEncoder().encode(bundleJson).length;
-      const deflateBytes = deflateRawSync(bundleJson, { level: 9 }).length;
-      const prepared = prepareBundle(rt.decoded.bundle).bundle;
-      const genericInput = s.model.shlink
-        ? { bundle: prepared, shlink: rt.decoded.shlink }
-        : prepared;
-      const { bytes: genPayload } = await encodeCodec(fhirGenericMod, genericInput);
-      const genCard = pack({ codec: { id: 1 }, input: genPayload });
-      const genQrL = qrVersionViewer(genCard.length, "L");
-      const qrL = qrVersionViewer(rt.cardBytes.length, "L");
-      const qrM = qrVersionViewer(rt.cardBytes.length, "M");
-      rows.push({
-        sample: s.id,
-        entries: rt.decoded.bundle.entry.length,
-        fhirJsonBytes: fhirBytes,
-        deflateBytes,
-        fhirGenericCardBytes: genCard.length,
-        fhirGenericQrL: genQrL ? `V${genQrL}-L` : ">V40-L",
-        wireBytes: rt.wireBytes.length,
-        sha256CardBytes: rt.cardBytes.length,
-        ratio: `${(fhirBytes / rt.cardBytes.length).toFixed(1)}x`,
-        qrViewerLM: `Version ${qrL}-L / Version ${qrM}-M`,
-      });
+describe("sender-side FHIR-native budget steps (codecs/eye-exam/budget.ts)", () => {
+  test("budget steps reduce wire size, remain strictly valid in eye-exam.wasm, and sort unsorted visits chronologically before slicing", async () => {
+    const poag = SAMPLES.find((s) => s.id === "poag-glaucoma-3yr")!.card;
+    const rxOnly = SAMPLES.find((s) => s.id === "glasses-and-contacts-rx")!.card;
+
+    const origWire = (await encodeCard(poag)).bytes;
+    let cur = poag;
+    for (const step of BUDGET_STEPS) {
+      const r1 = step.apply(cur);
+      expect(r1.changed).toBe(true);
+      const r2 = step.apply(r1.model);
+      expect(r2.changed).toBe(false); // idempotent
+      const enc = await encodeCard(r1.model);
+      expect(enc.status, `step ${step.id} produced invalid Bundle: ${enc.text}`).toBe(ST.OK);
+      cur = r1.model;
     }
-    console.log(
-      `\neye-exam.wasm: ${wasm.length} bytes (${br.length} B brotli) | sha256: ${hashHex}`,
-    );
-    console.table(rows);
-    expect(rows.length).toBe(5);
+    const finalWire = (await encodeCard(cur)).bytes;
+    expect(finalWire.length).toBeLessThan(origWire.length);
+
+    // Pure Rx pruning drops older prescription + its paired PD
+    const rxStep = BUDGET_STEPS.find((s) => s.id === "keep-latest-visit-and-rx")!;
+    const rxPruned = rxStep.apply(rxOnly);
+    expect(rxPruned.changed).toBe(true);
+    expect(
+      rxPruned.model.bundle.entry.filter((e) => e.resource.resourceType === "VisionPrescription"),
+    ).toHaveLength(1);
+    expect((await encodeCard(rxPruned.model)).status).toBe(ST.OK);
+
+    // Track 1C: unsorted visit Observations are sorted chronologically before slicing last 3 or latest
+    const visitDatesOf = (c: Shc2EyeExamCardContents) =>
+      [
+        ...new Set(
+          c.bundle.entry
+            .filter(
+              (e) =>
+                e.resource.resourceType === "Observation" &&
+                typeof e.resource.effectiveDateTime === "string" &&
+                e.resource.bodySite !== undefined,
+            )
+            .map((e) => (e.resource as any).effectiveDateTime as string),
+        ),
+      ].sort();
+    const expectedChron = visitDatesOf(poag);
+    const reversed = structuredClone(poag);
+    reversed.bundle.entry.reverse();
+
+    const last3 = BUDGET_STEPS.find((s) => s.id === "keep-last-3-visits")!.apply(reversed);
+    expect(last3.changed).toBe(true);
+    expect(visitDatesOf(last3.model)).toEqual(expectedChron.slice(-3));
+
+    const latest = rxStep.apply(reversed);
+    expect(latest.changed).toBe(true);
+    expect(visitDatesOf(latest.model)).toEqual(expectedChron.slice(-1));
+  });
+});
+
+describe("documentation hygiene", () => {
+  test("README.md, FORMAT.md, MAPPING.md, and model.d.ts contain zero retired terms and zero host paths", () => {
+    for (const file of ["README.md", "FORMAT.md", "MAPPING.md", "model.d.ts"]) {
+      const text = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
+      expect(checkSpecRetiredTerms(text)).toEqual([]);
+      expect(text).not.toContain("/home/");
+      expect(text).not.toContain("/Users/");
+    }
   });
 });

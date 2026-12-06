@@ -434,7 +434,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<Pedigree> {
         }
         if mem.has_age_years {
             let age = r.read_bits(7)? as u8;
-            if age > MAX_AGE_YEARS {
+            if age < MIN_AGE_YEARS || age > MAX_AGE_YEARS {
                 return Err(malformed("ageYears out of range"));
             }
             mem.age_years = age;
@@ -464,6 +464,9 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<Pedigree> {
                 mem.consang_partner_index = r.read_bits(6)? as u8;
             }
             mem.fmh_status = r.read_bits(2)? as u8;
+            if mem.fmh_status as usize >= FMH_STATUS_NAMES.len() {
+                return Err(malformed("invalid family history status code"));
+            }
             if !mem.has_extra_graph() {
                 return Err(malformed("non-canonical empty extra-graph block"));
             }
@@ -493,7 +496,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<Pedigree> {
                 }
                 if cond.has_onset_age {
                     let age = r.read_bits(7)? as u8;
-                    if age > MAX_AGE_YEARS {
+                    if age < MIN_AGE_YEARS || age > MAX_AGE_YEARS {
                         return Err(malformed("onsetAgeYears out of range"));
                     }
                     cond.onset_age = age;

@@ -95,7 +95,7 @@ Immediately following the string pool section (minimum 4 bytes):
      - If `raw_key32 == 1`: 32 raw bytes directly in the structured stream (re-encoded to canonical 43-char base64url on decode).
      - If `raw_key32 == 0`: `klen` (`u8`, `1..=64`) followed by `klen` UTF-8 bytes; rejected as `MALFORMED` if decodable as a 32-byte base64url key.
    - **Optional `exp` (`has_exp == 1`):** canonical ULEB128 (`<= 2^53 - 1`).
-7. **End of input:** zero trailing bytes may remain (`MALFORMED` otherwise).
+8. **End of input:** zero trailing bytes may remain (`MALFORMED` otherwise).
 
 ## 5. Canonicality
 

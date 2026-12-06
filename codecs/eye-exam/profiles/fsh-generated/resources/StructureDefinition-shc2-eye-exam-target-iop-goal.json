@@ -1,0 +1,325 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-eye-exam-target-iop-goal",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-target-iop-goal",
+  "version": "0.1.0",
+  "name": "Shc2EyeExamTargetIopGoal",
+  "title": "SHC2 Eye Exam Closed Target IOP Goal",
+  "status": "draft",
+  "description": "Closed FHIR R4 Goal profile representing a right-eye or left-eye target upper-bound intraocular pressure.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Goal",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Goal",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Goal.meta.extension",
+        "path": "Goal.meta.extension",
+        "max": "0"
+      },
+      {
+        "id": "Goal.meta.versionId",
+        "path": "Goal.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Goal.meta.lastUpdated",
+        "path": "Goal.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Goal.meta.source",
+        "path": "Goal.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Goal.meta.security",
+        "path": "Goal.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Goal.meta.tag",
+        "path": "Goal.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Goal.implicitRules",
+        "path": "Goal.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Goal.language",
+        "path": "Goal.language",
+        "max": "0"
+      },
+      {
+        "id": "Goal.text",
+        "path": "Goal.text",
+        "max": "0"
+      },
+      {
+        "id": "Goal.contained",
+        "path": "Goal.contained",
+        "max": "0"
+      },
+      {
+        "id": "Goal.extension",
+        "path": "Goal.extension",
+        "max": "0"
+      },
+      {
+        "id": "Goal.modifierExtension",
+        "path": "Goal.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Goal.identifier",
+        "path": "Goal.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Goal.lifecycleStatus",
+        "path": "Goal.lifecycleStatus",
+        "fixedCode": "active"
+      },
+      {
+        "id": "Goal.achievementStatus",
+        "path": "Goal.achievementStatus",
+        "max": "0"
+      },
+      {
+        "id": "Goal.category",
+        "path": "Goal.category",
+        "max": "0"
+      },
+      {
+        "id": "Goal.priority",
+        "path": "Goal.priority",
+        "max": "0"
+      },
+      {
+        "id": "Goal.description.extension",
+        "path": "Goal.description.extension",
+        "max": "0"
+      },
+      {
+        "id": "Goal.description.coding",
+        "path": "Goal.description.coding",
+        "max": "0"
+      },
+      {
+        "id": "Goal.description.text",
+        "path": "Goal.description.text",
+        "min": 1,
+        "maxLength": 80
+      },
+      {
+        "id": "Goal.subject",
+        "path": "Goal.subject",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Goal.subject.id",
+        "path": "Goal.subject.id",
+        "max": "0"
+      },
+      {
+        "id": "Goal.subject.extension",
+        "path": "Goal.subject.extension",
+        "max": "0"
+      },
+      {
+        "id": "Goal.subject.reference",
+        "path": "Goal.subject.reference",
+        "min": 1
+      },
+      {
+        "id": "Goal.subject.type",
+        "path": "Goal.subject.type",
+        "max": "0"
+      },
+      {
+        "id": "Goal.subject.identifier",
+        "path": "Goal.subject.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Goal.subject.display",
+        "path": "Goal.subject.display",
+        "max": "0"
+      },
+      {
+        "id": "Goal.start[x]",
+        "path": "Goal.start[x]",
+        "max": "0"
+      },
+      {
+        "id": "Goal.target",
+        "path": "Goal.target",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Goal.target.extension",
+        "path": "Goal.target.extension",
+        "max": "0"
+      },
+      {
+        "id": "Goal.target.modifierExtension",
+        "path": "Goal.target.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Goal.target.measure",
+        "path": "Goal.target.measure",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Goal.target.measure.coding",
+        "path": "Goal.target.measure.coding",
+        "min": 1,
+        "max": "1",
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-eye-exam-iop-loinc"
+        }
+      },
+      {
+        "id": "Goal.target.measure.coding.system",
+        "path": "Goal.target.measure.coding.system",
+        "min": 1,
+        "fixedUri": "http://loinc.org"
+      },
+      {
+        "id": "Goal.target.measure.coding.code",
+        "path": "Goal.target.measure.coding.code",
+        "min": 1
+      },
+      {
+        "id": "Goal.target.measure.text",
+        "path": "Goal.target.measure.text",
+        "max": "0"
+      },
+      {
+        "id": "Goal.target.detail[x]",
+        "path": "Goal.target.detail[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Range"
+          }
+        ]
+      },
+      {
+        "id": "Goal.target.detail[x].extension",
+        "path": "Goal.target.detail[x].extension",
+        "max": "0"
+      },
+      {
+        "id": "Goal.target.detail[x].low",
+        "path": "Goal.target.detail[x].low",
+        "max": "0"
+      },
+      {
+        "id": "Goal.target.detail[x].high",
+        "path": "Goal.target.detail[x].high",
+        "min": 1,
+        "constraint": [
+          {
+            "key": "shc2-eye-target-iop-range",
+            "severity": "error",
+            "human": "Target IOP upper bound must be an integer in 5..40 mmHg",
+            "expression": "value >= 5 and value <= 40",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-target-iop-goal"
+          }
+        ]
+      },
+      {
+        "id": "Goal.target.detail[x].high.extension",
+        "path": "Goal.target.detail[x].high.extension",
+        "max": "0"
+      },
+      {
+        "id": "Goal.target.detail[x].high.value",
+        "path": "Goal.target.detail[x].high.value",
+        "min": 1
+      },
+      {
+        "id": "Goal.target.detail[x].high.unit",
+        "path": "Goal.target.detail[x].high.unit",
+        "min": 1,
+        "fixedString": "mmHg"
+      },
+      {
+        "id": "Goal.target.detail[x].high.system",
+        "path": "Goal.target.detail[x].high.system",
+        "min": 1,
+        "fixedUri": "http://unitsofmeasure.org"
+      },
+      {
+        "id": "Goal.target.detail[x].high.code",
+        "path": "Goal.target.detail[x].high.code",
+        "min": 1,
+        "fixedCode": "mm[Hg]"
+      },
+      {
+        "id": "Goal.target.due[x]",
+        "path": "Goal.target.due[x]",
+        "max": "0"
+      },
+      {
+        "id": "Goal.statusDate",
+        "path": "Goal.statusDate",
+        "max": "0"
+      },
+      {
+        "id": "Goal.statusReason",
+        "path": "Goal.statusReason",
+        "max": "0"
+      },
+      {
+        "id": "Goal.expressedBy",
+        "path": "Goal.expressedBy",
+        "max": "0"
+      },
+      {
+        "id": "Goal.addresses",
+        "path": "Goal.addresses",
+        "max": "0"
+      },
+      {
+        "id": "Goal.note",
+        "path": "Goal.note",
+        "max": "0"
+      },
+      {
+        "id": "Goal.outcomeCode",
+        "path": "Goal.outcomeCode",
+        "max": "0"
+      },
+      {
+        "id": "Goal.outcomeReference",
+        "path": "Goal.outcomeReference",
+        "max": "0"
+      }
+    ]
+  }
+}

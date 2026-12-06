@@ -1,0 +1,325 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-genetic-pedigree-patient",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-patient",
+  "version": "0.1.0",
+  "name": "Shc2GeneticPedigreePatient",
+  "title": "SHC2 Genetic Pedigree Proband Patient",
+  "status": "draft",
+  "description": "Closed FHIR R4 Patient representing the proband (index 0) of a genetic pedigree.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Patient",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Patient",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Patient",
+        "path": "Patient",
+        "constraint": [
+          {
+            "key": "shc2-ped-pat-idx-zero",
+            "severity": "error",
+            "human": "Proband Patient must have pedigree-member-index = 0",
+            "expression": "extension('https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index').value = 0",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-patient"
+          }
+        ]
+      },
+      {
+        "id": "Patient.meta.versionId",
+        "path": "Patient.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Patient.meta.lastUpdated",
+        "path": "Patient.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Patient.meta.source",
+        "path": "Patient.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Patient.meta.security",
+        "path": "Patient.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Patient.meta.tag",
+        "path": "Patient.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Patient.implicitRules",
+        "path": "Patient.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Patient.language",
+        "path": "Patient.language",
+        "max": "0"
+      },
+      {
+        "id": "Patient.text",
+        "path": "Patient.text",
+        "max": "0"
+      },
+      {
+        "id": "Patient.contained",
+        "path": "Patient.contained",
+        "max": "0"
+      },
+      {
+        "id": "Patient.extension",
+        "path": "Patient.extension",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "url"
+            }
+          ],
+          "rules": "closed"
+        },
+        "min": 1
+      },
+      {
+        "id": "Patient.extension:memberIndex",
+        "path": "Patient.extension",
+        "sliceName": "memberIndex",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Patient.extension:motherIndex",
+        "path": "Patient.extension",
+        "sliceName": "motherIndex",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Patient.extension:fatherIndex",
+        "path": "Patient.extension",
+        "sliceName": "fatherIndex",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-father-index"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Patient.extension:adopted",
+        "path": "Patient.extension",
+        "sliceName": "adopted",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-adopted"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Patient.extension:twinGroup",
+        "path": "Patient.extension",
+        "sliceName": "twinGroup",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-twin-group"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Patient.extension:monozygotic",
+        "path": "Patient.extension",
+        "sliceName": "monozygotic",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-monozygotic"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Patient.extension:consanguineousPartnerIndex",
+        "path": "Patient.extension",
+        "sliceName": "consanguineousPartnerIndex",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-consanguineous-partner-index"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Patient.extension:memberId",
+        "path": "Patient.extension",
+        "sliceName": "memberId",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Patient.extension:displayLabel",
+        "path": "Patient.extension",
+        "sliceName": "displayLabel",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Patient.extension:ageYears",
+        "path": "Patient.extension",
+        "sliceName": "ageYears",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Patient.modifierExtension",
+        "path": "Patient.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Patient.identifier",
+        "path": "Patient.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Patient.active",
+        "path": "Patient.active",
+        "max": "0"
+      },
+      {
+        "id": "Patient.name",
+        "path": "Patient.name",
+        "max": "1",
+        "type": [
+          {
+            "code": "HumanName",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-human-name"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Patient.telecom",
+        "path": "Patient.telecom",
+        "max": "0"
+      },
+      {
+        "id": "Patient.gender",
+        "path": "Patient.gender",
+        "min": 1
+      },
+      {
+        "id": "Patient.address",
+        "path": "Patient.address",
+        "max": "0"
+      },
+      {
+        "id": "Patient.maritalStatus",
+        "path": "Patient.maritalStatus",
+        "max": "0"
+      },
+      {
+        "id": "Patient.multipleBirth[x]",
+        "path": "Patient.multipleBirth[x]",
+        "max": "0"
+      },
+      {
+        "id": "Patient.photo",
+        "path": "Patient.photo",
+        "max": "0"
+      },
+      {
+        "id": "Patient.contact",
+        "path": "Patient.contact",
+        "max": "0"
+      },
+      {
+        "id": "Patient.communication",
+        "path": "Patient.communication",
+        "max": "0"
+      },
+      {
+        "id": "Patient.generalPractitioner",
+        "path": "Patient.generalPractitioner",
+        "max": "0"
+      },
+      {
+        "id": "Patient.managingOrganization",
+        "path": "Patient.managingOrganization",
+        "max": "0"
+      },
+      {
+        "id": "Patient.link",
+        "path": "Patient.link",
+        "max": "0"
+      }
+    ]
+  }
+}

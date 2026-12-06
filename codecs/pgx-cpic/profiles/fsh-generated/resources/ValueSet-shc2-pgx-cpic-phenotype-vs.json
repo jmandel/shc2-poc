@@ -1,0 +1,68 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2PgxCpicPhenotypeVS",
+  "id": "shc2-pgx-cpic-phenotype-vs",
+  "title": "SHC2 PGx-CPIC Predicted Phenotype LOINC Answer Codes",
+  "description": "Closed set of LOINC Answer codes emitted on codec-derived PGx-CPIC predicted phenotype Observations.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-pgx-cpic-phenotype-vs",
+  "experimental": false,
+  "compose": {
+    "include": [
+      {
+        "system": "http://loinc.org",
+        "concept": [
+          {
+            "code": "LA25391-6",
+            "display": "Normal metabolizer"
+          },
+          {
+            "code": "LA10317-8",
+            "display": "Intermediate metabolizer"
+          },
+          {
+            "code": "LA9657-3",
+            "display": "Poor metabolizer"
+          },
+          {
+            "code": "LA25390-8",
+            "display": "Rapid metabolizer"
+          },
+          {
+            "code": "LA10315-2",
+            "display": "Ultrarapid metabolizer"
+          },
+          {
+            "code": "LA25393-2",
+            "display": "Normal function"
+          },
+          {
+            "code": "LA25395-7",
+            "display": "Decreased function"
+          },
+          {
+            "code": "LA25394-0",
+            "display": "Poor function"
+          },
+          {
+            "code": "LA25392-4",
+            "display": "Increased function"
+          },
+          {
+            "code": "LA19542-2",
+            "display": "Low risk"
+          },
+          {
+            "code": "LA19541-4",
+            "display": "High risk"
+          },
+          {
+            "code": "LA11884-6",
+            "display": "Indeterminate"
+          }
+        ]
+      }
+    ]
+  }
+}

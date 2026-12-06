@@ -6,65 +6,280 @@
       "description": "3-member proband + mother + father nuclear pedigree with SNOMED CT conditions.",
       "codec": "genetic-pedigree",
       "model": {
-        "recordedDate": "2026-04-12",
-        "indication": "Routine nuclear family health history",
-        "members": [
-          {
-            "id": "P0",
-            "name": {
-              "family": "Chen",
-              "given": [
-                "Maya"
-              ]
+        "bundle": {
+          "resourceType": "Bundle",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle"
+            ]
+          },
+          "type": "collection",
+          "entry": [
+            {
+              "fullUrl": "resource:0",
+              "resource": {
+                "resourceType": "Patient",
+                "id": "0",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-patient"
+                  ]
+                },
+                "extension": [
+                  {
+                    "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+                    "valueInteger": 0
+                  },
+                  {
+                    "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index",
+                    "valueInteger": 1
+                  },
+                  {
+                    "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-father-index",
+                    "valueInteger": 2
+                  },
+                  {
+                    "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+                    "valueString": "P0"
+                  },
+                  {
+                    "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+                    "valueQuantity": {
+                      "value": 35,
+                      "unit": "yr",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "a"
+                    }
+                  }
+                ],
+                "name": [
+                  {
+                    "family": "Chen",
+                    "given": [
+                      "Maya"
+                    ]
+                  }
+                ],
+                "gender": "female",
+                "birthDate": "1991",
+                "deceasedBoolean": false
+              }
             },
-            "sex": "female",
-            "birthYear": 1991,
-            "vitalStatus": "living",
-            "ageYears": 35,
-            "relationToProband": "self",
-            "motherIndex": 1,
-            "fatherIndex": 2
-          },
-          {
-            "id": "M1",
-            "displayLabel": "Mother",
-            "sex": "female",
-            "birthYear": 1963,
-            "vitalStatus": "living",
-            "ageYears": 63,
-            "relationToProband": "mother",
-            "conditions": [
-              {
-                "condition": "hypertension",
-                "onsetAgeYears": 55
+            {
+              "fullUrl": "resource:1",
+              "resource": {
+                "resourceType": "Group",
+                "id": "pedigree",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-group"
+                  ]
+                },
+                "extension": [
+                  {
+                    "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-recorded-date",
+                    "valueDate": "2026-04-12"
+                  },
+                  {
+                    "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-proband",
+                    "valueReference": {
+                      "reference": "resource:0"
+                    }
+                  },
+                  {
+                    "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-indication",
+                    "valueString": "Routine nuclear family health history"
+                  }
+                ],
+                "type": "person",
+                "actual": true,
+                "name": "Family Pedigree",
+                "quantity": 3,
+                "member": [
+                  {
+                    "entity": {
+                      "reference": "resource:0"
+                    }
+                  }
+                ]
               }
-            ]
-          },
-          {
-            "id": "F1",
-            "displayLabel": "Father",
-            "sex": "male",
-            "birthYear": 1961,
-            "vitalStatus": "living",
-            "ageYears": 65,
-            "relationToProband": "father",
-            "conditions": [
-              {
-                "condition": "type2-diabetes",
-                "onsetAgeYears": 58
+            },
+            {
+              "fullUrl": "resource:2",
+              "resource": {
+                "resourceType": "FamilyMemberHistory",
+                "id": "member-1",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+                  ]
+                },
+                "extension": [
+                  {
+                    "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+                    "valueInteger": 1
+                  },
+                  {
+                    "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+                    "valueString": "M1"
+                  },
+                  {
+                    "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+                    "valueString": "Mother"
+                  },
+                  {
+                    "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+                    "valueQuantity": {
+                      "value": 63,
+                      "unit": "yr",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "a"
+                    }
+                  }
+                ],
+                "status": "completed",
+                "patient": {
+                  "reference": "resource:0"
+                },
+                "date": "2026-04-12",
+                "name": "Mother",
+                "relationship": {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                      "code": "MTH",
+                      "display": "mother"
+                    }
+                  ]
+                },
+                "sex": {
+                  "coding": [
+                    {
+                      "system": "http://hl7.org/fhir/administrative-gender",
+                      "code": "female",
+                      "display": "Female"
+                    }
+                  ]
+                },
+                "bornString": "1963",
+                "deceasedBoolean": false,
+                "condition": [
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://snomed.info/sct",
+                          "code": "38341003",
+                          "display": "Hypertensive disorder"
+                        }
+                      ]
+                    },
+                    "onsetAge": {
+                      "value": 55,
+                      "unit": "yr",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "a"
+                    }
+                  }
+                ]
               }
-            ]
-          }
-        ]
+            },
+            {
+              "fullUrl": "resource:3",
+              "resource": {
+                "resourceType": "FamilyMemberHistory",
+                "id": "member-2",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+                  ]
+                },
+                "extension": [
+                  {
+                    "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+                    "valueInteger": 2
+                  },
+                  {
+                    "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+                    "valueString": "F1"
+                  },
+                  {
+                    "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+                    "valueString": "Father"
+                  },
+                  {
+                    "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+                    "valueQuantity": {
+                      "value": 65,
+                      "unit": "yr",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "a"
+                    }
+                  }
+                ],
+                "status": "completed",
+                "patient": {
+                  "reference": "resource:0"
+                },
+                "date": "2026-04-12",
+                "name": "Father",
+                "relationship": {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                      "code": "FTH",
+                      "display": "father"
+                    }
+                  ]
+                },
+                "sex": {
+                  "coding": [
+                    {
+                      "system": "http://hl7.org/fhir/administrative-gender",
+                      "code": "male",
+                      "display": "Male"
+                    }
+                  ]
+                },
+                "bornString": "1961",
+                "deceasedBoolean": false,
+                "condition": [
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://snomed.info/sct",
+                          "code": "44054006",
+                          "display": "Diabetes mellitus type 2"
+                        }
+                      ]
+                    },
+                    "onsetAge": {
+                      "value": 58,
+                      "unit": "yr",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "a"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
       },
       "inputHex": "0266d8b6734204b46642c1bc6873c42f219bde179d5d5b186be4867bc921d2388c3a7961ebe58788b42a08012768d46084006860e2fe229b9054306f830f4e80",
-      "cardHex": "00c31f9f1804476ba529eb37283614d53a20da19f2707d455dcc00adb32ee493000266d8b6734204b46642c1bc6873c42f219bde179d5d5b186be4867bc921d2388c3a7961ebe58788b42a08012768d46084006860e2fe229b9054306f830f4e808269",
-      "qrText": "shc2:/0021454058055379930299421966542902058639451701969783166293427145950150435580084879974609992011146005501879036341333303909460052412685659068740286940306255917192003684810764606790874695681110927854533346322727117889441390813633407570313346105",
+      "cardHex": "002a9cd2debfca3f32a1af60dc8f8b013601c479af59969e424cc1d27f9daebce30266d8b6734204b46642c1bc6873c42f219bde179d5d5b186be4867bc921d2388c3a7961ebe58788b42a08012768d46084006860e2fe229b9054306f830f4e805542",
+      "qrText": "shc2:/0004685304107821817788593546255503391263532322963672521687938857416235920695861117542609992011146005501879036341333303909460052412685659068740286940306255917192003684810764606790874695681110927854533346322727117889441390813633407570313301066",
       "expectedAuthKind": "none",
       "expectedStatus": "OK",
       "expectedEntries": 4,
       "expectedBundle": {
         "resourceType": "Bundle",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle"
+          ]
+        },
         "type": "collection",
         "entry": [
           {
@@ -72,6 +287,11 @@
             "resource": {
               "resourceType": "Patient",
               "id": "0",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-patient"
+                ]
+              },
               "extension": [
                 {
                   "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
@@ -117,6 +337,11 @@
             "resource": {
               "resourceType": "Group",
               "id": "pedigree",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-group"
+                ]
+              },
               "extension": [
                 {
                   "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-recorded-date",
@@ -139,44 +364,8 @@
               "quantity": 3,
               "member": [
                 {
-                  "extension": [
-                    {
-                      "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
-                      "valueInteger": 0
-                    },
-                    {
-                      "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index",
-                      "valueInteger": 1
-                    },
-                    {
-                      "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-father-index",
-                      "valueInteger": 2
-                    }
-                  ],
                   "entity": {
                     "reference": "resource:0"
-                  }
-                },
-                {
-                  "extension": [
-                    {
-                      "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
-                      "valueInteger": 1
-                    }
-                  ],
-                  "entity": {
-                    "reference": "resource:2"
-                  }
-                },
-                {
-                  "extension": [
-                    {
-                      "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
-                      "valueInteger": 2
-                    }
-                  ],
-                  "entity": {
-                    "reference": "resource:3"
                   }
                 }
               ]
@@ -187,6 +376,11 @@
             "resource": {
               "resourceType": "FamilyMemberHistory",
               "id": "member-1",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+                ]
+              },
               "extension": [
                 {
                   "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
@@ -199,6 +393,15 @@
                 {
                   "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
                   "valueString": "Mother"
+                },
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+                  "valueQuantity": {
+                    "value": 63,
+                    "unit": "yr",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "a"
+                  }
                 }
               ],
               "status": "completed",
@@ -226,12 +429,6 @@
                 ]
               },
               "bornString": "1963",
-              "ageAge": {
-                "value": 63,
-                "unit": "yr",
-                "system": "http://unitsofmeasure.org",
-                "code": "a"
-              },
               "deceasedBoolean": false,
               "condition": [
                 {
@@ -259,6 +456,11 @@
             "resource": {
               "resourceType": "FamilyMemberHistory",
               "id": "member-2",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+                ]
+              },
               "extension": [
                 {
                   "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
@@ -271,6 +473,15 @@
                 {
                   "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
                   "valueString": "Father"
+                },
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+                  "valueQuantity": {
+                    "value": 65,
+                    "unit": "yr",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "a"
+                  }
                 }
               ],
               "status": "completed",
@@ -298,12 +509,6 @@
                 ]
               },
               "bornString": "1961",
-              "ageAge": {
-                "value": 65,
-                "unit": "yr",
-                "system": "http://unitsofmeasure.org",
-                "code": "a"
-              },
               "deceasedBoolean": false,
               "condition": [
                 {

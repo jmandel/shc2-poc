@@ -1,0 +1,329 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-eye-exam-medication-statement",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-medication-statement",
+  "version": "0.1.0",
+  "name": "Shc2EyeExamMedicationStatement",
+  "title": "SHC2 Eye Exam Closed Ophthalmic Drop Regimen",
+  "status": "draft",
+  "description": "Closed FHIR R4 MedicationStatement profile for topical ocular hypotensive medication regimen.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "MedicationStatement",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/MedicationStatement",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "MedicationStatement.meta.extension",
+        "path": "MedicationStatement.meta.extension",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.meta.versionId",
+        "path": "MedicationStatement.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.meta.lastUpdated",
+        "path": "MedicationStatement.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.meta.source",
+        "path": "MedicationStatement.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.meta.security",
+        "path": "MedicationStatement.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.meta.tag",
+        "path": "MedicationStatement.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.implicitRules",
+        "path": "MedicationStatement.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.language",
+        "path": "MedicationStatement.language",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.text",
+        "path": "MedicationStatement.text",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.contained",
+        "path": "MedicationStatement.contained",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.extension",
+        "path": "MedicationStatement.extension",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.modifierExtension",
+        "path": "MedicationStatement.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.identifier",
+        "path": "MedicationStatement.identifier",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.basedOn",
+        "path": "MedicationStatement.basedOn",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.partOf",
+        "path": "MedicationStatement.partOf",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.status",
+        "path": "MedicationStatement.status",
+        "fixedCode": "active"
+      },
+      {
+        "id": "MedicationStatement.statusReason",
+        "path": "MedicationStatement.statusReason",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.category",
+        "path": "MedicationStatement.category",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.medication[x]",
+        "path": "MedicationStatement.medication[x]",
+        "type": [
+          {
+            "code": "CodeableConcept"
+          }
+        ]
+      },
+      {
+        "id": "MedicationStatement.medication[x].extension",
+        "path": "MedicationStatement.medication[x].extension",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.medication[x].coding",
+        "path": "MedicationStatement.medication[x].coding",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.medication[x].text",
+        "path": "MedicationStatement.medication[x].text",
+        "min": 1,
+        "maxLength": 160
+      },
+      {
+        "id": "MedicationStatement.subject",
+        "path": "MedicationStatement.subject",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "MedicationStatement.subject.id",
+        "path": "MedicationStatement.subject.id",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.subject.extension",
+        "path": "MedicationStatement.subject.extension",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.subject.reference",
+        "path": "MedicationStatement.subject.reference",
+        "min": 1
+      },
+      {
+        "id": "MedicationStatement.subject.type",
+        "path": "MedicationStatement.subject.type",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.subject.identifier",
+        "path": "MedicationStatement.subject.identifier",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.subject.display",
+        "path": "MedicationStatement.subject.display",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.context",
+        "path": "MedicationStatement.context",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.effective[x]",
+        "path": "MedicationStatement.effective[x]",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.dateAsserted",
+        "path": "MedicationStatement.dateAsserted",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.informationSource",
+        "path": "MedicationStatement.informationSource",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.derivedFrom",
+        "path": "MedicationStatement.derivedFrom",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.reasonCode",
+        "path": "MedicationStatement.reasonCode",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.reasonReference",
+        "path": "MedicationStatement.reasonReference",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.note",
+        "path": "MedicationStatement.note",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.dosage",
+        "path": "MedicationStatement.dosage",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "MedicationStatement.dosage.extension",
+        "path": "MedicationStatement.dosage.extension",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.dosage.modifierExtension",
+        "path": "MedicationStatement.dosage.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.dosage.sequence",
+        "path": "MedicationStatement.dosage.sequence",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.dosage.text",
+        "path": "MedicationStatement.dosage.text",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.dosage.additionalInstruction",
+        "path": "MedicationStatement.dosage.additionalInstruction",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.dosage.patientInstruction",
+        "path": "MedicationStatement.dosage.patientInstruction",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.dosage.timing",
+        "path": "MedicationStatement.dosage.timing",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.dosage.asNeeded[x]",
+        "path": "MedicationStatement.dosage.asNeeded[x]",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.dosage.site",
+        "path": "MedicationStatement.dosage.site",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.dosage.route",
+        "path": "MedicationStatement.dosage.route",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "MedicationStatement.dosage.route.coding",
+        "path": "MedicationStatement.dosage.route.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "MedicationStatement.dosage.route.coding.system",
+        "path": "MedicationStatement.dosage.route.coding.system",
+        "min": 1,
+        "fixedUri": "http://snomed.info/sct"
+      },
+      {
+        "id": "MedicationStatement.dosage.route.coding.code",
+        "path": "MedicationStatement.dosage.route.coding.code",
+        "min": 1,
+        "fixedCode": "54485002"
+      },
+      {
+        "id": "MedicationStatement.dosage.route.text",
+        "path": "MedicationStatement.dosage.route.text",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.dosage.method",
+        "path": "MedicationStatement.dosage.method",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.dosage.doseAndRate",
+        "path": "MedicationStatement.dosage.doseAndRate",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.dosage.maxDosePerPeriod",
+        "path": "MedicationStatement.dosage.maxDosePerPeriod",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.dosage.maxDosePerAdministration",
+        "path": "MedicationStatement.dosage.maxDosePerAdministration",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.dosage.maxDosePerLifetime",
+        "path": "MedicationStatement.dosage.maxDosePerLifetime",
+        "max": "0"
+      }
+    ]
+  }
+}

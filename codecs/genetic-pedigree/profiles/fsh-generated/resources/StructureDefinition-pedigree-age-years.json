@@ -1,0 +1,59 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "pedigree-age-years",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years",
+  "version": "0.1.0",
+  "name": "PedigreeAgeYears",
+  "title": "Pedigree Age in Years",
+  "status": "draft",
+  "description": "Recorded age in whole years (1..120 yr, UCUM 'a') carried on Patient or on FamilyMemberHistory alongside bornString without violating FHIR R4 fhs-1.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "context": [
+    {
+      "type": "element",
+      "expression": "Patient"
+    },
+    {
+      "type": "element",
+      "expression": "FamilyMemberHistory"
+    }
+  ],
+  "type": "Extension",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Extension",
+        "path": "Extension",
+        "short": "Pedigree Age in Years",
+        "definition": "Recorded age in whole years (1..120 yr, UCUM 'a') carried on Patient or on FamilyMemberHistory alongside bornString without violating FHIR R4 fhs-1."
+      },
+      {
+        "id": "Extension.extension",
+        "path": "Extension.extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.url",
+        "path": "Extension.url",
+        "fixedUri": "https://lab.smarthealth.cards/StructureDefinition/pedigree-age-years"
+      },
+      {
+        "id": "Extension.value[x]",
+        "path": "Extension.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-age-quantity"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "resourceType": "CodeSystem",
+  "status": "draft",
+  "content": "complete",
+  "name": "PedigreeVariantStatusCS",
+  "id": "pedigree-variant-status",
+  "title": "SHC2 Pedigree Variant Segregation Status",
+  "description": "Pedigree-specific familial variant segregation statuses supplementing LOINC clinical significance answer codes.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/CodeSystem/pedigree-variant-status",
+  "concept": [
+    {
+      "code": "obligate-carrier",
+      "display": "Obligate carrier",
+      "definition": "Obligate carrier inferred from pedigree segregation."
+    },
+    {
+      "code": "negative-tested",
+      "display": "Tested negative for familial variant",
+      "definition": "Tested negative for the known familial variant (absent)."
+    },
+    {
+      "code": "carrier",
+      "display": "Carrier",
+      "definition": "Confirmed heterozygous or hemizygous variant carrier."
+    }
+  ],
+  "caseSensitive": true,
+  "experimental": false,
+  "count": 3
+}

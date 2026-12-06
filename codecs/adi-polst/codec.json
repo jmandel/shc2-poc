@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/adi-polst/adi-polst.wasm",
-  "sha256": "a340bc19c925dd1ef9daec6b2b5d319b4162c7b152d9569086c84c8699def2cd",
-  "wasmBytes": 99436,
-  "brotliBytes": 39474,
+  "sha256": "cbbfd9137f2d7bd2e9d64d7fc2aacc7a67be82e4ea38fb828a64c6794439f465",
+  "wasmBytes": 144947,
+  "brotliBytes": 52697,
   "exports": [
     "memory",
     "shc_alloc",
@@ -26,6 +26,11 @@
     "fhirVersion": "4.0.1",
     "bundleType": "document",
     "canonical": true,
+    "profileHints": [
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle",
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-composition",
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-consent"
+    ],
     "hasEncode": true,
     "maxMemoryPages": 256
   },

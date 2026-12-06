@@ -1,0 +1,80 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "pedigree-counselor",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-counselor",
+  "version": "0.1.0",
+  "name": "PedigreeCounselor",
+  "title": "Pedigree Genetic Counselor Reference",
+  "status": "draft",
+  "description": "Reference to the genetic counselor or clinician Practitioner who recorded the pedigree.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "context": [
+    {
+      "type": "element",
+      "expression": "Group"
+    }
+  ],
+  "type": "Extension",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Extension",
+        "path": "Extension",
+        "short": "Pedigree Genetic Counselor Reference",
+        "definition": "Reference to the genetic counselor or clinician Practitioner who recorded the pedigree."
+      },
+      {
+        "id": "Extension.extension",
+        "path": "Extension.extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.url",
+        "path": "Extension.url",
+        "fixedUri": "https://lab.smarthealth.cards/StructureDefinition/pedigree-counselor"
+      },
+      {
+        "id": "Extension.value[x]",
+        "path": "Extension.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-practitioner"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Extension.value[x].extension",
+        "path": "Extension.value[x].extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.value[x].reference",
+        "path": "Extension.value[x].reference",
+        "min": 1
+      },
+      {
+        "id": "Extension.value[x].type",
+        "path": "Extension.value[x].type",
+        "max": "0"
+      },
+      {
+        "id": "Extension.value[x].identifier",
+        "path": "Extension.value[x].identifier",
+        "max": "0"
+      },
+      {
+        "id": "Extension.value[x].display",
+        "path": "Extension.value[x].display",
+        "max": "0"
+      }
+    ]
+  }
+}

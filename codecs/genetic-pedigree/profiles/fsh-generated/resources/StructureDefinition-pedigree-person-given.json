@@ -1,0 +1,53 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "pedigree-person-given",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-person-given",
+  "version": "0.1.0",
+  "name": "PedigreePersonGiven",
+  "title": "Pedigree Relative Given Name",
+  "status": "draft",
+  "description": "Structured given name for a non-proband family member (repeatable up to 4).",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "context": [
+    {
+      "type": "element",
+      "expression": "FamilyMemberHistory"
+    }
+  ],
+  "type": "Extension",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Extension",
+        "path": "Extension",
+        "short": "Pedigree Relative Given Name",
+        "definition": "Structured given name for a non-proband family member (repeatable up to 4)."
+      },
+      {
+        "id": "Extension.extension",
+        "path": "Extension.extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.url",
+        "path": "Extension.url",
+        "fixedUri": "https://lab.smarthealth.cards/StructureDefinition/pedigree-person-given"
+      },
+      {
+        "id": "Extension.value[x]",
+        "path": "Extension.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "string"
+          }
+        ],
+        "maxLength": 48
+      }
+    ]
+  }
+}

@@ -1,24 +1,28 @@
 /**
  * pgx-cpic.ts — Clinical visualization plugin for the `pgx-cpic` SHA-256 extension codec.
  *
- * Pure FHIR R4 Bundle consumer: parses Patient, Organization (performing lab), DiagnosticReport,
- * per-gene Genotype (LOINC 84413-4) and Predicted Phenotype (LOINC 53040-2) Observations, and
- * CPIC DetectedIssue drug-gene alerts into a severity-grouped clinical decision support view
- * and pharmacogene matrix table.
+ * Pure FHIR R4 Bundle consumer: parses Patient, Organization (performing lab), DiagnosticReport
+ * (`genomic-report`, LOINC 51969-4 / 81247-9), per-gene Genotype (LOINC 84413-4) and Predicted
+ * Phenotype (LOINC 53040-2) Observations, and Genomics Reporting 3.0.0 `therapeutic-implication`
+ * Observations (with fallback support for generic `DetectedIssue` alerts) into a severity-grouped
+ * clinical decision support view and pharmacogene matrix table.
  */
 import { bundleResources, codingsOf, esc, pluginCssFor, profilesOf } from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
-const PGX_OBS_LOINC = new Set(["84413-4", "53040-2"]);
+const PGX_OBS_CODES = new Set(["84413-4", "53040-2", "therapeutic-implication"]);
+const PGX_REPORT_LOINC = new Set(["51969-4", "81247-9"]);
 
 export function scorePgxCpic(bundle: any): number {
   let score = 0;
+  if (profilesOf(bundle).some((p) => p.includes("shc2-pgx-cpic-"))) return 100;
   for (const r of bundleResources(bundle)) {
+    if (profilesOf(r).some((p) => p.includes("shc2-pgx-cpic-"))) return 100;
     if (r.resourceType === "DiagnosticReport") {
       if (profilesOf(r).some((p) => p.includes("genomics-reporting"))) return 100;
-      if (codingsOf(r.code).some((c) => c.code === "51969-4")) score = Math.max(score, 85);
+      if (codingsOf(r.code).some((c) => PGX_REPORT_LOINC.has(c.code))) score = Math.max(score, 85);
     } else if (r.resourceType === "Observation") {
-      if (codingsOf(r.code).some((c) => PGX_OBS_LOINC.has(c.code))) score = Math.max(score, 85);
+      if (codingsOf(r.code).some((c) => PGX_OBS_CODES.has(c.code))) score = Math.max(score, 85);
     }
   }
   return score;
@@ -120,6 +124,7 @@ function parseBundle(bundle: any): {
 
   const genoList: { fullUrl: string; obs: any }[] = [];
   const phenoList: { fullUrl: string; obs: any }[] = [];
+  const implicationList: { fullUrl: string; obs: any }[] = [];
   const issueList: any[] = [];
 
   for (const e of entries) {
@@ -138,9 +143,16 @@ function parseBundle(bundle: any): {
       if (r.conclusion) conclusion = String(r.conclusion);
     } else if (r.resourceType === "Observation") {
       const codes: string[] = Array.isArray(r.code?.coding) ? r.code.coding.map((c: any) => String(c?.code ?? "")) : [];
+      const profs = profilesOf(r);
       const id = String(r.id ?? "");
       if (!testDate && r.effectiveDateTime) testDate = String(r.effectiveDateTime);
-      if (codes.includes("84413-4") || id.startsWith("geno-")) {
+      if (
+        codes.includes("therapeutic-implication") ||
+        profs.some((p) => p.includes("therapeutic-implication")) ||
+        id.startsWith("implication-")
+      ) {
+        implicationList.push({ fullUrl, obs: r });
+      } else if (codes.includes("84413-4") || id.startsWith("geno-")) {
         genoList.push({ fullUrl, obs: r });
       } else if (codes.includes("53040-2") || id.startsWith("pheno-")) {
         phenoList.push({ fullUrl, obs: r });
@@ -212,8 +224,107 @@ function parseBundle(bundle: any): {
     else row.interpretation = "abnormal";
   }
 
-  // Parse DetectedIssue alerts
+  // Parse Genomics Reporting 3.0.0 therapeutic-implication Observations
   const alerts: AlertItem[] = [];
+  for (const { obs: r } of implicationList) {
+    const interp0 = Array.isArray(r.interpretation) ? r.interpretation[0] : null;
+    const rawSevText = String(interp0?.text ?? "").trim().toLowerCase();
+    const rawSevCode = String(interp0?.coding?.[0]?.code ?? "").trim().toUpperCase();
+    const severity: Severity =
+      rawSevText === "high" || rawSevCode === "AA" || rawSevCode === "HH"
+        ? "high"
+        : rawSevText === "low"
+        ? "low"
+        : "moderate";
+
+    const evidenceRefs: string[] = [];
+    if (Array.isArray(r.derivedFrom)) {
+      for (const df of r.derivedFrom) {
+        if (df?.reference) evidenceRefs.push(String(df.reference));
+      }
+    }
+
+    let linkedRow: GeneRow | undefined;
+    for (const ref of evidenceRefs) {
+      if (byRef.has(ref)) {
+        linkedRow = byRef.get(ref);
+        break;
+      }
+    }
+
+    const drugs: DrugRef[] = [];
+    let implication = "";
+    let recommendation = "";
+    let geneContext = "";
+
+    const comps = Array.isArray(r.component) ? r.component : [];
+    for (const c of comps) {
+      const cCodes = codingsOf(c?.code).map((x) => x.code);
+      if (cCodes.includes("51963-7")) {
+        const vcc = c?.valueCodeableConcept;
+        const c0 = Array.isArray(vcc?.coding) ? vcc.coding[0] : null;
+        const name = String(vcc?.text || c0?.display || "");
+        const rxnorm = String(c0?.code ?? "");
+        if (name && !drugs.some((d) => d.name.toLowerCase() === name.toLowerCase())) {
+          drugs.push({ name, rxnorm });
+        }
+      } else if (cCodes.includes("therapeutic-implication")) {
+        const rawText = String(c?.valueCodeableConcept?.text ?? c?.valueCodeableConcept?.coding?.[0]?.display ?? "").trim();
+        if (rawText) {
+          const colonIdx = rawText.indexOf(": ");
+          if (colonIdx > 0 && colonIdx < 80) {
+            geneContext = rawText.slice(0, colonIdx).trim();
+            implication = rawText.slice(colonIdx + 2).trim();
+          } else {
+            implication = rawText;
+          }
+        }
+      } else if (cCodes.includes("conclusion-string")) {
+        if (typeof c?.valueString === "string" && c.valueString.trim()) {
+          recommendation = c.valueString.trim();
+        }
+      }
+    }
+
+    let guidelineUrl = "";
+    const notes = Array.isArray(r.note) ? r.note : [];
+    for (const n of notes) {
+      const txt = String(n?.text ?? "").trim();
+      if (!txt) continue;
+      if (!guidelineUrl) {
+        const m = txt.match(/https?:\/\/\S+/i);
+        if (m && isSafeHttpUrl(m[0])) guidelineUrl = m[0].trim();
+      }
+      if (!recommendation && txt.startsWith("Recommendation:")) {
+        recommendation = txt
+          .slice("Recommendation:".length)
+          .replace(/\s*\[CPIC guideline snapshot[^\]]*\]\s*$/i, "")
+          .trim();
+      }
+    }
+
+    if (!linkedRow && geneContext) {
+      const token = geneContext.split(/\s+/)[0]?.toLowerCase() ?? "";
+      linkedRow = byGeneName.get(token);
+    }
+    const geneLabel = linkedRow?.gene || (geneContext ? geneContext.split(/\s+/)[0] ?? "Pharmacogene" : "Pharmacogene");
+
+    const alert: AlertItem = {
+      id: String(r.id ?? `implication-${alerts.length + 1}`),
+      severity,
+      drugs,
+      geneLabel,
+      geneContext: geneContext || (linkedRow ? `${linkedRow.gene} ${linkedRow.diplotype} (${linkedRow.phenotype})` : ""),
+      implication,
+      recommendation,
+      guidelineUrl,
+      evidenceRefs,
+    };
+    alerts.push(alert);
+    if (linkedRow) linkedRow.alerts.push(alert);
+  }
+
+  // Fallback: parse DetectedIssue alerts for generic Bundles
   for (const r of issueList) {
     const rawSev = String(r.severity ?? "moderate").toLowerCase();
     const severity: Severity = rawSev === "high" ? "high" : rawSev === "low" ? "low" : "moderate";

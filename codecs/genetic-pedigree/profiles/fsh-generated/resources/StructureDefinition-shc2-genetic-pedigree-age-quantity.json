@@ -1,0 +1,66 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-genetic-pedigree-age-quantity",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-age-quantity",
+  "version": "0.1.0",
+  "name": "Shc2GeneticPedigreeAgeQuantity",
+  "title": "SHC2 Genetic Pedigree Closed Age Quantity",
+  "status": "draft",
+  "description": "Closed UCUM Quantity in whole years (1..120 yr, code 'a') used by pedigree-age-years.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Quantity",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Quantity",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Quantity",
+        "path": "Quantity",
+        "constraint": [
+          {
+            "key": "shc2-ped-age-range",
+            "severity": "error",
+            "human": "Age in whole years must be an integer between 1 and 120 inclusive",
+            "expression": "value >= 1 and value <= 120",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-age-quantity"
+          }
+        ]
+      },
+      {
+        "id": "Quantity.extension",
+        "path": "Quantity.extension",
+        "max": "0"
+      },
+      {
+        "id": "Quantity.value",
+        "path": "Quantity.value",
+        "min": 1
+      },
+      {
+        "id": "Quantity.comparator",
+        "path": "Quantity.comparator",
+        "max": "0"
+      },
+      {
+        "id": "Quantity.unit",
+        "path": "Quantity.unit",
+        "min": 1,
+        "fixedString": "yr"
+      },
+      {
+        "id": "Quantity.system",
+        "path": "Quantity.system",
+        "min": 1,
+        "fixedUri": "http://unitsofmeasure.org"
+      },
+      {
+        "id": "Quantity.code",
+        "path": "Quantity.code",
+        "min": 1,
+        "fixedCode": "a"
+      }
+    ]
+  }
+}

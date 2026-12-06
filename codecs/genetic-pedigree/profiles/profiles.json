@@ -1,0 +1,12 @@
+{
+  "codec": "genetic-pedigree",
+  "fhirVersion": "4.0.1",
+  "baseIg": null,
+  "baseBundleProfile": "http://hl7.org/fhir/StructureDefinition/Bundle",
+  "closedBundleProfile": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle",
+  "resourcesDir": "fsh-generated/resources",
+  "positiveDir": "fixtures/positive",
+  "negativeDir": "fixtures/negative",
+  "validateExamples": true,
+  "directFhirInput": true
+}

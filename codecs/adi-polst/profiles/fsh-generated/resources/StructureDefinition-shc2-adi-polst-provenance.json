@@ -1,0 +1,324 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-adi-polst-provenance",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-provenance",
+  "version": "0.1.0",
+  "name": "Shc2AdiPolstProvenance",
+  "title": "SHC2 ADI/POLST Closed Attestation Provenance",
+  "status": "draft",
+  "description": "Closed FHIR R4 Provenance profile for Advance Directive / POLST attestation, verified THO activity (v3-DocumentCompletion#LA or v3-DataOperation#CREATE), witnesses, and ASTM signatures.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Provenance",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Provenance",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Provenance.meta.versionId",
+        "path": "Provenance.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.meta.lastUpdated",
+        "path": "Provenance.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.meta.source",
+        "path": "Provenance.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.meta.security",
+        "path": "Provenance.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.meta.tag",
+        "path": "Provenance.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.implicitRules",
+        "path": "Provenance.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.language",
+        "path": "Provenance.language",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.text",
+        "path": "Provenance.text",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.contained",
+        "path": "Provenance.contained",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.extension",
+        "path": "Provenance.extension",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.modifierExtension",
+        "path": "Provenance.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.target",
+        "path": "Provenance.target",
+        "max": "1",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-composition"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Provenance.target.extension",
+        "path": "Provenance.target.extension",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.target.reference",
+        "path": "Provenance.target.reference",
+        "min": 1
+      },
+      {
+        "id": "Provenance.target.type",
+        "path": "Provenance.target.type",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.target.identifier",
+        "path": "Provenance.target.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.target.display",
+        "path": "Provenance.target.display",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.occurred[x]",
+        "path": "Provenance.occurred[x]",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.policy",
+        "path": "Provenance.policy",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.location",
+        "path": "Provenance.location",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.reason",
+        "path": "Provenance.reason",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.activity",
+        "path": "Provenance.activity",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-codeable-concept"
+            ]
+          }
+        ],
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-adi-polst-provenance-activity"
+        }
+      },
+      {
+        "id": "Provenance.agent",
+        "path": "Provenance.agent",
+        "max": "4"
+      },
+      {
+        "id": "Provenance.agent.extension",
+        "path": "Provenance.agent.extension",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.agent.modifierExtension",
+        "path": "Provenance.agent.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.agent.type",
+        "path": "Provenance.agent.type",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-codeable-concept"
+            ]
+          }
+        ],
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-adi-polst-provenance-agent-type"
+        }
+      },
+      {
+        "id": "Provenance.agent.role",
+        "path": "Provenance.agent.role",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.agent.who",
+        "path": "Provenance.agent.who",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient",
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-practitioner",
+              "http://hl7.org/fhir/StructureDefinition/RelatedPerson"
+            ]
+          }
+        ],
+        "constraint": [
+          {
+            "key": "shc2-adi-ref-or-display",
+            "severity": "error",
+            "human": "Reference must carry either reference or display (not both empty)",
+            "expression": "reference.exists() or display.exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-provenance"
+          }
+        ]
+      },
+      {
+        "id": "Provenance.agent.who.extension",
+        "path": "Provenance.agent.who.extension",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.agent.who.type",
+        "path": "Provenance.agent.who.type",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.agent.who.identifier",
+        "path": "Provenance.agent.who.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.agent.who.display",
+        "path": "Provenance.agent.who.display",
+        "maxLength": 96
+      },
+      {
+        "id": "Provenance.agent.onBehalfOf",
+        "path": "Provenance.agent.onBehalfOf",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.entity",
+        "path": "Provenance.entity",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.signature",
+        "path": "Provenance.signature",
+        "max": "2"
+      },
+      {
+        "id": "Provenance.signature.extension",
+        "path": "Provenance.signature.extension",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.signature.type",
+        "path": "Provenance.signature.type",
+        "max": "1",
+        "type": [
+          {
+            "code": "Coding",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-coding"
+            ]
+          }
+        ],
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-adi-polst-signature-type"
+        }
+      },
+      {
+        "id": "Provenance.signature.who",
+        "path": "Provenance.signature.who",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient",
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-practitioner"
+            ]
+          }
+        ],
+        "constraint": [
+          {
+            "key": "shc2-adi-ref-or-display",
+            "severity": "error",
+            "human": "Reference must carry either reference or display (not both empty)",
+            "expression": "reference.exists() or display.exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-provenance"
+          }
+        ]
+      },
+      {
+        "id": "Provenance.signature.who.extension",
+        "path": "Provenance.signature.who.extension",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.signature.who.type",
+        "path": "Provenance.signature.who.type",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.signature.who.identifier",
+        "path": "Provenance.signature.who.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.signature.onBehalfOf",
+        "path": "Provenance.signature.onBehalfOf",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.signature.targetFormat",
+        "path": "Provenance.signature.targetFormat",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.signature.sigFormat",
+        "path": "Provenance.signature.sigFormat",
+        "max": "0"
+      },
+      {
+        "id": "Provenance.signature.data",
+        "path": "Provenance.signature.data",
+        "max": "0"
+      }
+    ]
+  }
+}

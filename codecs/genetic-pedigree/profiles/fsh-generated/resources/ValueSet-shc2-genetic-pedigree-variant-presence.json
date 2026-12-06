@@ -1,0 +1,28 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2GeneticPedigreeVariantPresenceVS",
+  "id": "shc2-genetic-pedigree-variant-presence",
+  "title": "SHC2 Genetic Pedigree Variant Presence",
+  "description": "LOINC presence/absence answer codes emitted on proband genetic variant Observations.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-genetic-pedigree-variant-presence",
+  "experimental": false,
+  "compose": {
+    "include": [
+      {
+        "system": "http://loinc.org",
+        "concept": [
+          {
+            "code": "LA9633-4",
+            "display": "Present"
+          },
+          {
+            "code": "LA9634-2",
+            "display": "Absent"
+          }
+        ]
+      }
+    ]
+  }
+}

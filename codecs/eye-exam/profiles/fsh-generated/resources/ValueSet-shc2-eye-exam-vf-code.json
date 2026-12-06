@@ -1,0 +1,27 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2EyeExamVfCodeVS",
+  "id": "shc2-eye-exam-vf-code",
+  "title": "SHC2 Eye Exam Visual Field Metric Codes",
+  "description": "Automated perimetry visual field metric codes (Mean Deviation and Pattern Standard Deviation).",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-eye-exam-vf-code",
+  "compose": {
+    "include": [
+      {
+        "system": "https://lab.smarthealth.cards/CodeSystem/eye-exam",
+        "concept": [
+          {
+            "code": "vf-mean-deviation",
+            "display": "Visual field mean deviation"
+          },
+          {
+            "code": "vf-pattern-std-dev",
+            "display": "Visual field pattern standard deviation"
+          }
+        ]
+      }
+    ]
+  }
+}

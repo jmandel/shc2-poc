@@ -1,0 +1,507 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-pgx-cpic-genomic-report",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-genomic-report",
+  "version": "0.1.0",
+  "name": "Shc2PgxCpicGenomicReport",
+  "title": "SHC2 PGx-CPIC Closed Genomic Report",
+  "status": "draft",
+  "description": "Strictly closed FHIR R4 DiagnosticReport derived from hl7.fhir.uv.genomics-reporting#3.0.0 genomic-report (LOINC#51969-4).",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "DiagnosticReport",
+  "baseDefinition": "http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genomic-report",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "DiagnosticReport.meta.extension",
+        "path": "DiagnosticReport.meta.extension",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.meta.versionId",
+        "path": "DiagnosticReport.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.meta.lastUpdated",
+        "path": "DiagnosticReport.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.meta.source",
+        "path": "DiagnosticReport.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.meta.security",
+        "path": "DiagnosticReport.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.meta.tag",
+        "path": "DiagnosticReport.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.implicitRules",
+        "path": "DiagnosticReport.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.language",
+        "path": "DiagnosticReport.language",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.text",
+        "path": "DiagnosticReport.text",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.contained",
+        "path": "DiagnosticReport.contained",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.extension",
+        "path": "DiagnosticReport.extension",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.extension:recommended-action",
+        "path": "DiagnosticReport.extension",
+        "sliceName": "recommended-action",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.extension:genomic-risk-assessment",
+        "path": "DiagnosticReport.extension",
+        "sliceName": "genomic-risk-assessment",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.extension:coded-note",
+        "path": "DiagnosticReport.extension",
+        "sliceName": "coded-note",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.extension:supporting-info",
+        "path": "DiagnosticReport.extension",
+        "sliceName": "supporting-info",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.extension:genomic-study",
+        "path": "DiagnosticReport.extension",
+        "sliceName": "genomic-study",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.extension:hla-genotyping-results-allele-database",
+        "path": "DiagnosticReport.extension",
+        "sliceName": "hla-genotyping-results-allele-database",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.extension:hla-genotyping-results-glstring",
+        "path": "DiagnosticReport.extension",
+        "sliceName": "hla-genotyping-results-glstring",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.extension:workflow-relatedArtifact",
+        "path": "DiagnosticReport.extension",
+        "sliceName": "workflow-relatedArtifact",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.modifierExtension",
+        "path": "DiagnosticReport.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.identifier",
+        "path": "DiagnosticReport.identifier",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.basedOn",
+        "path": "DiagnosticReport.basedOn",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.status",
+        "path": "DiagnosticReport.status",
+        "fixedCode": "final"
+      },
+      {
+        "id": "DiagnosticReport.category",
+        "path": "DiagnosticReport.category",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "coding"
+            }
+          ],
+          "description": "Slice based on the category code pattern",
+          "rules": "closed"
+        },
+        "max": "1"
+      },
+      {
+        "id": "DiagnosticReport.category:Genetics",
+        "path": "DiagnosticReport.category",
+        "sliceName": "Genetics"
+      },
+      {
+        "id": "DiagnosticReport.category:Genetics.extension",
+        "path": "DiagnosticReport.category.extension",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.category:Genetics.coding",
+        "path": "DiagnosticReport.category.coding",
+        "type": [
+          {
+            "code": "Coding",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-coding"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "DiagnosticReport.category:Genetics.text",
+        "path": "DiagnosticReport.category.text",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.code",
+        "path": "DiagnosticReport.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "DiagnosticReport.code.coding",
+        "path": "DiagnosticReport.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "DiagnosticReport.code.text",
+        "path": "DiagnosticReport.code.text",
+        "fixedString": "CPIC Pharmacogenomics Diplotype Panel"
+      },
+      {
+        "id": "DiagnosticReport.subject",
+        "path": "DiagnosticReport.subject",
+        "min": 1,
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "DiagnosticReport.subject.extension",
+        "path": "DiagnosticReport.subject.extension",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.subject.reference",
+        "path": "DiagnosticReport.subject.reference",
+        "min": 1
+      },
+      {
+        "id": "DiagnosticReport.subject.type",
+        "path": "DiagnosticReport.subject.type",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.subject.identifier",
+        "path": "DiagnosticReport.subject.identifier",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.subject.display",
+        "path": "DiagnosticReport.subject.display",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.encounter",
+        "path": "DiagnosticReport.encounter",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.effective[x]",
+        "path": "DiagnosticReport.effective[x]",
+        "min": 1,
+        "constraint": [
+          {
+            "key": "shc2-pgx-date-ymd",
+            "severity": "error",
+            "human": "Date must be a full YYYY-MM-DD calendar date (matching u16 wire day encoding)",
+            "expression": "$this.toString().matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-genomic-report"
+          }
+        ]
+      },
+      {
+        "id": "DiagnosticReport.issued",
+        "path": "DiagnosticReport.issued",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.performer",
+        "path": "DiagnosticReport.performer",
+        "max": "1",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-organization"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "DiagnosticReport.performer.extension",
+        "path": "DiagnosticReport.performer.extension",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.performer.reference",
+        "path": "DiagnosticReport.performer.reference",
+        "min": 1
+      },
+      {
+        "id": "DiagnosticReport.performer.type",
+        "path": "DiagnosticReport.performer.type",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.performer.identifier",
+        "path": "DiagnosticReport.performer.identifier",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.performer.display",
+        "path": "DiagnosticReport.performer.display",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.resultsInterpreter",
+        "path": "DiagnosticReport.resultsInterpreter",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.specimen",
+        "path": "DiagnosticReport.specimen",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.result",
+        "path": "DiagnosticReport.result",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "profile",
+              "path": "resolve()"
+            }
+          ],
+          "description": "Slice based on the reference profile and code pattern",
+          "rules": "closed"
+        },
+        "min": 1
+      },
+      {
+        "id": "DiagnosticReport.result:diagnostic-implication",
+        "path": "DiagnosticReport.result",
+        "sliceName": "diagnostic-implication",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.result:therapeutic-implication",
+        "path": "DiagnosticReport.result",
+        "sliceName": "therapeutic-implication",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-therapeutic-implication"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "DiagnosticReport.result:therapeutic-implication.extension",
+        "path": "DiagnosticReport.result.extension",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.result:therapeutic-implication.reference",
+        "path": "DiagnosticReport.result.reference",
+        "min": 1
+      },
+      {
+        "id": "DiagnosticReport.result:therapeutic-implication.type",
+        "path": "DiagnosticReport.result.type",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.result:therapeutic-implication.identifier",
+        "path": "DiagnosticReport.result.identifier",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.result:therapeutic-implication.display",
+        "path": "DiagnosticReport.result.display",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.result:molecular-consequence",
+        "path": "DiagnosticReport.result",
+        "sliceName": "molecular-consequence",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.result:variant",
+        "path": "DiagnosticReport.result",
+        "sliceName": "variant",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.result:sequence-phase-relation",
+        "path": "DiagnosticReport.result",
+        "sliceName": "sequence-phase-relation",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.result:genotype",
+        "path": "DiagnosticReport.result",
+        "sliceName": "genotype",
+        "min": 1,
+        "max": "30",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-genotype"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "DiagnosticReport.result:genotype.extension",
+        "path": "DiagnosticReport.result.extension",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.result:genotype.reference",
+        "path": "DiagnosticReport.result.reference",
+        "min": 1
+      },
+      {
+        "id": "DiagnosticReport.result:genotype.type",
+        "path": "DiagnosticReport.result.type",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.result:genotype.identifier",
+        "path": "DiagnosticReport.result.identifier",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.result:genotype.display",
+        "path": "DiagnosticReport.result.display",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.result:haplotype",
+        "path": "DiagnosticReport.result",
+        "sliceName": "haplotype",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.result:biomarker",
+        "path": "DiagnosticReport.result",
+        "sliceName": "biomarker",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.result:phenotype",
+        "path": "DiagnosticReport.result",
+        "sliceName": "phenotype",
+        "min": 0,
+        "max": "30",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-phenotype"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "DiagnosticReport.result:phenotype.extension",
+        "path": "DiagnosticReport.result.extension",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.result:phenotype.reference",
+        "path": "DiagnosticReport.result.reference",
+        "min": 1
+      },
+      {
+        "id": "DiagnosticReport.result:phenotype.type",
+        "path": "DiagnosticReport.result.type",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.result:phenotype.identifier",
+        "path": "DiagnosticReport.result.identifier",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.result:phenotype.display",
+        "path": "DiagnosticReport.result.display",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.imagingStudy",
+        "path": "DiagnosticReport.imagingStudy",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.media",
+        "path": "DiagnosticReport.media",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.conclusionCode",
+        "path": "DiagnosticReport.conclusionCode",
+        "max": "0"
+      },
+      {
+        "id": "DiagnosticReport.presentedForm",
+        "path": "DiagnosticReport.presentedForm",
+        "max": "0"
+      }
+    ]
+  }
+}

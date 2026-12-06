@@ -7,5 +7,5 @@ shc2_codec_kit::export_shc_codec! {
     max_pages: 256,
     decode: genetic_pedigree_core::decode,
     encode: genetic_pedigree_core::encode,
-    info: br#"{"abi":"0.2","name":"genetic-pedigree","version":"0.1.0","fhirVersion":"4.0.1","bundleType":"collection","canonical":true,"profileHints":["http://hl7.org/fhir/StructureDefinition/FamilyMemberHistory","http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/variant"],"maxMemoryPages":256,"hasEncode":true}"#,
+    info: br#"{"abi":"0.2","name":"genetic-pedigree","version":"0.1.0","fhirVersion":"4.0.1","bundleType":"collection","canonical":true,"profileHints":["https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle","https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history","https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-variant"],"maxMemoryPages":256,"hasEncode":true}"#,
 }

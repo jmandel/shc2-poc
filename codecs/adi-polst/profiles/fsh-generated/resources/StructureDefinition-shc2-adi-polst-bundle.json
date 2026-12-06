@@ -1,0 +1,375 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-adi-polst-bundle",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle",
+  "version": "0.1.0",
+  "name": "Shc2AdiPolstBundle",
+  "title": "SHC2 ADI/POLST Closed Document Bundle",
+  "status": "draft",
+  "description": "Strictly closed FHIR R4 document Bundle profile aligned with PACIO ADI 1.0.0 and National POLST for adi-polst Full FHIR Lockdown.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Bundle",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Bundle",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Bundle",
+        "path": "Bundle",
+        "constraint": [
+          {
+            "key": "shc2-adi-bdl-first-comp",
+            "severity": "error",
+            "human": "First Bundle entry must be the Composition",
+            "expression": "entry.first().resource is Composition",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle"
+          },
+          {
+            "key": "shc2-adi-bdl-unique-fullurl",
+            "severity": "error",
+            "human": "Every Bundle.entry.fullUrl must be unique",
+            "expression": "entry.fullUrl.isDistinct()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle"
+          },
+          {
+            "key": "shc2-adi-bdl-no-contained",
+            "severity": "error",
+            "human": "Contained resources are forbidden; use top-level Bundle entries instead",
+            "expression": "entry.resource.contained.empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle"
+          },
+          {
+            "key": "shc2-adi-bdl-no-ext",
+            "severity": "error",
+            "human": "No extensions or modifierExtensions are permitted anywhere in an adi-polst Bundle",
+            "expression": "descendants().modifierExtension.empty() and descendants().extension.empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle"
+          },
+          {
+            "key": "shc2-adi-bdl-refs-resolve",
+            "severity": "error",
+            "human": "Every internal Reference.reference must resolve to an entry in this Bundle (fullUrl or Type/id)",
+            "expression": "entry.resource.descendants().ofType(Reference).where(reference.exists()).reference.all($this in %resource.entry.fullUrl or %resource.entry.where(resource.id.exists() and ($this = resource.type().name + '/' + resource.id)).exists())",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle"
+          },
+          {
+            "key": "shc2-adi-bdl-has-clinical",
+            "severity": "error",
+            "human": "Bundle must carry at least one portable medical order, healthcare proxy, care preference, or personal goal",
+            "expression": "entry.resource.ofType(ServiceRequest).exists() or entry.resource.ofType(RelatedPerson).exists() or entry.resource.ofType(Observation).exists() or entry.resource.ofType(Goal).exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle"
+          },
+          {
+            "key": "shc2-adi-bdl-pract-prov",
+            "severity": "error",
+            "human": "A signing clinician Practitioner entry must be accompanied by an attestation Provenance entry",
+            "expression": "entry.resource.ofType(Practitioner).exists() implies entry.resource.ofType(Provenance).exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle"
+          }
+        ]
+      },
+      {
+        "id": "Bundle.meta.versionId",
+        "path": "Bundle.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.lastUpdated",
+        "path": "Bundle.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.source",
+        "path": "Bundle.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.security",
+        "path": "Bundle.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.tag",
+        "path": "Bundle.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.implicitRules",
+        "path": "Bundle.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.language",
+        "path": "Bundle.language",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.identifier",
+        "path": "Bundle.identifier",
+        "min": 1,
+        "type": [
+          {
+            "code": "Identifier",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-identifier"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.type",
+        "path": "Bundle.type",
+        "fixedCode": "document"
+      },
+      {
+        "id": "Bundle.timestamp",
+        "path": "Bundle.timestamp",
+        "min": 1
+      },
+      {
+        "id": "Bundle.total",
+        "path": "Bundle.total",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.link",
+        "path": "Bundle.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry",
+        "path": "Bundle.entry",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "profile",
+              "path": "resource"
+            }
+          ],
+          "rules": "closed",
+          "ordered": false
+        },
+        "min": 4,
+        "max": "21"
+      },
+      {
+        "id": "Bundle.entry.extension",
+        "path": "Bundle.entry.extension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.modifierExtension",
+        "path": "Bundle.entry.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.fullUrl",
+        "path": "Bundle.entry.fullUrl",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.resource",
+        "path": "Bundle.entry.resource",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.search",
+        "path": "Bundle.entry.search",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.request",
+        "path": "Bundle.entry.request",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.response",
+        "path": "Bundle.entry.response",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:composition",
+        "path": "Bundle.entry",
+        "sliceName": "composition",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:composition.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Composition",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-composition"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:patient",
+        "path": "Bundle.entry",
+        "sliceName": "patient",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:patient.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Patient",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:proxy",
+        "path": "Bundle.entry",
+        "sliceName": "proxy",
+        "min": 0,
+        "max": "4"
+      },
+      {
+        "id": "Bundle.entry:proxy.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "RelatedPerson",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:consent",
+        "path": "Bundle.entry",
+        "sliceName": "consent",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:consent.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Consent",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-consent"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:order",
+        "path": "Bundle.entry",
+        "sliceName": "order",
+        "min": 0,
+        "max": "7"
+      },
+      {
+        "id": "Bundle.entry:order.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "ServiceRequest",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-order"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:preferenceObservation",
+        "path": "Bundle.entry",
+        "sliceName": "preferenceObservation",
+        "min": 0,
+        "max": "4"
+      },
+      {
+        "id": "Bundle.entry:preferenceObservation.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:goal",
+        "path": "Bundle.entry",
+        "sliceName": "goal",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:goal.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Goal",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-goal"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:practitioner",
+        "path": "Bundle.entry",
+        "sliceName": "practitioner",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:practitioner.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Practitioner",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-practitioner"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:provenance",
+        "path": "Bundle.entry",
+        "sliceName": "provenance",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:provenance.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Provenance",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-provenance"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.signature",
+        "path": "Bundle.signature",
+        "max": "0"
+      }
+    ]
+  }
+}

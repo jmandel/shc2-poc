@@ -1,0 +1,32 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2AdiPolstProvenanceActivityVS",
+  "id": "shc2-adi-polst-provenance-activity",
+  "title": "SHC2 ADI/POLST Provenance Activity",
+  "description": "Verified THO Provenance.activity codes for notarized (LA) and non-notarized (CREATE) advance directive attestation.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-adi-polst-provenance-activity",
+  "compose": {
+    "include": [
+      {
+        "system": "http://terminology.hl7.org/CodeSystem/v3-DocumentCompletion",
+        "concept": [
+          {
+            "code": "LA",
+            "display": "legally authenticated"
+          }
+        ]
+      },
+      {
+        "system": "http://terminology.hl7.org/CodeSystem/v3-DataOperation",
+        "concept": [
+          {
+            "code": "CREATE",
+            "display": "create"
+          }
+        ]
+      }
+    ]
+  }
+}

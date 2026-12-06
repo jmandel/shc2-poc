@@ -13,6 +13,7 @@ pub const MAX_CC_CODINGS: usize = 4;
 
 pub const MIN_YEAR: u16 = 1850;
 pub const MAX_YEAR: u16 = 2100;
+pub const MIN_AGE_YEARS: u8 = 1;
 pub const MAX_AGE_YEARS: u8 = 120;
 pub const MAX_LIFE_SPAN: u16 = 130;
 
@@ -164,7 +165,7 @@ pub struct PedigreeMember {
 
     pub sex: u8,          // 0..=3
     pub vital_status: u8, // 0..=2
-    pub fmh_status: u8,   // 0=completed (default), 1=partial, 2=entered-in-error, 3=health-unknown
+    pub fmh_status: u8,   // 0=completed (default), 1=partial, 2=health-unknown
     pub relation: u8,     // 0..=22 built-in, 31 = CodeableConcept escape
     pub relation_cc: CustomCc,
 
@@ -285,6 +286,34 @@ impl Pedigree {
             }
             if mem.relation == REL_CUSTOM {
                 validate_cc(&self.text, &self.codings, mem.relation_cc)?;
+                // Enforce canonicality: built-in v3-RoleCode (single coding, no text) must not use escape,
+                // and ONESELF is forbidden on non-proband members.
+                if mem.relation_cc.coding_len == 1 {
+                    let c = self.codings.get(mem.relation_cc.coding_start as usize);
+                    if c.has_system
+                        && self.text.slice_ref(c.system)
+                            == b"http://terminology.hl7.org/CodeSystem/v3-RoleCode"
+                        && c.has_code
+                    {
+                        let code_b = self.text.slice_ref(c.code);
+                        if code_b == b"ONESELF" {
+                            return Err(malformed("only proband may use v3-RoleCode ONESELF"));
+                        }
+                        if !mem.relation_cc.has_text {
+                            if let Some(rel_idx) = lookup_relation_by_role_code(code_b) {
+                                if let Some(spec) = RELATIONS.get(rel_idx as usize) {
+                                    if !c.has_display
+                                        || self.text.slice_ref(c.display) == spec.role_display
+                                    {
+                                        return Err(malformed(
+                                            "built-in relationship must not use CodeableConcept escape",
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             } else if mem.relation as usize >= REL_COUNT {
                 return Err(malformed("invalid relationToProband code"));
             }
@@ -322,8 +351,10 @@ impl Pedigree {
             if mem.has_birth_year && (mem.birth_year < MIN_YEAR || mem.birth_year > MAX_YEAR) {
                 return Err(malformed("birthYear out of range (1850..=2100)"));
             }
-            if mem.has_age_years && mem.age_years > MAX_AGE_YEARS {
-                return Err(malformed("ageYears out of range (0..=120)"));
+            if mem.has_age_years
+                && (mem.age_years < MIN_AGE_YEARS || mem.age_years > MAX_AGE_YEARS)
+            {
+                return Err(malformed("ageYears out of range (1..=120)"));
             }
             if mem.has_deceased_year {
                 if mem.vital_status != VITAL_DECEASED {
@@ -392,6 +423,35 @@ impl Pedigree {
                     if cond.has_custom_label {
                         return Err(malformed("CodeableConcept condition must use text instead of customLabel"));
                     }
+                    // Canonicality: text-only (<= 96 B) must use COND_OTHER; single built-in SNOMED must use built-in slot.
+                    if cond.condition_cc.coding_len == 0
+                        && cond.condition_cc.has_text
+                        && self.text.slice_ref(cond.condition_cc.text).len() <= MAX_CUSTOM_LABEL_LEN
+                    {
+                        return Err(malformed("short text-only condition must use built-in other slot"));
+                    }
+                    if cond.condition_cc.coding_len == 1 {
+                        let c = self.codings.get(cond.condition_cc.coding_start as usize);
+                        let text_fits = !cond.condition_cc.has_text
+                            || self.text.slice_ref(cond.condition_cc.text).len() <= MAX_CUSTOM_LABEL_LEN;
+                        if text_fits
+                            && c.has_system
+                            && self.text.slice_ref(c.system) == b"http://snomed.info/sct"
+                            && c.has_code
+                        {
+                            if let Some(k) = lookup_condition_by_snomed(self.text.slice_ref(c.code)) {
+                                if let Some(spec) = CONDITIONS.get(k as usize) {
+                                    if !c.has_display
+                                        || self.text.slice_ref(c.display) == spec.snomed_display
+                                    {
+                                        return Err(malformed(
+                                            "built-in SNOMED condition must not use CodeableConcept escape",
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                    }
                 } else if cond.condition as usize >= COND_COUNT {
                     return Err(malformed("invalid condition code"));
                 } else if cond.condition == COND_OTHER && !cond.has_custom_label {
@@ -401,8 +461,8 @@ impl Pedigree {
                     validate_text(self.text.slice_ref(cond.custom_label), MAX_CUSTOM_LABEL_LEN)?;
                 }
                 if cond.has_onset_age {
-                    if cond.onset_age > MAX_AGE_YEARS {
-                        return Err(malformed("onsetAgeYears out of range (0..=120)"));
+                    if cond.onset_age < MIN_AGE_YEARS || cond.onset_age > MAX_AGE_YEARS {
+                        return Err(malformed("onsetAgeYears out of range (1..=120)"));
                     }
                     if mem.has_age_years && cond.onset_age > mem.age_years {
                         return Err(malformed("onsetAgeYears cannot exceed member ageYears"));
@@ -436,6 +496,27 @@ impl Pedigree {
                 }
                 if var.status == STATUS_CUSTOM {
                     validate_cc(&self.text, &self.codings, var.status_cc)?;
+                    if var.status_cc.coding_len == 1 {
+                        let c = self.codings.get(var.status_cc.coding_start as usize);
+                        if c.has_system && c.has_code {
+                            if let Some(s_idx) = lookup_variant_status_by_coding(
+                                self.text.slice_ref(c.system),
+                                self.text.slice_ref(c.code),
+                            ) {
+                                if let Some(spec) = VARIANT_STATUSES.get(s_idx as usize) {
+                                    let disp_ok = !c.has_display
+                                        || self.text.slice_ref(c.display) == spec.display;
+                                    let text_ok = !var.status_cc.has_text
+                                        || self.text.slice_ref(var.status_cc.text) == spec.slug;
+                                    if disp_ok && text_ok {
+                                        return Err(malformed(
+                                            "built-in variant status must not use CodeableConcept escape",
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                    }
                 } else if var.status as usize >= STATUS_COUNT {
                     return Err(malformed("invalid variant status"));
                 }

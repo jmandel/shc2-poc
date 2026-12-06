@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/genetic-pedigree/genetic-pedigree.wasm",
-  "sha256": "c31f9f1804476ba529eb37283614d53a20da19f2707d455dcc00adb32ee49300",
-  "wasmBytes": 88970,
-  "brotliBytes": 37005,
+  "sha256": "2a9cd2debfca3f32a1af60dc8f8b013601c479af59969e424cc1d27f9daebce3",
+  "wasmBytes": 139210,
+  "brotliBytes": 52386,
   "exports": [
     "memory",
     "shc_alloc",
@@ -27,8 +27,9 @@
     "bundleType": "collection",
     "canonical": true,
     "profileHints": [
-      "http://hl7.org/fhir/StructureDefinition/FamilyMemberHistory",
-      "http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/variant"
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle",
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history",
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-variant"
     ],
     "maxMemoryPages": 256,
     "hasEncode": true

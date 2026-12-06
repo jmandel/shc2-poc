@@ -1,0 +1,293 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-pgx-cpic-bundle",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-bundle",
+  "version": "0.1.0",
+  "name": "Shc2PgxCpicBundle",
+  "title": "SHC2 PGx-CPIC Closed Collection Bundle",
+  "status": "draft",
+  "description": "Strictly closed FHIR R4 collection Bundle profile derived from hl7.fhir.uv.genomics-reporting#3.0.0 for pgx-cpic Full FHIR Lockdown.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Bundle",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Bundle",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Bundle",
+        "path": "Bundle",
+        "constraint": [
+          {
+            "key": "shc2-pgx-bdl-unique-fullurl",
+            "severity": "error",
+            "human": "Every Bundle.entry.fullUrl must be unique",
+            "expression": "entry.fullUrl.isDistinct()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-bundle"
+          },
+          {
+            "key": "shc2-pgx-bdl-no-contained",
+            "severity": "error",
+            "human": "Contained resources are forbidden; use top-level Bundle entries instead",
+            "expression": "entry.resource.contained.empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-bundle"
+          },
+          {
+            "key": "shc2-pgx-bdl-no-ext",
+            "severity": "error",
+            "human": "Extensions and modifierExtensions are forbidden across the closed pgx-cpic Bundle",
+            "expression": "descendants().extension.empty() and descendants().modifierExtension.empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-bundle"
+          },
+          {
+            "key": "shc2-pgx-bdl-refs-resolve",
+            "severity": "error",
+            "human": "Every internal Reference.reference must resolve to an entry in this Bundle (fullUrl or Type/id)",
+            "expression": "entry.resource.descendants().ofType(Reference).reference.all($this in %resource.entry.fullUrl or %resource.entry.where(resource.id.exists() and ($this = resource.type().name + '/' + resource.id)).exists())",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-bundle"
+          }
+        ]
+      },
+      {
+        "id": "Bundle.meta.extension",
+        "path": "Bundle.meta.extension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.versionId",
+        "path": "Bundle.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.lastUpdated",
+        "path": "Bundle.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.source",
+        "path": "Bundle.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.security",
+        "path": "Bundle.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.tag",
+        "path": "Bundle.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.implicitRules",
+        "path": "Bundle.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.language",
+        "path": "Bundle.language",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.identifier",
+        "path": "Bundle.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.type",
+        "path": "Bundle.type",
+        "fixedCode": "collection"
+      },
+      {
+        "id": "Bundle.timestamp",
+        "path": "Bundle.timestamp",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.total",
+        "path": "Bundle.total",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.link",
+        "path": "Bundle.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry",
+        "path": "Bundle.entry",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "profile",
+              "path": "resource"
+            }
+          ],
+          "rules": "closed",
+          "ordered": false
+        },
+        "min": 3
+      },
+      {
+        "id": "Bundle.entry.extension",
+        "path": "Bundle.entry.extension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.modifierExtension",
+        "path": "Bundle.entry.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.fullUrl",
+        "path": "Bundle.entry.fullUrl",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.resource",
+        "path": "Bundle.entry.resource",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.search",
+        "path": "Bundle.entry.search",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.request",
+        "path": "Bundle.entry.request",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.response",
+        "path": "Bundle.entry.response",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:patient",
+        "path": "Bundle.entry",
+        "sliceName": "patient",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:patient.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Patient",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:organization",
+        "path": "Bundle.entry",
+        "sliceName": "organization",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:organization.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Organization",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-organization"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:genomicReport",
+        "path": "Bundle.entry",
+        "sliceName": "genomicReport",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:genomicReport.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "DiagnosticReport",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-genomic-report"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:genotype",
+        "path": "Bundle.entry",
+        "sliceName": "genotype",
+        "min": 1,
+        "max": "30"
+      },
+      {
+        "id": "Bundle.entry:genotype.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-genotype"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:phenotype",
+        "path": "Bundle.entry",
+        "sliceName": "phenotype",
+        "min": 0,
+        "max": "30"
+      },
+      {
+        "id": "Bundle.entry:phenotype.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-phenotype"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:therapeuticImplication",
+        "path": "Bundle.entry",
+        "sliceName": "therapeuticImplication",
+        "min": 0,
+        "max": "*"
+      },
+      {
+        "id": "Bundle.entry:therapeuticImplication.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-therapeutic-implication"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.signature",
+        "path": "Bundle.signature",
+        "max": "0"
+      }
+    ]
+  }
+}

@@ -2,9 +2,10 @@
 
 > Standing: Explanation · Codec overview
 
-`eye-exam` is a hash-addressed, canonical WebAssembly codec conforming to CODEC-ABI v0.2 and aligned with HL7 Eyes on FHIR (`HL7/fhir-eyecare-ig`). It packs comprehensive eye-care records (`EyeExamRecord`) — longitudinal glaucoma and ophthalmic exam visits (`0..=64` visits across OD and OS with diurnal intraocular pressure, tonometry method with custom `CodeableConcept` escape, uncorrected and best-corrected LogMAR visual acuity, vertical cup-to-disc ratio, Humphrey/Octopus visual field MD and PSD, OCT peripapillary RNFL thickness, baseline pachymetry, target IOP goals, glaucoma diagnosis, and topical drop regimen), optical eyeglasses and contact lens prescriptions (`0..=4` `VisionPrescription`s with sphere, cylinder, axis, add, prism, contact lens base curve/diameter/duration, expiration date, and binocular/monocular pupillary distance), and an optional embedded SMART Health Link (`shlink`) — into a compact QR code and decodes them deterministically into a FHIR R4 `collection` `Bundle`.
+`eye-exam` is a hash-addressed, canonical, closed-FHIR WebAssembly codec conforming to CODEC-ABI v0.2 and base FHIR R4 (`4.0.1`). It encodes closed FHIR R4 card contents (`{ "bundle": Shc2EyeExamBundle, "shlink"?: ShlInput }`) — longitudinal glaucoma and ophthalmic exam visits (`0..=64` visits across OD and OS with clinic timezone-offset diurnal intraocular pressure, tonometry method with custom `CodeableConcept` escape, uncorrected and best-corrected LogMAR visual acuity with derived Snellen equivalents, vertical cup-to-disc ratio, automated perimetry visual field MD/PSD, OCT peripapillary RNFL thickness, baseline pachymetry, target IOP goals, ophthalmic diagnosis, and topical drop regimen), optical eyeglasses and contact lens prescriptions (`0..=4` `VisionPrescription`s with `1..1` `prescriber`, `shc2-eye-exam-rx-expiration`, sphere/cylinder/axis/add/prism, contact lens base curve/diameter/duration, and `LOINC#8639-7` pupillary distance), and an optional embedded SMART Health Link (`shlink`) — into a compact QR code with bit-for-bit idempotent decoding (`shc_encode(shc_decode(wire)) === wire`).
 
-- **Input model:** [`model.d.ts`](./model.d.ts)
+- **Input & output contract:** [`model.d.ts`](./model.d.ts) (`model.schema.json`)
+- **Closed FHIR R4 profiles:** [`profiles/`](./profiles/) (`https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-bundle`)
 - **Wire format (normative):** [`FORMAT.md`](./FORMAT.md)
 - **FHIR R4 mapping (normative):** [`MAPPING.md`](./MAPPING.md)
 - **Sample records:** [`examples/`](./examples/)
@@ -18,8 +19,8 @@
 | Name | `eye-exam` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/eye-exam/eye-exam.wasm` |
-| SHA-256 | `eb1ab83f65674ec4d0d3588acc6e492bcd865948434db50f7bfdd4e562fc46f8` |
-| Module size | `118,270` B (`44,451` B brotli) |
+| SHA-256 | `eab357a5e5380f01acdc4ba916225c9b537a21b02ad53a8872780ff2e11f44c5` |
+| Module size | `155,845` B (`57,651` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `256` pages (`16` MiB) |
 | Canonical | `true` |
@@ -32,32 +33,30 @@ The Rust core (`eye_exam_core`) is `#![no_std]` and `#![forbid(unsafe_code)]`, w
 
 ## Scope & Design Notes
 
-- **Unified Eyes on FHIR record (exams, prescriptions, or both):** A single card can carry longitudinal exam visits, standalone eyeglasses/contact lens `VisionPrescription`s (`visits: []`), or a complete longitudinal eye-care trajectory paired with active optical prescriptions and an embedded SMART Health Link to full OCT/perimetry PDFs.
-- **Longitudinal delta compression across OD and OS:** Each eye maintains an independent last-seen predictor state across visits. Unchanged follow-up measurements compress to 1 bit; small clinical shifts (`|delta| <= 16` fixed-point units) pack into 7 bits via canonical zigzag coding; visit dates use tiered day-delta coding (2 bits for same-day diurnal IOP curves, 9 bits for 1–128 day follow-up intervals).
-- **Exact pure-integer clinical & optical arithmetic:** All IOP readings (`0.1` mmHg), LogMAR visual acuities (`0.01` LogMAR, with deterministic integer Snellen equivalents `20/20`–`NLP`), C/D ratios (`0.1`), VF MD/PSD (`0.1` dB), OCT RNFL / pachymetry (`1` µm), optical powers & prism (`0.25` D), axis (`1°`), base curve (`0.01` mm), diameter (`0.1` mm), and pupillary distance (`0.5` mm) are stored and formatted in pure integer arithmetic with zero floating-point instructions.
-- **Natural escape hatch & shared clinical string pool:** `tonometryMethod` packs 6 standard SNOMED CT techniques + `"other"` into 3 bits while supporting a lossless FHIR `CodeableConcept` escape for any other instrument. Patient/clinician names, drop regimens, visit notes, adjacent-deduplicated lens brands/notes, custom methods, and optional `shlink` URL/label strings compress jointly via `shc2-codec-kit::strpool` (`Deflate8k`).
+- **Closed FHIR R4 in & out:** `shc_encode` directly parses closed FHIR R4 `Shc2EyeExamCardContents` (`{ "bundle": Shc2EyeExamBundle, "shlink"?: ShlInput }`) using `shc2-codec-kit::fhir_bundle`, enforcing every closed profile rule (`1..1` `VisionPrescription.prescriber`, authorized `shc2-eye-exam-rx-expiration` extension, explicit clinic UTC offsets on timed visits, separate `Practitioner` and `Organization` resources, zero `contained` resources, zero `entered-in-error` statuses, zero dangling references) and guaranteeing `shc_encode(shc_decode(wire)) === wire` bit-for-bit.
+- **Longitudinal delta compression across OD and OS:** Each eye maintains an independent last-seen predictor state across visits. Unchanged follow-up measurements compress to 1 bit; small clinical shifts (`|delta| <= 16` fixed-point units) pack into 7 bits via canonical zigzag coding; visit dates use tiered day-delta coding and timed visits predict 15-minute clinic UTC offsets in 1 bit when unchanged.
+- **Exact pure-integer clinical & optical arithmetic:** All IOP readings (`0.1` mmHg), LogMAR visual acuities (`0.01` LogMAR, with deterministic integer Snellen equivalents `20/10`–`NLP`), C/D ratios (`0.1`), VF MD/PSD (`0.1` dB), OCT RNFL / pachymetry (`1` um), optical powers & prism (`0.25` D), axis (`1` deg), base curve (`0.01` mm), diameter (`0.1` mm), and pupillary distance (`0.5` mm) are parsed, packed, and formatted in pure integer arithmetic with zero floating-point instructions.
+- **Natural escape hatches & shared clinical string pool:** `Condition.code`, IOP `Observation.method`, and `VisionPrescription.lensSpecification.product` pack common SNOMED CT / HL7 concepts into compact codes while preserving lossless custom FHIR `CodeableConcept` escapes. Strings compress jointly via `shc2-codec-kit::strpool` (`Deflate8k`).
 
 ## Showcase Samples & Measurements
 
 Five sample records live in [`examples/`](./examples/):
 
-- `poag-glaucoma-3yr`: 12-visit, 3-year primary open-angle glaucoma trajectory with diurnal IOP curve, Goldmann/iCare tonometry, pachymetry, C/D progression, Humphrey VF MD/PSD, OCT RNFL, target IOP 15/16 mmHg, drop regimen, active progressive eyeglasses `VisionPrescription` with prism & binocular PD (`64.5` mm), and an embedded SMART Health Link to full OCT and VF PDFs.
-- `normal-tension-glaucoma`: 6-visit bilateral normal-tension glaucoma record with thin corneas (`486`/`491` µm), low target IOP (`11` mmHg OU), Goldmann/Perkins tonometry, VF MD/PSD, OCT RNFL stabilization, and updated progressive eyeglasses Rx written by a separate optometrist.
-- `post-cataract-va-recovery`: 4-visit cataract surgery recovery trajectory tracking visual acuity improvement from `20/80` (`0.60` LogMAR) to `20/20` (`0.00` LogMAR) alongside stable IOP and post-op reading/computer progressive glasses Rx.
-- `glasses-and-contacts-rx`: Pure optical prescription card (`visits: []`) carrying progressive eyeglasses with astigmatism, vertical prism, and monocular PD (`31.5`/`32` mm) plus a 1-year daily toric contact lens prescription.
+- `poag-glaucoma-3yr`: 12-visit, 3-year primary open-angle glaucoma trajectory with Pacific Time diurnal IOP curve, Goldmann/iCare tonometry, pachymetry, C/D progression, Humphrey VF MD/PSD, OCT RNFL, target IOP 15/16 mmHg, drop regimen, active progressive eyeglasses `VisionPrescription` with prism & binocular PD (`64.5` mm), and an embedded SMART Health Link to full OCT and VF PDFs.
+- `normal-tension-glaucoma`: 6-visit bilateral normal-tension glaucoma record with thin corneas (`486`/`491` um), low target IOP (`11` mmHg OU), Goldmann/Perkins tonometry, VF MD/PSD, OCT RNFL stabilization, and updated progressive eyeglasses Rx written by a separate optometrist.
+- `post-cataract-va-recovery`: 4-visit cataract surgery recovery trajectory tracking visual acuity improvement from `20/80` (`0.60` LogMAR) to `20/20` (`0.00` LogMAR) alongside refuted glaucoma `Condition`, stable IOP, and post-op reading/computer progressive glasses Rx.
+- `glasses-and-contacts-rx`: Pure optical prescription card carrying progressive eyeglasses with astigmatism, vertical prism, and monocular PD (`31.5`/`32` mm, `LOINC#8639-7`) plus a 1-year daily toric contact lens prescription.
 - `minimal-screening`: Single bilateral screening visit carrying iCare rebound IOP and `20/20` best-corrected visual acuity.
 
 <!-- gen:sizes:eye-exam -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `poag-glaucoma-3yr` | 111 | 81,663 | 3,881 | > Version 40 | 560 | 595 | 137.2× | Version 17-L / Version 20-M |
-| `normal-tension-glaucoma` | 68 | 47,432 | 2,831 | Version 40-L | 363 | 398 | 119.2× | Version 14-L / Version 16-M |
-| `post-cataract-va-recovery` | 28 | 19,923 | 1,776 | Version 31-L | 320 | 355 | 56.1× | Version 13-L / Version 15-M |
-| `glasses-and-contacts-rx` | 6 | 3,502 | 988 | Version 23-L | 196 | 231 | 15.2× | Version 11-L / Version 12-M |
-| `minimal-screening` | 5 | 3,329 | 649 | Version 18-L | 27 | 62 | 53.7× | Version 5-L / Version 6-M |
+| `poag-glaucoma-3yr` | 111 | 96,020 | 4,153 | > Version 40 | 568 | 603 | 159.2× | Version 18-L / Version 20-M |
+| `normal-tension-glaucoma` | 68 | 56,094 | 2,999 | > Version 40 | 369 | 404 | 138.8× | Version 14-L / Version 16-M |
+| `post-cataract-va-recovery` | 28 | 23,543 | 1,959 | Version 33-L | 322 | 357 | 65.9× | Version 13-L / Version 15-M |
+| `glasses-and-contacts-rx` | 6 | 4,231 | 1,074 | Version 24-L | 197 | 232 | 18.2× | Version 11-L / Version 12-M |
+| `minimal-screening` | 5 | 4,039 | 752 | Version 20-L | 27 | 62 | 65.1× | Version 5-L / Version 6-M |
 <!-- /gen -->
-
-Baseline comparison against `fhir-generic` (`id: 1`, Zstd-19 + `fhir112k.dict` + `resource:N`): `poag-glaucoma-3yr` shrinks from `2,555` B (Version 38-L) to `595` B (Version 17-L, **4.3×** smaller); `normal-tension-glaucoma` from `1,792` B (Version 32-L) to `397` B (Version 14-L, **4.5×**); `post-cataract-va-recovery` from `1,105` B (Version 24-L) to `355` B (Version 13-L, **3.1×**); `glasses-and-contacts-rx` from `535` B (Version 16-L) to `231` B (Version 11-L, **2.3×**); and `minimal-screening` from `290` B (Version 12-L) to `62` B (Version 5-L, **4.7×**).
 
 ## Build & Test
 
@@ -65,6 +64,9 @@ Baseline comparison against `fhir-generic` (`id: 1`, Zstd-19 + `fhir112k.dict` +
 # Rebuild eye-exam.wasm (requires rustup stable + wasm32-unknown-unknown target)
 bash codecs/eye-exam/rust/build.sh
 
-# Run full audit, round-trip, canonicality, fuzz, vector, and benchmark suite
-bun test codecs/eye-exam/eye-exam.test.ts
+# Run full audit, round-trip, canonicality, fuzz, vector, budget, and profile tests
+bun test codecs/eye-exam/
+
+# Compile FSH profiles and run full 5-stage HL7 FHIR Validator + tx.fhir.org checks
+FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts eye-exam --compile --tx online
 ```

@@ -1,0 +1,31 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2EyeExamCondVerStatusVS",
+  "id": "shc2-eye-exam-cond-ver-status",
+  "title": "SHC2 Eye Exam Condition Verification Status",
+  "description": "Permitted Condition.verificationStatus codes (excludes entered-in-error).",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-eye-exam-cond-ver-status",
+  "compose": {
+    "include": [
+      {
+        "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+        "concept": [
+          {
+            "code": "confirmed",
+            "display": "Confirmed"
+          },
+          {
+            "code": "provisional",
+            "display": "Provisional"
+          },
+          {
+            "code": "refuted",
+            "display": "Refuted"
+          }
+        ]
+      }
+    ]
+  }
+}

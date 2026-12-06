@@ -1,0 +1,27 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2AdiPolstAttesterModeVS",
+  "id": "shc2-adi-polst-attester-mode",
+  "title": "SHC2 ADI/POLST Composition Attester Mode",
+  "description": "Attester modes representable in adi-polst (personal patient signature and professional clinician signature).",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-adi-polst-attester-mode",
+  "compose": {
+    "include": [
+      {
+        "system": "http://hl7.org/fhir/composition-attestation-mode",
+        "concept": [
+          {
+            "code": "personal",
+            "display": "Personal"
+          },
+          {
+            "code": "professional",
+            "display": "Professional"
+          }
+        ]
+      }
+    ]
+  }
+}

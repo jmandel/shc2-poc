@@ -1,0 +1,303 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-genetic-pedigree-group",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-group",
+  "version": "0.1.0",
+  "name": "Shc2GeneticPedigreeGroup",
+  "title": "SHC2 Genetic Pedigree Group",
+  "status": "draft",
+  "description": "Closed FHIR R4 Group carrying pedigree metadata (recordedDate, proband, optional counselor/indication/ancestry) and referencing ONLY the proband Patient in member[0].",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Group",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Group",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Group.meta.versionId",
+        "path": "Group.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Group.meta.lastUpdated",
+        "path": "Group.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Group.meta.source",
+        "path": "Group.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Group.meta.security",
+        "path": "Group.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Group.meta.tag",
+        "path": "Group.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Group.implicitRules",
+        "path": "Group.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Group.language",
+        "path": "Group.language",
+        "max": "0"
+      },
+      {
+        "id": "Group.text",
+        "path": "Group.text",
+        "max": "0"
+      },
+      {
+        "id": "Group.contained",
+        "path": "Group.contained",
+        "max": "0"
+      },
+      {
+        "id": "Group.extension",
+        "path": "Group.extension",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "url"
+            }
+          ],
+          "rules": "closed"
+        },
+        "min": 2
+      },
+      {
+        "id": "Group.extension:recordedDate",
+        "path": "Group.extension",
+        "sliceName": "recordedDate",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-recorded-date"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Group.extension:proband",
+        "path": "Group.extension",
+        "sliceName": "proband",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-proband"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Group.extension:counselor",
+        "path": "Group.extension",
+        "sliceName": "counselor",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-counselor"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Group.extension:indication",
+        "path": "Group.extension",
+        "sliceName": "indication",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-indication"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Group.extension:ancestryNotes",
+        "path": "Group.extension",
+        "sliceName": "ancestryNotes",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/pedigree-ancestry-notes"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Group.modifierExtension",
+        "path": "Group.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Group.identifier",
+        "path": "Group.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Group.active",
+        "path": "Group.active",
+        "max": "0"
+      },
+      {
+        "id": "Group.type",
+        "path": "Group.type",
+        "fixedCode": "person"
+      },
+      {
+        "id": "Group.actual",
+        "path": "Group.actual",
+        "fixedBoolean": true
+      },
+      {
+        "id": "Group.code",
+        "path": "Group.code",
+        "max": "0"
+      },
+      {
+        "id": "Group.name",
+        "path": "Group.name",
+        "min": 1,
+        "fixedString": "Family Pedigree"
+      },
+      {
+        "id": "Group.quantity",
+        "path": "Group.quantity",
+        "min": 1,
+        "minValueUnsignedInt": 1,
+        "maxValueUnsignedInt": 48
+      },
+      {
+        "id": "Group.managingEntity",
+        "path": "Group.managingEntity",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-organization",
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-practitioner"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Group.managingEntity.extension",
+        "path": "Group.managingEntity.extension",
+        "max": "0"
+      },
+      {
+        "id": "Group.managingEntity.reference",
+        "path": "Group.managingEntity.reference",
+        "min": 1
+      },
+      {
+        "id": "Group.managingEntity.type",
+        "path": "Group.managingEntity.type",
+        "max": "0"
+      },
+      {
+        "id": "Group.managingEntity.identifier",
+        "path": "Group.managingEntity.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Group.managingEntity.display",
+        "path": "Group.managingEntity.display",
+        "max": "0"
+      },
+      {
+        "id": "Group.characteristic",
+        "path": "Group.characteristic",
+        "max": "0"
+      },
+      {
+        "id": "Group.member",
+        "path": "Group.member",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Group.member.extension",
+        "path": "Group.member.extension",
+        "max": "0"
+      },
+      {
+        "id": "Group.member.modifierExtension",
+        "path": "Group.member.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Group.member.entity",
+        "path": "Group.member.entity",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Group.member.entity.extension",
+        "path": "Group.member.entity.extension",
+        "max": "0"
+      },
+      {
+        "id": "Group.member.entity.reference",
+        "path": "Group.member.entity.reference",
+        "min": 1
+      },
+      {
+        "id": "Group.member.entity.type",
+        "path": "Group.member.entity.type",
+        "max": "0"
+      },
+      {
+        "id": "Group.member.entity.identifier",
+        "path": "Group.member.entity.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Group.member.entity.display",
+        "path": "Group.member.entity.display",
+        "max": "0"
+      },
+      {
+        "id": "Group.member.period",
+        "path": "Group.member.period",
+        "max": "0"
+      },
+      {
+        "id": "Group.member.inactive",
+        "path": "Group.member.inactive",
+        "max": "0"
+      }
+    ]
+  }
+}

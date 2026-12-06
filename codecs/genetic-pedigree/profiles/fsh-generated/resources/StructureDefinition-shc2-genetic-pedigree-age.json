@@ -1,0 +1,66 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-genetic-pedigree-age",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-age",
+  "version": "0.1.0",
+  "name": "Shc2GeneticPedigreeAge",
+  "title": "SHC2 Genetic Pedigree Closed Age",
+  "status": "draft",
+  "description": "Closed UCUM Age in whole years (1..120 yr, code 'a').",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Age",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Age",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Age",
+        "path": "Age",
+        "constraint": [
+          {
+            "key": "shc2-ped-age-range",
+            "severity": "error",
+            "human": "Age in whole years must be an integer between 1 and 120 inclusive",
+            "expression": "value >= 1 and value <= 120",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-age"
+          }
+        ]
+      },
+      {
+        "id": "Age.extension",
+        "path": "Age.extension",
+        "max": "0"
+      },
+      {
+        "id": "Age.value",
+        "path": "Age.value",
+        "min": 1
+      },
+      {
+        "id": "Age.comparator",
+        "path": "Age.comparator",
+        "max": "0"
+      },
+      {
+        "id": "Age.unit",
+        "path": "Age.unit",
+        "min": 1,
+        "fixedString": "yr"
+      },
+      {
+        "id": "Age.system",
+        "path": "Age.system",
+        "min": 1,
+        "fixedUri": "http://unitsofmeasure.org"
+      },
+      {
+        "id": "Age.code",
+        "path": "Age.code",
+        "min": 1,
+        "fixedCode": "a"
+      }
+    ]
+  }
+}

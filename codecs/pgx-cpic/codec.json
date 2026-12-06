@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/pgx-cpic/pgx-cpic.wasm",
-  "sha256": "1b2bb45598ce6c0978edc764d75accb187155b1fd595d226d7425097a403dc10",
-  "wasmBytes": 82490,
-  "brotliBytes": 34253,
+  "sha256": "3a030b9cafad4db0c2c409f29eac9c4e84bbe785a298283b443352cbd253a9e9",
+  "wasmBytes": 126139,
+  "brotliBytes": 49731,
   "exports": [
     "memory",
     "shc_alloc",
@@ -22,12 +22,15 @@
   "shcInfo": {
     "abi": "0.2",
     "name": "pgx-cpic",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "fhirVersion": "4.0.1",
     "bundleType": "collection",
     "canonical": true,
     "profileHints": [
-      "http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genomics-report"
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-bundle",
+      "http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genomic-report",
+      "http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genotype",
+      "http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/therapeutic-implication"
     ],
     "maxMemoryPages": 256,
     "hasEncode": true

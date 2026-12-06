@@ -8,5 +8,5 @@ shc2_codec_kit::export_shc_codec! {
     max_pages: 256,
     decode: pgx_cpic_core::decode,
     encode: pgx_cpic_core::encode,
-    info: br#"{"abi":"0.2","name":"pgx-cpic","version":"1.1.0","fhirVersion":"4.0.1","bundleType":"collection","canonical":true,"profileHints":["http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genomics-report"],"maxMemoryPages":256,"hasEncode":true}"#,
+    info: br#"{"abi":"0.2","name":"pgx-cpic","version":"1.2.0","fhirVersion":"4.0.1","bundleType":"collection","canonical":true,"profileHints":["https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-bundle","http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genomic-report","http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genotype","http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/therapeutic-implication"],"maxMemoryPages":256,"hasEncode":true}"#,
 }

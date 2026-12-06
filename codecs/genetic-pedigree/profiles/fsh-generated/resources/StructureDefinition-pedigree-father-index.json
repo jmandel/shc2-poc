@@ -1,0 +1,58 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "pedigree-father-index",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-father-index",
+  "version": "0.1.0",
+  "name": "PedigreeFatherIndex",
+  "title": "Pedigree Father Index",
+  "status": "draft",
+  "description": "Zero-based pedigree member index (0..47) of this individual's biological or pedigree father.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "context": [
+    {
+      "type": "element",
+      "expression": "Patient"
+    },
+    {
+      "type": "element",
+      "expression": "FamilyMemberHistory"
+    }
+  ],
+  "type": "Extension",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Extension",
+        "path": "Extension",
+        "short": "Pedigree Father Index",
+        "definition": "Zero-based pedigree member index (0..47) of this individual's biological or pedigree father."
+      },
+      {
+        "id": "Extension.extension",
+        "path": "Extension.extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.url",
+        "path": "Extension.url",
+        "fixedUri": "https://lab.smarthealth.cards/StructureDefinition/pedigree-father-index"
+      },
+      {
+        "id": "Extension.value[x]",
+        "path": "Extension.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "integer"
+          }
+        ],
+        "minValueInteger": 0,
+        "maxValueInteger": 47
+      }
+    ]
+  }
+}

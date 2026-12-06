@@ -1,0 +1,769 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-pgx-cpic-therapeutic-implication",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-therapeutic-implication",
+  "version": "0.1.0",
+  "name": "Shc2PgxCpicTherapeuticImplication",
+  "title": "SHC2 PGx-CPIC Codec-Derived Therapeutic Implication Observation",
+  "status": "draft",
+  "description": "Deterministically synthesized CPIC drug-gene therapeutic implication Observation derived from hl7.fhir.uv.genomics-reporting#3.0.0 therapeutic-implication (tagged codec-derived).",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Observation",
+  "baseDefinition": "http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/therapeutic-implication",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Observation.meta",
+        "path": "Observation.meta",
+        "min": 1
+      },
+      {
+        "id": "Observation.meta.extension",
+        "path": "Observation.meta.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.meta.versionId",
+        "path": "Observation.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Observation.meta.lastUpdated",
+        "path": "Observation.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Observation.meta.source",
+        "path": "Observation.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Observation.meta.security",
+        "path": "Observation.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Observation.meta.tag",
+        "path": "Observation.meta.tag",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "Coding",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-coding"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.meta.tag.system",
+        "path": "Observation.meta.tag.system",
+        "fixedUri": "https://lab.smarthealth.cards/CodeSystem/codec-provenance"
+      },
+      {
+        "id": "Observation.meta.tag.code",
+        "path": "Observation.meta.tag.code",
+        "fixedCode": "codec-derived"
+      },
+      {
+        "id": "Observation.implicitRules",
+        "path": "Observation.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Observation.language",
+        "path": "Observation.language",
+        "max": "0"
+      },
+      {
+        "id": "Observation.text",
+        "path": "Observation.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.contained",
+        "path": "Observation.contained",
+        "max": "0"
+      },
+      {
+        "id": "Observation.extension",
+        "path": "Observation.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.extension:secondary-finding",
+        "path": "Observation.extension",
+        "sliceName": "secondary-finding",
+        "max": "0"
+      },
+      {
+        "id": "Observation.extension:body-structure",
+        "path": "Observation.extension",
+        "sliceName": "body-structure",
+        "max": "0"
+      },
+      {
+        "id": "Observation.extension:workflow-relatedArtifact",
+        "path": "Observation.extension",
+        "sliceName": "workflow-relatedArtifact",
+        "max": "0"
+      },
+      {
+        "id": "Observation.modifierExtension",
+        "path": "Observation.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.identifier",
+        "path": "Observation.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Observation.basedOn",
+        "path": "Observation.basedOn",
+        "max": "0"
+      },
+      {
+        "id": "Observation.partOf",
+        "path": "Observation.partOf",
+        "max": "0"
+      },
+      {
+        "id": "Observation.status",
+        "path": "Observation.status",
+        "fixedCode": "final"
+      },
+      {
+        "id": "Observation.category",
+        "path": "Observation.category",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "coding"
+            }
+          ],
+          "description": "Slice based on the category.code pattern",
+          "ordered": false,
+          "rules": "closed"
+        },
+        "max": "2"
+      },
+      {
+        "id": "Observation.category:labCategory",
+        "path": "Observation.category",
+        "sliceName": "labCategory"
+      },
+      {
+        "id": "Observation.category:labCategory.extension",
+        "path": "Observation.category.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.category:labCategory.coding",
+        "path": "Observation.category.coding",
+        "type": [
+          {
+            "code": "Coding",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-coding"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.category:labCategory.text",
+        "path": "Observation.category.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.category:geCategory",
+        "path": "Observation.category",
+        "sliceName": "geCategory"
+      },
+      {
+        "id": "Observation.category:geCategory.extension",
+        "path": "Observation.category.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.category:geCategory.coding",
+        "path": "Observation.category.coding",
+        "type": [
+          {
+            "code": "Coding",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-coding"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.category:geCategory.text",
+        "path": "Observation.category.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.code",
+        "path": "Observation.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.code.coding",
+        "path": "Observation.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.subject",
+        "path": "Observation.subject",
+        "min": 1,
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.subject.extension",
+        "path": "Observation.subject.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.subject.reference",
+        "path": "Observation.subject.reference",
+        "min": 1
+      },
+      {
+        "id": "Observation.subject.type",
+        "path": "Observation.subject.type",
+        "max": "0"
+      },
+      {
+        "id": "Observation.subject.identifier",
+        "path": "Observation.subject.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Observation.subject.display",
+        "path": "Observation.subject.display",
+        "max": "0"
+      },
+      {
+        "id": "Observation.focus",
+        "path": "Observation.focus",
+        "max": "0"
+      },
+      {
+        "id": "Observation.encounter",
+        "path": "Observation.encounter",
+        "max": "0"
+      },
+      {
+        "id": "Observation.effective[x]",
+        "path": "Observation.effective[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "dateTime"
+          }
+        ],
+        "constraint": [
+          {
+            "key": "shc2-pgx-date-ymd",
+            "severity": "error",
+            "human": "Date must be a full YYYY-MM-DD calendar date (matching u16 wire day encoding)",
+            "expression": "$this.toString().matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-therapeutic-implication"
+          }
+        ]
+      },
+      {
+        "id": "Observation.issued",
+        "path": "Observation.issued",
+        "max": "0"
+      },
+      {
+        "id": "Observation.performer",
+        "path": "Observation.performer",
+        "max": "1",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-organization"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.performer.extension",
+        "path": "Observation.performer.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.performer.reference",
+        "path": "Observation.performer.reference",
+        "min": 1
+      },
+      {
+        "id": "Observation.performer.type",
+        "path": "Observation.performer.type",
+        "max": "0"
+      },
+      {
+        "id": "Observation.performer.identifier",
+        "path": "Observation.performer.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Observation.performer.display",
+        "path": "Observation.performer.display",
+        "max": "0"
+      },
+      {
+        "id": "Observation.dataAbsentReason",
+        "path": "Observation.dataAbsentReason",
+        "max": "0"
+      },
+      {
+        "id": "Observation.interpretation",
+        "path": "Observation.interpretation",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-codeable-concept"
+            ]
+          }
+        ],
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-pgx-cpic-severity-interp-vs"
+        }
+      },
+      {
+        "id": "Observation.interpretation.coding",
+        "path": "Observation.interpretation.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.interpretation.text",
+        "path": "Observation.interpretation.text",
+        "min": 1
+      },
+      {
+        "id": "Observation.note",
+        "path": "Observation.note",
+        "min": 1,
+        "max": "2",
+        "type": [
+          {
+            "code": "Annotation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-annotation"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.bodySite",
+        "path": "Observation.bodySite",
+        "max": "0"
+      },
+      {
+        "id": "Observation.method",
+        "path": "Observation.method",
+        "max": "0"
+      },
+      {
+        "id": "Observation.specimen",
+        "path": "Observation.specimen",
+        "max": "0"
+      },
+      {
+        "id": "Observation.device",
+        "path": "Observation.device",
+        "max": "0"
+      },
+      {
+        "id": "Observation.referenceRange",
+        "path": "Observation.referenceRange",
+        "max": "0"
+      },
+      {
+        "id": "Observation.hasMember",
+        "path": "Observation.hasMember",
+        "max": "0"
+      },
+      {
+        "id": "Observation.derivedFrom",
+        "path": "Observation.derivedFrom",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "profile",
+              "path": "resolve()"
+            }
+          ],
+          "description": "Slice based on the reference profile pattern",
+          "rules": "closed"
+        },
+        "max": "1"
+      },
+      {
+        "id": "Observation.derivedFrom:variant",
+        "path": "Observation.derivedFrom",
+        "sliceName": "variant",
+        "max": "0"
+      },
+      {
+        "id": "Observation.derivedFrom:genotype",
+        "path": "Observation.derivedFrom",
+        "sliceName": "genotype",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-genotype"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.derivedFrom:genotype.extension",
+        "path": "Observation.derivedFrom.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.derivedFrom:genotype.reference",
+        "path": "Observation.derivedFrom.reference",
+        "min": 1
+      },
+      {
+        "id": "Observation.derivedFrom:genotype.type",
+        "path": "Observation.derivedFrom.type",
+        "max": "0"
+      },
+      {
+        "id": "Observation.derivedFrom:genotype.identifier",
+        "path": "Observation.derivedFrom.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Observation.derivedFrom:genotype.display",
+        "path": "Observation.derivedFrom.display",
+        "max": "0"
+      },
+      {
+        "id": "Observation.derivedFrom:haplotype",
+        "path": "Observation.derivedFrom",
+        "sliceName": "haplotype",
+        "max": "0"
+      },
+      {
+        "id": "Observation.derivedFrom:biomarker",
+        "path": "Observation.derivedFrom",
+        "sliceName": "biomarker",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component",
+        "path": "Observation.component",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "code"
+            }
+          ],
+          "description": "Slice based on the component.code pattern",
+          "rules": "closed"
+        },
+        "min": 3,
+        "max": "3"
+      },
+      {
+        "id": "Observation.component:conclusion-string",
+        "path": "Observation.component",
+        "sliceName": "conclusion-string",
+        "min": 1
+      },
+      {
+        "id": "Observation.component:conclusion-string.extension",
+        "path": "Observation.component.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:conclusion-string.modifierExtension",
+        "path": "Observation.component.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:conclusion-string.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:conclusion-string.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:conclusion-string.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:conclusion-string.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1
+      },
+      {
+        "id": "Observation.component:conclusion-string.dataAbsentReason",
+        "path": "Observation.component.dataAbsentReason",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:conclusion-string.interpretation",
+        "path": "Observation.component.interpretation",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:conclusion-string.referenceRange",
+        "path": "Observation.component.referenceRange",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:evidence-level",
+        "path": "Observation.component",
+        "sliceName": "evidence-level",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:clinical-significance",
+        "path": "Observation.component",
+        "sliceName": "clinical-significance",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:therapeutic-implication",
+        "path": "Observation.component",
+        "sliceName": "therapeutic-implication",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:therapeutic-implication.extension",
+        "path": "Observation.component.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:therapeutic-implication.extension:workflow-relatedArtifactComponent",
+        "path": "Observation.component.extension",
+        "sliceName": "workflow-relatedArtifactComponent",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:therapeutic-implication.modifierExtension",
+        "path": "Observation.component.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:therapeutic-implication.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:therapeutic-implication.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:therapeutic-implication.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:therapeutic-implication.value[x]",
+        "path": "Observation.component.value[x]",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:therapeutic-implication.value[x].coding",
+        "path": "Observation.component.value[x].coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:therapeutic-implication.value[x].text",
+        "path": "Observation.component.value[x].text",
+        "min": 1
+      },
+      {
+        "id": "Observation.component:therapeutic-implication.dataAbsentReason",
+        "path": "Observation.component.dataAbsentReason",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:therapeutic-implication.interpretation",
+        "path": "Observation.component.interpretation",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:therapeutic-implication.referenceRange",
+        "path": "Observation.component.referenceRange",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:phenotypic-treatment-context",
+        "path": "Observation.component",
+        "sliceName": "phenotypic-treatment-context",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:medication-assessed",
+        "path": "Observation.component",
+        "sliceName": "medication-assessed",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:medication-assessed.extension",
+        "path": "Observation.component.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:medication-assessed.extension:workflow-relatedArtifactComponent",
+        "path": "Observation.component.extension",
+        "sliceName": "workflow-relatedArtifactComponent",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:medication-assessed.extension:medication-assessed-reference",
+        "path": "Observation.component.extension",
+        "sliceName": "medication-assessed-reference",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:medication-assessed.modifierExtension",
+        "path": "Observation.component.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:medication-assessed.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:medication-assessed.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:medication-assessed.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:medication-assessed.value[x]",
+        "path": "Observation.component.value[x]",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-pgx-cpic-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:medication-assessed.value[x].coding",
+        "path": "Observation.component.value[x].coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:medication-assessed.value[x].coding.system",
+        "path": "Observation.component.value[x].coding.system",
+        "fixedUri": "http://www.nlm.nih.gov/research/umls/rxnorm"
+      },
+      {
+        "id": "Observation.component:medication-assessed.value[x].text",
+        "path": "Observation.component.value[x].text",
+        "min": 1
+      },
+      {
+        "id": "Observation.component:medication-assessed.dataAbsentReason",
+        "path": "Observation.component.dataAbsentReason",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:medication-assessed.interpretation",
+        "path": "Observation.component.interpretation",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:medication-assessed.referenceRange",
+        "path": "Observation.component.referenceRange",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:therapy-assessed",
+        "path": "Observation.component",
+        "sliceName": "therapy-assessed",
+        "max": "0"
+      }
+    ]
+  }
+}
