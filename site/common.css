@@ -344,6 +344,146 @@ pre { margin: var(--space-4) 0; padding: 12px 16px; overflow: auto; background: 
 pre code { padding: 0; background: none; font: inherit; overflow-wrap: normal; }
 .digits { font-family: var(--font-mono); font-size: var(--fs-sm); line-height: 1.55; word-break: break-all; overflow-wrap: anywhere; }
 
+/* Studio light-mode editorial code card & WCAG AA syntax palette (>= 4.5:1 on #F8FAFC) */
+.codeblock {
+  background: #F8FAFC;
+  border: 1px solid #DCE3EC;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  margin: var(--space-4) 0;
+  overflow: hidden;
+  max-width: 100%;
+}
+.code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 2.15rem;
+  padding: 6px 12px 6px 14px;
+  background: #F1F5F9;
+  border-bottom: 1px solid #E2E8F0;
+}
+.code-head.code-head-plain {
+  justify-content: flex-end;
+  background: #F8FAFC;
+  border-bottom: 1px solid #E9EEF4;
+  min-height: 1.95rem;
+  padding: 4px 10px;
+}
+.code-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+.code-file {
+  font-family: var(--font-mono);
+  font-size: 0.775rem;
+  font-weight: 600;
+  color: #334155;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.code-lang {
+  font-family: var(--font-sans);
+  font-size: 0.69rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #475569;
+  background: #E2E8F0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex: none;
+}
+.code-lang.code-lang-only {
+  background: transparent;
+  padding: 0;
+  font-size: 0.725rem;
+  letter-spacing: 0.03em;
+  color: #475569;
+}
+.code-head .code-copy {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 1.7rem;
+  padding: 3px 9px;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #475569;
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  box-shadow: 0 1px 1px rgba(15, 23, 42, 0.03);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color .12s ease, border-color .12s ease, background-color .12s ease;
+}
+.code-head .code-copy:hover {
+  color: #0F172A;
+  border-color: #94A3B8;
+  background: #F8FAFC;
+}
+.code-head .code-copy svg {
+  flex: none;
+  display: block;
+}
+.code-head .code-copy.copied {
+  color: #0B6B53;
+  border-color: #86EFAC;
+  background: #ECFDF5;
+}
+.code-head .code-copy.copied .ico-copy {
+  display: none;
+}
+.codeblock > pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 14px 18px;
+  overflow-x: auto;
+  font-size: 0.825rem;
+  line-height: 1.62;
+  tab-size: 2;
+  color: var(--fg-1);
+}
+.codeblock.ts > pre {
+  max-height: 40rem;
+  overflow: auto;
+}
+.codeblock > pre:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+@media (max-width: 36rem) {
+  .codeblock > pre {
+    padding: 12px 14px;
+    font-size: 0.79rem;
+  }
+}
+
+/* Syntax token colors — all verified >= 4.5:1 WCAG AA on #F8FAFC */
+.tok-kw { color: #7C2D8E; font-weight: 560; }
+.tok-str { color: #0B6B53; }
+.tok-num { color: #0550AE; }
+.tok-cmt { color: #5A6577; font-style: italic; }
+.tok-cmt .tok-attr { font-style: normal; font-weight: 600; }
+.tok-ty { color: #0E6375; }
+.tok-fn { color: #1D4ED8; }
+.tok-key { color: #0C4A6E; }
+.tok-attr { color: #9A3412; }
+.tok-cmd { color: #094D80; font-weight: 600; }
+.tok-op { color: #475569; }
+.tok-sec { color: #7C2D8E; font-weight: 600; }
+
 /* ---------- disclosure ---------- */
 /* Disclosures. The header's Menu is a <details> too, styled on its own (.menu), so these rules skip it. */
 details:not(.menu) { margin: var(--space-3) 0; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
@@ -433,7 +573,7 @@ ol.bars > li.muted .bar-h .v { font-weight: 400; }
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 @media print {
-  header.site, footer.site, .skip, .actions, .fhirjson { display: none; }
+  header.site, footer.site, .skip, .actions, .fhirjson, .code-copy { display: none; }
 }
 table.concepts td:first-child code { white-space: nowrap; overflow-wrap: normal; }
 

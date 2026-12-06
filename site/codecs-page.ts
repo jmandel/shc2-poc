@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as zlib from "node:zlib";
 import { esc, num, page } from "./layout.ts";
+import { enhanceCodeBlocks } from "./highlight.ts";
 import { REPO } from "./nav.ts";
 import { PAGE_NAMES, qrVersionText, TERMS } from "./shared/terms.ts";
 import { bytesToDigits, toLinkText, toViewerQr } from "../src/transport.ts";
@@ -298,7 +299,7 @@ export function renderCodecReadme(
   });
 
   html = html.replace(/\u0000(\d+)\u0000/g, (_m, n) => blocks[Number(n)]!);
-  html = html.replace(/<pre>/g, `<pre tabindex="0">`);
+  html = enhanceCodeBlocks(html);
 
   let heading = `${name} overview`;
   const seenTables = new Map<string, number>();

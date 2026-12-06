@@ -19,7 +19,10 @@ export interface PageSpec {
   mainClass?: string;
 }
 
+const COPY_SCRIPT = `<script>(function(){document.addEventListener("click",function(e){var b=e.target&&e.target.closest&&e.target.closest(".code-copy");if(!b)return;var c=b.closest(".codeblock");var code=c&&c.querySelector("pre code");if(!code)return;var txt=code.textContent||"";var done=function(){var l=b.querySelector(".code-copy-lbl");b.classList.add("copied");if(l)l.textContent="\\u2713 Copied";clearTimeout(b._t);b._t=setTimeout(function(){b.classList.remove("copied");if(l)l.textContent="Copy";},1800);};var fb=function(){var ta=document.createElement("textarea");ta.value=txt;ta.setAttribute("readonly","");ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done();}catch(_){}document.body.removeChild(ta);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(done,fb);}else{fb();}});})();</script>\n`;
+
 export function page(p: PageSpec): string {
+  const copyScript = p.body.includes('class="code-copy"') ? COPY_SCRIPT : "";
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -37,7 +40,7 @@ ${siteHeader(p.current, p.root)}
 ${p.body}
 </main>
 ${siteFooter(p.root)}
-</body>
+${copyScript}</body>
 </html>
 `;
 }

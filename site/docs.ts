@@ -12,6 +12,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, posix, relative } from "node:path";
 import { EXTENSION_SPECS } from "./extensions.ts";
+import { enhanceCodeBlocks } from "./highlight.ts";
 import { REPO } from "./nav.ts";
 import { esc } from "./layout.ts";
 
@@ -479,7 +480,7 @@ export function renderDocs(docs: Doc[]): Rendered[] {
         })
         .replace(/<\/table>/g, "</table>\n</div>");
     }
-    html = html.replace(/<pre>/g, `<pre tabindex="0">`);
+    html = enhanceCodeBlocks(html);
     // the document's own title becomes the page's h1
     const h1 = heads.find((h) => h.level === 1);
     const title = d.title ?? (h1 ? h1.text : d.label);

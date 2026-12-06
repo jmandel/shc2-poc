@@ -10,6 +10,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { esc, page } from "./layout.ts";
+import { codeBlock, enhanceCodeBlocks, highlightCode } from "./highlight.ts";
 import { tocHtml } from "./docs.ts";
 import { PAGE_NAMES } from "./shared/terms.ts";
 import { MAX_DAYS } from "../codecs/cycle-log/model.ts";
@@ -46,18 +47,8 @@ export const modelFilesPresent = () =>
 
 /* ---------------- TypeScript syntax highlighting ---------------- */
 
-const KEYWORDS = /\b(export|interface|type|readonly|extends|null|string|number|boolean)\b/g;
 export function highlightTs(src: string): string {
-  const out: string[] = [];
-  const re = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:[^"\\\n]|\\.)*")/g;
-  let at = 0;
-  for (const m of src.matchAll(re)) {
-    out.push(esc(src.slice(at, m.index)).replace(KEYWORDS, `<span class="k">$1</span>`));
-    out.push(m[1] ? `<span class="c">${esc(m[1])}</span>` : `<span class="s">${esc(m[2]!)}</span>`);
-    at = m.index! + m[0].length;
-  }
-  out.push(esc(src.slice(at)).replace(KEYWORDS, `<span class="k">$1</span>`));
-  return out.join("");
+  return highlightCode(src, "ts").html;
 }
 
 /* ---------------- schema helpers ---------------- */
@@ -600,14 +591,16 @@ export function inputModelPage(): string {
   let notes = existsSync(MODEL_FILES.teachingNotes)
     ? Bun.markdown.html(readFileSync(MODEL_FILES.teachingNotes, "utf8"))
     : "";
-  notes = notes
-    .replace(/<h1>[\s\S]*?<\/h1>/, "")
-    .replace(/href="minimal-teaching\.model\.json"/g, 'href="../examples/minimal-teaching.model.json"')
-    .replace(/href="\.\.\/model\.d\.ts"/g, 'href="../model.d.ts.txt"')
-    .replace(/href="\.\.\/model\.schema\.json"/g, 'href="../model.schema.json"')
-    .replace(/href="\.\.\/MODEL\.md#[^"]*"/g, 'href="#fields"')
-    .replace(/<table>/g, '<div class="tablewrap"><table>')
-    .replace(/<\/table>/g, "</table></div>");
+  notes = enhanceCodeBlocks(
+    notes
+      .replace(/<h1>[\s\S]*?<\/h1>/, "")
+      .replace(/href="minimal-teaching\.model\.json"/g, 'href="../examples/minimal-teaching.model.json"')
+      .replace(/href="\.\.\/model\.d\.ts"/g, 'href="../model.d.ts.txt"')
+      .replace(/href="\.\.\/model\.schema\.json"/g, 'href="../model.schema.json"')
+      .replace(/href="\.\.\/MODEL\.md#[^"]*"/g, 'href="#fields"')
+      .replace(/<table>/g, '<div class="tablewrap"><table>')
+      .replace(/<\/table>/g, "</table></div>"),
+  );
 
   // Group top-level fields by clinical role (matching the inventory diagram 1:1)
   const fieldGroups: { id: string; title: string; lead: string; keys: string[] }[] = [
@@ -852,14 +845,14 @@ ${after ? `<p class="prose note">${inline(after)}</p>` : ""}
   <summary><code>model.d.ts</code> <span class="m-sum-title">Full normative TypeScript definition</span> <span class="m-pill">${types.split("\n").length} lines</span></summary>
   <div class="m-disc-body">
     <p class="prose note"><a href="../model.d.ts" download>Download model.d.ts</a> · <a href="../model.d.ts.txt">Open raw text</a></p>
-    <pre tabindex="0" class="ts"><code>${highlightTs(types)}</code></pre>
+    ${codeBlock(types, "ts", { filename: "model.d.ts", className: "ts" })}
   </div>
 </details>
 
 <details class="m-disclosure" id="smallest">
   <summary><code>minimal-teaching.model.json</code> <span class="m-sum-title">Three months of bleeding days, explained line by line</span> <span class="m-pill">starter example</span></summary>
   <div class="m-disc-body">
-    <pre tabindex="0"><code>${esc(teaching)}</code></pre>
+    ${codeBlock(teaching, "json", { filename: "minimal-teaching.model.json" })}
     ${notes}
   </div>
 </details>

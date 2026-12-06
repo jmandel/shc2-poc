@@ -11,6 +11,7 @@ import { pack } from "../src/card.ts";
 import { bytesToDigits, SCHEME, toViewerQr, VIEWER } from "../src/transport.ts";
 import { capacity } from "./shared/qrfit.ts";
 import { esc, num, page } from "./layout.ts";
+import { codeBlock } from "./highlight.ts";
 import { PAGE_NAMES } from "./shared/terms.ts";
 
 /** The published teaching example: three months of bleeding days (codecs/cycle-log/examples). */
@@ -114,18 +115,22 @@ export async function developerPages(): Promise<{ index: string; example: string
 <p>The <a href="../codecs/cycle-log/input-model/">input model</a> is defined by a TypeScript file, <a href="../codecs/cycle-log/model.d.ts" download>model.d.ts</a> (<a href="../codecs/cycle-log/model.d.ts.txt">view as text</a>), which is normative; a <a href="../codecs/cycle-log/model.schema.json">JSON Schema</a> is derived from it. Every per-day series is a uniform flat array of <code>{ date, ... }</code> entries using standard FHIR <code>DateTime</code> (<code>YYYY-MM-DD</code> or full date with time and UTC offset, accepting <code>Z</code> and <code>:00</code> seconds); an omitted entry or absent field means "not recorded", never "no". Numbers are natural JSON integers or exact decimals (<code>36.52</code>, <code>12.5</code>), and every top-level field is optional (including <code>exportedAt</code>, a FHIR instant mapped to <code>Bundle.timestamp</code>). Built-in slots use readable string keywords (<code>SymptomKind</code>, <code>MedicationKind</code>, <code>ConditionKind</code>, <code>Mucus</code>, <code>Sex</code>, <code>Mood</code>, <code>Energy</code>, <code>ProcedureKind</code>, <code>IntervalKind</code>, <code>ExcludeReason</code>, …) that expand on decode to canonical SNOMED CT, LOINC, or <code>cycle-log</code> codings. Escapes and <code>custom[]</code> use genuine FHIR R4 <code>CodeableConcept</code> objects (<code>{ coding: [{ system, code, display? }], text? }</code> or text-only <code>{ text }</code> without fake app URIs), preserving <code>display</code> and <code>text</code> on any non-built-in escape concept for offline readability. What has no built-in slot goes in <code>custom[]</code>, declaring its FHIR <code>Observation.value[x]</code> via <code>valueType</code>: <code>"boolean"</code> (<code>valueBoolean</code>), <code>"coded"</code> (<code>valueCodeableConcept</code>), <code>"quantity"</code> (<code>valueQuantity</code> decimal in UCUM <code>unit</code>), or <code>"components"</code> (<code>component[]</code>, such as blood pressure) (<a href="../codecs/cycle-log/input-model/#conventions">core rules</a>); vital-sign codes are allowed there. Multiple entries on one date (timed or untimed, even disagreeing) are simply additional elements in the array, and procedures and answers carry their own FHIR <code>date</code> directly. In FHIR, what a card can hold is stated by the codec's <a href="../codecs/cycle-log/profiles/">${PAGE_NAMES.profiles}</a>: the decoder's output always conforms.</p>
 <p>The smallest useful model, three months of bleeding days, published as <a href="../${EXAMPLE_PATH}"><code>minimal-teaching.model.json</code></a> and explained line by line on the input model page:</p>
 </div>
-<pre tabindex="0"><code>${esc(exampleText)}</code></pre>
+${codeBlock(exampleText, "json", { filename: "minimal-teaching.model.json" })}
 <p class="prose">The codec turns this into a card of ${num.format(facts.cardBytes)} bytes (${num.format(digits.length)} digits, a Version ${facts.qrVersion} QR code with this site's link in front), which decodes to a FHIR Bundle of ${num.format(facts.entries)} entries and ${num.format(facts.bundleBytes)} bytes. One model for each sample record is among <a href="../codecs/cycle-log/#sample-files">the sample files</a>.</p>
 </section>
 
 <section id="encode">
 <h2>2. Encode it and draw the QR code</h2>
 <p class="prose">This script fetches the example model, loads the codec module and the site's small library, <a href="../lib/shc2.js"><code>lib/shc2.js</code></a> (digits, card framing, a codec host and a QR encoder, built from the repository's <code>src/</code>), encodes the model, and draws the code. The last lines are the receiving side. It runs as shown with Bun or Node, once the library is saved next to it as <code>shc2.mjs</code> (the <code>.mjs</code> ending tells Node it is a module):</p>
-<pre tabindex="0"><code>curl -o shc2.mjs ${esc(PROD)}lib/shc2.js
+${codeBlock(
+`curl -o shc2.mjs ${PROD}lib/shc2.js
 # save the code below as example.mjs, then:
-node example.mjs      # or: bun example.mjs</code></pre>
+node example.mjs      # or: bun example.mjs`,
+  "bash",
+  { filename: "Terminal" },
+)}
 <p class="prose">Bun and Node cannot import a module from an https address, hence the download. In a browser, a <code>&lt;script type="module"&gt;</code> can import the library from its address instead: <code>from "${esc(PROD)}lib/shc2.js"</code>.</p>
-<pre tabindex="0"><code>${esc(exampleCode(PROD, "./shc2.mjs"))}</code></pre>
+${codeBlock(exampleCode(PROD, "./shc2.mjs"), "js", { filename: "example.mjs" })}
 <p class="prose">For a link to send as text rather than a QR code, <code>toLinkText(card, SITE + "#")</code> writes the same card as <code>${SCHEME}b/</code> and base64url. It is shorter, but once sent it stays wherever the message is stored and cannot be taken back.</p>
 <p class="prose"><a href="example/">Run this example in the browser</a>: the same code, loading the module and library from this site, with its result shown on the page.</p>
 </section>

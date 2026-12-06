@@ -13,6 +13,7 @@ import { pack } from "../src/card.ts";
 import { bytesToDigits, SCHEME, toViewerQr, VIEWER } from "../src/transport.ts";
 import { capacity } from "./shared/qrfit.ts";
 import { esc, num, page } from "./layout.ts";
+import { codeBlock } from "./highlight.ts";
 import { PAGE_NAMES } from "./shared/terms.ts";
 import {
   CYCLE_LOG_SHA256,
@@ -152,16 +153,20 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
 
 <section id="minimal-code">
 <h2>2. Minimal decode flow with <code>lib/shc2.js</code></h2>
-<pre tabindex="0"><code>import { cardBytesFromText, parse, runCodec } from "${esc(PROD)}lib/shc2.js";
+${codeBlock(
+`import { cardBytesFromText, parse, runCodec } from "${PROD}lib/shc2.js";
 
 export async function readUnsignedCard(scannedText, fetchCodecWasm) {
   const raw = cardBytesFromText(scannedText);      // Step 1: digits or shc2:/b/
   const { codec, input } = parse(raw);             // Step 2: 2-byte SHA-256 check + codec ref
   const wasm = await fetchCodecWasm(codec);        // Step 4: verify sha256 pin before running
   const { bundle, shlink, info } = await runCodec(wasm, input); // Step 5: audit + fresh instance
-  const isReduced = bundle?.meta?.tag?.some((t) =&gt; t.code === "SUBSETTED") ?? false;
+  const isReduced = bundle?.meta?.tag?.some((t) => t.code === "SUBSETTED") ?? false;
   return { bundle, shlink, info, isReduced };
-}</code></pre>
+}`,
+  "js",
+  { filename: "read-card.mjs" },
+)}
 <p class="prose">For full browser production readers with authentication wrappers, Web Worker isolation, and linked-record resolution, see the reference implementation in <a href="${REPO}/blob/main/src/worker-host.ts"><code>src/worker-host.ts</code></a>, <a href="${REPO}/blob/main/src/auth.ts"><code>src/auth.ts</code></a>, <a href="${REPO}/blob/main/src/shl.ts"><code>src/shl.ts</code></a>, and <a href="${REPO}/blob/main/viewer/src/load.ts"><code>viewer/src/load.ts</code></a>.</p>
 </section>
 
@@ -201,18 +206,22 @@ export async function readUnsignedCard(scannedText, fetchCodecWasm) {
 <p>The walkthrough below uses <a href="../../codecs/cycle-log/"><code>cycle-log</code></a> (hash-addressed, <code>0x00 || sha256</code>, <a href="../../codecs/sha256/${CYCLE_LOG_SHA256}.wasm"><code>codecs/sha256/${CYCLE_LOG_SHA256.slice(0, 12)}….wasm</code></a>): the sending app populates a typed JSON object and calls <code>shc_encode</code>; it never builds FHIR or binary streams by hand. The receiving app runs the exact same WebAssembly module to get a standard FHIR R4 Bundle.</p>
 <p>The <a href="../../codecs/cycle-log/input-model/">input model</a> is defined by <a href="../../codecs/cycle-log/model.d.ts" download><code>model.d.ts</code></a> (<a href="../../codecs/cycle-log/model.d.ts.txt">view as text</a>) with a derived <a href="../../codecs/cycle-log/model.schema.json">JSON Schema</a>. Every series is a uniform flat array of <code>{ date, ... }</code> entries using FHIR <code>dateTime</code>; omitted entries mean "not recorded", never "no". The smallest useful example (<a href="../../${EXAMPLE_PATH}"><code>minimal-teaching.model.json</code></a>):</p>
 </div>
-<pre tabindex="0"><code>${esc(exampleText)}</code></pre>
+${codeBlock(exampleText, "json", { filename: "minimal-teaching.model.json" })}
 <p class="prose">Encoded by <code>cycle-log</code>, this becomes a card of <b>${num.format(facts.cardBytes)} bytes</b> (${num.format(digits.length)} digits, QR Version ${facts.qrVersion}-L with this site's link in front) that expands to a FHIR Bundle of ${num.format(facts.entries)} entries (${num.format(facts.bundleBytes)} bytes). See all sample models on the <a href="../../codecs/cycle-log/#sample-files">cycle-log hub</a>.</p>
 </section>
 
 <section id="encode">
 <h2>2. Encode it and draw the QR code</h2>
 <p class="prose">This script fetches the example model, loads the hash-addressed <code>cycle-log</code> module (<code>codecs/sha256/${CYCLE_LOG_SHA256.slice(0, 12)}….wasm</code>) and <a href="../../lib/shc2.js"><code>lib/shc2.js</code></a>, encodes the model, draws an SVG QR code, and decodes it back. It runs as shown in Bun or Node:</p>
-<pre tabindex="0"><code>curl -o shc2.mjs ${esc(PROD)}lib/shc2.js
+${codeBlock(
+`curl -o shc2.mjs ${PROD}lib/shc2.js
 # save the code below as example.mjs, then:
-node example.mjs      # or: bun example.mjs</code></pre>
+node example.mjs      # or: bun example.mjs`,
+  "bash",
+  { filename: "Terminal" },
+)}
 <p class="prose">In a browser, a <code>&lt;script type="module"&gt;</code> can import <code>${esc(PROD)}lib/shc2.js</code> directly.</p>
-<pre tabindex="0"><code>${esc(exampleCode(PROD, "./shc2.mjs"))}</code></pre>
+${codeBlock(exampleCode(PROD, "./shc2.mjs"), "js", { filename: "example.mjs" })}
 <p class="prose">For text messaging or clipboard links (never QR codes), <code>toLinkText(card, SITE + "#")</code> writes the same card as <code>${SCHEME}b/</code> + base64url (~45% shorter). Remember that a link pasted into a message persists wherever that message is stored.</p>
 <p class="actions"><a class="button primary" href="example/">Run this example in the browser</a> <a class="button" href="../../compose/">Try Compose</a></p>
 </section>
@@ -391,14 +400,18 @@ document.body.dataset.ready = "1";
 
 <section id="template">
 <h2>3. Ship the fixed codec template, vectors &amp; FHIR-native viewer plugin</h2>
-<pre tabindex="0"><code>codecs/&lt;name&gt;/
-  README.md       Purpose, status, scope, generated identity &amp; size markers
+${codeBlock(
+`codecs/<name>/
+  README.md       Purpose, status, scope, generated identity & size markers
   model.d.ts      Normative TypeScript input model (see schema guide)
   FORMAT.md       Normative wire format written against the current code
-  MAPPING.md      Normative model -&gt; FHIR mapping
+  MAPPING.md      Normative model -> FHIR mapping
   examples/       Sample model JSON files
   vectors/        Checked JSON test vectors verified by bun run docs:check
-  codec.json      Generated manifest (written by bun run docs:gen)</code></pre>
+  codec.json      Generated manifest (written by bun run docs:gen)`,
+  "text",
+  { filename: "codecs/<name>/" },
+)}
 <p class="prose">Pair your codec with a FHIR-native viewer plugin in <code>viewer/src/plugins/</code> following the <a href="visualization-guide/">FHIR-native visualization guide</a> (scoring purely on FHIR Bundle contents in <code>canRender(bundle)</code> with zero codec coupling). Run <code>bun run docs:gen</code> to refresh <code>codec.json</code> and <code>measurements/codecs.json</code> (including <code>fhir-generic</code> baseline comparisons), then run <code>bun run docs:check</code> to verify static audit (<code>auditWasm</code>), <code>shc_info()</code>, fresh markers, zero retired terms, and every test vector.</p>
 </section>
 

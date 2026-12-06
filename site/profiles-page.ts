@@ -5,6 +5,7 @@
 
 import { publication, summaryMarkdown, type Summary } from "../codecs/cycle-log/profiles/publish.ts";
 import { codecTabs } from "./codecs-page.ts";
+import { codeBlock, enhanceCodeBlocks } from "./highlight.ts";
 import { esc } from "./layout.ts";
 import { PAGE_NAMES } from "./shared/terms.ts";
 
@@ -37,7 +38,7 @@ export function profilesPage(): { body: string; files: { path: string; text: str
     const rows = profiles.filter((p) => p.type === t).map((p) => `<tr><th scope="row"><a href="#${anchor(p.name)}">${esc(p.title)}</a></th><td data-label="Carries">${esc(p.model)}</td><td data-label="JSON"><a href="${local(p.url)}.json"><code>${esc(p.name)}</code></a></td></tr>`).join("");
     return `<tr class="group"><th colspan="3" scope="colgroup">${esc(t)}</th></tr>${rows}`;
   }).join("");
-  const md = (s: string) => Bun.markdown.html(s).replace(/<h2>/g, "<h3>").replace(/<\/h2>/g, "</h3>").replace(/<table>/g, '<div class="tablewrap"><table>').replace(/<\/table>/g, "</table></div>");
+  const md = (s: string) => enhanceCodeBlocks(Bun.markdown.html(s).replace(/<h2>/g, "<h3>").replace(/<\/h2>/g, "</h3>").replace(/<table>/g, '<div class="tablewrap"><table>').replace(/<\/table>/g, "</table></div>"));
   const sums = profiles.map((p) => {
     const s = byName.get(p.name);
     return s ? `<section class="profile" id="${anchor(p.name)}">${md(summaryMarkdown(s))}<p class="note"><a href="${local(p.url)}.json">The profile as JSON</a>, also at its canonical address <a href="${local(p.url)}"><code>${esc(p.url)}</code></a>.</p></section>` : "";
@@ -55,7 +56,7 @@ ${codecTabs({ name: "cycle-log", active: "profiles", base: "../" })}
 <p class="prose">The profiles allow exactly what the <a href="../input-model/">input model</a> can say, and nothing else: every other element, extension and modifier value is forbidden. The Bundle the decoder writes from a card always conforms.</p>
 <p class="prose">The profiles are differentials generated from the model (${profiles.length} StructureDefinitions and ${index.valueSets.length} ValueSets); snapshots are not published, as validators build them from the differentials. Each is served at its canonical URL and again with <code>.json</code>. The concepts are in the codec's <a href="../#codesystem">CodeSystem</a>. The index of profiles, value sets and residual rules is <a href="index.json"><code>index.json</code></a>; the summaries below are <a href="summaries.json"><code>summaries.json</code></a>. How the model maps to these profiles is specified in <a href="../mapping/">FHIR mapping</a>.</p>
 <p class="prose">To validate Bundles with the HL7 validator against the generated definitions (as the repository does):</p>
-<pre><code>R4_DEFINITIONS=&lt;dir&gt; PUBLISHER_JAR=&lt;jar&gt; SCRATCH=&lt;dir&gt; bun codecs/cycle-log/profiles/validate.ts</code></pre>
+${codeBlock("R4_DEFINITIONS=<dir> PUBLISHER_JAR=<jar> SCRATCH=<dir> bun codecs/cycle-log/profiles/validate.ts", "bash")}
 </section>
 <section id="profiles"><h2>The profiles</h2>
 <div class="tablewrap stacks"><table class="profiles"><thead><tr><th>Profile</th><th>Carries, in the model</th><th>JSON</th></tr></thead><tbody>${table}</tbody></table></div>
