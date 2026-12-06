@@ -891,6 +891,7 @@ function pluginTabsHtml(matches: ResolvedPlugin[], activeId: string): string {
 const OTHER_EXTENSIONS = EXTENSIONS.filter((e) => e.name !== "cycle-log");
 const HASH_CODEC_COUNT = OTHER_EXTENSIONS.length + 1; // +1 for bundled hash-addressed cycle-log
 const TOTAL_CODEC_COUNT = HASH_CODEC_COUNT + 1; // +1 for registered baseline fhir-generic
+const KNOWN_CODECS = new Set<string>(["fhir-generic", "cycle-log", ...EXTENSIONS.map((e) => e.name)]);
 
 function sampleNav(active?: string, codecName?: string, activeDigits?: string): string {
   if (codecName === "fhir-generic") {
@@ -914,8 +915,11 @@ function sampleNav(active?: string, codecName?: string, activeDigits?: string): 
     }).join("");
     return `<nav class="samples" aria-labelledby="samples-h"><h2 id="samples-h">Other sample records (${esc(ext.title)})</h2><ul class="inline">${links}</ul><p class="samples-hub-links"><a href="#">Browse all ${TOTAL_CODEC_COUNT} codecs &amp; demos</a> · <a href="../codecs/${encodeURIComponent(ext.name)}/">${esc(ext.name)} codec hub</a></p></nav>`;
   }
-  const links = SAMPLE_LIST.map((s) => s.name === active ? `<li><b aria-current="page">${esc(s.name)}</b></li>` : `<li><a href="#sample=${encodeURIComponent(s.name)}">${esc(s.name)}</a></li>`).join("");
-  return `<nav class="samples" aria-labelledby="samples-h"><h2 id="samples-h">Other sample records</h2><ul class="inline">${links}</ul></nav>`;
+  if (codecName === "cycle-log") {
+    const links = SAMPLE_LIST.map((s) => s.name === active ? `<li><b aria-current="page">${esc(s.name)}</b></li>` : `<li><a href="#sample=${encodeURIComponent(s.name)}">${esc(s.name)}</a></li>`).join("");
+    return `<nav class="samples" aria-labelledby="samples-h"><h2 id="samples-h">Other sample records (Menstrual &amp; Cycle Log)</h2><ul class="inline">${links}</ul><p class="samples-hub-links"><a href="#">Browse all ${TOTAL_CODEC_COUNT} codecs &amp; demos</a> · <a href="../codecs/cycle-log/">cycle-log codec hub</a></p></nav>`;
+  }
+  return `<nav class="samples" aria-label="Viewer navigation"><p class="samples-hub-links"><a href="#">Browse all ${TOTAL_CODEC_COUNT} codecs &amp; demos</a> · <a href="../compose/">Compose a custom card</a> · <a href="../codecs/">Codec directory</a></p></nav>`;
 }
 
 let shownQr: QrCode | null = null;
@@ -933,7 +937,7 @@ function cardSection(bytes: Uint8Array, bundleBytes: number, opened: "" | "qr" |
     return `<section class="cardqr" id="card"><h2>This record as a link</h2><p>${size} Because it carries an inline post-quantum signature or exceeds QR capacity with the site's address in front, share it as a <code>shc2:/b/</code> link.</p>` +
       shareHtml("copy-link", toLinkText(bytes, siteRoot() + "#"), toLinkText(bytes, siteRoot() + "#").length) + `</section>`;
   }
-  const zone = qr.version <= 22 ? "within the size SMART Health Cards 1.x uses" : qr.version <= 25 ? "a little larger than SMART Health Cards 1.x allows; a phone reads it from a screen" : qr.version <= 30 ? "dense; read from a screen in an emulator test, not yet tried with a physical phone" : "very dense; larger than any code tested for live scanning";
+  const zone = qr.version <= 22 ? "within the size SMART Health Cards 1.x uses" : qr.version <= 25 ? "a little larger than SMART Health Cards 1.x allows; a phone reads it from a screen" : qr.version <= 30 ? "dense; read from a screen in an emulator test, not yet tried with a physical phone" : qr.version <= 35 ? "full-page print range (4–5″ at 600 DPI on matte paper; too dense for a phone screen)" : "exceeds the recommended full-page print target (V35-L); prefer an embedded SMART Health Link";
   const open = opened === "qr" ? `<p>This page was opened from this code.</p>` : opened === "link" ? `<p>This page was opened from a link to this card; the code holds the same card as digits.</p>` : `<p><a href="../#${SCHEME}${digits}" id="open-card">Open this record from its card</a>: the page decodes the ${count.format(cardBytes)} bytes with a WebAssembly codec and shows the result.</p>`;
   const alt = `QR code, version ${qr.version}: a link to this site followed by this record as ${count.format(digits.length)} digits`;
   return `<section class="cardqr" id="card"><h2>This record as a QR code</h2>` +
@@ -953,8 +957,7 @@ function openForm(): string {
   return `<section id="open"><h2>Open a card or FHIR Bundle</h2>
 <p>Paste a card's link or <code>${SCHEME}</code> text (for any registered codec, hash-addressed codec, hash-listed card, or <code>ML-DSA-65</code> / <code>ES384</code> signed card), or paste / drop <strong>any FHIR R4 or R5 Bundle JSON</strong> (IPS, ECG, CGM, Eye Exam &amp; Vision Rx, Dental, PGx, Home BP, CIED, Advance Directives, Insurance Card, Oncology mCODE, Pediatric Growth, Genetic Pedigree, CycleLog, or generic FHIR) anywhere on this page. Everything runs locally in this browser.</p>
 <textarea id="paste" rows="5" spellcheck="false" aria-label="Bundle JSON, or a card's link"></textarea>
-<p class="actions"><button type="button" id="show">Show</button> <a class="button" href="../compose/">Open Interactive Card Composer →</a></p>
-<p class="note">Using <code>cycle-log</code> with a calendar export? <a href="../codecs/cycle-log/import/">Import a calendar file (.ics)</a>.</p></section>`;
+<p class="actions"><button type="button" id="show">Show</button></p></section>`;
 }
 
 function demoKindClass(kind: DemoCardKind, isLinkForm = false): string {
@@ -1020,6 +1023,25 @@ function landing(): string {
 </article>`;
   }).join("");
 
+  const cycleFeaturedNames = ["power-tracker", "copper-iud", "pcos", "minimal"];
+  const cycleSampleItems = cycleFeaturedNames
+    .map((name) => {
+      const c = SAMPLE_CARDS.get(name);
+      if (!c) return "";
+      const featured = name === "power-tracker" ? " is-featured" : "";
+      return `<li><a class="ext-sample-link${featured}" href="#sample=${encodeURIComponent(name)}"><span class="ext-sample-main"><strong class="ext-sample-name">${esc(name)}</strong><span class="ext-sample-title">${esc(sampleTitle(name))}</span></span><span class="ext-sample-meta">${count.format(c.cardBytes)} B</span></a></li>`;
+    })
+    .filter(Boolean)
+    .join("");
+  const cycleCard = `<article class="ext-card">
+<div class="ext-card-head">
+  <div class="ext-card-title-row"><h3>Menstrual &amp; Cycle Log</h3><a class="ext-hub-link" href="../codecs/cycle-log/">Codec hub</a></div>
+  <div class="ext-card-badges"><span class="tag ext-paradigm">Daily sparse longitudinal events</span><span class="tag ext-wasm">bundled offline</span></div>
+  <p class="ext-summary">Multi-year menstrual cycles, bleeding flow, basal temperature, fertility tests, symptoms, and contraception history.</p>
+</div>
+<ul class="ext-samples">${cycleSampleItems}</ul>
+</article>`;
+
   const rows = SAMPLE_LIST.map((s) => {
     const c = SAMPLE_CARDS.get(s.name)!;
     return `<tr><th scope="row"><a href="#sample=${encodeURIComponent(s.name)}">${esc(s.name)}</a></th><td>${esc(sampleTitle(s.name))}</td><td class="n">${count.format(c.cardBytes)}</td><td class="n">${count.format(c.bundleBytes)}</td></tr>`;
@@ -1047,12 +1069,12 @@ function landing(): string {
 <section id="extensions">
 <h2>Hash-addressed codecs (${HASH_CODEC_COUNT} domains)</h2>
 <p class="note">Each link opens a real <code>#${SCHEME}</code> QR card whose header names its codec by SHA-256 hash (<code>0x00 || sha256(wasm)</code>). The viewer resolves <code>cycle-log</code> offline from its bundle and fetches other domain codecs from <code>../codecs/sha256/&lt;hex&gt;.wasm</code> on first use, checks the SHA-256 digest, runs the module in a 2-second isolated Web Worker, and dispatches purely on the resulting FHIR Bundle.</p>
-<div class="ext-grid">${extCards}</div>
-<div id="samples">
-<h3><code>cycle-log</code> (hash-addressed, bundled offline) — ${SAMPLE_LIST.length} synthetic sample records</h3>
+<div class="ext-grid">${extCards}${cycleCard}</div>
+<details class="cycle-all-samples" id="samples">
+<summary>All ${SAMPLE_LIST.length} synthetic <code>cycle-log</code> sample records</summary>
 <div class="tablewrap"><table><thead><tr><th>Record</th><th>What it is</th><th class="n">Card, bytes</th><th class="n">FHIR JSON, bytes</th></tr></thead><tbody>${rows}</tbody></table></div>
-<p class="note">Each record page shows its QR code and can reopen itself from that code. Each record's input model, card and FHIR Bundle are published on the <a href="../codecs/cycle-log/#sample-files">cycle-log codec hub</a>.</p>
-</div>
+<p class="note">Each record's input model, card, and FHIR Bundle are also published on the <a href="../codecs/cycle-log/#sample-files">cycle-log codec hub</a>.</p>
+</details>
 </section>${openForm()}`;
 }
 
@@ -1200,11 +1222,12 @@ function renderActive(focusResult: boolean, restoreY: number | null) {
           : "Embedded SMART Health Link";
       const json = fhirJsonActions("fhir-json", 0, bundleBytes);
       const qrButton = shownQr ? `<p class="qr-open"><button type="button" class="small" data-qr-open aria-haspopup="dialog">Show QR code</button></p>` : "";
+      const composeButton = `<button type="button" class="button small" id="pivot-compose">Open in Compose (sign / link) →</button>`;
       const headerHtml = `<header class="top">
 <p class="codec-head-tags"><span class="tag">${isRemote ? "Linked Record" : "Link-Only Card"}</span>${codecName ? `<span class="tag">${esc(codecName)}</span>` : ""}</p>
 <h1 tabindex="-1">${esc(shlink.label ?? "Embedded SMART Health Link")}</h1>
 <p class="meta">${esc(label)}</p>
-<div class="rec-actions">${json}${qrButton}</div>
+<div class="rec-actions">${json}${qrButton}${composeButton}</div>
 </header>`;
       const decodeNotice = isRemote && file?.decodeError
         ? `<div class="error" role="alert"><p><strong>Linked record could not be decoded:</strong> ${esc(file.decodeError)}</p></div>`
@@ -1280,11 +1303,12 @@ function renderActive(focusResult: boolean, restoreY: number | null) {
 
     const json = fhirJsonActions("fhir-json", (activeBundle.entry ?? []).length, bundleBytes);
     const qrButton = shownQr ? `<p class="qr-open"><button type="button" class="small" data-qr-open aria-haspopup="dialog">Show QR code</button></p>` : "";
+    const composeButton = `<button type="button" class="button small" id="pivot-compose">Open in Compose (sign / link) →</button>`;
     const tabsHtml = pluginTabsHtml(matches, chosen.id);
     const injectedAfterHeader = `${trustHtml}${shlHtml}${tabsHtml}`;
     const bodyHtml = view.html.includes("</header>")
-      ? view.html.replace("</header>", `<div class="rec-actions">${json}${qrButton}</div></header>${injectedAfterHeader}`)
-      : `${injectedAfterHeader}${view.html}`;
+      ? view.html.replace("</header>", `<div class="rec-actions">${json}${qrButton}${composeButton}</div></header>${injectedAfterHeader}`)
+      : `${injectedAfterHeader}<div class="rec-actions">${json}${qrButton}${composeButton}</div>${view.html}`;
 
     app.classList.remove("opening");
     if (view.hasDayPanel) {
@@ -1381,6 +1405,128 @@ function handleTamperOneBit() {
   location.hash = toLinkText(tampered, "#").slice(1);
 }
 
+function handlePivotToCompose() {
+  if (!activeState) {
+    location.href = "../compose/?from=view";
+    return;
+  }
+  const state = activeState;
+  const file = activeLinkedFile(state.resolvedShlink);
+  const isRemote = state.viewMode === "remote" && Boolean(file);
+  const activeBundle = isRemote ? file!.bundle : state.offlineBundle;
+  const activeText = isRemote ? file!.text : state.offlineText;
+
+  const rawCodecName = isRemote
+    ? file?.remoteCodecName
+    : state.source.kind === "shc2" && state.card
+      ? state.card.codecName
+      : state.source.kind === "sample"
+        ? "cycle-log"
+        : undefined;
+  const codecName = rawCodecName && KNOWN_CODECS.has(rawCodecName) ? rawCodecName : undefined;
+
+  let activeSampleName: string | undefined;
+  let title: string | undefined;
+
+  if (!isRemote) {
+    if (state.source.kind === "sample") {
+      activeSampleName = state.source.name;
+      title = sampleTitle(state.source.name) || state.source.name;
+    } else if (state.source.kind === "shc2" && state.card) {
+      const digits = bytesToDigits(state.card.bytes);
+      let innerDigits: string | undefined;
+      const innerRaw = state.envelope?.inner.rawBody;
+      if (innerRaw && state.envelope?.auth.kind !== "none") {
+        const innerCard = new Uint8Array(innerRaw.length + 2);
+        innerCard.set(innerRaw, 0);
+        innerCard.set(sha256Sync(innerRaw).subarray(0, 2), innerRaw.length);
+        innerDigits = bytesToDigits(innerCard);
+      }
+      const matchesCard = (cardDigits: string) =>
+        cardDigits === digits || (innerDigits != null && cardDigits === innerDigits);
+
+      if (codecName === "fhir-generic") {
+        const g = GENERIC_CARDS.find((x) => matchesCard(x.card));
+        if (g) {
+          activeSampleName = g.name;
+          title = g.title;
+        }
+      } else if (codecName === "cycle-log") {
+        const s = SAMPLE_LIST.find((x) => {
+          const d = SAMPLE_CARDS.get(x.name)?.digits;
+          return d != null && matchesCard(d);
+        });
+        if (s) {
+          activeSampleName = s.name;
+          title = sampleTitle(s.name) || s.name;
+        }
+      } else if (codecName) {
+        const ext = EXTENSIONS.find((e) => e.name === codecName);
+        const s = ext?.samples.find((x) => matchesCard(x.card));
+        if (s) {
+          activeSampleName = s.name;
+          title = s.title;
+        }
+      }
+      if (!title) {
+        const demo = DEMO_CARDS.find((d) => d.cardBody === digits);
+        if (demo) title = demo.title;
+      }
+    }
+  } else if (state.shlink?.label) {
+    title = state.shlink.label;
+  }
+
+  if (!title) {
+    title = app.querySelector<HTMLElement>("header.top h1")?.textContent?.trim() || undefined;
+  }
+
+  const bundleJson = activeBundle
+    ? JSON.stringify(activeBundle, null, 2)
+    : activeText && activeText.trim().startsWith("{")
+      ? activeText
+      : undefined;
+
+  const handoff = codecName
+    ? {
+        kind: codecName === "fhir-generic" ? ("fhir-bundle" as const) : ("codec-preset" as const),
+        codec: codecName,
+        ...(activeSampleName ? { sample: activeSampleName } : {}),
+        ...(bundleJson ? { bundleJson } : {}),
+        ...(title ? { title } : {}),
+      }
+    : {
+        kind: "fhir-bundle" as const,
+        ...(bundleJson ? { bundleJson } : {}),
+        ...(title ? { title } : {}),
+      };
+
+  try {
+    sessionStorage.setItem("shc2:compose-handoff", JSON.stringify(handoff));
+  } catch {
+    if (codecName) {
+      try {
+        sessionStorage.setItem(
+          "shc2:compose-handoff",
+          JSON.stringify({
+            kind: handoff.kind,
+            codec: codecName,
+            ...(activeSampleName ? { sample: activeSampleName } : {}),
+            ...(title ? { title } : {}),
+          }),
+        );
+      } catch {
+        // storage unavailable; URL query params still carry codec & sample
+      }
+    }
+  }
+
+  const target = codecName
+    ? `../compose/?from=view&codec=${encodeURIComponent(codecName)}${activeSampleName ? `&sample=${encodeURIComponent(activeSampleName)}` : ""}`
+    : "../compose/?from=view";
+  location.href = target;
+}
+
 /* ---------- Global Events ---------- */
 
 window.addEventListener("hashchange", () => show(sourceFromLocation(location)));
@@ -1440,6 +1586,10 @@ document.addEventListener("click", (ev) => {
       activeState.activePluginId = nextId;
       renderActive(false, null);
     }
+    return;
+  }
+  if (t.closest("#pivot-compose")) {
+    handlePivotToCompose();
     return;
   }
   if (t.closest("[data-tamper-card]")) {

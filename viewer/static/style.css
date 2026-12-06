@@ -308,6 +308,21 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
 .ext-sample-link.is-featured {
   border-left: 3px solid var(--brand);
 }
+.cycle-all-samples {
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.cycle-all-samples > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--fg-1);
+}
+.cycle-all-samples[open] > summary {
+  margin-bottom: var(--space-3);
+}
 .ext-sample-link:hover, .ext-sample-link:focus-visible {
   border-color: var(--brand);
   background: var(--info-wash);

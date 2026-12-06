@@ -466,7 +466,7 @@ function makeSharedScale(): SharedScale {
 
 function qrZoneFor(cardBytes: number, scale: SharedScale): { label: string; cls: string } {
   if (cardBytes <= scale.screenCap) return { label: "Screen", cls: "zone-screen" };
-  if (cardBytes <= scale.paperCap) return { label: "Paper", cls: "zone-paper" };
+  if (cardBytes <= scale.paperCap) return { label: "Full-page print", cls: "zone-paper" };
   if (cardBytes <= scale.qrMaxCap) return { label: "QR max", cls: "zone-qrmax" };
   return { label: "Link", cls: "zone-link" };
 }
@@ -500,7 +500,7 @@ function renderShowcaseTile(t: ShowcaseTile, scale: SharedScale): string {
 <span class="comp-zone z-qrmax" style="left:${scale.paperPct.toFixed(2)}%;width:${(scale.qrMaxPct - scale.paperPct).toFixed(2)}%"></span>
 </div>
 <i class="comp-ref ref-screen" style="left:${scale.screenPct.toFixed(2)}%" title="Screen (Version 25-L): ${num.format(scale.screenCap)} B"></i>
-<i class="comp-ref ref-paper" style="left:${scale.paperPct.toFixed(2)}%" title="Paper (Version 35-L): ${num.format(scale.paperCap)} B"></i>
+<i class="comp-ref ref-paper" style="left:${scale.paperPct.toFixed(2)}%" title="Full-page print (Version 35-L, 4–5&quot; 600 DPI matte printout): ${num.format(scale.paperCap)} B"></i>
 <i class="comp-ref ref-qrmax" style="left:${scale.qrMaxPct.toFixed(2)}%" title="QR max (Version 40-L): ${num.format(scale.qrMaxCap)} B"></i>
 <span class="comp-span" style="left:${spanLeft.toFixed(2)}%;width:${spanWidth.toFixed(2)}%"></span>
 <i class="comp-fhir" style="left:${fhirPct.toFixed(2)}%" title="FHIR JSON: ${num.format(t.fhirBytes)} B"></i>
@@ -683,7 +683,7 @@ export async function homePage(opts?: {
 <p class="eyebrow">SMART Health Cards Lab · lab.smarthealth.cards</p>
 <h1>Rich clinical records in one QR code</h1>
 <p class="lede">Each card names a tiny, zero-import WebAssembly codec that expands compact QR bytes into a standard FHIR Bundle offline — 10× to ${num.format(maxRatioAcrossCodecs)}× smaller than plain FHIR JSON. Optional post-quantum authentication (<code>ML-DSA-65</code>) and preview-bound SMART Health Links compose on top without locking readers to any single clinical schema.</p>
-<p class="actions"><a class="button primary" href="${viewLink}">Open in Viewer</a> <a class="cta-secondary" href="compose/">Compose a card</a></p>
+<p class="actions"><a class="button primary" href="${viewLink}">Open in Viewer</a> <a class="cta-secondary" href="compose/">Compose &amp; sign a card</a></p>
 <p class="hero-disclaimer">Experimental R&amp;D workbench · Synthetic data only · Not a published SMART specification</p>
 </div>
 <div class="hero-panel">
@@ -744,11 +744,11 @@ ${pipelineDiagram(hashOverhead, es384Overhead, inlineOverhead, fhirGenericId)}
 <p class="eyebrow">Portable WebAssembly Codecs</p>
 <h2>What fits in one QR code</h2>
 <p class="prose">Generic DEFLATE hits a wall on rich clinical data — a 10-second ECG strip, 14-day CGM trace, or full periodontal chart will not fit in any QR code. Instead of hard-coding every clinical schema into reader apps forever, each card points to a tiny pure WebAssembly decoder: <code>fhir-generic</code> (<code>id ${fhirGenericId}</code>) is the sole registered baseline (2–3× smaller than raw DEFLATE on any FHIR R4–R6 Bundle), while all ${domainCodecs} domain codecs are hash-addressed (<code>0x00 || sha256</code>) so anyone can publish a new clinical codec with zero central gatekeeping.</p>
-<div class="scale-legend" aria-label="Shared logarithmic byte scale legend">
+<div class="scale-legend" aria-label="Shared logarithmic byte scale legend: Screen (Version 25-L), Full-page print (Version 35-L), and QR max (Version 40-L)">
 <div class="scale-legend-row">
 <span class="scale-legend-title">Shared log<sub>10</sub> scale (100 B → 3 MB):</span>
 <span class="sl-item"><i class="sl-zone sl-z-screen"></i>Screen ≤ ${esc(fmtSize(sharedScale.screenCap))} (Version 25-L)</span>
-<span class="sl-item"><i class="sl-zone sl-z-paper"></i>Paper ≤ ${esc(fmtSize(sharedScale.paperCap))} (Version 35-L)</span>
+<span class="sl-item" title="Full-page print (Version 35-L, 4–5&quot; 600 DPI matte printout)"><i class="sl-zone sl-z-paper"></i>Page print ≤ ${esc(fmtSize(sharedScale.paperCap))} (Version 35-L)</span>
 <span class="sl-item"><i class="sl-zone sl-z-qrmax"></i>QR max ≤ ${esc(fmtSize(sharedScale.qrMaxCap))} (Version 40-L)</span>
 </div>
 <div class="scale-legend-row">
@@ -756,6 +756,9 @@ ${pipelineDiagram(hashOverhead, es384Overhead, inlineOverhead, fhirGenericId)}
 <span class="sl-item"><i class="sl-tick-deflate"></i>Raw DEFLATE</span>
 <span class="sl-item"><i class="sl-dot-fhir"></i>FHIR JSON</span>
 <span class="sl-item"><i class="sl-span"></i>Compression span (card → FHIR)</span>
+</div>
+<div class="scale-legend-row">
+<span><strong>Full-page print (Version 35-L)</strong> assumes a 4–5″ 600 DPI matte printout — not a small wallet card or thermal receipt.</span>
 </div>
 </div>
 <div class="qr-grid">
@@ -810,7 +813,7 @@ ${tiles.map((t) => renderShowcaseTile(t, sharedScale)).join("\n")}
 <span class="treat treat-loud">Check-then-show</span>
 <p>Readers always verify the signature or hash list <b>before</b> running WebAssembly. Any tampered byte, revoked hash, or unlisted card triggers a loud, non-dismissible warning banner — never a silent fallback.</p>
 </div>
-<p class="actions"><a class="button primary" href="learn/trust/">Try live &amp; tampered trust demos</a> <a class="button" href="spec/auth/">Read Auth Spec</a></p>
+<p class="actions"><a class="button primary" href="learn/trust/">Try live &amp; tampered trust demos</a> <a class="button" href="compose/">Sign or hash-list in Compose</a> <a class="button" href="spec/auth/">Read Auth Spec</a></p>
 </section>
 
 <section id="idea-hybrid">
@@ -846,7 +849,7 @@ ${tiles.map((t) => renderShowcaseTile(t, sharedScale)).join("\n")}
 <article class="door-card">
 <h3>Viewer &amp; Tools</h3>
 <p>Inspect scanned cards or pasted links, test tampered trust banners, compose signed or bound cards in your browser, and check your phone camera’s QR density limit.</p>
-<p class="actions"><a class="button small primary" href="view/">Open Viewer</a> <a class="button small" href="scan-test/">Scan test</a></p>
+<p class="actions"><a class="button small primary" href="view/">Open Viewer</a> <a class="button small" href="compose/">Compose</a> <a class="button small" href="scan-test/">Scan test</a></p>
 </article>
 <article class="door-card">
 <h3>Build with It</h3>

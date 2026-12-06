@@ -6,11 +6,16 @@
  *    (both `resource:#` rewritten and `preserveIds`) plus live browser encoding of any
  *    edited/custom FHIR R4–R6 Bundle (`compress: "none"` + `prepareBundle`)
  *  - All 14 hash-addressed domain codecs (`cycle-log` + 13 additional clinical domain codecs)
- *  - Embedded link composer (`No link` / `Summary with link` / `Link-only card`) with live
- *    in-browser signing & card-binding (`BIND_TO_CARD`) to `localStorage` (`shc2-demo-shl:local-*`)
+ *    with instant pre-encoded fast path AND on-demand browser WASM `shc_encode`
+ *    (`../codecs/sha256/<sha256>.wasm`) for live model editing and embedded SMART Health Links
+ *  - Universal embedded link composer (`No link` / `Summary with link` / `Link-only card`)
+ *    across all 15 codecs with live in-browser signing & card-binding (`BIND_TO_CARD`) to
+ *    `localStorage` (`shc2-demo-shl:local-*`)
  *  - Live browser FIPS 204 ML-DSA-65 signing via `verify/ml-dsa-65-demo-signer.wasm` +
- *    `verify/demo-key.jwk.json`: Unsigned card, Hash-listed card (with live revocation,
- *    localStorage publish, and download), and Signed card (link text `shc2:/b/`)
+ *    `verify/demo-key.jwk.json` and WebCrypto ES384: Unsigned, Hash-listed (with live
+ *    revocation, localStorage publish, and download), Signed QR (ES384), and Signed card
+ *    (ML-DSA-65 link text `shc2:/b/`)
+ *  - Seamless `?codec=<name>&sample=<sample>` and `?from=view` (`sessionStorage`) handoff
  */
 import {
   DEMO_ES384_KID_PREFIX8_HEX,
@@ -119,12 +124,23 @@ const CUSTOM_STARTER_JSON = JSON.stringify(
 );
 
 const utf8 = new TextEncoder();
+const utf8Dec = new TextDecoder("utf-8", { fatal: false });
 const countFmt = new Intl.NumberFormat("en-US");
 
 const DEMO_BUCKET_PREFIX = "shc2-demo-bucket:";
 const DEMO_SHL_PREFIX = "shc2-demo-shl:";
+const COMPOSE_HANDOFF_KEY = "shc2:compose-handoff";
 const DEMO_STORAGE_MAX_ENTRIES = 8;
 const DEMO_STORAGE_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+
+function fmtBytes(bytes: number): string {
+  if (bytes < 1024) return `${countFmt.format(bytes)} B`;
+  if (bytes < 1024 * 1024) {
+    const kb = bytes / 1024;
+    return `${kb >= 100 ? kb.toFixed(0) : kb.toFixed(1)} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 function esc(s: string): string {
   return s
@@ -386,6 +402,97 @@ async function generateDecoyHashes(prefix: string, realHashHex: string): Promise
   return decoys;
 }
 
+/* ---------- Lazy Cached Browser Domain Codec WASM Loader & shc_encode ---------- */
+
+const wasmModuleCache = new Map<string, WebAssembly.Module>();
+const wasmLoadPromises = new Map<string, Promise<WebAssembly.Module>>();
+const prettyModelCache = new Map<string, string>();
+
+function prettyDomainModel(dom: DomainPreset): string {
+  let cached = prettyModelCache.get(dom.id);
+  if (cached !== undefined) return cached;
+  try {
+    cached = JSON.stringify(JSON.parse(dom.modelJson), null, 2);
+  } catch {
+    cached = dom.modelJson;
+  }
+  prettyModelCache.set(dom.id, cached);
+  return cached;
+}
+
+function loadDomainCodecWasm(codecName: string, wasmSha256: string): Promise<WebAssembly.Module> {
+  const ready = wasmModuleCache.get(wasmSha256);
+  if (ready) return Promise.resolve(ready);
+  const existing = wasmLoadPromises.get(wasmSha256);
+  if (existing) return existing;
+
+  const p = (async () => {
+    const wasmUrl = new URL(`../codecs/sha256/${wasmSha256}.wasm`, location.href).href;
+    const res = await fetch(wasmUrl);
+    if (!res.ok) {
+      throw new Error(`Could not fetch ../codecs/sha256/${wasmSha256}.wasm for ${codecName} (HTTP ${res.status})`);
+    }
+    const wasmBytes = new Uint8Array(await res.arrayBuffer());
+    const digest = hex(await sha256(wasmBytes));
+    if (digest !== wasmSha256) {
+      throw new Error(
+        `${codecName}.wasm SHA-256 mismatch (expected ${wasmSha256.slice(0, 12)}…, got ${digest.slice(0, 12)}…)`,
+      );
+    }
+    const mod = await WebAssembly.compile(wasmBytes);
+    const imports = WebAssembly.Module.imports(mod);
+    if (imports.length > 0) {
+      throw new Error(`${codecName}.wasm declares ${imports.length} unexpected WASM import(s)`);
+    }
+    wasmModuleCache.set(wasmSha256, mod);
+    return mod;
+  })();
+
+  wasmLoadPromises.set(wasmSha256, p);
+  p.catch(() => {
+    wasmLoadPromises.delete(wasmSha256);
+  });
+  return p;
+}
+
+function callWasmCodec(
+  mod: WebAssembly.Module,
+  fnName: "shc_encode" | "shc_decode",
+  input: Uint8Array,
+): { status: number; bytes: Uint8Array; text: string; ms: number } {
+  const inst = new WebAssembly.Instance(mod, {});
+  const ex = inst.exports as {
+    memory?: WebAssembly.Memory;
+    shc_alloc?: (n: number) => number;
+    shc_encode?: (p: number, n: number) => number;
+    shc_decode?: (p: number, n: number) => number;
+  };
+  const fn = ex[fnName];
+  if (!(ex.memory instanceof WebAssembly.Memory) || typeof ex.shc_alloc !== "function" || typeof fn !== "function") {
+    throw new Error(`WASM codec does not export memory, shc_alloc, and ${fnName}`);
+  }
+  const t0 = performance.now();
+  const inPtr = ex.shc_alloc(Math.max(input.length, 1)) >>> 0;
+  if (inPtr === 0) throw new Error("WASM codec shc_alloc returned 0");
+  if (input.length) new Uint8Array(ex.memory.buffer, inPtr, input.length).set(input);
+  const rec = fn(inPtr, input.length) >>> 0;
+  const ms = Math.max(1, Math.round(performance.now() - t0));
+  const mem = ex.memory.buffer;
+  if (rec === 0 || rec + 12 > mem.byteLength) {
+    throw new Error(`WASM codec ${fnName} returned an out-of-bounds result record`);
+  }
+  const dv = new DataView(mem);
+  const status = dv.getInt32(rec, true);
+  const outPtr = dv.getUint32(rec + 4, true);
+  const outLen = dv.getUint32(rec + 8, true);
+  if (outPtr + outLen > mem.byteLength) {
+    throw new Error(`WASM codec ${fnName} returned an out-of-bounds output buffer`);
+  }
+  const bytes = new Uint8Array(mem, outPtr, outLen).slice();
+  const text = status !== 0 || fnName === "shc_decode" ? utf8Dec.decode(bytes) : "";
+  return { status, bytes, text, ms };
+}
+
 /* ---------- Composer State ---------- */
 
 type LinkMode = "off" | "summary-with-link" | "link-only";
@@ -419,9 +526,12 @@ interface ComposedOutput {
   payloadBytes: number;
   checkBytes: number;
   origFhirBytes: number;
+  entries: number;
+  offlineSummary: string;
   preparedJsonBytes: number;
   prepareStats: PrepareStats;
-  compressionLabel: "zstd" | "raw" | "domain" | "link-only";
+  compressionLabel: "zstd" | "raw" | "domain" | "domain-wasm" | "link-only";
+  wasmEncodeMs: number | null;
   zstdSavedVsPreserve: number | null;
   qr: QrCode | null;
   qrL: number | null;
@@ -443,14 +553,19 @@ interface ComposerState {
   jsonError: string | null;
   linkMode: LinkMode;
   shlTargetId: string;
+  shlTargetCustomized: boolean;
   shlLabel: string;
+  shlLabelCustomized: boolean;
   bindLocalShl: boolean;
   authType: CardAuthType;
   hashListSalt: Uint8Array;
   hashListRevoked: boolean;
+  codecBusy: string | null;
   signingBusy: boolean;
   signingError: string | null;
   clearMessage: string | null;
+  handoffBanner: string | null;
+  openJsonOnMount: boolean;
   output: ComposedOutput | null;
 }
 
@@ -470,14 +585,19 @@ const state: ComposerState = {
   jsonError: null,
   linkMode: "off",
   shlTargetId: initialShlTarget().id,
+  shlTargetCustomized: false,
   shlLabel: initialShlTarget().label,
+  shlLabelCustomized: false,
   bindLocalShl: true,
   authType: "unsigned",
   hashListSalt: crypto.getRandomValues(new Uint8Array(16)),
   hashListRevoked: false,
+  codecBusy: null,
   signingBusy: false,
   signingError: null,
   clearMessage: null,
+  handoffBanner: null,
+  openJsonOnMount: false,
   output: null,
 };
 
@@ -493,8 +613,14 @@ function findShlTarget(id: string): ShlTargetPreset {
   return SHL_TARGETS.find((t) => t.id === id) ?? SHL_TARGETS[0]!;
 }
 
-function isGenericCodecMode(): boolean {
-  return state.presetId === CUSTOM_ID || Boolean(findGenericPreset(state.presetId));
+function maybeSyncDefaultTargetForPreset(dom: DomainPreset | undefined): void {
+  if (!dom?.defaultShlTargetId || state.shlTargetCustomized) return;
+  const target = SHL_TARGETS.find((t) => t.id === dom.defaultShlTargetId);
+  if (!target) return;
+  state.shlTargetId = target.id;
+  if (!state.shlLabelCustomized) {
+    state.shlLabel = target.label;
+  }
 }
 
 /* ---------- Core Composition & Live Signing Pipeline ---------- */
@@ -509,13 +635,17 @@ interface BoundShlRequest {
 }
 
 interface BuiltInner {
+  codecRef: CodecRef;
   innerBody: Uint8Array;
   codecRefBytes: number;
   shlinkBytes: number;
   origFhirBytes: number;
+  entries: number;
+  offlineSummary: string;
   preparedJsonBytes: number;
   prepareStats: PrepareStats;
-  compressionLabel: "zstd" | "raw" | "domain" | "link-only";
+  compressionLabel: "zstd" | "raw" | "domain" | "domain-wasm" | "link-only";
+  wasmEncodeMs: number | null;
   zstdSavedVsPreserve: number | null;
   boundShlRequest: BoundShlRequest | null;
   staticShlInfo: LinkedRecordInfo | null;
@@ -528,7 +658,7 @@ async function deriveLocalShl(
   label: string,
 ): Promise<{ slug: string; url: string; shlKey: Uint8Array; link: EmbeddedLink }> {
   const meta = utf8.encode(
-    `shc2-compose-local-shl-v1|${target.id}|${mode}|${state.preserveIds ? "p" : "r"}|${label}|`,
+    `shc2-compose-local-shl-v1|${state.presetId}|${target.id}|${mode}|${state.preserveIds ? "p" : "r"}|${label}|`,
   );
   const seedInput = new Uint8Array(meta.length + contentSeedBytes.length);
   seedInput.set(meta, 0);
@@ -553,123 +683,248 @@ async function deriveLocalShl(
   return { slug, url, shlKey, link };
 }
 
-async function buildInnerPayload(): Promise<BuiltInner> {
-  const zeroStats: PrepareStats = { rewrittenEntries: 0, rewrittenRefs: 0, strippedIds: 0, savedBytes: 0 };
-
-  // Domain codec preset (hash-addressed codec)
-  const dom = findDomainPreset(state.presetId);
-  if (dom) {
-    const codecRef: CodecRef =
-      "id" in dom.codecRef
-        ? { id: dom.codecRef.id }
-        : { sha256: hexToBytes(dom.codecRef.sha256Hex) };
-    const input = b64ToBytes(dom.inputB64);
-    const innerBody = packInnerBody({ codec: codecRef, input });
-    const codecRefBytes = "id" in codecRef ? 1 : 33;
+async function resolveActiveShlink(
+  contentSeedBytes: Uint8Array,
+  target: ShlTargetPreset,
+  effectiveLinkMode: LinkMode,
+  label: string,
+): Promise<{
+  activeShlink?: EmbeddedLink;
+  boundShlRequest: BoundShlRequest | null;
+  staticShlInfo: LinkedRecordInfo | null;
+}> {
+  if (effectiveLinkMode === "off") {
+    return { activeShlink: undefined, boundShlRequest: null, staticShlInfo: null };
+  }
+  if (state.bindLocalShl) {
+    const derived = await deriveLocalShl(contentSeedBytes, target, effectiveLinkMode, label);
     return {
-      innerBody,
-      codecRefBytes,
-      shlinkBytes: 0,
-      origFhirBytes: dom.fhirBytes,
-      preparedJsonBytes: dom.fhirBytes,
-      prepareStats: zeroStats,
-      compressionLabel: "domain",
-      zstdSavedVsPreserve: null,
-      boundShlRequest: null,
-      staticShlInfo: null,
-    };
-  }
-
-  // Baseline codec (fhir-generic) preset or Custom FHIR R4–R6 JSON
-  const gen = findGenericPreset(state.presetId);
-  const target = findShlTarget(state.shlTargetId);
-  const effectiveLinkMode: LinkMode = gen?.shlinkOnly ? "link-only" : state.linkMode;
-  const label = state.shlLabel.trim().slice(0, 128);
-
-  // Validate/prepare bundle bytes upfront so our local SHL slug/key is deterministic over content
-  let parsedBundle: any = null;
-  let contentSeedBytes: Uint8Array = new Uint8Array(0);
-  let zstdRew: Uint8Array | null = null;
-  let zstdPres: Uint8Array | null = null;
-
-  if (effectiveLinkMode !== "link-only") {
-    if (gen && !gen.shlinkOnly && !state.jsonDirty) {
-      zstdRew = b64ToBytes(gen.zstdRewrittenB64);
-      zstdPres = b64ToBytes(gen.zstdPreservedB64);
-      contentSeedBytes = state.preserveIds ? zstdPres : zstdRew;
-    } else {
-      try {
-        parsedBundle = JSON.parse(state.jsonText);
-      } catch (e) {
-        throw new Error(`Invalid JSON: ${(e as Error).message}`);
-      }
-      if (
-        !parsedBundle ||
-        typeof parsedBundle !== "object" ||
-        parsedBundle.resourceType !== "Bundle" ||
-        !Array.isArray(parsedBundle.entry)
-      ) {
-        throw new Error('Expected a FHIR Bundle JSON object with "resourceType": "Bundle" and an "entry" array.');
-      }
-      contentSeedBytes = utf8.encode(JSON.stringify(parsedBundle));
-    }
-  }
-
-  let activeShlink: EmbeddedLink | undefined;
-  let boundShlRequest: BoundShlRequest | null = null;
-  let staticShlInfo: LinkedRecordInfo | null = null;
-
-  if (effectiveLinkMode !== "off") {
-    if (state.bindLocalShl) {
-      const derived = await deriveLocalShl(contentSeedBytes, target, effectiveLinkMode, label);
-      activeShlink = derived.link;
-      boundShlRequest = {
+      activeShlink: derived.link,
+      boundShlRequest: {
         slug: derived.slug,
         url: derived.url,
         shlKey: derived.shlKey,
         target,
-      };
-    } else {
-      activeShlink = {
-        url: target.url,
-        key: target.key,
-        flag: target.flag,
-        exp: target.exp,
-        ...(label ? { label } : {}),
-      };
-      staticShlInfo = {
-        mode: "static-demo",
-        slug: null,
-        url: target.url,
-        flag: target.flag,
-        remoteCodecName: target.remoteCodecName,
-        remoteCardBytes: null,
-        publishedLocal: false,
-        signMs: null,
-      };
-    }
+      },
+      staticShlInfo: null,
+    };
   }
+  return {
+    activeShlink: {
+      url: target.url,
+      key: target.key,
+      flag: target.flag,
+      exp: target.exp,
+      ...(label ? { label } : {}),
+    },
+    boundShlRequest: null,
+    staticShlInfo: {
+      mode: "static-demo",
+      slug: null,
+      url: target.url,
+      flag: target.flag,
+      remoteCodecName: target.remoteCodecName,
+      remoteCardBytes: null,
+      publishedLocal: false,
+      signMs: null,
+    },
+  };
+}
 
-  // Link-only card (zero inline health data)
-  if (effectiveLinkMode === "link-only" && activeShlink) {
-    const shlWire = encodeShlinkBits(activeShlink);
+async function buildInnerPayload(seq: number): Promise<BuiltInner> {
+  const zeroStats: PrepareStats = { rewrittenEntries: 0, rewrittenRefs: 0, strippedIds: 0, savedBytes: 0 };
+  const gen = findGenericPreset(state.presetId);
+  const dom = findDomainPreset(state.presetId);
+  const target = findShlTarget(state.shlTargetId);
+  const effectiveLinkMode: LinkMode = gen?.shlinkOnly ? "link-only" : state.linkMode;
+  const label = state.shlLabel.trim().slice(0, 128);
+
+  // Universal Link-only card (zero inline health data, compact 1-byte fhir-generic codec ref)
+  if (effectiveLinkMode === "link-only") {
+    const { activeShlink, boundShlRequest, staticShlInfo } = await resolveActiveShlink(
+      new Uint8Array(0),
+      target,
+      "link-only",
+      label,
+    );
+    const shlWire = encodeShlinkBits(activeShlink!);
     const payload = new Uint8Array(1 + shlWire.length);
     payload[0] = FLAG_HAS_SHLINK;
     payload.set(shlWire, 1);
-    const innerBody = packInnerBody({ codec: { id: 1 }, input: payload });
+    const codecRef: CodecRef = { id: 1 };
+    const innerBody = packInnerBody({ codec: codecRef, input: payload });
     return {
+      codecRef,
       innerBody,
       codecRefBytes: 1,
       shlinkBytes: shlWire.length,
       origFhirBytes: 0,
+      entries: 0,
+      offlineSummary: "Link-only card (zero inline health data)",
       preparedJsonBytes: 0,
       prepareStats: zeroStats,
       compressionLabel: "link-only",
+      wasmEncodeMs: null,
       zstdSavedVsPreserve: null,
       boundShlRequest,
       staticShlInfo,
     };
   }
+
+  // Domain codec preset (all 14 hash-addressed WASM codecs)
+  if (dom) {
+    const codecRef: CodecRef = { sha256: hexToBytes(dom.wasmSha256) };
+    const codecRefBytes = 33;
+
+    // Instant zero-network fast path when no link is attached and the preset model is unmodified
+    if (effectiveLinkMode === "off" && !state.jsonDirty) {
+      const input = b64ToBytes(dom.inputB64);
+      const innerBody = packInnerBody({ codec: codecRef, input });
+      return {
+        codecRef,
+        innerBody,
+        codecRefBytes,
+        shlinkBytes: 0,
+        origFhirBytes: dom.fhirBytes,
+        entries: dom.entries,
+        offlineSummary: dom.offlineSummary,
+        preparedJsonBytes: dom.fhirBytes,
+        prepareStats: zeroStats,
+        compressionLabel: "domain",
+        wasmEncodeMs: null,
+        zstdSavedVsPreserve: null,
+        boundShlRequest: null,
+        staticShlInfo: null,
+      };
+    }
+
+    // Live in-browser WASM shc_encode path (for embedded shlink AND/OR live model JSON edits)
+    let parsedModel: unknown;
+    try {
+      parsedModel = JSON.parse(state.jsonText);
+    } catch (e) {
+      throw new Error(`Invalid JSON: ${(e as Error).message}`);
+    }
+    if (!parsedModel || typeof parsedModel !== "object" || Array.isArray(parsedModel)) {
+      throw new Error(`Expected a JSON object for the ${dom.codecName} model.`);
+    }
+    const cleanModel: Record<string, unknown> = { ...(parsedModel as Record<string, unknown>) };
+    delete cleanModel.shlink;
+    const cleanModelJson = JSON.stringify(cleanModel);
+    const contentSeedBytes = utf8.encode(cleanModelJson);
+
+    const { activeShlink, boundShlRequest, staticShlInfo } = await resolveActiveShlink(
+      contentSeedBytes,
+      target,
+      effectiveLinkMode,
+      label,
+    );
+
+    const isCached = wasmModuleCache.has(dom.wasmSha256);
+    if (!isCached) {
+      state.codecBusy = `Loading ${dom.codecName}.wasm…`;
+      renderDynamicRegions();
+    }
+    let mod: WebAssembly.Module;
+    try {
+      mod = await loadDomainCodecWasm(dom.codecName, dom.wasmSha256);
+    } finally {
+      if (seq === recomputeSeq) {
+        state.codecBusy = null;
+      }
+    }
+
+    const encodeInputObj = activeShlink ? { ...cleanModel, shlink: activeShlink } : cleanModel;
+    const enc = callWasmCodec(mod, "shc_encode", utf8.encode(JSON.stringify(encodeInputObj)));
+    if (enc.status !== 0) {
+      throw new Error(
+        `${dom.codecName}.wasm shc_encode refused (status ${enc.status}): ${enc.text || "invalid model input"}`,
+      );
+    }
+
+    let shlinkBytes = 0;
+    if (activeShlink) {
+      if (!state.jsonDirty) {
+        const baseLen = b64ToBytes(dom.inputB64).length;
+        shlinkBytes = Math.max(0, enc.bytes.length - baseLen);
+      } else {
+        const baseEnc = callWasmCodec(mod, "shc_encode", contentSeedBytes);
+        shlinkBytes = baseEnc.status === 0 ? Math.max(0, enc.bytes.length - baseEnc.bytes.length) : 0;
+      }
+    }
+
+    let origFhirBytes = dom.fhirBytes;
+    let entries = dom.entries;
+    if (state.jsonDirty) {
+      try {
+        const dec = callWasmCodec(mod, "shc_decode", enc.bytes);
+        if (dec.status === 0) {
+          origFhirBytes = dec.bytes.length;
+          const decoded = JSON.parse(dec.text);
+          const bundleObj = decoded?.resourceType === "Bundle" ? decoded : decoded?.bundle;
+          if (Array.isArray(bundleObj?.entry)) entries = bundleObj.entry.length;
+        }
+      } catch {
+        // Keep preset baseline metrics if decode preview fails
+      }
+    }
+
+    const innerBody = packInnerBody({ codec: codecRef, input: enc.bytes });
+    const offlineSummary = state.jsonDirty
+      ? `Edited ${dom.codecName} card (${countFmt.format(entries)} FHIR entries)`
+      : dom.offlineSummary;
+
+    return {
+      codecRef,
+      innerBody,
+      codecRefBytes,
+      shlinkBytes,
+      origFhirBytes,
+      entries,
+      offlineSummary,
+      preparedJsonBytes: origFhirBytes,
+      prepareStats: zeroStats,
+      compressionLabel: "domain-wasm",
+      wasmEncodeMs: enc.ms,
+      zstdSavedVsPreserve: null,
+      boundShlRequest,
+      staticShlInfo,
+    };
+  }
+
+  // Baseline codec (fhir-generic) preset or Custom FHIR R4–R6 JSON
+  let parsedBundle: any = null;
+  let contentSeedBytes: Uint8Array = new Uint8Array(0);
+  let zstdRew: Uint8Array | null = null;
+  let zstdPres: Uint8Array | null = null;
+
+  if (gen && !gen.shlinkOnly && !state.jsonDirty) {
+    zstdRew = b64ToBytes(gen.zstdRewrittenB64);
+    zstdPres = b64ToBytes(gen.zstdPreservedB64);
+    contentSeedBytes = state.preserveIds ? zstdPres : zstdRew;
+  } else {
+    try {
+      parsedBundle = JSON.parse(state.jsonText);
+    } catch (e) {
+      throw new Error(`Invalid JSON: ${(e as Error).message}`);
+    }
+    if (
+      !parsedBundle ||
+      typeof parsedBundle !== "object" ||
+      parsedBundle.resourceType !== "Bundle" ||
+      !Array.isArray(parsedBundle.entry)
+    ) {
+      throw new Error('Expected a FHIR Bundle JSON object with "resourceType": "Bundle" and an "entry" array.');
+    }
+    contentSeedBytes = utf8.encode(JSON.stringify(parsedBundle));
+  }
+
+  const { activeShlink, boundShlRequest, staticShlInfo } = await resolveActiveShlink(
+    contentSeedBytes,
+    target,
+    effectiveLinkMode,
+    label,
+  );
 
   // Pre-compressed Zstd-19 + 112 KiB FHIR dict fast path for unmodified fhir-generic presets
   if (gen && !gen.shlinkOnly && !state.jsonDirty && zstdRew && zstdPres) {
@@ -680,17 +935,22 @@ async function buildInnerPayload(): Promise<BuiltInner> {
     payload[0] = flags;
     payload.set(shlWire, 1);
     payload.set(bundleWire, 1 + shlWire.length);
-    const innerBody = packInnerBody({ codec: { id: 1 }, input: payload });
+    const codecRef: CodecRef = { id: 1 };
+    const innerBody = packInnerBody({ codec: codecRef, input: payload });
     const stats = state.preserveIds ? zeroStats : gen.rewrittenStats;
     const preparedJsonBytes = state.preserveIds ? gen.origJsonBytes : gen.preparedJsonBytes;
     return {
+      codecRef,
       innerBody,
       codecRefBytes: 1,
       shlinkBytes: shlWire.length,
       origFhirBytes: gen.origJsonBytes,
+      entries: gen.entries,
+      offlineSummary: gen.offlineSummary,
       preparedJsonBytes,
       prepareStats: stats,
       compressionLabel: "zstd",
+      wasmEncodeMs: null,
       zstdSavedVsPreserve: zstdPres.length - zstdRew.length,
       boundShlRequest,
       staticShlInfo,
@@ -699,19 +959,27 @@ async function buildInnerPayload(): Promise<BuiltInner> {
 
   // Live browser encoding for edited preset JSON or Custom FHIR R4–R6 JSON (raw UTF-8 + prepareBundle)
   const origFhirBytes = contentSeedBytes.length;
+  const entries = Array.isArray(parsedBundle?.entry) ? parsedBundle.entry.length : 0;
   const enc = encodeGenericWire(
     activeShlink ? { bundle: parsedBundle, shlink: activeShlink } : parsedBundle,
     { compress: "none", preserveIds: state.preserveIds },
   );
-  const innerBody = packInnerBody({ codec: { id: 1 }, input: enc.payload });
+  const codecRef: CodecRef = { id: 1 };
+  const innerBody = packInnerBody({ codec: codecRef, input: enc.payload });
   return {
+    codecRef,
     innerBody,
     codecRefBytes: 1,
     shlinkBytes: enc.shlinkWireBytes,
     origFhirBytes,
+    entries,
+    offlineSummary: gen
+      ? `Edited ${gen.offlineSummary} (${countFmt.format(entries)} entries)`
+      : `Custom FHIR Bundle (${countFmt.format(entries)} ${entries === 1 ? "entry" : "entries"})`,
     preparedJsonBytes: enc.bundleJsonBytes,
     prepareStats: enc.prepareStats,
     compressionLabel: "raw",
+    wasmEncodeMs: null,
     zstdSavedVsPreserve: null,
     boundShlRequest,
     staticShlInfo,
@@ -726,17 +994,18 @@ async function recompute(): Promise<void> {
 
   let built: BuiltInner;
   try {
-    built = await buildInnerPayload();
+    built = await buildInnerPayload(seq);
   } catch (e) {
     if (seq !== recomputeSeq) return;
+    state.codecBusy = null;
     state.jsonError = (e as Error).message;
     renderDynamicRegions();
     return;
   }
   if (seq !== recomputeSeq) return;
 
-  const { innerBody, codecRefBytes, shlinkBytes, boundShlRequest } = built;
-  const payloadBytes = innerBody.length - codecRefBytes - shlinkBytes;
+  const { codecRef, innerBody, codecRefBytes, shlinkBytes, boundShlRequest } = built;
+  const payloadBytes = Math.max(0, innerBody.length - codecRefBytes - shlinkBytes);
   const checkBytes = 2;
 
   let cardBytes: Uint8Array;
@@ -750,15 +1019,6 @@ async function recompute(): Promise<void> {
   const needsAnySigner = needsMlDsaSigner || needsEs384Signer;
 
   if (!needsAnySigner) {
-    const codecRef: CodecRef = (() => {
-      const dom = findDomainPreset(state.presetId);
-      if (dom) {
-        return "id" in dom.codecRef
-          ? { id: dom.codecRef.id }
-          : { sha256: hexToBytes(dom.codecRef.sha256Hex) };
-      }
-      return { id: 1 };
-    })();
     cardBytes = pack({ codec: codecRef, input: innerBody.subarray(codecRefBytes) });
   } else {
     state.signingBusy = true;
@@ -802,15 +1062,6 @@ async function recompute(): Promise<void> {
 
       // 2. Wrap the composed card according to selected card authentication type
       if (state.authType === "unsigned") {
-        const codecRef: CodecRef = (() => {
-          const dom = findDomainPreset(state.presetId);
-          if (dom) {
-            return "id" in dom.codecRef
-              ? { id: dom.codecRef.id }
-              : { sha256: hexToBytes(dom.codecRef.sha256Hex) };
-          }
-          return { id: 1 };
-        })();
         cardBytes = pack({ codec: codecRef, input: innerBody.subarray(codecRefBytes) });
       } else if (state.authType === "hash-listed") {
         const hashHex = hex(await computeSaltedCardHash(state.hashListSalt, innerBody));
@@ -916,9 +1167,12 @@ async function recompute(): Promise<void> {
     payloadBytes,
     checkBytes,
     origFhirBytes: built.origFhirBytes,
+    entries: built.entries,
+    offlineSummary: built.offlineSummary,
     preparedJsonBytes: built.preparedJsonBytes,
     prepareStats: built.prepareStats,
     compressionLabel: built.compressionLabel,
+    wasmEncodeMs: built.wasmEncodeMs,
     zstdSavedVsPreserve: built.zstdSavedVsPreserve,
     qr,
     qrL,
@@ -959,7 +1213,8 @@ function presetOptionsHtml(): string {
 
 function shlTargetOptionsHtml(): string {
   return SHL_TARGETS.map(
-    (t) => `<option value="${esc(t.id)}"${state.shlTargetId === t.id ? " selected" : ""}>${esc(t.title)}</option>`,
+    (t) =>
+      `<option value="${esc(t.id)}"${state.shlTargetId === t.id ? " selected" : ""}>${esc(t.title)} (${countFmt.format(t.targetEntries)} entries · ${fmtBytes(t.targetFhirBytes)} FHIR)</option>`,
   ).join("");
 }
 
@@ -971,7 +1226,7 @@ function mountShell(): void {
 
   app.innerHTML = `<div class="pagehead">
   <h1 tabindex="-1">Card Composer</h1>
-  <p class="lede">Zero-server interactive SMART Health Cards Lab composer. Pick a baseline (<code>fhir-generic</code>) or hash-addressed domain card (including <code>cycle-log</code>)—or paste your own FHIR R4–R6 Bundle—attach an embedded link to a card-bound linked record, and sign live in your browser with FIPS 204 <code>ML-DSA-65</code> or classical transitional <code>ES384</code>.</p>
+  <p class="lede">Zero-server interactive SMART Health Cards Lab composer. Pick any of the 15 codecs (<code>fhir-generic</code> or all ${DOMAIN_PRESETS.length} hash-addressed domain codecs)—or paste your own FHIR R4–R6 Bundle—edit JSON live in your browser, attach an embedded SMART Health Link to a card-bound full record, and sign with FIPS 204 <code>ML-DSA-65</code> or transitional <code>ES384</code>.</p>
 </div>
 
 <div class="compose-grid">
@@ -982,12 +1237,13 @@ function mountShell(): void {
         <h2 id="step1-h"><span class="step-num">1</span>Payload &amp; Codec</h2>
         <span id="compression-tag"></span>
       </div>
+      <div id="handoff-banner" class="handoff-banner" hidden></div>
       <label class="field-label" for="preset-select">Preset or custom FHIR Bundle</label>
       <select id="preset-select">${presetOptionsHtml()}</select>
       <p class="preset-desc" id="preset-desc"></p>
-      <p class="preset-help-note">Includes the registered baseline <code>fhir-generic</code> codec and all ${DOMAIN_PRESETS.length} hash-addressed domain codecs (15 codecs total, including <code>cycle-log</code>).</p>
+      <p class="preset-help-note">Includes the registered baseline <code>fhir-generic</code> codec and all ${DOMAIN_PRESETS.length} hash-addressed domain codecs (15 codecs total, including <code>cycle-log</code>) — all supporting live in-browser encoding and embedded links.</p>
 
-      <div id="generic-controls">
+      <div id="generic-only-controls">
         <label class="check-row" id="rewrite-toggle-wrap">
           <input type="checkbox" id="rewrite-toggle" checked>
           <span class="check-row-text">
@@ -996,9 +1252,13 @@ function mountShell(): void {
           </span>
         </label>
         <div class="metrics-pills" id="prepare-metrics"></div>
+      </div>
+
+      <div id="editor-controls">
+        <div class="codec-busy-note" id="codec-busy-note" role="status" hidden></div>
         <div class="mode-strip" id="reset-preset-wrap" hidden>
-          <span class="note">Edited locally — encoding live via browser raw UTF-8 (<code>flags |= 0x04</code>).</span>
-          <button type="button" class="small" id="reset-preset-btn">Reset to preset (Zstd-19)</button>
+          <span class="note" id="reset-preset-note">Edited locally — encoding live via browser raw UTF-8 (<code>flags |= 0x04</code>).</span>
+          <button type="button" class="small" id="reset-preset-btn">Reset to preset</button>
         </div>
         <details class="json-details" id="json-details">
           <summary id="json-summary">Inspect or edit FHIR Bundle JSON</summary>
@@ -1028,23 +1288,21 @@ function mountShell(): void {
             <select id="shl-target-select">${shlTargetOptionsHtml()}</select>
           </div>
           <div>
-            <label class="field-label" for="shl-label-input">Link label (optional, max 128 bytes)</label>
-            <input type="text" id="shl-label-input" maxlength="128" placeholder="Linked full health record">
+            <label class="field-label" for="shl-label-input">Link label (plain-English clinical title, max 128 bytes)</label>
+            <input type="text" id="shl-label-input" maxlength="128" placeholder="Full Historical Health Summary">
           </div>
+          <div class="shl-compare" id="shl-compare" hidden></div>
           <label class="check-row shl-bind-row" id="bind-local-shl-wrap">
             <input type="checkbox" id="bind-local-shl-toggle" checked>
             <span class="check-row-text">
               <strong>Sign &amp; bind linked record to this card in browser (demo key)</strong>
-              <small>Signs the linked <code>application/shc2</code> card with <code>bind_kind=${bindTagHex}</code> over this card's exact body, encrypts it with <code>AES-256-GCM</code>, and saves it locally so the Viewer verifies binding.</small>
+              <small>Signs the linked <code>application/shc2</code> card with <code>bind_kind=${bindTagHex}</code> (<code>binds_sha256</code>) over this card's exact body, encrypts it with <code>AES-256-GCM</code>, and saves it locally so the Viewer verifies binding.</small>
             </span>
           </label>
           <div class="shl-status-row" id="shl-status-row"></div>
           <p class="shl-wire-note" id="shl-wire-note"></p>
         </div>
-        <p class="note" id="shl-off-note" style="margin:0;">Attach an encrypted <code>AES-256-GCM</code> embedded link (carrying a signed <code>application/shc2</code> linked record) alongside your offline FHIR summary (<strong>Summary with link</strong>) or with zero inline health data (<strong>Link-only card</strong>).</p>
-      </div>
-      <div id="shl-domain-note" class="domain-shl-note" hidden>
-        Pre-encoded domain codec presets carry their own binary payload. To attach or edit a live embedded link, choose any <strong>baseline (<code>fhir-generic</code>)</strong> preset or <strong>Custom FHIR JSON</strong> above.
+        <p class="note" id="shl-off-note" style="margin:0;">Works across all 15 codecs: attach an encrypted <code>AES-256-GCM</code> embedded link (carrying a signed <code>application/shc2</code> full record) alongside any offline card via live WASM <code>shc_encode</code> (<strong>Summary with link</strong>), or emit a compact link-only card with zero inline health data (<strong>Link-only card</strong>).</p>
       </div>
     </section>
 
@@ -1132,8 +1390,12 @@ function mountShell(): void {
 
   // Initialize input values
   (document.getElementById("json-editor") as HTMLTextAreaElement).value = state.jsonText;
+  (document.getElementById("shl-target-select") as HTMLSelectElement).value = state.shlTargetId;
   (document.getElementById("shl-label-input") as HTMLInputElement).value = state.shlLabel;
   (document.getElementById("bind-local-shl-toggle") as HTMLInputElement).checked = state.bindLocalShl;
+  if (state.openJsonOnMount) {
+    (document.getElementById("json-details") as HTMLDetailsElement).open = true;
+  }
   bindEvents();
 }
 
@@ -1155,13 +1417,29 @@ function renderDynamicRegions(): void {
   const gen = findGenericPreset(state.presetId);
   const dom = findDomainPreset(state.presetId);
   const out = state.output;
+  const isShlOnlyPreset = Boolean(gen?.shlinkOnly);
+  const effectiveLinkMode: LinkMode = isShlOnlyPreset ? "link-only" : state.linkMode;
 
   // 1. Payload & Codec card dynamic elements
+  const handoffBanner = document.getElementById("handoff-banner")!;
+  if (state.handoffBanner) {
+    handoffBanner.innerHTML =
+      `<span>${esc(state.handoffBanner)}</span>` +
+      `<button type="button" class="small handoff-dismiss" id="dismiss-handoff-btn" aria-label="Dismiss handoff notice">×</button>`;
+    handoffBanner.hidden = false;
+  } else {
+    handoffBanner.hidden = true;
+  }
+
   const compTag = document.getElementById("compression-tag")!;
-  if (dom) {
-    compTag.innerHTML = `<span class="tag tag-domain">${esc(dom.codecLabel)}</span>`;
-  } else if (gen?.shlinkOnly || (isGenericCodecMode() && state.linkMode === "link-only")) {
+  if (effectiveLinkMode === "link-only") {
     compTag.innerHTML = `<span class="tag tag-zstd">fhir-generic · Link-only card</span>`;
+  } else if (dom) {
+    const liveBit =
+      out?.compressionLabel === "domain-wasm"
+        ? ` · Live WASM${out.wasmEncodeMs != null ? ` (${out.wasmEncodeMs} ms)` : ""}`
+        : "";
+    compTag.innerHTML = `<span class="tag tag-domain">${esc(dom.codecLabel + liveBit)}</span>`;
   } else if (gen && !state.jsonDirty) {
     compTag.innerHTML = `<span class="tag tag-zstd">fhir-generic · Zstd-19 + 112K Dict</span>`;
   } else {
@@ -1170,7 +1448,11 @@ function renderDynamicRegions(): void {
 
   const descEl = document.getElementById("preset-desc")!;
   if (dom) {
-    descEl.textContent = `${dom.subtitle} (${countFmt.format(dom.fhirBytes)} B FHIR Bundle pre-encoded).`;
+    const liveNote =
+      state.jsonDirty || effectiveLinkMode === "summary-with-link"
+        ? `Live in-browser ${dom.codecName}.wasm shc_encode (${fmtBytes(out?.origFhirBytes ?? dom.fhirBytes)} FHIR Bundle).`
+        : `${dom.subtitle} (${fmtBytes(dom.fhirBytes)} FHIR Bundle · ${countFmt.format(dom.entries)} entries).`;
+    descEl.textContent = liveNote;
   } else if (gen) {
     descEl.textContent = gen.subtitle;
   } else {
@@ -1178,15 +1460,45 @@ function renderDynamicRegions(): void {
       "Paste or edit any FHIR R4, R4B, R5, or R6 Bundle JSON below. Deep resource:# rewriting and fhir-generic wire framing run live in your browser.";
   }
 
-  const genericControls = document.getElementById("generic-controls")!;
-  const isShlOnlyPreset = Boolean(gen?.shlinkOnly);
-  genericControls.hidden = Boolean(dom) || isShlOnlyPreset;
+  const genericOnlyControls = document.getElementById("generic-only-controls")!;
+  genericOnlyControls.hidden = Boolean(dom) || isShlOnlyPreset;
+
+  const editorControls = document.getElementById("editor-controls")!;
+  editorControls.hidden = isShlOnlyPreset;
+
+  const codecBusyNote = document.getElementById("codec-busy-note")!;
+  if (state.codecBusy) {
+    codecBusyNote.textContent = state.codecBusy;
+    codecBusyNote.hidden = false;
+  } else {
+    codecBusyNote.hidden = true;
+  }
 
   const rewriteToggle = document.getElementById("rewrite-toggle") as HTMLInputElement;
   rewriteToggle.checked = !state.preserveIds;
 
   const resetWrap = document.getElementById("reset-preset-wrap")!;
-  resetWrap.hidden = !(gen && !gen.shlinkOnly && state.jsonDirty);
+  const resetNote = document.getElementById("reset-preset-note")!;
+  const resetBtn = document.getElementById("reset-preset-btn") as HTMLButtonElement;
+  const canReset = Boolean(((gen && !gen.shlinkOnly) || dom) && state.jsonDirty);
+  resetWrap.hidden = !canReset;
+  if (dom) {
+    resetNote.innerHTML = `Edited locally — encoding live in browser via <code>${esc(dom.codecName)}.wasm</code> (<code>shc_encode</code>).`;
+    resetBtn.textContent = "Reset to preset";
+  } else {
+    resetNote.innerHTML = `Edited locally — encoding live via browser raw UTF-8 (<code>flags |= 0x04</code>).`;
+    resetBtn.textContent = "Reset to preset (Zstd-19)";
+  }
+
+  const jsonSummary = document.getElementById("json-summary")!;
+  const jsonEditor = document.getElementById("json-editor") as HTMLTextAreaElement;
+  if (dom) {
+    jsonSummary.textContent = `Inspect or edit ${dom.codecName} model JSON (live WASM shc_encode)`;
+    jsonEditor.setAttribute("aria-label", `${dom.codecName} model JSON`);
+  } else {
+    jsonSummary.textContent = "Inspect or edit FHIR Bundle JSON";
+    jsonEditor.setAttribute("aria-label", "FHIR Bundle JSON");
+  }
 
   const jsonErrEl = document.getElementById("json-error")!;
   if (state.jsonError) {
@@ -1196,9 +1508,9 @@ function renderDynamicRegions(): void {
     jsonErrEl.hidden = true;
   }
 
-  // Live prepareBundle metrics pills
+  // Live prepareBundle metrics pills (for fhir-generic / custom FHIR)
   const metricsEl = document.getElementById("prepare-metrics")!;
-  if (!genericControls.hidden && out && !state.jsonError) {
+  if (!genericOnlyControls.hidden && out && !state.jsonError) {
     const st = out.prepareStats;
     const pills: string[] = [];
     if (out.preparedJsonBytes > 0) {
@@ -1219,13 +1531,7 @@ function renderDynamicRegions(): void {
     metricsEl.innerHTML = "";
   }
 
-  // 2. Embedded Link section
-  const shlGenericWrap = document.getElementById("shl-generic-wrap")!;
-  const shlDomainNote = document.getElementById("shl-domain-note")!;
-  shlGenericWrap.hidden = Boolean(dom);
-  shlDomainNote.hidden = !dom;
-
-  const effectiveLinkMode: LinkMode = isShlOnlyPreset ? "link-only" : state.linkMode;
+  // 2. Embedded Link section (universal across all 15 codecs!)
   document.querySelectorAll<HTMLButtonElement>("[data-link-mode]").forEach((btn) => {
     const m = btn.dataset.linkMode as LinkMode;
     btn.classList.toggle("is-active", m === effectiveLinkMode);
@@ -1234,8 +1540,8 @@ function renderDynamicRegions(): void {
   });
 
   const shlModeTag = document.getElementById("shl-mode-tag")!;
-  if (dom || effectiveLinkMode === "off") {
-    shlModeTag.textContent = "SMART Health Link";
+  if (effectiveLinkMode === "off") {
+    shlModeTag.textContent = "All 15 Codecs";
   } else if (state.bindLocalShl) {
     shlModeTag.textContent = "Bound in Browser";
   } else {
@@ -1247,8 +1553,53 @@ function renderDynamicRegions(): void {
   shlFields.hidden = effectiveLinkMode === "off";
   shlOffNote.hidden = effectiveLinkMode !== "off";
 
+  const shlTargetSelect = document.getElementById("shl-target-select") as HTMLSelectElement;
+  if (shlTargetSelect.value !== state.shlTargetId) {
+    shlTargetSelect.value = state.shlTargetId;
+  }
+  const shlLabelInput = document.getElementById("shl-label-input") as HTMLInputElement;
+  if (document.activeElement !== shlLabelInput && shlLabelInput.value !== state.shlLabel) {
+    shlLabelInput.value = state.shlLabel;
+  }
+
   const bindToggle = document.getElementById("bind-local-shl-toggle") as HTMLInputElement;
   bindToggle.checked = state.bindLocalShl;
+
+  // Offline QR vs. Linked Record completeness & byte-size comparison callout
+  const shlCompare = document.getElementById("shl-compare")!;
+  if (effectiveLinkMode !== "off" && out) {
+    const target = findShlTarget(state.shlTargetId);
+    const qrLabel = out.qrL !== null ? `Version ${out.qrL}-L QR` : `>V40 link text`;
+    const offlineTitle =
+      effectiveLinkMode === "link-only"
+        ? `Zero inline health data + ${countFmt.format(out.shlinkBytes)} B link`
+        : `${out.offlineSummary} + ${countFmt.format(out.shlinkBytes)} B link`;
+    const offlineMeta =
+      effectiveLinkMode === "link-only"
+        ? `${countFmt.format(out.cardBytes.length)} B total · ${qrLabel}`
+        : `${countFmt.format(out.payloadBytes)} B inline payload + ${countFmt.format(out.shlinkBytes)} B link · ${countFmt.format(out.cardBytes.length)} B total (${qrLabel})${out.origFhirBytes > 0 ? ` · expands offline to ${fmtBytes(out.origFhirBytes)} FHIR (${countFmt.format(out.entries)} ${out.entries === 1 ? "entry" : "entries"})` : ""}`;
+
+    const targetDisplayLabel = state.shlLabel.trim() || target.title;
+    const onlineBindNote = state.bindLocalShl
+      ? `1-tap online fetch bound to this QR via <code>binds_sha256</code>`
+      : `Static pre-signed demo link (not bound to this custom QR)`;
+
+    shlCompare.innerHTML =
+      `<div class="shl-compare-col is-offline">` +
+        `<span class="shl-compare-k">Offline QR carries</span>` +
+        `<strong class="shl-compare-v">${esc(offlineTitle)}</strong>` +
+        `<span class="shl-compare-d">${esc(offlineMeta)}</span>` +
+      `</div>` +
+      `<div class="shl-compare-col is-online">` +
+        `<span class="shl-compare-k">Linked record adds online</span>` +
+        `<strong class="shl-compare-v">${esc(targetDisplayLabel)}</strong>` +
+        `<span class="shl-compare-d">${countFmt.format(target.targetEntries)} FHIR entries · ${fmtBytes(target.targetFhirBytes)} FHIR — ${onlineBindNote}</span>` +
+      `</div>`;
+    shlCompare.hidden = false;
+  } else {
+    shlCompare.hidden = true;
+    shlCompare.innerHTML = "";
+  }
 
   const shlStatusRow = document.getElementById("shl-status-row")!;
   const shlWireNote = document.getElementById("shl-wire-note")!;
@@ -1357,15 +1708,22 @@ function renderPreviewOnly(): void {
   const out = state.output;
 
   if (!out) {
-    panel.innerHTML = `<div class="preview-head"><h2>Live Card &amp; QR Output</h2></div><p class="note">Fix any JSON syntax error on the left to compose a live card.</p>`;
+    if (state.codecBusy) {
+      panel.innerHTML = `<div class="preview-head"><h2>Live Card &amp; QR Output</h2><span class="sign-badge is-busy" role="status">${esc(state.codecBusy)}</span></div><p class="note">Downloading and verifying the WebAssembly codec module…</p>`;
+      return;
+    }
+    panel.innerHTML = `<div class="preview-head"><h2>Live Card &amp; QR Output</h2></div><p class="note">Fix any JSON syntax or codec validation error on the left to compose a live card.</p>`;
     return;
   }
 
-  // Signing status badge
+  // Signing / codec status badge
   let badgeClass = "";
   let badgeText = "Unsigned card · no issuer assertion";
   const hasBoundLink = out.linkedRecord?.mode === "bound-local";
-  if (state.signingBusy) {
+  if (state.codecBusy) {
+    badgeClass = " is-busy";
+    badgeText = state.codecBusy;
+  } else if (state.signingBusy) {
     badgeClass = " is-busy";
     badgeText =
       state.authType === "signed-es384" && !hasBoundLink
@@ -1435,7 +1793,7 @@ function renderPreviewOnly(): void {
   if (out.origFhirBytes > 0) {
     const ratio = out.origFhirBytes / out.cardBytes.length;
     ratioVal = ratio >= 10 ? `${ratio.toFixed(0)}×` : `${ratio.toFixed(1)}×`;
-    ratioSub = `vs ${countFmt.format(out.origFhirBytes)} B FHIR`;
+    ratioSub = `vs ${fmtBytes(out.origFhirBytes)} FHIR`;
   }
 
   // Stacked Horizontal Byte Breakdown Bar
@@ -1520,7 +1878,9 @@ function bindEvents(): void {
     state.presetId = presetSelect.value;
     state.jsonDirty = false;
     state.jsonError = null;
+    state.handoffBanner = null;
     const gen = findGenericPreset(state.presetId);
+    const dom = findDomainPreset(state.presetId);
     if (gen) {
       state.jsonText = gen.rawJson;
       jsonEditor.value = gen.rawJson;
@@ -1528,6 +1888,16 @@ function bindEvents(): void {
         state.linkMode = "link-only";
       } else if (state.linkMode === "link-only") {
         state.linkMode = "off";
+      }
+      jsonDetails.open = false;
+    } else if (dom) {
+      state.jsonText = prettyDomainModel(dom);
+      jsonEditor.value = state.jsonText;
+      if (state.linkMode === "link-only") state.linkMode = "off";
+      maybeSyncDefaultTargetForPreset(dom);
+      shlTargetSelect.value = state.shlTargetId;
+      if (!state.shlLabelCustomized) {
+        shlLabelInput.value = state.shlLabel;
       }
       jsonDetails.open = false;
     } else if (state.presetId === CUSTOM_ID) {
@@ -1548,16 +1918,30 @@ function bindEvents(): void {
   jsonEditor.addEventListener("input", () => {
     state.jsonText = jsonEditor.value;
     const gen = findGenericPreset(state.presetId);
-    state.jsonDirty = !gen || state.jsonText !== gen.rawJson;
+    const dom = findDomainPreset(state.presetId);
+    if (gen) {
+      state.jsonDirty = state.jsonText !== gen.rawJson;
+    } else if (dom) {
+      state.jsonDirty = state.jsonText !== prettyDomainModel(dom);
+    } else {
+      state.jsonDirty = true;
+    }
     clearTimeout(jsonDebounceTimer);
-    jsonDebounceTimer = window.setTimeout(() => void recompute(), 150);
+    jsonDebounceTimer = window.setTimeout(() => void recompute(), 180);
   });
 
   resetPresetBtn.addEventListener("click", () => {
     const gen = findGenericPreset(state.presetId);
-    if (!gen) return;
-    state.jsonText = gen.rawJson;
-    jsonEditor.value = gen.rawJson;
+    const dom = findDomainPreset(state.presetId);
+    if (gen) {
+      state.jsonText = gen.rawJson;
+      jsonEditor.value = gen.rawJson;
+    } else if (dom) {
+      state.jsonText = prettyDomainModel(dom);
+      jsonEditor.value = state.jsonText;
+    } else {
+      return;
+    }
     state.jsonDirty = false;
     state.jsonError = null;
     void recompute();
@@ -1565,14 +1949,20 @@ function bindEvents(): void {
 
   shlTargetSelect.addEventListener("change", () => {
     state.shlTargetId = shlTargetSelect.value;
+    state.shlTargetCustomized = true;
     const t = findShlTarget(state.shlTargetId);
-    state.shlLabel = t.label;
-    shlLabelInput.value = t.label;
+    if (!state.shlLabelCustomized || !state.shlLabel.trim()) {
+      state.shlLabel = t.label;
+      state.shlLabelCustomized = false;
+      shlLabelInput.value = t.label;
+    }
     void recompute();
   });
 
   shlLabelInput.addEventListener("input", () => {
     state.shlLabel = shlLabelInput.value;
+    const curTarget = findShlTarget(state.shlTargetId);
+    state.shlLabelCustomized = state.shlLabel.trim() !== "" && state.shlLabel !== curTarget.label;
     clearTimeout(jsonDebounceTimer);
     jsonDebounceTimer = window.setTimeout(() => void recompute(), 120);
   });
@@ -1597,6 +1987,12 @@ function bindEvents(): void {
 
   document.addEventListener("click", async (ev) => {
     const el = ev.target as Element;
+
+    if (el.closest("#dismiss-handoff-btn")) {
+      state.handoffBanner = null;
+      renderDynamicRegions();
+      return;
+    }
 
     const segBtn = el.closest<HTMLButtonElement>("[data-link-mode]");
     if (segBtn && !segBtn.disabled) {
@@ -1669,7 +2065,137 @@ function bindEvents(): void {
   });
 }
 
+/* ---------- URL & sessionStorage Handoff (?codec=, ?sample=, ?from=view) ---------- */
+
+interface ComposeHandoffPayload {
+  kind?: "fhir-bundle" | "codec-preset";
+  codec?: string;
+  sample?: string;
+  bundleJson?: string;
+  title?: string;
+}
+
+function selectCodecAndSample(codecRaw?: string, sampleRaw?: string): boolean {
+  const codec = codecRaw?.trim().toLowerCase();
+  const sample = sampleRaw?.trim();
+
+  if (codec === "fhir-generic" || codec === "generic" || codec === "baseline") {
+    const gen =
+      (sample
+        ? GENERIC_PRESETS.find(
+            (p) => p.name === sample || p.id === sample || p.id === `generic:${sample}`,
+          )
+        : undefined) ?? GENERIC_PRESETS[0]!;
+    state.presetId = gen.id;
+    state.jsonText = gen.rawJson;
+    state.jsonDirty = false;
+    state.linkMode = gen.shlinkOnly ? "link-only" : "off";
+    return true;
+  }
+
+  if (codec) {
+    const exact = sample
+      ? DOMAIN_PRESETS.find((d) => d.codecName === codec && d.sampleName === sample)
+      : undefined;
+    const dom = exact ?? DOMAIN_PRESETS.find((d) => d.codecName === codec);
+    if (dom) {
+      state.presetId = dom.id;
+      state.jsonText = prettyDomainModel(dom);
+      state.jsonDirty = false;
+      state.linkMode = "off";
+      maybeSyncDefaultTargetForPreset(dom);
+      return true;
+    }
+  }
+
+  if (sample) {
+    const gen = GENERIC_PRESETS.find(
+      (p) => p.name === sample || p.id === sample || p.id === `generic:${sample}`,
+    );
+    if (gen) {
+      state.presetId = gen.id;
+      state.jsonText = gen.rawJson;
+      state.jsonDirty = false;
+      state.linkMode = gen.shlinkOnly ? "link-only" : "off";
+      return true;
+    }
+    const dom = DOMAIN_PRESETS.find((d) => d.sampleName === sample || d.id === sample);
+    if (dom) {
+      state.presetId = dom.id;
+      state.jsonText = prettyDomainModel(dom);
+      state.jsonDirty = false;
+      state.linkMode = "off";
+      maybeSyncDefaultTargetForPreset(dom);
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function applyInitialHandoff(): void {
+  const params = new URLSearchParams(location.search);
+  const fromParam = params.get("from");
+  const codecParam = params.get("codec") ?? undefined;
+  const sampleParam = params.get("sample") ?? undefined;
+
+  if (fromParam === "view") {
+    try {
+      const raw = sessionStorage.getItem(COMPOSE_HANDOFF_KEY);
+      if (raw) {
+        const handoff = JSON.parse(raw) as ComposeHandoffPayload;
+        if (
+          handoff?.kind === "fhir-bundle" &&
+          typeof handoff.bundleJson === "string" &&
+          handoff.bundleJson.trim().length > 0
+        ) {
+          state.presetId = CUSTOM_ID;
+          try {
+            state.jsonText = JSON.stringify(JSON.parse(handoff.bundleJson), null, 2);
+          } catch {
+            state.jsonText = handoff.bundleJson;
+          }
+          state.jsonDirty = true;
+          state.linkMode = "off";
+          state.openJsonOnMount = true;
+          state.handoffBanner = handoff.title
+            ? `Loaded from Viewer: ${handoff.title} — ready to edit, attach a link, or sign.`
+            : "Loaded FHIR Bundle from Viewer — ready to edit, attach a link, or sign.";
+          return;
+        }
+        if (handoff?.kind === "codec-preset" || handoff?.codec || handoff?.sample) {
+          const reqSample = handoff.sample ?? sampleParam;
+          if (selectCodecAndSample(handoff.codec ?? codecParam, reqSample)) {
+            const dom = findDomainPreset(state.presetId);
+            if (dom && reqSample && dom.sampleName !== reqSample) {
+              state.handoffBanner = `Opened ${dom.codecName} preset (${dom.sampleName}) from Viewer — edit model JSON, attach a linked record, or sign live in browser.`;
+            } else if (handoff.title) {
+              state.handoffBanner = `Loaded from Viewer: ${handoff.title}`;
+            }
+            return;
+          }
+        }
+      }
+    } catch {
+      // Ignore storage or JSON errors and fall back to URL parameters
+    }
+  }
+
+  if (codecParam || sampleParam) {
+    if (selectCodecAndSample(codecParam, sampleParam)) {
+      const dom = findDomainPreset(state.presetId);
+      const gen = findGenericPreset(state.presetId);
+      if (dom) {
+        state.handoffBanner = `Loaded ${dom.codecName} preset (${dom.sampleName}) — edit model JSON, attach a linked record, or sign live in browser.`;
+      } else if (gen) {
+        state.handoffBanner = `Loaded fhir-generic preset (${gen.name}).`;
+      }
+    }
+  }
+}
+
 /* ---------- Boot ---------- */
 
+applyInitialHandoff();
 mountShell();
 void recompute();

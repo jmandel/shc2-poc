@@ -600,6 +600,7 @@ ${codecTabs({ name: ext.name, active: "overview", base: "" })}
 </div>
 <p class="actions">
 <a class="button primary" href="../../view/${toLinkText(featured.cardRaw, "#")}">Try live in Viewer (${esc(featured.name)})</a>
+<a class="button" href="../../compose/?codec=${esc(ext.name)}">Open in Compose</a>
 <a class="button" href="format/">Wire format</a>
 <a class="button" href="mapping/">FHIR mapping</a>
 <a class="button" href="model.d.ts.txt">model.d.ts</a>
@@ -708,8 +709,8 @@ ${codecTabs({ name: "fhir-generic", active: "overview", base: "" })}
 <div class="kpi-tile"><span class="k">Samples</span><span class="v">${samples.length}</span><span class="d">R4, R5 &amp; link-only benchmarks</span></div>
 </div>
 <p class="actions">
-<a class="button primary" href="../../compose/">Try in Compose</a>
-<a class="button" href="../../view/${featured.linkHash}">Open sample in Viewer</a>
+<a class="button primary" href="../../view/${featured.linkHash}">Open sample in Viewer</a>
+<a class="button" href="../../compose/?codec=fhir-generic">Open in Compose</a>
 <a class="button" href="format/">Wire format</a>
 <a class="button" href="mapping/">FHIR mapping</a>
 </p>
@@ -834,6 +835,13 @@ ${codecTabs({ name: "cycle-log", active: "overview", base: "" })}
 <div class="kpi-tile"><span class="k">FHIR profiles</span><span class="v">${profileCount}</span><span class="d">${valueSetCount} value sets · median decode ${medianMs("cycle-log")}</span></div>
 <div class="kpi-tile"><span class="k">Proposed codes</span><span class="v">${codeSystem.concept.length}</span><span class="d"><a href="#codesystem">CodeSystem/cycle-log</a></span></div>
 </div>
+<p class="actions">
+<a class="button primary" href="../../view/#sample=copper-iud">Try live in Viewer (copper-iud)</a>
+<a class="button" href="../../compose/?codec=cycle-log">Open in Compose</a>
+<a class="button" href="format/">Wire format</a>
+<a class="button" href="mapping/">FHIR mapping</a>
+<a class="button" href="input-model/">Input model</a>
+</p>
 <dl class="facts">
 <div><dt>Card reference</dt><dd><code>0x00</code> followed by the 32-byte SHA-256 digest of the WebAssembly module (35 bytes total card framing including the 2-byte SHA-256 check)</dd></div>
 <div><dt>SHA-256</dt><dd><code>${codec.sha256}</code> (<a href="../../${codec.moduleBySha256}" download>download by hash</a>)</dd></div>

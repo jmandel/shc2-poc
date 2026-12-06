@@ -41,6 +41,7 @@ export const SITE_LINKS: { page: SitePage; label: string; href: string }[] = [
   { page: "spec", label: "Spec", href: "spec/" },
   { page: "codecs", label: PAGE_NAMES.codecs, href: "codecs/" },
   { page: "evidence", label: "Evidence", href: "evidence/" },
+  { page: "compose", label: "Compose", href: "compose/" },
 ];
 
 export const MENU_LEARN_LINKS: { label: string; href: string }[] = [
@@ -137,7 +138,7 @@ export function siteHeader(currentPage: NavPage, root = ""): string {
 
   const toolItems = `<li class="menu-group">Tools</li>`
     + MENU_TOOL_LINKS.map(
-      (l) => `<li><a href="${href(root, l.href)}"${l.page === current ? ' aria-current="page"' : ""}>${l.label}</a></li>`,
+      (l) => `<li${l.page === "compose" ? ' class="menu-tools"' : ""}><a href="${href(root, l.href)}"${l.page === current ? ' aria-current="page"' : ""}>${l.label}</a></li>`,
     ).join("");
 
   const agentItems = `<li class="menu-group">Agents &amp; Source</li>`

@@ -521,6 +521,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
   const cap16 = capacity(16, "viewer");
   const cap22 = capacity(22, "viewer");
   const cap30 = capacity(30, "viewer");
+  const cap35 = capacity(35, "viewer");
   const cap40 = capacity(40, "viewer");
 
   const flagshipRows: FlagshipRow[] = FLAGSHIP_SPECS.map((spec) => {
@@ -873,7 +874,7 @@ ${bullets}
 <span class="ev-legend-item"><i class="ev-diamond"></i>Raw DEFLATE (level 9)</span>
 <span class="ev-legend-item"><i class="ev-square"></i>FHIR JSON</span>
 <span class="ev-legend-item"><i class="ev-swatch ev-swatch-22"></i>≤ Version 22-L</span>
-<span class="ev-legend-item"><i class="ev-swatch ev-swatch-40"></i>Version 23–40 (L)</span>
+<span class="ev-legend-item"><i class="ev-swatch ev-swatch-40"></i>Version 23–40 (L) · stretch / full-page print</span>
 </p>
 ${renderCompressionSvg(flagshipRows, cap22, cap40, allCodecNames.length)}
 </figure>
@@ -974,9 +975,9 @@ ${renderAuthBudgetSvg(authBudget, cap22, cap40)}
 <p class="ev-band-note">Reliable under good lighting with a 1920×1080 analysis stream (or auto-zoom) and the symbol filling ≥70% of the frame.</p>
 </div>
 <div class="ev-band ev-band-4">
-<div class="ev-band-head"><span class="ev-band-ver">Version 31–40</span><span class="tag">Dense / print / link</span></div>
+<div class="ev-band-head"><span class="ev-band-ver">Version 31–40</span><span class="tag">Full-page print / link</span></div>
 <span class="ev-band-cap">${num.format(cap30 + 1)}–${num.format(cap40)} B viewer link · ${modulesFor(31)}–${modulesFor(40)} modules</span>
-<p class="ev-band-note">Requires sharp focus (σ ≤ 0.5 px), high-resolution displays, or print. Above ~2 KB, prefer an offline summary QR + bound linked record.</p>
+<p class="ev-band-note">Requires sharp focus (σ ≤ 0.5 px), high-resolution displays, or a full-page print (4–5″ 600 DPI matte printout up to Version 35-L, ${num.format(cap35)} B — not a small wallet card or thermal receipt). Above ~2 KB, prefer an offline summary QR + bound linked record.</p>
 </div>
 </div>
 
