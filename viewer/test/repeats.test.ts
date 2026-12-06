@@ -7,6 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { addDays, datedSpan, normalize } from "../../codecs/cycle-log/model-lib.ts";
+import { stringifyCardContents } from "../../codecs/cycle-log/to-bundle.ts";
 import { encodeCodec, runCodec } from "../../src/host.ts";
 import { REPEAT_DAYS, REPEAT_START, repeatsModel } from "../../site/shared/repeats-record.ts";
 import { transformBundle } from "../src/transform.ts";
@@ -18,7 +19,7 @@ const codec = await WebAssembly.compile(
   new Uint8Array(readFileSync(join(import.meta.dir, "../../codecs/cycle-log/cycle-log.wasm"))),
 );
 const model = normalize(repeatsModel());
-const enc = await encodeCodec(codec, model);
+const enc = await encodeCodec(codec, stringifyCardContents(model));
 const bundle = (await runCodec(codec, enc.bytes)).bundle;
 const vm = transformBundle(bundle);
 const a = analyse(vm);

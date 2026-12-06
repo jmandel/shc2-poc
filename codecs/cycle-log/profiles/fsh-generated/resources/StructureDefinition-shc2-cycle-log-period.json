@@ -1,0 +1,35 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-cycle-log-period",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-period",
+  "version": "0.1.0",
+  "name": "Shc2CycleLogPeriod",
+  "title": "SHC2 Cycle-Log Closed Period",
+  "status": "draft",
+  "description": "Closed Period carrying required start and end calendar dates.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Period",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Period",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Period.extension",
+        "path": "Period.extension",
+        "max": "0"
+      },
+      {
+        "id": "Period.start",
+        "path": "Period.start",
+        "min": 1
+      },
+      {
+        "id": "Period.end",
+        "path": "Period.end",
+        "min": 1
+      }
+    ]
+  }
+}

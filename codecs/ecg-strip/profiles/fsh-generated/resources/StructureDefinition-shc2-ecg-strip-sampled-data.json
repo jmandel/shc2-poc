@@ -1,0 +1,75 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-ecg-strip-sampled-data",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-sampled-data",
+  "version": "0.1.0",
+  "name": "Shc2EcgStripSampledData",
+  "title": "SHC2 ECG Strip Closed SampledData",
+  "status": "draft",
+  "description": "Closed 1-dimensional ECG SampledData with 0 mV origin, exact period/factor, and space-separated signed integer ADC samples.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "SampledData",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/SampledData",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "SampledData",
+        "path": "SampledData",
+        "constraint": [
+          {
+            "key": "shc2-ecg-sd-bounds",
+            "severity": "error",
+            "human": "SampledData period must correspond to 50..1000 Hz (1..20 ms), factor to 1..1000 uV/LSB (0.001..1 mV), and data to space-separated signed integers",
+            "expression": "period >= 1 and period <= 20 and factor >= 0.001 and factor <= 1 and data.matches('^[0-9 -]+$') and data.startsWith(' ').not() and data.endsWith(' ').not() and data.contains('  ').not()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-sampled-data"
+          }
+        ]
+      },
+      {
+        "id": "SampledData.extension",
+        "path": "SampledData.extension",
+        "max": "0"
+      },
+      {
+        "id": "SampledData.origin",
+        "path": "SampledData.origin",
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-origin-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "SampledData.factor",
+        "path": "SampledData.factor",
+        "min": 1
+      },
+      {
+        "id": "SampledData.lowerLimit",
+        "path": "SampledData.lowerLimit",
+        "max": "0"
+      },
+      {
+        "id": "SampledData.upperLimit",
+        "path": "SampledData.upperLimit",
+        "max": "0"
+      },
+      {
+        "id": "SampledData.dimensions",
+        "path": "SampledData.dimensions",
+        "fixedPositiveInt": 1
+      },
+      {
+        "id": "SampledData.data",
+        "path": "SampledData.data",
+        "min": 1
+      }
+    ]
+  }
+}

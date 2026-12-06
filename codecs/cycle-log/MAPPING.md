@@ -4,7 +4,7 @@ Standing: Normative · FHIR mapping
 
 `toBundle(model)` in `to-bundle.ts` returns the exact Bundle a `cycle-log` codec must emit, and `stringify(bundle)` returns its exact bytes. `fromBundle(bundle)` inverts it. The tests check `fromBundle(JSON.parse(stringify(toBundle(m))))` equals `normalize(m)` on all twenty sample records and on 300 random models that exercise every field, so the mapping is lossless for the model. Each sample's Bundle hash is pinned in `golden.json`.
 
-The normative input model is [model.d.ts](model.d.ts); clinical design rationale is in [NOTES.md](NOTES.md). This document specifies the canonical FHIR R4 Bundle shape, entry order, verified codes, and closed FHIR R4 profiles.
+The normative closed FHIR R4 card-contents contract (`{ "bundle"?: Shc2CycleLogBundle, "shlink"?: ShlInput }`) is [model.d.ts](model.d.ts); clinical design rationale is in [NOTES.md](NOTES.md). This document specifies the canonical FHIR R4 Bundle shape, entry order, verified codes, and closed FHIR R4 profiles (`shc2-cycle-log-bundle` and `cycle-log-bundle`). `shc_decode` always emits `{"bundle":<Bundle>}`, `{"bundle":<Bundle>,"shlink":<ShLink>}`, or `{"shlink":<ShLink>}`, and `shc_encode` accepts that exact closed envelope bit-for-bit idempotently.
 
 ## 1. Bundle shape
 

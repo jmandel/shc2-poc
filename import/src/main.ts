@@ -15,8 +15,7 @@ import { bytesToDigits, SCHEME, toLinkText } from "../../src/transport.ts";
 import { bindShare, shareHtml } from "../../site/shared/share.ts";
 import { fmtRange } from "../../viewer/src/dates.ts";
 import { qrToSvg, encodeQr } from "../../src/qr.ts";
-import { encodeModelJson } from "../../site/shared/codec.ts";
-import { CODEC_SHA256, esc, loadCodec, missingFeatures, num, type CodecModule } from "../../site/shared/runtime.ts";
+import { CODEC_SHA256, encodeCard, esc, loadCodec, missingFeatures, num, type CodecModule } from "../../site/shared/runtime.ts";
 import { looksLikeCalendar, unmatchedTitles, watchingMatcher, type Unmatched } from "./ignored.ts";
 import { ruleText } from "./rule.ts";
 
@@ -120,7 +119,7 @@ async function make() {
   if (!current) return;
   const model: CycleLog = current.model;
   const out = document.getElementById("result")!;
-  const enc = await encodeModelJson(mod.codec, JSON.stringify(model));
+  const enc = await encodeCard(mod.codec, model);
   if (enc.status !== 0) {
     out.innerHTML = `<h2>4. The record</h2><p class="error" role="alert">The codec could not make a card from this record (${esc(enc.statusName)}): ${esc(enc.text)}</p>`;
     return;

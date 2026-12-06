@@ -1,0 +1,68 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-cycle-log-vital-category-cc",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-vital-category-cc",
+  "version": "0.1.0",
+  "name": "Shc2CycleLogVitalCategoryCC",
+  "title": "SHC2 Cycle-Log Closed Vital-Signs Category",
+  "status": "draft",
+  "description": "Closed CodeableConcept carrying the FHIR R4 observation-category vital-signs Coding.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "CodeableConcept",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/CodeableConcept",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "CodeableConcept.extension",
+        "path": "CodeableConcept.extension",
+        "max": "0"
+      },
+      {
+        "id": "CodeableConcept.coding",
+        "path": "CodeableConcept.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "CodeableConcept.coding.extension",
+        "path": "CodeableConcept.coding.extension",
+        "max": "0"
+      },
+      {
+        "id": "CodeableConcept.coding.system",
+        "path": "CodeableConcept.coding.system",
+        "min": 1,
+        "fixedUri": "http://terminology.hl7.org/CodeSystem/observation-category"
+      },
+      {
+        "id": "CodeableConcept.coding.version",
+        "path": "CodeableConcept.coding.version",
+        "max": "0"
+      },
+      {
+        "id": "CodeableConcept.coding.code",
+        "path": "CodeableConcept.coding.code",
+        "min": 1,
+        "fixedCode": "vital-signs"
+      },
+      {
+        "id": "CodeableConcept.coding.display",
+        "path": "CodeableConcept.coding.display",
+        "fixedString": "Vital Signs"
+      },
+      {
+        "id": "CodeableConcept.coding.userSelected",
+        "path": "CodeableConcept.coding.userSelected",
+        "max": "0"
+      },
+      {
+        "id": "CodeableConcept.text",
+        "path": "CodeableConcept.text",
+        "max": "0"
+      }
+    ]
+  }
+}

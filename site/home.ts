@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SAMPLES } from "../codecs/cycle-log/sample.ts";
 import { normalize } from "../codecs/cycle-log/model-lib.ts";
-import { stringify, toBundle } from "../codecs/cycle-log/to-bundle.ts";
+import { stringify, stringifyCardContents, toBundle } from "../codecs/cycle-log/to-bundle.ts";
 import { CHECK_BYTES, ES384_SIG_BYTES, pack } from "../src/card.ts";
 import { encodeCodec, hex, runCodec, sha256 } from "../src/host.ts";
 import { qrToSvg } from "../src/qr.ts";
@@ -78,13 +78,14 @@ export async function measure(): Promise<{
   const rows: PersonaRow[] = await Promise.all(
     SAMPLES.map(async (s) => {
       const model = JSON.stringify(normalize(s.model));
-      const enc = await encodeCodec(compiled, model);
+      const enc = await encodeCodec(compiled, stringifyCardContents(s.model));
       const dec = await runCodec(compiled, enc.bytes);
-      if (dec.text !== stringify(toBundle(s.model))) {
+      const bundleText = stringify(dec.bundle);
+      if (bundleText !== stringify(toBundle(s.model))) {
         throw new Error(`${s.name}: the decoded card differs from the Bundle built by to-bundle.ts`);
       }
       const card = pack({ codec: { sha256: cycleLogSha256Bytes }, input: enc.bytes });
-      const bundle = utf8.encode(dec.text);
+      const bundle = utf8.encode(bundleText);
       const deflateBytes = Bun.deflateSync(bundle, { level: 9 }).length;
       const deflateDefaultBytes = Bun.deflateSync(bundle).length;
       const entries = dec.bundle.entry as { resource: { resourceType: string } }[];
@@ -106,7 +107,7 @@ export async function measure(): Promise<{
         deflateQr: versionFor(deflateBytes, "viewer"),
         types,
         firstBytes: card,
-        bundleText: dec.text,
+        bundleText,
       };
     }),
   );

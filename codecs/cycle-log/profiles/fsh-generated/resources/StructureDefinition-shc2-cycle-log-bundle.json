@@ -1,0 +1,301 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-cycle-log-bundle",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-bundle",
+  "version": "0.1.0",
+  "name": "Shc2CycleLogBundle",
+  "title": "SHC2 Cycle-Log Closed Collection Bundle",
+  "status": "draft",
+  "description": "Strictly closed FHIR R4 collection Bundle profile for cycle-log Full FHIR Lockdown.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Bundle",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Bundle",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Bundle",
+        "path": "Bundle",
+        "constraint": [
+          {
+            "key": "shc2-cy-bdl-unique-fullurl",
+            "severity": "error",
+            "human": "Every Bundle.entry.fullUrl must be unique",
+            "expression": "entry.fullUrl.isDistinct()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-bundle"
+          },
+          {
+            "key": "shc2-cy-bdl-no-contained",
+            "severity": "error",
+            "human": "Contained resources are forbidden; use top-level Bundle entries instead",
+            "expression": "entry.resource.contained.empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-bundle"
+          },
+          {
+            "key": "shc2-cy-bdl-no-ext",
+            "severity": "error",
+            "human": "Extensions and modifierExtensions are forbidden everywhere in Shc2CycleLogBundle",
+            "expression": "descendants().extension.empty() and descendants().modifierExtension.empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-bundle"
+          },
+          {
+            "key": "shc2-cy-bdl-refs-resolve",
+            "severity": "error",
+            "human": "Every internal Reference.reference must resolve to an entry in this Bundle (fullUrl or Type/id)",
+            "expression": "entry.resource.descendants().ofType(Reference).reference.all($this in %resource.entry.fullUrl or %resource.entry.where(resource.id.exists() and ($this = resource.type().name + '/' + resource.id)).exists())",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-bundle"
+          }
+        ]
+      },
+      {
+        "id": "Bundle.meta.extension",
+        "path": "Bundle.meta.extension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.versionId",
+        "path": "Bundle.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.lastUpdated",
+        "path": "Bundle.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.source",
+        "path": "Bundle.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.profile",
+        "path": "Bundle.meta.profile",
+        "max": "2"
+      },
+      {
+        "id": "Bundle.meta.security",
+        "path": "Bundle.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.tag",
+        "path": "Bundle.meta.tag",
+        "max": "1",
+        "type": [
+          {
+            "code": "Coding",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-subsetted-tag"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.implicitRules",
+        "path": "Bundle.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.language",
+        "path": "Bundle.language",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.identifier",
+        "path": "Bundle.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.type",
+        "path": "Bundle.type",
+        "fixedCode": "collection"
+      },
+      {
+        "id": "Bundle.total",
+        "path": "Bundle.total",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.link",
+        "path": "Bundle.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry",
+        "path": "Bundle.entry",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "profile",
+              "path": "resource"
+            }
+          ],
+          "rules": "closed",
+          "ordered": false
+        },
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.extension",
+        "path": "Bundle.entry.extension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.modifierExtension",
+        "path": "Bundle.entry.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.fullUrl",
+        "path": "Bundle.entry.fullUrl",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.resource",
+        "path": "Bundle.entry.resource",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.search",
+        "path": "Bundle.entry.search",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.request",
+        "path": "Bundle.entry.request",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.response",
+        "path": "Bundle.entry.response",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:patient",
+        "path": "Bundle.entry",
+        "sliceName": "patient",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:patient.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Patient",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:device",
+        "path": "Bundle.entry",
+        "sliceName": "device",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:device.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Device",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-device"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:condition",
+        "path": "Bundle.entry",
+        "sliceName": "condition",
+        "min": 0,
+        "max": "*"
+      },
+      {
+        "id": "Bundle.entry:condition.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Condition",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-condition"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:procedure",
+        "path": "Bundle.entry",
+        "sliceName": "procedure",
+        "min": 0,
+        "max": "*"
+      },
+      {
+        "id": "Bundle.entry:procedure.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Procedure",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-procedure"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:medication",
+        "path": "Bundle.entry",
+        "sliceName": "medication",
+        "min": 0,
+        "max": "*"
+      },
+      {
+        "id": "Bundle.entry:medication.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "MedicationStatement",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-medication-statement"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:observation",
+        "path": "Bundle.entry",
+        "sliceName": "observation",
+        "min": 0,
+        "max": "*"
+      },
+      {
+        "id": "Bundle.entry:observation.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.signature",
+        "path": "Bundle.signature",
+        "max": "0"
+      }
+    ]
+  }
+}

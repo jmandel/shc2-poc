@@ -26,7 +26,7 @@ import { validateRegistryEntry, type RegistryEntry } from "../src/registry.ts";
 import { qrVersionForBytes } from "../src/transport.ts";
 import { auditWasm } from "../src/wasm-audit.ts";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
-import { normalize } from "../codecs/cycle-log/model-lib.ts";
+import { stringify, stringifyCardContents } from "../codecs/cycle-log/to-bundle.ts";
 import { SAMPLES as CYCLE_LOG_SAMPLES } from "../codecs/cycle-log/sample.ts";
 import {
   ALL_CODECS,
@@ -227,12 +227,13 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
   const clMod = await WebAssembly.compile(clWasm);
   const clSamples: DomainSampleMeasurement[] = [];
   for (const s of CYCLE_LOG_SAMPLES) {
-    const enc = await encodeCodec(clMod, normalize(s.model));
+    const enc = await encodeCodec(clMod, stringifyCardContents(s.model));
     const card = pack({ codec: { sha256: clSha256 }, input: enc.bytes });
     const { bytes: decBytes, decodeMs } = await benchmarkDecode(clMod, enc.bytes, 5);
     const parsed = parseDecodedOutput(decUtf8.decode(decBytes));
+    const bundleBytes = new TextEncoder().encode(stringify(parsed.bundle));
     const entries = Array.isArray(parsed.bundle?.entry) ? parsed.bundle.entry.length : 0;
-    const deflateBytes = Bun.deflateSync(asBufferSource(decBytes), { level: 9 }).length;
+    const deflateBytes = Bun.deflateSync(asBufferSource(bundleBytes), { level: 9 }).length;
     const { fhirGenericBytes, fhirGenericQrL } = await measureFhirGenericBaseline(parsed);
     clSamples.push({
       name: s.name,
@@ -241,13 +242,13 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
       cardBytes: card.length,
       qrL: qrVersionForBytes(card.length, { ecLevel: "L" }),
       qrM: qrVersionForBytes(card.length, { ecLevel: "M" }),
-      fhirBytes: decBytes.length,
+      fhirBytes: bundleBytes.length,
       entries,
       deflateBytes,
       deflateQrL: qrVersionForBytes(deflateBytes, { ecLevel: "L" }),
       fhirGenericBytes,
       fhirGenericQrL,
-      ratio: Number((decBytes.length / card.length).toFixed(1)),
+      ratio: Number((bundleBytes.length / card.length).toFixed(1)),
       decodeMs,
     });
   }

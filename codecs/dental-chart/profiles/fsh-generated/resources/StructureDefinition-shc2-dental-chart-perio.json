@@ -1,0 +1,1505 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-dental-chart-perio",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio",
+  "version": "0.1.0",
+  "name": "Shc2DentalChartPerioObs",
+  "title": "SHC2 Dental Chart Periodontal Examination Observation",
+  "status": "draft",
+  "description": "Closed Observation (SNOMED CT 286546002 Depth of periodontal pocket) carrying complete 6-site probing depths, gingival margins, bleeding on probing, mobility, and/or furcation grade for one tooth.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Observation",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Observation",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Observation",
+        "path": "Observation",
+        "constraint": [
+          {
+            "key": "shc2-dc-perio-six-sites",
+            "severity": "error",
+            "human": "Probing depths, gingival margins, and BOP must each supply either 0 or all 6 sites (MB, B, DB, ML, L, DL)",
+            "expression": "(component.where(code.coding.code.startsWith('probing-')).count() = 0 or component.where(code.coding.code.startsWith('probing-')).count() = 6) and (component.where(code.coding.code.startsWith('margin-')).count() = 0 or component.where(code.coding.code.startsWith('margin-')).count() = 6) and (component.where(code.coding.code.startsWith('bop-')).count() = 0 or component.where(code.coding.code.startsWith('bop-')).count() = 6)",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio"
+          },
+          {
+            "key": "shc2-dc-perio-bounds",
+            "severity": "error",
+            "human": "Probing depths must be 0..15 mm, gingival margins -10..10 mm, and mobility/furcation 0..3",
+            "expression": "component.where(code.coding.code.startsWith('probing-')).value.ofType(Quantity).value.all($this >= 0 and $this <= 15) and component.where(code.coding.code.startsWith('margin-')).value.ofType(Quantity).value.all(($this + 10) >= 0 and $this <= 10) and component.where(code.coding.code = 'mobility' or code.coding.code = 'furcation').value.ofType(integer).all($this >= 0 and $this <= 3)",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio"
+          }
+        ]
+      },
+      {
+        "id": "Observation.meta.extension",
+        "path": "Observation.meta.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.meta.versionId",
+        "path": "Observation.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Observation.meta.lastUpdated",
+        "path": "Observation.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Observation.meta.source",
+        "path": "Observation.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Observation.meta.security",
+        "path": "Observation.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Observation.meta.tag",
+        "path": "Observation.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Observation.implicitRules",
+        "path": "Observation.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Observation.language",
+        "path": "Observation.language",
+        "max": "0"
+      },
+      {
+        "id": "Observation.text",
+        "path": "Observation.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.contained",
+        "path": "Observation.contained",
+        "max": "0"
+      },
+      {
+        "id": "Observation.extension",
+        "path": "Observation.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.modifierExtension",
+        "path": "Observation.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.identifier",
+        "path": "Observation.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Observation.basedOn",
+        "path": "Observation.basedOn",
+        "max": "0"
+      },
+      {
+        "id": "Observation.partOf",
+        "path": "Observation.partOf",
+        "max": "0"
+      },
+      {
+        "id": "Observation.status",
+        "path": "Observation.status",
+        "fixedCode": "final"
+      },
+      {
+        "id": "Observation.category",
+        "path": "Observation.category",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "exam",
+              "system": "http://terminology.hl7.org/CodeSystem/observation-category"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.category.coding",
+        "path": "Observation.category.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.category.text",
+        "path": "Observation.category.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.code",
+        "path": "Observation.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "286546002",
+              "system": "http://snomed.info/sct"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.code.coding",
+        "path": "Observation.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.subject",
+        "path": "Observation.subject",
+        "min": 1,
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.subject.id",
+        "path": "Observation.subject.id",
+        "max": "0"
+      },
+      {
+        "id": "Observation.subject.extension",
+        "path": "Observation.subject.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.subject.reference",
+        "path": "Observation.subject.reference",
+        "min": 1
+      },
+      {
+        "id": "Observation.subject.type",
+        "path": "Observation.subject.type",
+        "max": "0"
+      },
+      {
+        "id": "Observation.subject.identifier",
+        "path": "Observation.subject.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Observation.subject.display",
+        "path": "Observation.subject.display",
+        "max": "0"
+      },
+      {
+        "id": "Observation.focus",
+        "path": "Observation.focus",
+        "max": "0"
+      },
+      {
+        "id": "Observation.encounter",
+        "path": "Observation.encounter",
+        "max": "0"
+      },
+      {
+        "id": "Observation.effective[x]",
+        "path": "Observation.effective[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "dateTime"
+          }
+        ]
+      },
+      {
+        "id": "Observation.issued",
+        "path": "Observation.issued",
+        "max": "0"
+      },
+      {
+        "id": "Observation.performer",
+        "path": "Observation.performer",
+        "max": "1",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-practitioner"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.performer.id",
+        "path": "Observation.performer.id",
+        "max": "0"
+      },
+      {
+        "id": "Observation.performer.extension",
+        "path": "Observation.performer.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.performer.reference",
+        "path": "Observation.performer.reference",
+        "min": 1
+      },
+      {
+        "id": "Observation.performer.type",
+        "path": "Observation.performer.type",
+        "max": "0"
+      },
+      {
+        "id": "Observation.performer.identifier",
+        "path": "Observation.performer.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Observation.performer.display",
+        "path": "Observation.performer.display",
+        "max": "0"
+      },
+      {
+        "id": "Observation.value[x]",
+        "path": "Observation.value[x]",
+        "max": "0"
+      },
+      {
+        "id": "Observation.dataAbsentReason",
+        "path": "Observation.dataAbsentReason",
+        "max": "0"
+      },
+      {
+        "id": "Observation.interpretation",
+        "path": "Observation.interpretation",
+        "max": "0"
+      },
+      {
+        "id": "Observation.note",
+        "path": "Observation.note",
+        "max": "0"
+      },
+      {
+        "id": "Observation.bodySite",
+        "path": "Observation.bodySite",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-body-site"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.method",
+        "path": "Observation.method",
+        "max": "0"
+      },
+      {
+        "id": "Observation.specimen",
+        "path": "Observation.specimen",
+        "max": "0"
+      },
+      {
+        "id": "Observation.device",
+        "path": "Observation.device",
+        "max": "0"
+      },
+      {
+        "id": "Observation.referenceRange",
+        "path": "Observation.referenceRange",
+        "max": "0"
+      },
+      {
+        "id": "Observation.hasMember",
+        "path": "Observation.hasMember",
+        "max": "0"
+      },
+      {
+        "id": "Observation.derivedFrom",
+        "path": "Observation.derivedFrom",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component",
+        "path": "Observation.component",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "pattern",
+              "path": "code"
+            }
+          ],
+          "rules": "closed",
+          "ordered": false
+        },
+        "min": 1,
+        "max": "20"
+      },
+      {
+        "id": "Observation.component.extension",
+        "path": "Observation.component.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component.dataAbsentReason",
+        "path": "Observation.component.dataAbsentReason",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component.interpretation",
+        "path": "Observation.component.interpretation",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component.referenceRange",
+        "path": "Observation.component.referenceRange",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:probingMB",
+        "path": "Observation.component",
+        "sliceName": "probingMB",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:probingMB.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "probing-MB",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:probingMB.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:probingMB.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:probingMB.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:probingMB.value[x].unit",
+        "path": "Observation.component.value[x].unit",
+        "fixedString": "mm"
+      },
+      {
+        "id": "Observation.component:probingMB.value[x].code",
+        "path": "Observation.component.value[x].code",
+        "fixedCode": "mm"
+      },
+      {
+        "id": "Observation.component:probingB",
+        "path": "Observation.component",
+        "sliceName": "probingB",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:probingB.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "probing-B",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:probingB.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:probingB.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:probingB.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:probingB.value[x].unit",
+        "path": "Observation.component.value[x].unit",
+        "fixedString": "mm"
+      },
+      {
+        "id": "Observation.component:probingB.value[x].code",
+        "path": "Observation.component.value[x].code",
+        "fixedCode": "mm"
+      },
+      {
+        "id": "Observation.component:probingDB",
+        "path": "Observation.component",
+        "sliceName": "probingDB",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:probingDB.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "probing-DB",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:probingDB.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:probingDB.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:probingDB.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:probingDB.value[x].unit",
+        "path": "Observation.component.value[x].unit",
+        "fixedString": "mm"
+      },
+      {
+        "id": "Observation.component:probingDB.value[x].code",
+        "path": "Observation.component.value[x].code",
+        "fixedCode": "mm"
+      },
+      {
+        "id": "Observation.component:probingML",
+        "path": "Observation.component",
+        "sliceName": "probingML",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:probingML.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "probing-ML",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:probingML.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:probingML.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:probingML.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:probingML.value[x].unit",
+        "path": "Observation.component.value[x].unit",
+        "fixedString": "mm"
+      },
+      {
+        "id": "Observation.component:probingML.value[x].code",
+        "path": "Observation.component.value[x].code",
+        "fixedCode": "mm"
+      },
+      {
+        "id": "Observation.component:probingL",
+        "path": "Observation.component",
+        "sliceName": "probingL",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:probingL.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "probing-L",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:probingL.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:probingL.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:probingL.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:probingL.value[x].unit",
+        "path": "Observation.component.value[x].unit",
+        "fixedString": "mm"
+      },
+      {
+        "id": "Observation.component:probingL.value[x].code",
+        "path": "Observation.component.value[x].code",
+        "fixedCode": "mm"
+      },
+      {
+        "id": "Observation.component:probingDL",
+        "path": "Observation.component",
+        "sliceName": "probingDL",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:probingDL.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "probing-DL",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:probingDL.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:probingDL.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:probingDL.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:probingDL.value[x].unit",
+        "path": "Observation.component.value[x].unit",
+        "fixedString": "mm"
+      },
+      {
+        "id": "Observation.component:probingDL.value[x].code",
+        "path": "Observation.component.value[x].code",
+        "fixedCode": "mm"
+      },
+      {
+        "id": "Observation.component:marginMB",
+        "path": "Observation.component",
+        "sliceName": "marginMB",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:marginMB.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "margin-MB",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:marginMB.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:marginMB.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:marginMB.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:marginMB.value[x].unit",
+        "path": "Observation.component.value[x].unit",
+        "fixedString": "mm"
+      },
+      {
+        "id": "Observation.component:marginMB.value[x].code",
+        "path": "Observation.component.value[x].code",
+        "fixedCode": "mm"
+      },
+      {
+        "id": "Observation.component:marginB",
+        "path": "Observation.component",
+        "sliceName": "marginB",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:marginB.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "margin-B",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:marginB.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:marginB.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:marginB.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:marginB.value[x].unit",
+        "path": "Observation.component.value[x].unit",
+        "fixedString": "mm"
+      },
+      {
+        "id": "Observation.component:marginB.value[x].code",
+        "path": "Observation.component.value[x].code",
+        "fixedCode": "mm"
+      },
+      {
+        "id": "Observation.component:marginDB",
+        "path": "Observation.component",
+        "sliceName": "marginDB",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:marginDB.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "margin-DB",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:marginDB.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:marginDB.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:marginDB.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:marginDB.value[x].unit",
+        "path": "Observation.component.value[x].unit",
+        "fixedString": "mm"
+      },
+      {
+        "id": "Observation.component:marginDB.value[x].code",
+        "path": "Observation.component.value[x].code",
+        "fixedCode": "mm"
+      },
+      {
+        "id": "Observation.component:marginML",
+        "path": "Observation.component",
+        "sliceName": "marginML",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:marginML.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "margin-ML",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:marginML.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:marginML.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:marginML.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:marginML.value[x].unit",
+        "path": "Observation.component.value[x].unit",
+        "fixedString": "mm"
+      },
+      {
+        "id": "Observation.component:marginML.value[x].code",
+        "path": "Observation.component.value[x].code",
+        "fixedCode": "mm"
+      },
+      {
+        "id": "Observation.component:marginL",
+        "path": "Observation.component",
+        "sliceName": "marginL",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:marginL.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "margin-L",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:marginL.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:marginL.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:marginL.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:marginL.value[x].unit",
+        "path": "Observation.component.value[x].unit",
+        "fixedString": "mm"
+      },
+      {
+        "id": "Observation.component:marginL.value[x].code",
+        "path": "Observation.component.value[x].code",
+        "fixedCode": "mm"
+      },
+      {
+        "id": "Observation.component:marginDL",
+        "path": "Observation.component",
+        "sliceName": "marginDL",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:marginDL.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "margin-DL",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:marginDL.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:marginDL.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:marginDL.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:marginDL.value[x].unit",
+        "path": "Observation.component.value[x].unit",
+        "fixedString": "mm"
+      },
+      {
+        "id": "Observation.component:marginDL.value[x].code",
+        "path": "Observation.component.value[x].code",
+        "fixedCode": "mm"
+      },
+      {
+        "id": "Observation.component:bopMB",
+        "path": "Observation.component",
+        "sliceName": "bopMB",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:bopMB.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "bop-MB",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:bopMB.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:bopMB.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:bopMB.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "boolean"
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:bopB",
+        "path": "Observation.component",
+        "sliceName": "bopB",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:bopB.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "bop-B",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:bopB.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:bopB.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:bopB.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "boolean"
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:bopDB",
+        "path": "Observation.component",
+        "sliceName": "bopDB",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:bopDB.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "bop-DB",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:bopDB.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:bopDB.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:bopDB.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "boolean"
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:bopML",
+        "path": "Observation.component",
+        "sliceName": "bopML",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:bopML.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "bop-ML",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:bopML.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:bopML.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:bopML.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "boolean"
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:bopL",
+        "path": "Observation.component",
+        "sliceName": "bopL",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:bopL.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "bop-L",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:bopL.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:bopL.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:bopL.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "boolean"
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:bopDL",
+        "path": "Observation.component",
+        "sliceName": "bopDL",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:bopDL.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "bop-DL",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:bopDL.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:bopDL.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:bopDL.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "boolean"
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:mobility",
+        "path": "Observation.component",
+        "sliceName": "mobility",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:mobility.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "mobility",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:mobility.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:mobility.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:mobility.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "integer"
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:furcation",
+        "path": "Observation.component",
+        "sliceName": "furcation",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:furcation.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "furcation",
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:furcation.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:furcation.code.text",
+        "path": "Observation.component.code.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:furcation.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "integer"
+          }
+        ]
+      }
+    ]
+  }
+}

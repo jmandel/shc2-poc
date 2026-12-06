@@ -1,0 +1,268 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-ecg-strip-bundle",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle",
+  "version": "0.1.0",
+  "name": "Shc2EcgStripBundle",
+  "title": "SHC2 ECG Strip Closed Collection Bundle",
+  "status": "draft",
+  "description": "Strictly closed FHIR R4 collection Bundle profile for clinical ECG rhythm strips (1 Patient, 0..1 Device, 1..12 wire-encoded Lead Observations, and optional 4 codec-derived Einthoven/Goldberger limb-lead Observations).",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Bundle",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Bundle",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Bundle",
+        "path": "Bundle",
+        "constraint": [
+          {
+            "key": "shc2-ecg-bdl-unique-fullurl",
+            "severity": "error",
+            "human": "Every Bundle.entry.fullUrl must be unique",
+            "expression": "entry.fullUrl.isDistinct()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle"
+          },
+          {
+            "key": "shc2-ecg-bdl-no-contained",
+            "severity": "error",
+            "human": "Contained resources are forbidden; use top-level Bundle entries instead",
+            "expression": "entry.resource.contained.empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle"
+          },
+          {
+            "key": "shc2-ecg-bdl-no-ext",
+            "severity": "error",
+            "human": "No extensions or modifierExtensions are permitted anywhere in the Bundle (including primitive extensions)",
+            "expression": "descendants().modifierExtension.empty() and descendants().extension.empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle"
+          },
+          {
+            "key": "shc2-ecg-bdl-refs-resolve",
+            "severity": "error",
+            "human": "Every internal Reference.reference must resolve to an entry in this Bundle (fullUrl or Type/id)",
+            "expression": "entry.resource.descendants().ofType(Reference).reference.all($this in %resource.entry.fullUrl or %resource.entry.where(resource.id.exists() and ($this = resource.type().name + '/' + resource.id)).exists())",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle"
+          },
+          {
+            "key": "shc2-ecg-bdl-derived-set",
+            "severity": "error",
+            "human": "Derived limb leads must appear either as all 4 (III, aVR, aVL, aVF) alongside exactly 2 direct leads (I, II), or not at all",
+            "expression": "entry.resource.ofType(Observation).where(derivedFrom.exists()).empty() or (entry.resource.ofType(Observation).where(derivedFrom.exists()).count() = 4 and entry.resource.ofType(Observation).where(derivedFrom.empty()).count() = 2)",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle"
+          },
+          {
+            "key": "shc2-ecg-bdl-device-consistency",
+            "severity": "error",
+            "human": "Observation.device must be present on every lead Observation if and only if a Device entry is present in the Bundle",
+            "expression": "(entry.resource.ofType(Device).exists() and entry.resource.ofType(Observation).all(device.exists())) or (entry.resource.ofType(Device).empty() and entry.resource.ofType(Observation).all(device.empty()))",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle"
+          }
+        ]
+      },
+      {
+        "id": "Bundle.meta.versionId",
+        "path": "Bundle.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.lastUpdated",
+        "path": "Bundle.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.source",
+        "path": "Bundle.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.security",
+        "path": "Bundle.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.tag",
+        "path": "Bundle.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.implicitRules",
+        "path": "Bundle.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.language",
+        "path": "Bundle.language",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.identifier",
+        "path": "Bundle.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.type",
+        "path": "Bundle.type",
+        "fixedCode": "collection"
+      },
+      {
+        "id": "Bundle.timestamp",
+        "path": "Bundle.timestamp",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.total",
+        "path": "Bundle.total",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.link",
+        "path": "Bundle.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry",
+        "path": "Bundle.entry",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "type",
+              "path": "resource"
+            },
+            {
+              "type": "exists",
+              "path": "resource.ofType(Observation).derivedFrom"
+            }
+          ],
+          "rules": "closed"
+        },
+        "min": 2,
+        "max": "14"
+      },
+      {
+        "id": "Bundle.entry.extension",
+        "path": "Bundle.entry.extension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.modifierExtension",
+        "path": "Bundle.entry.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.fullUrl",
+        "path": "Bundle.entry.fullUrl",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.resource",
+        "path": "Bundle.entry.resource",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.search",
+        "path": "Bundle.entry.search",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.request",
+        "path": "Bundle.entry.request",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.response",
+        "path": "Bundle.entry.response",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:patient",
+        "path": "Bundle.entry",
+        "sliceName": "patient",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:patient.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Patient",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:device",
+        "path": "Bundle.entry",
+        "sliceName": "device",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:device.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Device",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-device"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:leadObservation",
+        "path": "Bundle.entry",
+        "sliceName": "leadObservation",
+        "min": 1,
+        "max": "12"
+      },
+      {
+        "id": "Bundle.entry:leadObservation.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:derivedLeadObservation",
+        "path": "Bundle.entry",
+        "sliceName": "derivedLeadObservation",
+        "min": 0,
+        "max": "4"
+      },
+      {
+        "id": "Bundle.entry:derivedLeadObservation.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.signature",
+        "path": "Bundle.signature",
+        "max": "0"
+      }
+    ]
+  }
+}

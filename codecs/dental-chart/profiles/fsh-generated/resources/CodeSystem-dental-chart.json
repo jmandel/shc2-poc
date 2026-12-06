@@ -1,0 +1,224 @@
+{
+  "resourceType": "CodeSystem",
+  "status": "draft",
+  "content": "complete",
+  "name": "Shc2DentalChartCS",
+  "id": "dental-chart",
+  "title": "SHC2 Dental Chart Supplemental Codes",
+  "description": "Supplemental dental charting codes for periodontal summary metrics, tooth structural status, 6-site periodontal probing/margin/BOP components, mobility/furcation grades, 8-surface notation, and restorative kinds.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+  "concept": [
+    {
+      "code": "perio-summary",
+      "display": "Periodontal examination summary"
+    },
+    {
+      "code": "teeth-present",
+      "display": "Teeth present"
+    },
+    {
+      "code": "teeth-missing",
+      "display": "Teeth missing"
+    },
+    {
+      "code": "teeth-implants",
+      "display": "Dental implants"
+    },
+    {
+      "code": "sites-probed",
+      "display": "Periodontal sites probed"
+    },
+    {
+      "code": "bop-percent",
+      "display": "Bleeding on probing percentage"
+    },
+    {
+      "code": "sites-ge-4mm",
+      "display": "Probing sites >= 4 mm"
+    },
+    {
+      "code": "sites-ge-6mm",
+      "display": "Probing sites >= 6 mm"
+    },
+    {
+      "code": "max-probing-depth",
+      "display": "Maximum probing depth"
+    },
+    {
+      "code": "active-caries-teeth",
+      "display": "Teeth with active caries"
+    },
+    {
+      "code": "tooth-status",
+      "display": "Tooth status"
+    },
+    {
+      "code": "present",
+      "display": "Present"
+    },
+    {
+      "code": "missing",
+      "display": "Missing"
+    },
+    {
+      "code": "implant",
+      "display": "Dental implant"
+    },
+    {
+      "code": "unerupted",
+      "display": "Unerupted"
+    },
+    {
+      "code": "root-tip",
+      "display": "Retained root tip"
+    },
+    {
+      "code": "probing-MB",
+      "display": "Periodontal pocket depth - Mesio-buccal (MB)"
+    },
+    {
+      "code": "probing-B",
+      "display": "Periodontal pocket depth - Mid-buccal (B)"
+    },
+    {
+      "code": "probing-DB",
+      "display": "Periodontal pocket depth - Disto-buccal (DB)"
+    },
+    {
+      "code": "probing-ML",
+      "display": "Periodontal pocket depth - Mesio-lingual (ML)"
+    },
+    {
+      "code": "probing-L",
+      "display": "Periodontal pocket depth - Mid-lingual (L)"
+    },
+    {
+      "code": "probing-DL",
+      "display": "Periodontal pocket depth - Disto-lingual (DL)"
+    },
+    {
+      "code": "margin-MB",
+      "display": "Gingival margin - Mesio-buccal (MB)"
+    },
+    {
+      "code": "margin-B",
+      "display": "Gingival margin - Mid-buccal (B)"
+    },
+    {
+      "code": "margin-DB",
+      "display": "Gingival margin - Disto-buccal (DB)"
+    },
+    {
+      "code": "margin-ML",
+      "display": "Gingival margin - Mesio-lingual (ML)"
+    },
+    {
+      "code": "margin-L",
+      "display": "Gingival margin - Mid-lingual (L)"
+    },
+    {
+      "code": "margin-DL",
+      "display": "Gingival margin - Disto-lingual (DL)"
+    },
+    {
+      "code": "bop-MB",
+      "display": "Bleeding on probing - Mesio-buccal (MB)"
+    },
+    {
+      "code": "bop-B",
+      "display": "Bleeding on probing - Mid-buccal (B)"
+    },
+    {
+      "code": "bop-DB",
+      "display": "Bleeding on probing - Disto-buccal (DB)"
+    },
+    {
+      "code": "bop-ML",
+      "display": "Bleeding on probing - Mesio-lingual (ML)"
+    },
+    {
+      "code": "bop-L",
+      "display": "Bleeding on probing - Mid-lingual (L)"
+    },
+    {
+      "code": "bop-DL",
+      "display": "Bleeding on probing - Disto-lingual (DL)"
+    },
+    {
+      "code": "mobility",
+      "display": "Tooth mobility (Miller grade)"
+    },
+    {
+      "code": "furcation",
+      "display": "Furcation involvement grade"
+    },
+    {
+      "code": "surface-M",
+      "display": "Mesial"
+    },
+    {
+      "code": "surface-O",
+      "display": "Occlusal"
+    },
+    {
+      "code": "surface-D",
+      "display": "Distal"
+    },
+    {
+      "code": "surface-B",
+      "display": "Buccal"
+    },
+    {
+      "code": "surface-L",
+      "display": "Lingual/Palatal"
+    },
+    {
+      "code": "surface-I",
+      "display": "Incisal"
+    },
+    {
+      "code": "surface-F",
+      "display": "Facial/Labial"
+    },
+    {
+      "code": "surface-R",
+      "display": "Root/Cervical"
+    },
+    {
+      "code": "full-tooth",
+      "display": "Whole tooth / unspecified surfaces"
+    },
+    {
+      "code": "restoration-amalgam",
+      "display": "Amalgam restoration"
+    },
+    {
+      "code": "restoration-composite",
+      "display": "Composite restoration"
+    },
+    {
+      "code": "restoration-crown",
+      "display": "Dental crown"
+    },
+    {
+      "code": "restoration-veneer",
+      "display": "Dental veneer"
+    },
+    {
+      "code": "restoration-pontic",
+      "display": "Bridge pontic"
+    },
+    {
+      "code": "restoration-root-canal",
+      "display": "Root canal therapy"
+    },
+    {
+      "code": "restoration-sealant",
+      "display": "Dental sealant"
+    }
+  ],
+  "caseSensitive": true,
+  "experimental": false,
+  "count": 52
+}

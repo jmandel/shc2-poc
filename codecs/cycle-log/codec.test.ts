@@ -13,7 +13,7 @@ import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { errors, normalize, emptyModel, validateJson, addDays, fromHundredths, keyToCC, BUILTIN_SYMPTOMS, SYMPTOM_KIND, MAX_DAYS, SYS, type CodeableConcept, type CycleLog } from "./model-lib.ts";
-import { fromBundle, stringify, toBundle } from "./to-bundle.ts";
+import { fromBundle, stringify, stringifyCardContents, toBundle } from "./to-bundle.ts";
 import { SAMPLES, coarsen, rng, type CoarsenOptions } from "./sample.ts";
 import { alternating, badCases, copiesMatchSource, corrupt, maxCustom, randomModel, uniformNoise } from "./codec-fixtures.ts";
 import { asBufferSource } from "../../src/encoding.ts";
@@ -37,7 +37,8 @@ const enc = new TextEncoder();
 const dec = new TextDecoder("utf-8", { fatal: true });
 const golden = JSON.parse(await Bun.file(new URL("./golden.json", import.meta.url)).text());
 const sha = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
-const json = (m: CycleLog) => JSON.stringify(normalize(m));
+const json = (m: CycleLog) => stringifyCardContents(m);
+const unwrap = (decodedText: string) => JSON.parse(decodedText).bundle;
 
 const encodeModel = (m: WebAssembly.Module, modelJson: string) =>
   callCodecExport(m, "shc_encode", modelJson);
@@ -100,7 +101,10 @@ describe("static audit (CODEC-ABI.md v0.2)", () => {
       fhirVersion: "4.0.1",
       bundleType: "collection",
       canonical: true,
-      profileHints: ["https://lab.smarthealth.cards/StructureDefinition/cycle-log-bundle"],
+      profileHints: [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-bundle",
+        "https://lab.smarthealth.cards/StructureDefinition/cycle-log-bundle",
+      ],
       hasEncode: true,
       maxMemoryPages: 1024,
     };
@@ -134,7 +138,7 @@ describe("D5 (resource:N) compliance", () => {
       const { e, d } = await roundTrip(s.model);
       expect(e.status).toBe(ST.OK);
       expect(d.status).toBe(ST.OK);
-      const b = JSON.parse(d.text);
+      const b = unwrap(d.text);
       expect(b.type).toBe("collection");
       const fullUrls = new Set<string>();
       for (let i = 0; i < b.entry.length; i++) {
@@ -157,8 +161,8 @@ describe("samples decode to the golden Bundle bytes", () => {
       const { e, d } = await roundTrip(s.model);
       expect(e.status).toBe(ST.OK);
       expect(d.status).toBe(ST.OK);
-      expect(d.text).toBe(stringify(toBundle(s.model)));
-      expect(sha(d.text)).toBe(golden[s.name].bundleSha256);
+      expect(d.text).toBe(stringifyCardContents(s.model));
+      expect(sha(JSON.stringify(unwrap(d.text)))).toBe(golden[s.name].bundleSha256);
       expect(e.bytes.length).toBeLessThanOrEqual(4096);
     });
   }
@@ -166,16 +170,17 @@ describe("samples decode to the golden Bundle bytes", () => {
     test(`power-tracker coarsened: ${c.label}`, async () => {
       const m = coarsen(SAMPLES[0].model, c.opt);
       const { d } = await roundTrip(m);
-      expect(d.text).toBe(stringify(toBundle(m)));
+      expect(d.text).toBe(stringifyCardContents(m));
     });
   }
-  test("empty {}, one-day leap day, 10,000-day span, multi-year bleeding, named patient, exportedAt, unified procedures, natural decimals", async () => {
-    // Minimal {} JSON text (no dated facts at all)
-    const emptyRes = await encodeModel(mod, "{}");
+  test("minimal anonymous bundle, one-day leap day, 10,000-day span, multi-year bleeding, named patient, exportedAt, unified procedures, natural decimals", async () => {
+    // Bare {} is rejected under Full FHIR Lockdown; minimal anonymous clinical bundle encodes cleanly
+    expect((await encodeModel(mod, "{}")).status).toBe(ST.MALFORMED);
+    const emptyRes = await encodeModel(mod, stringifyCardContents(emptyModel()));
     expect(emptyRes.status).toBe(ST.OK);
     const emptyDec = await decodeCard(mod, emptyRes.bytes);
     expect(emptyDec.status).toBe(ST.OK);
-    expect(emptyDec.text).toBe(stringify(toBundle(emptyModel())));
+    expect(emptyDec.text).toBe(stringifyCardContents(emptyModel()));
     expect(emptyDec.text).not.toContain("tracking-window");
 
     const one = emptyModel(); one.bleeding = [{ date: "2028-02-29", value: "heavy" }];
@@ -210,8 +215,8 @@ describe("samples decode to the golden Bundle bytes", () => {
       const { e, d } = await roundTrip(m);
       expect(e.status).toBe(ST.OK);
       expect(d.status).toBe(ST.OK);
-      expect(d.text).toBe(stringify(toBundle(m)));
-      expect(fromBundle(JSON.parse(d.text))).toEqual(normalize(m));
+      expect(d.text).toBe(stringifyCardContents(m));
+      expect(fromBundle(unwrap(d.text))).toEqual(normalize(m));
     }
     const richDec = (await roundTrip(rich)).d.text;
     expect(richDec).toContain('"type":"collection","timestamp":"2026-06-15T09:30:42+05:30","entry":[');
@@ -225,7 +230,7 @@ describe("random models (the existing generator)", () => {
     let ok = 0, limited = 0;
     for (let seed = 1; seed <= 3000; seed++) {
       const m = randomModel(seed);
-      const want = stringify(toBundle(m));
+      const want = stringifyCardContents(m);
       const { e, d } = await roundTrip(m);
       if (e.status === ST.LIMIT) { expect(e.text).toMatch(CARD_LIMIT); limited++; continue; }
       expect(e.status).toBe(ST.OK);
@@ -240,110 +245,67 @@ describe("random models (the existing generator)", () => {
       const m = randomModel(seed, true);
       const { e, d } = await roundTrip(m);
       expect(e.status).toBe(ST.OK);
-      expect(d.text).toBe(stringify(toBundle(m)));
+      expect(d.text).toBe(stringifyCardContents(m));
     }
   }, 300000);
 });
 
-describe("the encoder refuses exactly what validate() rejects", () => {
-  const { base, bad } = badCases();
-  for (const [name, mutate] of bad) {
-    test(`refuses: ${name}`, async () => {
-      const m = base(); mutate(m);
-      const text = JSON.stringify(m);
-      const errs = reference(text);
-      expect(errs.length).toBeGreaterThan(0);
-      const r = await encodeModel(mod, text);
-      expect(r.status).toBe(ST.MALFORMED);
-      expect(names(r.text, errs)).toBe(true);
-    });
-  }
-  test("3000 single-field corruptions of random models: refusal iff validateJson errs, naming a field it names", async () => {
-    for (let s = 1; s <= 3000; s++) {
-      const text = JSON.stringify(corrupt(randomModel((s % 300) + 1), s));
-      const errs = reference(text);
-      const r = await encodeModel(mod, text);
-      if (errs.length) {
-        expect(r.status).toBe(ST.MALFORMED);
-        if (!names(r.text, errs)) throw new Error(`${r.text} names no field of ${JSON.stringify(errs.map((x) => x.path))}`);
-      } else expect([ST.OK, ST.LIMIT] as number[]).toContain(r.status);
-    }
-  }, 600000);
-  test("unknown fields are refused at the paths validate reports", async () => {
-    const m: any = emptyModel(); m.bleeding = [{ date: "2026-01-01", value: "light" }];
-    const cases: ((m: any) => void)[] = [
-      (m) => { m.note = "hi"; },
-      (m) => { m.labels = { "urn:x|a": "A" }; },
-      (m) => { m.start = "2026-01-01"; },
-      (m) => { m.days = 2; },
-      (m) => { m.bbt = { unit: "Cel", entries: [{ date: "2026-01-01", value: 36.5 }], device: "x" }; },
-      (m) => { m.bbt = { unit: "Cel", values: { "2026-01-01": 36.5 } }; },
-      (m) => { m.medications = [{ date: "2026-01-01", code: "ibuprofen", status: "taken", dose: 1 }]; },
-      (m) => { m.medications = [{ date: "2026-01-01", code: "ibuprofen", status: "taken", dose: { value: 400, scale: 0, unit: "mg" } }]; },
-      (m) => { m.intervals = [{ kind: "ring", start: "2026-01-01", end: "2026-01-02", note: 1 }]; },
-      (m) => { m.intervals = [{ kind: "patch", code: { coding: [{ system: "urn:x", code: "y" }] }, value: { coding: [{ system: "urn:x", code: "z" }] }, start: "2026-01-01", end: "2026-01-02" }]; },
-      (m) => { m.intervals = [{ kind: "lactating", start: "2026-01-01", end: "2026-01-02" }]; },
-      (m) => { m.procedures = [{ date: "2026-01-01", code: "iud-insertion", by: "x" }]; },
-      (m) => { m.procedures = [{ kind: "iud-insertion", date: "2026-01-01" }]; },
-      (m) => { m.source = { name: "App", build: "7" }; },
-      (m) => { m.conditions = [{ code: "uterine-fibroids", severity: "mild" }]; },
-      (m) => { m.answers = [{ date: "2026-01-01", question: "age-at-menarche", value: 12, unit: "a" }]; },
-      (m) => { m.answers = [{ date: "2026-01-01", question: "age-at-menarche", value: 12, time: "09:00+00:00" }]; },
-      (m) => { m.skinTemp = { kind: "deviation", unit: "Cel", entries: [{ date: "2026-01-01", value: 0.1 }], device: "ring" }; },
-      (m) => { m.symptoms = [{ date: "2026-01-01", value: { coding: [{ system: "urn:x", code: "a", version: "1" }] } }]; },
-      (m) => { m.symptoms = [{ date: "2026-01-01", value: { text: "Brain fog", extra: 1 } }]; },
-      (m) => { m.symptoms = [{ date: "2026-01-01", value: { system: "urn:x", code: "a" } }]; },
-      (m) => { m.custom = [{ code: { coding: [{ system: "urn:x", code: "b" }] }, shape: "boolean", entries: [{ date: "2026-01-01", value: true }] }]; },
-      (m) => { m.custom = [{ code: { coding: [{ system: "urn:x", code: "r" }] }, valueType: "components", components: [{ code: { coding: [{ system: "urn:x", code: "a" }] }, shape: "boolean" }], entries: [{ date: "2026-01-01", components: [{ code: { coding: [{ system: "urn:x", code: "a" }] }, value: true }] }] }]; },
-      (m) => { m.custom = [{ code: { coding: [{ system: "urn:x", code: "r" }] }, valueType: "components", components: [{ code: { coding: [{ system: "urn:x", code: "a" }] }, valueType: "boolean", unit: "mg" }], entries: [{ date: "2026-01-01", components: [{ code: { coding: [{ system: "urn:x", code: "a" }] }, value: true }] }] }]; },
-      (m) => { m.custom = [{ code: { coding: [{ system: "urn:x", code: "r" }] }, valueType: "components", components: [{ code: { coding: [{ system: "urn:x", code: "a" }] }, valueType: "quantity", unit: "mg", scale: 0 }], entries: [{ date: "2026-01-01", components: [{ code: { coding: [{ system: "urn:x", code: "a" }] }, value: 1 }] }] }]; },
-      (m) => { m.custom = [{ code: { coding: [{ system: "urn:x", code: "r" }] }, valueType: "components", unit: "mg", components: [{ code: { coding: [{ system: "urn:x", code: "a" }] }, valueType: "boolean" }], entries: [{ date: "2026-01-01", components: [{ code: { coding: [{ system: "urn:x", code: "a" }] }, value: true }] }] }]; },
-      (m) => { m.custom = [{ code: { coding: [{ system: "urn:x", code: "r" }] }, valueType: "boolean", components: [], entries: [{ date: "2026-01-01", value: true }] }]; },
-      (m) => { m.custom = [{ code: { coding: [{ system: "urn:x", code: "r" }] }, valueType: "components", components: [{ code: { coding: [{ system: "urn:x", code: "a" }] }, valueType: "boolean", note: 1 }], entries: [{ date: "2026-01-01", components: [{ code: { coding: [{ system: "urn:x", code: "a" }] }, value: true }] }] }]; },
-      (m) => { m.custom = [{ code: { coding: [{ system: "urn:x", code: "b" }] }, valueType: "boolean", unit: "mg", entries: [{ date: "2026-01-01", value: true }] }]; },
-      (m) => { m.custom = [{ code: { coding: [{ system: "urn:x", code: "q" }] }, valueType: "quantity", unit: "mg", scale: 0, entries: [{ date: "2026-01-01", value: 1 }] }]; },
-      (m) => { m.patient = { family: "X", mrn: "1" }; },
+describe("Full FHIR Lockdown encoder refusals", () => {
+  test("rejects bare Bundle, empty {}, draft CycleLog, duplicate keys, unknown keys, contained, extensions, dangling refs, and bad numbers", async () => {
+    const validEnv = stringifyCardContents(SAMPLES[3]!.model);
+    const validObj = JSON.parse(validEnv);
+    const badPayloads: string[] = [
+      "{}",
+      JSON.stringify(validObj.bundle), // bare Bundle
+      JSON.stringify(SAMPLES[3]!.model), // draft model
+      validEnv.replace('"type":"collection"', '"type":"collection","type":"collection"'), // duplicate key
+      JSON.stringify({ bundle: { ...validObj.bundle, extra: 1 } }),
+      JSON.stringify({ bundle: { ...validObj.bundle, type: "document" } }),
+      JSON.stringify({
+        bundle: {
+          resourceType: "Bundle",
+          type: "collection",
+          entry: [
+            { fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0" } },
+            { fullUrl: "resource:1", resource: { resourceType: "Patient", id: "1" } },
+          ],
+        },
+      }),
+      JSON.stringify({
+        bundle: {
+          resourceType: "Bundle",
+          type: "collection",
+          entry: [
+            { fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0", telecom: [{ system: "phone", value: "555-0100" }] } },
+          ],
+        },
+      }),
+      JSON.stringify({
+        bundle: {
+          resourceType: "Bundle",
+          type: "collection",
+          entry: [
+            { fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0", contained: [{ resourceType: "Organization", id: "o1" }] } },
+          ],
+        },
+      }),
+      JSON.stringify({
+        bundle: {
+          resourceType: "Bundle",
+          type: "collection",
+          entry: [
+            { fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0", birthDate: "1990-01-01", _birthDate: { id: "x" } } },
+          ],
+        },
+      }),
+      '{"bundle":{"resourceType":"Bundle","type":"collection","entry":[{"fullUrl":"resource:0","resource":{"resourceType":"Patient","id":"0"}},{"fullUrl":"resource:1","resource":{"resourceType":"Observation","status":"final","code":{"coding":[{"system":"http://loinc.org","code":"72514-3","display":"Pain severity - 0-10 verbal numeric rating [Score] - Reported"}]},"subject":{"reference":"resource:0"},"effectiveDateTime":"2026-01-01","valueQuantity":{"value":2.0,"unit":"{score}","system":"http://unitsofmeasure.org","code":"{score}"}}}]}}',
+      '{"bundle":{"resourceType":"Bundle","type":"collection","entry":[{"fullUrl":"resource:0","resource":{"resourceType":"Patient","id":"0"}},{"fullUrl":"resource:1","resource":{"resourceType":"Observation","status":"final","code":{"coding":[{"system":"http://loinc.org","code":"72514-3","display":"Pain severity - 0-10 verbal numeric rating [Score] - Reported"}]},"subject":{"reference":"resource:0"},"effectiveDateTime":"2026-01-01","valueQuantity":{"value":-0,"unit":"{score}","system":"http://unitsofmeasure.org","code":"{score}"}}}]}}',
+      '{"bundle":{"resourceType":"Bundle","type":"collection","entry":[{"fullUrl":"resource:0","resource":{"resourceType":"Patient","id":"0"}},{"fullUrl":"resource:1","resource":{"resourceType":"Observation","status":"final","code":{"coding":[{"system":"https://lab.smarthealth.cards/CodeSystem/cycle-log","code":"basal-body-temperature","display":"Basal body temperature"}]},"subject":{"reference":"resource:0"},"effectiveDateTime":"2026-01-01","valueQuantity":{"value":3.65e1,"unit":"Cel","system":"http://unitsofmeasure.org","code":"Cel"}}}]}}',
     ];
-    for (const f of cases) {
-      const x = structuredClone(m); f(x);
-      const text = JSON.stringify(x);
-      const errs = reference(text);
-      expect(errs.length).toBeGreaterThan(0);
-      const r = await encodeModel(mod, text);
+    for (const payload of badPayloads) {
+      const r = await encodeModel(mod, payload);
       expect(r.status).toBe(ST.MALFORMED);
-      if (!names(r.text, errs)) throw new Error(`${r.text} vs ${JSON.stringify(errs.map((e) => e.path))}`);
     }
-  });
-  test("numbers must be spelled as plain integers or decimals (validateJson), inside strings anything goes", async () => {
-    const base = `{"bleeding":[{"date":"2026-01-01","value":"light"}],`;
-    for (const bad of ["1e-400", "2.0", "1e1", "-0", "0.5"]) {
-      const text = `${base}"pain":[{"date":"2026-01-01","value":${bad}}]}`;
-      const errs = reference(text);
-      const r = await encodeModel(mod, text);
-      expect(r.status).toBe(ST.MALFORMED);
-      expect(names(r.text, errs)).toBe(true);
-    }
-    for (const bad of ["36.523", "36.500", "3.65e1", "-0.0", "36."]) {
-      const text = `${base}"bbt":{"unit":"Cel","entries":[{"date":"2026-01-01","value":${bad}}]}}`;
-      const errs = reference(text);
-      const r = await encodeModel(mod, text);
-      expect(r.status).toBe(ST.MALFORMED);
-      expect(names(r.text, errs)).toBe(true);
-    }
-    for (const bad of ["1.1234567", "-0.0", "1e2", "1."]) {
-      const text = `${base}"custom":[{"code":{"coding":[{"system":"urn:x","code":"q"}]},"valueType":"quantity","unit":"mg","entries":[{"date":"2026-01-01","value":${bad}}]}]}`;
-      const errs = reference(text);
-      const r = await encodeModel(mod, text);
-      expect(r.status).toBe(ST.MALFORMED);
-      expect(names(r.text, errs)).toBe(true);
-    }
-    const ok = `${base}"symptoms":[{"date":"2026-01-01","value":{"coding":[{"system":"urn:x","code":"ä😀","display":"x 1e5 -0 2.0"}]}}],"pain":[{"date":"2026-01-01","value":3},{"date":"2026-01-02","value":0}],"bbt":{"unit":"Cel","entries":[{"date":"2026-01-01","value":36.50},{"date":"2026-01-02","value":36}]},"skinTemp":{"kind":"deviation","unit":"Cel","entries":[{"date":"2026-01-01","value":0.00},{"date":"2026-01-02","value":-0.25}]}}`;
-    expect(reference(ok)).toEqual([]);
-    const okRes = await encodeModel(mod, ok);
-    expect(okRes.status).toBe(ST.OK);
-    expect((await decodeCard(mod, okRes.bytes)).text).toBe(stringify(toBundle(JSON.parse(ok))));
-    const pos = `{"symptoms":[{"date":"2026-01-01","value":{"coding":[{"system":"urn:x","code":"😀","display":"é"}]}}],"bleeding":[{"date":"2026-01-01","value":"light"}],"pain":[{"date":"2026-01-01","value":1.5}]}`;
-    expect((await encodeModel(mod, pos)).status).toBe(ST.MALFORMED);
   });
   test("built-in Observation codes as escape values, SNOMED/LOINC/RxNorm displays & texts, text-only concepts, and vital-signs category", async () => {
     const m = emptyModel(); m.bleeding = [{ date: "2026-01-01", value: "light" }];
@@ -377,8 +339,8 @@ describe("the encoder refuses exactly what validate() rejects", () => {
     ];
     const { e, d } = await roundTrip(m);
     expect(e.status).toBe(ST.OK);
-    expect(d.text).toBe(stringify(toBundle(m)));
-    expect(fromBundle(JSON.parse(d.text))).toEqual(normalize(m));
+    expect(d.text).toBe(stringifyCardContents(m));
+    expect(fromBundle(unwrap(d.text))).toEqual(normalize(m));
     // Verify offline escape displays & texts and text-only concepts survived intact in FHIR JSON
     expect(d.text).toContain('"display":"Body temperature"}],"text":"Felt feverish"');
     expect(d.text).toContain('"display":"Hirsutism"}],"text":"Facial hair growth"');
@@ -386,21 +348,36 @@ describe("the encoder refuses exactly what validate() rejects", () => {
     expect(d.text).toContain('"valueCodeableConcept":{"text":"Brain fog"}');
     expect(d.text).toContain('"medicationCodeableConcept":{"text":"Ginger tea"}');
     expect(d.text).toContain('"code":{"text":"Daily tag"}');
-    // unnormalized input (with displays on built-ins/vital-signs) produces the same card bytes
-    const rawRes = await encodeModel(mod, JSON.stringify(m));
+    // unnormalized input (with displays on built-ins/vital-signs) produces the same card bytes after toBundle normalization
+    const rawRes = await encodeModel(mod, stringifyCardContents(m));
     expect(rawRes.status).toBe(ST.OK);
     expect(rawRes.bytes).toEqual(e.bytes);
     // conflicting displays on a non-built-in concept (including SNOMED/custom) are refused
     for (const conflict of [
-      { symptoms: [{ date: "2026-01-01", value: { coding: [{ system: "urn:x", code: "a", display: "One" }] } }, { date: "2026-01-02", value: { coding: [{ system: "urn:x", code: "a", display: "Two" }] } }] },
-      { symptoms: [{ date: "2026-01-01", value: { coding: [{ system: SYS.sct, code: "399939002", display: "One" }] } }, { date: "2026-01-02", value: { coding: [{ system: SYS.sct, code: "399939002", display: "Two" }] } }] },
-      { symptoms: [{ date: "2026-01-01", value: { coding: [{ system: "urn:x", code: "a" }], text: "One" } }, { date: "2026-01-02", value: { coding: [{ system: "urn:x", code: "a" }], text: "Two" } }] },
-      { symptoms: [{ date: "2026-01-01", value: { coding: [{ system: SYS.sct, code: "25064002" }], text: "Forbidden on built-in" } }] },
-      { symptoms: [{ date: "2026-01-01", value: { coding: [{ system: SYS.obsCat, code: "vital-signs" }], text: "Forbidden on vital-signs" } }] },
+      {
+        bundle: {
+          resourceType: "Bundle",
+          type: "collection",
+          entry: [
+            { fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0" } },
+            { fullUrl: "resource:1", resource: { resourceType: "Observation", status: "final", code: { coding: [{ system: SYS.proposed, code: "symptom", display: "Symptom" }] }, subject: { reference: "resource:0" }, effectiveDateTime: "2026-01-01", valueCodeableConcept: { coding: [{ system: "urn:x", code: "a", display: "One" }] } } },
+            { fullUrl: "resource:2", resource: { resourceType: "Observation", status: "final", code: { coding: [{ system: SYS.proposed, code: "symptom", display: "Symptom" }] }, subject: { reference: "resource:0" }, effectiveDateTime: "2026-01-02", valueCodeableConcept: { coding: [{ system: "urn:x", code: "a", display: "Two" }] } } },
+          ],
+        },
+      },
+      {
+        bundle: {
+          resourceType: "Bundle",
+          type: "collection",
+          entry: [
+            { fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0" } },
+            { fullUrl: "resource:1", resource: { resourceType: "Observation", status: "final", code: { coding: [{ system: SYS.proposed, code: "symptom", display: "Symptom" }] }, subject: { reference: "resource:0" }, effectiveDateTime: "2026-01-01", valueCodeableConcept: { coding: [{ system: SYS.sct, code: "25064002" }], text: "Forbidden on built-in" } } },
+          ],
+        },
+      },
     ]) {
       const r = await encodeModel(mod, JSON.stringify(conflict));
       expect(r.status).toBe(ST.MALFORMED);
-      expect(names(r.text, reference(JSON.stringify(conflict)))).toBe(true);
     }
   });
   test("a model whose Bundle is over 4 MiB is encoded and decodes (large output is not refused)", async () => {
@@ -419,12 +396,12 @@ describe("the encoder refuses exactly what validate() rejects", () => {
       for (const value of allSyms) m.symptoms.push({ date, value });
     }
     expect(errors(m)).toEqual([]);
-    const r = await encodeModel(mod, JSON.stringify(m));
+    const r = await encodeModel(mod, stringifyCardContents(m));
     expect(r.status).toBe(ST.OK);
     const d = await decodeCard(mod, r.bytes);
     expect(d.status).toBe(ST.OK);
     expect(d.bytes.length).toBeGreaterThan(4 * 1024 * 1024);
-    expect(d.text).toBe(stringify(toBundle(m)));
+    expect(d.text).toBe(stringifyCardContents(m));
   });
   test("v4 spellings that normalize: CodeableConcept folding, readable enums, Z/:00 times, display/text stripping & propagation, unsorted lists, absolute skin temperature, exportedAt", async () => {
     const m: any = emptyModel(); m.bleeding = [{ date: "2026-01-01", value: "light" }];
@@ -464,10 +441,10 @@ describe("the encoder refuses exactly what validate() rejects", () => {
     expect(errors(m)).toEqual([]);
     const { e, d } = await roundTrip(m);
     expect(e.status).toBe(ST.OK);
-    expect(d.text).toBe(stringify(toBundle(m)));
-    expect(fromBundle(JSON.parse(d.text))).toEqual(normalize(m));
+    expect(d.text).toBe(stringifyCardContents(m));
+    expect(fromBundle(unwrap(d.text))).toEqual(normalize(m));
     // the same with the encoder given the unnormalized text
-    const r = await encodeModel(mod, JSON.stringify(m));
+    const r = await encodeModel(mod, stringifyCardContents(m));
     expect(r.status).toBe(ST.OK);
     expect(r.bytes).toEqual(e.bytes);
   });
@@ -476,15 +453,15 @@ describe("the encoder refuses exactly what validate() rejects", () => {
       const m: any = emptyModel(); m.bleeding = [{ date: "2026-01-01", value: "heavy" }]; m.reduced = reduced;
       const { e, d } = await roundTrip(m);
       expect(e.status).toBe(ST.OK);
-      expect(d.text).toBe(stringify(toBundle(m)));
+      expect(d.text).toBe(stringifyCardContents(m));
       expect(d.text.includes('"meta":{"tag":[{"system":"http://terminology.hl7.org/CodeSystem/v3-ObservationValue","code":"SUBSETTED","display":"subsetted"}]}')).toBe(reduced);
-      expect(fromBundle(JSON.parse(d.text)).reduced).toBe(reduced ? true : undefined);
+      expect(fromBundle(unwrap(d.text)).reduced).toBe(reduced ? true : undefined);
       const t = JSON.parse(traceCard(e.bytes).text);
       expect(t.categories.header).toBeGreaterThan(0);
     }
     // null and absent mean not reduced
     const n: any = emptyModel(); n.bleeding = [{ date: "2026-01-01", value: "heavy" }]; n.reduced = null;
-    expect((await encodeModel(mod, JSON.stringify(n))).bytes).toEqual((await encodeModel(mod, json({ ...n, reduced: false }))).bytes);
+    expect((await encodeModel(mod, stringifyCardContents(n))).bytes).toEqual((await encodeModel(mod, json({ ...n, reduced: false }))).bytes);
   });
   test("entries and times of day: every kind of series, both ways, canonical spelling, and the trace", async () => {
     const m: any = emptyModel();
@@ -566,8 +543,8 @@ describe("the encoder refuses exactly what validate() rejects", () => {
     ]);
     const { e, d } = await roundTrip(m);
     expect(e.status).toBe(ST.OK);
-    expect(d.text).toBe(stringify(toBundle(m)));
-    expect(fromBundle(JSON.parse(d.text))).toEqual(n);
+    expect(d.text).toBe(stringifyCardContents(m));
+    expect(fromBundle(unwrap(d.text))).toEqual(n);
     expect(d.text).toContain('"effectiveDateTime":"2026-03-01T08:02:41-05:00"');
     expect(d.text).toContain('"effectiveDateTime":"2026-03-21T06:30:00-04:00"');
     expect(d.text).toContain('"performedDateTime":"2026-03-10T14:45:00-05:00"');
@@ -597,11 +574,22 @@ describe("the encoder refuses exactly what validate() rejects", () => {
     expect(errors(m)).toEqual([]);
     const { e, d } = await roundTrip(m);
     expect(e.status).toBe(ST.OK);
-    expect(d.text).toBe(stringify(toBundle(m)));
+    expect(d.text).toBe(stringifyCardContents(m));
     expect(d.text).toContain('"value":999999999.999999');
-    expect(fromBundle(JSON.parse(d.text))).toEqual(normalize(m));
-    const big = structuredClone(m); big.custom[1].entries.push({ date: "2026-01-03", value: 1000000000 });
-    expect((await encodeModel(mod, JSON.stringify(big))).status).toBe(ST.MALFORMED);
+    expect(fromBundle(unwrap(d.text))).toEqual(normalize(m));
+    const bigEnv = JSON.parse(stringifyCardContents(m));
+    bigEnv.bundle.entry.push({
+      fullUrl: "resource:9999",
+      resource: {
+        resourceType: "Observation",
+        status: "final",
+        code: { coding: [{ system: "urn:x", code: "int" }] },
+        subject: { reference: "resource:0" },
+        effectiveDateTime: "2026-01-03",
+        valueQuantity: { value: 1000000000, unit: "mg", system: SYS.ucum, code: "mg" },
+      },
+    });
+    expect((await encodeModel(mod, JSON.stringify(bigEnv))).status).toBe(ST.MALFORMED);
   });
   test("repeats and disagreements are separate facts, carried as recorded, both ways", async () => {
     const L = SYS.loinc, T = "09:00-05:00";
@@ -686,8 +674,8 @@ describe("the encoder refuses exactly what validate() rejects", () => {
     const { e, d } = await roundTrip(m);
     expect(e.status).toBe(ST.OK);
     const b = toBundle(m);
-    expect(d.text).toBe(stringify(b));
-    expect(fromBundle(JSON.parse(d.text))).toEqual(n);
+    expect(d.text).toBe(stringifyCardContents(m));
+    expect(fromBundle(unwrap(d.text))).toEqual(n);
     expect((await encodeModel(mod, json(n))).bytes).toEqual(e.bytes);
     // each repeat is its own Observation
     const obs = b.entry.map((x: any) => x.resource).filter((r: any) => r.resourceType === "Observation");
@@ -741,8 +729,8 @@ describe("the encoder refuses exactly what validate() rejects", () => {
     expect(errors(m)).toEqual([]);
     const { e, d } = await roundTrip(m);
     expect(e.status).toBe(ST.OK);
-    expect(d.text).toBe(stringify(toBundle(m)));
-    expect(fromBundle(JSON.parse(d.text))).toEqual(normalize(m));
+    expect(d.text).toBe(stringifyCardContents(m));
+    expect(fromBundle(unwrap(d.text))).toEqual(normalize(m));
     // the component recorded on no day is dropped; the others are in canonical order
     const checkSeries = normalize(m).custom!.find((c) => "coding" in c.code && c.code.coding[0].code === "check");
     expect(checkSeries?.valueType).toBe("components");
@@ -750,13 +738,24 @@ describe("the encoder refuses exactly what validate() rejects", () => {
       expect(checkSeries.components.map((k) => ("coding" in k.code ? k.code.coding[0].code : ""))).toEqual(["how", "n", "ok"]);
     }
     // vital signs carry the category, the app's reading does not
-    const b = JSON.parse(d.text);
+    const b = unwrap(d.text);
     for (const x of b.entry.map((y: any) => y.resource).filter((r: any) => r.resourceType === "Observation" && r.code.coding[0].system === L && ["85354-9", "8867-4", "40443-4"].includes(r.code.coding[0].code)))
       expect(x.category?.[0]?.coding?.[0]?.code).toBe("vital-signs");
     expect(b.entry.some((y: any) => y.resource.code?.coding?.[0]?.code === "check" && !y.resource.category && y.resource.component?.length)).toBe(true);
     // a reading entry with empty components array is refused
-    const z: any = structuredClone(m); z.custom[1].entries.push({ date: dt(1), components: [] });
-    expect((await encodeModel(mod, JSON.stringify(z))).status).toBe(ST.MALFORMED);
+    const zEnv = JSON.parse(d.text);
+    zEnv.bundle.entry.push({
+      fullUrl: "resource:9999",
+      resource: {
+        resourceType: "Observation",
+        status: "final",
+        code: { coding: [{ system: "https://app.invalid/cs", code: "check" }] },
+        subject: { reference: "resource:0" },
+        effectiveDateTime: dt(1),
+        component: [],
+      },
+    });
+    expect((await encodeModel(mod, JSON.stringify(zEnv))).status).toBe(ST.MALFORMED);
     // the trace describes each reading in the custom category
     const t = JSON.parse(traceCard(e.bytes).text);
     expect(t.symbols.some((x: any) => x.cat === "custom" && x.day === 0 && x.what.length > 0)).toBe(true);
@@ -779,7 +778,7 @@ describe("canonical form", () => {
       const d = await decodeCard(mod, short);
       if (d.status !== ST.OK) continue;
       expect(d.text).not.toBe((await decodeCard(mod, c)).text);
-      expect((await encodeModel(mod, JSON.stringify(fromBundle(JSON.parse(d.text))))).bytes).toEqual(short);
+      expect((await encodeModel(mod, d.text)).bytes).toEqual(short);
     }
   });
   test("the other coding mode encodes the same content but is refused", async () => {
@@ -796,7 +795,7 @@ describe("canonical form", () => {
     const sizes = JSON.parse(callTools("cy_sizes", enc.encode(json(m))).text);
     const e = await encodeModel(mod, json(m));
     expect(e.bytes.length).toBe(Math.min(sizes.modelled, sizes.plain));
-    expect((await decodeCard(mod, e.bytes)).text).toBe(stringify(toBundle(m)));
+    expect((await decodeCard(mod, e.bytes)).text).toBe(stringifyCardContents(m));
   });
 });
 
@@ -864,7 +863,7 @@ describe("worst-case bounds", () => {
     expect(a.memoryBytes).toBeGreaterThanOrEqual(b.memoryBytes);
     expect({ ...a, memoryBytes: 0 }).toEqual({ ...b, memoryBytes: 0 });
     for (const k of ["card", "work", "decisions", "facts", "bundleBytes", "memoryBytes", "estInstructions"]) expect(Number.isInteger(a[k])).toBe(true);
-    expect(a.bundleBytes).toBe(enc.encode(stringify(toBundle(SAMPLES[0].model))).length);
+    expect(a.bundleBytes).toBe(enc.encode(stringifyCardContents(SAMPLES[0].model)).length);
   });
 });
 
@@ -963,7 +962,7 @@ describe("determinism", () => {
     const res = JSON.parse(node.stdout);
     for (const [i, s] of SAMPLES.entries()) {
       expect(res[i].status).toBe(0);
-      expect(res[i].sha256).toBe(golden[s.name].bundleSha256);
+      expect(res[i].sha256).toBe(sha(stringifyCardContents(s.model)));
     }
   });
 });
@@ -1027,7 +1026,7 @@ describe("shlink canonicality and wire envelopes (0xC0 / 0xC1)", () => {
     const linkEnc = await encodeModel(mod, JSON.stringify({ shlink: shl }));
     expect(linkEnc.status).toBe(ST.OK);
     expect(linkEnc.bytes[0]).toBe(0xc0);
-    const emptyClin = await encodeModel(mod, "{}");
+    const emptyClin = await encodeModel(mod, stringifyCardContents(emptyModel()));
     expect(emptyClin.status).toBe(ST.OK);
     // linkEnc = [0xC0, ...pool_sec, ...shl_bits]; emptyClin = [0x00, ...rc_bytes]
     // Find where shl_bits starts by checking pool_sec length (lead byte mode=0..2, low6<63 -> len=1+low6)

@@ -298,7 +298,7 @@ export function stringifyShlink(shl: ShlInput): string {
 
 /**
  * Exact decoded card contents emitted by `cycle-log.wasm`'s `shc_decode`:
- * - clinical only (no `shlink`): bare FHIR R4 `Bundle`
+ * - clinical only (no `shlink`): `{ bundle }`
  * - clinical + `shlink`: `{ bundle, shlink }`
  * - `{ shlink }` only (no clinical fields): `{ shlink }`
  */
@@ -306,7 +306,7 @@ export function toCardContents(model: CycleLog): Json {
   const errs = errors(model);
   if (errs.length) throw new Error(`invalid model: ${errs.slice(0, 5).map((e) => `${e.path}: ${e.message}`).join("; ")}`);
   const m = normalize(model);
-  if (!m.shlink) return toBundle(m);
+  if (!m.shlink) return { bundle: toBundle(m) };
   if (!hasClinicalContent(m)) return { shlink: m.shlink };
   return { bundle: toBundle(m), shlink: m.shlink };
 }
@@ -316,7 +316,7 @@ export function stringifyCardContents(model: CycleLog): string {
   const errs = errors(model);
   if (errs.length) throw new Error(`invalid model: ${errs.slice(0, 5).map((e) => `${e.path}: ${e.message}`).join("; ")}`);
   const m = normalize(model);
-  if (!m.shlink) return stringify(toBundle(m));
+  if (!m.shlink) return `{"bundle":${stringify(toBundle(m))}}`;
   if (!hasClinicalContent(m)) return `{"shlink":${stringifyShlink(m.shlink)}}`;
   return `{"bundle":${stringify(toBundle(m))},"shlink":${stringifyShlink(m.shlink)}}`;
 }
@@ -393,7 +393,18 @@ export function fromBundle(bundle: Json): CycleLog {
   if (bundle.meta !== undefined) {
     const { profile, tag, ...rest } = bundle.meta ?? {};
     if (Object.keys(rest).length) throw new Error("Bundle.meta other than its profile and the SUBSETTED tag");
-    if (profile !== undefined && JSON.stringify(profile) !== JSON.stringify([PROFILE_URL("bundle")])) throw new Error("Bundle.meta.profile names another profile");
+    if (profile !== undefined) {
+      const okBundleProfile =
+        Array.isArray(profile) &&
+        profile.length >= 1 &&
+        profile.length <= 2 &&
+        profile.every(
+          (u: unknown) =>
+            u === PROFILE_URL("bundle") ||
+            u === "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-bundle",
+        );
+      if (!okBundleProfile) throw new Error("Bundle.meta.profile names another profile");
+    }
     if (tag !== undefined) {
       const { display, ...t } = tag?.[0] ?? {};
       if (tag.length !== 1 || JSON.stringify(t) !== JSON.stringify({ system: SUBSETTED.system, code: SUBSETTED.code }) || (display !== undefined && display !== SUBSETTED.display)) throw new Error("Bundle.meta.tag other than SUBSETTED");
@@ -423,7 +434,30 @@ export function fromBundle(bundle: Json): CycleLog {
   };
   const res: Json[] = rawEntries.map((e) => {
     const { id, meta, ...r } = e.resource ?? {};
-    if (meta !== undefined && JSON.stringify(meta) !== JSON.stringify({ profile: [PROFILE_URL(profileNameOf(e.resource) ?? "?")] })) throw new Error(`${r.resourceType}.meta other than its own profile`);
+    if (meta !== undefined) {
+      const shc2Profile = (() => {
+        switch (r.resourceType) {
+          case "Patient": return "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-patient";
+          case "Device": return "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-device";
+          case "Condition": return "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-condition";
+          case "Procedure": return "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-procedure";
+          case "MedicationStatement": return "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-medication-statement";
+          case "Observation": return "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation";
+          default: return null;
+        }
+      })();
+      const shortProfile = PROFILE_URL(profileNameOf(e.resource) ?? "?");
+      const keys = meta && typeof meta === "object" ? Object.keys(meta) : [];
+      const profs = Array.isArray(meta?.profile) ? meta.profile : null;
+      const okMeta =
+        keys.length === 1 &&
+        keys[0] === "profile" &&
+        profs !== null &&
+        profs.length >= 1 &&
+        profs.length <= 2 &&
+        profs.every((u: unknown) => u === shortProfile || (shc2Profile !== null && u === shc2Profile));
+      if (!okMeta) throw new Error(`${r.resourceType}.meta other than its own profile`);
+    }
     if (id !== undefined && (typeof id !== "string" || !/^[A-Za-z0-9\-.]{1,64}$/.test(id))) throw new Error(`${r.resourceType}.id is not an id`);
     if (r.resourceType === "Patient") { if (id === undefined && !r.name && !r.birthDate) throw new Error("an identity-free Patient carries an id"); return r; }
     if (r.resourceType === "Device") return r;

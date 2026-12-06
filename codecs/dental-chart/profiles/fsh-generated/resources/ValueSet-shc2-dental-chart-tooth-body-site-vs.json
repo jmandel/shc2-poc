@@ -1,0 +1,381 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2DentalChartToothBodySiteVS",
+  "id": "shc2-dental-chart-tooth-body-site-vs",
+  "title": "SHC2 Dental Chart Permanent Adult Tooth BodySite Codes",
+  "description": "All 32 permanent adult teeth across SNOMED CT body structure, HL7 THO ex-tooth (FDI 11..48), and HL7 THO ADAUniversalToothDesignationSystem (1..32).",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-dental-chart-tooth-body-site-vs",
+  "compose": {
+    "include": [
+      {
+        "system": "http://snomed.info/sct",
+        "concept": [
+          {
+            "code": "68085002",
+            "display": "Structure of permanent maxillary right third molar tooth"
+          },
+          {
+            "code": "863902006",
+            "display": "Structure of permanent maxillary right second molar tooth"
+          },
+          {
+            "code": "865995000",
+            "display": "Structure of permanent maxillary right first molar tooth"
+          },
+          {
+            "code": "36492000",
+            "display": "Structure of permanent maxillary right second premolar tooth"
+          },
+          {
+            "code": "57826002",
+            "display": "Structure of permanent maxillary right first premolar tooth"
+          },
+          {
+            "code": "860767006",
+            "display": "Structure of permanent maxillary right canine tooth"
+          },
+          {
+            "code": "424877001",
+            "display": "Structure of permanent maxillary right lateral incisor tooth"
+          },
+          {
+            "code": "422653006",
+            "display": "Structure of permanent maxillary right central incisor tooth"
+          },
+          {
+            "code": "424399000",
+            "display": "Structure of permanent maxillary left central incisor tooth"
+          },
+          {
+            "code": "423185002",
+            "display": "Structure of permanent maxillary left lateral incisor tooth"
+          },
+          {
+            "code": "860780009",
+            "display": "Structure of permanent maxillary left canine tooth"
+          },
+          {
+            "code": "61897005",
+            "display": "Structure of permanent maxillary left first premolar tooth"
+          },
+          {
+            "code": "23226009",
+            "display": "Structure of permanent maxillary left second premolar tooth"
+          },
+          {
+            "code": "865988009",
+            "display": "Structure of permanent maxillary left first molar tooth"
+          },
+          {
+            "code": "863901004",
+            "display": "Structure of permanent maxillary left second molar tooth"
+          },
+          {
+            "code": "87704003",
+            "display": "Structure of permanent maxillary left third molar tooth"
+          },
+          {
+            "code": "74344005",
+            "display": "Structure of permanent mandibular left third molar tooth"
+          },
+          {
+            "code": "863898000",
+            "display": "Structure of permanent mandibular left second molar tooth"
+          },
+          {
+            "code": "866006002",
+            "display": "Structure of permanent mandibular left first molar tooth"
+          },
+          {
+            "code": "24573005",
+            "display": "Structure of permanent mandibular left second premolar tooth"
+          },
+          {
+            "code": "2400006",
+            "display": "Structure of permanent mandibular left first premolar tooth"
+          },
+          {
+            "code": "860782001",
+            "display": "Structure of permanent mandibular left canine tooth"
+          },
+          {
+            "code": "423331005",
+            "display": "Structure of permanent mandibular left lateral incisor tooth"
+          },
+          {
+            "code": "425106001",
+            "display": "Structure of permanent mandibular left central incisor tooth"
+          },
+          {
+            "code": "424575004",
+            "display": "Structure of permanent mandibular right central incisor tooth"
+          },
+          {
+            "code": "423937004",
+            "display": "Structure of permanent mandibular right lateral incisor tooth"
+          },
+          {
+            "code": "860785004",
+            "display": "Structure of permanent mandibular right canine tooth"
+          },
+          {
+            "code": "80140008",
+            "display": "Structure of permanent mandibular right first premolar tooth"
+          },
+          {
+            "code": "8873007",
+            "display": "Structure of permanent mandibular right second premolar tooth"
+          },
+          {
+            "code": "866005003",
+            "display": "Structure of permanent mandibular right first molar tooth"
+          },
+          {
+            "code": "863899008",
+            "display": "Structure of permanent mandibular right second molar tooth"
+          },
+          {
+            "code": "38994002",
+            "display": "Structure of permanent mandibular right third molar tooth"
+          }
+        ]
+      },
+      {
+        "system": "http://terminology.hl7.org/CodeSystem/ex-tooth",
+        "concept": [
+          {
+            "code": "11",
+            "display": "11"
+          },
+          {
+            "code": "12",
+            "display": "12"
+          },
+          {
+            "code": "13",
+            "display": "13"
+          },
+          {
+            "code": "14",
+            "display": "14"
+          },
+          {
+            "code": "15",
+            "display": "15"
+          },
+          {
+            "code": "16",
+            "display": "16"
+          },
+          {
+            "code": "17",
+            "display": "17"
+          },
+          {
+            "code": "18",
+            "display": "18"
+          },
+          {
+            "code": "21",
+            "display": "21"
+          },
+          {
+            "code": "22",
+            "display": "22"
+          },
+          {
+            "code": "23",
+            "display": "23"
+          },
+          {
+            "code": "24",
+            "display": "24"
+          },
+          {
+            "code": "25",
+            "display": "25"
+          },
+          {
+            "code": "26",
+            "display": "26"
+          },
+          {
+            "code": "27",
+            "display": "27"
+          },
+          {
+            "code": "28",
+            "display": "28"
+          },
+          {
+            "code": "31",
+            "display": "31"
+          },
+          {
+            "code": "32",
+            "display": "32"
+          },
+          {
+            "code": "33",
+            "display": "33"
+          },
+          {
+            "code": "34",
+            "display": "34"
+          },
+          {
+            "code": "35",
+            "display": "35"
+          },
+          {
+            "code": "36",
+            "display": "36"
+          },
+          {
+            "code": "37",
+            "display": "37"
+          },
+          {
+            "code": "38",
+            "display": "38"
+          },
+          {
+            "code": "41",
+            "display": "41"
+          },
+          {
+            "code": "42",
+            "display": "42"
+          },
+          {
+            "code": "43",
+            "display": "43"
+          },
+          {
+            "code": "44",
+            "display": "44"
+          },
+          {
+            "code": "45",
+            "display": "45"
+          },
+          {
+            "code": "46",
+            "display": "46"
+          },
+          {
+            "code": "47",
+            "display": "47"
+          },
+          {
+            "code": "48",
+            "display": "48"
+          }
+        ]
+      },
+      {
+        "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+        "concept": [
+          {
+            "code": "1"
+          },
+          {
+            "code": "2"
+          },
+          {
+            "code": "3"
+          },
+          {
+            "code": "4"
+          },
+          {
+            "code": "5"
+          },
+          {
+            "code": "6"
+          },
+          {
+            "code": "7"
+          },
+          {
+            "code": "8"
+          },
+          {
+            "code": "9"
+          },
+          {
+            "code": "10"
+          },
+          {
+            "code": "11"
+          },
+          {
+            "code": "12"
+          },
+          {
+            "code": "13"
+          },
+          {
+            "code": "14"
+          },
+          {
+            "code": "15"
+          },
+          {
+            "code": "16"
+          },
+          {
+            "code": "17"
+          },
+          {
+            "code": "18"
+          },
+          {
+            "code": "19"
+          },
+          {
+            "code": "20"
+          },
+          {
+            "code": "21"
+          },
+          {
+            "code": "22"
+          },
+          {
+            "code": "23"
+          },
+          {
+            "code": "24"
+          },
+          {
+            "code": "25"
+          },
+          {
+            "code": "26"
+          },
+          {
+            "code": "27"
+          },
+          {
+            "code": "28"
+          },
+          {
+            "code": "29"
+          },
+          {
+            "code": "30"
+          },
+          {
+            "code": "31"
+          },
+          {
+            "code": "32"
+          }
+        ]
+      }
+    ]
+  }
+}

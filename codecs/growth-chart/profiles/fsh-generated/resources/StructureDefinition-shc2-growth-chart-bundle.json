@@ -1,0 +1,371 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-growth-chart-bundle",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bundle",
+  "version": "0.1.0",
+  "name": "Shc2GrowthChartBundle",
+  "title": "SHC2 Growth Chart Closed Collection Bundle",
+  "status": "draft",
+  "description": "Strictly closed FHIR R4 collection Bundle profile for longitudinal pediatric growth curves encoded by growth-chart.wasm.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Bundle",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Bundle",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Bundle",
+        "path": "Bundle",
+        "constraint": [
+          {
+            "key": "shc2-gc-bdl-unique-fullurl",
+            "severity": "error",
+            "human": "Every Bundle.entry.fullUrl must be unique",
+            "expression": "entry.fullUrl.isDistinct()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bundle"
+          },
+          {
+            "key": "shc2-gc-bdl-no-contained",
+            "severity": "error",
+            "human": "Contained resources are forbidden; use top-level Bundle entries instead",
+            "expression": "entry.resource.contained.empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bundle"
+          },
+          {
+            "key": "shc2-gc-bdl-no-ext",
+            "severity": "error",
+            "human": "No extensions or modifierExtensions are permitted anywhere in a growth-chart Bundle",
+            "expression": "descendants().modifierExtension.empty() and descendants().extension.empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bundle"
+          },
+          {
+            "key": "shc2-gc-bdl-refs-resolve",
+            "severity": "error",
+            "human": "Every internal Reference.reference must resolve to an entry in this Bundle (fullUrl or Type/id)",
+            "expression": "entry.resource.descendants().ofType(Reference).reference.all($this in %resource.entry.fullUrl or %resource.entry.where(resource.id.exists() and ($this = resource.type().name + '/' + resource.id)).exists())",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bundle"
+          },
+          {
+            "key": "shc2-gc-bdl-has-visit-obs",
+            "severity": "error",
+            "human": "Bundle must contain at least one direct anthropometric visit Observation (height, weight, head circumference, or bone age)",
+            "expression": "entry.resource.ofType(Observation).where(code.coding.where(system = 'http://loinc.org' and (code = '8302-2' or code = '29463-7' or code = '9843-4' or code = '85151-9')).exists()).exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bundle"
+          }
+        ]
+      },
+      {
+        "id": "Bundle.meta.versionId",
+        "path": "Bundle.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.lastUpdated",
+        "path": "Bundle.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.source",
+        "path": "Bundle.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.security",
+        "path": "Bundle.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.tag",
+        "path": "Bundle.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.implicitRules",
+        "path": "Bundle.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.language",
+        "path": "Bundle.language",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.identifier",
+        "path": "Bundle.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.type",
+        "path": "Bundle.type",
+        "fixedCode": "collection"
+      },
+      {
+        "id": "Bundle.timestamp",
+        "path": "Bundle.timestamp",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.total",
+        "path": "Bundle.total",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.link",
+        "path": "Bundle.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry",
+        "path": "Bundle.entry",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "profile",
+              "path": "resource"
+            }
+          ],
+          "rules": "closed",
+          "ordered": false
+        },
+        "min": 2
+      },
+      {
+        "id": "Bundle.entry.extension",
+        "path": "Bundle.entry.extension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.modifierExtension",
+        "path": "Bundle.entry.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.fullUrl",
+        "path": "Bundle.entry.fullUrl",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.resource",
+        "path": "Bundle.entry.resource",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.search",
+        "path": "Bundle.entry.search",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.request",
+        "path": "Bundle.entry.request",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.response",
+        "path": "Bundle.entry.response",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:patient",
+        "path": "Bundle.entry",
+        "sliceName": "patient",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:patient.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Patient",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:practitioner",
+        "path": "Bundle.entry",
+        "sliceName": "practitioner",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:practitioner.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Practitioner",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-practitioner"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:organization",
+        "path": "Bundle.entry",
+        "sliceName": "organization",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:organization.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Organization",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-organization"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:gestationalAge",
+        "path": "Bundle.entry",
+        "sliceName": "gestationalAge",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:gestationalAge.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-gestational-age"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:midParentalHeight",
+        "path": "Bundle.entry",
+        "sliceName": "midParentalHeight",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:midParentalHeight.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-mid-parental-height"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:height",
+        "path": "Bundle.entry",
+        "sliceName": "height",
+        "min": 0,
+        "max": "128"
+      },
+      {
+        "id": "Bundle.entry:height.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:weight",
+        "path": "Bundle.entry",
+        "sliceName": "weight",
+        "min": 0,
+        "max": "128"
+      },
+      {
+        "id": "Bundle.entry:weight.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:bmi",
+        "path": "Bundle.entry",
+        "sliceName": "bmi",
+        "min": 0,
+        "max": "128"
+      },
+      {
+        "id": "Bundle.entry:bmi.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bmi"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:headCircumference",
+        "path": "Bundle.entry",
+        "sliceName": "headCircumference",
+        "min": 0,
+        "max": "128"
+      },
+      {
+        "id": "Bundle.entry:headCircumference.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:boneAge",
+        "path": "Bundle.entry",
+        "sliceName": "boneAge",
+        "min": 0,
+        "max": "128"
+      },
+      {
+        "id": "Bundle.entry:boneAge.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bone-age"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.signature",
+        "path": "Bundle.signature",
+        "max": "0"
+      }
+    ]
+  }
+}

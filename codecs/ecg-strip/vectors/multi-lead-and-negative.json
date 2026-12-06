@@ -6,64 +6,215 @@
       "description": "2-lead ECG strip exercising patient demographics, device source, SNOMED CT interpretation, note, and non-UTC offset timestamp via strpool.",
       "codec": "ecg-strip",
       "model": {
-        "patient": {
-          "family": "Rivera",
-          "given": [
-            "Elena"
-          ],
-          "birthDate": "1984-09-12"
-        },
-        "source": {
-          "name": "CardioPatch Mini",
-          "version": "2.1"
-        },
-        "recordedAt": "2026-05-01T10:30:00-04:00",
-        "sampleRateHz": 360,
-        "microvoltsPerUnit": 5,
-        "interpretation": {
-          "system": "http://snomed.info/sct",
-          "code": "426783006",
-          "display": "Sinus rhythm",
-          "text": "Normal sinus rhythm"
-        },
-        "note": "Resting 2-lead rhythm check",
-        "leads": [
-          {
-            "lead": "I",
-            "samples": [
-              0,
-              2,
-              12,
-              48,
-              -14,
-              4,
-              1,
-              0
+        "bundle": {
+          "resourceType": "Bundle",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle"
             ]
           },
-          {
-            "lead": "MLII",
-            "samples": [
-              1,
-              5,
-              22,
-              105,
-              -28,
-              7,
-              3,
-              1
-            ]
-          }
-        ]
+          "type": "collection",
+          "entry": [
+            {
+              "fullUrl": "resource:0",
+              "resource": {
+                "resourceType": "Patient",
+                "id": "0",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-patient"
+                  ]
+                },
+                "name": [
+                  {
+                    "family": "Rivera",
+                    "given": [
+                      "Elena"
+                    ]
+                  }
+                ],
+                "birthDate": "1984-09-12"
+              }
+            },
+            {
+              "fullUrl": "resource:1",
+              "resource": {
+                "resourceType": "Device",
+                "id": "1",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-device"
+                  ]
+                },
+                "deviceName": [
+                  {
+                    "name": "CardioPatch Mini",
+                    "type": "user-friendly-name"
+                  }
+                ],
+                "version": [
+                  {
+                    "value": "2.1"
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:2",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "2",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "procedure",
+                        "display": "Procedure"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "urn:iso:std:iso:11073:10101",
+                      "code": "131329",
+                      "display": "MDC_ECG_ELEC_POTL_I"
+                    }
+                  ],
+                  "text": "ECG Lead I"
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2026-05-01T10:30:00-04:00",
+                "valueSampledData": {
+                  "origin": {
+                    "value": 0,
+                    "unit": "mV",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "mV"
+                  },
+                  "period": 2.778,
+                  "factor": 0.005,
+                  "dimensions": 1,
+                  "data": "0 2 12 48 -14 4 1 0"
+                },
+                "interpretation": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://snomed.info/sct",
+                        "code": "426783006",
+                        "display": "ECG: sinus rhythm"
+                      }
+                    ],
+                    "text": "Normal sinus rhythm"
+                  }
+                ],
+                "note": [
+                  {
+                    "text": "Resting 2-lead rhythm check"
+                  }
+                ],
+                "device": {
+                  "reference": "resource:1"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:3",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "3",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "procedure",
+                        "display": "Procedure"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "urn:iso:std:iso:11073:10101",
+                      "code": "131330",
+                      "display": "MDC_ECG_ELEC_POTL_II"
+                    }
+                  ],
+                  "text": "ECG Lead MLII"
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2026-05-01T10:30:00-04:00",
+                "valueSampledData": {
+                  "origin": {
+                    "value": 0,
+                    "unit": "mV",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "mV"
+                  },
+                  "period": 2.778,
+                  "factor": 0.005,
+                  "dimensions": 1,
+                  "data": "1 5 22 105 -28 7 3 1"
+                },
+                "interpretation": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://snomed.info/sct",
+                        "code": "426783006",
+                        "display": "ECG: sinus rhythm"
+                      }
+                    ],
+                    "text": "Normal sinus rhythm"
+                  }
+                ],
+                "note": [
+                  {
+                    "text": "Resting 2-lead rhythm check"
+                  }
+                ],
+                "device": {
+                  "reference": "resource:1"
+                }
+              }
+            }
+          ]
+        }
       },
-      "inputHex": "3cbf1e0385b3ae81a9ae816188a18195b181958181ae810990640802e50fd0e41bb04d0aed3a048086aa157c817108ec9319329818019b87c60606660cc1c0bc0f6c9c65549664e4c2ba78c5c86241a990b836d205668b14a828c829c9d90c0000b602040207070100d7781d000008984c04fc3a75874a0c02ceef7137327b42793452",
-      "cardHex": "00563ae56d62ce788761f6d660df8e474031faedc8139b01cbc02e511595d24df63cbf1e0385b3ae81a9ae816188a18195b181958181ae810990640802e50fd0e41bb04d0aed3a048086aa157c817108ec9319329818019b87c60606660cc1c0bc0f6c9c65549664e4c2ba78c5c86241a990b836d205668b14a828c829c9d90c0000b602040207070100d7781d000008984c04fc3a75874a0c02ceef7137327b42793452efc9",
-      "qrText": "shc2:/00094810957243086339258520281008314004778773492064805518456573144657060757049945775990844812208141149749118901851750805499635500006560010269203409593268758797602728905453163304987108366043643455513841489842810591643420166018010548365383833057125650952317254811173358953025477283919322166783914773423404896961093264097673732005706766164191920816277446880768470995970586446850582471147387932820520568893385",
+      "inputHex": "3cbf210385b3ae81a9ae816188a18195b181958181ae810990640802e50fd0e41bb04d0aed3a048086aa157c817108ec9319329818019b87c60606660caeceee56a01907d03467466549462eac9f872216940a8970235d60de48818a82dc939ccd000000b602040207070100d7781d000008984c04fc3a75874a0c02ceef7137327b42793452",
+      "cardHex": "00f688cb6fe0889c232f243992688a6b3adf977e7dbeac75ea089241a24943c9223cbf210385b3ae81a9ae816188a18195b181958181ae810990640802e50fd0e41bb04d0aed3a048086aa157c817108ec9319329818019b87c60606660caeceee56a01907d03467466549462eac9f872216940a8970235d60de48818a82dc939ccd000000b602040207070100d7781d000008984c04fc3a75874a0c02ceef7137327b42793452c44c",
+      "qrText": "shc2:/002710673890919764394878174505021638961447389593213536698680126060174567950171322694309292547011543465491189018517508054996355000065600102692034095932687587976027289054531633049871083660436434555138414898428105916434201660180105451870165445063517622265670285095384273795910959497429591248326283680649546370620867965398548485123066199847910500236910882586632428677807552894792084235447785503114209274267062980076",
       "expectedAuthKind": "none",
       "expectedStatus": "OK",
       "expectedEntries": 4,
       "expectedBundle": {
         "resourceType": "Bundle",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle"
+          ]
+        },
         "type": "collection",
         "entry": [
           {
@@ -71,6 +222,11 @@
             "resource": {
               "resourceType": "Patient",
               "id": "0",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-patient"
+                ]
+              },
               "name": [
                 {
                   "family": "Rivera",
@@ -87,6 +243,11 @@
             "resource": {
               "resourceType": "Device",
               "id": "1",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-device"
+                ]
+              },
               "deviceName": [
                 {
                   "name": "CardioPatch Mini",
@@ -105,6 +266,11 @@
             "resource": {
               "resourceType": "Observation",
               "id": "2",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation"
+                ]
+              },
               "status": "final",
               "category": [
                 {
@@ -149,7 +315,7 @@
                     {
                       "system": "http://snomed.info/sct",
                       "code": "426783006",
-                      "display": "Sinus rhythm"
+                      "display": "ECG: sinus rhythm"
                     }
                   ],
                   "text": "Normal sinus rhythm"
@@ -170,6 +336,11 @@
             "resource": {
               "resourceType": "Observation",
               "id": "3",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation"
+                ]
+              },
               "status": "final",
               "category": [
                 {
@@ -214,7 +385,7 @@
                     {
                       "system": "http://snomed.info/sct",
                       "code": "426783006",
-                      "display": "Sinus rhythm"
+                      "display": "ECG: sinus rhythm"
                     }
                   ],
                   "text": "Normal sinus rhythm"

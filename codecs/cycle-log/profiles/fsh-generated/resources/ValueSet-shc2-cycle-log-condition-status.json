@@ -1,0 +1,44 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2CycleLogConditionStatusVS",
+  "id": "shc2-cycle-log-condition-status",
+  "title": "SHC2 Cycle-Log Condition Clinical Status",
+  "description": "Allowed Condition clinicalStatus codes.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-cycle-log-condition-status",
+  "experimental": false,
+  "compose": {
+    "include": [
+      {
+        "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+        "concept": [
+          {
+            "code": "active",
+            "display": "Active"
+          },
+          {
+            "code": "recurrence",
+            "display": "Recurrence"
+          },
+          {
+            "code": "relapse",
+            "display": "Relapse"
+          },
+          {
+            "code": "inactive",
+            "display": "Inactive"
+          },
+          {
+            "code": "remission",
+            "display": "Remission"
+          },
+          {
+            "code": "resolved",
+            "display": "Resolved"
+          }
+        ]
+      }
+    ]
+  }
+}

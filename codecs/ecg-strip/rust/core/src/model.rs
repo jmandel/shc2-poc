@@ -37,6 +37,34 @@ pub fn validate_no_ctrl_text(s: &[u8], max_len: usize) -> R<()> {
     Ok(())
 }
 
+pub fn validate_multiline_text(s: &[u8], max_len: usize) -> R<()> {
+    if s.is_empty() || s.len() > max_len || !is_valid_utf8(s) {
+        return Err(malformed("text length or UTF-8 out of bounds"));
+    }
+    for &b in s {
+        if (b < 0x20 && !matches!(b, b'\n' | b'\r' | b'\t')) || b == 0x7f {
+            return Err(malformed("control character in text"));
+        }
+    }
+    Ok(())
+}
+
+/// Deterministic pure-integer Einthoven & Goldberger limb-lead reconstruction from simultaneous
+/// leads `I` and `II` (zero floats, zero overflow on `i16` inputs, truncating division toward zero):
+/// - `III[n] = II[n] - I[n]`
+/// - `aVR[n] = -(I[n] + II[n]) / 2`
+/// - `aVL[n] = (2 * I[n] - II[n]) / 2`
+/// - `aVF[n] = (2 * II[n] - I[n]) / 2`
+#[inline]
+pub fn derive_limb_sample(lead_id: u8, l1: i32, l2: i32) -> i32 {
+    match lead_id {
+        2 => l2 - l1,           // III
+        3 => -(l1 + l2) / 2,    // aVR
+        4 => (2 * l1 - l2) / 2, // aVL
+        _ => (2 * l2 - l1) / 2, // aVF (5)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Coding {
     pub system: Option<&'static [u8]>,
@@ -108,31 +136,56 @@ impl CodeableConcept {
     }
 }
 
-/// Returns `true` if `cc` canonically duplicates one of the 14 built-in leads' emitted `Observation.code`.
-pub fn is_canonical_builtin_lead_cc(cc: &CodeableConcept) -> bool {
+/// Matches `cc` to one of the 14 built-in leads if it canonically represents that lead's
+/// ISO/IEEE 11073-10101 MDC `Observation.code`.
+///
+/// Accepts `coding` of length 1 with `system == urn:iso:std:iso:11073:10101`, matching `code`,
+/// optional matching `display`, and either `text == "ECG Lead <name>"` or omitted `text` (which
+/// maps to the primary 12-lead entry `I`..`V6`, e.g., `131330` -> `II`, `131389` -> `III`).
+pub fn match_canonical_builtin_lead_cc(cc: &CodeableConcept) -> Option<u8> {
     if cc.ncodings != 1 {
-        return false;
+        return None;
     }
     let c0 = cc.codings.first().copied().unwrap_or(Coding::empty());
     if c0.system != Some(SYS_MDC) {
-        return false;
+        return None;
     }
-    let Some(code) = c0.code else { return false };
-    let Some(txt) = cc.text else { return false };
-    let Some(rest) = txt.strip_prefix(b"ECG Lead ") else { return false };
-    let mut i = 0;
-    while i < NUM_LEAD_KINDS {
-        if let Some(m) = LEADS.get(i) {
-            if m.name == rest
-                && m.mdc_code == code
-                && (c0.display.is_none() || c0.display == Some(m.mdc_display))
-            {
-                return true;
+    let code = c0.code?;
+    if let Some(txt) = cc.text {
+        let rest = txt.strip_prefix(b"ECG Lead ")?;
+        let mut i = 0;
+        while i < NUM_LEAD_KINDS {
+            if let Some(m) = LEADS.get(i) {
+                if m.name == rest
+                    && m.mdc_code == code
+                    && (c0.display.is_none() || c0.display == Some(m.mdc_display))
+                {
+                    return Some(i as u8);
+                }
             }
+            i += 1;
         }
-        i += 1;
+        None
+    } else {
+        // Without text, match the 12 primary standard leads (0..12) by MDC code + optional display.
+        let mut i = 0;
+        while i < 12 {
+            if let Some(m) = LEADS.get(i) {
+                if m.mdc_code == code
+                    && (c0.display.is_none() || c0.display == Some(m.mdc_display))
+                {
+                    return Some(i as u8);
+                }
+            }
+            i += 1;
+        }
+        None
     }
-    false
+}
+
+/// Returns `true` if `cc` canonically duplicates one of the 14 built-in leads' emitted `Observation.code`.
+pub fn is_canonical_builtin_lead_cc(cc: &CodeableConcept) -> bool {
+    match_canonical_builtin_lead_cc(cc).is_some()
 }
 
 pub struct LeadMeta {
@@ -212,6 +265,12 @@ impl Interpretation {
     }
     pub fn is_empty(&self) -> bool {
         self.system.is_none() && self.code.is_none() && self.display.is_none() && self.text.is_none()
+    }
+    pub fn eq_interp(&self, other: &Self) -> bool {
+        self.system == other.system
+            && self.code == other.code
+            && self.display == other.display
+            && self.text == other.text
     }
 }
 
@@ -368,18 +427,14 @@ impl EcgStrip {
                 return Err(malformed("patient object must not be empty"));
             }
             if let Some(f) = p.family {
-                if f.is_empty() || f.len() > MAX_STR_SHORT || !is_valid_utf8(f) {
-                    return Err(malformed("invalid patient.family"));
-                }
+                validate_no_ctrl_text(f, MAX_STR_SHORT)?;
             }
             if p.given_len > MAX_GIVEN {
                 return Err(malformed("too many patient.given names"));
             }
             for i in 0..p.given_len {
                 let g = p.given.get(i).copied().unwrap_or(&[]);
-                if g.is_empty() || g.len() > MAX_STR_SHORT || !is_valid_utf8(g) {
-                    return Err(malformed("invalid patient.given"));
-                }
+                validate_no_ctrl_text(g, MAX_STR_SHORT)?;
             }
             if let Some(bd) = p.birth_date {
                 if !is_valid_fhir_date(bd) {
@@ -388,13 +443,9 @@ impl EcgStrip {
             }
         }
         if let Some(s) = &self.source {
-            if s.name.is_empty() || s.name.len() > MAX_STR_MED || !is_valid_utf8(s.name) {
-                return Err(malformed("invalid source.name"));
-            }
+            validate_no_ctrl_text(s.name, MAX_STR_MED)?;
             if let Some(v) = s.version {
-                if v.is_empty() || v.len() > MAX_STR_SHORT || !is_valid_utf8(v) {
-                    return Err(malformed("invalid source.version"));
-                }
+                validate_no_ctrl_text(v, MAX_STR_SHORT)?;
             }
         }
         if let Some(it) = &self.interpretation {
@@ -405,30 +456,20 @@ impl EcgStrip {
                 return Err(malformed("interpretation requires code or text"));
             }
             if let Some(sys) = it.system {
-                if sys.is_empty() || sys.len() > MAX_STR_MED || !is_valid_utf8(sys) {
-                    return Err(malformed("invalid interpretation.system"));
-                }
+                validate_no_ctrl_text(sys, MAX_STR_MED)?;
             }
             if let Some(code) = it.code {
-                if code.is_empty() || code.len() > MAX_STR_SHORT || !is_valid_utf8(code) {
-                    return Err(malformed("invalid interpretation.code"));
-                }
+                validate_no_ctrl_text(code, MAX_STR_SHORT)?;
             }
             if let Some(disp) = it.display {
-                if disp.is_empty() || disp.len() > MAX_STR_MED || !is_valid_utf8(disp) {
-                    return Err(malformed("invalid interpretation.display"));
-                }
+                validate_no_ctrl_text(disp, MAX_STR_MED)?;
             }
             if let Some(txt) = it.text {
-                if txt.is_empty() || txt.len() > MAX_STR_LONG || !is_valid_utf8(txt) {
-                    return Err(malformed("invalid interpretation.text"));
-                }
+                validate_multiline_text(txt, MAX_STR_LONG)?;
             }
         }
         if let Some(n) = self.note {
-            if n.is_empty() || n.len() > MAX_STR_LONG || !is_valid_utf8(n) {
-                return Err(malformed("invalid note"));
-            }
+            validate_multiline_text(n, MAX_STR_LONG)?;
         }
         Ok(())
     }

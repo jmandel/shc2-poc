@@ -1,0 +1,167 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-growth-chart-practitioner",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-practitioner",
+  "version": "0.1.0",
+  "name": "Shc2GrowthChartPractitioner",
+  "title": "SHC2 Growth Chart Closed Practitioner",
+  "status": "draft",
+  "description": "Closed Practitioner profile carrying only a single clinician display name (name[0].text).",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Practitioner",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Practitioner",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Practitioner.meta.versionId",
+        "path": "Practitioner.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.meta.lastUpdated",
+        "path": "Practitioner.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.meta.source",
+        "path": "Practitioner.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.meta.security",
+        "path": "Practitioner.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.meta.tag",
+        "path": "Practitioner.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.implicitRules",
+        "path": "Practitioner.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.language",
+        "path": "Practitioner.language",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.text",
+        "path": "Practitioner.text",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.contained",
+        "path": "Practitioner.contained",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.extension",
+        "path": "Practitioner.extension",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.modifierExtension",
+        "path": "Practitioner.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.identifier",
+        "path": "Practitioner.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.active",
+        "path": "Practitioner.active",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.name",
+        "path": "Practitioner.name",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Practitioner.name.extension",
+        "path": "Practitioner.name.extension",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.name.use",
+        "path": "Practitioner.name.use",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.name.text",
+        "path": "Practitioner.name.text",
+        "min": 1,
+        "maxLength": 80
+      },
+      {
+        "id": "Practitioner.name.family",
+        "path": "Practitioner.name.family",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.name.given",
+        "path": "Practitioner.name.given",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.name.prefix",
+        "path": "Practitioner.name.prefix",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.name.suffix",
+        "path": "Practitioner.name.suffix",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.name.period",
+        "path": "Practitioner.name.period",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.telecom",
+        "path": "Practitioner.telecom",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.address",
+        "path": "Practitioner.address",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.gender",
+        "path": "Practitioner.gender",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.birthDate",
+        "path": "Practitioner.birthDate",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.photo",
+        "path": "Practitioner.photo",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.qualification",
+        "path": "Practitioner.qualification",
+        "max": "0"
+      },
+      {
+        "id": "Practitioner.communication",
+        "path": "Practitioner.communication",
+        "max": "0"
+      }
+    ]
+  }
+}

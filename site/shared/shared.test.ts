@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { addDays, ccToKey, collectDisplays, collectEscapeTexts, datedSpan, datePart, normalize, validate, type CycleLog } from "../../codecs/cycle-log/model-lib.ts";
 import { repeatsModel } from "./repeats-record.ts";
 import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
-import { stringify, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
-import { compile, decodeInput, encodeModelJson, traceInput } from "./codec.ts";
+import { stringifyCardContents } from "../../codecs/cycle-log/to-bundle.ts";
+import { compile, decodeInput, traceInput } from "./codec.ts";
 import { applyTimes, dropLabels, editModel, hasData, hasTimes, lastDays, multiEntryDays, oneEntryADay, spans, TOGGLES, type TimesSetting, type ToggleId } from "./model-edit.ts";
 import { capacity, digitCount, qrFor, versionFor } from "./qrfit.ts";
 import { categoryName, categoryRows, cycleRows, cycleSpans, moments, onsets, parseTrace, reconcile, symbolsForDay } from "./trace.ts";
@@ -72,9 +72,9 @@ describe("time span", () => {
     for (const s of SAMPLES) for (const sp of spans(s.model)) {
       const m = lastDays(s.model, sp.days);
       valid(m);
-      const e = await encodeModelJson(codec, JSON.stringify(m));
+      const e = await encodeCard(codec, m);
       expect(e.status).toBe(0);
-      if (sp.key === "1m") expect((await decodeInput(codec, e.bytes)).text).toBe(stringify(toBundle(m)));
+      if (sp.key === "1m") expect((await decodeInput(codec, e.bytes)).text).toBe(stringifyCardContents(m));
     }
   }, 60000);
 });
@@ -165,7 +165,7 @@ describe("QR fit", () => {
 describe("byte accounting from the trace", () => {
   test("for every persona: symbols, categories and termination add up to the card", async () => {
     for (const s of SAMPLES) {
-      const e = await encodeModelJson(codec, JSON.stringify(s.model));
+      const e = await encodeCard(codec, s.model);
       const t = parseTrace((await traceInput(tools, e.bytes)).text);
       const r = reconcile(t, e.bytes.length, 33);
       expect(r.problems).toEqual([]);
@@ -188,7 +188,7 @@ describe("byte accounting from the trace", () => {
     expect(on.length).toBeGreaterThanOrEqual(10);
     const spans = cycleSpans(m);
     expect(spans.length).toBeGreaterThanOrEqual(10);
-    const e = await encodeModelJson(codec, JSON.stringify(m));
+    const e = await encodeCard(codec, m);
     const t = parseTrace((await traceInput(tools, e.bytes)).text);
     const { rows } = cycleRows(t, spans);
     expect(rows.length).toBe(spans.length);
@@ -196,7 +196,7 @@ describe("byte accounting from the trace", () => {
 
   test("symbolsForDay includes runs that cover the day", async () => {
     const m = sample("copper-iud");
-    const e = await encodeModelJson(codec, JSON.stringify(m));
+    const e = await encodeCard(codec, m);
     const t = parseTrace((await traceInput(tools, e.bytes)).text);
     const run = t.symbols.find((s) => (s.days ?? 1) > 2)!;
     const inside = symbolsForDay(t, run.day + 1);
@@ -205,7 +205,7 @@ describe("byte accounting from the trace", () => {
   });
 
   test("declarations are their own symbols, with nothing glued onto the next one", async () => {
-    const e = await encodeModelJson(codec, JSON.stringify(sample("own-vocabulary")));
+    const e = await encodeCard(codec, sample("own-vocabulary"));
     const t = parseTrace((await traceInput(tools, e.bytes)).text);
     const decl = t.symbols.filter((s) => s.cat === "declarations");
     expect(decl.length).toBeGreaterThan(0);
@@ -218,7 +218,7 @@ import { byteMap, HASH_CODEC_REF_BYTES, shareLines, valueOf } from "./bytemap.ts
 describe("byte map", () => {
   test("every symbol's cost is spread over the bytes exactly once, and runs tile the card", async () => {
     for (const name of ["near-empty", "copper-iud", "combined-pill", "wellness-diary"]) {
-      const e = await encodeModelJson(codec, JSON.stringify(sample(name)));
+      const e = await encodeCard(codec, sample(name));
       const t = parseTrace((await traceInput(tools, e.bytes)).text);
       const m = byteMap(t, e.bytes.length);
       expect(m.codecRefBytes).toBe(HASH_CODEC_REF_BYTES);
@@ -234,7 +234,7 @@ describe("byte map", () => {
   });
   test("string pool bytes sit at exact card offsets 33..33+poolBytes-1 before the range coder", async () => {
     for (const name of ["near-empty", "copper-iud", "own-vocabulary", "offline-displays"]) {
-      const e = await encodeModelJson(codec, JSON.stringify(sample(name)));
+      const e = await encodeCard(codec, sample(name));
       const t = parseTrace((await traceInput(tools, e.bytes)).text) as ReturnType<typeof parseTrace> & { poolBytes?: number; poolMode?: string; poolRawBytes?: number; poolStrings?: string[] };
       expect(t.poolBytes).toBeGreaterThanOrEqual(1);
       const m = byteMap(t, e.bytes.length, CHECK_BYTES);
@@ -254,7 +254,7 @@ describe("byte map", () => {
     }
   });
   test("long stretches of cheap symbols fold into one line", async () => {
-    const e = await encodeModelJson(codec, JSON.stringify(sample("combined-pill")));
+    const e = await encodeCard(codec, sample("combined-pill"));
     const t = parseTrace((await traceInput(tools, e.bytes)).text);
     const m = byteMap(t, e.bytes.length);
     const lines = m.bytes.flatMap((b) => shareLines(t, b.shares));
@@ -357,7 +357,7 @@ describe("times of day and several entries a day in the lab's edits", () => {
   });
 });
 
-import { CODEC_SHA256_HEX, loadCodec, loadModules, loadTools } from "./runtime.ts";
+import { CODEC_SHA256_HEX, encodeCard, loadCodec, loadModules, loadTools } from "./runtime.ts";
 import { PERSONA_LIST, personaModel } from "./personas.ts";
 
 const CYCLE_LOG_TOOLS_WASM = new Uint8Array(await Bun.file(CYCLE_LOG_TOOLS_PATH).arrayBuffer());
@@ -388,7 +388,7 @@ describe("on-demand WASM and persona loaders (runtime.ts & personas.ts)", () => 
     expect(t.toolsBytes).toBe(CYCLE_LOG_TOOLS_WASM.length);
 
     const mods = await loadModules(localFetch);
-    const enc = await encodeModelJson(mods.codec, JSON.stringify(sample("minimal")));
+    const enc = await encodeCard(mods.codec, sample("minimal"));
     expect(enc.status).toBe(0);
     const tr = await traceInput(mods.tools, enc.bytes);
     expect(tr.status).toBe(0);

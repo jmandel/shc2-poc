@@ -1,0 +1,56 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-ecg-strip-interpretation",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-interpretation",
+  "version": "0.1.0",
+  "name": "Shc2EcgStripInterpretation",
+  "title": "SHC2 ECG Strip Closed Rhythm Interpretation",
+  "status": "draft",
+  "description": "Closed CodeableConcept carrying an optional single Coding and/or free-text rhythm interpretation (max 240 chars).",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "CodeableConcept",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/CodeableConcept",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "CodeableConcept",
+        "path": "CodeableConcept",
+        "constraint": [
+          {
+            "key": "shc2-ecg-interp-nonempty",
+            "severity": "error",
+            "human": "Interpretation must contain at least coding.code or text",
+            "expression": "coding.code.exists() or text.exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-interpretation"
+          }
+        ]
+      },
+      {
+        "id": "CodeableConcept.extension",
+        "path": "CodeableConcept.extension",
+        "max": "0"
+      },
+      {
+        "id": "CodeableConcept.coding",
+        "path": "CodeableConcept.coding",
+        "max": "1",
+        "type": [
+          {
+            "code": "Coding",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-coding"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "CodeableConcept.text",
+        "path": "CodeableConcept.text",
+        "maxLength": 240
+      }
+    ]
+  }
+}

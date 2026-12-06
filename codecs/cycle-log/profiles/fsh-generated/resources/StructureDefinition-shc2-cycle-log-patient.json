@@ -1,0 +1,192 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-cycle-log-patient",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-patient",
+  "version": "0.1.0",
+  "name": "Shc2CycleLogPatient",
+  "title": "SHC2 Cycle-Log Closed Patient",
+  "status": "draft",
+  "description": "Closed FHIR R4 Patient carrying optional HumanName and/or birthDate (or id-only for anonymous cards).",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Patient",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Patient",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Patient",
+        "path": "Patient",
+        "constraint": [
+          {
+            "key": "shc2-cy-pat-nonempty",
+            "severity": "error",
+            "human": "Patient must carry id, name, or birthDate (FHIR bdl-5 / ele-1)",
+            "expression": "id.exists() or name.exists() or birthDate.exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-patient"
+          }
+        ]
+      },
+      {
+        "id": "Patient.meta.extension",
+        "path": "Patient.meta.extension",
+        "max": "0"
+      },
+      {
+        "id": "Patient.meta.versionId",
+        "path": "Patient.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Patient.meta.lastUpdated",
+        "path": "Patient.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Patient.meta.source",
+        "path": "Patient.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Patient.meta.profile",
+        "path": "Patient.meta.profile",
+        "min": 1,
+        "max": "2"
+      },
+      {
+        "id": "Patient.meta.security",
+        "path": "Patient.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Patient.meta.tag",
+        "path": "Patient.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Patient.implicitRules",
+        "path": "Patient.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Patient.language",
+        "path": "Patient.language",
+        "max": "0"
+      },
+      {
+        "id": "Patient.text",
+        "path": "Patient.text",
+        "max": "0"
+      },
+      {
+        "id": "Patient.contained",
+        "path": "Patient.contained",
+        "max": "0"
+      },
+      {
+        "id": "Patient.extension",
+        "path": "Patient.extension",
+        "max": "0"
+      },
+      {
+        "id": "Patient.modifierExtension",
+        "path": "Patient.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Patient.identifier",
+        "path": "Patient.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Patient.active",
+        "path": "Patient.active",
+        "max": "0"
+      },
+      {
+        "id": "Patient.name",
+        "path": "Patient.name",
+        "max": "1",
+        "type": [
+          {
+            "code": "HumanName",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-human-name"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Patient.telecom",
+        "path": "Patient.telecom",
+        "max": "0"
+      },
+      {
+        "id": "Patient.gender",
+        "path": "Patient.gender",
+        "max": "0"
+      },
+      {
+        "id": "Patient.birthDate.id",
+        "path": "Patient.birthDate.id",
+        "max": "0"
+      },
+      {
+        "id": "Patient.birthDate.extension",
+        "path": "Patient.birthDate.extension",
+        "max": "0"
+      },
+      {
+        "id": "Patient.deceased[x]",
+        "path": "Patient.deceased[x]",
+        "max": "0"
+      },
+      {
+        "id": "Patient.address",
+        "path": "Patient.address",
+        "max": "0"
+      },
+      {
+        "id": "Patient.maritalStatus",
+        "path": "Patient.maritalStatus",
+        "max": "0"
+      },
+      {
+        "id": "Patient.multipleBirth[x]",
+        "path": "Patient.multipleBirth[x]",
+        "max": "0"
+      },
+      {
+        "id": "Patient.photo",
+        "path": "Patient.photo",
+        "max": "0"
+      },
+      {
+        "id": "Patient.contact",
+        "path": "Patient.contact",
+        "max": "0"
+      },
+      {
+        "id": "Patient.communication",
+        "path": "Patient.communication",
+        "max": "0"
+      },
+      {
+        "id": "Patient.generalPractitioner",
+        "path": "Patient.generalPractitioner",
+        "max": "0"
+      },
+      {
+        "id": "Patient.managingOrganization",
+        "path": "Patient.managingOrganization",
+        "max": "0"
+      },
+      {
+        "id": "Patient.link",
+        "path": "Patient.link",
+        "max": "0"
+      }
+    ]
+  }
+}

@@ -1,92 +1,158 @@
-// Sender-side budget steps for `growth-chart` (`GrowthChart`).
-// Pure, deterministic, and idempotent; never mutates input models.
+// Sender-side budget steps for `growth-chart` (`Shc2GrowthChartCardContents`: `{ bundle, shlink? }`).
+// Pure, deterministic, and idempotent; never mutates input card contents.
 
 import type { BudgetStep } from "../../src/budget.ts";
-import type { GrowthChart } from "./model.d.ts";
+import type {
+  Shc2GrowthChartBundleEntry,
+  Shc2GrowthChartCardContents,
+  Shc2GrowthChartObservation,
+} from "./model.d.ts";
 
-function cloneChart(model: GrowthChart): GrowthChart {
+const DIRECT_VISIT_LOINC_CODES = new Set(["8302-2", "29463-7", "9843-4", "85151-9"]);
+
+function cloneCard(model: Shc2GrowthChartCardContents): Shc2GrowthChartCardContents {
   return structuredClone(model);
 }
 
-export const BUDGET_STEPS: readonly BudgetStep<GrowthChart>[] = [
+function obsCodes(obs: Shc2GrowthChartObservation): string[] {
+  return (obs.code.coding ?? []).map((c) => c.code);
+}
+
+function isDirectVisitObs(
+  entry: Shc2GrowthChartBundleEntry,
+): entry is Shc2GrowthChartBundleEntry & {
+  resource: Shc2GrowthChartObservation & { effectiveDateTime: string };
+} {
+  const r = entry.resource;
+  if (r.resourceType !== "Observation" || typeof r.effectiveDateTime !== "string") return false;
+  return obsCodes(r).some((c) => DIRECT_VISIT_LOINC_CODES.has(c));
+}
+
+function isDerivedBmiObs(
+  entry: Shc2GrowthChartBundleEntry,
+): entry is Shc2GrowthChartBundleEntry & {
+  resource: Shc2GrowthChartObservation & { effectiveDateTime: string };
+} {
+  const r = entry.resource;
+  if (r.resourceType !== "Observation" || typeof r.effectiveDateTime !== "string") return false;
+  return obsCodes(r).includes("39156-5");
+}
+
+function entryMatchesRef(entry: Shc2GrowthChartBundleEntry, ref: string): boolean {
+  if (entry.fullUrl === ref) return true;
+  const r = entry.resource;
+  if (typeof r.id === "string" && `${r.resourceType}/${r.id}` === ref) return true;
+  return false;
+}
+
+export const BUDGET_STEPS: readonly BudgetStep<Shc2GrowthChartCardContents>[] = [
   {
     id: "drop-visit-notes",
     label: "Drop visit notes",
-    description: "Remove optional free-text clinical notes attached to individual pediatric growth visits.",
+    description:
+      "Remove optional free-text clinical notes attached to individual pediatric growth Observations.",
     lossKind: "omission-only",
     clinicalRisk: "low",
     setsSubsetted: true,
     apply(model) {
-      const next = cloneChart(model);
+      const next = cloneCard(model);
       let dropped = 0;
-      for (const v of next.visits) {
-        if (v.note !== undefined) {
-          delete v.note;
+      for (const e of next.bundle.entry) {
+        if (e.resource.resourceType === "Observation" && e.resource.note !== undefined) {
+          delete e.resource.note;
           dropped++;
         }
       }
       if (dropped === 0) {
-        return { model: next, changed: false, receipt: "No visit notes present" };
+        return { model: next, changed: false, receipt: "No observation notes present" };
       }
       return {
         model: next,
         changed: true,
-        receipt: `Dropped ${dropped} visit note(s)`,
+        receipt: `Dropped ${dropped} observation note(s)`,
       };
     },
   },
   {
     id: "keep-key-age-checkpoints",
     label: "Keep key age checkpoints",
-    description: "When more than 12 visits exist, retain the first measurement, the last 6 measurements, and 1 measurement per calendar year in between.",
+    description:
+      "When more than 12 visit dates exist, retain the first visit, the last 6 visits, and 1 visit per calendar year in between (dropping stale derived BMI Observations for pruned visits).",
     lossKind: "omission-only",
     clinicalRisk: "low",
     setsSubsetted: true,
     apply(model) {
-      const next = cloneChart(model);
-      const visits = [...next.visits].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-      if (visits.length <= 12) {
+      const next = cloneCard(model);
+      const distinctDates = new Set<string>();
+      for (const e of next.bundle.entry) {
+        if (isDirectVisitObs(e)) {
+          distinctDates.add(e.resource.effectiveDateTime);
+        }
+      }
+
+      const sortedDates = [...distinctDates].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      if (sortedDates.length <= 12) {
         return {
           model: next,
           changed: false,
-          receipt: `Chart already has ${visits.length} visit(s) (<= 12)`,
+          receipt: `Chart already has ${sortedDates.length} visit(s) (<= 12)`,
         };
       }
 
-      const keep = new Set<number>();
-      keep.add(0);
-      const tailStart = Math.max(0, visits.length - 6);
-      for (let i = tailStart; i < visits.length; i++) {
-        keep.add(i);
+      const keepIdx = new Set<number>();
+      keepIdx.add(0);
+      const tailStart = Math.max(0, sortedDates.length - 6);
+      for (let i = tailStart; i < sortedDates.length; i++) {
+        keepIdx.add(i);
       }
 
       const coveredYears = new Set<string>();
-      for (const idx of keep) {
-        coveredYears.add(visits[idx]!.date.slice(0, 4));
+      for (const idx of keepIdx) {
+        coveredYears.add(sortedDates[idx]!.slice(0, 4));
       }
-
       for (let i = 1; i < tailStart; i++) {
-        const yr = visits[i]!.date.slice(0, 4);
+        const yr = sortedDates[i]!.slice(0, 4);
         if (!coveredYears.has(yr)) {
-          keep.add(i);
+          keepIdx.add(i);
           coveredYears.add(yr);
         }
       }
 
-      const kept = visits.filter((_, i) => keep.has(i));
-      const dropped = visits.length - kept.length;
-      if (dropped === 0) {
+      const keptDates = new Set(sortedDates.filter((_, i) => keepIdx.has(i)));
+      const droppedDates = sortedDates.length - keptDates.size;
+      if (droppedDates === 0) {
         return {
           model: next,
           changed: false,
-          receipt: `All ${visits.length} visits are already key age checkpoints`,
+          receipt: `All ${sortedDates.length} visits are already key age checkpoints`,
         };
       }
-      next.visits = kept;
+
+      // First keep non-BMI entries (header resources + direct observations for kept dates)
+      const keptNonBmi = next.bundle.entry.filter((e) => {
+        if (isDerivedBmiObs(e)) return false;
+        if (isDirectVisitObs(e)) return keptDates.has(e.resource.effectiveDateTime);
+        return true;
+      });
+
+      // Keep derived BMI Observations only for kept dates whose derivedFrom targets survived
+      next.bundle.entry = next.bundle.entry.filter((e) => {
+        if (isDirectVisitObs(e)) {
+          return keptDates.has(e.resource.effectiveDateTime);
+        }
+        if (isDerivedBmiObs(e)) {
+          if (!keptDates.has(e.resource.effectiveDateTime)) return false;
+          const refs = e.resource.derivedFrom ?? [];
+          if (refs.length !== 2) return false;
+          return refs.every((ref) => keptNonBmi.some((k) => entryMatchesRef(k, ref.reference)));
+        }
+        return true;
+      });
+
       return {
         model: next,
         changed: true,
-        receipt: `Retained ${kept.length} key age checkpoint visit(s) (first, last 6, and 1/calendar year; dropped ${dropped})`,
+        receipt: `Retained ${keptDates.size} key age checkpoint visit(s) (first, last 6, and 1/calendar year; dropped ${droppedDates})`,
       };
     },
   },

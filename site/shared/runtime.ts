@@ -4,9 +4,21 @@
 
 import { asBufferSource, hexToBytes } from "../../src/encoding.ts";
 import { fetchVerifiedWasm, WasmModuleCache, type VerifiedWasmSource } from "../../src/wasm-loader.ts";
-import { compile } from "./codec.ts";
+import type { CycleLog } from "../../codecs/cycle-log/model-lib.ts";
+import { stringifyCardContents } from "../../codecs/cycle-log/to-bundle.ts";
+import { compile, encodeModelJson, type CallResult } from "./codec.ts";
 import { CODEC_SHA256_HEX, TOOLS_SHA256_HEX } from "./generated/codec-pin.ts";
 export { esc } from "./html.ts";
+
+/** Encodes a `CycleLog` draft via closed FHIR R4 `{ "bundle": Bundle, "shlink"?: ShlInput }` card contents. */
+export const encodeCard = (mod: WebAssembly.Module, draft: CycleLog): Promise<CallResult> =>
+  encodeModelJson(mod, stringifyCardContents(draft));
+
+/** Extracts the minified FHIR R4 `Bundle` JSON string from a decoded `{ "bundle": ... }` card-contents envelope. */
+export function unwrapDecodedBundleText(decodedEnvelopeJson: string): string {
+  const parsed = JSON.parse(decodedEnvelopeJson) as { bundle?: unknown };
+  return parsed.bundle ? JSON.stringify(parsed.bundle) : decodedEnvelopeJson;
+}
 
 export { CODEC_SHA256_HEX, TOOLS_SHA256_HEX };
 export const CODEC_SHA256: Uint8Array = hexToBytes(CODEC_SHA256_HEX);

@@ -17,15 +17,19 @@ import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from ".
 
 const HEIGHT_CODES = new Set(["8302-2", "8306-3"]);
 const WEIGHT_CODES = new Set(["29463-7"]);
-const PEDIATRIC_SPECIFIC_CODES = new Set(["8306-3", "9843-4", "85151-9", "76516-4"]);
+const PEDIATRIC_SPECIFIC_CODES = new Set(["8306-3", "9843-4", "85151-9", "76516-4", "mid-parental-height"]);
 
 /**
  * Pure FHIR Bundle scorer for pediatric growth charts.
  * Deliberately requires longitudinal pediatric growth series (>= 2 dates with height,
- * or pediatric-specific codes 8306-3 / 9843-4 / 85151-9 / 76516-4) and excludes adult-only
+ * or pediatric-specific codes 8306-3 / 9843-4 / 85151-9 / 76516-4 / mid-parental-height) and excludes adult-only
  * weight logs (> 21 yr without pediatric markers) and single-visit IPS vital snapshots.
  */
 export function scoreGrowthChart(bundle: any): number {
+  const bundleProfiles: string[] = Array.isArray(bundle?.meta?.profile) ? bundle.meta.profile : [];
+  if (bundleProfiles.some((p) => typeof p === "string" && (p.includes("growth-chart") || p.includes("pediatric-growth")))) {
+    return 100;
+  }
   const resources = bundleResources(bundle);
   const anthroDates = new Set<string>();
   const heightDates = new Set<string>();
@@ -329,8 +333,8 @@ function parseGrowthBundle(bundle: any): GrowthModel {
       continue;
     }
 
-    // Mid-parental target height
-    if (r.id === "mid-parental-height" || textLow.includes("mid-parental")) {
+    // Mid-parental target height (coded growth-chart#mid-parental-height, id, or text)
+    if (codeSet.has("mid-parental-height") || r.id === "mid-parental-height" || textLow.includes("mid-parental")) {
       if (isFiniteNum(val)) {
         model.midParentalHeightCm = unit === "mm" ? val / 10 : unit === "m" ? val * 100 : val;
       }

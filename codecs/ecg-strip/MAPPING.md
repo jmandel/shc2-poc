@@ -2,67 +2,76 @@
 
 > Standing: Normative · FHIR mapping
 
-This document specifies the deterministic FHIR R4 `Bundle` emitted by `ecg-strip`'s `shc_decode` (source: `rust/core/src/bundle.rs`, `model.rs`).
+This document specifies the closed FHIR R4 `Bundle` and card-contents envelope accepted by `ecg-strip`'s `shc_encode` and emitted by `shc_decode` (source: `rust/core/src/json.rs`, `bundle.rs`, `model.rs`, and `profiles/input/fsh/*.fsh`).
 
-## 1. Output Contract
+## 1. Card Contents Contract
 
-`shc_decode` emits minified UTF-8 JSON with fixed key order and zero floating-point formatting:
+`shc_encode` accepts ONLY the canonical CODEC-ABI v0.2 card-contents envelope `{ "bundle"?: Shc2EcgStripBundle, "shlink"?: ShlInput }` (bare `Bundle` objects, empty `{}`, unknown keys, and duplicate keys return `MALFORMED`).
 
-- **Clinical strip only (no `shlink`):** a bare FHIR R4 `Bundle` (`{"resourceType":"Bundle","type":"collection","entry":[...]}`).
-- **Clinical strip + `shlink`:** card contents `{"bundle":<Bundle>,"shlink":<ShlInput>}`.
-- **`{ shlink }` only:** card contents `{"shlink":<ShlInput>}` (no `Bundle`).
+`shc_decode` ALWAYS emits minified UTF-8 JSON with fixed key order and zero floating-point formatting via `shc2_codec_kit::fhir_bundle::emit_card_contents_with_shl`:
 
-Every `Bundle.entry[]` uses sequential `fullUrl: "resource:N"` (`N = 0, 1, ...`), and every internal reference uses `"resource:N"`.
+- **Clinical strip only (no `shlink`):** `{"bundle":<Bundle>}`
+- **Clinical strip + `shlink`:** `{"bundle":<Bundle>,"shlink":<ShlInput>}`
+- **`{ shlink }` only:** `{"shlink":<ShlInput>}` (no `Bundle`)
 
-## 2. Bundle Entries
+On decode, `Bundle` and every resource carry their closed `shc2-ecg-strip-*` StructureDefinition profile in `meta.profile`, every `Bundle.entry[]` uses sequential `fullUrl: "resource:N"` (`N = 0, 1, ...`), and every internal reference uses `"resource:N"`. On encode, any unique `fullUrl` scheme (`resource:N`, `urn:uuid:...`, or absolute URI) and `ResourceType/id` references are resolved strictly against `Bundle.entry[]`.
 
-| Entry `fullUrl` | Resource | Presence | `id` | `codec-derived` tag? |
+`shc_encode(shc_decode(wire)) === wire` holds bit-for-bit for all valid cards.
+
+## 2. Closed Profile Map & Bundle Entries
+
+| Entry `fullUrl` | Resource | Closed Profile (`https://lab.smarthealth.cards/StructureDefinition/...`) | Presence | `codec-derived` tag? |
 |---|---|---|---|---|
-| `resource:0` | `Patient` | Always | `"0"` | No |
-| `resource:1` | `Device` | Only when `source` is present | `"1"` | No |
-| `resource:k` | `Observation` | One per wire lead in `leads[]` order (`k = (hasDevice ? 2 : 1) + leadIndex`) | `"<k>"` | No |
-| `resource:k` | `Observation` | Four synthesized limb leads (`III`, `aVR`, `aVL`, `aVF`, in that order) **only when `deriveLimbLeads: true`** (`k = (hasDevice ? 2 : 1) + 2 + d`, `d = 0..3`) | `"<k>"` | **Yes** |
+| *(root)* | `Bundle` | `shc2-ecg-strip-bundle` (`type: "collection"`) | Always (when clinical) | No |
+| `resource:0` | `Patient` | `shc2-ecg-strip-patient` | Exactly `1` | No |
+| `resource:1` | `Device` | `shc2-ecg-strip-device` | `0..1` | No |
+| `resource:k` | `Observation` | `shc2-ecg-strip-lead-observation` | `1..12` direct wire leads (`k = (hasDevice ? 2 : 1) + leadIndex`) | No |
+| `resource:k` | `Observation` | `shc2-ecg-strip-derived-lead-observation` | `0` or all `4` synthesized limb leads (`III`, `aVR`, `aVL`, `aVF`) when direct leads are `[I, II]` | **Yes** |
 
 ### 2.1 `Patient` (`resource:0`)
 
-- `resourceType`: `"Patient"`, `id`: `"0"`
-- When `patient.family` or `patient.given` is present: `name: [{ family?, given? }]`
-- When `patient.birthDate` is present: `birthDate`: `"<birthDate>"`
-- When `patient` is omitted, emits `{"resourceType":"Patient","id":"0"}`.
+- `resourceType`: `"Patient"`, `id`: `"0"`, `meta.profile`: `["https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-patient"]`
+- Optional `name`: single `HumanName` carrying `family` (`1..=80` B) and/or `given` (`1..=4` strings, `1..=80` B each)
+- Optional `birthDate`: valid FHIR `date` (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`)
+- Anonymous anchor omitting both `name` and `birthDate` is permitted.
 
 ### 2.2 `Device` (`resource:1`, optional)
 
-Emitted only when `source` is present:
-- `resourceType`: `"Device"`, `id`: `"1"`
-- `deviceName`: `[{"name": source.name, "type": "user-friendly-name"}]`
-- When `source.version` is present: `version`: `[{"value": source.version}]`
+Emitted only when a recording device/software source is present:
+
+- `resourceType`: `"Device"`, `id`: `"1"`, `meta.profile`: `["https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-device"]`
+- `deviceName`: `[{"name": "<1..=160 B>", "type": "user-friendly-name"}]`
+- Optional `version`: `[{"value": "<1..=80 B>"}]`
+- When present, every lead `Observation.device` MUST reference this `Device`; when absent, `Observation.device` MUST be omitted.
 
 ### 2.3 Per-Lead `Observation` (`resource:k`)
 
-For each lead `i` in `leads[]` (`oid = (hasDevice ? 2 : 1) + i`):
+For each wire-encoded lead `i` (`oid = (hasDevice ? 2 : 1) + i`):
 
-- `resourceType`: `"Observation"`, `id`: `"<oid>"`, `status`: `"final"`
+- `resourceType`: `"Observation"`, `id`: `"<oid>"`
+- `meta.profile`: `["https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation"]`
+- `status`: `"final"`
 - `category`: `[{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/observation-category","code":"procedure","display":"Procedure"}]}]`
 - `code`:
-  - For built-in leads (`0..=13`): `coding`: `[{"system":"urn:iso:std:iso:11073:10101","code":"<mdc_code>","display":"<mdc_display>"}]`, `text`: `"ECG Lead <lead>"`.
-  - For custom `CodeableConcept` leads (`lead_id == 15`): emits the caller-supplied `CodeableConcept` verbatim (`coding[]` and/or `text`, zero synthetic URIs).
+  - Built-in leads (`0..=13`): `coding`: `[{"system":"urn:iso:std:iso:11073:10101","code":"<mdc_code>","display":"<mdc_display>"}]`, `text`: `"ECG Lead <lead>"`.
+  - Custom `CodeableConcept` leads (`lead_id == 15`): closed `CodeableConcept` (`coding` `0..4`, `text` `0..1`) preserved verbatim.
 - `subject`: `{"reference":"resource:0"}`
-- `effectiveDateTime`: `recordedAt`
+- `effectiveDateTime`: valid FHIR `dateTime` (`4..=40` ASCII bytes; identical across all leads)
 - `valueSampledData`:
   - `origin`: `{"value":0,"unit":"mV","system":"http://unitsofmeasure.org","code":"mV"}`
-  - `period`: pure-integer decimal milliseconds computed as `round(1_000_000 / sampleRateHz) / 1000` (e.g., `2.778` for 360 Hz, `4` for 250 Hz, `2` for 500 Hz), formatted without trailing fractional zeros
-  - `factor`: pure-integer decimal `microvoltsPerUnit / 1000` mV/unit (e.g., `0.005` for 5 µV/LSB), formatted without trailing fractional zeros
+  - `period`: pure-integer decimal milliseconds computed as `round(1_000_000 / sampleRateHz) / 1000` (e.g., `2.778` for 360 Hz, `4` for 250 Hz, `2` for 500 Hz), formatted without trailing fractional zeros; `shc_encode` inverts `period` uniquely to integer `sampleRateHz` in `50..=1000` Hz
+  - `factor`: pure-integer decimal `microvoltsPerUnit / 1000` mV/unit (`0.001..=1`, at most 3 fractional digits; e.g., `0.005` for 5 µV/LSB)
   - `dimensions`: `1`
-  - `data`: space-separated exact signed base-10 integer ADC samples
-- `interpretation` (when `interpretation` is present): single-element `CodeableConcept` array with optional `coding: [{ system?, code?, display? }]` and optional `text`
-- `note` (when `note` is present): `[{"text": note}]`
-- `device` (when `source` is present): `{"reference":"resource:1"}`
+  - `data`: space-separated canonical signed base-10 integer ADC samples (`-32768..=32767` for direct leads)
+- Optional `interpretation`: single-element closed `CodeableConcept` (`coding` `0..1`, `text` `0..1`; requires `coding[0].code` or `text`; identical across all leads)
+- Optional `note`: `[{"text": "<1..=240 B>"}]` (identical across all leads)
+- Optional `device`: `{"reference":"resource:1"}` (present iff `Device` entry exists)
 
 ## 3. Terminology Bindings
 
-### 3.1 Lead Codes (`urn:iso:std:iso:11073:10101`)
+### 3.1 Built-In Lead Codes (`urn:iso:std:iso:11073:10101`)
 
-| Model `lead` | Wire `lead_id` | MDC Code | MDC Display |
+| Lead | Wire `lead_id` | MDC Code | MDC Display |
 |---|---:|---|---|
 | `I` | `0` | `131329` | `MDC_ECG_ELEC_POTL_I` |
 | `II` | `1` | `131330` | `MDC_ECG_ELEC_POTL_II` |
@@ -84,18 +93,25 @@ For each lead `i` in `leads[]` (`oid = (hasDevice ? 2 : 1) + i`):
 - **Observation category:** `http://terminology.hl7.org/CodeSystem/observation-category` (`procedure`)
 - **Units:** `http://unitsofmeasure.org` (`mV`)
 - **Interpretation:** shorthand wire tags for `http://snomed.info/sct` and `http://loinc.org`, plus arbitrary system URIs
+- **Derived provenance:** `https://lab.smarthealth.cards/CodeSystem/codec-provenance` (`codec-derived`)
 
-## 4. Derived-Artifact Provenance
+## 4. Derived-Artifact Provenance & Verification
 
-When `deriveLimbLeads` is omitted or `false`, `ecg-strip` emits only direct lossless waveform and metadata observations with no `codec-derived` tags.
+When no `codec-derived` limb leads are supplied, `ecg-strip` sets `derive_limb_leads = 0` on the wire and `shc_decode` emits only the direct wire-encoded lead `Observation`s.
 
-When `deriveLimbLeads` is `true` (requiring wire `leads` to be `["I", "II"]` in exact order), `shc_decode` emits `I` (`resource:<base>`) and `II` (`resource:<base+1>`) directly from the wire without `meta.tag`, and deterministically synthesizes four additional limb `Observation` resources — `III` (`MDC#131389`), `aVR` (`MDC#131390`), `aVL` (`MDC#131391`), and `aVF` (`MDC#131392`) — at `resource:<base+2>` through `resource:<base+5>`:
+When `Bundle.entry` contains direct leads `I` and `II` (in order) PLUS all four `Shc2EcgStripDerivedLeadObservation` entries — `III` (`MDC#131389`), `aVR` (`MDC#131390`), `aVL` (`MDC#131391`), and `aVF` (`MDC#131392`) — `shc_encode`:
 
+1. Verifies each derived `Observation` carries `meta.tag` `https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived` and `derivedFrom` referencing leads `I` and `II`.
+2. Verifies shared strip metadata (`subject`, `effectiveDateTime`, `period`, `factor`, `interpretation`, `note`, `device`).
+3. Mathematically verifies **every single sample** `0..N-1` against exact pure-integer Einthoven/Goldberger arithmetic (truncating signed integer division toward zero `/` on `i32`, zero floats):
+   - `III[n] = II[n] - I[n]`
+   - `aVR[n] = -(I[n] + II[n]) / 2`
+   - `aVL[n] = (2 * I[n] - II[n]) / 2`
+   - `aVF[n] = (2 * II[n] - I[n]) / 2`
+4. Rejects any single-sample mismatch, partial derived set, or invalid `derivedFrom` reference as `MALFORMED`, and otherwise sets `derive_limb_leads = 1` on the wire (storing only `I` and `II` losslessly).
+
+On `shc_decode`, when `derive_limb_leads == 1`, the codec emits `I` (`resource:<base>`) and `II` (`resource:<base+1>`) and deterministically reconstructs `III`, `aVR`, `aVL`, and `aVF` at `resource:<base+2>` through `resource:<base+5>` with:
+
+- **`meta.profile`:** `["https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation"]`
 - **`meta.tag`:** `[{"system":"https://lab.smarthealth.cards/CodeSystem/codec-provenance","code":"codec-derived","display":"Derived by codec from leads I and II via Einthoven/Goldberger equations"}]`
-- **`derivedFrom`:** `[{"reference":"resource:<base>"},{"reference":"resource:<base+1>"}]` (referencing the wire-encoded Lead `I` and Lead `II` `Observation`s)
-- **Exact pure-integer sample reconstruction** (zero floating-point arithmetic, truncating signed integer division toward zero `/` on `i32`):
-  - `III[n] = II[n] - I[n]`
-  - `aVR[n] = -(I[n] + II[n]) / 2`
-  - `aVL[n] = (2 * I[n] - II[n]) / 2`
-  - `aVF[n] = (2 * II[n] - I[n]) / 2`
-- **Shared strip fields:** `status: "final"`, `category` (`procedure`), `subject` (`resource:0`), `effectiveDateTime`, `valueSampledData` (`origin`, `period`, `factor`, `dimensions: 1`), and optional `interpretation`, `note`, and `device` match the direct leads.
+- **`derivedFrom`:** `[{"reference":"resource:<base>"},{"reference":"resource:<base+1>"}]`

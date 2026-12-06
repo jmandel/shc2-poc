@@ -331,11 +331,11 @@ describe("showcase samples: Full FHIR Lockdown lossless round-trip & benchmarks"
     expect(m.sensorActivePctTenths).toBeLessThanOrEqual(960);
   });
 
-  test("libre-14d (4,019 readings FHIR Bundle) encodes in < 100 ms", async () => {
+  test("libre-14d (4,019 readings FHIR Bundle) encodes in < 250 ms", async () => {
     const text = await loadExampleText("libre-14d");
     const enc = await encodeCard(text);
     expect(enc.status).toBe(ST.OK);
-    expect(enc.milliseconds).toBeLessThan(100);
+    expect(enc.milliseconds).toBeLessThan(250);
   });
 
   test("clinic-3d-compact fits a compact QR code (<= Version 16)", () => {

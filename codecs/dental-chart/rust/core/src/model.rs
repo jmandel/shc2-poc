@@ -1,11 +1,9 @@
-//! In-memory DentalChart model and strict zero-panic JSON parser for shc_encode.
+//! In-memory DentalChart model, canonical ordering helpers, and deterministic
+//! pure-integer periodontal summary computation.
 
 use crate::util::*;
 use core::cmp::Ordering;
-use shc2_codec_kit::json::JsonReader;
-use shc2_codec_kit::shlink::{
-    parse_shlink_json, ShlInput, MAX_SHL_FLAG_LEN, MAX_SHL_LABEL_LEN, MAX_SHL_URL_LEN,
-};
+use shc2_codec_kit::shlink::ShlInput;
 
 pub const MAX_FAMILY: usize = 64;
 pub const MAX_GIVEN_COUNT: usize = 4;
@@ -152,6 +150,69 @@ impl Chart {
     }
 }
 
+/// Pure-integer periodontal & caries summary computed deterministically from `Chart.teeth`.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct PerioSummary {
+    pub teeth_present: u64,
+    pub teeth_missing: u64,
+    pub teeth_implants: u64,
+    pub sites_probed: u64,
+    pub bop_tenths: u64,
+    pub sites_ge4: u64,
+    pub sites_ge6: u64,
+    pub max_depth: u64,
+    pub active_caries_teeth: u64,
+}
+
+pub fn compute_summary(c: &Chart) -> PerioSummary {
+    let mut s = PerioSummary::default();
+    let mut bop_sites = 0u64;
+    let mut bop_eval = 0u64;
+
+    for i in 0..32 {
+        let t = at(&c.teeth, i);
+        match t.status {
+            ST_PRESENT => s.teeth_present += 1,
+            ST_MISSING => s.teeth_missing += 1,
+            ST_IMPLANT => s.teeth_implants += 1,
+            _ => {}
+        }
+        if t.has_probing {
+            for k in 0..6 {
+                let mm = at(&t.probing, k) as u64;
+                s.sites_probed += 1;
+                if mm >= 4 {
+                    s.sites_ge4 += 1;
+                }
+                if mm >= 6 {
+                    s.sites_ge6 += 1;
+                }
+                if mm > s.max_depth {
+                    s.max_depth = mm;
+                }
+            }
+        }
+        if t.has_bop {
+            bop_eval += 6;
+            for k in 0..6 {
+                if ((t.bop_mask >> k) & 1) != 0 {
+                    bop_sites += 1;
+                }
+            }
+        }
+        if !t.caries.is_empty() {
+            s.active_caries_teeth += 1;
+        }
+    }
+
+    s.bop_tenths = if bop_eval > 0 {
+        (bop_sites * 1000 + bop_eval / 2) / bop_eval
+    } else {
+        0
+    };
+    s
+}
+
 fn opt_bytes_cmp(a_has: bool, a: &[u8], b_has: bool, b: &[u8]) -> Ordering {
     match a_has.cmp(&b_has) {
         Ordering::Equal => {
@@ -282,522 +343,4 @@ pub fn sort_restorations(
         put(&mut t.restorations, j, key);
         i += 1;
     }
-}
-
-// --- Strict zero-panic JSON parser using shc2_codec_kit::JsonReader ---
-
-fn mark_seen(seen: &mut u32, bit: u32) -> R<()> {
-    if (*seen & bit) != 0 {
-        return Err(malformed("duplicate JSON field"));
-    }
-    *seen |= bit;
-    Ok(())
-}
-
-fn parse_text_field<M: Mem>(
-    jr: &mut JsonReader<'_>,
-    m: &mut M,
-    buf: &mut Buf,
-    max_len: usize,
-    strict: bool,
-) -> R<StrRef> {
-    let s = jr.parse_str(m, buf, max_len + 1).map_err(|e| {
-        if e.st == St::Limit {
-            malformed("string exceeds field length limit")
-        } else {
-            e
-        }
-    })?;
-    let slice = buf.slice_ref(s);
-    if slice.is_empty() || slice.len() > max_len {
-        return Err(malformed("string length out of bounds"));
-    }
-    if strict {
-        if !is_valid_strict_text(slice, max_len) {
-            return Err(malformed("invalid UTF-8 or control char in string"));
-        }
-    } else if !is_valid_text(slice) {
-        return Err(malformed("invalid UTF-8 or control char in string"));
-    }
-    Ok(s)
-}
-
-fn parse_i32_exact(jr: &mut JsonReader<'_>) -> R<i32> {
-    let neg = if jr.peek() == Some(b'-') {
-        jr.expect(b'-')?;
-        true
-    } else {
-        false
-    };
-    let v = jr.parse_u64()?;
-    if neg && v == 0 {
-        return Err(malformed("negative zero not allowed"));
-    }
-    if v > i32::MAX as u64 {
-        return Err(malformed("integer overflow"));
-    }
-    Ok(if neg { -(v as i32) } else { v as i32 })
-}
-
-fn parse_coding<M: Mem>(jr: &mut JsonReader<'_>, m: &mut M, buf: &mut Buf) -> R<Coding> {
-    let mut c = Coding::default();
-    let mut seen = 0u32;
-    jr.read_object(|r, key| {
-        if key == b"system" {
-            mark_seen(&mut seen, 1)?;
-            c.system = parse_text_field(r, m, buf, MAX_CC_SYSTEM_LEN, true)?;
-            c.has_system = true;
-        } else if key == b"code" {
-            mark_seen(&mut seen, 2)?;
-            c.code = parse_text_field(r, m, buf, MAX_CC_CODE_LEN, true)?;
-            c.has_code = true;
-        } else if key == b"display" {
-            mark_seen(&mut seen, 4)?;
-            c.display = parse_text_field(r, m, buf, MAX_CC_DISPLAY_LEN, true)?;
-            c.has_display = true;
-        } else {
-            return Err(malformed("unknown field in Coding"));
-        }
-        Ok(())
-    })?;
-    if !c.has_system && !c.has_code && !c.has_display {
-        return Err(malformed("Coding requires at least one of system, code, or display"));
-    }
-    Ok(c)
-}
-
-#[inline(never)]
-fn parse_cc<M: Mem>(
-    jr: &mut JsonReader<'_>,
-    m: &mut M,
-    buf: &mut Buf,
-    codings: &mut Av<Coding>,
-) -> R<CustomCc> {
-    let mut cc = CustomCc::default();
-    let mut seen = 0u32;
-    jr.read_object(|r, key| {
-        if key == b"coding" {
-            mark_seen(&mut seen, 1)?;
-            if codings.n > u16::MAX as usize {
-                return Err(limit("too many codings in card"));
-            }
-            cc.coding_start = codings.n as u16;
-            let mut count = 0usize;
-            r.read_array(|ra| {
-                if count >= MAX_CC_CODINGS {
-                    return Err(limit("CodeableConcept.coding exceeds 4 entries"));
-                }
-                let c = parse_coding(ra, m, buf)?;
-                codings.push(m, c)?;
-                count += 1;
-                Ok(())
-            })?;
-            if count == 0 {
-                return Err(malformed("CodeableConcept.coding must not be empty"));
-            }
-            cc.coding_len = count as u8;
-        } else if key == b"text" {
-            mark_seen(&mut seen, 2)?;
-            cc.text = parse_text_field(r, m, buf, MAX_CC_TEXT_LEN, true)?;
-            cc.has_text = true;
-        } else {
-            return Err(malformed("unknown field in CodeableConcept"));
-        }
-        Ok(())
-    })?;
-    if cc.coding_len == 0 && !cc.has_text {
-        return Err(malformed("CodeableConcept requires non-empty coding or text"));
-    }
-    Ok(cc)
-}
-
-fn parse_surface_set<M: Mem>(
-    jr: &mut JsonReader<'_>,
-    m: &mut M,
-    c: &mut Chart,
-) -> R<SurfaceSet> {
-    let mut set = SurfaceSet::default();
-    if c.custom_ccs.n > u16::MAX as usize {
-        return Err(limit("too many custom CodeableConcepts in card"));
-    }
-    set.custom_start = c.custom_ccs.n as u16;
-    let mut total = 0usize;
-    let mut custom_count = 0usize;
-    let mut sb = [0u8; 8];
-    jr.read_array(|ra| {
-        match ra.peek() {
-            Some(b'"') => {
-                let s = ra.parse_key(&mut sb)?;
-                let bit = match s {
-                    b"M" => 1u8 << 0,
-                    b"O" => 1u8 << 1,
-                    b"D" => 1u8 << 2,
-                    b"B" => 1u8 << 3,
-                    b"L" => 1u8 << 4,
-                    b"I" => 1u8 << 5,
-                    b"F" => 1u8 << 6,
-                    b"R" => 1u8 << 7,
-                    _ => return Err(malformed("invalid tooth surface")),
-                };
-                if (set.mask & bit) != 0 {
-                    return Err(malformed("duplicate tooth surface"));
-                }
-                set.mask |= bit;
-            }
-            Some(b'{') => {
-                if custom_count >= MAX_CUSTOM_SURFACES {
-                    return Err(limit("custom surfaces exceed 4 entries"));
-                }
-                let cc = parse_cc(ra, m, &mut c.text, &mut c.codings)?;
-                c.custom_ccs.push(m, cc)?;
-                custom_count += 1;
-            }
-            _ => return Err(malformed("expected surface code or CodeableConcept")),
-        }
-        total += 1;
-        Ok(())
-    })?;
-    if total == 0 {
-        return Err(malformed("surfaces array must not be empty"));
-    }
-    set.custom_len = custom_count as u8;
-    Ok(set)
-}
-
-pub fn parse_model_json<M: Mem>(m: &mut M, inp: &[u8]) -> R<Chart> {
-    let mut jr = JsonReader::new(inp);
-    let mut c = Chart::new(m)?;
-    let mut seen = 0u32;
-    let mut tmp = Buf::new(m, 32)?;
-
-    jr.read_object(|r, key| {
-        if key == b"patient" {
-            mark_seen(&mut seen, 1)?;
-            parse_patient(r, m, &mut c, &mut tmp)?;
-        } else if key == b"provider" {
-            mark_seen(&mut seen, 2)?;
-            parse_provider(r, m, &mut c)?;
-        } else if key == b"examDate" {
-            mark_seen(&mut seen, 4)?;
-            tmp.n = 0;
-            let sr = r.parse_str(m, &mut tmp, 16)?;
-            let days = parse_date_since(tmp.slice_ref(sr), 2000, 2099, EPOCH2000)
-                .ok_or(malformed("invalid examDate (expected YYYY-MM-DD in 2000..2099)"))?;
-            c.exam_date_days = days as u16;
-        } else if key == b"teeth" {
-            mark_seen(&mut seen, 8)?;
-            parse_teeth(r, m, &mut c)?;
-        } else if key == b"note" {
-            mark_seen(&mut seen, 16)?;
-            c.note = parse_text_field(r, m, &mut c.text, MAX_NOTE, false)?;
-        } else if key == b"shlink" {
-            mark_seen(&mut seen, 32)?;
-            let shl = parse_shlink_json(r, m, &mut c.text)?;
-            if !is_valid_strict_text(c.text.slice_ref(shl.url), MAX_SHL_URL_LEN) {
-                return Err(malformed("invalid shlink.url"));
-            }
-            if shl.has_exp && shl.exp > MAX_SAFE_INT {
-                return Err(malformed("shlink.exp exceeds safe integer range"));
-            }
-            if shl.has_flag && !is_valid_strict_text(c.text.slice_ref(shl.flag), MAX_SHL_FLAG_LEN) {
-                return Err(malformed("invalid shlink.flag"));
-            }
-            if shl.has_label
-                && !is_valid_strict_text(c.text.slice_ref(shl.label), MAX_SHL_LABEL_LEN)
-            {
-                return Err(malformed("invalid shlink.label"));
-            }
-            c.shlink = shl;
-        } else {
-            return Err(malformed("unknown top-level field in DentalChart"));
-        }
-        Ok(())
-    })?;
-
-    jr.ensure_eof()?;
-
-    let clinical_bits = seen & 31;
-    if clinical_bits == 0 {
-        if c.shlink.present {
-            c.has_clinical = false;
-            return Ok(c);
-        }
-        return Err(malformed("DentalChart requires patient, examDate, and teeth (or shlink)"));
-    }
-    if (seen & (1 | 4 | 8)) != (1 | 4 | 8) {
-        return Err(malformed("DentalChart requires patient, examDate, and teeth"));
-    }
-    c.has_clinical = true;
-    Ok(c)
-}
-
-fn parse_patient<M: Mem>(
-    jr: &mut JsonReader<'_>,
-    m: &mut M,
-    c: &mut Chart,
-    tmp: &mut Buf,
-) -> R<()> {
-    let mut seen = 0u32;
-    jr.read_object(|r, key| {
-        if key == b"family" {
-            mark_seen(&mut seen, 1)?;
-            c.family = parse_text_field(r, m, &mut c.text, MAX_FAMILY, false)?;
-        } else if key == b"given" {
-            mark_seen(&mut seen, 2)?;
-            let mut gc = 0usize;
-            r.read_array(|ra| {
-                if gc >= MAX_GIVEN_COUNT {
-                    return Err(malformed("patient.given exceeds 4 entries"));
-                }
-                let g = parse_text_field(ra, m, &mut c.text, MAX_GIVEN_LEN, false)?;
-                put(&mut c.given, gc, g);
-                gc += 1;
-                Ok(())
-            })?;
-            if gc == 0 {
-                return Err(malformed("patient.given must not be empty when present"));
-            }
-            c.given_count = gc as u8;
-        } else if key == b"birthDate" {
-            mark_seen(&mut seen, 4)?;
-            tmp.n = 0;
-            let sr = r.parse_str(m, tmp, 16)?;
-            let days = parse_date_since(tmp.slice_ref(sr), 1900, 2099, EPOCH1900)
-                .ok_or(malformed("invalid patient.birthDate"))?;
-            c.has_birth_date = true;
-            c.birth_date_days = days;
-        } else {
-            return Err(malformed("unknown field in patient"));
-        }
-        Ok(())
-    })
-}
-
-fn parse_provider<M: Mem>(jr: &mut JsonReader<'_>, m: &mut M, c: &mut Chart) -> R<()> {
-    let mut seen = 0u32;
-    jr.read_object(|r, key| {
-        if key == b"name" {
-            mark_seen(&mut seen, 1)?;
-            c.provider = parse_text_field(r, m, &mut c.text, MAX_PROVIDER, false)?;
-        } else {
-            return Err(malformed("unknown field in provider"));
-        }
-        Ok(())
-    })?;
-    if seen == 0 {
-        return Err(malformed("provider requires name"));
-    }
-    Ok(())
-}
-
-fn parse_teeth<M: Mem>(jr: &mut JsonReader<'_>, m: &mut M, c: &mut Chart) -> R<()> {
-    let mut seen_mask = 0u32;
-    jr.read_array(|ra| {
-        let (tooth_num, mut tooth) = parse_tooth(ra, m, c)?;
-        let idx = (tooth_num - 1) as usize;
-        let bit = 1u32 << idx;
-        if (seen_mask & bit) != 0 {
-            return Err(malformed("duplicate tooth number"));
-        }
-        seen_mask |= bit;
-        if tooth.rest_count > 1 {
-            sort_restorations(&mut tooth, &c.text, &c.codings, &c.custom_ccs);
-        }
-        put(&mut c.teeth, idx, tooth);
-        Ok(())
-    })
-}
-
-fn parse_tooth<M: Mem>(jr: &mut JsonReader<'_>, m: &mut M, c: &mut Chart) -> R<(u8, Tooth)> {
-    let mut t = Tooth::default();
-    let mut tooth_num = 0u8;
-    let mut seen = 0u32;
-    let mut sb = [0u8; 24];
-
-    jr.read_object(|r, key| {
-        if key == b"tooth" {
-            mark_seen(&mut seen, 1)?;
-            let n = r.parse_u64()?;
-            if !(1..=32).contains(&n) {
-                return Err(malformed("tooth number must be in 1..32"));
-            }
-            tooth_num = n as u8;
-        } else if key == b"status" {
-            mark_seen(&mut seen, 2)?;
-            match r.peek() {
-                Some(b'{') => {
-                    t.status = ST_CUSTOM;
-                    t.status_cc = parse_cc(r, m, &mut c.text, &mut c.codings)?;
-                }
-                Some(b'"') => {
-                    let s = r.parse_key(&mut sb)?;
-                    t.status = match s {
-                        b"present" => ST_PRESENT,
-                        b"missing" => ST_MISSING,
-                        b"implant" => ST_IMPLANT,
-                        b"unerupted" => ST_UNERUPTED,
-                        b"root-tip" => ST_ROOT_TIP,
-                        _ => return Err(malformed("invalid tooth status")),
-                    };
-                }
-                _ => return Err(malformed("invalid tooth status")),
-            }
-        } else if key == b"probingMm" {
-            mark_seen(&mut seen, 4)?;
-            t.has_probing = true;
-            let mut idx = 0usize;
-            r.read_array(|ra| {
-                if idx >= 6 {
-                    return Err(malformed("probingMm must have exactly 6 values"));
-                }
-                let v = ra.parse_u64()?;
-                if v > 15 {
-                    return Err(malformed("probingMm values must be 0..15"));
-                }
-                put(&mut t.probing, idx, v as u8);
-                idx += 1;
-                Ok(())
-            })?;
-            if idx != 6 {
-                return Err(malformed("probingMm must have exactly 6 values"));
-            }
-        } else if key == b"marginMm" {
-            mark_seen(&mut seen, 8)?;
-            t.has_margin = true;
-            let mut idx = 0usize;
-            r.read_array(|ra| {
-                if idx >= 6 {
-                    return Err(malformed("marginMm must have exactly 6 values"));
-                }
-                let v = parse_i32_exact(ra)?;
-                if !(-10..=10).contains(&v) {
-                    return Err(malformed("marginMm values must be -10..10"));
-                }
-                put(&mut t.margin, idx, v as i8);
-                idx += 1;
-                Ok(())
-            })?;
-            if idx != 6 {
-                return Err(malformed("marginMm must have exactly 6 values"));
-            }
-        } else if key == b"bop" {
-            mark_seen(&mut seen, 16)?;
-            t.has_bop = true;
-            let mut idx = 0usize;
-            let mut bm = 0u8;
-            r.read_array(|ra| {
-                if idx >= 6 {
-                    return Err(malformed("bop must have exactly 6 values"));
-                }
-                if ra.parse_bool()? {
-                    bm |= 1u8 << idx;
-                }
-                idx += 1;
-                Ok(())
-            })?;
-            if idx != 6 {
-                return Err(malformed("bop must have exactly 6 values"));
-            }
-            t.bop_mask = bm;
-        } else if key == b"mobility" {
-            mark_seen(&mut seen, 32)?;
-            let v = r.parse_u64()?;
-            if v > 3 {
-                return Err(malformed("mobility must be 0..3"));
-            }
-            t.mobility = (v + 1) as u8;
-        } else if key == b"furcation" {
-            mark_seen(&mut seen, 64)?;
-            let v = r.parse_u64()?;
-            if v > 3 {
-                return Err(malformed("furcation must be 0..3"));
-            }
-            t.furcation = (v + 1) as u8;
-        } else if key == b"caries" {
-            mark_seen(&mut seen, 128)?;
-            t.caries = parse_surface_set(r, m, c)?;
-        } else if key == b"restorations" {
-            mark_seen(&mut seen, 256)?;
-            let mut rc = 0usize;
-            r.read_array(|ra| {
-                if rc >= MAX_RESTORATIONS {
-                    return Err(malformed("too many restorations on one tooth (max 6)"));
-                }
-                let rest = parse_restoration(ra, m, c)?;
-                put(&mut t.restorations, rc, rest);
-                rc += 1;
-                Ok(())
-            })?;
-            if rc == 0 {
-                return Err(malformed("restorations array must not be empty when present"));
-            }
-            t.rest_count = rc as u8;
-        } else {
-            return Err(malformed("unknown field in ToothFinding"));
-        }
-        Ok(())
-    })?;
-
-    if tooth_num == 0 || (seen & 2) == 0 {
-        return Err(malformed("ToothFinding requires tooth and status"));
-    }
-    let can_probe = t.status == ST_PRESENT || t.status == ST_IMPLANT || t.status == ST_CUSTOM;
-    if !can_probe
-        && (t.has_probing || t.has_margin || t.has_bop || t.mobility != 0 || t.furcation != 0)
-    {
-        return Err(malformed("periodontal findings not allowed for this tooth status"));
-    }
-    let can_caries = t.status == ST_PRESENT || t.status == ST_ROOT_TIP || t.status == ST_CUSTOM;
-    if !t.caries.is_empty() && !can_caries {
-        return Err(malformed("caries not allowed for this tooth status"));
-    }
-    if t.rest_count != 0 && t.status == ST_UNERUPTED {
-        return Err(malformed("restorations not allowed on unerupted teeth"));
-    }
-    Ok((tooth_num, t))
-}
-
-fn parse_restoration<M: Mem>(
-    jr: &mut JsonReader<'_>,
-    m: &mut M,
-    c: &mut Chart,
-) -> R<Restoration> {
-    let mut rest = Restoration::default();
-    let mut seen = 0u32;
-    let mut sb = [0u8; 24];
-    jr.read_object(|r, key| {
-        if key == b"kind" {
-            mark_seen(&mut seen, 1)?;
-            match r.peek() {
-                Some(b'{') => {
-                    rest.kind = RK_CUSTOM;
-                    rest.kind_cc = parse_cc(r, m, &mut c.text, &mut c.codings)?;
-                }
-                Some(b'"') => {
-                    let s = r.parse_key(&mut sb)?;
-                    rest.kind = match s {
-                        b"amalgam" => RK_AMALGAM,
-                        b"composite" => RK_COMPOSITE,
-                        b"crown" => RK_CROWN,
-                        b"veneer" => RK_VENEER,
-                        b"pontic" => RK_PONTIC,
-                        b"root-canal" => RK_ROOT_CANAL,
-                        b"sealant" => RK_SEALANT,
-                        _ => return Err(malformed("invalid restoration kind")),
-                    };
-                }
-                _ => return Err(malformed("invalid restoration kind")),
-            }
-        } else if key == b"surfaces" {
-            mark_seen(&mut seen, 2)?;
-            rest.surfaces = parse_surface_set(r, m, c)?;
-        } else {
-            return Err(malformed("unknown field in restoration"));
-        }
-        Ok(())
-    })?;
-    if (seen & 1) == 0 {
-        return Err(malformed("restoration requires kind"));
-    }
-    Ok(rest)
 }

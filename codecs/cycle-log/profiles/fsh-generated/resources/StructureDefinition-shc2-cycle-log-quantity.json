@@ -1,0 +1,61 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-cycle-log-quantity",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-quantity",
+  "version": "0.1.0",
+  "name": "Shc2CycleLogQuantity",
+  "title": "SHC2 Cycle-Log Closed UCUM Quantity",
+  "status": "draft",
+  "description": "Closed UCUM Quantity carrying value, unit, system (UCUM), and code (unit = code).",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Quantity",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/SimpleQuantity",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Quantity",
+        "path": "Quantity",
+        "constraint": [
+          {
+            "key": "shc2-cy-qty-unit-eq-code",
+            "severity": "error",
+            "human": "UCUM Quantity.unit must equal Quantity.code",
+            "expression": "unit = code",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-quantity"
+          }
+        ]
+      },
+      {
+        "id": "Quantity.extension",
+        "path": "Quantity.extension",
+        "max": "0"
+      },
+      {
+        "id": "Quantity.value",
+        "path": "Quantity.value",
+        "min": 1
+      },
+      {
+        "id": "Quantity.unit",
+        "path": "Quantity.unit",
+        "min": 1,
+        "maxLength": 64
+      },
+      {
+        "id": "Quantity.system",
+        "path": "Quantity.system",
+        "min": 1,
+        "fixedUri": "http://unitsofmeasure.org"
+      },
+      {
+        "id": "Quantity.code",
+        "path": "Quantity.code",
+        "min": 1,
+        "maxLength": 64
+      }
+    ]
+  }
+}

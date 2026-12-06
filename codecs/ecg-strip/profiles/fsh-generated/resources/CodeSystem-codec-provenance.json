@@ -1,0 +1,20 @@
+{
+  "resourceType": "CodeSystem",
+  "status": "draft",
+  "content": "complete",
+  "name": "Shc2CodecProvenanceCS",
+  "id": "codec-provenance",
+  "title": "SHC2 Codec Provenance",
+  "description": "Provenance tags distinguishing deterministically codec-synthesized limb lead Observations (III, aVR, aVL, aVF) from wire-encoded ECG leads.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+  "concept": [
+    {
+      "code": "codec-derived",
+      "display": "Derived by codec from leads I and II via Einthoven/Goldberger equations"
+    }
+  ],
+  "caseSensitive": true,
+  "experimental": false,
+  "count": 1
+}

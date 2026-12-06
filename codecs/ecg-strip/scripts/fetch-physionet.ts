@@ -5,12 +5,11 @@
  *  - European ST-T Database (https://physionet.org/content/edb/1.0.0/)
  *
  * Verifies every selected 10-second window against the database's cardiologist
- * `.atr` annotations and writes canonical `EcgStrip` JSON examples into `../examples/`.
+ * `.atr` annotations and writes closed FHIR R4 `EcgStripBundleCard` JSON examples into `../examples/`.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { EcgStrip, LeadName } from "../model.d.ts";
-import { validateEcgStrip } from "../test-helpers.ts";
+import { buildEcgStripCard, validateEcgStripCard, type LeadName } from "../test-helpers.ts";
 
 const MITDB_BASE = "https://physionet.org/files/mitdb/1.0.0/";
 const EDB_BASE = "https://physionet.org/files/edb/1.0.0/";
@@ -111,7 +110,7 @@ const STRIPS: StripSpec[] = [
     interpretation: {
       system: "http://snomed.info/sct",
       code: "426783006",
-      display: "Sinus rhythm",
+      display: "ECG: sinus rhythm",
       text: "Normal sinus rhythm (~74 bpm)",
     },
     verify: (anns) => {
@@ -181,7 +180,7 @@ const STRIPS: StripSpec[] = [
     interpretation: {
       system: "http://snomed.info/sct",
       code: "164909002",
-      display: "Left bundle branch block",
+      display: "Electrocardiogram: left bundle branch block",
       text: "Complete left bundle branch block (wide notched QRS)",
     },
     verify: (anns) => {
@@ -269,7 +268,7 @@ const STRIPS: StripSpec[] = [
     interpretation: {
       system: "http://snomed.info/sct",
       code: "164931005",
-      display: "ST segment elevation",
+      display: "ST elevation",
       text: "Acute ST-segment elevation (+0.20 mV inferior myocardial ischemia, RCA)",
     },
     verify: (anns) => {
@@ -319,7 +318,7 @@ for (const spec of STRIPS) {
   const samples = spec.channel === 0 ? c0 : c1;
 
   const dbLabel = spec.db === "mitdb" ? "PhysioNet MIT-BIH Arrhythmia DB" : "PhysioNet European ST-T DB";
-  const strip: EcgStrip = {
+  const card = buildEcgStripCard({
     patient: spec.patient,
     source: { name: dbLabel, version: `${spec.db}/${spec.record}` },
     recordedAt: spec.recordedAt,
@@ -328,12 +327,12 @@ for (const spec of STRIPS) {
     interpretation: spec.interpretation,
     note: `${dbLabel} ${spec.record} (${lead}) @ ${fmtOffset(spec.startSec)} (${spec.durSec}s, ODC-By 1.0)`,
     leads: [{ lead, samples }],
-  };
+  });
 
-  const errs = validateEcgStrip(strip);
+  const errs = validateEcgStripCard(card);
   if (errs.length) throw new Error(`${spec.id} validation failed: ${errs.join("; ")}`);
 
   const outPath = `${examplesDir}${spec.id}.json`;
-  writeFileSync(outPath, JSON.stringify(strip) + "\n", "utf8");
+  writeFileSync(outPath, JSON.stringify(card) + "\n", "utf8");
   console.log(`✓ ${spec.id.padEnd(9)} ${spec.db}/${spec.record.padEnd(5)} ${lead.padEnd(5)} ${fs}Hz ${numSamples} smp | ${summary}`);
 }

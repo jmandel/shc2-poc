@@ -29,7 +29,7 @@ Unless stated otherwise:
 
 A `cycle-log` codec input begins with byte `0` (`hdr`), selecting one of three canonical wire layouts:
 
-- **Clinical-only (`hdr >> 6 != 3`, zero extra header bytes):** starts directly at the string pool section (`0x00` or `mode ∈ {0, 1, 2}`), followed by the range-coder stream. Decodes to a bare FHIR R4 `Bundle`.
+- **Clinical-only (`hdr >> 6 != 3`, zero extra header bytes):** starts directly at the string pool section (`0x00` or `mode ∈ {0, 1, 2}`), followed by the range-coder stream. Decodes to `{"bundle":<Bundle>}`.
 - **Link-only (`hdr == 0xC0`, `{ shlink }` with no clinical fields):**
   1. Lead byte `0xC0`.
   2. **String pool** (`shc2-codec-kit::strpool`, `PoolProfile::Deflate32k`) containing `shlink`'s text fields (`url` suffix/body, custom `flag` if any, `label` if any).

@@ -1,43 +1,549 @@
 {
-  "description": "Summary-with-link pediatric growth card (preterm gestational age in days, mid-parental height, provider, posture override, bone age, visit notes, and embedded link) plus negative rejection vectors.",
+  "description": "Summary-with-link pediatric growth card (preterm gestational age in days, coded mid-parental height, provider, posture override, bone age, per-observation notes, and embedded link) plus negative rejection vectors.",
   "vectors": [
     {
       "name": "summary-with-link",
-      "description": "Preterm growth curve carrying an embedded SMART Health Link (pooled url/label, unpooled 32-byte key), posture override at 24m, bone age, and codec-derived BMI.",
+      "description": "Preterm growth curve carrying an embedded SMART Health Link (pooled url/label, unpooled 32-byte key), posture override at 24m, bone age, per-observation notes, and codec-derived BMI.",
       "codec": "growth-chart",
       "model": {
-        "patient": {
-          "family": "Okafor",
-          "given": [
-            "Amara"
-          ],
-          "birthDate": "2023-05-08",
-          "sex": "female",
-          "gestationalAgeWeeks": 31,
-          "gestationalAgeDays": 4,
-          "midParentalHeightMm": 1655
-        },
-        "provider": {
-          "name": "Dr. Hannah Lindqvist, MD",
-          "clinicName": "Cascade NICU Follow-Up Clinic"
-        },
-        "visits": [
-          {
-            "date": "2023-05-08",
-            "heightMm": 412,
-            "weightDecagrams": 158,
-            "headCircumferenceMm": 290,
-            "note": "Born at 31w4d"
+        "bundle": {
+          "resourceType": "Bundle",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bundle"
+            ]
           },
-          {
-            "date": "2025-05-10",
-            "heightMm": 864,
-            "heightPosition": "recumbent",
-            "weightDecagrams": 1175,
-            "boneAgeMonths": 22,
-            "note": "Measured recumbent; catch-up complete"
-          }
-        ],
+          "type": "collection",
+          "entry": [
+            {
+              "fullUrl": "resource:0",
+              "resource": {
+                "resourceType": "Patient",
+                "id": "0",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-patient"
+                  ]
+                },
+                "name": [
+                  {
+                    "family": "Okafor",
+                    "given": [
+                      "Amara"
+                    ]
+                  }
+                ],
+                "gender": "female",
+                "birthDate": "2023-05-08"
+              }
+            },
+            {
+              "fullUrl": "resource:1",
+              "resource": {
+                "resourceType": "Practitioner",
+                "id": "1",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-practitioner"
+                  ]
+                },
+                "name": [
+                  {
+                    "text": "Dr. Hannah Lindqvist, MD"
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:2",
+              "resource": {
+                "resourceType": "Organization",
+                "id": "2",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-organization"
+                  ]
+                },
+                "name": "Cascade NICU Follow-Up Clinic"
+              }
+            },
+            {
+              "fullUrl": "resource:3",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "gestational-age",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-gestational-age"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "exam",
+                        "display": "Exam"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "76516-4",
+                      "display": "Gestational age--at birth"
+                    },
+                    {
+                      "system": "http://loinc.org",
+                      "code": "18185-9",
+                      "display": "Gestational age"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2023-05-08",
+                "valueQuantity": {
+                  "value": 221,
+                  "unit": "d",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "d"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:4",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "mid-parental-height",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-mid-parental-height"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "exam",
+                        "display": "Exam"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/growth-chart",
+                      "code": "mid-parental-height",
+                      "display": "Mid-parental target height"
+                    }
+                  ],
+                  "text": "Mid-parental target height"
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "valueQuantity": {
+                  "value": 165.5,
+                  "unit": "cm",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "cm"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:5",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "v-0-height",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "8302-2",
+                      "display": "Body height"
+                    },
+                    {
+                      "system": "http://loinc.org",
+                      "code": "8306-3",
+                      "display": "Body height --lying"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2023-05-08",
+                "performer": [
+                  {
+                    "reference": "resource:1"
+                  },
+                  {
+                    "reference": "resource:2"
+                  }
+                ],
+                "valueQuantity": {
+                  "value": 41.2,
+                  "unit": "cm",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "cm"
+                },
+                "note": [
+                  {
+                    "text": "Born at 31w4d"
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:6",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "v-0-weight",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "29463-7",
+                      "display": "Body weight"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2023-05-08",
+                "performer": [
+                  {
+                    "reference": "resource:1"
+                  },
+                  {
+                    "reference": "resource:2"
+                  }
+                ],
+                "valueQuantity": {
+                  "value": 1.58,
+                  "unit": "kg",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "kg"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:7",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "v-0-head-circ",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "9843-4",
+                      "display": "Head Occipital-frontal circumference"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2023-05-08",
+                "performer": [
+                  {
+                    "reference": "resource:1"
+                  },
+                  {
+                    "reference": "resource:2"
+                  }
+                ],
+                "valueQuantity": {
+                  "value": 29,
+                  "unit": "cm",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "cm"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:8",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "v-1-height",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "8302-2",
+                      "display": "Body height"
+                    },
+                    {
+                      "system": "http://loinc.org",
+                      "code": "8306-3",
+                      "display": "Body height --lying"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2025-05-10",
+                "performer": [
+                  {
+                    "reference": "resource:1"
+                  },
+                  {
+                    "reference": "resource:2"
+                  }
+                ],
+                "valueQuantity": {
+                  "value": 86.4,
+                  "unit": "cm",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "cm"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:9",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "v-1-weight",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "29463-7",
+                      "display": "Body weight"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2025-05-10",
+                "performer": [
+                  {
+                    "reference": "resource:1"
+                  },
+                  {
+                    "reference": "resource:2"
+                  }
+                ],
+                "valueQuantity": {
+                  "value": 11.75,
+                  "unit": "kg",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "kg"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:10",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "v-1-bmi",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bmi"
+                  ],
+                  "tag": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                      "code": "codec-derived",
+                      "display": "Computed deterministically by WASM codec from height and weight"
+                    }
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "39156-5",
+                      "display": "Body mass index (BMI) [Ratio]"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2025-05-10",
+                "valueQuantity": {
+                  "value": 15.7,
+                  "unit": "kg/m2",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "kg/m2"
+                },
+                "derivedFrom": [
+                  {
+                    "reference": "resource:8"
+                  },
+                  {
+                    "reference": "resource:9"
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:11",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "v-1-bone-age",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bone-age"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "imaging",
+                        "display": "Imaging"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "85151-9",
+                      "display": "XR Bone age"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2025-05-10",
+                "performer": [
+                  {
+                    "reference": "resource:1"
+                  },
+                  {
+                    "reference": "resource:2"
+                  }
+                ],
+                "valueQuantity": {
+                  "value": 22,
+                  "unit": "mo",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "mo"
+                },
+                "note": [
+                  {
+                    "text": "Measured recumbent; catch-up complete"
+                  }
+                ]
+              }
+            }
+          ]
+        },
         "shlink": {
           "url": "https://lab.smarthealth.cards/demo-shl/nicu-discharge.jwe",
           "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
@@ -46,14 +552,18 @@
           "label": "NICU discharge summary"
         }
       },
-      "inputHex": "017f44ebee1dead0cd41618686e30e81441bc351a4be7e0757f3074e88671ac46441d5a73fb43d6b39af7f17b700cf33438c263bb8eb4167bc866f7f1c45a55c922a2f156f9e4438db8a4758de2d7171fcdde50ead39fda123ac6f16b882b6a505b18732b200b87c3cbdfe7943a486b662903146d4dc48ff5611178dfc56c022b4c264e50f1067feaffc4e38f000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1ff0163df0c0e0100e835004016b701778807f20f16",
-      "cardHex": "0048839980539dc0ba97c4813a78117fb9bfa9d6de0256bf6e0f06f6c76a4b1a28017f44ebee1dead0cd41618686e30e81441bc351a4be7e0757f3074e88671ac46441d5a73fb43d6b39af7f17b700cf33438c263bb8eb4167bc866f7f1c45a55c922a2f156f9e4438db8a4758de2d7171fcdde50ead39fda123ac6f16b882b6a505b18732b200b87c3cbdfe7943a486b662903146d4dc48ff5611178dfc56c022b4c264e50f1067feaffc4e38f000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1ff0163df0c0e0100e835004016b701778807f20f169ab9",
-      "qrText": "shc2:/00079730053239709542483565280774320492551036533731000658330138642166561303911593414391939970635299655718403103902731905191708241186484460206702614823127107534284274771775507330265465157355151081065634512616810344180071558313834818191596981187371813530936861795058937900401320847023292204097139034369668472836792566853764914501033382128348143413284609578664013870153901604694048109731954524505087923440340592771688142263480320045389912368989283618781685355747267836642470216017274278740489466255907675548875956403941753081364544063936664158883700253139641",
+      "inputHex": "017f44ebee1dead0cd41618686e30e81441bc351a4be7e0757f3074e88671ac46441d5a73fb43d6b39af7f17b700cf33438c263bb8eb4167bc866f7f1c45a55c922a2f156f9e4438db8a4758de2d7171fcdde50ead39fda123ac6f16b882b6a505b18732b200b87c3cbdfe7943a486b662903146d4dc48ff5611178dfc56c022b4c264e50f1067feaffc4e38f000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1ff0163df0c0e0100e06a40400b4dc05dc403bc83c2d0",
+      "cardHex": "001e2edb257c4f460976d924c330c8d8964d6ef1331cd68b2d39ada48a06cabb37017f44ebee1dead0cd41618686e30e81441bc351a4be7e0757f3074e88671ac46441d5a73fb43d6b39af7f17b700cf33438c263bb8eb4167bc866f7f1c45a55c922a2f156f9e4438db8a4758de2d7171fcdde50ead39fda123ac6f16b882b6a505b18732b200b87c3cbdfe7943a486b662903146d4dc48ff5611178dfc56c022b4c264e50f1067feaffc4e38f000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1ff0163df0c0e0100e06a40400b4dc05dc403bc83c2d05b73",
       "expectedAuthKind": "none",
       "expectedStatus": "OK",
       "expectedEntries": 12,
       "expectedBundle": {
         "resourceType": "Bundle",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bundle"
+          ]
+        },
         "type": "collection",
         "entry": [
           {
@@ -61,6 +571,11 @@
             "resource": {
               "resourceType": "Patient",
               "id": "0",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-patient"
+                ]
+              },
               "name": [
                 {
                   "family": "Okafor",
@@ -78,6 +593,11 @@
             "resource": {
               "resourceType": "Practitioner",
               "id": "1",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-practitioner"
+                ]
+              },
               "name": [
                 {
                   "text": "Dr. Hannah Lindqvist, MD"
@@ -90,6 +610,11 @@
             "resource": {
               "resourceType": "Organization",
               "id": "2",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-organization"
+                ]
+              },
               "name": "Cascade NICU Follow-Up Clinic"
             }
           },
@@ -98,6 +623,11 @@
             "resource": {
               "resourceType": "Observation",
               "id": "gestational-age",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-gestational-age"
+                ]
+              },
               "status": "final",
               "category": [
                 {
@@ -141,6 +671,11 @@
             "resource": {
               "resourceType": "Observation",
               "id": "mid-parental-height",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-mid-parental-height"
+                ]
+              },
               "status": "final",
               "category": [
                 {
@@ -154,6 +689,13 @@
                 }
               ],
               "code": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/growth-chart",
+                    "code": "mid-parental-height",
+                    "display": "Mid-parental target height"
+                  }
+                ],
                 "text": "Mid-parental target height"
               },
               "subject": {
@@ -172,6 +714,11 @@
             "resource": {
               "resourceType": "Observation",
               "id": "v-0-height",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
+                ]
+              },
               "status": "final",
               "category": [
                 {
@@ -186,6 +733,11 @@
               ],
               "code": {
                 "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "8302-2",
+                    "display": "Body height"
+                  },
                   {
                     "system": "http://loinc.org",
                     "code": "8306-3",
@@ -223,6 +775,11 @@
             "resource": {
               "resourceType": "Observation",
               "id": "v-0-weight",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
+                ]
+              },
               "status": "final",
               "category": [
                 {
@@ -269,6 +826,11 @@
             "resource": {
               "resourceType": "Observation",
               "id": "v-0-head-circ",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
+                ]
+              },
               "status": "final",
               "category": [
                 {
@@ -315,6 +877,11 @@
             "resource": {
               "resourceType": "Observation",
               "id": "v-1-height",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
+                ]
+              },
               "status": "final",
               "category": [
                 {
@@ -329,6 +896,11 @@
               ],
               "code": {
                 "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "8302-2",
+                    "display": "Body height"
+                  },
                   {
                     "system": "http://loinc.org",
                     "code": "8306-3",
@@ -353,12 +925,7 @@
                 "unit": "cm",
                 "system": "http://unitsofmeasure.org",
                 "code": "cm"
-              },
-              "note": [
-                {
-                  "text": "Measured recumbent; catch-up complete"
-                }
-              ]
+              }
             }
           },
           {
@@ -366,6 +933,11 @@
             "resource": {
               "resourceType": "Observation",
               "id": "v-1-weight",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
+                ]
+              },
               "status": "final",
               "category": [
                 {
@@ -413,6 +985,9 @@
               "resourceType": "Observation",
               "id": "v-1-bmi",
               "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bmi"
+                ],
                 "tag": [
                   {
                     "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
@@ -467,6 +1042,11 @@
             "resource": {
               "resourceType": "Observation",
               "id": "v-1-bone-age",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bone-age"
+                ]
+              },
               "status": "final",
               "category": [
                 {
@@ -505,7 +1085,12 @@
                 "unit": "mo",
                 "system": "http://unitsofmeasure.org",
                 "code": "mo"
-              }
+              },
+              "note": [
+                {
+                  "text": "Measured recumbent; catch-up complete"
+                }
+              ]
             }
           }
         ]

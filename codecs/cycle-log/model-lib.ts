@@ -68,14 +68,14 @@ export const SOURCE_VERSION_MAX = 32;
 /* Types                                                               */
 /* ------------------------------------------------------------------ */
 
-// The model's types are defined once, in model.d.ts (the normative, published definition).
+// Draft builder/authoring types used by toBundle/fromBundle, import/, lab/, and explain/.
 import type {
   Answer, Base64UrlKey, Bbt, Bleeding, BuiltinInterval, CalendarDate, CodedInterval, ConditionEntry, ConditionKind, CustomBooleanSeries,
   CustomCodedSeries, CustomComponentsEntry, CustomComponentsSeries, CustomComponent, CustomComponentValue,
   CustomQuantitySeries, CustomSeries, CycleLog, DateTime, ExcludeReason, FhirDate, FhirDateTime, FhirInstant,
   Interval, IntervalKind, MedDose, MedEntry, MedicationKind, ObservationEntry, PatientInfo, Procedure, ProcedureKind,
   Question, ShlInput, SkinTemp, SkinTempKind, Source, SymptomKind, TempEntry, UnixEpochSeconds,
-} from "./model.d.ts";
+} from "./draft-model.d.ts";
 export type {
   Answer, Base64UrlKey, Bbt, Bleeding, BuiltinInterval, CalendarDate, CodeableConcept, Coded, CodedInterval, Coding, ConditionEntry,
   ConditionKind, ConditionStatus, CustomBooleanComponent, CustomBooleanSeries, CustomCodedComponent, CustomCodedSeries,
@@ -84,7 +84,7 @@ export type {
   Interval, IntervalKind, MedDose, MedEntry, MedicationKind, MedStatus, Mood, Mucus, ObservationEntry, OvulationTest,
   PatientInfo, PeriodsStopped, PillLog, Procedure, ProcedureKind, Question, Sex, ShlInput, SkinTemp, SkinTempKind, Source,
   SymptomKind, TempEntry, TemperatureUnit, TestResult, UnixEpochSeconds, UsualCycleLength, YesNo,
-} from "./model.d.ts";
+} from "./draft-model.d.ts";
 
 /* ------------------------------------------------------------------ */
 /* Exact decimals                                                      */

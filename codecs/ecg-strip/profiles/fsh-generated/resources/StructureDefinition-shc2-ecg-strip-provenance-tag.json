@@ -1,0 +1,47 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-ecg-strip-provenance-tag",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-provenance-tag",
+  "version": "0.1.0",
+  "name": "Shc2EcgStripProvenanceTag",
+  "title": "SHC2 ECG Strip Codec-Derived Provenance Tag",
+  "status": "draft",
+  "description": "Closed Coding restricting derived limb-lead Observation meta.tag to codec-provenance#codec-derived.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Coding",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Coding",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Coding.extension",
+        "path": "Coding.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coding.system",
+        "path": "Coding.system",
+        "min": 1,
+        "fixedUri": "https://lab.smarthealth.cards/CodeSystem/codec-provenance"
+      },
+      {
+        "id": "Coding.version",
+        "path": "Coding.version",
+        "max": "0"
+      },
+      {
+        "id": "Coding.code",
+        "path": "Coding.code",
+        "min": 1,
+        "fixedCode": "codec-derived"
+      },
+      {
+        "id": "Coding.userSelected",
+        "path": "Coding.userSelected",
+        "max": "0"
+      }
+    ]
+  }
+}

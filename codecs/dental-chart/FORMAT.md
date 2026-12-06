@@ -2,7 +2,7 @@
 
 > Standing: Normative · Wire format
 
-This document specifies the canonical binary payload encoded by `shc_encode` and decoded by `shc_decode` for `dental-chart` (source: `rust/core/src/codec.rs`, `rc.rs`, `tooth.rs`, `model.rs`, `util.rs`).
+This document specifies the canonical binary payload encoded by `shc_encode` and decoded by `shc_decode` for `dental-chart` (source: `rust/core/src/codec.rs`, `rc.rs`, `tooth.rs`, `model.rs`, `json.rs`, `util.rs`).
 
 ## 1. Top-Level Layout & Bounds
 
@@ -24,20 +24,20 @@ Every valid `dental-chart` codec input is a non-empty byte sequence of length `1
 
 | Field | Valid Range |
 |---|---|
-| `examDate` | `2000-01-01..=2099-12-31` (`0..=36524` days since `2000-01-01`) |
-| `patient.birthDate` | `1900-01-01..=2099-12-31` (`0..=73049` days since `1900-01-01`) |
-| `patient.family` | `1..=64` UTF-8 bytes |
-| `patient.given` | `1..=4` strings, each `1..=48` UTF-8 bytes |
-| `provider.name` | `1..=80` UTF-8 bytes |
-| `note` | `1..=128` UTF-8 bytes |
-| `teeth` | `0..=32` unique Universal tooth numbers `1..=32` |
-| `probingMm` | 6 integers in `0..=15` mm (only on `present`, `implant`, or custom `CodeableConcept` status) |
-| `marginMm` | 6 integers in `-10..=+10` mm (only on `present`, `implant`, or custom `CodeableConcept` status) |
-| `bop` | 6 booleans (only on `present`, `implant`, or custom `CodeableConcept` status) |
+| `Observation.effectiveDateTime` | `2000-01-01..=2099-12-31` (`0..=36524` days since `2000-01-01`), identical across all Observations |
+| `Patient.birthDate` | `1900-01-01..=2099-12-31` (`0..=73049` days since `1900-01-01`) |
+| `Patient.name[0].family` | `1..=64` UTF-8 bytes |
+| `Patient.name[0].given` | `1..=4` strings, each `1..=48` UTF-8 bytes |
+| `Practitioner.name[0].text` | `1..=80` UTF-8 bytes |
+| `perio-summary` `note[0].text` | `1..=128` UTF-8 bytes |
+| Charted permanent teeth | `0..=32` unique permanent teeth (`1..=32` Universal / FDI `11..48`) |
+| 6-site probing depths (`probing-*`) | 6 integers in `0..=15` mm (only on `present`, `implant`, or custom `CodeableConcept` status) |
+| 6-site gingival margins (`margin-*`) | 6 integers in `-10..=+10` mm (only on `present`, `implant`, or custom `CodeableConcept` status) |
+| 6-site BOP (`bop-*`) | 6 booleans (only on `present`, `implant`, or custom `CodeableConcept` status) |
 | `mobility`, `furcation` | `0..=3` (only on `present`, `implant`, or custom `CodeableConcept` status) |
-| `caries` | non-empty list of unique built-ins `{M, O, D, B, L, I, F, R}` and/or `1..=4` custom `CodeableConcept`s (only on `present`, `root-tip`, or custom `CodeableConcept` status) |
-| `restorations` | `1..=6` entries sorted canonically by `(kind, kind_cc, surfaces)` (forbidden on `unerupted`) |
-| `shlink` | optional embedded SMART Health Link (`url` `1..=512` B, 32-byte key, optional `exp`, `flag` `1..=16` B, `label` `1..=128` B); may be sent standalone (`{ shlink }`) |
+| Active caries surfaces | non-empty list of unique built-ins `{M, O, D, B, L, I, F, R}` and/or custom `CodeableConcept`s (only on `present`, `root-tip`, or custom `CodeableConcept` status) |
+| Restorations per tooth | `1..=6` entries sorted canonically by `(kind, kind_cc, surfaces)` (forbidden on `unerupted`) |
+| `shlink` | optional embedded SMART Health Link (`url` `1..=512` B, 32-byte key, optional `exp`, `flag` `1..=16` B, `label` `1..=128` B); may be sent standalone (`{"shlink":...}`) |
 | Uncompressed string pool | `<= 4096` bytes |
 
 ## 2. String Pool Section (`shc2-codec-kit::strpool`)
@@ -50,11 +50,11 @@ Immediately after Byte 0 is a byte-aligned `shc2-codec-kit::strpool` section usi
 Strings are pushed and pulled sequentially in exact canonical order:
 
 1. `shlink` strings (when `has_shlink == true`): `url` body (without `"https://"` when `is_https == true`), custom `flag` (when `flag_kind == 3`), `label` (when `has_label == true`).
-2. `patient.family` (when `has_clinical && has_family`)
-3. `patient.given[0..given_count]` (when `has_clinical`)
-4. `provider.name` (when `has_clinical && has_provider`)
-5. `note` (when `has_clinical && has_note`)
-6. Custom `CodeableConcept` strings in bitstream traversal order (`status` escapes across teeth `1..=32`, custom `caries` surfaces, custom `restoration.kind` escapes, and custom `restoration.surfaces`).
+2. `Patient.name[0].family` (when `has_clinical && has_family`)
+3. `Patient.name[0].given[0..given_count]` (when `has_clinical`)
+4. `Practitioner.name[0].text` (when `has_clinical && has_provider`)
+5. `perio-summary.note[0].text` (when `has_clinical && has_note`)
+6. Custom `CodeableConcept` strings in bitstream traversal order (`status` escapes across teeth `1..=32`, custom `caries` surfaces, custom `restoration.code` escapes, and custom `restoration` surfaces).
 
 `shlink.key` is **never** placed in the string pool. After decoding all sections, `pool.finish()` rejects any unconsumed trailing strings as `MALFORMED`.
 
@@ -75,7 +75,7 @@ All models initialize with the fixed priors in `Models::new()` (`codec.rs`).
 
 1. `has_shlink`: `bit(60000)`.
 2. If `has_shlink == true`:
-   - `has_clinical`: `bit(8192)` (`false` = link-only `{ shlink }` card; skips sections 4.1–4.6).
+   - `has_clinical`: `bit(8192)` (`false` = link-only `{"shlink":...}` card; skips sections 4.1–4.6).
    - `is_https`: `bit(8192)` (pulls `url` body from `strpool`; literal `"https://"` when `is_https == false` returns `MALFORMED`).
    - `key`: 32 raw bytes, each coded with `uniform(byte, 256)`.
    - `has_exp`, `has_flag`, `has_label`: `bit(32768)` each.
@@ -103,7 +103,7 @@ Status codes: `0 = omitted`, `1 = present`, `2 = missing`, `3 = implant`, `4 = u
 
 ### 4.3 Feature Presence Modes
 
-Let `eligible_probe` be the count of teeth with status `present` or `implant`.
+Let `eligible_probe` be the count of teeth with status `present`, `implant`, or custom `CodeableConcept`.
 
 - If `eligible_probe > 0`:
   1. `pmode = uniform(val, 3)`: `0` = none, `1` = all eligible teeth have probing, `2` = per-eligible-tooth `BitModel(16384, shift=4)`.
@@ -143,9 +143,9 @@ All loops iterate `i = 0..32` in Universal tooth order:
      - Code `has_surfaces` via `models.rest_has_surf[kind]` (`shift = 4`).
      - If `has_surfaces`, code the surface set via `models.rest_surf_ext` + `models.rest_surf[0..8]` (same encoding as caries surfaces).
 
-## 5. Canonicality
+## 5. Canonicality & Idempotence
 
-After decoding the `Chart`, `shc_decode` re-encodes it with `encode_chart` and verifies exact byte equality with the input. Any non-optimal string pool mode, non-canonical presence mode, unsorted restorations, or non-minimal range-coder flush returns `MALFORMED`.
+After decoding the `Chart`, `shc_decode` re-encodes it with `encode_chart` and verifies exact byte equality with the input. Any non-optimal string pool mode, non-canonical presence mode, unsorted restorations, or non-minimal range-coder flush returns `MALFORMED`. Re-encoding the JSON card contents emitted by `shc_decode` through `shc_encode` reproduces the wire bytes bit-for-bit (`shc_encode(shc_decode(wire)) === wire`).
 
 ## 6. Test Vectors
 

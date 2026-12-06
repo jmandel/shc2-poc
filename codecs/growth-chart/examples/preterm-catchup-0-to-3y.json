@@ -1,32 +1,2454 @@
 {
-  "patient": {
-    "family": "Okafor",
-    "given": ["Amara", "Grace"],
-    "birthDate": "2023-05-08",
-    "sex": "female",
-    "gestationalAgeWeeks": 31,
-    "gestationalAgeDays": 4
+  "bundle": {
+    "resourceType": "Bundle",
+    "meta": {
+      "profile": [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bundle"
+      ]
+    },
+    "type": "collection",
+    "entry": [
+      {
+        "fullUrl": "resource:0",
+        "resource": {
+          "resourceType": "Patient",
+          "id": "0",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-patient"
+            ]
+          },
+          "name": [
+            {
+              "family": "Okafor",
+              "given": [
+                "Amara",
+                "Grace"
+              ]
+            }
+          ],
+          "gender": "female",
+          "birthDate": "2023-05-08"
+        }
+      },
+      {
+        "fullUrl": "resource:1",
+        "resource": {
+          "resourceType": "Practitioner",
+          "id": "1",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-practitioner"
+            ]
+          },
+          "name": [
+            {
+              "text": "Dr. Hannah Lindqvist, MD"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:2",
+        "resource": {
+          "resourceType": "Organization",
+          "id": "2",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-organization"
+            ]
+          },
+          "name": "Cascade NICU Follow-Up Clinic"
+        }
+      },
+      {
+        "fullUrl": "resource:3",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "gestational-age",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-gestational-age"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "76516-4",
+                "display": "Gestational age--at birth"
+              },
+              {
+                "system": "http://loinc.org",
+                "code": "18185-9",
+                "display": "Gestational age"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-05-08",
+          "valueQuantity": {
+            "value": 221,
+            "unit": "d",
+            "system": "http://unitsofmeasure.org",
+            "code": "d"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:4",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-0-height",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "8302-2",
+                "display": "Body height"
+              },
+              {
+                "system": "http://loinc.org",
+                "code": "8306-3",
+                "display": "Body height --lying"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-05-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 41.2,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          },
+          "note": [
+            {
+              "text": "Birth at 31w4d; admitted to Level III NICU"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:5",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-0-weight",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "29463-7",
+                "display": "Body weight"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-05-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 1.58,
+            "unit": "kg",
+            "system": "http://unitsofmeasure.org",
+            "code": "kg"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:6",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-0-head-circ",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "9843-4",
+                "display": "Head Occipital-frontal circumference"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-05-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 29,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:7",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-1-height",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "8302-2",
+                "display": "Body height"
+              },
+              {
+                "system": "http://loinc.org",
+                "code": "8306-3",
+                "display": "Body height --lying"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-05-22",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 42.5,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:8",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-1-weight",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "29463-7",
+                "display": "Body weight"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-05-22",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 1.76,
+            "unit": "kg",
+            "system": "http://unitsofmeasure.org",
+            "code": "kg"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:9",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-1-head-circ",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "9843-4",
+                "display": "Head Occipital-frontal circumference"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-05-22",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 30.2,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:10",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-2-height",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "8302-2",
+                "display": "Body height"
+              },
+              {
+                "system": "http://loinc.org",
+                "code": "8306-3",
+                "display": "Body height --lying"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-06-05",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 44.2,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:11",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-2-weight",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "29463-7",
+                "display": "Body weight"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-06-05",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 2.08,
+            "unit": "kg",
+            "system": "http://unitsofmeasure.org",
+            "code": "kg"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:12",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-2-head-circ",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "9843-4",
+                "display": "Head Occipital-frontal circumference"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-06-05",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 31.6,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:13",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-3-height",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "8302-2",
+                "display": "Body height"
+              },
+              {
+                "system": "http://loinc.org",
+                "code": "8306-3",
+                "display": "Body height --lying"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-06-19",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 46.1,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          },
+          "note": [
+            {
+              "text": "NICU discharge at 37w4d PMA on fortified breast milk"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:14",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-3-weight",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "29463-7",
+                "display": "Body weight"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-06-19",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 2.48,
+            "unit": "kg",
+            "system": "http://unitsofmeasure.org",
+            "code": "kg"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:15",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-3-head-circ",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "9843-4",
+                "display": "Head Occipital-frontal circumference"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-06-19",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 33,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:16",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-4-height",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "8302-2",
+                "display": "Body height"
+              },
+              {
+                "system": "http://loinc.org",
+                "code": "8306-3",
+                "display": "Body height --lying"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-07-06",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 48.4,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:17",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-4-weight",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "29463-7",
+                "display": "Body weight"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-07-06",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 2.96,
+            "unit": "kg",
+            "system": "http://unitsofmeasure.org",
+            "code": "kg"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:18",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-4-head-circ",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "9843-4",
+                "display": "Head Occipital-frontal circumference"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-07-06",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 34.4,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:19",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-5-height",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "8302-2",
+                "display": "Body height"
+              },
+              {
+                "system": "http://loinc.org",
+                "code": "8306-3",
+                "display": "Body height --lying"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-08-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 52.4,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:20",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-5-weight",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "29463-7",
+                "display": "Body weight"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-08-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 3.84,
+            "unit": "kg",
+            "system": "http://unitsofmeasure.org",
+            "code": "kg"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:21",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-5-head-circ",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "9843-4",
+                "display": "Head Occipital-frontal circumference"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-08-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 36.6,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:22",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-6-height",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "8302-2",
+                "display": "Body height"
+              },
+              {
+                "system": "http://loinc.org",
+                "code": "8306-3",
+                "display": "Body height --lying"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-09-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 55.8,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:23",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-6-weight",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "29463-7",
+                "display": "Body weight"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-09-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 4.68,
+            "unit": "kg",
+            "system": "http://unitsofmeasure.org",
+            "code": "kg"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:24",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-6-head-circ",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "9843-4",
+                "display": "Head Occipital-frontal circumference"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-09-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 38.4,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:25",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-7-height",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "8302-2",
+                "display": "Body height"
+              },
+              {
+                "system": "http://loinc.org",
+                "code": "8306-3",
+                "display": "Body height --lying"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-11-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 61.2,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:26",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-7-weight",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "29463-7",
+                "display": "Body weight"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-11-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 6.05,
+            "unit": "kg",
+            "system": "http://unitsofmeasure.org",
+            "code": "kg"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:27",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-7-head-circ",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "9843-4",
+                "display": "Head Occipital-frontal circumference"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2023-11-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 41,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:28",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-8-height",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "8302-2",
+                "display": "Body height"
+              },
+              {
+                "system": "http://loinc.org",
+                "code": "8306-3",
+                "display": "Body height --lying"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2024-02-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 67.4,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:29",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-8-weight",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "29463-7",
+                "display": "Body weight"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2024-02-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 7.45,
+            "unit": "kg",
+            "system": "http://unitsofmeasure.org",
+            "code": "kg"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:30",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-8-head-circ",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "9843-4",
+                "display": "Head Occipital-frontal circumference"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2024-02-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 43.4,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:31",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-9-height",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "8302-2",
+                "display": "Body height"
+              },
+              {
+                "system": "http://loinc.org",
+                "code": "8306-3",
+                "display": "Body height --lying"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2024-05-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 72.6,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          },
+          "note": [
+            {
+              "text": "12m chronological (10m corrected); steady catch-up"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:32",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-9-weight",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "29463-7",
+                "display": "Body weight"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2024-05-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 8.52,
+            "unit": "kg",
+            "system": "http://unitsofmeasure.org",
+            "code": "kg"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:33",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-9-head-circ",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "9843-4",
+                "display": "Head Occipital-frontal circumference"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2024-05-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 44.9,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:34",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-10-height",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "8302-2",
+                "display": "Body height"
+              },
+              {
+                "system": "http://loinc.org",
+                "code": "8306-3",
+                "display": "Body height --lying"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2024-08-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 76.8,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:35",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-10-weight",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "29463-7",
+                "display": "Body weight"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2024-08-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 9.4,
+            "unit": "kg",
+            "system": "http://unitsofmeasure.org",
+            "code": "kg"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:36",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-10-head-circ",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "9843-4",
+                "display": "Head Occipital-frontal circumference"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2024-08-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 45.9,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:37",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-11-height",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "8302-2",
+                "display": "Body height"
+              },
+              {
+                "system": "http://loinc.org",
+                "code": "8306-3",
+                "display": "Body height --lying"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2024-11-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 80.6,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:38",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-11-weight",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "29463-7",
+                "display": "Body weight"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2024-11-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 10.2,
+            "unit": "kg",
+            "system": "http://unitsofmeasure.org",
+            "code": "kg"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:39",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-11-head-circ",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "9843-4",
+                "display": "Head Occipital-frontal circumference"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2024-11-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 46.7,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:40",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-12-height",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "8302-2",
+                "display": "Body height"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-05-10",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 86.4,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          },
+          "note": [
+            {
+              "text": "24m; transitioned to standing height, catch-up complete"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:41",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-12-weight",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "29463-7",
+                "display": "Body weight"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-05-10",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 11.75,
+            "unit": "kg",
+            "system": "http://unitsofmeasure.org",
+            "code": "kg"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:42",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-12-bmi",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bmi"
+            ],
+            "tag": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                "code": "codec-derived",
+                "display": "Computed deterministically by WASM codec from height and weight"
+              }
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "39156-5",
+                "display": "Body mass index (BMI) [Ratio]"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-05-10",
+          "valueQuantity": {
+            "value": 15.7,
+            "unit": "kg/m2",
+            "system": "http://unitsofmeasure.org",
+            "code": "kg/m2"
+          },
+          "derivedFrom": [
+            {
+              "reference": "resource:40"
+            },
+            {
+              "reference": "resource:41"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:43",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-12-head-circ",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "9843-4",
+                "display": "Head Occipital-frontal circumference"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-05-10",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 47.8,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:44",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-13-height",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-height"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "8302-2",
+                "display": "Body height"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-05-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 94.6,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:45",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-13-weight",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-weight"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "29463-7",
+                "display": "Body weight"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-05-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 13.9,
+            "unit": "kg",
+            "system": "http://unitsofmeasure.org",
+            "code": "kg"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:46",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-13-bmi",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bmi"
+            ],
+            "tag": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                "code": "codec-derived",
+                "display": "Computed deterministically by WASM codec from height and weight"
+              }
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "39156-5",
+                "display": "Body mass index (BMI) [Ratio]"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-05-08",
+          "valueQuantity": {
+            "value": 15.5,
+            "unit": "kg/m2",
+            "system": "http://unitsofmeasure.org",
+            "code": "kg/m2"
+          },
+          "derivedFrom": [
+            {
+              "reference": "resource:44"
+            },
+            {
+              "reference": "resource:45"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:47",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-13-head-circ",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-head-circumference"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "9843-4",
+                "display": "Head Occipital-frontal circumference"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-05-08",
+          "performer": [
+            {
+              "reference": "resource:1"
+            },
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "valueQuantity": {
+            "value": 49,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      }
+    ]
   },
-  "provider": {
-    "name": "Dr. Hannah Lindqvist, MD",
-    "clinicName": "Cascade NICU Follow-Up Clinic"
-  },
-  "visits": [
-    { "date": "2023-05-08", "heightMm": 412, "weightDecagrams": 158, "headCircumferenceMm": 290, "note": "Birth at 31w4d; admitted to Level III NICU" },
-    { "date": "2023-05-22", "heightMm": 425, "weightDecagrams": 176, "headCircumferenceMm": 302 },
-    { "date": "2023-06-05", "heightMm": 442, "weightDecagrams": 208, "headCircumferenceMm": 316 },
-    { "date": "2023-06-19", "heightMm": 461, "weightDecagrams": 248, "headCircumferenceMm": 330, "note": "NICU discharge at 37w4d PMA on fortified breast milk" },
-    { "date": "2023-07-06", "heightMm": 484, "weightDecagrams": 296, "headCircumferenceMm": 344 },
-    { "date": "2023-08-08", "heightMm": 524, "weightDecagrams": 384, "headCircumferenceMm": 366 },
-    { "date": "2023-09-08", "heightMm": 558, "weightDecagrams": 468, "headCircumferenceMm": 384 },
-    { "date": "2023-11-08", "heightMm": 612, "weightDecagrams": 605, "headCircumferenceMm": 410 },
-    { "date": "2024-02-08", "heightMm": 674, "weightDecagrams": 745, "headCircumferenceMm": 434 },
-    { "date": "2024-05-08", "heightMm": 726, "weightDecagrams": 852, "headCircumferenceMm": 449, "note": "12m chronological (10m corrected); steady catch-up" },
-    { "date": "2024-08-08", "heightMm": 768, "weightDecagrams": 940, "headCircumferenceMm": 459 },
-    { "date": "2024-11-08", "heightMm": 806, "weightDecagrams": 1020, "headCircumferenceMm": 467 },
-    { "date": "2025-05-10", "heightMm": 864, "weightDecagrams": 1175, "headCircumferenceMm": 478, "note": "24m; transitioned to standing height, catch-up complete" },
-    { "date": "2026-05-08", "heightMm": 946, "weightDecagrams": 1390, "headCircumferenceMm": 490 }
-  ],
   "shlink": {
     "url": "https://lab.smarthealth.cards/demo-shl/nicu-discharge-okafor.jwe",
     "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",

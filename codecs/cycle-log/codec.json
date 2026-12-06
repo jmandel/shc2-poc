@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/cycle-log/cycle-log.wasm",
-  "sha256": "4fdee60222248d4db14e8954723a2466b8266f6641b7eef26485318a2e9032e0",
-  "wasmBytes": 380428,
-  "brotliBytes": 125434,
+  "sha256": "b7b929d782a1e6c717267632659bc44973c498f8dccfa317193d1b91bba9a6ed",
+  "wasmBytes": 399939,
+  "brotliBytes": 135269,
   "exports": [
     "memory",
     "shc_alloc",
@@ -27,6 +27,7 @@
     "bundleType": "collection",
     "canonical": true,
     "profileHints": [
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-bundle",
       "https://lab.smarthealth.cards/StructureDefinition/cycle-log-bundle"
     ],
     "hasEncode": true,

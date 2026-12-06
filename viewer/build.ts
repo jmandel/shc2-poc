@@ -12,8 +12,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SAMPLES } from "../codecs/cycle-log/sample.ts";
-import { stringify, toBundle } from "../codecs/cycle-log/to-bundle.ts";
-import { normalize } from "../codecs/cycle-log/model-lib.ts";
+import { stringify, stringifyCardContents, toBundle } from "../codecs/cycle-log/to-bundle.ts";
 import { pack } from "../src/card.ts";
 import { encodeCodec, hex, runCodec, sha256 } from "../src/host.ts";
 import { bytesToDigits } from "../src/transport.ts";
@@ -96,9 +95,9 @@ export async function buildViewer(ctx?: BuildViewerContext): Promise<void> {
   const cycleLogMod = await WebAssembly.compile(cycleLogWasm);
   const cards = await Promise.all(
     SAMPLES.map(async (s, k) => {
-      const encoded = await encodeCodec(cycleLogMod, normalize(s.model));
+      const encoded = await encodeCodec(cycleLogMod, stringifyCardContents(s.model));
       const decoded = await runCodec(cycleLogMod, encoded.bytes);
-      if (decoded.text !== bundles[k]!.json) throw new Error(`${s.name}: the card does not decode to the sample Bundle`);
+      if (stringify(decoded.bundle) !== bundles[k]!.json) throw new Error(`${s.name}: the card does not decode to the sample Bundle`);
       const packed = pack({ codec: { sha256: cycleLogSha256Bytes }, input: encoded.bytes });
       return { name: s.name, card: bytesToDigits(packed), cardBytes: packed.length };
     }),

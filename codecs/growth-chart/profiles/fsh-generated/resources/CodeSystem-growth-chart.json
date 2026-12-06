@@ -1,0 +1,20 @@
+{
+  "resourceType": "CodeSystem",
+  "status": "draft",
+  "content": "complete",
+  "name": "Shc2GrowthChartCS",
+  "id": "growth-chart",
+  "title": "SHC2 Growth Chart Supplemental Codes",
+  "description": "Supplemental pediatric growth reference codes emitted by the growth-chart codec.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/CodeSystem/growth-chart",
+  "concept": [
+    {
+      "code": "mid-parental-height",
+      "display": "Mid-parental target height"
+    }
+  ],
+  "caseSensitive": true,
+  "experimental": false,
+  "count": 1
+}

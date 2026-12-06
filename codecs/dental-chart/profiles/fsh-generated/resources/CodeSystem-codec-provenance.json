@@ -1,0 +1,20 @@
+{
+  "resourceType": "CodeSystem",
+  "status": "draft",
+  "content": "complete",
+  "name": "Shc2CodecProvenanceCS",
+  "id": "codec-provenance",
+  "title": "SHC2 Codec Provenance",
+  "description": "Provenance tags distinguishing deterministically codec-synthesized summary resources from primary clinical observations.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+  "concept": [
+    {
+      "code": "codec-derived",
+      "display": "Computed deterministically by WASM codec from charted tooth findings"
+    }
+  ],
+  "caseSensitive": true,
+  "experimental": false,
+  "count": 1
+}

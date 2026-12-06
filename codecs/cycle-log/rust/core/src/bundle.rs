@@ -456,30 +456,23 @@ pub fn render_card_contents<M: Mem>(
     m: &Model,
     cs: &Concepts,
 ) -> R<&'static [u8]> {
-    if !m.shlink.present {
-        return render_bundle(mem, m, cs);
-    }
-    let mut sb = Buf::new(mem, 256)?;
-    shc2_codec_kit::emit_shlink_json(mem, &mut sb, &m.shl_buf, &m.shlink);
-    if sb.oom {
-        return Err(limit("out of memory"));
-    }
-    let shl_json = sb.as_slice();
-    if !m.has_clinical() {
-        let mut out = Buf::new(mem, shl_json.len().saturating_add(16))?;
-        out.s(mem, b"{\"shlink\":")?;
-        out.s(mem, shl_json)?;
-        out.byte(mem, b'}')?;
-        let n = out.n;
-        return Ok(out.b.get(..n).unwrap_or(&[]));
-    }
-    let bdl = render_bundle(mem, m, cs)?;
-    let mut out = Buf::new(mem, bdl.len().saturating_add(shl_json.len()).saturating_add(32))?;
-    out.s(mem, b"{\"bundle\":")?;
-    out.s(mem, bdl)?;
-    out.s(mem, b",\"shlink\":")?;
-    out.s(mem, shl_json)?;
-    out.byte(mem, b'}')?;
+    let shl_opt = if m.shlink.present { Some(&m.shlink) } else { None };
+    let bdl_opt = if m.shlink.present && !m.has_clinical() {
+        None
+    } else {
+        Some(render_bundle(mem, m, cs)?)
+    };
+    let cap = 32usize
+        .saturating_add(bdl_opt.map_or(0, |b| b.len()))
+        .saturating_add(if shl_opt.is_some() { 512 } else { 0 });
+    let mut out = Buf::new(mem, cap)?;
+    shc2_codec_kit::fhir_bundle::emit_card_contents_with_shl(
+        mem,
+        &mut out,
+        bdl_opt,
+        &m.shl_buf,
+        shl_opt,
+    )?;
     let n = out.n;
     Ok(out.b.get(..n).unwrap_or(&[]))
 }

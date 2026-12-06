@@ -6,11 +6,27 @@
  * ECG graph paper SVG strips with a 1 mV × 0.2 s calibration pulse, adaptive
  * R-peak heart-rate estimation, clinical interpretation callout, and provenance.
  */
-import { bundleResources, esc, fmtDate, pluginCssFor } from "./shared.ts";
+import { bundleResources, esc, fmtDate, pluginCssFor, profilesOf } from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
+const SHC2_ECG_BUNDLE_PROFILE = "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle";
+const SHC2_ECG_LEAD_PROFILE = "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation";
+const SHC2_ECG_DERIVED_LEAD_PROFILE = "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation";
+
 export function scoreEcgStrip(bundle: any): number {
-  return bundleResources(bundle).some((r) => r.resourceType === "Observation" && r.valueSampledData != null) ? 85 : 0;
+  const bProfs = profilesOf(bundle);
+  if (bProfs.includes(SHC2_ECG_BUNDLE_PROFILE)) return 100;
+  const resources = bundleResources(bundle);
+  if (
+    resources.some((r) => {
+      if (r.resourceType !== "Observation") return false;
+      const p = profilesOf(r);
+      return p.includes(SHC2_ECG_LEAD_PROFILE) || p.includes(SHC2_ECG_DERIVED_LEAD_PROFILE);
+    })
+  ) {
+    return 100;
+  }
+  return resources.some((r) => r.resourceType === "Observation" && r.valueSampledData != null) ? 85 : 0;
 }
 
 const numFmt = new Intl.NumberFormat("en-US");
@@ -163,11 +179,13 @@ function parseLeads(resources: any[]): LeadStrip[] {
       ? r.note.map((n: any) => (typeof n?.text === "string" ? n.text.trim() : "")).filter(Boolean)
       : [];
     const tags: any[] = Array.isArray(r.meta?.tag) ? r.meta.tag : [];
-    const derived = tags.some(
-      (t) =>
-        t?.code === "codec-derived" &&
-        (!t?.system || t.system === CODEC_PROVENANCE_SYSTEM),
-    );
+    const derived =
+      profilesOf(r).includes(SHC2_ECG_DERIVED_LEAD_PROFILE) ||
+      tags.some(
+        (t) =>
+          t?.code === "codec-derived" &&
+          (!t?.system || t.system === CODEC_PROVENANCE_SYSTEM),
+      );
 
     out.push({
       id: String(r.id ?? out.length),

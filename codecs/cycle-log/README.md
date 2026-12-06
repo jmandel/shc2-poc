@@ -2,7 +2,7 @@
 
 Standing: Explanation · Codec overview
 
-Canonical dense-QR codec for menstrual-cycle and longitudinal health tracking (uniform `{ date, ... }[]` entry arrays, readable built-in keywords, FHIR R4 `CodeableConcept` escapes with optional offline `display`/`text`, natural decimal temperatures/doses/quantities, and optional times of day, spanning up to 10,000 days).
+Canonical dense-QR codec for menstrual-cycle and longitudinal health tracking spanning up to 10,000 days, accepting and emitting the closed FHIR R4 card-contents envelope `{ "bundle"?: Shc2CycleLogBundle, "shlink"?: ShlInput }` with bit-for-bit idempotence (`shc_encode(shc_decode(wire)) === wire`).
 
 ## Codec identity
 
@@ -12,8 +12,8 @@ Canonical dense-QR codec for menstrual-cycle and longitudinal health tracking (u
 | Name | `cycle-log` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/cycle-log/cycle-log.wasm` |
-| SHA-256 | `4fdee60222248d4db14e8954723a2466b8266f6641b7eef26485318a2e9032e0` |
-| Module size | `380,428` B (`125,434` B brotli) |
+| SHA-256 | `b7b929d782a1e6c717267632659bc44973c498f8dccfa317193d1b91bba9a6ed` |
+| Module size | `399,939` B (`135,269` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `1,024` pages (`64` MiB) |
 | Canonical | `true` |
@@ -26,9 +26,10 @@ Canonical dense-QR codec for menstrual-cycle and longitudinal health tracking (u
 
 | Document | Standing | Covers |
 |---|---|---|
-| [model.d.ts](model.d.ts) | Normative · Input model | TypeScript definition of `CycleLog` (source of truth for `model.schema.json`) |
+| [model.d.ts](model.d.ts) | Normative · Card contents | TypeScript definition of `Shc2CycleLogCardContents` (`{ bundle?, shlink? }`, source of truth for `model.schema.json`) |
 | [FORMAT.md](FORMAT.md) | Normative · Wire format | Leading `shc2-codec-kit::strpool` (`Deflate32k`) section + adaptive range-coder walk |
 | [MAPPING.md](MAPPING.md) | Normative · FHIR mapping | Canonical FHIR R4 collection Bundle, entry order, verified codes, closed profiles |
+| [profiles/](profiles/) | Normative · FHIR profiles | Closed FHIR R4 FSH profiles (`shc2-cycle-log-bundle`) and model-generated profile catalog |
 | [NOTES.md](NOTES.md) | Explanation · Design evidence | Clinical modeling rationale, app-export expressiveness audit, honest boundaries |
 | [vectors/](vectors/) | Normative · Test vectors | Checked wire vectors verified by `bun run docs:check` |
 
@@ -36,9 +37,9 @@ Canonical dense-QR codec for menstrual-cycle and longitudinal health tracking (u
 
 - **`cycle-log.wasm`** is the hash-addressed (`0x00 || sha256`) canonical codec (exports `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` per CODEC-ABI v0.2, zero imports, zero floats, link-time zero-panic).
 - **`cycle-log-tools.wasm`** adds diagnostic exports (`cy_trace`, `cy_cost`, `cy_sizes`, `cy_encode_mode`) for bit-attribution analysis and testing; it is not a card-decoding codec module.
-- **`rust/`** is the Rust workspace (`core/` under `#![no_std]` and `#![forbid(unsafe_code)]`; `shim.rs` holds the allocator and ABI entry points; `codec/` and `tools/` are the cdylib targets). Its only crate dependency is the in-repo `shc2-codec-kit` (`crates/shc2-codec-kit`, `dict-32k` feature) — no external crates and no network access are needed to build.
-- **`shc_encode`** takes model JSON and rejects exactly what `validateJson` in `model.ts` rejects (`MALFORMED`), normalizing accepted non-canonical input automatically. The only other refusal is `LIMIT` when the encoded payload exceeds 4,096 bytes.
-- **`shc_decode`** decodes, normalizes, and re-encodes canonically to verify exact byte-for-byte canonicality before rendering the FHIR R4 Bundle.
+- **`rust/`** is the Rust workspace (`core/` under `#![no_std]` and `#![forbid(unsafe_code)]`; `codec/` and `tools/` are the cdylib targets). Its only crate dependency is the in-repo `shc2-codec-kit` (`crates/shc2-codec-kit`, `dict-32k` feature) — no external crates and no network access are needed to build.
+- **`shc_encode`** streams closed FHIR R4 card contents `{ "bundle"?: Shc2CycleLogBundle, "shlink"?: ShlInput }` in O(1) per-entry memory, rejecting bare `Bundle` inputs, empty `{}`, unknown/duplicate keys, `contained`, extensions, primitive extensions, `entered-in-error`, dangling references, and out-of-profile fields (`MALFORMED`), and `LIMIT` when the encoded payload exceeds 4,096 bytes.
+- **`shc_decode`** decodes, normalizes, and re-encodes canonically to verify exact byte-for-byte canonicality before rendering `{"bundle":<Bundle>}`, `{"bundle":<Bundle>,"shlink":<ShLink>}`, or `{"shlink":<ShLink>}`.
 
 ## Build and test
 

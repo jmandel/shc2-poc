@@ -1,24 +1,73 @@
-import type { CodeableConcept, EcgStrip, EcgStripInput, LeadName } from "./model.d.ts";
-
-export type {
-  CodeableConcept,
-  Coding,
-  EcgInterpretation,
-  EcgLead,
-  EcgPatient,
-  EcgShlinkOnly,
-  EcgSource,
-  EcgStrip,
-  EcgStripInput,
-  LeadName,
+import type {
+  EcgStripBundleCard,
+  EcgStripCardContents,
+  Shc2EcgStripBundle,
+  Shc2EcgStripBundleEntry,
+  Shc2EcgStripCodeableConcept,
+  Shc2EcgStripDerivedLeadObservation,
+  Shc2EcgStripDevice,
+  Shc2EcgStripInterpretation,
+  Shc2EcgStripLeadObservation,
+  Shc2EcgStripPatient,
   ShlInput,
 } from "./model.d.ts";
+
+export type {
+  DerivedLimbMdcCode,
+  EcgDate,
+  EcgDateTime,
+  EcgStripBundleCard,
+  EcgStripCardContents,
+  EcgStripShlinkOnlyCard,
+  FhirId,
+  Shc2EcgStripAnnotation,
+  Shc2EcgStripBundle,
+  Shc2EcgStripBundleEntry,
+  Shc2EcgStripCodeableConcept,
+  Shc2EcgStripCoding,
+  Shc2EcgStripDerivedLeadCode,
+  Shc2EcgStripDerivedLeadObservation,
+  Shc2EcgStripDerivedMeta,
+  Shc2EcgStripDevice,
+  Shc2EcgStripDeviceName,
+  Shc2EcgStripDeviceVersion,
+  Shc2EcgStripHumanName,
+  Shc2EcgStripInterpretation,
+  Shc2EcgStripLeadObservation,
+  Shc2EcgStripMeta,
+  Shc2EcgStripOriginQuantity,
+  Shc2EcgStripPatient,
+  Shc2EcgStripProcedureCategory,
+  Shc2EcgStripProvenanceTag,
+  Shc2EcgStripReference,
+  Shc2EcgStripResource,
+  Shc2EcgStripSampledData,
+  ShlInput,
+} from "./model.d.ts";
+
+export type LeadName =
+  | "I" | "II" | "III" | "aVR" | "aVL" | "aVF"
+  | "V1" | "V2" | "V3" | "V4" | "V5" | "V6"
+  | "MLII" | "MLIII";
 
 export const LEAD_NAMES: readonly LeadName[] = [
   "I", "II", "III", "aVR", "aVL", "aVF",
   "V1", "V2", "V3", "V4", "V5", "V6",
   "MLII", "MLIII",
 ] as const;
+
+export const SHC2_ECG_PROFILES = {
+  bundle: "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle",
+  patient: "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-patient",
+  device: "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-device",
+  leadObservation: "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation",
+  derivedLeadObservation: "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation",
+} as const;
+
+export const SYS_MDC = "urn:iso:std:iso:11073:10101";
+export const SYS_UCUM = "http://unitsofmeasure.org";
+export const SYS_OBS_CAT = "http://terminology.hl7.org/CodeSystem/observation-category";
+export const CODEC_PROVENANCE_SYSTEM = "https://lab.smarthealth.cards/CodeSystem/codec-provenance";
 
 /** ISO/IEEE 11073-10101 (MDC) electrical potential code and display per lead. */
 export const LEAD_MDC: Record<LeadName, { code: string; display: string }> = {
@@ -39,12 +88,52 @@ export const LEAD_MDC: Record<LeadName, { code: string; display: string }> = {
 };
 
 export const CODEC_DERIVED_TAG = {
-  system: "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+  system: CODEC_PROVENANCE_SYSTEM,
   code: "codec-derived",
   display: "Derived by codec from leads I and II via Einthoven/Goldberger equations",
 } as const;
 
-export const DERIVED_LIMB_LEADS: readonly LeadName[] = ["III", "aVR", "aVL", "aVF"] as const;
+export const DERIVED_LIMB_LEADS: readonly ("III" | "aVR" | "aVL" | "aVF")[] = [
+  "III",
+  "aVR",
+  "aVL",
+  "aVF",
+] as const;
+
+export const ECG_LIMITS = {
+  minSampleRateHz: 50,
+  maxSampleRateHz: 1000,
+  minMicrovoltsPerUnit: 1,
+  maxMicrovoltsPerUnit: 1000,
+  minLeads: 1,
+  maxLeads: 12,
+  minSamplesPerLead: 1,
+  maxSamplesPerLead: 12000,
+  maxTotalSamples: 24000,
+  minSampleValue: -32768,
+  maxSampleValue: 32767,
+} as const;
+
+/** Exact period in milliseconds matching `ecg-strip.wasm`: `round(1_000_000 / sr) / 1000`. */
+export function periodMsFromSampleRate(sampleRateHz: number): number {
+  const pm = Math.floor((1_000_000 + Math.floor(sampleRateHz / 2)) / sampleRateHz);
+  return pm / 1000;
+}
+
+/** Exact integer sample rate in Hz (`50..=1000`) inverted from `valueSampledData.period` (ms). */
+export function sampleRateFromPeriodMs(periodMs: number): number | null {
+  if (!Number.isFinite(periodMs) || periodMs < 1 || periodMs > 20) return null;
+  const pm = Math.round(periodMs * 1000);
+  if (Math.abs(periodMs * 1000 - pm) > 1e-6) return null;
+  const fs0 = Math.floor((1_000_000 + Math.floor(pm / 2)) / pm);
+  for (const cand of [fs0 - 1, fs0, fs0 + 1]) {
+    if (cand >= ECG_LIMITS.minSampleRateHz && cand <= ECG_LIMITS.maxSampleRateHz) {
+      const expected = Math.floor((1_000_000 + Math.floor(cand / 2)) / cand);
+      if (expected === pm) return cand;
+    }
+  }
+  return null;
+}
 
 /**
  * Pure-integer Einthoven/Goldberger limb-lead reconstruction matching `ecg-strip.wasm` bit-for-bit:
@@ -77,86 +166,185 @@ export function deriveLimbLeadSamples(
   return { III, aVR, aVL, aVF };
 }
 
-export const ECG_LIMITS = {
-  minSampleRateHz: 50,
-  maxSampleRateHz: 1000,
-  minMicrovoltsPerUnit: 1,
-  maxMicrovoltsPerUnit: 1000,
-  minLeads: 1,
-  maxLeads: 12,
-  minSamplesPerLead: 1,
-  maxSamplesPerLead: 12000,
-  maxTotalSamples: 24000,
-  minSampleValue: -32768,
-  maxSampleValue: 32767,
-} as const;
-
-function leadKey(lead: LeadName | CodeableConcept): string {
-  if (typeof lead === "string") return `s:${lead}`;
-  return `c:${JSON.stringify({
-    coding: lead.coding?.map((c) => ({ system: c.system, code: c.code, display: c.display })),
-    text: lead.text,
-  })}`;
+export interface EcgStripBuilderSpec {
+  patient?: { family?: string; given?: string[]; birthDate?: string };
+  source?: { name: string; version?: string };
+  recordedAt: string;
+  sampleRateHz: number;
+  microvoltsPerUnit: number;
+  interpretation?: { system?: string; code?: string; display?: string; text?: string };
+  note?: string;
+  leads: Array<{ lead: LeadName | Shc2EcgStripCodeableConcept; samples: number[] }>;
+  deriveLimbLeads?: boolean;
+  shlink?: ShlInput;
 }
 
-export function validateEcgStrip(input: EcgStripInput): string[] {
+/** Build a canonical closed FHIR R4 `EcgStripBundleCard` matching `Shc2EcgStripBundle`. */
+export function buildEcgStripCard(spec: EcgStripBuilderSpec): EcgStripBundleCard {
+  const entries: Shc2EcgStripBundleEntry[] = [];
+
+  // Entry 0: Patient
+  const patientRes: Shc2EcgStripPatient = {
+    resourceType: "Patient",
+    id: "0",
+    meta: { profile: [SHC2_ECG_PROFILES.patient] },
+  };
+  if (spec.patient) {
+    if (spec.patient.family || (spec.patient.given && spec.patient.given.length > 0)) {
+      const hn: { family?: string; given?: string[] } = {};
+      if (spec.patient.family) hn.family = spec.patient.family;
+      if (spec.patient.given && spec.patient.given.length > 0) hn.given = [...spec.patient.given];
+      patientRes.name = [hn];
+    }
+    if (spec.patient.birthDate) {
+      patientRes.birthDate = spec.patient.birthDate;
+    }
+  }
+  entries.push({ fullUrl: "resource:0", resource: patientRes });
+
+  let nextId = 1;
+
+  // Optional Entry 1: Device
+  const hasDevice = spec.source !== undefined;
+  if (spec.source) {
+    const devRes: Shc2EcgStripDevice = {
+      resourceType: "Device",
+      id: "1",
+      meta: { profile: [SHC2_ECG_PROFILES.device] },
+      deviceName: [{ name: spec.source.name, type: "user-friendly-name" }],
+    };
+    if (spec.source.version) {
+      devRes.version = [{ value: spec.source.version }];
+    }
+    entries.push({ fullUrl: "resource:1", resource: devRes });
+    nextId = 2;
+  }
+
+  const period = periodMsFromSampleRate(spec.sampleRateHz);
+  const factor = spec.microvoltsPerUnit / 1000;
+
+  const makeInterpretation = (): Shc2EcgStripInterpretation[] | undefined => {
+    if (!spec.interpretation) return undefined;
+    const it: Shc2EcgStripInterpretation = {};
+    if (spec.interpretation.system || spec.interpretation.code || spec.interpretation.display) {
+      const coding: { system?: string; code?: string; display?: string } = {};
+      if (spec.interpretation.system) coding.system = spec.interpretation.system;
+      if (spec.interpretation.code) coding.code = spec.interpretation.code;
+      if (spec.interpretation.display) coding.display = spec.interpretation.display;
+      it.coding = [coding];
+    }
+    if (spec.interpretation.text) it.text = spec.interpretation.text;
+    return [it];
+  };
+
+  const interpArr = makeInterpretation();
+  const noteArr = spec.note ? [{ text: spec.note }] : undefined;
+
+  const makeBuiltinCode = (name: LeadName): Shc2EcgStripCodeableConcept => ({
+    coding: [{ system: SYS_MDC, code: LEAD_MDC[name].code, display: LEAD_MDC[name].display }],
+    text: `ECG Lead ${name}`,
+  });
+
+  // Direct wire-encoded leads
+  for (let k = 0; k < spec.leads.length; k++) {
+    const ch = spec.leads[k]!;
+    const oid = String(nextId + k);
+    const obs: Shc2EcgStripLeadObservation = {
+      resourceType: "Observation",
+      id: oid,
+      meta: { profile: [SHC2_ECG_PROFILES.leadObservation] },
+      status: "final",
+      category: [{ coding: [{ system: SYS_OBS_CAT, code: "procedure", display: "Procedure" }] }],
+      code: typeof ch.lead === "string" ? makeBuiltinCode(ch.lead) : structuredClone(ch.lead),
+      subject: { reference: "resource:0" },
+      effectiveDateTime: spec.recordedAt,
+      valueSampledData: {
+        origin: { value: 0, unit: "mV", system: SYS_UCUM, code: "mV" },
+        period,
+        factor,
+        dimensions: 1,
+        data: ch.samples.join(" "),
+      },
+    };
+    if (interpArr) obs.interpretation = structuredClone(interpArr);
+    if (noteArr) obs.note = structuredClone(noteArr);
+    if (hasDevice) obs.device = { reference: "resource:1" };
+    entries.push({ fullUrl: `resource:${oid}`, resource: obs });
+  }
+
+  // Optional 4 codec-derived Einthoven/Goldberger limb leads
+  if (spec.deriveLimbLeads) {
+    const sI = spec.leads[0]?.samples ?? [];
+    const sII = spec.leads[1]?.samples ?? [];
+    const derived = deriveLimbLeadSamples(sI, sII);
+    const refI = `resource:${nextId}`;
+    const refII = `resource:${nextId + 1}`;
+    for (let d = 0; d < DERIVED_LIMB_LEADS.length; d++) {
+      const name = DERIVED_LIMB_LEADS[d]!;
+      const oid = String(nextId + 2 + d);
+      const obs: Shc2EcgStripDerivedLeadObservation = {
+        resourceType: "Observation",
+        id: oid,
+        meta: {
+          profile: [SHC2_ECG_PROFILES.derivedLeadObservation],
+          tag: [{ ...CODEC_DERIVED_TAG }],
+        },
+        status: "final",
+        category: [{ coding: [{ system: SYS_OBS_CAT, code: "procedure", display: "Procedure" }] }],
+        code: {
+          coding: [
+            {
+              system: SYS_MDC,
+              code: LEAD_MDC[name].code as "131389" | "131390" | "131391" | "131392",
+              display: LEAD_MDC[name].display,
+            },
+          ],
+          text: `ECG Lead ${name}`,
+        },
+        subject: { reference: "resource:0" },
+        effectiveDateTime: spec.recordedAt,
+        valueSampledData: {
+          origin: { value: 0, unit: "mV", system: SYS_UCUM, code: "mV" },
+          period,
+          factor,
+          dimensions: 1,
+          data: derived[name].join(" "),
+        },
+        derivedFrom: [{ reference: refI }, { reference: refII }],
+      };
+      if (interpArr) obs.interpretation = structuredClone(interpArr);
+      if (noteArr) obs.note = structuredClone(noteArr);
+      if (hasDevice) obs.device = { reference: "resource:1" };
+      entries.push({ fullUrl: `resource:${oid}`, resource: obs });
+    }
+  }
+
+  const bundle: Shc2EcgStripBundle = {
+    resourceType: "Bundle",
+    meta: { profile: [SHC2_ECG_PROFILES.bundle] },
+    type: "collection",
+    entry: entries,
+  };
+
+  return spec.shlink ? { bundle, shlink: spec.shlink } : { bundle };
+}
+
+/** Lightweight JS sanity checker for `EcgStripCardContents`. */
+export function validateEcgStripCard(input: EcgStripCardContents): string[] {
   const errs: string[] = [];
-  if (!("leads" in input)) {
+  if (!("bundle" in input)) {
     if (!input.shlink?.url || !input.shlink?.key) {
-      errs.push("shlink-only input requires shlink.url and shlink.key");
+      errs.push("shlink-only card requires shlink.url and shlink.key");
     }
     return errs;
   }
-  const strip = input;
-  if (!Number.isInteger(strip.sampleRateHz) || strip.sampleRateHz < ECG_LIMITS.minSampleRateHz || strip.sampleRateHz > ECG_LIMITS.maxSampleRateHz) {
-    errs.push(`sampleRateHz must be an integer in ${ECG_LIMITS.minSampleRateHz}..${ECG_LIMITS.maxSampleRateHz}`);
+  const b = input.bundle;
+  if (b.resourceType !== "Bundle" || b.type !== "collection") {
+    errs.push("bundle must be a FHIR R4 collection Bundle");
   }
-  if (!Number.isInteger(strip.microvoltsPerUnit) || strip.microvoltsPerUnit < ECG_LIMITS.minMicrovoltsPerUnit || strip.microvoltsPerUnit > ECG_LIMITS.maxMicrovoltsPerUnit) {
-    errs.push(`microvoltsPerUnit must be an integer in ${ECG_LIMITS.minMicrovoltsPerUnit}..${ECG_LIMITS.maxMicrovoltsPerUnit}`);
-  }
-  if (!strip.recordedAt || strip.recordedAt.length > 40) {
-    errs.push("recordedAt must be a non-empty FHIR dateTime (<= 40 chars)");
-  }
-  if (strip.deriveLimbLeads !== undefined && typeof strip.deriveLimbLeads !== "boolean") {
-    errs.push("deriveLimbLeads must be a boolean");
-  }
-  if (!Array.isArray(strip.leads) || strip.leads.length < ECG_LIMITS.minLeads || strip.leads.length > ECG_LIMITS.maxLeads) {
-    errs.push(`leads must have ${ECG_LIMITS.minLeads}..${ECG_LIMITS.maxLeads} entries`);
-  } else {
-    if (strip.deriveLimbLeads === true) {
-      if (strip.leads.length !== 2 || strip.leads[0]?.lead !== "I" || strip.leads[1]?.lead !== "II") {
-        errs.push('deriveLimbLeads requires leads ["I", "II"] in exact order');
-      }
-    }
-    const seen = new Set<string>();
-    const expectedLen = strip.leads[0]?.samples.length ?? 0;
-    if (expectedLen < ECG_LIMITS.minSamplesPerLead || expectedLen > ECG_LIMITS.maxSamplesPerLead) {
-      errs.push(`samples per lead must be in ${ECG_LIMITS.minSamplesPerLead}..${ECG_LIMITS.maxSamplesPerLead}`);
-    }
-    if (expectedLen * strip.leads.length > ECG_LIMITS.maxTotalSamples) {
-      errs.push(`total samples exceed ${ECG_LIMITS.maxTotalSamples}`);
-    }
-    for (const ch of strip.leads) {
-      const label = typeof ch.lead === "string" ? ch.lead : ch.lead.text ?? ch.lead.coding?.[0]?.code ?? "custom";
-      if (typeof ch.lead === "string") {
-        if (!LEAD_NAMES.includes(ch.lead)) errs.push(`unknown lead ${String(ch.lead)}`);
-      } else {
-        const hasCoding = Array.isArray(ch.lead.coding) && ch.lead.coding.length > 0 && ch.lead.coding.length <= 4;
-        const hasText = typeof ch.lead.text === "string" && ch.lead.text.length > 0;
-        if (!hasCoding && !hasText) errs.push("custom lead CodeableConcept requires coding or text");
-      }
-      const key = leadKey(ch.lead);
-      if (seen.has(key)) errs.push(`duplicate lead ${label}`);
-      seen.add(key);
-      if (ch.samples.length !== expectedLen) errs.push(`lead ${label} sample count mismatch`);
-      for (let i = 0; i < ch.samples.length; i++) {
-        const v = ch.samples[i]!;
-        if (!Number.isInteger(v) || v < ECG_LIMITS.minSampleValue || v > ECG_LIMITS.maxSampleValue) {
-          errs.push(`lead ${label}[${i}] out of i16 range`);
-          break;
-        }
-      }
-    }
-  }
+  const patients = b.entry.filter((e) => e.resource.resourceType === "Patient");
+  if (patients.length !== 1) errs.push(`expected exactly 1 Patient, got ${patients.length}`);
+  const obs = b.entry.filter((e) => e.resource.resourceType === "Observation");
+  if (obs.length === 0) errs.push("expected at least 1 lead Observation");
   return errs;
 }

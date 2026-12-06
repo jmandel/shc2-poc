@@ -1,0 +1,53 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-growth-chart-quantity",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-quantity",
+  "version": "0.1.0",
+  "name": "Shc2GrowthChartQuantity",
+  "title": "SHC2 Growth Chart Closed UCUM Quantity",
+  "status": "draft",
+  "description": "Closed UCUM Quantity carrying value, unit, system (UCUM), and code without comparator or extensions.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Quantity",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Quantity",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Quantity.extension",
+        "path": "Quantity.extension",
+        "max": "0"
+      },
+      {
+        "id": "Quantity.value",
+        "path": "Quantity.value",
+        "min": 1
+      },
+      {
+        "id": "Quantity.comparator",
+        "path": "Quantity.comparator",
+        "max": "0"
+      },
+      {
+        "id": "Quantity.unit",
+        "path": "Quantity.unit",
+        "min": 1,
+        "maxLength": 16
+      },
+      {
+        "id": "Quantity.system",
+        "path": "Quantity.system",
+        "min": 1,
+        "fixedUri": "http://unitsofmeasure.org"
+      },
+      {
+        "id": "Quantity.code",
+        "path": "Quantity.code",
+        "min": 1,
+        "maxLength": 16
+      }
+    ]
+  }
+}

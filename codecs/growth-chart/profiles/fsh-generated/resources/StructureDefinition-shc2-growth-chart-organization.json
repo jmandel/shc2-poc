@@ -1,0 +1,126 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-growth-chart-organization",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-organization",
+  "version": "0.1.0",
+  "name": "Shc2GrowthChartOrganization",
+  "title": "SHC2 Growth Chart Closed Organization",
+  "status": "draft",
+  "description": "Closed Organization profile carrying only clinic or practice name.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Organization",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Organization",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Organization.meta.versionId",
+        "path": "Organization.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Organization.meta.lastUpdated",
+        "path": "Organization.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Organization.meta.source",
+        "path": "Organization.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Organization.meta.security",
+        "path": "Organization.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Organization.meta.tag",
+        "path": "Organization.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Organization.implicitRules",
+        "path": "Organization.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Organization.language",
+        "path": "Organization.language",
+        "max": "0"
+      },
+      {
+        "id": "Organization.text",
+        "path": "Organization.text",
+        "max": "0"
+      },
+      {
+        "id": "Organization.contained",
+        "path": "Organization.contained",
+        "max": "0"
+      },
+      {
+        "id": "Organization.extension",
+        "path": "Organization.extension",
+        "max": "0"
+      },
+      {
+        "id": "Organization.modifierExtension",
+        "path": "Organization.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Organization.identifier",
+        "path": "Organization.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Organization.active",
+        "path": "Organization.active",
+        "max": "0"
+      },
+      {
+        "id": "Organization.type",
+        "path": "Organization.type",
+        "max": "0"
+      },
+      {
+        "id": "Organization.name",
+        "path": "Organization.name",
+        "min": 1,
+        "maxLength": 80
+      },
+      {
+        "id": "Organization.alias",
+        "path": "Organization.alias",
+        "max": "0"
+      },
+      {
+        "id": "Organization.telecom",
+        "path": "Organization.telecom",
+        "max": "0"
+      },
+      {
+        "id": "Organization.address",
+        "path": "Organization.address",
+        "max": "0"
+      },
+      {
+        "id": "Organization.partOf",
+        "path": "Organization.partOf",
+        "max": "0"
+      },
+      {
+        "id": "Organization.contact",
+        "path": "Organization.contact",
+        "max": "0"
+      },
+      {
+        "id": "Organization.endpoint",
+        "path": "Organization.endpoint",
+        "max": "0"
+      }
+    ]
+  }
+}

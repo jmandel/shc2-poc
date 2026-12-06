@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/growth-chart/growth-chart.wasm",
-  "sha256": "48839980539dc0ba97c4813a78117fb9bfa9d6de0256bf6e0f06f6c76a4b1a28",
-  "wasmBytes": 64800,
-  "brotliBytes": 27549,
+  "sha256": "1e2edb257c4f460976d924c330c8d8964d6ef1331cd68b2d39ada48a06cabb37",
+  "wasmBytes": 104259,
+  "brotliBytes": 39176,
   "exports": [
     "memory",
     "shc_alloc",
@@ -27,9 +27,11 @@
     "bundleType": "collection",
     "canonical": true,
     "profileHints": [
-      "http://hl7.org/fhir/us/core/StructureDefinition/pediatric-bmi-for-age",
-      "http://hl7.org/fhir/us/core/StructureDefinition/pediatric-weight-for-height",
-      "http://hl7.org/fhir/us/core/StructureDefinition/head-occipital-frontal-circumference-percentile"
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-growth-chart-bundle",
+      "http://hl7.org/fhir/StructureDefinition/bodyheight",
+      "http://hl7.org/fhir/StructureDefinition/bodyweight",
+      "http://hl7.org/fhir/StructureDefinition/bmi",
+      "http://hl7.org/fhir/StructureDefinition/headcircum"
     ],
     "maxMemoryPages": 256,
     "hasEncode": true

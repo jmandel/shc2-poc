@@ -614,7 +614,8 @@ describe("Finding #9: registry.ts mandatory sha256 pins", () => {
     const cycleWasm = new Uint8Array(readFileSync(join(repoRoot, "codecs/cycle-log/cycle-log.wasm")));
     const cycleMod = await WebAssembly.compile(cycleWasm);
     const minimalCycle = readFileSync(join(repoRoot, "codecs/cycle-log/examples/minimal.model.json"), "utf8");
-    const encodedCycle = await callCodecExport(cycleMod, "shc_encode", minimalCycle);
+    const { stringifyCardContents } = await import("../codecs/cycle-log/to-bundle.ts");
+    const encodedCycle = await callCodecExport(cycleMod, "shc_encode", stringifyCardContents(JSON.parse(minimalCycle)));
     expect(encodedCycle.status).toBe(0);
     const traced = await callAbiExport(toolsMod, "cy_trace", encodedCycle.bytes);
     expect(traced.status).toBe(0);

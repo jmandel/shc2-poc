@@ -1,0 +1,233 @@
+{
+  "resourceType": "Bundle",
+  "type": "collection",
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:00000000-0000-4000-8000-000000000001",
+      "resource": {
+        "resourceType": "Patient",
+        "name": [
+          {
+            "family": "Rivera",
+            "given": [
+              "Maya"
+            ]
+          }
+        ],
+        "birthDate": "1994-06-15",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-patient"
+          ]
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-bleeding",
+              "display": "Menstrual bleeding"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "urn:uuid:00000000-0000-4000-8000-000000000001"
+        },
+        "effectiveDateTime": "2026-01-16",
+        "valueBoolean": true,
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:00000000-0000-4000-8000-000000000003",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-flow",
+              "display": "Patient-reported menstrual flow category"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "urn:uuid:00000000-0000-4000-8000-000000000001"
+        },
+        "effectiveDateTime": "2026-01-16",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "flow-moderate"
+            }
+          ]
+        },
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:00000000-0000-4000-8000-000000000004",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-bleeding",
+              "display": "Menstrual bleeding"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "urn:uuid:00000000-0000-4000-8000-000000000001"
+        },
+        "effectiveDateTime": "2026-01-17",
+        "valueBoolean": true,
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:00000000-0000-4000-8000-000000000005",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-flow",
+              "display": "Patient-reported menstrual flow category"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "urn:uuid:00000000-0000-4000-8000-000000000001"
+        },
+        "effectiveDateTime": "2026-01-17",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "flow-light"
+            }
+          ]
+        },
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:00000000-0000-4000-8000-000000000006",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-bleeding",
+              "display": "Menstrual bleeding"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "urn:uuid:00000000-0000-4000-8000-000000000001"
+        },
+        "effectiveDateTime": "2026-01-18",
+        "valueBoolean": true,
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:00000000-0000-4000-8000-000000000007",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-flow",
+              "display": "Patient-reported menstrual flow category"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "urn:uuid:00000000-0000-4000-8000-000000000001"
+        },
+        "effectiveDateTime": "2026-01-18",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "flow-spotting"
+            }
+          ]
+        },
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:00000000-0000-4000-8000-000000000008",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-bleeding",
+              "display": "Menstrual bleeding"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "urn:uuid:00000000-0000-4000-8000-000000000001"
+        },
+        "effectiveDateTime": "2026-01-19",
+        "valueBoolean": false,
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-observation"
+          ]
+        }
+      }
+    }
+  ],
+  "meta": {
+    "profile": [
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-bundle"
+    ]
+  }
+}

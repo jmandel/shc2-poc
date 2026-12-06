@@ -1,0 +1,204 @@
+{
+  "resourceType": "CodeSystem",
+  "status": "draft",
+  "content": "complete",
+  "name": "CycleLogCS",
+  "id": "cycle-log",
+  "title": "Cycle-log dense-card codec concepts",
+  "description": "Concepts of the cycle-log dense-card codec supplementing LOINC and SNOMED CT.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+  "concept": [
+    {
+      "code": "menstrual-bleeding",
+      "display": "Menstrual bleeding"
+    },
+    {
+      "code": "menstrual-flow",
+      "display": "Patient-reported menstrual flow category"
+    },
+    {
+      "code": "flow-none",
+      "display": "No flow"
+    },
+    {
+      "code": "flow-spotting",
+      "display": "Spotting"
+    },
+    {
+      "code": "flow-light",
+      "display": "Light flow"
+    },
+    {
+      "code": "flow-moderate",
+      "display": "Moderate flow"
+    },
+    {
+      "code": "flow-heavy",
+      "display": "Heavy flow"
+    },
+    {
+      "code": "symptom",
+      "display": "Symptom"
+    },
+    {
+      "code": "cervical-mucus",
+      "display": "Cervical mucus quality (self-observed)"
+    },
+    {
+      "code": "mucus-dry",
+      "display": "Dry"
+    },
+    {
+      "code": "mucus-sticky",
+      "display": "Sticky"
+    },
+    {
+      "code": "mucus-creamy",
+      "display": "Creamy"
+    },
+    {
+      "code": "mucus-watery",
+      "display": "Watery"
+    },
+    {
+      "code": "mucus-egg-white",
+      "display": "Egg white"
+    },
+    {
+      "code": "ovulation-test",
+      "display": "Home urine ovulation test result"
+    },
+    {
+      "code": "estrogen-surge",
+      "display": "Estrogen rise detected, no LH surge"
+    },
+    {
+      "code": "pdg-test",
+      "display": "Home urine progesterone metabolite (PdG) test result"
+    },
+    {
+      "code": "no-sexual-intercourse",
+      "display": "No sexual intercourse (explicitly recorded)"
+    },
+    {
+      "code": "contraceptive-pill-taken",
+      "display": "Contraceptive pill taken (self-reported)"
+    },
+    {
+      "code": "mood-valence",
+      "display": "Self-rated mood valence (7-point)"
+    },
+    {
+      "code": "valence-very-unpleasant",
+      "display": "Very unpleasant"
+    },
+    {
+      "code": "valence-unpleasant",
+      "display": "Unpleasant"
+    },
+    {
+      "code": "valence-slightly-unpleasant",
+      "display": "Slightly unpleasant"
+    },
+    {
+      "code": "valence-neutral",
+      "display": "Neutral"
+    },
+    {
+      "code": "valence-slightly-pleasant",
+      "display": "Slightly pleasant"
+    },
+    {
+      "code": "valence-pleasant",
+      "display": "Pleasant"
+    },
+    {
+      "code": "valence-very-pleasant",
+      "display": "Very pleasant"
+    },
+    {
+      "code": "energy-level",
+      "display": "Self-rated energy level (4-point)"
+    },
+    {
+      "code": "energy-exhausted",
+      "display": "Exhausted"
+    },
+    {
+      "code": "energy-low",
+      "display": "Low energy"
+    },
+    {
+      "code": "energy-high",
+      "display": "High energy"
+    },
+    {
+      "code": "energy-energized",
+      "display": "Energized"
+    },
+    {
+      "code": "menstrual-fluid-volume",
+      "display": "Menstrual fluid volume collected (measured)"
+    },
+    {
+      "code": "skin-temperature-deviation",
+      "display": "Nightly skin temperature deviation from personal baseline (wearable)"
+    },
+    {
+      "code": "nightly-skin-temperature",
+      "display": "Nightly skin temperature (wearable, absolute)"
+    },
+    {
+      "code": "hot-flash",
+      "display": "Hot flash"
+    },
+    {
+      "code": "basal-body-temperature",
+      "display": "Basal body temperature"
+    },
+    {
+      "code": "reading-excluded",
+      "display": "Reading excluded from baseline/shift"
+    },
+    {
+      "code": "reading-exclusion-reason",
+      "display": "Reason reading was excluded"
+    },
+    {
+      "code": "exclude-fever",
+      "display": "Fever or illness"
+    },
+    {
+      "code": "exclude-alcohol",
+      "display": "Alcohol"
+    },
+    {
+      "code": "exclude-poor-sleep",
+      "display": "Poor or disrupted sleep"
+    },
+    {
+      "code": "exclude-late-wake",
+      "display": "Unusual wake time"
+    },
+    {
+      "code": "exclude-travel",
+      "display": "Travel or time-zone shift"
+    },
+    {
+      "code": "exclude-stress",
+      "display": "Stress"
+    },
+    {
+      "code": "exclude-medication",
+      "display": "Medication effect"
+    },
+    {
+      "code": "exclude-other",
+      "display": "Other disturbance"
+    }
+  ],
+  "caseSensitive": true,
+  "experimental": false,
+  "count": 47
+}

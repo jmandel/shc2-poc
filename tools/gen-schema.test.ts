@@ -383,10 +383,18 @@ describe("tools/gen-schema.ts drift gate & all 15 codecs", () => {
             .sort()
         : [];
 
-      test(`validates all ${exampleFiles.length} real example(s) with 0 errors`, () => {
+      test(`validates all ${exampleFiles.length} real example(s) with 0 errors`, async () => {
         expect(exampleFiles.length).toBeGreaterThan(0);
+        const cycleToCard =
+          codec === "cycle-log"
+            ? (await import("../codecs/cycle-log/to-bundle.ts")).toCardContents
+            : null;
         for (const file of exampleFiles) {
-          const data = JSON.parse(readFileSync(join(exDir, file), "utf8"));
+          const raw = JSON.parse(readFileSync(join(exDir, file), "utf8"));
+          const data =
+            cycleToCard && raw && typeof raw === "object" && !("bundle" in raw) && !("shlink" in raw)
+              ? cycleToCard(raw)
+              : raw;
           const errs = validate(data);
           if (errs.length > 0) {
             throw new Error(

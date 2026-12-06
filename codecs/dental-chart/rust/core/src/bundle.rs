@@ -1,18 +1,37 @@
-//! Deterministic zero-float FHIR R4 Bundle JSON emitter for DentalChart.
-//! Emits bare FHIR R4 `Bundle` for clinical-only cards, `{"bundle":...,"shlink":...}` when both
-//! clinical data and an embedded SMART Health Link are present, or `{"shlink":...}` for shlink-only cards.
+//! Deterministic zero-float FHIR R4 Bundle JSON emitter for `dental-chart`.
+//!
+//! Always emits the canonical CODEC-ABI v0.2 card-contents envelope via
+//! `shc2_codec_kit::fhir_bundle::emit_card_contents_with_shl`:
+//! `{"bundle":<Bundle>}`, `{"bundle":<Bundle>,"shlink":<ShLink>}`, or `{"shlink":<ShLink>}`.
 
 use crate::model::*;
 use crate::tooth::{ToothMeta, TEETH, TOOTH_KINDS};
 use crate::util::*;
-use shc2_codec_kit::shlink::emit_shlink_json;
+use shc2_codec_kit::fhir_bundle::emit_card_contents_with_shl;
 
 const CS: &[u8] = b"https://lab.smarthealth.cards/CodeSystem/dental-chart";
 const SNOMED: &[u8] = b"http://snomed.info/sct";
-const FDI: &[u8] = b"urn:iso:std:iso:3950";
-const UNIVERSAL: &[u8] = b"http://terminology.hl7.org/CodeSystem/ada-universal-tooth-designation";
+const EX_TOOTH: &[u8] = b"http://terminology.hl7.org/CodeSystem/ex-tooth";
+const ADA_UNIV: &[u8] = b"http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem";
 const UCUM: &[u8] = b"http://unitsofmeasure.org";
 const CAT_SYS: &[u8] = b"http://terminology.hl7.org/CodeSystem/observation-category";
+
+const BUNDLE_META: &[u8] =
+    b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-bundle\"]}";
+const PATIENT_META: &[u8] =
+    b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-patient\"]}";
+const PRACTITIONER_META: &[u8] =
+    b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-practitioner\"]}";
+const PERIO_SUMMARY_META: &[u8] =
+    b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio-summary\"],\"tag\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/codec-provenance\",\"code\":\"codec-derived\",\"display\":\"Computed deterministically by WASM codec from charted tooth findings\"}]}";
+const TOOTH_STATUS_META: &[u8] =
+    b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-status\"]}";
+const PERIO_META: &[u8] =
+    b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio\"]}";
+const CARIES_META: &[u8] =
+    b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-caries\"]}";
+const RESTORATION_META: &[u8] =
+    b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-restoration\"]}";
 
 const SITE_CODES: [&[u8]; 6] = [b"MB", b"B", b"DB", b"ML", b"L", b"DL"];
 const SITE_DISPLAYS: [&[u8]; 6] = [
@@ -180,16 +199,14 @@ fn write_body_site<M: Mem>(b: &mut Buf, m: &mut M, tm: &ToothMeta) {
     b.ws(m, side);
     b.ws(m, kind);
     b.ws(m, b" tooth\"},{\"system\":\"");
-    b.ws(m, FDI);
+    b.ws(m, EX_TOOTH);
     b.ws(m, b"\",\"code\":\"");
     b.wu(m, tm.fdi as u64);
-    b.ws(m, b"\",\"display\":\"FDI ");
+    b.ws(m, b"\",\"display\":\"");
     b.wu(m, tm.fdi as u64);
     b.ws(m, b"\"},{\"system\":\"");
-    b.ws(m, UNIVERSAL);
+    b.ws(m, ADA_UNIV);
     b.ws(m, b"\",\"code\":\"");
-    b.wu(m, tm.universal as u64);
-    b.ws(m, b"\",\"display\":\"Universal #");
     b.wu(m, tm.universal as u64);
     b.ws(m, b"\"}],\"text\":\"Tooth #");
     b.wu(m, tm.universal as u64);
@@ -230,7 +247,9 @@ fn write_surface_vcc<M: Mem>(
         let mut first = true;
         for i in 0..8 {
             if ((set.mask >> i) & 1) != 0 {
-                if !first { b.wb(m, b','); }
+                if !first {
+                    b.wb(m, b',');
+                }
                 first = false;
                 b.ws(m, b"{\"system\":\"");
                 b.ws(m, CS);
@@ -244,7 +263,9 @@ fn write_surface_vcc<M: Mem>(
         for i in 0..clen {
             let cc = custom_ccs.get(cstart + i);
             for j in 0..(cc.coding_len as usize) {
-                if !first { b.wb(m, b','); }
+                if !first {
+                    b.wb(m, b',');
+                }
                 first = false;
                 write_single_custom_coding(b, m, text, codings.get(cc.coding_start as usize + j));
             }
@@ -255,13 +276,17 @@ fn write_surface_vcc<M: Mem>(
     let mut first = true;
     for i in 0..8 {
         if ((set.mask >> i) & 1) != 0 {
-            if !first { b.wb(m, b','); }
+            if !first {
+                b.wb(m, b',');
+            }
             first = false;
             b.ws(m, at(&SURF_CODES, i));
         }
     }
     for i in 0..clen {
-        if !first { b.wb(m, b','); }
+        if !first {
+            b.wb(m, b',');
+        }
         first = false;
         let lbl = cc_summary(text, codings, custom_ccs.get(cstart + i));
         write_jstr_inner(b, m, lbl);
@@ -277,6 +302,7 @@ fn write_obs_head<M: Mem>(
     id_prefix: &[u8],
     id_num: Option<u64>,
     id_sub: Option<u64>,
+    meta_json: &[u8],
     has_provider: bool,
     exam_date: &[u8; 10],
 ) {
@@ -292,7 +318,9 @@ fn write_obs_head<M: Mem>(
         b.wb(m, b'-');
         b.wu(m, s);
     }
-    b.ws(m, b"\",\"status\":\"final\",\"category\":[{\"coding\":[");
+    b.wb(m, b'"');
+    b.ws(m, meta_json);
+    b.ws(m, b",\"status\":\"final\",\"category\":[{\"coding\":[");
     write_coding(b, m, CAT_SYS, b"exam", b"Exam");
     b.ws(m, b"]}],\"subject\":{\"reference\":\"resource:0\"}");
     if has_provider {
@@ -324,7 +352,9 @@ fn write_summary_comp_int<M: Mem>(
     val: u64,
     unit: &[u8],
 ) {
-    if !*first { b.wb(m, b','); }
+    if !*first {
+        b.wb(m, b',');
+    }
     *first = false;
     b.ws(m, b"{\"code\":{\"coding\":[");
     write_coding(b, m, CS, code, display);
@@ -342,7 +372,9 @@ fn write_site_comp_head<M: Mem>(
     disp_prefix: &[u8],
     site: usize,
 ) {
-    if !*cf { b.wb(m, b','); }
+    if !*cf {
+        b.wb(m, b',');
+    }
     *cf = false;
     b.ws(m, b"{\"code\":{\"coding\":[{\"system\":\"");
     b.ws(m, CS);
@@ -357,21 +389,22 @@ fn write_site_comp_head<M: Mem>(
 
 #[inline(never)]
 pub fn emit_bundle<M: Mem>(m: &mut M, c: &Chart) -> R<&'static [u8]> {
+    let shl_opt = if c.shlink.present {
+        Some(&c.shlink)
+    } else {
+        None
+    };
+
     if !c.has_clinical {
-        let mut b = Buf::new(m, 512)?;
-        b.ws(m, b"{\"shlink\":");
-        emit_shlink_json(m, &mut b, &c.text, &c.shlink);
-        b.wb(m, b'}');
-        if b.oom {
+        let mut out = Buf::new(m, 512)?;
+        emit_card_contents_with_shl(m, &mut out, None, &c.text, shl_opt)?;
+        if out.oom {
             return Err(limit("out of memory"));
         }
-        return Ok(b.into_slice());
+        return Ok(out.into_slice());
     }
 
     let mut b = Buf::new(m, 65536)?;
-    if c.shlink.present {
-        b.ws(m, b"{\"bundle\":");
-    }
 
     let mut exam_date = [0u8; 10];
     fmt_date_since(c.exam_date_days as u32, EPOCH2000, &mut exam_date);
@@ -379,7 +412,13 @@ pub fn emit_bundle<M: Mem>(m: &mut M, c: &Chart) -> R<&'static [u8]> {
     let mut res_idx = 0u32;
 
     // Bundle header + Patient (resource:0)
-    b.ws(m, b"{\"resourceType\":\"Bundle\",\"type\":\"collection\",\"entry\":[{\"fullUrl\":\"resource:0\",\"resource\":{\"resourceType\":\"Patient\",\"id\":\"0\"");
+    b.ws(m, b"{\"resourceType\":\"Bundle\"");
+    b.ws(m, BUNDLE_META);
+    b.ws(
+        m,
+        b",\"type\":\"collection\",\"entry\":[{\"fullUrl\":\"resource:0\",\"resource\":{\"resourceType\":\"Patient\",\"id\":\"0\"",
+    );
+    b.ws(m, PATIENT_META);
     res_idx += 1;
 
     let has_name = !c.family.is_empty() || c.given_count > 0;
@@ -395,10 +434,14 @@ pub fn emit_bundle<M: Mem>(m: &mut M, c: &Chart) -> R<&'static [u8]> {
                 nf = false;
             }
             if c.given_count > 0 {
-                if !nf { b.wb(m, b','); }
+                if !nf {
+                    b.wb(m, b',');
+                }
                 b.ws(m, b"\"given\":[");
                 for i in 0..(c.given_count as usize).min(MAX_GIVEN_COUNT) {
-                    if i > 0 { b.wb(m, b','); }
+                    if i > 0 {
+                        b.wb(m, b',');
+                    }
                     b.wjstr(m, c.text.slice_ref(at(&c.given, i)));
                 }
                 b.wb(m, b']');
@@ -417,61 +460,30 @@ pub fn emit_bundle<M: Mem>(m: &mut M, c: &Chart) -> R<&'static [u8]> {
 
     // Optional Practitioner (resource:1)
     if has_provider {
-        b.ws(m, b",{\"fullUrl\":\"resource:1\",\"resource\":{\"resourceType\":\"Practitioner\",\"id\":\"1\",\"name\":[{\"text\":");
+        b.ws(
+            m,
+            b",{\"fullUrl\":\"resource:1\",\"resource\":{\"resourceType\":\"Practitioner\",\"id\":\"1\"",
+        );
+        b.ws(m, PRACTITIONER_META);
+        b.ws(m, b",\"name\":[{\"text\":");
         b.wjstr(m, c.text.slice_ref(c.provider));
         b.ws(m, b"}]}}");
         res_idx += 1;
     }
 
-    // Deterministic zero-float Periodontal Summary
-    let mut teeth_present = 0u64;
-    let mut teeth_missing = 0u64;
-    let mut teeth_implants = 0u64;
-    let mut sites_probed = 0u64;
-    let mut bop_sites = 0u64;
-    let mut bop_eval = 0u64;
-    let mut sites_ge4 = 0u64;
-    let mut sites_ge6 = 0u64;
-    let mut max_depth = 0u64;
-    let mut active_caries_teeth = 0u64;
-
-    for i in 0..32 {
-        let t = at(&c.teeth, i);
-        match t.status {
-            ST_PRESENT => teeth_present += 1,
-            ST_MISSING => teeth_missing += 1,
-            ST_IMPLANT => teeth_implants += 1,
-            _ => {}
-        }
-        if t.has_probing {
-            for s in 0..6 {
-                let mm = at(&t.probing, s) as u64;
-                sites_probed += 1;
-                if mm >= 4 { sites_ge4 += 1; }
-                if mm >= 6 { sites_ge6 += 1; }
-                if mm > max_depth { max_depth = mm; }
-            }
-        }
-        if t.has_bop {
-            bop_eval += 6;
-            for s in 0..6 {
-                if ((t.bop_mask >> s) & 1) != 0 {
-                    bop_sites += 1;
-                }
-            }
-        }
-        if !t.caries.is_empty() {
-            active_caries_teeth += 1;
-        }
-    }
-    let bop_tenths = if bop_eval > 0 {
-        (bop_sites * 1000 + bop_eval / 2) / bop_eval
-    } else {
-        0
-    };
-
-    // Periodontal Summary Observation (id: "perio-summary")
-    write_obs_head(&mut b, m, &mut res_idx, b"perio-summary", None, None, has_provider, &exam_date);
+    // Deterministic zero-float Periodontal Summary (codec-derived)
+    let summary = compute_summary(c);
+    write_obs_head(
+        &mut b,
+        m,
+        &mut res_idx,
+        b"perio-summary",
+        None,
+        None,
+        PERIO_SUMMARY_META,
+        has_provider,
+        &exam_date,
+    );
     b.ws(m, b",\"code\":{\"coding\":[");
     write_coding(&mut b, m, CS, b"perio-summary", b"Periodontal examination summary");
     b.ws(m, b"],\"text\":\"Periodontal examination summary\"}");
@@ -482,19 +494,19 @@ pub fn emit_bundle<M: Mem>(m: &mut M, c: &Chart) -> R<&'static [u8]> {
     }
     b.ws(m, b",\"component\":[");
     let mut sf = true;
-    write_summary_comp_int(&mut b, m, &mut sf, b"teeth-present", b"Teeth present", teeth_present, b"{teeth}");
-    write_summary_comp_int(&mut b, m, &mut sf, b"teeth-missing", b"Teeth missing", teeth_missing, b"{teeth}");
-    write_summary_comp_int(&mut b, m, &mut sf, b"teeth-implants", b"Dental implants", teeth_implants, b"{teeth}");
-    write_summary_comp_int(&mut b, m, &mut sf, b"sites-probed", b"Periodontal sites probed", sites_probed, b"{sites}");
+    write_summary_comp_int(&mut b, m, &mut sf, b"teeth-present", b"Teeth present", summary.teeth_present, b"{teeth}");
+    write_summary_comp_int(&mut b, m, &mut sf, b"teeth-missing", b"Teeth missing", summary.teeth_missing, b"{teeth}");
+    write_summary_comp_int(&mut b, m, &mut sf, b"teeth-implants", b"Dental implants", summary.teeth_implants, b"{teeth}");
+    write_summary_comp_int(&mut b, m, &mut sf, b"sites-probed", b"Periodontal sites probed", summary.sites_probed, b"{sites}");
     b.ws(m, b",{\"code\":{\"coding\":[");
     write_coding(&mut b, m, CS, b"bop-percent", b"Bleeding on probing percentage");
     b.ws(m, b"]},\"valueQuantity\":{\"value\":");
-    write_tenths(&mut b, m, bop_tenths);
+    write_tenths(&mut b, m, summary.bop_tenths);
     write_ucum_qty_tail(&mut b, m, b"%");
-    write_summary_comp_int(&mut b, m, &mut sf, b"sites-ge-4mm", b"Probing sites >= 4 mm", sites_ge4, b"{sites}");
-    write_summary_comp_int(&mut b, m, &mut sf, b"sites-ge-6mm", b"Probing sites >= 6 mm", sites_ge6, b"{sites}");
-    write_summary_comp_int(&mut b, m, &mut sf, b"max-probing-depth", b"Maximum probing depth", max_depth, b"mm");
-    write_summary_comp_int(&mut b, m, &mut sf, b"active-caries-teeth", b"Teeth with active caries", active_caries_teeth, b"{teeth}");
+    write_summary_comp_int(&mut b, m, &mut sf, b"sites-ge-4mm", b"Probing sites >= 4 mm", summary.sites_ge4, b"{sites}");
+    write_summary_comp_int(&mut b, m, &mut sf, b"sites-ge-6mm", b"Probing sites >= 6 mm", summary.sites_ge6, b"{sites}");
+    write_summary_comp_int(&mut b, m, &mut sf, b"max-probing-depth", b"Maximum probing depth", summary.max_depth, b"mm");
+    write_summary_comp_int(&mut b, m, &mut sf, b"active-caries-teeth", b"Teeth with active caries", summary.active_caries_teeth, b"{teeth}");
     b.ws(m, b"]}}");
 
     // Per-tooth Observations (ordered Universal 1..32)
@@ -507,7 +519,17 @@ pub fn emit_bundle<M: Mem>(m: &mut M, c: &Chart) -> R<&'static [u8]> {
         let u_num = tm.universal as u64;
 
         // 1. Tooth Status Observation (id: "tooth-<N>")
-        write_obs_head(&mut b, m, &mut res_idx, b"tooth-", Some(u_num), None, has_provider, &exam_date);
+        write_obs_head(
+            &mut b,
+            m,
+            &mut res_idx,
+            b"tooth-",
+            Some(u_num),
+            None,
+            TOOTH_STATUS_META,
+            has_provider,
+            &exam_date,
+        );
         b.ws(m, b",\"code\":{\"coding\":[");
         write_coding(&mut b, m, CS, b"tooth-status", b"Tooth status");
         b.ws(m, b"],\"text\":\"Tooth status\"}");
@@ -525,11 +547,21 @@ pub fn emit_bundle<M: Mem>(m: &mut M, c: &Chart) -> R<&'static [u8]> {
             b.ws(m, b"\"}}}");
         }
 
-        // 2. Periodontal Probing Depth Observation (id: "perio-<N>")
+        // 2. Periodontal Examination Observation (id: "perio-<N>")
         if t.has_probing || t.has_margin || t.has_bop || t.mobility != 0 || t.furcation != 0 {
-            write_obs_head(&mut b, m, &mut res_idx, b"perio-", Some(u_num), None, has_provider, &exam_date);
+            write_obs_head(
+                &mut b,
+                m,
+                &mut res_idx,
+                b"perio-",
+                Some(u_num),
+                None,
+                PERIO_META,
+                has_provider,
+                &exam_date,
+            );
             b.ws(m, b",\"code\":{\"coding\":[");
-            write_coding(&mut b, m, SNOMED, b"736535008", b"Periodontal pocket depth");
+            write_coding(&mut b, m, SNOMED, b"286546002", b"Depth of periodontal pocket");
             b.ws(m, b"],\"text\":\"Periodontal examination\"}");
             write_body_site(&mut b, m, tm);
             b.ws(m, b",\"component\":[");
@@ -560,7 +592,9 @@ pub fn emit_bundle<M: Mem>(m: &mut M, c: &Chart) -> R<&'static [u8]> {
                 }
             }
             if t.mobility != 0 {
-                if !cf { b.wb(m, b','); }
+                if !cf {
+                    b.wb(m, b',');
+                }
                 cf = false;
                 b.ws(m, b"{\"code\":{\"coding\":[");
                 write_coding(&mut b, m, CS, b"mobility", b"Tooth mobility (Miller grade)");
@@ -569,7 +603,9 @@ pub fn emit_bundle<M: Mem>(m: &mut M, c: &Chart) -> R<&'static [u8]> {
                 b.wb(m, b'}');
             }
             if t.furcation != 0 {
-                if !cf { b.wb(m, b','); }
+                if !cf {
+                    b.wb(m, b',');
+                }
                 b.ws(m, b"{\"code\":{\"coding\":[");
                 write_coding(&mut b, m, CS, b"furcation", b"Furcation involvement grade");
                 b.ws(m, b"]},\"valueInteger\":");
@@ -581,7 +617,17 @@ pub fn emit_bundle<M: Mem>(m: &mut M, c: &Chart) -> R<&'static [u8]> {
 
         // 3. Active Caries Observation (id: "caries-<N>")
         if !t.caries.is_empty() {
-            write_obs_head(&mut b, m, &mut res_idx, b"caries-", Some(u_num), None, has_provider, &exam_date);
+            write_obs_head(
+                &mut b,
+                m,
+                &mut res_idx,
+                b"caries-",
+                Some(u_num),
+                None,
+                CARIES_META,
+                has_provider,
+                &exam_date,
+            );
             b.ws(m, b",\"code\":{\"coding\":[");
             write_coding(&mut b, m, SNOMED, b"80967001", b"Dental caries");
             b.ws(m, b"],\"text\":\"Active dental caries\"}");
@@ -600,6 +646,7 @@ pub fn emit_bundle<M: Mem>(m: &mut M, c: &Chart) -> R<&'static [u8]> {
                 b"restoration-",
                 Some(u_num),
                 Some(r_idx as u64),
+                RESTORATION_META,
                 has_provider,
                 &exam_date,
             );
@@ -627,13 +674,15 @@ pub fn emit_bundle<M: Mem>(m: &mut M, c: &Chart) -> R<&'static [u8]> {
     }
 
     b.ws(m, b"]}");
-    if c.shlink.present {
-        b.ws(m, b",\"shlink\":");
-        emit_shlink_json(m, &mut b, &c.text, &c.shlink);
-        b.wb(m, b'}');
-    }
     if b.oom {
         return Err(limit("out of memory"));
     }
-    Ok(b.into_slice())
+
+    let bundle_bytes = b.into_slice();
+    let mut out = Buf::new(m, bundle_bytes.len().saturating_add(512))?;
+    emit_card_contents_with_shl(m, &mut out, Some(bundle_bytes), &c.text, shl_opt)?;
+    if out.oom {
+        return Err(limit("out of memory"));
+    }
+    Ok(out.into_slice())
 }

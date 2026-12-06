@@ -39,10 +39,18 @@ import { BUDGET_STEPS as EYE_STEPS } from "../codecs/eye-exam/budget.ts";
 import type { Shc2EyeExamCardContents } from "../codecs/eye-exam/model.d.ts";
 
 import { BUDGET_STEPS as ECG_STEPS } from "../codecs/ecg-strip/budget.ts";
-import type { EcgStrip, EcgStripInput } from "../codecs/ecg-strip/model.d.ts";
+import type {
+  EcgStripBundleCard,
+  EcgStripCardContents,
+  Shc2EcgStripLeadObservation,
+} from "../codecs/ecg-strip/model.d.ts";
+import { buildEcgStripCard, periodMsFromSampleRate } from "../codecs/ecg-strip/test-helpers.ts";
 
 import { BUDGET_STEPS as GROWTH_STEPS } from "../codecs/growth-chart/budget.ts";
-import type { GrowthChart } from "../codecs/growth-chart/model.d.ts";
+import type {
+  Shc2GrowthChartCardContents,
+  Shc2GrowthChartObservation,
+} from "../codecs/growth-chart/model.d.ts";
 
 import { BUDGET_STEPS as PEDIGREE_STEPS, type Shc2GeneticPedigreeCardContents } from "../codecs/genetic-pedigree/budget.ts";
 import { buildPedigreeCard } from "../codecs/genetic-pedigree/test-helpers.ts";
@@ -948,76 +956,92 @@ describe("codecs/eye-exam/budget.ts", () => {
 
 describe("codecs/ecg-strip/budget.ts", () => {
   const encodeEcg = makeHashCardEncoder("ecg-strip");
+  const getPrimaryLead = (card: EcgStripCardContents): Shc2EcgStripLeadObservation => {
+    const bundle = (card as EcgStripBundleCard).bundle;
+    return bundle.entry.find(
+      (e) =>
+        e.resource.resourceType === "Observation" &&
+        !("meta" in e.resource && e.resource.meta && "tag" in e.resource.meta && Array.isArray(e.resource.meta.tag) && e.resource.meta.tag.some((t) => t.code === "codec-derived")),
+    )!.resource as Shc2EcgStripLeadObservation;
+  };
+  const getSamples = (obs: Shc2EcgStripLeadObservation): number[] =>
+    obs.valueSampledData.data.trim().split(/\s+/).map(Number);
 
   test("universal invariants on afib, nsr, and 500 Hz synthetic strip", async () => {
-    const afib = loadExample<EcgStrip>("ecg-strip", "afib.json");
-    const nsr = loadExample<EcgStrip>("ecg-strip", "nsr.json");
+    const afib = loadExample<EcgStripBundleCard>("ecg-strip", "afib.json");
+    const nsr = loadExample<EcgStripBundleCard>("ecg-strip", "nsr.json");
     await assertUniversalStepInvariants("ecg-strip", ECG_STEPS, afib, encodeEcg);
     await assertUniversalStepInvariants("ecg-strip", ECG_STEPS, nsr, encodeEcg);
 
+    const afibLead = getPrimaryLead(afib);
     // Verify 500 Hz strip splits cleanly into 500 -> 250 Hz and 250 -> 125 Hz 2x anti-aliased steps
-    const strip500: EcgStrip = {
-      ...structuredClone(afib),
+    const strip500 = buildEcgStripCard({
+      recordedAt: afibLead.effectiveDateTime,
       sampleRateHz: 500,
-      leads: [{ lead: "MLII", samples: afib.leads[0]!.samples.slice(0, 1000) }],
-    };
+      microvoltsPerUnit: 5,
+      leads: [{ lead: "MLII", samples: getSamples(afibLead).slice(0, 1000) }],
+    });
     await assertUniversalStepInvariants("ecg-strip-500hz", ECG_STEPS, strip500, encodeEcg);
     const ds250 = ECG_STEPS.find((s) => s.id === "downsample-to-250hz")!.apply(strip500);
     expect(ds250.changed).toBe(true);
-    expect((ds250.model as EcgStrip).sampleRateHz).toBe(250);
+    expect(getPrimaryLead(ds250.model).valueSampledData.period).toBe(periodMsFromSampleRate(250));
 
     const ds125 = ECG_STEPS.find((s) => s.id === "downsample-half-rate")!.apply(ds250.model);
     expect(ds125.changed).toBe(true);
-    expect((ds125.model as EcgStrip).sampleRateHz).toBe(125);
+    expect(getPrimaryLead(ds125.model).valueSampledData.period).toBe(periodMsFromSampleRate(125));
   });
 
   test("[H3] ECG anti-aliasing filter attenuates Nyquist noise, preserves DC, and guards odd sample rates", async () => {
-    const nsr = loadExample<EcgStrip>("ecg-strip", "nsr.json");
+    const nsr = loadExample<EcgStripBundleCard>("ecg-strip", "nsr.json");
+    const nsrLead = getPrimaryLead(nsr);
 
     // Nyquist oscillation (+100, -100, ...) would alias to constant +100 under naive point-dropping,
     // but [1, 2, 1]/4 triangular pre-filter attenuates interior samples to 0!
-    const nyquistStrip: EcgStrip = {
-      ...structuredClone(nsr),
+    const nyquistStrip = buildEcgStripCard({
+      recordedAt: nsrLead.effectiveDateTime,
       sampleRateHz: 500,
+      microvoltsPerUnit: 5,
       leads: [
         {
           lead: "MLII",
           samples: Array.from({ length: 20 }, (_, i) => (i % 2 === 0 ? 100 : -100)),
         },
       ],
-    };
+    });
     const filtered = ECG_STEPS.find((s) => s.id === "downsample-to-250hz")!.apply(nyquistStrip);
     expect(filtered.changed).toBe(true);
-    const outSamples = (filtered.model as EcgStrip).leads[0]!.samples;
+    const outSamples = getSamples(getPrimaryLead(filtered.model));
     // Interior samples (indices 1..end-1) are exactly 0 instead of aliased +100
     expect(outSamples.slice(1, -1)).toEqual(Array(outSamples.length - 2).fill(0));
 
     // DC signal is preserved exactly
-    const dcStrip: EcgStrip = {
-      ...structuredClone(nsr),
+    const dcStrip = buildEcgStripCard({
+      recordedAt: nsrLead.effectiveDateTime,
       sampleRateHz: 500,
+      microvoltsPerUnit: 5,
       leads: [{ lead: "MLII", samples: Array(20).fill(42) }],
-    };
+    });
     const dcOut = ECG_STEPS.find((s) => s.id === "downsample-to-250hz")!.apply(dcStrip);
-    expect((dcOut.model as EcgStrip).leads[0]!.samples).toEqual(Array(10).fill(42));
+    expect(getSamples(getPrimaryLead(dcOut.model))).toEqual(Array(10).fill(42));
 
     // Odd sample rate (333 Hz) is strictly guarded so timing/QTc never suffers rounding drift
-    const oddStrip: EcgStrip = {
-      ...structuredClone(nsr),
+    const oddStrip = buildEcgStripCard({
+      recordedAt: nsrLead.effectiveDateTime,
       sampleRateHz: 333,
-      leads: [{ lead: "MLII", samples: nsr.leads[0]!.samples.slice(0, 333) }],
-    };
+      microvoltsPerUnit: 5,
+      leads: [{ lead: "MLII", samples: getSamples(nsrLead).slice(0, 333) }],
+    });
     await assertUniversalStepInvariants("ecg-strip-odd333", ECG_STEPS, oddStrip, encodeEcg);
     const oddStep1 = ECG_STEPS.find((s) => s.id === "downsample-to-250hz")!.apply(oddStrip);
     const oddStep2 = ECG_STEPS.find((s) => s.id === "downsample-half-rate")!.apply(oddStrip);
     expect(oddStep1.changed).toBe(false);
     expect(oddStep2.changed).toBe(false);
-    expect((oddStep1.model as EcgStrip).sampleRateHz).toBe(333);
-    expect((oddStep2.model as EcgStrip).sampleRateHz).toBe(333);
+    expect(getPrimaryLead(oddStep1.model).valueSampledData.period).toBe(periodMsFromSampleRate(333));
+    expect(getPrimaryLead(oddStep2.model).valueSampledData.period).toBe(periodMsFromSampleRate(333));
   });
 
-  test("afib (360 Hz / 5 µV, V33-L) fits <= V25-L via fitToBudget", async () => {
-    const afib = loadExample<EcgStripInput>("ecg-strip", "afib.json");
+  test("afib (360 Hz / 5 µV, V31-L) fits <= V25-L via fitToBudget", async () => {
+    const afib = loadExample<EcgStripCardContents>("ecg-strip", "afib.json");
     const evalRes = await evaluateBudgetSteps(afib, ECG_STEPS, encodeEcg, { targetQrVersion: 25 });
     expect(evalRes.original.fits).toBe(false);
     expect(evalRes.original.qrVersion).toBeGreaterThan(25);
@@ -1034,39 +1058,50 @@ describe("codecs/ecg-strip/budget.ts", () => {
 
 describe("codecs/growth-chart/budget.ts", () => {
   const encodeGrowth = makeHashCardEncoder("growth-chart");
+  const DIRECT_CODES = new Set(["8302-2", "29463-7", "9843-4", "85151-9"]);
+  const getVisitDates = (card: Shc2GrowthChartCardContents): string[] => {
+    const dates = new Set<string>();
+    for (const e of card.bundle.entry) {
+      if (e.resource.resourceType !== "Observation") continue;
+      const obs = e.resource as Shc2GrowthChartObservation;
+      const codes = (obs.code.coding ?? []).map((c) => c.code);
+      if (typeof obs.effectiveDateTime === "string" && codes.some((c) => DIRECT_CODES.has(c))) {
+        dates.add(obs.effectiveDateTime);
+      }
+    }
+    return [...dates].sort();
+  };
 
   test("universal invariants and savings on full-childhood-0-to-18y and preterm-catchup-0-to-3y", async () => {
-    const full18 = loadExample<GrowthChart>("growth-chart", "full-childhood-0-to-18y.json");
-    const preterm = loadExample<GrowthChart>("growth-chart", "preterm-catchup-0-to-3y.json");
+    const full18 = loadExample<Shc2GrowthChartCardContents>("growth-chart", "full-childhood-0-to-18y.json");
+    const preterm = loadExample<Shc2GrowthChartCardContents>("growth-chart", "preterm-catchup-0-to-3y.json");
     await assertUniversalStepInvariants("growth-chart", GROWTH_STEPS, full18, encodeGrowth);
     await assertUniversalStepInvariants("growth-chart", GROWTH_STEPS, preterm, encodeGrowth);
 
+    const origDates = getVisitDates(full18);
     const eval18 = await evaluateBudgetSteps(full18, GROWTH_STEPS, encodeGrowth);
     const last18 = eval18.cumulative[eval18.cumulative.length - 1]!;
+    const keptDates = getVisitDates(last18.measurement.model);
     expect(last18.savedBytes).toBeGreaterThan(0);
-    expect(last18.measurement.model.visits.length).toBeLessThan(full18.visits.length);
+    expect(keptDates.length).toBeLessThan(origDates.length);
     // Preserves first visit and last 6 visits
-    expect(last18.measurement.model.visits[0]!.date).toBe(full18.visits[0]!.date);
-    expect(last18.measurement.model.visits.slice(-6).map((v) => v.date)).toEqual(
-      full18.visits.slice(-6).map((v) => v.date),
-    );
+    expect(keptDates[0]).toBe(origDates[0]);
+    expect(keptDates.slice(-6)).toEqual(origDates.slice(-6));
 
     const evalPre = await evaluateBudgetSteps(preterm, GROWTH_STEPS, encodeGrowth);
     expect(evalPre.individual[0]!.savedBytes).toBeGreaterThan(0);
   });
 
-  test("[L3] unsorted growth-chart draft visits are sorted chronologically before keeping key checkpoints", () => {
-    const full18 = loadExample<GrowthChart>("growth-chart", "full-childhood-0-to-18y.json");
-    const unsorted: GrowthChart = {
-      ...structuredClone(full18),
-      visits: [...structuredClone(full18.visits)].reverse(),
-    };
+  test("[L3] unsorted growth-chart bundle entries are sorted chronologically before keeping key checkpoints", () => {
+    const full18 = loadExample<Shc2GrowthChartCardContents>("growth-chart", "full-childhood-0-to-18y.json");
+    const origDates = getVisitDates(full18);
+    const unsorted = structuredClone(full18);
+    unsorted.bundle.entry = [...unsorted.bundle.entry].reverse();
     const res = GROWTH_STEPS.find((s) => s.id === "keep-key-age-checkpoints")!.apply(unsorted);
     expect(res.changed).toBe(true);
-    expect(res.model.visits[0]!.date).toBe(full18.visits[0]!.date);
-    expect(res.model.visits.slice(-6).map((v) => v.date)).toEqual(
-      full18.visits.slice(-6).map((v) => v.date),
-    );
+    const keptDates = getVisitDates(res.model);
+    expect(keptDates[0]).toBe(origDates[0]);
+    expect(keptDates.slice(-6)).toEqual(origDates.slice(-6));
   });
 });
 

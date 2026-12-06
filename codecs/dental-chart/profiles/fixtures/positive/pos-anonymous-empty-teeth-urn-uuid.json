@@ -1,0 +1,222 @@
+{
+  "resourceType": "Bundle",
+  "meta": {
+    "profile": [
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-bundle"
+    ]
+  },
+  "type": "collection",
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:00000000-0000-4000-8000-000000000000",
+      "resource": {
+        "resourceType": "Patient",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-patient"
+          ]
+        },
+        "active": true
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:00000000-0000-4000-8000-000000000001",
+      "resource": {
+        "resourceType": "Observation",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio-summary"
+          ],
+          "tag": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+              "code": "codec-derived",
+              "display": "Computed deterministically by WASM codec from charted tooth findings"
+            }
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "urn:uuid:00000000-0000-4000-8000-000000000000"
+        },
+        "effectiveDateTime": "2026-04-18",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "perio-summary",
+              "display": "Periodontal examination summary"
+            }
+          ],
+          "text": "Periodontal examination summary"
+        },
+        "component": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "teeth-present",
+                  "display": "Teeth present"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 0,
+              "unit": "{teeth}",
+              "system": "http://unitsofmeasure.org",
+              "code": "{teeth}"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "teeth-missing",
+                  "display": "Teeth missing"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 0,
+              "unit": "{teeth}",
+              "system": "http://unitsofmeasure.org",
+              "code": "{teeth}"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "teeth-implants",
+                  "display": "Dental implants"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 0,
+              "unit": "{teeth}",
+              "system": "http://unitsofmeasure.org",
+              "code": "{teeth}"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "sites-probed",
+                  "display": "Periodontal sites probed"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 0,
+              "unit": "{sites}",
+              "system": "http://unitsofmeasure.org",
+              "code": "{sites}"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "bop-percent",
+                  "display": "Bleeding on probing percentage"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 0,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "sites-ge-4mm",
+                  "display": "Probing sites >= 4 mm"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 0,
+              "unit": "{sites}",
+              "system": "http://unitsofmeasure.org",
+              "code": "{sites}"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "sites-ge-6mm",
+                  "display": "Probing sites >= 6 mm"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 0,
+              "unit": "{sites}",
+              "system": "http://unitsofmeasure.org",
+              "code": "{sites}"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "max-probing-depth",
+                  "display": "Maximum probing depth"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 0,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "active-caries-teeth",
+                  "display": "Teeth with active caries"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 0,
+              "unit": "{teeth}",
+              "system": "http://unitsofmeasure.org",
+              "code": "{teeth}"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

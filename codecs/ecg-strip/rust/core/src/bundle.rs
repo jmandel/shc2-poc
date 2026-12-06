@@ -1,8 +1,21 @@
-//! Deterministic minified FHIR R4 Bundle (and optional embedded SMART Health Link) renderer
-//! for `EcgStrip` (zero floats, fixed key order).
+//! Deterministic minified closed FHIR R4 Bundle (and optional embedded SMART Health Link)
+//! renderer for `EcgStrip` (zero floats, fixed key order).
+//!
+//! Always emits canonical CODEC-ABI v0.2 card contents (`{"bundle":<Bundle>}`,
+//! `{"bundle":<Bundle>,"shlink":<ShLink>}`, or `{"shlink":<ShLink>}`) via
+//! `shc2_codec_kit::fhir_bundle::emit_card_contents_with_shl`, tagging the Bundle and every
+//! entry resource with its closed `shc2-ecg-strip-*` StructureDefinition profile.
 
 use crate::model::*;
 use crate::util::*;
+use shc2_codec_kit::fhir_bundle::emit_card_contents_with_shl;
+
+const BUNDLE_HEAD: &[u8] = b"{\"resourceType\":\"Bundle\",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle\"]},\"type\":\"collection\",\"entry\":[";
+const PATIENT_HEAD: &[u8] = b"{\"fullUrl\":\"resource:0\",\"resource\":{\"resourceType\":\"Patient\",\"id\":\"0\",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-patient\"]}}";
+const PATIENT_HEAD_OPEN: &[u8] = b"{\"fullUrl\":\"resource:0\",\"resource\":{\"resourceType\":\"Patient\",\"id\":\"0\",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-patient\"]}";
+const DEVICE_HEAD: &[u8] = b",{\"fullUrl\":\"resource:1\",\"resource\":{\"resourceType\":\"Device\",\"id\":\"1\",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-device\"]},\"deviceName\":[{\"name\":";
+const LEAD_OBS_META: &[u8] = b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation\"]}";
+const DERIVED_LEAD_OBS_META: &[u8] = b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation\"],\"tag\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/codec-provenance\",\"code\":\"codec-derived\",\"display\":\"Derived by codec from leads I and II via Einthoven/Goldberger equations\"}]}";
 
 fn emit_codeable_concept<M: Mem>(mem: &mut M, b: &mut Buf, cc: &CodeableConcept) -> R<()> {
     b.byte(mem, b'{')?;
@@ -48,37 +61,6 @@ fn emit_codeable_concept<M: Mem>(mem: &mut M, b: &mut Buf, cc: &CodeableConcept)
         b.jstr(mem, txt)?;
     }
     b.byte(mem, b'}')
-}
-
-fn emit_shlink_into<M: Mem>(
-    mem: &mut M,
-    b: &mut Buf,
-    kit_text: &Buf,
-    shl: &shc2_codec_kit::ShlInput,
-) -> R<()> {
-    shc2_codec_kit::emit_shlink_json(mem, b, kit_text, shl);
-    if b.oom {
-        return Err(limit("shlink output buffer exceeded memory limit"));
-    }
-    Ok(())
-}
-
-const LIMB_DERIVED_META: &[u8] = b",\"meta\":{\"tag\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/codec-provenance\",\"code\":\"codec-derived\",\"display\":\"Derived by codec from leads I and II via Einthoven/Goldberger equations\"}]}";
-
-/// Deterministic pure-integer Einthoven & Goldberger limb-lead reconstruction from simultaneous
-/// leads `I` and `II` (zero floats, zero overflow on `i16` inputs, truncating division toward zero):
-/// - `III[n] = II[n] - I[n]`
-/// - `aVR[n] = -(I[n] + II[n]) / 2`
-/// - `aVL[n] = (2 * I[n] - II[n]) / 2`
-/// - `aVF[n] = (2 * II[n] - I[n]) / 2`
-#[inline]
-fn derive_limb_sample(lead_id: u8, l1: i32, l2: i32) -> i32 {
-    match lead_id {
-        2 => l2 - l1,           // III
-        3 => -(l1 + l2) / 2,    // aVR
-        4 => (2 * l1 - l2) / 2, // aVL
-        _ => (2 * l2 - l1) / 2, // aVF (5)
-    }
 }
 
 fn emit_obs_tail<M: Mem>(
@@ -158,25 +140,20 @@ pub fn render_bundle<M: Mem>(
     kit_text: &Buf,
 ) -> R<&'static [u8]> {
     if !strip.has_clinical {
-        let mut b = Buf::new(mem, 256)?;
-        b.s(mem, b"{\"shlink\":")?;
-        emit_shlink_into(mem, &mut b, kit_text, &strip.shlink)?;
-        b.byte(mem, b'}')?;
-        return Ok(b.into_slice());
+        let mut out = Buf::new(mem, 256)?;
+        emit_card_contents_with_shl(mem, &mut out, None, kit_text, Some(&strip.shlink))?;
+        return Ok(out.into_slice());
     }
 
     let emitted_leads = if strip.derive_limb_leads { 6 } else { strip.leads_len };
-    let est = 512 + emitted_leads.saturating_mul(strip.num_samples.saturating_mul(6).saturating_add(768));
+    let est = 1024 + emitted_leads.saturating_mul(strip.num_samples.saturating_mul(6).saturating_add(900));
     let mut b = Buf::new(mem, est)?;
 
-    if strip.shlink.present {
-        b.s(mem, b"{\"bundle\":")?;
-    }
-    b.s(mem, b"{\"resourceType\":\"Bundle\",\"type\":\"collection\",\"entry\":[")?;
+    b.s(mem, BUNDLE_HEAD)?;
 
     // Entry 0: Patient (resource:0)
-    b.s(mem, b"{\"fullUrl\":\"resource:0\",\"resource\":{\"resourceType\":\"Patient\",\"id\":\"0\"")?;
     if let Some(p) = &strip.patient {
+        b.s(mem, PATIENT_HEAD_OPEN)?;
         if p.family.is_some() || p.given_len > 0 {
             b.s(mem, b",\"name\":[{")?;
             let mut need_comma = false;
@@ -204,15 +181,18 @@ pub fn render_bundle<M: Mem>(
             b.s(mem, b",\"birthDate\":")?;
             b.jstr(mem, bd)?;
         }
+        b.s(mem, b"}}")?;
+    } else {
+        b.s(mem, PATIENT_HEAD)?;
+        b.byte(mem, b'}')?;
     }
-    b.s(mem, b"}}")?;
 
     let mut next_id = 1u64;
 
     // Optional Entry 1: Device (resource:1)
     let has_device = strip.source.is_some();
     if let Some(src) = &strip.source {
-        b.s(mem, b",{\"fullUrl\":\"resource:1\",\"resource\":{\"resourceType\":\"Device\",\"id\":\"1\",\"deviceName\":[{\"name\":")?;
+        b.s(mem, DEVICE_HEAD)?;
         b.jstr(mem, src.name)?;
         b.s(mem, b",\"type\":\"user-friendly-name\"}]")?;
         if let Some(ver) = src.version {
@@ -229,7 +209,7 @@ pub fn render_bundle<M: Mem>(
     let period_milli_x1000 = (1_000_000u64 + (fs >> 1)) / fs.max(1);
     let factor_milli_x1000 = strip.uv_per_unit as u64; // uv / 1000 mV
 
-    // One Observation per lead
+    // One Observation per direct wire-encoded lead
     for k in 0..strip.leads_len {
         let Some(ls) = strip.leads.get(k) else {
             return Err(malformed("lead index error"));
@@ -240,7 +220,9 @@ pub fn render_bundle<M: Mem>(
         b.u(mem, oid)?;
         b.s(mem, b"\",\"resource\":{\"resourceType\":\"Observation\",\"id\":\"")?;
         b.u(mem, oid)?;
-        b.s(mem, b"\",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"procedure\",\"display\":\"Procedure\"}]}],\"code\":")?;
+        b.byte(mem, b'"')?;
+        b.s(mem, LEAD_OBS_META)?;
+        b.s(mem, b",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"procedure\",\"display\":\"Procedure\"}]}],\"code\":")?;
         if ls.lead_id == LEAD_CUSTOM {
             let Some(cc) = &ls.custom_code else {
                 return Err(malformed("custom lead missing CodeableConcept"));
@@ -292,7 +274,7 @@ pub fn render_bundle<M: Mem>(
             b.s(mem, b"\",\"resource\":{\"resourceType\":\"Observation\",\"id\":\"")?;
             b.u(mem, oid)?;
             b.byte(mem, b'"')?;
-            b.s(mem, LIMB_DERIVED_META)?;
+            b.s(mem, DERIVED_LEAD_OBS_META)?;
             b.s(mem, b",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"procedure\",\"display\":\"Procedure\"}]}],\"code\":")?;
             emit_builtin_lead_code(mem, &mut b, derived_id)?;
             b.s(mem, b",\"subject\":{\"reference\":\"resource:0\"},\"effectiveDateTime\":")?;
@@ -323,10 +305,9 @@ pub fn render_bundle<M: Mem>(
     }
 
     b.s(mem, b"]}")?;
-    if strip.shlink.present {
-        b.s(mem, b",\"shlink\":")?;
-        emit_shlink_into(mem, &mut b, kit_text, &strip.shlink)?;
-        b.byte(mem, b'}')?;
-    }
-    Ok(b.into_slice())
+
+    let shl_opt = if strip.shlink.present { Some(&strip.shlink) } else { None };
+    let mut out = Buf::new(mem, b.n.saturating_add(256))?;
+    emit_card_contents_with_shl(mem, &mut out, Some(b.as_slice()), kit_text, shl_opt)?;
+    Ok(out.into_slice())
 }

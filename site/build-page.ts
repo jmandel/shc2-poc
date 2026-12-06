@@ -9,6 +9,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { toCardContents } from "../codecs/cycle-log/to-bundle.ts";
 import { pack } from "../src/card.ts";
 import { callCodecExport, encodeCodec, runCodec, STATUS } from "../src/host.ts";
 import { bytesToDigits, SCHEME, toViewerQr, VIEWER } from "../src/transport.ts";
@@ -22,8 +23,11 @@ const CYCLE_LOG_WASM_PATH = join(repo, "codecs/cycle-log/cycle-log.wasm");
 
 /** The published teaching example: three months of bleeding days (codecs/cycle-log/examples). */
 export const EXAMPLE_PATH = "codecs/cycle-log/examples/minimal-teaching.model.json";
+export const EXAMPLE_CARD_PATH = "codecs/cycle-log/examples/minimal-teaching.card.json";
 const exampleText = readFileSync(join(repo, EXAMPLE_PATH), "utf8");
 export const EXAMPLE_MODEL = JSON.parse(exampleText);
+export const EXAMPLE_CARD = toCardContents(EXAMPLE_MODEL);
+const exampleCardText = JSON.stringify(EXAMPLE_CARD, null, 2);
 
 export const CYCLE_LOG_SHA256_BYTES = new Uint8Array(
   createHash("sha256").update(readFileSync(CYCLE_LOG_WASM_PATH)).digest(),
@@ -38,15 +42,15 @@ const SITE = "${site}";
 const CYCLE_LOG_SHA256 = "${CYCLE_LOG_SHA256}";
 const hexToBytes = (h) => Uint8Array.from(h.match(/../g), (b) => parseInt(b, 16));
 
-// 1. The input model: readable built-in keywords, uniform { date, ... }[] arrays, FHIR CodeableConcept escapes, and dateTime (see the Input model page).
-//    Here, the published teaching example; an app builds this object from its own data.
-const model = await (await fetch(SITE + "${EXAMPLE_PATH}")).json();
+// 1. Card contents: a closed FHIR R4 Bundle wrapped in { bundle?, shlink? } conforming to
+//    codecs/cycle-log/model.d.ts and the shc2-cycle-log-bundle closed profile.
+const cardContents = await (await fetch(SITE + "${EXAMPLE_CARD_PATH}")).json();
 
-// 2. Load the hash-addressed cycle-log codec by its SHA-256 digest and encode the model.
+// 2. Load the hash-addressed cycle-log codec by its SHA-256 digest and encode the closed FHIR Bundle.
 const wasm = new Uint8Array(await (await fetch(SITE + "codecs/sha256/" + CYCLE_LOG_SHA256 + ".wasm")).arrayBuffer());
 const { instance } = await WebAssembly.instantiate(wasm, {}); // no imports: it can only compute
 const { memory, shc_alloc, shc_encode } = instance.exports;
-const json = new TextEncoder().encode(JSON.stringify(model));
+const json = new TextEncoder().encode(JSON.stringify(cardContents));
 const ptr = shc_alloc(json.length);
 new Uint8Array(memory.buffer, ptr, json.length).set(json);
 const at = shc_encode(ptr, json.length); // a 12-byte record: status, output pointer, output length
@@ -54,7 +58,7 @@ const rec = new DataView(memory.buffer, at, 12);
 const status = rec.getInt32(0, true);
 const output = new Uint8Array(memory.buffer, rec.getUint32(4, true), rec.getUint32(8, true)).slice();
 if (status !== 0) {
-  // 1 MALFORMED, 2 UNSUPPORTED, 3 LIMIT; the message starts with the field at fault
+  // 1 MALFORMED, 2 UNSUPPORTED, 3 LIMIT; the message names the closed-profile rule violated
   throw new Error(\`refused (\${status}): \${new TextDecoder().decode(output)}\`);
 }
 
@@ -68,7 +72,7 @@ const digits = bytesToDigits(card);
 const qr = encodeQr([{ mode: "byte", data: prefix }, { mode: "numeric", data: digits }], { ecLevel: "L" });
 const svg = qrToSvg(qr); // an <svg> string: dark modules on white, with the quiet zone
 
-// Receiving: digits -> card -> codec by SHA-256 -> FHIR Bundle.
+// Receiving: digits -> card -> codec by SHA-256 -> identical closed FHIR Bundle.
 const received = parse(digitsToBytes(digits)); // checks the check, then { codec: { sha256 }, input }
 const { bundle } = await runCodec(wasm, received.input); // checks the module, runs a fresh instance
 console.log(\`card \${card.length} bytes, \${digits.length} digits, QR Version \${qr.version}; read back: \${bundle.entry.length} entries\`);
@@ -106,16 +110,21 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
   const codecCountLabel = opts?.codecCount ? `all ${opts.codecCount}` : "all";
   /* ---- Live measurements for /build/make/ ---- */
   const mod = await WebAssembly.compile(new Uint8Array(readFileSync(CYCLE_LOG_WASM_PATH)));
-  const enc = await encodeCodec(mod, EXAMPLE_MODEL);
+  const enc = await encodeCodec(mod, EXAMPLE_CARD);
   const dec = await runCodec(mod, enc.bytes);
   const card = pack({ codec: { sha256: CYCLE_LOG_SHA256_BYTES }, input: enc.bytes });
   const digits = bytesToDigits(card);
   const qr = toViewerQr(card, { ecLevel: "L" });
+  const badStatusCard = structuredClone(EXAMPLE_CARD);
+  badStatusCard.bundle.entry[1].resource.status = "entered-in-error";
+  const badDateCard = structuredClone(EXAMPLE_CARD);
+  badDateCard.bundle.entry[1].resource.effectiveDateTime = "2026-02-30";
+  const bareBundle = structuredClone(EXAMPLE_CARD.bundle);
   const refusals = await Promise.all(
     [
-      { change: `bleeding: [{ date: "2026-01-01", value: "gushing" }]`, model: { ...EXAMPLE_MODEL, bleeding: [{ date: "2026-01-01", value: "gushing" }] } },
-      { change: `pain: [{ date: "2026-01-01", value: 11 }]`, model: { ...EXAMPLE_MODEL, pain: [{ date: "2026-01-01", value: 11 }] } },
-      { change: `bleeding: [{ date: "2026-02-30", value: "light" }]`, model: { ...EXAMPLE_MODEL, bleeding: [{ date: "2026-02-30", value: "light" }] } },
+      { change: `entry[1].resource.status = "entered-in-error"`, model: badStatusCard },
+      { change: `entry[1].resource.effectiveDateTime = "2026-02-30"`, model: badDateCard },
+      { change: `bare Bundle (missing { bundle } wrapper)`, model: bareBundle },
     ].map(async (r) => {
       const out = await callCodecExport(mod, "shc_encode", JSON.stringify(r.model));
       if (out.status === 0) throw new Error(`expected the codec to refuse ${r.change}`);
@@ -126,7 +135,7 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
     cardBytes: card.length,
     digits,
     entries: dec.bundle.entry.length,
-    bundleBytes: dec.text.length,
+    bundleBytes: Buffer.byteLength(JSON.stringify(dec.bundle), "utf8"),
     qrVersion: qr.version,
     refusals,
   };
@@ -264,9 +273,9 @@ export async function readUnsignedCard(scannedText, fetchCodecWasm) {
 <aside class="notice" aria-label="Ways to obtain a codec input model">
 <p><b>Two ways to obtain a codec input model:</b> (a) <b>Populate <code>model.d.ts</code> directly from native app data <em>(preferred)</em></b> — no FHIR assembly on the sender; or (b) call an optional IG-aware <code>fromBundle(bundle)</code> projection when an intermediary only receives an existing FHIR IG Bundle. Each projection returns <code>{ model, clinicalUnmapped[], structuralIgnored[] }</code> so unmapped clinical items or <code>status: "additional"</code> narratives are never silently dropped (reference adapters ship on <a href="../../codecs/ips-full/"><code>ips-full</code></a>, <a href="../../codecs/bp-smbp/"><code>bp-smbp</code></a>, and <a href="../../codecs/cgm-agp/"><code>cgm-agp</code></a>; use <a href="../../codecs/fhir-generic/"><code>fhir-generic</code></a> for arbitrary FHIR Bundles).</p>
 </aside>
-<p>The <a href="../../codecs/cycle-log/input-model/">input model</a> is defined by <a href="../../codecs/cycle-log/model.d.ts" download><code>model.d.ts</code></a> (<a href="../../codecs/cycle-log/model.d.ts.txt">view as text</a>) with a derived <a href="../../codecs/cycle-log/model.schema.json">JSON Schema</a>. Every series is a uniform flat array of <code>{ date, ... }</code> entries using FHIR <code>dateTime</code>; omitted entries mean "not recorded", never "no". The smallest useful example (<a href="../../${EXAMPLE_PATH}"><code>minimal-teaching.model.json</code></a>):</p>
+<p>The <a href="../../codecs/cycle-log/input-model/">input contract</a> is defined by <a href="../../codecs/cycle-log/model.d.ts" download><code>model.d.ts</code></a> (<a href="../../codecs/cycle-log/model.d.ts.txt">view as text</a>), derived <a href="../../codecs/cycle-log/model.schema.json">JSON Schema</a>, and closed <a href="../../codecs/cycle-log/profiles/">FSH FHIR R4 profiles</a>. Every domain codec speaks the single card-contents contract <code>{ "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }</code> in and out, with bit-for-bit idempotent round-trip (<code>shc_encode(shc_decode(wire)) === wire</code>). The smallest teaching card (<a href="../../${EXAMPLE_CARD_PATH}"><code>minimal-teaching.card.json</code></a>, generated from the compact <a href="../../${EXAMPLE_PATH}"><code>minimal-teaching.model.json</code></a> draft):</p>
 </div>
-${codeBlock(exampleText, "json", { filename: "minimal-teaching.model.json" })}
+${codeBlock(exampleCardText.split("\n").slice(0, 48).join("\n") + "\n  ...\n}", "json", { filename: "minimal-teaching.card.json (excerpt)" })}
 <p class="prose">Encoded by <code>cycle-log</code>, this becomes a card of <b>${num.format(facts.cardBytes)} bytes</b> (${num.format(digits.length)} digits, QR Version ${facts.qrVersion}-L with this site's link in front) that expands to a FHIR Bundle of ${num.format(facts.entries)} entries (${num.format(facts.bundleBytes)} bytes). See all sample models on the <a href="../../codecs/cycle-log/#sample-files">cycle-log hub</a>.</p>
 </section>
 

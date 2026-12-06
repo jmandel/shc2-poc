@@ -1,0 +1,56 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-ecg-strip-codeable-concept",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-codeable-concept",
+  "version": "0.1.0",
+  "name": "Shc2EcgStripCodeableConcept",
+  "title": "SHC2 ECG Strip Closed CodeableConcept",
+  "status": "draft",
+  "description": "Closed CodeableConcept carrying up to 4 Shc2EcgStripCoding entries and/or text (max 240 chars).",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "CodeableConcept",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/CodeableConcept",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "CodeableConcept",
+        "path": "CodeableConcept",
+        "constraint": [
+          {
+            "key": "shc2-ecg-cc-nonempty",
+            "severity": "error",
+            "human": "CodeableConcept must have at least one coding or text",
+            "expression": "coding.exists() or text.exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-codeable-concept"
+          }
+        ]
+      },
+      {
+        "id": "CodeableConcept.extension",
+        "path": "CodeableConcept.extension",
+        "max": "0"
+      },
+      {
+        "id": "CodeableConcept.coding",
+        "path": "CodeableConcept.coding",
+        "max": "4",
+        "type": [
+          {
+            "code": "Coding",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-coding"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "CodeableConcept.text",
+        "path": "CodeableConcept.text",
+        "maxLength": 240
+      }
+    ]
+  }
+}

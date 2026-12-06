@@ -1,0 +1,56 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-cycle-log-codeable-concept",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-codeable-concept",
+  "version": "0.1.0",
+  "name": "Shc2CycleLogCodeableConcept",
+  "title": "SHC2 Cycle-Log Closed CodeableConcept",
+  "status": "draft",
+  "description": "Closed CodeableConcept carrying 0..1 Shc2CycleLogCoding and/or text.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "CodeableConcept",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/CodeableConcept",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "CodeableConcept",
+        "path": "CodeableConcept",
+        "constraint": [
+          {
+            "key": "shc2-cy-cc-nonempty",
+            "severity": "error",
+            "human": "CodeableConcept must carry a coding and/or text",
+            "expression": "coding.exists() or text.exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-codeable-concept"
+          }
+        ]
+      },
+      {
+        "id": "CodeableConcept.extension",
+        "path": "CodeableConcept.extension",
+        "max": "0"
+      },
+      {
+        "id": "CodeableConcept.coding",
+        "path": "CodeableConcept.coding",
+        "max": "1",
+        "type": [
+          {
+            "code": "Coding",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-coding"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "CodeableConcept.text",
+        "path": "CodeableConcept.text",
+        "maxLength": 128
+      }
+    ]
+  }
+}

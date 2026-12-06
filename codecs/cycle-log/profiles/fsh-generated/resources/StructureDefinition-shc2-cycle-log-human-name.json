@@ -1,0 +1,94 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-cycle-log-human-name",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-human-name",
+  "version": "0.1.0",
+  "name": "Shc2CycleLogHumanName",
+  "title": "SHC2 Cycle-Log Closed HumanName",
+  "status": "draft",
+  "description": "Closed HumanName carrying family and/or 1..3 given names.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "HumanName",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/HumanName",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "HumanName",
+        "path": "HumanName",
+        "constraint": [
+          {
+            "key": "shc2-cy-name-nonempty",
+            "severity": "error",
+            "human": "HumanName must provide family and/or given",
+            "expression": "family.exists() or given.exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-human-name"
+          }
+        ]
+      },
+      {
+        "id": "HumanName.extension",
+        "path": "HumanName.extension",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.use",
+        "path": "HumanName.use",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.text",
+        "path": "HumanName.text",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.family",
+        "path": "HumanName.family",
+        "maxLength": 64
+      },
+      {
+        "id": "HumanName.family.id",
+        "path": "HumanName.family.id",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.family.extension",
+        "path": "HumanName.family.extension",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.given",
+        "path": "HumanName.given",
+        "max": "3",
+        "maxLength": 64
+      },
+      {
+        "id": "HumanName.given.id",
+        "path": "HumanName.given.id",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.given.extension",
+        "path": "HumanName.given.extension",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.prefix",
+        "path": "HumanName.prefix",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.suffix",
+        "path": "HumanName.suffix",
+        "max": "0"
+      },
+      {
+        "id": "HumanName.period",
+        "path": "HumanName.period",
+        "max": "0"
+      }
+    ]
+  }
+}

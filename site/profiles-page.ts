@@ -140,6 +140,7 @@ function shortBaseName(url: string): string {
 function codecDisplayTitle(codec: string): string {
   const spec = EXTENSION_SPECS.find((s) => s.name === codec);
   if (spec) return spec.title;
+  if (codec === "cycle-log") return "Menstrual Cycle & Health Log";
   if (codec === "fhir-generic") return "Universal FHIR Bundle";
   return codec;
 }
@@ -517,12 +518,15 @@ FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts ${code
  */
 export function profilesHubPage(opts: {
   fshCodecs: DiscoveredFshProfileCodec[];
-  cycleLog: { profileCount: number; valueSetCount: number };
+  cycleLog?: { profileCount: number; valueSetCount: number };
 }): string {
   const { fshCodecs, cycleLog } = opts;
-  const totalSuites = fshCodecs.length + 1;
-  const totalProfiles = fshCodecs.reduce((sum, c) => sum + c.profileCount, 0) + cycleLog.profileCount;
-  const totalValueSets = fshCodecs.reduce((sum, c) => sum + c.valueSetCount, 0) + cycleLog.valueSetCount;
+  const includeFallbackCycleLog = Boolean(cycleLog) && !fshCodecs.some((c) => c.codec === "cycle-log");
+  const totalSuites = fshCodecs.length + (includeFallbackCycleLog ? 1 : 0);
+  const totalProfiles =
+    fshCodecs.reduce((sum, c) => sum + c.profileCount, 0) + (includeFallbackCycleLog ? cycleLog!.profileCount : 0);
+  const totalValueSets =
+    fshCodecs.reduce((sum, c) => sum + c.valueSetCount, 0) + (includeFallbackCycleLog ? cycleLog!.valueSetCount : 0);
 
   const summaryRows = [
     ...fshCodecs.map((c) => {
@@ -540,15 +544,19 @@ export function profilesHubPage(opts: {
 <td data-label="Links"><a href="../codecs/${esc(c.codec)}/profiles/">Profiles</a> · <a href="../codecs/${esc(c.codec)}/profiles/profiles.json">manifest</a> · <a href="../codecs/${esc(c.codec)}/">hub</a></td>
 </tr>`;
     }),
-    `<tr>
+    ...(includeFallbackCycleLog
+      ? [
+          `<tr>
 <th scope="row"><a href="../codecs/cycle-log/profiles/"><code>cycle-log</code></a><span class="note" style="display:block;font-weight:400">Menstrual Cycle &amp; Health Log</span></th>
 <td data-label="Method"><span class="tag">Model-generated</span></td>
 <td data-label="Upstream IG"><code>FHIR R4 (4.0.1)</code></td>
-<td class="n" data-label="Profiles">${cycleLog.profileCount}</td>
-<td class="n" data-label="ValueSets">${cycleLog.valueSetCount}</td>
+<td class="n" data-label="Profiles">${cycleLog!.profileCount}</td>
+<td class="n" data-label="ValueSets">${cycleLog!.valueSetCount}</td>
 <td data-label="Bundle profile"><a href="../codecs/cycle-log/profiles/index.json"><code>index.json</code></a></td>
 <td data-label="Links"><a href="../codecs/cycle-log/profiles/">Profiles</a> · <a href="../codecs/cycle-log/profiles/index.json">index</a> · <a href="../codecs/cycle-log/">hub</a></td>
 </tr>`,
+        ]
+      : []),
   ].join("\n");
 
   const fshTiles = fshCodecs.map((c) => {
@@ -577,25 +585,30 @@ export function profilesHubPage(opts: {
 </article>`;
   });
 
-  const cycleLogTile = `<article class="card-tile">
+  const cycleLogTile = includeFallbackCycleLog
+    ? `<article class="card-tile">
 <h3><a href="../codecs/cycle-log/profiles/"><code>cycle-log</code> — Menstrual Cycle &amp; Health Log</a> <span class="tag">Model-generated</span> <span class="tag">Base FHIR R4</span></h3>
-<p><strong>${cycleLog.profileCount} StructureDefinitions</strong> and <strong>${cycleLog.valueSetCount} ValueSets</strong> generated directly from the <code>cycle-log</code> vocabulary and input model alongside <a href="../CodeSystem/cycle-log.json"><code>CodeSystem/cycle-log</code></a>.</p>
+<p><strong>${cycleLog!.profileCount} StructureDefinitions</strong> and <strong>${cycleLog!.valueSetCount} ValueSets</strong> generated directly from the <code>cycle-log</code> vocabulary and input model alongside <a href="../CodeSystem/cycle-log.json"><code>CodeSystem/cycle-log</code></a>.</p>
 <ul class="dense">
 <li><b>Index:</b> <a href="../codecs/cycle-log/profiles/index.json"><code>codecs/cycle-log/profiles/index.json</code></a></li>
 <li><b>Guarantees:</b> Locks every unmodeled element, extension, and modifier to <code>max: "0"</code>, with explicit preferred vs. required ValueSet bindings and documented residual FHIRPath rules.</li>
 <li><b>Verification:</b> <code>bun codecs/cycle-log/profiles/validate.ts</code> against HL7 FHIR Validator.</li>
 </ul>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../codecs/cycle-log/profiles/">Browse profiles</a> <a class="button small" href="../codecs/cycle-log/profiles/index.json">index.json</a> <a class="button small" href="../codecs/cycle-log/">cycle-log hub</a></p>
-</article>`;
+</article>`
+    : "";
 
-  const suiteNames = [...fshCodecs.map((c) => c.codec), "cycle-log"].join(", ");
+  const suiteNames = [...fshCodecs.map((c) => c.codec), ...(includeFallbackCycleLog ? ["cycle-log"] : [])].join(", ");
+  const kpiMethodDetail = includeFallbackCycleLog
+    ? `${fshCodecs.length} FSH / SUSHI · 1 model-generated`
+    : `${fshCodecs.length} FSH / SUSHI (all domain codecs)`;
 
   const body = `<div class="pagehead">
 <p class="eyebrow">SMART Health Cards Lab · Closed FHIR Profiles</p>
 <h1>Closed FHIR R4 Profiles</h1>
 <p class="lede">Machine-checkable closed FHIR R4 profile suites that define the exact FHIR Bundle surface represented losslessly by domain codecs — proving conformance to upstream HL7 Implementation Guides and guaranteeing zero silent clinical data loss.</p>
 <div class="kpi-strip">
-<div class="kpi-tile"><span class="k">Profile suites</span><span class="v">${totalSuites}</span><span class="d">${fshCodecs.length} FSH / SUSHI · 1 model-generated</span></div>
+<div class="kpi-tile"><span class="k">Profile suites</span><span class="v">${totalSuites}</span><span class="d">${kpiMethodDetail}</span></div>
 <div class="kpi-tile"><span class="k">StructureDefinitions</span><span class="v">${totalProfiles}</span><span class="d">canonical <code>/StructureDefinition/*.json</code></span></div>
 <div class="kpi-tile"><span class="k">ValueSets</span><span class="v">${totalValueSets}</span><span class="d">canonical <code>/ValueSet/*.json</code></span></div>
 </div>
@@ -610,7 +623,7 @@ export function profilesHubPage(opts: {
 </table>
 </div>
 <div class="card-grid card-grid-2" style="margin-top:var(--space-5)">
-${[...fshTiles, cycleLogTile].join("\n")}
+${[...fshTiles, ...(cycleLogTile ? [cycleLogTile] : [])].join("\n")}
 </div>
 </section>
 

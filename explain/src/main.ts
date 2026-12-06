@@ -12,7 +12,7 @@ import { bytesToDigits, SCHEME, VIEWER } from "../../src/transport.ts";
 import { readingText, type ReadingPart } from "../../viewer/src/transform.ts";
 import { unitLabel } from "../../viewer/src/vocab.ts";
 import { qrToSvg } from "../../src/qr.ts";
-import { decodeInput, encodeModelJson, traceInput } from "../../site/shared/codec.ts";
+import { decodeInput, traceInput } from "../../site/shared/codec.ts";
 import { capacity, qrFor } from "../../site/shared/qrfit.ts";
 import {
   categoryName, categoryRows, cycleRows, cycleSpans, fmtBits, fmtBytes, glossary, learningCurve, moments, parseTrace, reconcile, symbolsForDay,
@@ -21,7 +21,7 @@ import {
 import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
 import { bindByteMap, byteMapSection, highlight, type TraceWithPool } from "./bytemap-view.ts";
 import { PAGE_NAMES, TERMS } from "../../site/shared/terms.ts";
-import { CODEC_SHA256, CODEC_SHA256_HEX, esc, loadModules, missingFeatures, num, type Modules } from "../../site/shared/runtime.ts";
+import { CODEC_SHA256, CODEC_SHA256_HEX, encodeCard, esc, loadModules, missingFeatures, num, unwrapDecodedBundleText, type Modules } from "../../site/shared/runtime.ts";
 import { PERSONA_LIST, personaModel } from "../../site/shared/personas.ts";
 import { HASH_CODEC_REF_BYTES } from "../../site/shared/bytemap.ts";
 
@@ -60,16 +60,17 @@ function readHash() {
 async function makeCard(persona: string): Promise<Card> {
   const model = await personaModel(persona);
   const json = JSON.stringify(model);
-  const enc = await encodeModelJson(mods.codec, json);
+  const enc = await encodeCard(mods.codec, model);
   if (enc.status !== 0) throw new Error(`The encoder refused ${persona} (${enc.statusName}): ${enc.text}`);
   const dec = await decodeInput(mods.codec, enc.bytes);
   if (dec.status !== 0) throw new Error(`The codec could not decode its own card (${dec.statusName}): ${dec.text}`);
   const tr = await traceInput(mods.tools, enc.bytes);
   if (tr.status !== 0) throw new Error(`The trace failed (${tr.statusName}): ${tr.text}`);
   const card = pack({ codec: { sha256: CODEC_SHA256 }, input: enc.bytes });
+  const bundleText = unwrapDecodedBundleText(dec.text);
   return {
     persona, model, span: datedSpan(model), modelJsonBytes: utf8.encode(json).length, input: enc.bytes, card, digits: bytesToDigits(card), trace: parseTrace(tr.text),
-    bundleBytes: utf8.encode(dec.text).length, bundleText: dec.text, entries: (JSON.parse(dec.text).entry as unknown[]).length, encodeMs: enc.ms, decodeMs: dec.ms,
+    bundleBytes: utf8.encode(bundleText).length, bundleText, entries: (JSON.parse(bundleText).entry as unknown[]).length, encodeMs: enc.ms, decodeMs: dec.ms,
     spans: cycleSpans(model), gloss: glossary(model),
   };
 }
@@ -550,8 +551,9 @@ async function show(persona: string, day: number | null) {
     const el = document.getElementById("bm-prefix");
     if (!el) return;
     const items: string[] = [];
+    const rBundle = r.status === 0 ? unwrapDecodedBundleText(r.text) : "";
     items.push(r.status === 0
-      ? `The codec alone, given this card's input without its last byte (${num.format(cur.input.length - 1)} bytes), decodes it without complaint ${r.text === cur.bundleText ? "to the same Bundle" : `to a different Bundle: ${num.format((JSON.parse(r.text).entry as unknown[]).length)} entries and ${num.format(utf8.encode(r.text).length)} bytes, against ${num.format(cur.entries)} entries and ${num.format(cur.bundleBytes)} bytes`}.`
+      ? `The codec alone, given this card's input without its last byte (${num.format(cur.input.length - 1)} bytes), decodes it without complaint ${rBundle === cur.bundleText ? "to the same Bundle" : `to a different Bundle: ${num.format((JSON.parse(rBundle).entry as unknown[]).length)} entries and ${num.format(utf8.encode(rBundle).length)} bytes, against ${num.format(cur.entries)} entries and ${num.format(cur.bundleBytes)} bytes`}.`
       : `The codec alone, given this card's input without its last byte (${num.format(cur.input.length - 1)} bytes), refuses it (${r.statusName}); not every input is a prefix of another.`);
     for (const cut of [1, 1 + CHECK_BYTES]) {
       let outcome: string;

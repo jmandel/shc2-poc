@@ -1,0 +1,1810 @@
+{
+  "resourceType": "Bundle",
+  "meta": {
+    "profile": [
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-bundle"
+    ]
+  },
+  "type": "collection",
+  "entry": [
+    {
+      "fullUrl": "resource:0",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "0",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-patient"
+          ]
+        },
+        "name": [
+          {
+            "family": "Patel",
+            "given": [
+              "Arjun"
+            ]
+          }
+        ],
+        "birthDate": "1979-11-04"
+      }
+    },
+    {
+      "fullUrl": "resource:1",
+      "resource": {
+        "resourceType": "Practitioner",
+        "id": "1",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-practitioner"
+          ]
+        },
+        "name": [
+          {
+            "text": "Dr. Sarah Kim, DDS"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:2",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "perio-summary",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio-summary"
+          ],
+          "tag": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+              "code": "codec-derived",
+              "display": "Computed deterministically by WASM codec from charted tooth findings"
+            }
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "resource:0"
+        },
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "effectiveDateTime": "2026-04-18",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "perio-summary",
+              "display": "Periodontal examination summary"
+            }
+          ],
+          "text": "Periodontal examination summary"
+        },
+        "note": [
+          {
+            "text": "Recall periodontal and restorative check"
+          }
+        ],
+        "component": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "teeth-present",
+                  "display": "Teeth present"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 2,
+              "unit": "{teeth}",
+              "system": "http://unitsofmeasure.org",
+              "code": "{teeth}"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "teeth-missing",
+                  "display": "Teeth missing"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 1,
+              "unit": "{teeth}",
+              "system": "http://unitsofmeasure.org",
+              "code": "{teeth}"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "teeth-implants",
+                  "display": "Dental implants"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 1,
+              "unit": "{teeth}",
+              "system": "http://unitsofmeasure.org",
+              "code": "{teeth}"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "sites-probed",
+                  "display": "Periodontal sites probed"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 12,
+              "unit": "{sites}",
+              "system": "http://unitsofmeasure.org",
+              "code": "{sites}"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "bop-percent",
+                  "display": "Bleeding on probing percentage"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 16.7,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "sites-ge-4mm",
+                  "display": "Probing sites >= 4 mm"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 2,
+              "unit": "{sites}",
+              "system": "http://unitsofmeasure.org",
+              "code": "{sites}"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "sites-ge-6mm",
+                  "display": "Probing sites >= 6 mm"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 0,
+              "unit": "{sites}",
+              "system": "http://unitsofmeasure.org",
+              "code": "{sites}"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "max-probing-depth",
+                  "display": "Maximum probing depth"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 5,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "active-caries-teeth",
+                  "display": "Teeth with active caries"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 2,
+              "unit": "{teeth}",
+              "system": "http://unitsofmeasure.org",
+              "code": "{teeth}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:3",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "tooth-1",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-status"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "resource:0"
+        },
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "effectiveDateTime": "2026-04-18",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "tooth-status",
+              "display": "Tooth status"
+            }
+          ],
+          "text": "Tooth status"
+        },
+        "bodySite": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "68085002",
+              "display": "Structure of permanent maxillary right third molar tooth"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ex-tooth",
+              "code": "18",
+              "display": "18"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+              "code": "1"
+            }
+          ],
+          "text": "Tooth #1 (FDI 18)"
+        },
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "235104008",
+              "display": "Impacted tooth"
+            }
+          ],
+          "text": "Mesio-angular impacted third molar"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:4",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "tooth-3",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-status"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "resource:0"
+        },
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "effectiveDateTime": "2026-04-18",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "tooth-status",
+              "display": "Tooth status"
+            }
+          ],
+          "text": "Tooth status"
+        },
+        "bodySite": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "865995000",
+              "display": "Structure of permanent maxillary right first molar tooth"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ex-tooth",
+              "code": "16",
+              "display": "16"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+              "code": "3"
+            }
+          ],
+          "text": "Tooth #3 (FDI 16)"
+        },
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "present",
+              "display": "Present"
+            }
+          ],
+          "text": "Present"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:5",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "perio-3",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "resource:0"
+        },
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "effectiveDateTime": "2026-04-18",
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "736535008",
+              "display": "Periodontal pocket depth"
+            }
+          ],
+          "text": "Periodontal examination"
+        },
+        "bodySite": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "865995000",
+              "display": "Structure of permanent maxillary right first molar tooth"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ex-tooth",
+              "code": "16",
+              "display": "16"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+              "code": "3"
+            }
+          ],
+          "text": "Tooth #3 (FDI 16)"
+        },
+        "component": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "probing-MB",
+                  "display": "Periodontal pocket depth - Mesio-buccal (MB)"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 3,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "probing-B",
+                  "display": "Periodontal pocket depth - Mid-buccal (B)"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 2,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "probing-DB",
+                  "display": "Periodontal pocket depth - Disto-buccal (DB)"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 4,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "probing-ML",
+                  "display": "Periodontal pocket depth - Mesio-lingual (ML)"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 3,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "probing-L",
+                  "display": "Periodontal pocket depth - Mid-lingual (L)"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 2,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "probing-DL",
+                  "display": "Periodontal pocket depth - Disto-lingual (DL)"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 5,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "margin-MB",
+                  "display": "Gingival margin - Mesio-buccal (MB)"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 0,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "margin-B",
+                  "display": "Gingival margin - Mid-buccal (B)"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": -1,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "margin-DB",
+                  "display": "Gingival margin - Disto-buccal (DB)"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 0,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "margin-ML",
+                  "display": "Gingival margin - Mesio-lingual (ML)"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 0,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "margin-L",
+                  "display": "Gingival margin - Mid-lingual (L)"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 0,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "margin-DL",
+                  "display": "Gingival margin - Disto-lingual (DL)"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": -1,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "bop-MB",
+                  "display": "Bleeding on probing - Mesio-buccal (MB)"
+                }
+              ]
+            },
+            "valueBoolean": false
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "bop-B",
+                  "display": "Bleeding on probing - Mid-buccal (B)"
+                }
+              ]
+            },
+            "valueBoolean": false
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "bop-DB",
+                  "display": "Bleeding on probing - Disto-buccal (DB)"
+                }
+              ]
+            },
+            "valueBoolean": true
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "bop-ML",
+                  "display": "Bleeding on probing - Mesio-lingual (ML)"
+                }
+              ]
+            },
+            "valueBoolean": false
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "bop-L",
+                  "display": "Bleeding on probing - Mid-lingual (L)"
+                }
+              ]
+            },
+            "valueBoolean": false
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "bop-DL",
+                  "display": "Bleeding on probing - Disto-lingual (DL)"
+                }
+              ]
+            },
+            "valueBoolean": true
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "mobility",
+                  "display": "Tooth mobility (Miller grade)"
+                }
+              ]
+            },
+            "valueInteger": 1
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "furcation",
+                  "display": "Furcation involvement grade"
+                }
+              ]
+            },
+            "valueInteger": 1
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:6",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "caries-3",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-caries"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "resource:0"
+        },
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "effectiveDateTime": "2026-04-18",
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "80967001",
+              "display": "Dental caries"
+            }
+          ],
+          "text": "Active dental caries"
+        },
+        "bodySite": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "865995000",
+              "display": "Structure of permanent maxillary right first molar tooth"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ex-tooth",
+              "code": "16",
+              "display": "16"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+              "code": "3"
+            }
+          ],
+          "text": "Tooth #3 (FDI 16)"
+        },
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "surface-M",
+              "display": "Mesial"
+            },
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "surface-O",
+              "display": "Occlusal"
+            }
+          ],
+          "text": "M,O"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:7",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "restoration-3-0",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-restoration"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "resource:0"
+        },
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "effectiveDateTime": "2026-04-18",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "restoration-composite",
+              "display": "Composite restoration"
+            }
+          ],
+          "text": "Composite restoration"
+        },
+        "bodySite": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "865995000",
+              "display": "Structure of permanent maxillary right first molar tooth"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ex-tooth",
+              "code": "16",
+              "display": "16"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+              "code": "3"
+            }
+          ],
+          "text": "Tooth #3 (FDI 16)"
+        },
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "surface-O",
+              "display": "Occlusal"
+            },
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "surface-D",
+              "display": "Distal"
+            }
+          ],
+          "text": "O,D"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:8",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "tooth-8",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-status"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "resource:0"
+        },
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "effectiveDateTime": "2026-04-18",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "tooth-status",
+              "display": "Tooth status"
+            }
+          ],
+          "text": "Tooth status"
+        },
+        "bodySite": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "422653006",
+              "display": "Structure of permanent maxillary right central incisor tooth"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ex-tooth",
+              "code": "11",
+              "display": "11"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+              "code": "8"
+            }
+          ],
+          "text": "Tooth #8 (FDI 11)"
+        },
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "present",
+              "display": "Present"
+            }
+          ],
+          "text": "Present"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:9",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "caries-8",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-caries"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "resource:0"
+        },
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "effectiveDateTime": "2026-04-18",
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "80967001",
+              "display": "Dental caries"
+            }
+          ],
+          "text": "Active dental caries"
+        },
+        "bodySite": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "422653006",
+              "display": "Structure of permanent maxillary right central incisor tooth"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ex-tooth",
+              "code": "11",
+              "display": "11"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+              "code": "8"
+            }
+          ],
+          "text": "Tooth #8 (FDI 11)"
+        },
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "surface-R",
+              "display": "Root/Cervical"
+            },
+            {
+              "system": "http://snomed.info/sct",
+              "code": "716360003",
+              "display": "Structure of surface of cervical margin of tooth"
+            }
+          ],
+          "text": "R,Subgingival cervical margin"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:10",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "restoration-8-0",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-restoration"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "resource:0"
+        },
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "effectiveDateTime": "2026-04-18",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "restoration-composite",
+              "display": "Composite restoration"
+            }
+          ],
+          "text": "Composite restoration"
+        },
+        "bodySite": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "422653006",
+              "display": "Structure of permanent maxillary right central incisor tooth"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ex-tooth",
+              "code": "11",
+              "display": "11"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+              "code": "8"
+            }
+          ],
+          "text": "Tooth #8 (FDI 11)"
+        },
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "surface-I",
+              "display": "Incisal"
+            },
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "surface-F",
+              "display": "Facial/Labial"
+            }
+          ],
+          "text": "I,F"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:11",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "restoration-8-1",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-restoration"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "resource:0"
+        },
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "effectiveDateTime": "2026-04-18",
+        "code": {
+          "text": "Temporary glass ionomer restoration"
+        },
+        "bodySite": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "422653006",
+              "display": "Structure of permanent maxillary right central incisor tooth"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ex-tooth",
+              "code": "11",
+              "display": "11"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+              "code": "8"
+            }
+          ],
+          "text": "Tooth #8 (FDI 11)"
+        },
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "full-tooth",
+              "display": "Whole tooth / unspecified surfaces"
+            }
+          ],
+          "text": "Whole tooth"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:12",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "tooth-14",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-status"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "resource:0"
+        },
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "effectiveDateTime": "2026-04-18",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "tooth-status",
+              "display": "Tooth status"
+            }
+          ],
+          "text": "Tooth status"
+        },
+        "bodySite": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "865988009",
+              "display": "Structure of permanent maxillary left first molar tooth"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ex-tooth",
+              "code": "26",
+              "display": "26"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+              "code": "14"
+            }
+          ],
+          "text": "Tooth #14 (FDI 26)"
+        },
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "implant",
+              "display": "Dental implant"
+            }
+          ],
+          "text": "Dental implant"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:13",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "perio-14",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "resource:0"
+        },
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "effectiveDateTime": "2026-04-18",
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "286546002",
+              "display": "Depth of periodontal pocket"
+            }
+          ],
+          "text": "Periodontal examination"
+        },
+        "bodySite": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "865988009",
+              "display": "Structure of permanent maxillary left first molar tooth"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ex-tooth",
+              "code": "26",
+              "display": "26"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+              "code": "14"
+            }
+          ],
+          "text": "Tooth #14 (FDI 26)"
+        },
+        "component": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "probing-MB",
+                  "display": "Periodontal pocket depth - Mesio-buccal (MB)"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 3,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "probing-B",
+                  "display": "Periodontal pocket depth - Mid-buccal (B)"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 2,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "probing-DB",
+                  "display": "Periodontal pocket depth - Disto-buccal (DB)"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 3,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "probing-ML",
+                  "display": "Periodontal pocket depth - Mesio-lingual (ML)"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 3,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "probing-L",
+                  "display": "Periodontal pocket depth - Mid-lingual (L)"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 2,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "probing-DL",
+                  "display": "Periodontal pocket depth - Disto-lingual (DL)"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 3,
+              "unit": "mm",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "bop-MB",
+                  "display": "Bleeding on probing - Mesio-buccal (MB)"
+                }
+              ]
+            },
+            "valueBoolean": false
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "bop-B",
+                  "display": "Bleeding on probing - Mid-buccal (B)"
+                }
+              ]
+            },
+            "valueBoolean": false
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "bop-DB",
+                  "display": "Bleeding on probing - Disto-buccal (DB)"
+                }
+              ]
+            },
+            "valueBoolean": false
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "bop-ML",
+                  "display": "Bleeding on probing - Mesio-lingual (ML)"
+                }
+              ]
+            },
+            "valueBoolean": false
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "bop-L",
+                  "display": "Bleeding on probing - Mid-lingual (L)"
+                }
+              ]
+            },
+            "valueBoolean": false
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                  "code": "bop-DL",
+                  "display": "Bleeding on probing - Disto-lingual (DL)"
+                }
+              ]
+            },
+            "valueBoolean": false
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:14",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "restoration-14-0",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-restoration"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "resource:0"
+        },
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "effectiveDateTime": "2026-04-18",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "restoration-crown",
+              "display": "Dental crown"
+            }
+          ],
+          "text": "Dental crown"
+        },
+        "bodySite": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "865988009",
+              "display": "Structure of permanent maxillary left first molar tooth"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ex-tooth",
+              "code": "26",
+              "display": "26"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+              "code": "14"
+            }
+          ],
+          "text": "Tooth #14 (FDI 26)"
+        },
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "full-tooth",
+              "display": "Whole tooth / unspecified surfaces"
+            }
+          ],
+          "text": "Whole tooth"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:15",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "tooth-19",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-status"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "resource:0"
+        },
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "effectiveDateTime": "2026-04-18",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "tooth-status",
+              "display": "Tooth status"
+            }
+          ],
+          "text": "Tooth status"
+        },
+        "bodySite": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "866006002",
+              "display": "Structure of permanent mandibular left first molar tooth"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ex-tooth",
+              "code": "36",
+              "display": "36"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+              "code": "19"
+            }
+          ],
+          "text": "Tooth #19 (FDI 36)"
+        },
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "missing",
+              "display": "Missing"
+            }
+          ],
+          "text": "Missing"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:16",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "restoration-19-0",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-restoration"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "resource:0"
+        },
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "effectiveDateTime": "2026-04-18",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "restoration-pontic",
+              "display": "Bridge pontic"
+            }
+          ],
+          "text": "Bridge pontic"
+        },
+        "bodySite": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "866006002",
+              "display": "Structure of permanent mandibular left first molar tooth"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ex-tooth",
+              "code": "36",
+              "display": "36"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+              "code": "19"
+            }
+          ],
+          "text": "Tooth #19 (FDI 36)"
+        },
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "full-tooth",
+              "display": "Whole tooth / unspecified surfaces"
+            }
+          ],
+          "text": "Whole tooth"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:17",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "tooth-32",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-status"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "subject": {
+          "reference": "resource:0"
+        },
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "effectiveDateTime": "2026-04-18",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "tooth-status",
+              "display": "Tooth status"
+            }
+          ],
+          "text": "Tooth status"
+        },
+        "bodySite": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "38994002",
+              "display": "Structure of permanent mandibular right third molar tooth"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ex-tooth",
+              "code": "48",
+              "display": "48"
+            },
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem",
+              "code": "32"
+            }
+          ],
+          "text": "Tooth #32 (FDI 48)"
+        },
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+              "code": "unerupted",
+              "display": "Unerupted"
+            }
+          ],
+          "text": "Unerupted"
+        }
+      }
+    }
+  ]
+}

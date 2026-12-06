@@ -2,7 +2,7 @@
 
 > Standing: Normative · Wire format
 
-This document specifies the canonical binary payload encoded by `shc_encode` and decoded by `shc_decode` for `ecg-strip` (source: `rust/core/src/wire.rs`, `dsp.rs`, `rc.rs`, `model.rs`, `util.rs`).
+This document specifies the canonical binary payload encoded by `shc_encode` and decoded by `shc_decode` for `ecg-strip` (source: `rust/core/src/wire.rs`, `dsp.rs`, `model.rs`, `util.rs`).
 
 ## 1. Top-Level Layout & Bounds
 
@@ -91,7 +91,7 @@ Immediately following the string pool section:
    - `leads_byte` (`u8`):
      - Bits `3..0`: `leads_len` (`1..=12`; `0` or `> 12` returns `MALFORMED`).
      - Bits `6..4`: reserved (`0`; any non-zero bit returns `MALFORMED`).
-     - Bit `7`: `derive_limb_leads` (`1` when `deriveLimbLeads: true`, else `0`). When `1`, `leads_len` MUST be `2` and the two wire leads MUST be built-in `I` (`lead_id = 0`) followed by `II` (`lead_id = 1`); any other lead count or lead order returns `MALFORMED`. When `0`, `leads_byte` is identically `leads_len` (`0x01..=0x0C`), preserving bit-for-bit compatibility with non-derived strips.
+     - Bit `7`: `derive_limb_leads` (`1` when the Bundle includes all four verified `codec-derived` limb leads `III`, `aVR`, `aVL`, `aVF` alongside direct leads `I` and `II`; `0` otherwise). When `1`, `leads_len` MUST be `2` and the two wire leads MUST be built-in `I` (`lead_id = 0`) followed by `II` (`lead_id = 1`); any other lead count or lead order returns `MALFORMED`. When `0`, `leads_byte` is identically `leads_len` (`0x01..=0x0C`).
    - `num_samples - 1` (ULEB128; decoded value `1..=12000`, `leads_len * num_samples <= 24000`).
 3. **Optional Patient (`has_patient == 1`):**
    - `pf` (`u8`): must be non-zero with bits `7..3 == 0`.

@@ -258,6 +258,7 @@ export function buildLlms(opts: {
   cycleLogProfiles?: { profileCount: number; valueSetCount: number };
 }): { llms: string; llmsFull: string } {
   const fshProfileCodecs = opts.fshProfileCodecs ?? discoverFshProfileCodecs();
+  const includeFallbackCycleLog = !fshProfileCodecs.some((c) => c.codec === "cycle-log");
   const clProfileCount = opts.cycleLogProfiles?.profileCount ?? 38;
   const clValueSetCount = opts.cycleLogProfiles?.valueSetCount ?? 22;
   const closedProfilesBullets = [
@@ -265,10 +266,17 @@ export function buildLlms(opts: {
       const vsNote = c.valueSetCount > 0 ? ` + ${c.valueSetCount} ValueSets` : "";
       return `  - \`${c.codec}\` (${c.profileCount} FSH-compiled closed profiles on ${c.baseIgLabel}${vsNote}): ${SITE}codecs/${c.codec}/profiles/ · Manifest: ${SITE}codecs/${c.codec}/profiles/profiles.json · Bundle Profile JSON: ${SITE}StructureDefinition/${c.closedBundleId}.json`;
     }),
-    `  - \`cycle-log\` (${clProfileCount} model-generated closed R4 profiles + ${clValueSetCount} ValueSets): ${SITE}codecs/cycle-log/profiles/ · Index: ${SITE}codecs/cycle-log/profiles/index.json`,
+    ...(includeFallbackCycleLog
+      ? [
+          `  - \`cycle-log\` (${clProfileCount} model-generated closed R4 profiles + ${clValueSetCount} ValueSets): ${SITE}codecs/cycle-log/profiles/ · Index: ${SITE}codecs/cycle-log/profiles/index.json`,
+        ]
+      : []),
   ].join("\n");
-  const profileSuiteNamesMd = [...fshProfileCodecs.map((c) => `\`${c.codec}\``), "`cycle-log`"].join(", ");
-  const totalProfileSuites = fshProfileCodecs.length + 1;
+  const profileSuiteNamesMd = [
+    ...fshProfileCodecs.map((c) => `\`${c.codec}\``),
+    ...(includeFallbackCycleLog ? ["`cycle-log`"] : []),
+  ].join(", ");
+  const totalProfileSuites = fshProfileCodecs.length + (includeFallbackCycleLog ? 1 : 0);
   const fhirGeneric = opts.published.find((c) => c.name === "fhir-generic") ?? opts.published[0]!;
   const fgId = fhirGeneric.id;
   const fgHex = `0x${fgId.toString(16).padStart(2, "0")}`;

@@ -28,6 +28,7 @@ import { evidencePage } from "./evidence-page.ts";
 import { inputModelPage, MODEL_FILES, modelFilesPresent } from "./model-page.ts";
 import { bytesToDigits } from "../src/transport.ts";
 import { pack } from "../src/card.ts";
+import { stringifyCardContents } from "../codecs/cycle-log/to-bundle.ts";
 import { discoverFshProfileCodecs, fshProfilesPage, profilesHubPage, profilesPage } from "./profiles-page.ts";
 import {
   codecsDirectoryPage,
@@ -251,6 +252,14 @@ if (!modelFilesPresent()) {
       write(`codecs/cycle-log/examples/${f}`, readFileSync(join(MODEL_FILES.examples, f)));
     }
   }
+  write(
+    "codecs/cycle-log/examples/minimal-teaching.card.json",
+    JSON.stringify(
+      JSON.parse(stringifyCardContents(JSON.parse(readFileSync(MODEL_FILES.teaching, "utf8")))),
+      null,
+      2,
+    ) + "\n",
+  );
   write("codecs/cycle-log/input-model/index.html", inputModelPage());
 }
 
@@ -312,7 +321,9 @@ cpSync(join(import.meta.dir, "home.css"), join(out, "home.css"));
   for (const r of home.rows) {
     const file = join(MODEL_FILES.examples, `${r.name}.model.json`);
     if (!existsSync(file)) throw new Error(`no published example model for ${r.name}`);
-    const e = await encodeCodec(codec, readFileSync(file, "utf8"));
+    const rawExample = JSON.parse(readFileSync(file, "utf8"));
+    const encodeText = rawExample.bundle || rawExample.shlink ? JSON.stringify(rawExample) : stringifyCardContents(rawExample);
+    const e = await encodeCodec(codec, encodeText);
     const card = bytesToDigits(pack({ codec: { sha256: cycleLogSha256Bytes }, input: e.bytes }));
     if (card !== r.digits) throw new Error(`examples/${r.name}.model.json does not encode to the ${r.name} sample's card`);
     write(`codecs/cycle-log/examples/${r.name}.card.txt`, `shc2:/${r.digits}\n`);

@@ -10,11 +10,31 @@ import { bundleResources, codingsOf, esc, pluginCssFor } from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 export function scoreDentalChart(bundle: any): number {
+  if (
+    Array.isArray(bundle?.meta?.profile) &&
+    bundle.meta.profile.some((p: unknown) => typeof p === "string" && p.includes("shc2-dental-chart-"))
+  ) {
+    return 100;
+  }
   let score = 0;
   for (const r of bundleResources(bundle)) {
+    if (
+      Array.isArray(r?.meta?.profile) &&
+      r.meta.profile.some((p: unknown) => typeof p === "string" && p.includes("shc2-dental-chart-"))
+    ) {
+      return 100;
+    }
     if (r.resourceType !== "Observation") continue;
     if (codingsOf(r.code).some((c) => c.system.includes("CodeSystem/dental-chart"))) return 100;
-    if (codingsOf(r.bodySite).some((c) => c.system.includes("ada-universal-tooth-designation") || c.system.includes("urn:iso:std:iso:3950"))) {
+    if (
+      codingsOf(r.bodySite).some(
+        (c) =>
+          c.system.includes("CodeSystem/ex-tooth") ||
+          c.system.includes("CodeSystem/ADAUniversalToothDesignationSystem") ||
+          c.system.includes("ada-universal-tooth-designation") ||
+          c.system.includes("urn:iso:std:iso:3950"),
+      )
+    ) {
       score = Math.max(score, 85);
     }
   }
@@ -68,6 +88,9 @@ const UNIVERSAL_TO_FDI: Record<number, string> = {
   17: "38", 18: "37", 19: "36", 20: "35", 21: "34", 22: "33", 23: "32", 24: "31",
   25: "41", 26: "42", 27: "43", 28: "44", 29: "45", 30: "46", 31: "47", 32: "48",
 };
+const FDI_TO_UNIVERSAL: Record<string, number> = Object.fromEntries(
+  Object.entries(UNIVERSAL_TO_FDI).map(([u, fdi]) => [fdi, Number(u)]),
+);
 
 const UPPER_ARCH = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] as const;
 const LOWER_ARCH = [32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17] as const;
@@ -98,11 +121,18 @@ function getToothNumber(obs: any): { tooth: number | null; fdi: string | null } 
   for (const c of codings) {
     const sys = String(c?.system ?? "");
     const code = String(c?.code ?? "");
-    if (sys.includes("ada-universal-tooth-designation") && /^\d+$/.test(code)) {
+    if (
+      (sys.includes("CodeSystem/ADAUniversalToothDesignationSystem") ||
+        sys.includes("ada-universal-tooth-designation")) &&
+      /^\d+$/.test(code)
+    ) {
       const n = Number(code);
       if (n >= 1 && n <= 32) tooth = n;
-    } else if (sys.includes("iso:3950") && code) {
-      fdi = code;
+    } else if ((sys.includes("CodeSystem/ex-tooth") || sys.includes("iso:3950")) && code) {
+      if (code in FDI_TO_UNIVERSAL) {
+        fdi = code;
+        if (tooth == null) tooth = FDI_TO_UNIVERSAL[code]!;
+      }
     }
   }
   if (tooth == null && typeof obs?.id === "string") {
@@ -219,7 +249,7 @@ function parseBundle(bundle: any): {
         } else {
           td.status = "present";
         }
-      } else if (id.startsWith("perio-") || code0 === "736535008") {
+      } else if (id.startsWith("perio-") || code0 === "286546002") {
         const comps = Array.isArray(r.component) ? r.component : [];
         for (const c of comps) {
           const cc = String(c?.code?.coding?.[0]?.code ?? "");
@@ -242,8 +272,14 @@ function parseBundle(bundle: any): {
         for (const s of parseSurfaces(r.valueCodeableConcept)) {
           if (!td.caries.includes(s)) td.caries.push(s);
         }
-      } else if (id.startsWith("restoration-") || code0.startsWith("restoration-")) {
-        const label = String(r.code?.text ?? r.code?.coding?.[0]?.display ?? code0 ?? "Restoration");
+      } else if (
+        id.startsWith("restoration-") ||
+        code0.startsWith("restoration-") ||
+        (Array.isArray(r?.meta?.profile) &&
+          r.meta.profile.some((p: unknown) => typeof p === "string" && p.includes("shc2-dental-chart-restoration"))) ||
+        r.valueCodeableConcept != null
+      ) {
+        const label = String((r.code?.text ?? r.code?.coding?.[0]?.display ?? code0) || "Restoration");
         td.restorations.push({
           kind: parseRestorationKind(code0, label),
           label,

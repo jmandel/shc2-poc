@@ -1,4 +1,4 @@
-//! Canonical bit-packed + delta/zigzag wire format v1 for `growth-chart`
+//! Canonical bit-packed + delta/zigzag wire format for `growth-chart`
 //! using `shc2-codec-kit::strpool` (`PoolProfile::Deflate8k`) and `shc2-codec-kit::shlink`.
 //!
 //! Wire layout:
@@ -49,7 +49,7 @@ pub fn encode_wire<M: Mem>(m: &mut M, text: &Buf, gc: &GrowthChart) -> R<&'stati
             if v.has_bone_age {
                 any_bone_age = true;
             }
-            if !v.note.is_empty() {
+            if v.has_any_note() {
                 any_note = true;
             }
             if v.is_pos_override() {
@@ -94,7 +94,8 @@ pub fn encode_wire<M: Mem>(m: &mut M, text: &Buf, gc: &GrowthChart) -> R<&'stati
     }
 
     // Header strings pushed in exact canonical order:
-    // 1. patient.family, 2. patient.given[..], 3. provider.name, 4. provider.clinicName
+    // 1. Patient.name[0].family, 2. Patient.name[0].given[..],
+    // 3. Practitioner.name[0].text, 4. Organization.name
     if has_family {
         str_pool.push(text.slice_ref(p.family))?;
     }
@@ -132,7 +133,10 @@ pub fn encode_wire<M: Mem>(m: &mut M, text: &Buf, gc: &GrowthChart) -> R<&'stati
         if i == 0 {
             w.write_uleb(v.age_days as u64)?;
         } else {
-            let delta = v.age_days.checked_sub(prev_age).and_then(|d| d.checked_sub(1))
+            let delta = v
+                .age_days
+                .checked_sub(prev_age)
+                .and_then(|d| d.checked_sub(1))
                 .ok_or(malformed("visits not strictly chronological"))?;
             w.write_uleb(delta as u64)?;
         }
@@ -147,11 +151,8 @@ pub fn encode_wire<M: Mem>(m: &mut M, text: &Buf, gc: &GrowthChart) -> R<&'stati
         if any_bone_age {
             w.write_bit(v.has_bone_age)?;
         }
-        if any_note {
-            w.write_bit(!v.note.is_empty())?;
-        }
 
-        // Measurements
+        // Measurements (each optionally followed by its per-observation note flag & pooled text)
         if v.has_height {
             if any_pos_override {
                 w.write_bit(v.is_pos_override())?;
@@ -161,6 +162,13 @@ pub fn encode_wire<M: Mem>(m: &mut M, text: &Buf, gc: &GrowthChart) -> R<&'stati
                 Some(ph) => w.write_zigzag(v.height_mm as i64 - ph as i64)?,
             }
             prev_height = Some(v.height_mm);
+            if any_note {
+                let has_n = !v.height_note.is_empty();
+                w.write_bit(has_n)?;
+                if has_n {
+                    str_pool.push(text.slice_ref(v.height_note))?;
+                }
+            }
         }
 
         if v.has_weight {
@@ -169,6 +177,13 @@ pub fn encode_wire<M: Mem>(m: &mut M, text: &Buf, gc: &GrowthChart) -> R<&'stati
                 Some(pw) => w.write_zigzag(v.weight_dag as i64 - pw as i64)?,
             }
             prev_weight = Some(v.weight_dag);
+            if any_note {
+                let has_n = !v.weight_note.is_empty();
+                w.write_bit(has_n)?;
+                if has_n {
+                    str_pool.push(text.slice_ref(v.weight_note))?;
+                }
+            }
         }
 
         if v.has_hc {
@@ -177,6 +192,13 @@ pub fn encode_wire<M: Mem>(m: &mut M, text: &Buf, gc: &GrowthChart) -> R<&'stati
                 Some(phc) => w.write_zigzag(v.hc_mm as i64 - phc as i64)?,
             }
             prev_hc = Some(v.hc_mm);
+            if any_note {
+                let has_n = !v.hc_note.is_empty();
+                w.write_bit(has_n)?;
+                if has_n {
+                    str_pool.push(text.slice_ref(v.hc_note))?;
+                }
+            }
         }
 
         if v.has_bone_age {
@@ -185,10 +207,13 @@ pub fn encode_wire<M: Mem>(m: &mut M, text: &Buf, gc: &GrowthChart) -> R<&'stati
                 Some(pba) => w.write_zigzag(v.bone_age_months as i64 - pba as i64)?,
             }
             prev_bone_age = Some(v.bone_age_months);
-        }
-
-        if !v.note.is_empty() {
-            str_pool.push(text.slice_ref(v.note))?;
+            if any_note {
+                let has_n = !v.bone_age_note.is_empty();
+                w.write_bit(has_n)?;
+                if has_n {
+                    str_pool.push(text.slice_ref(v.bone_age_note))?;
+                }
+            }
         }
     }
 
@@ -275,7 +300,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, text: &mut Buf, input: &[u8]) -> R<GrowthC
     if has_ga_weeks {
         let ga_off = r.read_bits(5)? as u8;
         if ga_off > MAX_GA_WEEKS - MIN_GA_WEEKS {
-            return Err(malformed("gestationalAgeWeeks out of range"));
+            return Err(malformed("gestational age weeks out of range"));
         }
         patient.has_ga_weeks = true;
         patient.ga_weeks = MIN_GA_WEEKS + ga_off;
@@ -283,7 +308,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, text: &mut Buf, input: &[u8]) -> R<GrowthC
         if has_ga_days {
             let ga_d = r.read_bits(3)? as u8;
             if ga_d > MAX_GA_DAYS {
-                return Err(malformed("gestationalAgeDays out of range"));
+                return Err(malformed("gestational age days out of range"));
             }
             patient.has_ga_days = true;
             patient.ga_days = ga_d;
@@ -293,7 +318,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, text: &mut Buf, input: &[u8]) -> R<GrowthC
     if has_mph {
         let mph_off = r.read_bits(10)? as u16;
         if mph_off > MAX_MPH_MM - MIN_MPH_MM {
-            return Err(malformed("midParentalHeightMm out of range"));
+            return Err(malformed("mid-parental height out of range"));
         }
         patient.has_mph = true;
         patient.mph_mm = MIN_MPH_MM + mph_off;
@@ -363,7 +388,6 @@ pub fn decode_wire<M: Mem>(m: &mut M, text: &mut Buf, input: &[u8]) -> R<GrowthC
         let has_weight = r.read_bit()?;
         let has_hc = if any_hc { r.read_bit()? } else { false };
         let has_bone_age = if any_bone_age { r.read_bit()? } else { false };
-        let has_note = if any_note { r.read_bit()? } else { false };
 
         if !has_height && !has_weight && !has_hc && !has_bone_age {
             return Err(malformed("visit has no anthropometric measurements"));
@@ -383,7 +407,11 @@ pub fn decode_wire<M: Mem>(m: &mut M, text: &mut Buf, input: &[u8]) -> R<GrowthC
             let pos_ovr = if any_pos_override { r.read_bit()? } else { false };
             if pos_ovr {
                 saw_pos_override = true;
-                v.height_pos = if def_pos == POS_RECUMBENT { POS_STANDING } else { POS_RECUMBENT };
+                v.height_pos = if def_pos == POS_RECUMBENT {
+                    POS_STANDING
+                } else {
+                    POS_RECUMBENT
+                };
             } else {
                 v.height_pos = def_pos;
             }
@@ -395,10 +423,14 @@ pub fn decode_wire<M: Mem>(m: &mut M, text: &mut Buf, input: &[u8]) -> R<GrowthC
                 Some(ph) => (ph as i64).saturating_add(r.read_zigzag()?),
             };
             if h_val < MIN_HEIGHT_MM as i64 || h_val > MAX_HEIGHT_MM as i64 {
-                return Err(malformed("decoded heightMm out of range"));
+                return Err(malformed("decoded height out of range"));
             }
             v.height_mm = h_val as u16;
             prev_height = Some(v.height_mm);
+            if any_note && r.read_bit()? {
+                saw_note = true;
+                v.height_note = read_validated_str(&mut str_pool, m, text, MAX_NOTE_LEN)?;
+            }
         }
 
         if has_weight {
@@ -410,10 +442,14 @@ pub fn decode_wire<M: Mem>(m: &mut M, text: &mut Buf, input: &[u8]) -> R<GrowthC
                 Some(pw) => (pw as i64).saturating_add(r.read_zigzag()?),
             };
             if w_val < MIN_WEIGHT_DAG as i64 || w_val > MAX_WEIGHT_DAG as i64 {
-                return Err(malformed("decoded weightDecagrams out of range"));
+                return Err(malformed("decoded weight out of range"));
             }
             v.weight_dag = w_val as u16;
             prev_weight = Some(v.weight_dag);
+            if any_note && r.read_bit()? {
+                saw_note = true;
+                v.weight_note = read_validated_str(&mut str_pool, m, text, MAX_NOTE_LEN)?;
+            }
         }
 
         if has_hc {
@@ -426,10 +462,14 @@ pub fn decode_wire<M: Mem>(m: &mut M, text: &mut Buf, input: &[u8]) -> R<GrowthC
                 Some(phc) => (phc as i64).saturating_add(r.read_zigzag()?),
             };
             if hc_val < MIN_HC_MM as i64 || hc_val > MAX_HC_MM as i64 {
-                return Err(malformed("decoded headCircumferenceMm out of range"));
+                return Err(malformed("decoded head circumference out of range"));
             }
             v.hc_mm = hc_val as u16;
             prev_hc = Some(v.hc_mm);
+            if any_note && r.read_bit()? {
+                saw_note = true;
+                v.hc_note = read_validated_str(&mut str_pool, m, text, MAX_NOTE_LEN)?;
+            }
         }
 
         if has_bone_age {
@@ -439,15 +479,14 @@ pub fn decode_wire<M: Mem>(m: &mut M, text: &mut Buf, input: &[u8]) -> R<GrowthC
                 Some(pba) => (pba as i64).saturating_add(r.read_zigzag()?),
             };
             if ba_val < 0 || ba_val > MAX_BONE_AGE_MONTHS as i64 {
-                return Err(malformed("decoded boneAgeMonths out of range"));
+                return Err(malformed("decoded bone age out of range"));
             }
             v.bone_age_months = ba_val as u8;
             prev_bone_age = Some(v.bone_age_months);
-        }
-
-        if has_note {
-            saw_note = true;
-            v.note = read_validated_str(&mut str_pool, m, text, MAX_NOTE_LEN)?;
+            if any_note && r.read_bit()? {
+                saw_note = true;
+                v.bone_age_note = read_validated_str(&mut str_pool, m, text, MAX_NOTE_LEN)?;
+            }
         }
 
         put(visits, i, v);
@@ -465,7 +504,13 @@ pub fn decode_wire<M: Mem>(m: &mut M, text: &mut Buf, input: &[u8]) -> R<GrowthC
         return Err(malformed("non-canonical chart-level presence flag"));
     }
 
-    let gc = GrowthChart { patient, provider, visits, nvisits, shlink };
+    let gc = GrowthChart {
+        patient,
+        provider,
+        visits,
+        nvisits,
+        shlink,
+    };
 
     // Strict full round-trip canonicality check: guarantees optimal strpool mode, canonical shlink flags,
     // canonical varints, and zero non-canonical encodings.

@@ -8,7 +8,7 @@
  *   #p=<persona>&span=<3m|all>&off=bbt,sleep&sleep=5&temp=5&skin=5&times=5&qr=bare
  */
 import { validate, type CycleLog } from "../../codecs/cycle-log/model-lib.ts";
-import { stringify, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
+import { stringifyCardContents } from "../../codecs/cycle-log/to-bundle.ts";
 import { CHECK_BYTES, pack } from "../../src/card.ts";
 
 /** Whole-card bytes for a codec input: the reference, the input and the check, as pack() writes them. */
@@ -16,14 +16,14 @@ const cardLength = (input: Uint8Array) => pack({ codec: { sha256: CODEC_SHA256 }
 import { bytesToDigits, SCHEME, toLinkText } from "../../src/transport.ts";
 import { bindCopyLink, copyLinkHtml } from "../../site/shared/copy-link.ts";
 import { qrToSvg } from "../../src/qr.ts";
-import { decodeInput, encodeModelJson, traceInput } from "../../site/shared/codec.ts";
+import { decodeInput, traceInput } from "../../site/shared/codec.ts";
 import { editModel, hasData, hasTimes, multiEntryDays, spans, TOGGLES, type LabSettings, type TimesSetting, type ToggleId } from "../../site/shared/model-edit.ts";
 import { capacity, modulesFor, prefixFor, QR_LINES, qrFor, versionFor, type QrForm } from "../../site/shared/qrfit.ts";
 import { categoryName, categoryRows, fmtBytes, parseTrace, reconcile, type Trace } from "../../site/shared/trace.ts";
 import { HASH_CODEC_REF_BYTES } from "../../site/shared/bytemap.ts";
 import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
 import { PAGE_NAMES, TERMS } from "../../site/shared/terms.ts";
-import { CODEC_SHA256, deflateRaw, esc, loadModules, missingFeatures, num, type Modules } from "../../site/shared/runtime.ts";
+import { CODEC_SHA256, deflateRaw, encodeCard, esc, loadModules, missingFeatures, num, unwrapDecodedBundleText, type Modules } from "../../site/shared/runtime.ts";
 import { PERSONA_LIST, personaModel } from "../../site/shared/personas.ts";
 
 const app = document.getElementById("app")!;
@@ -76,7 +76,7 @@ async function referenceCard(name: string) {
   const hit = reference.get(name);
   if (hit) return hit;
   const m = await personaModel(name);
-  const enc = await encodeModelJson(mods.codec, JSON.stringify(m));
+  const enc = await encodeCard(mods.codec, m);
   if (enc.status !== 0) throw new Error(`${name}: the codec refused the unedited ${TERMS.sample}: ${enc.text}`);
   const t = parseTrace((await traceInput(mods.tools, enc.bytes)).text);
   const cats = new Map(categoryRows(t).map((r) => [r.cat, r.cost]));
@@ -140,7 +140,7 @@ function timesControls(): string {
 async function showEffects(gen: number, current: number) {
   const timed = hasTimes(base), multi = multiEntryDays(base);
   if (!timed && !multi) return;
-  const size = async (s: LabSettings) => { const e = await encodeModelJson(mods.codec, JSON.stringify(editModel(base, s))); return e.status === 0 ? cardLength(e.bytes) : null; };
+  const size = async (s: LabSettings) => { const e = await encodeCard(mods.codec, editModel(base, s)); return e.status === 0 ? cardLength(e.bytes) : null; };
   const delta = (n: number | null) => (n == null ? "refused" : `${n - current > 0 ? "+" : n - current < 0 ? "−" : "±"}${num.format(Math.abs(n - current))} B`);
   if (timed) {
     const parts: string[] = [];
@@ -213,15 +213,16 @@ function renderRefusal(statusName: string, message: string) {
 }
 
 async function renderFhir(gen: number, model: CycleLog, input: Uint8Array, decoded: string, decodeMs: number) {
-  const expected = stringify(toBundle(model));
+  const expected = stringifyCardContents(model);
   const same = decoded === expected;
   const rt = document.getElementById("roundtrip")!;
   rt.className = same ? "note" : "error";
   rt.textContent = same
     ? `Read back in ${decodeMs.toFixed(1)} ms: the card turns into exactly the FHIR Bundle, byte for byte, that this page builds directly from the edited data.`
     : "The decoded Bundle differs from the Bundle built from the model. This is a bug; please report it.";
-  const bundleBytes = utf8.encode(decoded);
-  const entries = (JSON.parse(decoded).entry as unknown[]).length;
+  const bundleText = unwrapDecodedBundleText(decoded);
+  const bundleBytes = utf8.encode(bundleText);
+  const entries = (JSON.parse(bundleText).entry as unknown[]).length;
   const deflated = await deflateRaw(bundleBytes);
   if (gen !== generation) return;
   const n = cardLength(input);
@@ -237,7 +238,7 @@ async function renderFhir(gen: number, model: CycleLog, input: Uint8Array, decod
 ${fhirJsonActions("fhir-json", entries, bundleBytes.length)}
 <p class="note">The JSON is the codec's own output for this card. DEFLATE is this browser's <code>CompressionStream("deflate-raw")</code> at its default level, written into the QR the same way as the card: ${state.form === "viewer" ? "the viewer link, then" : "the scheme, then"} 17 digits per 7 bytes.</p>`;
   const file = `cycle-log-${state.persona}${editedNow() ? "-edited" : ""}.fhir.json`;
-  bindFhirJson(document.getElementById("fhir")!, "fhir-json", decoded, file);
+  bindFhirJson(document.getElementById("fhir")!, "fhir-json", bundleText, file);
 }
 
 const editedNow = () => !(state.span === "all" && state.off.size === 0 && state.times === "keep" && !state.oneEntry);
@@ -281,7 +282,7 @@ async function update() {
   const gen = ++generation;
   writeHash(state);
   const model = editModel(base, settings());
-  const enc = await encodeModelJson(mods.codec, JSON.stringify(model));
+  const enc = await encodeCard(mods.codec, model);
   if (gen !== generation) return;
   if (enc.status !== 0) { renderRefusal(enc.statusName, enc.text); return; }
   renderCard(model, enc.bytes, enc.ms);

@@ -1,7 +1,10 @@
 //! Data structures, clinical bounds, date arithmetic, and pure-integer BMI derivation
 //! for `growth-chart` (Pediatric Growth Curves & Child Health Passports, 0–21 years).
 
-use shc2_codec_kit::{at, civil_from_days, days_from_civil, days_in_month, is_valid_utf8, malformed, put, limit, Pod, ShlInput, StrRef, R};
+use shc2_codec_kit::{
+    at, civil_from_days, days_from_civil, days_in_month, is_valid_utf8, limit, malformed, put, Pod,
+    ShlInput, StrRef, R,
+};
 
 pub const FORMAT_VERSION: u8 = 1;
 pub const MAX_CARD_BYTES: usize = 4096;
@@ -26,6 +29,8 @@ pub const AGE_24_MONTHS_DAYS: u16 = 730;
 pub const MIN_GA_WEEKS: u8 = 22;
 pub const MAX_GA_WEEKS: u8 = 44;
 pub const MAX_GA_DAYS: u8 = 6;
+pub const MIN_GA_TOTAL_DAYS: u16 = (MIN_GA_WEEKS as u16) * 7; // 154
+pub const MAX_GA_TOTAL_DAYS: u16 = (MAX_GA_WEEKS as u16) * 7 + (MAX_GA_DAYS as u16); // 314
 
 pub const MIN_MPH_MM: u16 = 1200;
 pub const MAX_MPH_MM: u16 = 2100;
@@ -54,7 +59,7 @@ pub fn parse_sex(s: &[u8]) -> R<u8> {
         b"female" => Ok(SEX_FEMALE),
         b"other" => Ok(SEX_OTHER),
         b"unknown" => Ok(SEX_UNKNOWN),
-        _ => Err(malformed("patient.sex must be \"male\", \"female\", \"other\", or \"unknown\"")),
+        _ => Err(malformed("Patient.gender must be \"male\", \"female\", \"other\", or \"unknown\"")),
     }
 }
 
@@ -109,16 +114,19 @@ pub struct Visit {
     pub height_mm: u16,
     /// Resolved height position (0 = recumbent, 1 = standing).
     pub height_pos: u8,
+    pub height_note: StrRef,
     pub has_weight: bool,
     /// Weight in integer decagrams (30..=25000; 10 g / 0.01 kg precision).
     pub weight_dag: u16,
+    pub weight_note: StrRef,
     pub has_hc: bool,
     /// Head occipital-frontal circumference in integer millimeters (200..=700).
     pub hc_mm: u16,
+    pub hc_note: StrRef,
     pub has_bone_age: bool,
     /// Greulich-Pyle radiographic bone age in whole months (0..=240).
     pub bone_age_months: u8,
-    pub note: StrRef,
+    pub bone_age_note: StrRef,
 }
 impl Pod for Visit {}
 
@@ -126,6 +134,14 @@ impl Visit {
     #[inline]
     pub fn has_any_measurement(&self) -> bool {
         self.has_height || self.has_weight || self.has_hc || self.has_bone_age
+    }
+
+    #[inline]
+    pub fn has_any_note(&self) -> bool {
+        !self.height_note.is_empty()
+            || !self.weight_note.is_empty()
+            || !self.hc_note.is_empty()
+            || !self.bone_age_note.is_empty()
     }
 
     #[inline]

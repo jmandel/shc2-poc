@@ -104,11 +104,11 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 | Name | Addressing | Canonical | FHIR | Bundle type | Size (B) | Brotli (B) | Max memory | Samples |
 |---|---|---|---|---|---:|---:|---|---:|
 | `fhir-generic` | registered (id `1`) | `false` | `any` | `any` | 304,386 | 98,143 | 512 pages (32 MiB) | 6 |
-| `cycle-log` | hash-addressed | `true` | `4.0.1` | `collection` | 380,428 | 125,434 | 1,024 pages (64 MiB) | 20 |
+| `cycle-log` | hash-addressed | `true` | `4.0.1` | `collection` | 399,939 | 135,269 | 1,024 pages (64 MiB) | 20 |
 | `ips-full` | hash-addressed | `true` | `4.0.1` | `document` | 7,059,456 | 6,813,362 | 512 pages (32 MiB) | 6 |
-| `ecg-strip` | hash-addressed | `true` | `4.0.1` | `collection` | 79,842 | 34,444 | 256 pages (16 MiB) | 9 |
+| `ecg-strip` | hash-addressed | `true` | `4.0.1` | `collection` | 106,099 | 44,344 | 256 pages (16 MiB) | 9 |
 | `cgm-agp` | hash-addressed | `true` | `4.0.1` | `collection` | 109,054 | 44,881 | 512 pages (32 MiB) | 5 |
-| `dental-chart` | hash-addressed | `true` | `4.0.1` | `collection` | 76,235 | 35,162 | 256 pages (16 MiB) | 4 |
+| `dental-chart` | hash-addressed | `true` | `4.0.1` | `collection` | 114,451 | 48,329 | 256 pages (16 MiB) | 4 |
 | `pgx-cpic` | hash-addressed | `true` | `4.0.1` | `collection` | 126,139 | 49,731 | 256 pages (16 MiB) | 5 |
 | `bp-smbp` | hash-addressed | `true` | `4.0.1` | `collection` | 141,986 | 52,062 | 512 pages (32 MiB) | 4 |
 | `cied-implant` | hash-addressed | `true` | `4.0.1` | `collection` | 150,252 | 53,933 | 256 pages (16 MiB) | 4 |
@@ -116,6 +116,6 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 | `insurance-card` | hash-addressed | `true` | `4.0.1` | `collection` | 139,695 | 52,052 | 256 pages (16 MiB) | 4 |
 | `eye-exam` | hash-addressed | `true` | `4.0.1` | `collection` | 155,845 | 57,651 | 256 pages (16 MiB) | 5 |
 | `oncology-mcode` | hash-addressed | `true` | `4.0.1` | `collection` | 174,522 | 62,072 | 256 pages (16 MiB) | 4 |
-| `growth-chart` | hash-addressed | `true` | `4.0.1` | `collection` | 64,800 | 27,549 | 256 pages (16 MiB) | 4 |
+| `growth-chart` | hash-addressed | `true` | `4.0.1` | `collection` | 104,259 | 39,176 | 256 pages (16 MiB) | 4 |
 | `genetic-pedigree` | hash-addressed | `true` | `4.0.1` | `collection` | 139,210 | 52,386 | 256 pages (16 MiB) | 4 |
 <!-- /gen -->

@@ -18,8 +18,7 @@ import { readFileSync } from "node:fs";
 import { fillChrome } from "../site/nav.ts";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import { SAMPLES } from "../codecs/cycle-log/sample.ts";
-import { normalize } from "../codecs/cycle-log/model-lib.ts";
-import { stringify, toBundle } from "../codecs/cycle-log/to-bundle.ts";
+import { stringify, stringifyCardContents, toBundle } from "../codecs/cycle-log/to-bundle.ts";
 import { buildFullLongitudinalIpsBundle } from "../site/demo-ips-full-bundle.ts";
 import {
   FHIR_GENERIC_EXAMPLES,
@@ -246,8 +245,7 @@ export async function buildCompose(ctx?: ComposeBuildContext): Promise<void> {
   const cycleLogSha256 = await sha256(cycleLogWasm);
   const cycleLogSha256Hex = hex(cycleLogSha256);
   const copperIud = SAMPLES.find((s) => s.name === "copper-iud")!;
-  const copperModel = normalize(copperIud.model);
-  const copperModelJson = JSON.stringify(copperModel);
+  const copperModelJson = stringifyCardContents(copperIud.model);
   const copperEncoded = await encodeCodec(cycleLogWasm, copperModelJson);
   const copperCardBytes = pack({ codec: { sha256: cycleLogSha256 }, input: copperEncoded.bytes }).length;
   const copperBundle = toBundle(copperIud.model);

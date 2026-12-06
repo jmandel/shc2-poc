@@ -3,67 +3,528 @@
   "vectors": [
     {
       "name": "six-lead-limb-derived",
-      "description": "2-channel limb ECG (I, II) with deriveLimbLeads: true exercising positive, negative, odd, and even sums for exact truncating-toward-zero integer Einthoven/Goldberger reconstruction.",
+      "description": "2-channel limb ECG (I, II) with 4 codec-derived Einthoven/Goldberger leads (III, aVR, aVL, aVF) exercising positive, negative, odd, and even sums.",
       "codec": "ecg-strip",
       "model": {
-        "patient": {
-          "family": "Patel",
-          "given": [
-            "Priya"
-          ],
-          "birthDate": "1981-06-14"
-        },
-        "source": {
-          "name": "Wearable 6-Lead Limb ECG",
-          "version": "6L-250Hz"
-        },
-        "recordedAt": "2026-04-14T09:42:00Z",
-        "sampleRateHz": 250,
-        "microvoltsPerUnit": 10,
-        "deriveLimbLeads": true,
-        "interpretation": {
-          "system": "http://snomed.info/sct",
-          "code": "426783006",
-          "display": "Sinus rhythm",
-          "text": "Normal sinus rhythm"
-        },
-        "leads": [
-          {
-            "lead": "I",
-            "samples": [
-              0,
-              3,
-              -5,
-              96,
-              -13,
-              24,
-              1,
-              -2
+        "bundle": {
+          "resourceType": "Bundle",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle"
             ]
           },
-          {
-            "lead": "II",
-            "samples": [
-              0,
-              6,
-              -4,
-              132,
-              -19,
-              31,
-              -2,
-              -3
-            ]
-          }
-        ]
+          "type": "collection",
+          "entry": [
+            {
+              "fullUrl": "resource:0",
+              "resource": {
+                "resourceType": "Patient",
+                "id": "0",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-patient"
+                  ]
+                },
+                "name": [
+                  {
+                    "family": "Patel",
+                    "given": [
+                      "Priya"
+                    ]
+                  }
+                ],
+                "birthDate": "1981-06-14"
+              }
+            },
+            {
+              "fullUrl": "resource:1",
+              "resource": {
+                "resourceType": "Device",
+                "id": "1",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-device"
+                  ]
+                },
+                "deviceName": [
+                  {
+                    "name": "Wearable 6-Lead Limb ECG",
+                    "type": "user-friendly-name"
+                  }
+                ],
+                "version": [
+                  {
+                    "value": "6L-250Hz"
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:2",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "2",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "procedure",
+                        "display": "Procedure"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "urn:iso:std:iso:11073:10101",
+                      "code": "131329",
+                      "display": "MDC_ECG_ELEC_POTL_I"
+                    }
+                  ],
+                  "text": "ECG Lead I"
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2026-04-14T09:42:00Z",
+                "valueSampledData": {
+                  "origin": {
+                    "value": 0,
+                    "unit": "mV",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "mV"
+                  },
+                  "period": 4,
+                  "factor": 0.01,
+                  "dimensions": 1,
+                  "data": "0 3 -5 96 -13 24 1 -2"
+                },
+                "interpretation": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://snomed.info/sct",
+                        "code": "426783006",
+                        "display": "ECG: sinus rhythm"
+                      }
+                    ],
+                    "text": "Normal sinus rhythm"
+                  }
+                ],
+                "device": {
+                  "reference": "resource:1"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:3",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "3",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "procedure",
+                        "display": "Procedure"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "urn:iso:std:iso:11073:10101",
+                      "code": "131330",
+                      "display": "MDC_ECG_ELEC_POTL_II"
+                    }
+                  ],
+                  "text": "ECG Lead II"
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2026-04-14T09:42:00Z",
+                "valueSampledData": {
+                  "origin": {
+                    "value": 0,
+                    "unit": "mV",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "mV"
+                  },
+                  "period": 4,
+                  "factor": 0.01,
+                  "dimensions": 1,
+                  "data": "0 6 -4 132 -19 31 -2 -3"
+                },
+                "interpretation": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://snomed.info/sct",
+                        "code": "426783006",
+                        "display": "ECG: sinus rhythm"
+                      }
+                    ],
+                    "text": "Normal sinus rhythm"
+                  }
+                ],
+                "device": {
+                  "reference": "resource:1"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:4",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "4",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation"
+                  ],
+                  "tag": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                      "code": "codec-derived",
+                      "display": "Derived by codec from leads I and II via Einthoven/Goldberger equations"
+                    }
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "procedure",
+                        "display": "Procedure"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "urn:iso:std:iso:11073:10101",
+                      "code": "131389",
+                      "display": "MDC_ECG_ELEC_POTL_III"
+                    }
+                  ],
+                  "text": "ECG Lead III"
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2026-04-14T09:42:00Z",
+                "valueSampledData": {
+                  "origin": {
+                    "value": 0,
+                    "unit": "mV",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "mV"
+                  },
+                  "period": 4,
+                  "factor": 0.01,
+                  "dimensions": 1,
+                  "data": "0 3 1 36 -6 7 -3 -1"
+                },
+                "derivedFrom": [
+                  {
+                    "reference": "resource:2"
+                  },
+                  {
+                    "reference": "resource:3"
+                  }
+                ],
+                "interpretation": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://snomed.info/sct",
+                        "code": "426783006",
+                        "display": "ECG: sinus rhythm"
+                      }
+                    ],
+                    "text": "Normal sinus rhythm"
+                  }
+                ],
+                "device": {
+                  "reference": "resource:1"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:5",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "5",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation"
+                  ],
+                  "tag": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                      "code": "codec-derived",
+                      "display": "Derived by codec from leads I and II via Einthoven/Goldberger equations"
+                    }
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "procedure",
+                        "display": "Procedure"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "urn:iso:std:iso:11073:10101",
+                      "code": "131390",
+                      "display": "MDC_ECG_ELEC_POTL_AVR"
+                    }
+                  ],
+                  "text": "ECG Lead aVR"
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2026-04-14T09:42:00Z",
+                "valueSampledData": {
+                  "origin": {
+                    "value": 0,
+                    "unit": "mV",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "mV"
+                  },
+                  "period": 4,
+                  "factor": 0.01,
+                  "dimensions": 1,
+                  "data": "0 -4 4 -114 16 -27 0 2"
+                },
+                "derivedFrom": [
+                  {
+                    "reference": "resource:2"
+                  },
+                  {
+                    "reference": "resource:3"
+                  }
+                ],
+                "interpretation": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://snomed.info/sct",
+                        "code": "426783006",
+                        "display": "ECG: sinus rhythm"
+                      }
+                    ],
+                    "text": "Normal sinus rhythm"
+                  }
+                ],
+                "device": {
+                  "reference": "resource:1"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:6",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "6",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation"
+                  ],
+                  "tag": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                      "code": "codec-derived",
+                      "display": "Derived by codec from leads I and II via Einthoven/Goldberger equations"
+                    }
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "procedure",
+                        "display": "Procedure"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "urn:iso:std:iso:11073:10101",
+                      "code": "131391",
+                      "display": "MDC_ECG_ELEC_POTL_AVL"
+                    }
+                  ],
+                  "text": "ECG Lead aVL"
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2026-04-14T09:42:00Z",
+                "valueSampledData": {
+                  "origin": {
+                    "value": 0,
+                    "unit": "mV",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "mV"
+                  },
+                  "period": 4,
+                  "factor": 0.01,
+                  "dimensions": 1,
+                  "data": "0 0 -3 30 -3 8 2 0"
+                },
+                "derivedFrom": [
+                  {
+                    "reference": "resource:2"
+                  },
+                  {
+                    "reference": "resource:3"
+                  }
+                ],
+                "interpretation": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://snomed.info/sct",
+                        "code": "426783006",
+                        "display": "ECG: sinus rhythm"
+                      }
+                    ],
+                    "text": "Normal sinus rhythm"
+                  }
+                ],
+                "device": {
+                  "reference": "resource:1"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:7",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "7",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation"
+                  ],
+                  "tag": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                      "code": "codec-derived",
+                      "display": "Derived by codec from leads I and II via Einthoven/Goldberger equations"
+                    }
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "procedure",
+                        "display": "Procedure"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "urn:iso:std:iso:11073:10101",
+                      "code": "131392",
+                      "display": "MDC_ECG_ELEC_POTL_AVF"
+                    }
+                  ],
+                  "text": "ECG Lead aVF"
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2026-04-14T09:42:00Z",
+                "valueSampledData": {
+                  "origin": {
+                    "value": 0,
+                    "unit": "mV",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "mV"
+                  },
+                  "period": 4,
+                  "factor": 0.01,
+                  "dimensions": 1,
+                  "data": "0 4 -1 84 -12 19 -2 -2"
+                },
+                "derivedFrom": [
+                  {
+                    "reference": "resource:2"
+                  },
+                  {
+                    "reference": "resource:3"
+                  }
+                ],
+                "interpretation": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://snomed.info/sct",
+                        "code": "426783006",
+                        "display": "ECG: sinus rhythm"
+                      }
+                    ],
+                    "text": "Normal sinus rhythm"
+                  }
+                ],
+                "device": {
+                  "reference": "resource:1"
+                }
+              }
+            }
+          ]
+        }
       },
-      "inputHex": "1c7f04d62e5386b63c461f210b0ee9907c5c5a88641a8e9b839f3fb21f16ae2cbe8e4e8f7c3cf97e2fa3e9f879393e286d34b541afc5efa43a95a8330a9a5aa0d7e2f7d21e2001e80bde69c80109820707010035741d000009b8b5ef7b3b59c6225d0100ea25601a207b81af72b239",
-      "cardHex": "00563ae56d62ce788761f6d660df8e474031faedc8139b01cbc02e511595d24df61c7f04d62e5386b63c461f210b0ee9907c5c5a88641a8e9b839f3fb21f16ae2cbe8e4e8f7c3cf97e2fa3e9f879393e286d34b541afc5efa43a95a8330a9a5aa0d7e2f7d21e2001e80bde69c80109820707010035741d000009b8b5ef7b3b59c6225d0100ea25601a207b81af72b239f13d",
-      "qrText": "shc2:/0009481095724308633925852028100831400477877349206480551845657314465706075704994569343013613943650197081973747514965441635004441017195150437733413818283744902584289057574017162818963106296341214113109905171848913815012827747343916719710423638858265572152080334077065226073801978025716839453000000417536367311670573114084582465906239235718017192907151274301",
+      "inputHex": "1c7f08d62e5386b63c461f210b0ee9907c5c5a88641a8e9b839f3fb21f16ae2cbe8e4e8f7c3cf97e2fa3e9f879393e2873e7f67a82a696a835f8bdf48752b50661534b541afc5efa43c401e80bde69c80109820707010035741d000009b8b5ef7b3b59c6225d0100ea25601a207b81af72b239",
+      "cardHex": "00f688cb6fe0889c232f243992688a6b3adf977e7dbeac75ea089241a24943c9221c7f08d62e5386b63c461f210b0ee9907c5c5a88641a8e9b839f3fb21f16ae2cbe8e4e8f7c3cf97e2fa3e9f879393e2873e7f67a82a696a835f8bdf48752b50661534b541afc5efa43c401e80bde69c80109820707010035741d000009b8b5ef7b3b59c6225d0100ea25601a207b81af72b23955a1",
+      "qrText": "shc2:/00271067389091976439487817450502163896144738959321353669868012606017456795017132186870248729427186233219737475149654416350044410171951504377334138182837449025842890575740171628189631062963412141131142962234483599162488312534676326436716492344524766906751419074335906717289562961356899632650005877281901773751991435884059078096724080998577600735406422330232203757473",
       "expectedAuthKind": "none",
       "expectedStatus": "OK",
       "expectedEntries": 8,
       "expectedBundle": {
         "resourceType": "Bundle",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-bundle"
+          ]
+        },
         "type": "collection",
         "entry": [
           {
@@ -71,6 +532,11 @@
             "resource": {
               "resourceType": "Patient",
               "id": "0",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-patient"
+                ]
+              },
               "name": [
                 {
                   "family": "Patel",
@@ -87,6 +553,11 @@
             "resource": {
               "resourceType": "Device",
               "id": "1",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-device"
+                ]
+              },
               "deviceName": [
                 {
                   "name": "Wearable 6-Lead Limb ECG",
@@ -105,6 +576,11 @@
             "resource": {
               "resourceType": "Observation",
               "id": "2",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation"
+                ]
+              },
               "status": "final",
               "category": [
                 {
@@ -149,7 +625,7 @@
                     {
                       "system": "http://snomed.info/sct",
                       "code": "426783006",
-                      "display": "Sinus rhythm"
+                      "display": "ECG: sinus rhythm"
                     }
                   ],
                   "text": "Normal sinus rhythm"
@@ -165,6 +641,11 @@
             "resource": {
               "resourceType": "Observation",
               "id": "3",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-lead-observation"
+                ]
+              },
               "status": "final",
               "category": [
                 {
@@ -209,7 +690,7 @@
                     {
                       "system": "http://snomed.info/sct",
                       "code": "426783006",
-                      "display": "Sinus rhythm"
+                      "display": "ECG: sinus rhythm"
                     }
                   ],
                   "text": "Normal sinus rhythm"
@@ -226,6 +707,9 @@
               "resourceType": "Observation",
               "id": "4",
               "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation"
+                ],
                 "tag": [
                   {
                     "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
@@ -278,7 +762,7 @@
                     {
                       "system": "http://snomed.info/sct",
                       "code": "426783006",
-                      "display": "Sinus rhythm"
+                      "display": "ECG: sinus rhythm"
                     }
                   ],
                   "text": "Normal sinus rhythm"
@@ -303,6 +787,9 @@
               "resourceType": "Observation",
               "id": "5",
               "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation"
+                ],
                 "tag": [
                   {
                     "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
@@ -355,7 +842,7 @@
                     {
                       "system": "http://snomed.info/sct",
                       "code": "426783006",
-                      "display": "Sinus rhythm"
+                      "display": "ECG: sinus rhythm"
                     }
                   ],
                   "text": "Normal sinus rhythm"
@@ -380,6 +867,9 @@
               "resourceType": "Observation",
               "id": "6",
               "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation"
+                ],
                 "tag": [
                   {
                     "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
@@ -432,7 +922,7 @@
                     {
                       "system": "http://snomed.info/sct",
                       "code": "426783006",
-                      "display": "Sinus rhythm"
+                      "display": "ECG: sinus rhythm"
                     }
                   ],
                   "text": "Normal sinus rhythm"
@@ -457,6 +947,9 @@
               "resourceType": "Observation",
               "id": "7",
               "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-ecg-strip-derived-lead-observation"
+                ],
                 "tag": [
                   {
                     "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
@@ -509,7 +1002,7 @@
                     {
                       "system": "http://snomed.info/sct",
                       "code": "426783006",
-                      "display": "Sinus rhythm"
+                      "display": "ECG: sinus rhythm"
                     }
                   ],
                   "text": "Normal sinus rhythm"

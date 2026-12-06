@@ -1,21 +1,40 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { deflateRawSync } from "node:zlib";
+import { brotliCompressSync, constants as zlibConstants, deflateRawSync } from "node:zlib";
 import { pack, parse, parseEnvelope } from "../../src/card.ts";
-import { callCodecExport, CodecError, encodeCodec, hex, hexToBytes, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
+import {
+  callCodecExport,
+  CodecError,
+  encodeCodec,
+  hex,
+  hexToBytes,
+  readCodecInfo,
+  runCodec,
+  sha256,
+  validateBundle,
+} from "../../src/host.ts";
 import { cardBytesFromText, fromQrText, toQr, toQrText } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
-import type { DentalChart, DentalChartInput, DentalShLinkOnly, ShLink } from "./model.d.ts";
+import { renderDentalChart, scoreDentalChart } from "../../viewer/src/plugins/dental-chart.ts";
+import type { Shc2DentalChartCardContents, Shc2DentalChartShLinkOnly, ShlInput } from "./model.d.ts";
 import {
-  bundleToModel,
-  canonicalizeChart,
+  ADA_UNIVERSAL_SYSTEM,
+  bundleToChartSpec,
+  canonicalizeSpec,
+  chartToBundle,
+  chartToCard,
   CODE_SYSTEM,
+  CODEC_DERIVED_CODE,
+  CODEC_PROVENANCE_SYSTEM,
   computePeriodontalSummary,
-  FDI_SYSTEM,
+  DENTAL_PROFILES,
+  EX_TOOTH_SYSTEM,
+  SNOMED_DENTAL_CARIES,
+  SNOMED_PERIO_POCKET_DEPTH,
   SNOMED_SYSTEM,
   TEETH_INFO,
-  UNIVERSAL_SYSTEM,
+  type DentalChartSpec,
 } from "./test-helpers.ts";
 
 const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 };
@@ -24,14 +43,14 @@ const wasmMod = await WebAssembly.compile(wasmBytes);
 const wasmHash = await sha256(wasmBytes);
 const wasmHashHex = hex(wasmHash);
 
-const encodeModel = (chart: DentalChartInput | string) =>
-  callCodecExport(wasmMod, "shc_encode", typeof chart === "string" ? chart : JSON.stringify(chart));
+const encodeCard = (card: Shc2DentalChartCardContents | string) =>
+  callCodecExport(wasmMod, "shc_encode", typeof card === "string" ? card : JSON.stringify(card));
 const decodeInput = (codecInput: Uint8Array) => callCodecExport(wasmMod, "shc_decode", codecInput);
 
-async function packDentalCard(chart: DentalChartInput) {
-  const res = await encodeCodec(wasmMod, chart);
-  const card = pack({ codec: { sha256: wasmHash }, input: res.bytes });
-  return { codecInput: res.bytes, card, hash: wasmHash };
+async function packDentalCard(card: Shc2DentalChartCardContents) {
+  const res = await encodeCodec(wasmMod, card);
+  const packed = pack({ codec: { sha256: wasmHash }, input: res.bytes });
+  return { codecInput: res.bytes, card: packed, hash: wasmHash };
 }
 
 async function runDentalCard(cardBytes: Uint8Array) {
@@ -52,14 +71,14 @@ const SAMPLE_IDS = [
   "caries-recall",
 ] as const;
 
-const SAMPLES: Record<(typeof SAMPLE_IDS)[number], DentalChart> = Object.fromEntries(
+const SAMPLES: Record<(typeof SAMPLE_IDS)[number], Shc2DentalChartCardContents> = Object.fromEntries(
   await Promise.all(
     SAMPLE_IDS.map(async (id) => [
       id,
-      canonicalizeChart(await Bun.file(new URL(`./examples/${id}.model.json`, import.meta.url)).json()),
+      await Bun.file(new URL(`./examples/${id}.model.json`, import.meta.url)).json(),
     ]),
   ),
-) as Record<(typeof SAMPLE_IDS)[number], DentalChart>;
+) as Record<(typeof SAMPLE_IDS)[number], Shc2DentalChartCardContents>;
 
 // Verhoeff check-digit validator for SNOMED CT identifiers.
 const VD = [
@@ -100,7 +119,8 @@ describe("dental-chart WASM ABI & audit", () => {
     expect(audit.violations).toEqual([]);
     expect(audit.memoryMaxPages).toBe(256);
     expect(WebAssembly.Module.imports(wasmMod)).toEqual([]);
-    expect(wasmBytes.length).toBeLessThan(96_000);
+    expect(wasmBytes.length).toBeLessThan(140_000);
+    expect(new TextDecoder("latin1").decode(wasmBytes)).not.toContain("/home/");
     expect(
       WebAssembly.Module.exports(wasmMod)
         .map((e) => e.name)
@@ -122,21 +142,21 @@ describe("dental-chart WASM ABI & audit", () => {
     });
   });
 
-  test("all 32 permanent tooth SNOMED CT SCTIDs and dental caries SCTID pass Verhoeff check digit", () => {
+  test("all 32 permanent tooth SNOMED CT SCTIDs plus perio pocket depth and caries SCTIDs pass Verhoeff check", () => {
     expect(TEETH_INFO.length).toBe(32);
     for (const t of TEETH_INFO) {
       expect(isValidSctid(t.sctid)).toBe(true);
     }
-    expect(isValidSctid("80967001")).toBe(true); // Dental caries
+    expect(isValidSctid(SNOMED_PERIO_POCKET_DEPTH)).toBe(true); // 286546002 Depth of periodontal pocket
+    expect(isValidSctid(SNOMED_DENTAL_CARIES)).toBe(true); // 80967001 Dental caries
   });
 });
 
-describe("4 clinical showcase samples: 100% lossless round-trip via SHA-256 card", () => {
+describe("4 clinical showcase samples: Full FHIR Lockdown bit-for-bit round-trip via SHA-256 card", () => {
   for (const id of SAMPLE_IDS) {
-    const chart = SAMPLES[id];
+    const sampleCard = SAMPLES[id];
     test(`${id}`, async () => {
-      // Encode & wrap in SHA-256 extension card (0x00 || sha256(wasm) || input || check2)
-      const { codecInput, card, hash } = await packDentalCard(chart);
+      const { codecInput, card, hash } = await packDentalCard(sampleCard);
       expect(card[0]).toBe(0x00);
       expect(card.subarray(1, 33)).toEqual(hash);
       expect(card.length).toBe(1 + 32 + codecInput.length + 2);
@@ -152,30 +172,44 @@ describe("4 clinical showcase samples: 100% lossless round-trip via SHA-256 card
       expect("sha256" in parsed.codec).toBe(true);
       const run1 = await runDentalCard(card);
       const run2 = await runCodec(wasmMod, parsed.input);
-      expect(JSON.stringify(run1.bundle)).toBe(JSON.stringify(run2.bundle));
+      expect(run1.text).toBe(run2.text);
+      expect(run1.text.startsWith('{"bundle":{"resourceType":"Bundle"')).toBe(true);
+      expect(run1.text).not.toContain("ada-universal-tooth-designation");
+      expect(run1.text).not.toContain("736535008");
 
       const bundle = run1.bundle;
       expect(bundle.resourceType).toBe("Bundle");
       expect(bundle.type).toBe("collection");
+      expect(bundle.meta?.profile).toEqual([DENTAL_PROFILES.bundle]);
+      expect(() => validateBundle(bundle)).not.toThrow();
 
-      // 100% lossless clinical model round-trip through FHIR R4 Bundle
-      const extracted = bundleToModel(bundle);
-      expect(extracted).toEqual(chart);
-
-      // Bijective canonicality: re-encoding extracted model produces identical bytes
-      const reEnc = await encodeModel(extracted);
+      // Bit-for-bit idempotence: shc_encode(shc_decode(wire)) === wire
+      const reEnc = await encodeCard(run1.text);
       expect(reEnc.status).toBe(ST.OK);
       expect(reEnc.bytes).toEqual(codecInput);
 
-      // Verify zero-float computed Periodontal Summary Observation
-      const wantSummary = computePeriodontalSummary(chart);
+      // Lossless clinical round-trip
+      const spec = bundleToChartSpec(bundle);
+      expect(spec).toEqual(bundleToChartSpec((sampleCard as { bundle: any }).bundle));
+
+      // Verify codec-derived Periodontal Summary Observation & all 9 metrics
+      const wantSummary = computePeriodontalSummary(spec);
       const summaryObs = bundle.entry
         .map((e: any) => e.resource)
         .find((r: any) => r.resourceType === "Observation" && r.id === "perio-summary");
       expect(summaryObs).toBeDefined();
+      expect(summaryObs.meta?.profile).toEqual([DENTAL_PROFILES.perioSummary]);
+      expect(summaryObs.meta?.tag).toEqual([
+        {
+          system: CODEC_PROVENANCE_SYSTEM,
+          code: CODEC_DERIVED_CODE,
+          display: "Computed deterministically by WASM codec from charted tooth findings",
+        },
+      ]);
       const getComp = (code: string) =>
-        summaryObs.component.find((c: any) => c.code.coding.some((x: any) => x.system === CODE_SYSTEM && x.code === code))
-          ?.valueQuantity?.value;
+        summaryObs.component.find((c: any) =>
+          c.code.coding.some((x: any) => x.system === CODE_SYSTEM && x.code === code),
+        )?.valueQuantity?.value;
       expect(getComp("teeth-present")).toBe(wantSummary.teethPresent);
       expect(getComp("teeth-missing")).toBe(wantSummary.teethMissing);
       expect(getComp("teeth-implants")).toBe(wantSummary.teethImplants);
@@ -186,45 +220,117 @@ describe("4 clinical showcase samples: 100% lossless round-trip via SHA-256 card
       expect(getComp("max-probing-depth")).toBe(wantSummary.maxProbingDepthMm);
       expect(getComp("active-caries-teeth")).toBe(wantSummary.activeCariesTeeth);
 
-      // Verify SNOMED CT + ISO 3950 FDI + Universal bodySite codings & SNOMED 736535008 probing code
+      // Verify SNOMED CT + HL7 THO ex-tooth (FDI) + HL7 THO ADAUniversalToothDesignationSystem bodySite
       const perioObs = bundle.entry
         .map((e: any) => e.resource)
         .filter((r: any) => r.resourceType === "Observation" && r.id.startsWith("perio-") && r.id !== "perio-summary");
-      expect(perioObs.length).toBe(chart.teeth.filter((t) => t.probingMm).length);
+      expect(perioObs.length).toBe(spec.teeth.filter((t) => t.probingMm).length);
       for (const obs of perioObs) {
+        expect(obs.meta?.profile).toEqual([DENTAL_PROFILES.perio]);
         expect(obs.code.coding[0].system).toBe(SNOMED_SYSTEM);
-        expect(obs.code.coding[0].code).toBe("736535008");
+        expect(obs.code.coding[0].code).toBe(SNOMED_PERIO_POCKET_DEPTH);
         const codings = obs.bodySite.coding;
-        const uNum = Number(codings.find((c: any) => c.system === UNIVERSAL_SYSTEM).code);
+        const uNum = Number(codings.find((c: any) => c.system === ADA_UNIVERSAL_SYSTEM).code);
         const info = TEETH_INFO[uNum - 1]!;
         expect(codings.find((c: any) => c.system === SNOMED_SYSTEM).code).toBe(info.sctid);
-        expect(codings.find((c: any) => c.system === FDI_SYSTEM).code).toBe(info.fdi);
+        expect(codings.find((c: any) => c.system === EX_TOOTH_SYSTEM).code).toBe(info.fdi);
         expect(obs.bodySite.text).toBe(`Tooth #${info.universal} (FDI ${info.fdi})`);
       }
+
+      // Verify viewer plugin scores 100 and renders cleanly with valid RenderContext
+      expect(scoreDentalChart(bundle)).toBe(100);
+      const rendered = renderDentalChart({
+        bundle,
+        text: "",
+        source: { kind: "sample", name: id },
+        hasCard: true,
+        label: id,
+        bundleBytes: run1.outputBytes,
+        cardBytes: card.length,
+        qrVersion: qr.version,
+        codecName: "dental-chart",
+      });
+      expect(rendered.html).toContain("<svg");
+      expect(rendered.html).toMatch(/Odontogram|Dental|Periodontal/i);
     });
   }
 });
 
-describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
-  test("minimal empty chart emits valid FHIR Patient and round-trips", async () => {
-    const chart: DentalChart = { patient: {}, examDate: "2026-01-01", teeth: [] };
-    const { card } = await packDentalCard(chart);
-    const { bundle } = await runDentalCard(card);
-    expect(bundle.entry[0].resource).toEqual({ resourceType: "Patient", id: "0", active: true });
-    expect(bundleToModel(bundle)).toEqual(chart);
+describe("edge cases, optional perio-summary, escapes, shlink, and Unicode", () => {
+  test("anonymous empty-teeth chart emits valid FHIR Patient with active=true and round-trips bit-for-bit", async () => {
+    const spec: DentalChartSpec = { patient: {}, examDate: "2026-01-01", teeth: [] };
+    const { codecInput, card } = await packDentalCard(chartToCard(spec));
+    const run = await runDentalCard(card);
+    expect(run.bundle.entry[0].resource).toEqual({
+      resourceType: "Patient",
+      id: "0",
+      meta: { profile: [DENTAL_PROFILES.patient] },
+      active: true,
+    });
+    expect(bundleToChartSpec(run.bundle)).toEqual(spec);
+    const reEnc = await encodeCard(run.text);
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(codecInput);
   });
 
-  test("sparse teeth, all 5 statuses, all 7 restorative kinds, extremes, explicit 0 grades, Unicode", async () => {
-    const chart: DentalChart = {
+  test("perio-summary is optional on input (without note) and mathematically verified when present", async () => {
+    const spec: DentalChartSpec = {
+      patient: { family: "Nolan", given: ["Claire"], birthDate: "1991-06-14" },
+      examDate: "2026-04-12",
+      teeth: [
+        { tooth: 1, status: "missing" },
+        {
+          tooth: 3,
+          status: "present",
+          probingMm: [3, 2, 5, 3, 2, 6],
+          bop: [false, false, true, false, false, true],
+          caries: ["M", "O"],
+        },
+      ],
+    };
+    const withoutSummary = chartToCard(spec, { includePerioSummary: false, useUrnUuid: true });
+    const enc1 = await encodeCard(withoutSummary);
+    expect(enc1.status).toBe(ST.OK);
+    const dec1 = await decodeInput(enc1.bytes);
+    expect(dec1.status).toBe(ST.OK);
+    const parsed = JSON.parse(dec1.text);
+    expect(parsed.bundle.entry.some((e: any) => e.resource.id === "perio-summary")).toBe(true);
+
+    // Re-encoding decoded bundle (which includes codec-derived perio-summary) is bit-identical!
+    const enc2 = await encodeCard(dec1.text);
+    expect(enc2.status).toBe(ST.OK);
+    expect(enc2.bytes).toEqual(enc1.bytes);
+
+    // Tampering any derived metric in perio-summary MUST be rejected as MALFORMED
+    const metricsToTamper = [
+      "teeth-present",
+      "teeth-missing",
+      "teeth-implants",
+      "sites-probed",
+      "bop-percent",
+      "sites-ge-4mm",
+      "sites-ge-6mm",
+      "max-probing-depth",
+      "active-caries-teeth",
+    ];
+    for (const metric of metricsToTamper) {
+      const tampered = JSON.parse(dec1.text);
+      const sumObs = tampered.bundle.entry.find((e: any) => e.resource.id === "perio-summary").resource;
+      const comp = sumObs.component.find((c: any) => c.code.coding[0].code === metric);
+      comp.valueQuantity.value = comp.valueQuantity.value === 0 ? 1 : comp.valueQuantity.value + 1;
+      const r = await encodeCard(JSON.stringify(tampered));
+      expect(r.status, `expected tampered ${metric} to fail`).toBe(ST.MALFORMED);
+    }
+  });
+
+  test("sparse teeth, all 5 statuses, all 7 restorative kinds, extremes, explicit 0 grades, Unicode, and shuffled entry order", async () => {
+    const spec: DentalChartSpec = {
       patient: { family: "Müller-García", given: ["José", "Ángel"], birthDate: "1900-01-01" },
       provider: { name: "Dr. Françoise Côté, DMD" },
       examDate: "2099-12-31",
       note: "Parodontologie: contrôle 3 mois — extrêmes testés (0..15 mm, -10..+10 mm)!",
       teeth: [
-        {
-          tooth: 1,
-          status: "unerupted",
-        },
+        { tooth: 1, status: "unerupted" },
         {
           tooth: 3,
           status: "present",
@@ -233,7 +339,7 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
           bop: [true, false, true, false, true, false],
           mobility: 0,
           furcation: 3,
-          caries: ["L", "B", "D", "O", "M"], // intentionally unsorted
+          caries: ["L", "B", "D", "O", "M"],
           restorations: [
             { kind: "sealant", surfaces: ["O"] },
             { kind: "root-canal" },
@@ -245,7 +351,6 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
           tooth: 8,
           status: "present",
           probingMm: [2, 1, 2, 2, 1, 2],
-          // marginMm omitted, bop omitted -> partial presence mode (pmode=2 / mmode=2 / bmode=2)
           mobility: 3,
           furcation: 0,
           restorations: [{ kind: "veneer", surfaces: ["B"] }],
@@ -270,21 +375,28 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
       ],
     };
 
-    const canonical = canonicalizeChart(chart);
-    const { codecInput, card } = await packDentalCard(chart);
-    const { bundle } = await runDentalCard(card);
-    expect(bundleToModel(bundle)).toEqual(canonical);
+    const canonical = canonicalizeSpec(spec);
+    const cardObj = chartToCard(spec);
+    const { codecInput, card } = await packDentalCard(cardObj);
+    const { bundle, text } = await runDentalCard(card);
+    expect(bundleToChartSpec(bundle)).toEqual(canonical);
 
-    // Shuffled tooth order produces identical canonical bytes
-    const shuffled: DentalChart = { ...chart, teeth: [...chart.teeth].reverse() };
-    const r2 = await encodeModel(shuffled);
+    // Reversed Bundle.entry[] order produces identical canonical wire bytes
+    const shuffledBundle = JSON.parse(JSON.stringify((cardObj as { bundle: any }).bundle));
+    shuffledBundle.entry.reverse();
+    const r2 = await encodeCard({ bundle: shuffledBundle });
     expect(r2.status).toBe(ST.OK);
     expect(r2.bytes).toEqual(codecInput);
+
+    // Bit-for-bit idempotence
+    const r3 = await encodeCard(text);
+    expect(r3.status).toBe(ST.OK);
+    expect(r3.bytes).toEqual(codecInput);
   });
 
   test("CodeableConcept escapes on status, surfaces (+ I/F/R), and restorative kind (coded + text-only)", async () => {
     const impactedStatus = {
-      coding: [{ system: "http://snomed.info/sct", code: "65275009", display: "Impacted tooth" }],
+      coding: [{ system: SNOMED_SYSTEM, code: "235104008", display: "Impacted tooth" }],
       text: "Mesio-angular impacted third molar",
     };
     const fracturedStatus = { text: "Vertical crown-root fracture" };
@@ -294,19 +406,16 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
     };
     const tempKind = { text: "Temporary glass ionomer restoration" };
     const customSurfaceCoded = {
-      coding: [{ system: "http://snomed.info/sct", code: "245652002", display: "Cervical surface of tooth" }],
+      coding: [{ system: SNOMED_SYSTEM, code: "716360003", display: "Structure of surface of cervical margin of tooth" }],
       text: "Subgingival cervical margin",
     };
     const customSurfaceText = { text: "Distal furcation root concavity" };
 
-    const chart: DentalChart = {
+    const spec: DentalChartSpec = {
       patient: { family: "Chen", given: ["Wei"], birthDate: "1985-03-22" },
       examDate: "2026-06-15",
       teeth: [
-        {
-          tooth: 1,
-          status: impactedStatus,
-        },
+        { tooth: 1, status: impactedStatus },
         {
           tooth: 8,
           status: "present",
@@ -329,18 +438,16 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
       ],
     };
 
-    const { codecInput, card } = await packDentalCard(chart);
+    const { codecInput, card } = await packDentalCard(chartToCard(spec));
     const run = await runDentalCard(card);
     expect(run.shlink).toBeUndefined();
-    expect(run.text.startsWith('{"resourceType":"Bundle"')).toBe(true);
+    expect(run.text.startsWith('{"bundle":{"resourceType":"Bundle"')).toBe(true);
 
     const byId = (id: string) => run.bundle.entry.find((e: any) => e.resource.id === id)?.resource;
 
-    // 1. Custom ToothStatus escapes (coded + text-only)
     expect(byId("tooth-1").valueCodeableConcept).toEqual(impactedStatus);
     expect(byId("tooth-14").valueCodeableConcept).toEqual(fracturedStatus);
 
-    // 2. Expanded built-in surfaces I, F, R + custom CodeableConcept surfaces
     const caries8 = byId("caries-8").valueCodeableConcept;
     expect(caries8.coding.map((c: any) => c.code)).toEqual(["surface-M", "surface-I", "surface-F"]);
     expect(caries8.text).toBe("M,I,F");
@@ -348,11 +455,10 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
     const caries14 = byId("caries-14").valueCodeableConcept;
     expect(caries14.coding).toEqual([
       { system: CODE_SYSTEM, code: "surface-R", display: "Root/Cervical" },
-      { system: "http://snomed.info/sct", code: "245652002", display: "Cervical surface of tooth" },
+      { system: SNOMED_SYSTEM, code: "716360003", display: "Structure of surface of cervical margin of tooth" },
     ]);
     expect(caries14.text).toBe("R,Subgingival cervical margin");
 
-    // 3. RestorativeKind escapes + single custom text-only surface (zero fake URIs)
     const rest8_0 = byId("restoration-8-0");
     expect(rest8_0.code.coding[0].code).toBe("restoration-composite");
     expect(rest8_0.valueCodeableConcept.coding.map((c: any) => c.code)).toEqual(["surface-I", "surface-F"]);
@@ -363,20 +469,17 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
 
     const rest14_0 = byId("restoration-14-0");
     const rest14_1 = byId("restoration-14-1");
-    const rest14Codes = [rest14_0.code, rest14_1.code];
-    expect(rest14Codes).toContainEqual(onlayKind);
-    expect(rest14Codes).toContainEqual({ text: "Cast post-and-core" });
-    const onlayObs = rest14_0.code.text === onlayKind.text ? rest14_0 : rest14_1;
-    expect(onlayObs.valueCodeableConcept.text).toBe("M,O,D");
+    expect([rest14_0.code, rest14_1.code]).toContainEqual(onlayKind);
+    expect([rest14_0.code, rest14_1.code]).toContainEqual({ text: "Cast post-and-core" });
 
-    // Canonical determinism
-    const reEnc = await encodeModel(chart);
+    // Bit-for-bit idempotence across all escape hatches!
+    const reEnc = await encodeCard(run.text);
     expect(reEnc.status).toBe(ST.OK);
     expect(reEnc.bytes).toEqual(codecInput);
   });
 
-  test("embedded shlink: { ...chart, shlink } -> { bundle, shlink } and { shlink }-only -> { shlink }", async () => {
-    const shlink: ShLink = {
+  test("embedded shlink: { bundle, shlink } and { shlink }-only round-trip bit-for-bit", async () => {
+    const shlink: ShlInput = {
       url: "https://dental.example.org/shl/cbct-and-radiographs",
       key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
       exp: 1807574400,
@@ -385,8 +488,8 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
     };
 
     // 1. Clinical + shlink
-    const withShlink: DentalChart = {
-      ...SAMPLES["caries-recall"],
+    const withShlink: Shc2DentalChartCardContents = {
+      bundle: (SAMPLES["caries-recall"] as { bundle: any }).bundle,
       shlink,
     };
     const packed1 = await packDentalCard(withShlink);
@@ -394,10 +497,12 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
     expect(run1.text.startsWith('{"bundle":{"resourceType":"Bundle"')).toBe(true);
     expect(run1.bundle).toBeDefined();
     expect(run1.shlink).toEqual(shlink);
-    expect(bundleToModel(run1.bundle)).toEqual(SAMPLES["caries-recall"]);
+    const re1 = await encodeCard(run1.text);
+    expect(re1.status).toBe(ST.OK);
+    expect(re1.bytes).toEqual(packed1.codecInput);
 
     // 2. { shlink }-only (with non-HTTPS URL and custom flag)
-    const linkOnly: DentalShLinkOnly = {
+    const linkOnly: Shc2DentalChartShLinkOnly = {
       shlink: {
         url: "http://clinic.local/shl/dental-archive",
         key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
@@ -411,16 +516,19 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
     expect(run2.bundle).toBeUndefined();
     expect(run2.shlink).toEqual(linkOnly.shlink);
     expect(packed2.codecInput.length).toBeLessThan(120);
-
-    // Partial clinical + shlink (missing examDate/teeth) must be rejected
-    const badPartial = { patient: {}, shlink };
-    expect((await encodeModel(JSON.stringify(badPartial))).status).toBe(ST.MALFORMED);
+    const re2 = await encodeCard(run2.text);
+    expect(re2.status).toBe(ST.OK);
+    expect(re2.bytes).toEqual(packed2.codecInput);
   });
 
-  test("vectors/*.json verify end-to-end and docs have 0 retired terms", async () => {
+  test("codec.json, vectors/*.json verify end-to-end, and docs have 0 retired terms or host paths", async () => {
     const manifest = JSON.parse(readFileSync(new URL("./codec.json", import.meta.url), "utf8"));
+    const expectedBrotli = brotliCompressSync(wasmBytes, {
+      params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 6 },
+    }).length;
     expect(manifest.sha256).toBe(wasmHashHex);
     expect(manifest.wasmBytes).toBe(wasmBytes.length);
+    expect(manifest.brotliBytes).toBe(expectedBrotli);
 
     const minVec = JSON.parse(readFileSync(new URL("./vectors/minimal-exam.json", import.meta.url), "utf8"));
     const negDoc = JSON.parse(readFileSync(new URL("./vectors/negative-cases.json", import.meta.url), "utf8"));
@@ -433,7 +541,7 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
       }
       const raw = vec.inputHex ? hexToBytes(vec.inputHex) : new Uint8Array(0);
       if (vec.expectedStatus === "OK") {
-        const enc = await encodeModel(vec.model);
+        const enc = await encodeCard(vec.model);
         expect(enc.status).toBe(ST.OK);
         expect(hex(enc.bytes)).toBe(vec.inputHex);
         const run = await runCodec(wasmMod, raw);
@@ -450,14 +558,15 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
       }
     }
 
-    for (const rel of ["README.md", "FORMAT.md", "MAPPING.md", "model.d.ts"]) {
+    for (const rel of ["README.md", "FORMAT.md", "MAPPING.md", "model.d.ts", "profiles/README.md"]) {
       const txt = readFileSync(new URL(`./${rel}`, import.meta.url), "utf8");
       expect(checkSpecRetiredTerms(txt)).toEqual([]);
+      expect(txt).not.toContain("/home/");
     }
   });
 });
 
-describe("malformed, corrupted, truncated, unsupported, and fuzz inputs (0 WASM traps)", () => {
+describe("malformed, corrupted, truncated, unsupported, lockdown negative, and fuzz inputs (0 WASM traps)", () => {
   test("rejects empty, version 0, unsupported version, truncated, and trailing bytes cleanly", async () => {
     expect((await decodeInput(new Uint8Array([]))).status).toBe(ST.MALFORMED);
     expect((await decodeInput(new Uint8Array([0]))).status).toBe(ST.MALFORMED);
@@ -466,13 +575,10 @@ describe("malformed, corrupted, truncated, unsupported, and fuzz inputs (0 WASM 
 
     const { codecInput, card } = await packDentalCard(SAMPLES["stage3-periodontitis"]);
 
-    // Every truncated SHA-256 card is rejected cleanly by card framing check
     for (let len = 0; len < card.length; len++) {
       expect(() => parse(card.subarray(0, len))).toThrow();
     }
 
-    // Every strict prefix of raw codec input never traps; if a prefix happens to be a valid
-    // canonical encoding of another chart, re-encoding its decoded Bundle reproduces the prefix identically.
     let malformedPrefixes = 0;
     for (let len = 0; len < codecInput.length; len++) {
       const prefix = codecInput.subarray(0, len);
@@ -481,15 +587,13 @@ describe("malformed, corrupted, truncated, unsupported, and fuzz inputs (0 WASM 
       if (res.status === ST.MALFORMED) {
         malformedPrefixes++;
       } else {
-        const re = await encodeModel(bundleToModel(JSON.parse(res.text)));
+        const re = await encodeCard(res.text);
         expect(re.status).toBe(ST.OK);
         expect(re.bytes).toEqual(prefix);
       }
     }
     expect(malformedPrefixes).toBeGreaterThan(codecInput.length / 2);
 
-    // Trailing 0x00 byte is mathematically non-canonical (range-coder strips trailing zeros) and MUST be rejected.
-    // Trailing non-zero byte either returns MALFORMED or lands on a distinct canonical chart that bijectively re-encodes to `padded`.
     for (const extra of [0x00, 0x01, 0xff]) {
       const padded = new Uint8Array(codecInput.length + 1);
       padded.set(codecInput);
@@ -500,28 +604,25 @@ describe("malformed, corrupted, truncated, unsupported, and fuzz inputs (0 WASM 
       } else {
         expect([ST.OK, ST.MALFORMED]).toContain(res.status);
         if (res.status === ST.OK) {
-          const re = await encodeModel(bundleToModel(JSON.parse(res.text)));
+          const re = await encodeCard(res.text);
           expect(re.status).toBe(ST.OK);
           expect(re.bytes).toEqual(padded);
         }
       }
     }
 
-    // Extra unconsumed string in string pool must be rejected as MALFORMED
-    const emptyChart: DentalChart = { patient: {}, examDate: "2026-01-01", teeth: [] };
-    const emptyEnc = await encodeModel(emptyChart);
+    const emptyEnc = await encodeCard(chartToCard({ patient: {}, examDate: "2026-01-01", teeth: [] }));
     expect(emptyEnc.status).toBe(ST.OK);
-    expect(emptyEnc.bytes[0]).toBe(1); // version 1
-    expect(emptyEnc.bytes[1]).toBe(0); // empty pool section
+    expect(emptyEnc.bytes[0]).toBe(1);
+    expect(emptyEnc.bytes[1]).toBe(0);
     const withExtraStr = new Uint8Array([
       emptyEnc.bytes[0]!,
-      6, // raw pool: "extra\0"
+      6,
       0x65, 0x78, 0x74, 0x72, 0x61, 0x00,
       ...emptyEnc.bytes.subarray(2),
     ]);
     expect((await decodeInput(withExtraStr)).status).toBe(ST.MALFORMED);
 
-    // Unsupported string pool mode 3 must be rejected as UNSUPPORTED
     const badPoolMode = new Uint8Array([
       emptyEnc.bytes[0]!,
       0b11_000001,
@@ -530,12 +631,10 @@ describe("malformed, corrupted, truncated, unsupported, and fuzz inputs (0 WASM 
     ]);
     expect((await decodeInput(badPoolMode)).status).toBe(ST.UNSUPPORTED);
 
-    // Corrupting SHA-256 card check bytes fails before codec runs
     const badCard = card.slice();
     badCard[badCard.length - 1]! ^= 0x01;
     expect(() => parse(badCard)).toThrow();
 
-    // Host runCodec surfaces CodecError cleanly on bad codec input
     await expect(runCodec(wasmMod, new Uint8Array([1, 0xff, 0xff, 0xff, 0xff]))).rejects.toBeInstanceOf(CodecError);
   });
 
@@ -555,31 +654,64 @@ describe("malformed, corrupted, truncated, unsupported, and fuzz inputs (0 WASM 
     }
   });
 
-  test("shc_encode refuses invalid models with MALFORMED (never drops or approximates)", async () => {
-    const badInputs: unknown[] = [
-      {},
-      { patient: {}, examDate: "2026-02-30", teeth: [] },
-      { patient: {}, examDate: "1999-12-31", teeth: [] },
-      { patient: {}, examDate: "2026-04-01", teeth: [{ tooth: 0, status: "present" }] },
-      { patient: {}, examDate: "2026-04-01", teeth: [{ tooth: 33, status: "present" }] },
+  test("shc_encode refuses invalid envelopes and closed-profile violations with MALFORMED", async () => {
+    const baseBundle = chartToBundle(
       {
-        patient: {},
-        examDate: "2026-04-01",
-        teeth: [
-          { tooth: 3, status: "present" },
-          { tooth: 3, status: "present" },
-        ],
+        patient: { family: "Test", given: ["Ada"], birthDate: "1990-05-01" },
+        examDate: "2026-04-10",
+        teeth: [{ tooth: 3, status: "present", probingMm: [2, 2, 2, 2, 2, 2] }],
       },
-      { patient: {}, examDate: "2026-04-01", teeth: [{ tooth: 3, status: "present", probingMm: [16, 2, 2, 2, 2, 2] }] },
-      { patient: {}, examDate: "2026-04-01", teeth: [{ tooth: 3, status: "present", marginMm: [-11, 0, 0, 0, 0, 0] }] },
-      { patient: {}, examDate: "2026-04-01", teeth: [{ tooth: 1, status: "missing", probingMm: [2, 2, 2, 2, 2, 2] }] },
-      { patient: {}, examDate: "2026-04-01", teeth: [{ tooth: 14, status: "implant", caries: ["O"] }] },
-      { patient: {}, examDate: "2026-04-01", teeth: [{ tooth: 3, status: "present", caries: [] }] },
-      { patient: {}, examDate: "2026-04-01", teeth: [], note: "x".repeat(129) },
-      { patient: {}, examDate: "2026-04-01", teeth: [], unknownField: 1 },
+      { includePerioSummary: false },
+    );
+    const clone = () => JSON.parse(JSON.stringify(baseBundle));
+
+    const badPayloads: string[] = [
+      "{}",
+      JSON.stringify(baseBundle), // bare Bundle without {"bundle":...}
+      JSON.stringify({ bundle: baseBundle, extraKey: 1 }),
+      '{"bundle":{"resourceType":"Bundle","type":"collection","entry":[]},"bundle":{"resourceType":"Bundle","type":"collection","entry":[]}}',
+      // Conflicting bodySite codings (tooth #3 SNOMED vs tooth #14 ex-tooth FDI 26)
+      (() => {
+        const b = clone();
+        b.entry[1].resource.bodySite.coding[1].code = "26";
+        return JSON.stringify({ bundle: b });
+      })(),
+      // Mismatched effectiveDateTime between Observations
+      (() => {
+        const b = clone();
+        b.entry[2].resource.effectiveDateTime = "2026-04-11";
+        return JSON.stringify({ bundle: b });
+      })(),
+      // Out-of-range probing depth (16 mm)
+      (() => {
+        const b = clone();
+        b.entry[2].resource.component[0].valueQuantity.value = 16;
+        return JSON.stringify({ bundle: b });
+      })(),
+      // Probing on missing tooth
+      (() => {
+        const b = clone();
+        b.entry[1].resource.valueCodeableConcept.coding[0].code = "missing";
+        b.entry[1].resource.valueCodeableConcept.coding[0].display = "Missing";
+        b.entry[1].resource.valueCodeableConcept.text = "Missing";
+        return JSON.stringify({ bundle: b });
+      })(),
+      // Unknown extension on Patient
+      (() => {
+        const b = clone();
+        b.entry[0].resource.extension = [{ url: "http://example.org/ext", valueString: "nope" }];
+        return JSON.stringify({ bundle: b });
+      })(),
+      // Unauthorized meta.tag on tooth-status
+      (() => {
+        const b = clone();
+        b.entry[1].resource.meta.tag = [{ system: CODEC_PROVENANCE_SYSTEM, code: CODEC_DERIVED_CODE }];
+        return JSON.stringify({ bundle: b });
+      })(),
     ];
-    for (const bad of badInputs) {
-      const r = await encodeModel(JSON.stringify(bad));
+
+    for (const payload of badPayloads) {
+      const r = await encodeCard(payload);
       expect(r.status).toBe(ST.MALFORMED);
     }
   });
@@ -591,8 +723,8 @@ describe("benchmark table", () => {
     for (const id of SAMPLE_IDS) {
       const { codecInput, card } = await packDentalCard(SAMPLES[id]);
       const run = await runDentalCard(card);
-      const fhirBytes = run.outputBytes;
       const fhirText = JSON.stringify(run.bundle);
+      const fhirBytes = Buffer.byteLength(fhirText);
       const deflateBytes = deflateRawSync(Buffer.from(fhirText), { level: 9 }).length;
       const qr = toQr(card, { ecLevel: "L", maxVersion: 40 });
       rows.push({

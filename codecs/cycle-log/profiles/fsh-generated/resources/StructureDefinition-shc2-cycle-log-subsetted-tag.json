@@ -1,0 +1,52 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-cycle-log-subsetted-tag",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-subsetted-tag",
+  "version": "0.1.0",
+  "name": "Shc2CycleLogSubsettedTag",
+  "title": "SHC2 Cycle-Log Closed SUBSETTED Tag",
+  "status": "draft",
+  "description": "Closed Coding for the FHIR v3-ObservationValue SUBSETTED Bundle tag.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Coding",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Coding",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Coding.extension",
+        "path": "Coding.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coding.system",
+        "path": "Coding.system",
+        "min": 1,
+        "fixedUri": "http://terminology.hl7.org/CodeSystem/v3-ObservationValue"
+      },
+      {
+        "id": "Coding.version",
+        "path": "Coding.version",
+        "max": "0"
+      },
+      {
+        "id": "Coding.code",
+        "path": "Coding.code",
+        "min": 1,
+        "fixedCode": "SUBSETTED"
+      },
+      {
+        "id": "Coding.display",
+        "path": "Coding.display",
+        "fixedString": "subsetted"
+      },
+      {
+        "id": "Coding.userSelected",
+        "path": "Coding.userSelected",
+        "max": "0"
+      }
+    ]
+  }
+}

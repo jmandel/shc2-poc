@@ -1,0 +1,61 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-dental-chart-tooth-body-site",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-body-site",
+  "version": "0.1.0",
+  "name": "Shc2DentalChartToothBodySite",
+  "title": "SHC2 Dental Chart Permanent Tooth BodySite",
+  "status": "draft",
+  "description": "Closed bodySite identifying one permanent adult tooth using SNOMED CT tooth structure, HL7 THO ex-tooth (FDI 11..48), and/or HL7 THO ADAUniversalToothDesignationSystem (1..32).",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "CodeableConcept",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/CodeableConcept",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "CodeableConcept",
+        "path": "CodeableConcept",
+        "constraint": [
+          {
+            "key": "shc2-dc-tooth-bodysite-sys",
+            "severity": "error",
+            "human": "Every bodySite coding must use SNOMED CT, HL7 THO ex-tooth (FDI), or HL7 THO ADAUniversalToothDesignationSystem",
+            "expression": "coding.all((system = 'http://snomed.info/sct' or system = 'http://terminology.hl7.org/CodeSystem/ex-tooth' or system = 'http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem') and code.exists())",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-body-site"
+          }
+        ]
+      },
+      {
+        "id": "CodeableConcept.extension",
+        "path": "CodeableConcept.extension",
+        "max": "0"
+      },
+      {
+        "id": "CodeableConcept.coding",
+        "path": "CodeableConcept.coding",
+        "min": 1,
+        "max": "3",
+        "type": [
+          {
+            "code": "Coding",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-coding"
+            ]
+          }
+        ],
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-dental-chart-tooth-body-site-vs"
+        }
+      },
+      {
+        "id": "CodeableConcept.text",
+        "path": "CodeableConcept.text",
+        "maxLength": 240
+      }
+    ]
+  }
+}

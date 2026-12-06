@@ -1,0 +1,3211 @@
+{
+  "resourceType": "Bundle",
+  "type": "collection",
+  "timestamp": "2026-12-01T08:15:00-05:00",
+  "entry": [
+    {
+      "fullUrl": "resource:0",
+      "resource": {
+        "resourceType": "Patient",
+        "name": [
+          {
+            "family": "Mercer",
+            "given": [
+              "Elena"
+            ]
+          }
+        ],
+        "birthDate": "1993-04-17"
+      }
+    },
+    {
+      "fullUrl": "resource:1",
+      "resource": {
+        "resourceType": "Device",
+        "deviceName": [
+          {
+            "name": "FertilityApp (synthetic)",
+            "type": "user-friendly-name"
+          }
+        ],
+        "version": [
+          {
+            "value": "3.2"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:2",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "82810-3"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectivePeriod": {
+          "start": "2026-11-17",
+          "end": "2026-11-30"
+        },
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "LA15173-0"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:3",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-bleeding",
+              "display": "Menstrual bleeding"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-17",
+        "valueBoolean": false,
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:4",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-flow",
+              "display": "Patient-reported menstrual flow category"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-17",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "flow-none"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:5",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "basal-body-temperature",
+              "display": "Basal body temperature"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-17",
+        "valueQuantity": {
+          "value": 36.8,
+          "unit": "Cel",
+          "system": "http://unitsofmeasure.org",
+          "code": "Cel"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:6",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-level"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-17",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-high"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:7",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "93832-4"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-17",
+        "valueQuantity": {
+          "value": 480,
+          "unit": "min",
+          "system": "http://unitsofmeasure.org",
+          "code": "min"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:8",
+      "resource": {
+        "resourceType": "MedicationStatement",
+        "status": "completed",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "6247001"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-17"
+      }
+    },
+    {
+      "fullUrl": "resource:9",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-bleeding",
+              "display": "Menstrual bleeding"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-18",
+        "valueBoolean": false,
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:10",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-flow",
+              "display": "Patient-reported menstrual flow category"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-18",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "flow-none"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:11",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "basal-body-temperature",
+              "display": "Basal body temperature"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-18",
+        "valueQuantity": {
+          "value": 36.88,
+          "unit": "Cel",
+          "system": "http://unitsofmeasure.org",
+          "code": "Cel"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:12",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "mood-valence"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-18",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "valence-neutral"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:13",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-level"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-18",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-low"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:14",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "93832-4"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-18",
+        "valueQuantity": {
+          "value": 465,
+          "unit": "min",
+          "system": "http://unitsofmeasure.org",
+          "code": "min"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:15",
+      "resource": {
+        "resourceType": "MedicationStatement",
+        "status": "completed",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "6247001"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-18"
+      }
+    },
+    {
+      "fullUrl": "resource:16",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-bleeding",
+              "display": "Menstrual bleeding"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-19",
+        "valueBoolean": false,
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:17",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-flow",
+              "display": "Patient-reported menstrual flow category"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-19",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "flow-none"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:18",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "symptom",
+              "display": "Symptom"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-19",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "422587007"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:19",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "symptom",
+              "display": "Symptom"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-19",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "84229001"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:20",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "basal-body-temperature",
+              "display": "Basal body temperature"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-19",
+        "valueQuantity": {
+          "value": 36.84,
+          "unit": "Cel",
+          "system": "http://unitsofmeasure.org",
+          "code": "Cel"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:21",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "mood-valence"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-19",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "valence-pleasant"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:22",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-level"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-19",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-high"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:23",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "93832-4"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-19",
+        "valueQuantity": {
+          "value": 480,
+          "unit": "min",
+          "system": "http://unitsofmeasure.org",
+          "code": "min"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:24",
+      "resource": {
+        "resourceType": "MedicationStatement",
+        "status": "completed",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "6247001"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-19"
+      }
+    },
+    {
+      "fullUrl": "resource:25",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-bleeding",
+              "display": "Menstrual bleeding"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-20",
+        "valueBoolean": false,
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:26",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-flow",
+              "display": "Patient-reported menstrual flow category"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-20",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "flow-none"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:27",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "symptom",
+              "display": "Symptom"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-20",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "422587007"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:28",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "symptom",
+              "display": "Symptom"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-20",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "55222007"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:29",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "symptom",
+              "display": "Symptom"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-20",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "84229001"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:30",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "basal-body-temperature",
+              "display": "Basal body temperature"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-20",
+        "valueQuantity": {
+          "value": 36.85,
+          "unit": "Cel",
+          "system": "http://unitsofmeasure.org",
+          "code": "Cel"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:31",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "mood-valence"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-20",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "valence-neutral"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:32",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-level"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-20",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-low"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:33",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "93832-4"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-20",
+        "valueQuantity": {
+          "value": 465,
+          "unit": "min",
+          "system": "http://unitsofmeasure.org",
+          "code": "min"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:34",
+      "resource": {
+        "resourceType": "MedicationStatement",
+        "status": "completed",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "6247001"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-20"
+      }
+    },
+    {
+      "fullUrl": "resource:35",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-bleeding",
+              "display": "Menstrual bleeding"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-21",
+        "valueBoolean": false,
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:36",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-flow",
+              "display": "Patient-reported menstrual flow category"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-21",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "flow-none"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:37",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "72514-3",
+              "display": "Pain severity - 0-10 verbal numeric rating [Score] - Reported"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-21",
+        "valueQuantity": {
+          "value": 0,
+          "unit": "{score}",
+          "system": "http://unitsofmeasure.org",
+          "code": "{score}"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:38",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "basal-body-temperature",
+              "display": "Basal body temperature"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-21",
+        "valueQuantity": {
+          "value": 36.84,
+          "unit": "Cel",
+          "system": "http://unitsofmeasure.org",
+          "code": "Cel"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:39",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "mood-valence"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-21",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "valence-slightly-pleasant"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:40",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-level"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-21",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-energized"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:41",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "93832-4"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-21",
+        "valueQuantity": {
+          "value": 540,
+          "unit": "min",
+          "system": "http://unitsofmeasure.org",
+          "code": "min"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:42",
+      "resource": {
+        "resourceType": "MedicationStatement",
+        "status": "completed",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "6247001"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-21"
+      }
+    },
+    {
+      "fullUrl": "resource:43",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-bleeding",
+              "display": "Menstrual bleeding"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-22",
+        "valueBoolean": false,
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:44",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-flow",
+              "display": "Patient-reported menstrual flow category"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-22",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "flow-none"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:45",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "symptom",
+              "display": "Symptom"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-22",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "422587007"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:46",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "basal-body-temperature",
+              "display": "Basal body temperature"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-22",
+        "valueQuantity": {
+          "value": 36.86,
+          "unit": "Cel",
+          "system": "http://unitsofmeasure.org",
+          "code": "Cel"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:47",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "pdg-test"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-22",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "10828004"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:48",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "364316005"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-22",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "2314005"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:49",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-level"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-22",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-high"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:50",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "93832-4"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-22",
+        "valueQuantity": {
+          "value": 435,
+          "unit": "min",
+          "system": "http://unitsofmeasure.org",
+          "code": "min"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:51",
+      "resource": {
+        "resourceType": "MedicationStatement",
+        "status": "completed",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "6247001"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-22"
+      }
+    },
+    {
+      "fullUrl": "resource:52",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-bleeding",
+              "display": "Menstrual bleeding"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-23",
+        "valueBoolean": false,
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:53",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-flow",
+              "display": "Patient-reported menstrual flow category"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-23",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "flow-none"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:54",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "symptom",
+              "display": "Symptom"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-23",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "422587007"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:55",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "symptom",
+              "display": "Symptom"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-23",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "84229001"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:56",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "mood-valence"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-23",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "valence-slightly-pleasant"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:57",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-level"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-23",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-high"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:58",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "93832-4"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-23",
+        "valueQuantity": {
+          "value": 465,
+          "unit": "min",
+          "system": "http://unitsofmeasure.org",
+          "code": "min"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:59",
+      "resource": {
+        "resourceType": "MedicationStatement",
+        "status": "completed",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "6247001"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-23"
+      }
+    },
+    {
+      "fullUrl": "resource:60",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-bleeding",
+              "display": "Menstrual bleeding"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-24",
+        "valueBoolean": false,
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:61",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-flow",
+              "display": "Patient-reported menstrual flow category"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-24",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "flow-none"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:62",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "symptom",
+              "display": "Symptom"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-24",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "422587007"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:63",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "symptom",
+              "display": "Symptom"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-24",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "55222007"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:64",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "basal-body-temperature",
+              "display": "Basal body temperature"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-24",
+        "valueQuantity": {
+          "value": 36.9,
+          "unit": "Cel",
+          "system": "http://unitsofmeasure.org",
+          "code": "Cel"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:65",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "pdg-test"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-24",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "10828004"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:66",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "mood-valence"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-24",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "valence-pleasant"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:67",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-level"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-24",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-high"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:68",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "93832-4"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-24",
+        "valueQuantity": {
+          "value": 465,
+          "unit": "min",
+          "system": "http://unitsofmeasure.org",
+          "code": "min"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:69",
+      "resource": {
+        "resourceType": "MedicationStatement",
+        "status": "completed",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "6247001"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-24"
+      }
+    },
+    {
+      "fullUrl": "resource:70",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-bleeding",
+              "display": "Menstrual bleeding"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-25",
+        "valueBoolean": false,
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:71",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-flow",
+              "display": "Patient-reported menstrual flow category"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-25",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "flow-none"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:72",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "72514-3",
+              "display": "Pain severity - 0-10 verbal numeric rating [Score] - Reported"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-25",
+        "valueQuantity": {
+          "value": 0,
+          "unit": "{score}",
+          "system": "http://unitsofmeasure.org",
+          "code": "{score}"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:73",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "symptom",
+              "display": "Symptom"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-25",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "422587007"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:74",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "symptom",
+              "display": "Symptom"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-25",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "55222007"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:75",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "symptom",
+              "display": "Symptom"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-25",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "84229001"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:76",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "basal-body-temperature",
+              "display": "Basal body temperature"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-25",
+        "valueQuantity": {
+          "value": 36.97,
+          "unit": "Cel",
+          "system": "http://unitsofmeasure.org",
+          "code": "Cel"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:77",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "mood-valence"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-25",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "valence-slightly-unpleasant"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:78",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-level"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-25",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-low"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:79",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "93832-4"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-25",
+        "valueQuantity": {
+          "value": 435,
+          "unit": "min",
+          "system": "http://unitsofmeasure.org",
+          "code": "min"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:80",
+      "resource": {
+        "resourceType": "MedicationStatement",
+        "status": "completed",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "6247001"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-25"
+      }
+    },
+    {
+      "fullUrl": "resource:81",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-bleeding",
+              "display": "Menstrual bleeding"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-26",
+        "valueBoolean": false,
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:82",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-flow",
+              "display": "Patient-reported menstrual flow category"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-26",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "flow-none"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:83",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "basal-body-temperature",
+              "display": "Basal body temperature"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-26",
+        "valueQuantity": {
+          "value": 36.85,
+          "unit": "Cel",
+          "system": "http://unitsofmeasure.org",
+          "code": "Cel"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:84",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-level"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-26",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-high"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:85",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "93832-4"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-26",
+        "valueQuantity": {
+          "value": 465,
+          "unit": "min",
+          "system": "http://unitsofmeasure.org",
+          "code": "min"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:86",
+      "resource": {
+        "resourceType": "MedicationStatement",
+        "status": "completed",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "6247001"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-26"
+      }
+    },
+    {
+      "fullUrl": "resource:87",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-bleeding",
+              "display": "Menstrual bleeding"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-27",
+        "valueBoolean": false,
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:88",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-flow",
+              "display": "Patient-reported menstrual flow category"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-27",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "flow-none"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:89",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "72514-3",
+              "display": "Pain severity - 0-10 verbal numeric rating [Score] - Reported"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-27",
+        "valueQuantity": {
+          "value": 0,
+          "unit": "{score}",
+          "system": "http://unitsofmeasure.org",
+          "code": "{score}"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:90",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "symptom",
+              "display": "Symptom"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-27",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "422587007"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:91",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "basal-body-temperature",
+              "display": "Basal body temperature"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-27",
+        "valueQuantity": {
+          "value": 36.75,
+          "unit": "Cel",
+          "system": "http://unitsofmeasure.org",
+          "code": "Cel"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:92",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "2106-3"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-27",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "10828004"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:93",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "mood-valence"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-27",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "valence-slightly-pleasant"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:94",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-level"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-27",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-low"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:95",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "93832-4"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-27",
+        "valueQuantity": {
+          "value": 390,
+          "unit": "min",
+          "system": "http://unitsofmeasure.org",
+          "code": "min"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:96",
+      "resource": {
+        "resourceType": "MedicationStatement",
+        "status": "completed",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "6247001"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-27"
+      }
+    },
+    {
+      "fullUrl": "resource:97",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-bleeding",
+              "display": "Menstrual bleeding"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-28",
+        "valueBoolean": false,
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:98",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-flow",
+              "display": "Patient-reported menstrual flow category"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-28",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "flow-none"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:99",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "basal-body-temperature",
+              "display": "Basal body temperature"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-28",
+        "valueQuantity": {
+          "value": 36.85,
+          "unit": "Cel",
+          "system": "http://unitsofmeasure.org",
+          "code": "Cel"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:100",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-level"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-28",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-low"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:101",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "93832-4"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-28",
+        "valueQuantity": {
+          "value": 435,
+          "unit": "min",
+          "system": "http://unitsofmeasure.org",
+          "code": "min"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:102",
+      "resource": {
+        "resourceType": "MedicationStatement",
+        "status": "completed",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "6247001"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-28"
+      }
+    },
+    {
+      "fullUrl": "resource:103",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-bleeding",
+              "display": "Menstrual bleeding"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-29",
+        "valueBoolean": false,
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:104",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-flow",
+              "display": "Patient-reported menstrual flow category"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-29",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "flow-none"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:105",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "basal-body-temperature",
+              "display": "Basal body temperature"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-29",
+        "valueQuantity": {
+          "value": 36.9,
+          "unit": "Cel",
+          "system": "http://unitsofmeasure.org",
+          "code": "Cel"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:106",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "mood-valence"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-29",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "valence-slightly-pleasant"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:107",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-level"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-29",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-low"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:108",
+      "resource": {
+        "resourceType": "MedicationStatement",
+        "status": "completed",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "6247001"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-29"
+      }
+    },
+    {
+      "fullUrl": "resource:109",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-bleeding",
+              "display": "Menstrual bleeding"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-30",
+        "valueBoolean": false,
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:110",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "menstrual-flow",
+              "display": "Patient-reported menstrual flow category"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-30",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "flow-none"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:111",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "symptom",
+              "display": "Symptom"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-30",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "422587007"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:112",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "basal-body-temperature",
+              "display": "Basal body temperature"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-30",
+        "valueQuantity": {
+          "value": 36.8,
+          "unit": "Cel",
+          "system": "http://unitsofmeasure.org",
+          "code": "Cel"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:113",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-level"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-30",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
+              "code": "energy-low"
+            }
+          ]
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:114",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "93832-4"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-30",
+        "valueQuantity": {
+          "value": 450,
+          "unit": "min",
+          "system": "http://unitsofmeasure.org",
+          "code": "min"
+        },
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:115",
+      "resource": {
+        "resourceType": "MedicationStatement",
+        "status": "completed",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "6247001"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-11-30"
+      }
+    }
+  ]
+}

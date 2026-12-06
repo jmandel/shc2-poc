@@ -1,19 +1,57 @@
+/**
+ * Test & fixture builders for Full FHIR Lockdown `dental-chart` (`{ bundle?, shlink? }`).
+ * Mirrors `rust/core/src/bundle.rs` canonical FHIR R4 emission so tests and fixture generators
+ * can construct closed `Shc2DentalChartBundle` and `Shc2DentalChartCardContents` objects
+ * ergonomically and verify exact parity with `dental-chart.wasm`.
+ */
+
 import type {
-  CodeableConcept,
-  DentalChart,
-  PeriodontalSummary,
-  RestorativeKind,
-  Surface,
-  ToothFinding,
-  ToothRestoration,
-  ToothStatus,
+  Shc2DentalChartBundle,
+  Shc2DentalChartBundleEntry,
+  Shc2DentalChartCardContents,
+  Shc2DentalChartCodeableConcept,
+  Shc2DentalChartObservation,
+  Shc2DentalChartObsComponent,
+  Shc2DentalChartSurfaceCC,
+  ShlInput,
 } from "./model.d.ts";
 
 export const CODE_SYSTEM = "https://lab.smarthealth.cards/CodeSystem/dental-chart";
+export const CODEC_PROVENANCE_SYSTEM = "https://lab.smarthealth.cards/CodeSystem/codec-provenance";
+export const CODEC_DERIVED_CODE = "codec-derived";
+export const CODEC_DERIVED_DISPLAY =
+  "Computed deterministically by WASM codec from charted tooth findings";
 export const SNOMED_SYSTEM = "http://snomed.info/sct";
-export const FDI_SYSTEM = "urn:iso:std:iso:3950";
-export const UNIVERSAL_SYSTEM = "http://terminology.hl7.org/CodeSystem/ada-universal-tooth-designation";
+export const EX_TOOTH_SYSTEM = "http://terminology.hl7.org/CodeSystem/ex-tooth";
+export const ADA_UNIVERSAL_SYSTEM =
+  "http://terminology.hl7.org/CodeSystem/ADAUniversalToothDesignationSystem";
 export const UCUM_SYSTEM = "http://unitsofmeasure.org";
+export const OBS_CATEGORY_SYSTEM = "http://terminology.hl7.org/CodeSystem/observation-category";
+
+export const SNOMED_PERIO_POCKET_DEPTH = "286546002";
+export const SNOMED_DENTAL_CARIES = "80967001";
+
+export const DENTAL_PROFILES = {
+  bundle: "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-bundle",
+  patient: "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-patient",
+  practitioner: "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-practitioner",
+  perioSummary: "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio-summary",
+  toothStatus: "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-tooth-status",
+  perio: "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-perio",
+  caries: "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-caries",
+  restoration: "https://lab.smarthealth.cards/StructureDefinition/shc2-dental-chart-restoration",
+} as const;
+
+export type ToothStatus = "present" | "missing" | "implant" | "unerupted" | "root-tip";
+export type Surface = "M" | "O" | "D" | "B" | "L" | "I" | "F" | "R";
+export type RestorativeKind =
+  | "amalgam"
+  | "composite"
+  | "crown"
+  | "veneer"
+  | "pontic"
+  | "root-canal"
+  | "sealant";
 
 export const TOOTH_STATUSES: readonly ToothStatus[] = [
   "present",
@@ -38,6 +76,44 @@ export const RESTORATIVE_KINDS: readonly RestorativeKind[] = [
 export const PROBE_SITES = ["MB", "B", "DB", "ML", "L", "DL"] as const;
 export type ProbeSite = (typeof PROBE_SITES)[number];
 
+const SITE_DISPLAYS: Record<ProbeSite, string> = {
+  MB: "Mesio-buccal (MB)",
+  B: "Mid-buccal (B)",
+  DB: "Disto-buccal (DB)",
+  ML: "Mesio-lingual (ML)",
+  L: "Mid-lingual (L)",
+  DL: "Disto-lingual (DL)",
+};
+
+const SURFACE_DISPLAYS: Record<Surface, string> = {
+  M: "Mesial",
+  O: "Occlusal",
+  D: "Distal",
+  B: "Buccal",
+  L: "Lingual/Palatal",
+  I: "Incisal",
+  F: "Facial/Labial",
+  R: "Root/Cervical",
+};
+
+const STATUS_DISPLAYS: Record<ToothStatus, string> = {
+  present: "Present",
+  missing: "Missing",
+  implant: "Dental implant",
+  unerupted: "Unerupted",
+  "root-tip": "Retained root tip",
+};
+
+const RESTORATION_DISPLAYS: Record<RestorativeKind, string> = {
+  amalgam: "Amalgam restoration",
+  composite: "Composite restoration",
+  crown: "Dental crown",
+  veneer: "Dental veneer",
+  pontic: "Bridge pontic",
+  "root-canal": "Root canal therapy",
+  sealant: "Dental sealant",
+};
+
 export interface ToothInfo {
   universal: number;
   fdi: string;
@@ -47,7 +123,7 @@ export interface ToothInfo {
 
 /**
  * Complete 32-tooth permanent adult dentition mapping:
- * Universal Numbering (1..32) <-> ISO 3950 FDI (18..48) <-> SNOMED CT body structure SCTIDs.
+ * Universal Numbering (1..32) <-> HL7 THO ex-tooth FDI (11..48) <-> SNOMED CT body structure SCTIDs.
  */
 export const TEETH_INFO: readonly ToothInfo[] = [
   // Q1: Maxillary Right (Universal 1..8, FDI 18..11)
@@ -88,167 +164,99 @@ export const TEETH_INFO: readonly ToothInfo[] = [
   { universal: 32, fdi: "48", sctid: "38994002", display: "Structure of permanent mandibular right third molar tooth" },
 ] as const;
 
-const utf8Len = (s: string) => new TextEncoder().encode(s).length;
-
-function isValidIsoDate(s: string, minYear: number, maxYear: number): boolean {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  if (!m) return false;
-  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
-  if (y < minYear || y > maxYear || mo < 1 || mo > 12) return false;
-  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
-  const dim = [0, 31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo]!;
-  return d >= 1 && d <= dim;
+export interface ToothRestorationSpec {
+  kind: RestorativeKind | Shc2DentalChartCodeableConcept;
+  surfaces?: Array<Surface | Shc2DentalChartCodeableConcept>;
 }
 
-function isCodeableConcept(v: unknown): v is CodeableConcept {
+export interface ToothFindingSpec {
+  tooth: number;
+  status: ToothStatus | Shc2DentalChartCodeableConcept;
+  probingMm?: [number, number, number, number, number, number];
+  marginMm?: [number, number, number, number, number, number];
+  bop?: [boolean, boolean, boolean, boolean, boolean, boolean];
+  mobility?: 0 | 1 | 2 | 3;
+  furcation?: 0 | 1 | 2 | 3;
+  caries?: Array<Surface | Shc2DentalChartCodeableConcept>;
+  restorations?: ToothRestorationSpec[];
+}
+
+export interface DentalChartSpec {
+  patient: {
+    family?: string;
+    given?: string[];
+    birthDate?: string;
+  };
+  provider?: {
+    name: string;
+  };
+  examDate: string;
+  teeth: ToothFindingSpec[];
+  note?: string;
+  shlink?: ShlInput;
+}
+
+export interface PeriodontalSummary {
+  teethPresent: number;
+  teethMissing: number;
+  teethImplants: number;
+  sitesProbed: number;
+  bopSites: number;
+  bopEvaluatedSites: number;
+  bopPercent: number;
+  sitesGe4mm: number;
+  sitesGe6mm: number;
+  maxProbingDepthMm: number;
+  activeCariesTeeth: number;
+}
+
+function isCodeableConcept(v: unknown): v is Shc2DentalChartCodeableConcept {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
-  const cc = v as CodeableConcept;
+  const cc = v as Shc2DentalChartCodeableConcept;
   return (Array.isArray(cc.coding) && cc.coding.length > 0) || (typeof cc.text === "string" && cc.text.length > 0);
 }
 
-function canonicalSurfaces(arr: Array<Surface | CodeableConcept>, label: string): Array<Surface | CodeableConcept> {
-  if (!Array.isArray(arr) || arr.length === 0) throw new Error(`${label} must be a non-empty surface array`);
+function canonicalSurfaces(
+  arr: Array<Surface | Shc2DentalChartCodeableConcept>,
+): Array<Surface | Shc2DentalChartCodeableConcept> {
   let mask = 0;
-  const custom: CodeableConcept[] = [];
+  const custom: Shc2DentalChartCodeableConcept[] = [];
   for (const s of arr) {
     if (typeof s === "string") {
       const idx = SURFACES.indexOf(s);
-      if (idx < 0) throw new Error(`${label} contains invalid surface: ${String(s)}`);
-      if (mask & (1 << idx)) throw new Error(`${label} contains duplicate surface: ${s}`);
+      if (idx < 0) throw new Error(`invalid surface: ${s}`);
+      if (mask & (1 << idx)) throw new Error(`duplicate surface: ${s}`);
       mask |= 1 << idx;
     } else if (isCodeableConcept(s)) {
       custom.push(s);
     } else {
-      throw new Error(`${label} contains invalid surface`);
+      throw new Error("invalid surface entry");
     }
   }
-  const builtIns: Array<Surface | CodeableConcept> = SURFACES.filter((_, i) => (mask & (1 << i)) !== 0);
+  const builtIns: Array<Surface | Shc2DentalChartCodeableConcept> = SURFACES.filter(
+    (_, i) => (mask & (1 << i)) !== 0,
+  );
   return [...builtIns, ...custom];
 }
 
-/** Validates and returns a canonically ordered copy of a DentalChart. */
-export function canonicalizeChart(chart: DentalChart): DentalChart {
-  if (!chart || typeof chart !== "object") throw new Error("chart must be an object");
-  if (!chart.patient || typeof chart.patient !== "object") throw new Error("patient is required");
-  if (!isValidIsoDate(chart.examDate, 2000, 2099)) throw new Error(`invalid examDate: ${chart.examDate}`);
+export function canonicalizeSpec(spec: DentalChartSpec): DentalChartSpec {
+  const patient: DentalChartSpec["patient"] = {};
+  if (spec.patient.family !== undefined) patient.family = spec.patient.family;
+  if (spec.patient.given !== undefined) patient.given = [...spec.patient.given];
+  if (spec.patient.birthDate !== undefined) patient.birthDate = spec.patient.birthDate;
 
-  const patient: DentalChart["patient"] = {};
-  if (chart.patient.family !== undefined) {
-    if (typeof chart.patient.family !== "string" || chart.patient.family.length === 0 || utf8Len(chart.patient.family) > 64) {
-      throw new Error("patient.family must be 1..64 UTF-8 bytes");
-    }
-    patient.family = chart.patient.family;
-  }
-  if (chart.patient.given !== undefined) {
-    if (!Array.isArray(chart.patient.given) || chart.patient.given.length === 0 || chart.patient.given.length > 4) {
-      throw new Error("patient.given must have 1..4 entries when present");
-    }
-    for (const g of chart.patient.given) {
-      if (typeof g !== "string" || g.length === 0 || utf8Len(g) > 48) {
-        throw new Error("each patient.given entry must be 1..48 UTF-8 bytes");
-      }
-    }
-    patient.given = [...chart.patient.given];
-  }
-  if (chart.patient.birthDate !== undefined) {
-    if (!isValidIsoDate(chart.patient.birthDate, 1900, 2099)) {
-      throw new Error(`invalid patient.birthDate: ${chart.patient.birthDate}`);
-    }
-    patient.birthDate = chart.patient.birthDate;
-  }
-
-  let provider: DentalChart["provider"];
-  if (chart.provider !== undefined) {
-    if (typeof chart.provider.name !== "string" || chart.provider.name.length === 0 || utf8Len(chart.provider.name) > 80) {
-      throw new Error("provider.name must be 1..80 UTF-8 bytes");
-    }
-    provider = { name: chart.provider.name };
-  }
-
-  let note: string | undefined;
-  if (chart.note !== undefined) {
-    if (typeof chart.note !== "string" || chart.note.length === 0 || utf8Len(chart.note) > 128) {
-      throw new Error("note must be 1..128 UTF-8 bytes when present");
-    }
-    note = chart.note;
-  }
-
-  if (!Array.isArray(chart.teeth) || chart.teeth.length > 32) {
-    throw new Error("teeth must be an array of at most 32 ToothFinding objects");
-  }
-
-  const seen = new Set<number>();
-  const teeth: ToothFinding[] = [];
-  for (const t of chart.teeth) {
-    if (!Number.isInteger(t.tooth) || t.tooth < 1 || t.tooth > 32) {
-      throw new Error(`tooth number out of range 1..32: ${t.tooth}`);
-    }
-    if (seen.has(t.tooth)) throw new Error(`duplicate tooth #${t.tooth}`);
-    seen.add(t.tooth);
-    const isCustomStatus = isCodeableConcept(t.status);
-    if (!isCustomStatus && !TOOTH_STATUSES.includes(t.status as ToothStatus)) {
-      throw new Error(`invalid status on tooth #${t.tooth}: ${String(t.status)}`);
-    }
-
-    const canProbe = t.status === "present" || t.status === "implant" || isCustomStatus;
-    const out: ToothFinding = { tooth: t.tooth, status: t.status };
-
-    if (t.probingMm !== undefined) {
-      if (!canProbe) throw new Error(`probingMm not allowed on ${t.status} tooth #${t.tooth}`);
-      if (!Array.isArray(t.probingMm) || t.probingMm.length !== 6 || t.probingMm.some((v) => !Number.isInteger(v) || v < 0 || v > 15)) {
-        throw new Error(`probingMm on tooth #${t.tooth} must be 6 integers in 0..15`);
-      }
-      out.probingMm = [...t.probingMm] as [number, number, number, number, number, number];
-    }
-    if (t.marginMm !== undefined) {
-      if (!canProbe) throw new Error(`marginMm not allowed on ${t.status} tooth #${t.tooth}`);
-      if (!Array.isArray(t.marginMm) || t.marginMm.length !== 6 || t.marginMm.some((v) => !Number.isInteger(v) || v < -10 || v > 10)) {
-        throw new Error(`marginMm on tooth #${t.tooth} must be 6 integers in -10..10`);
-      }
-      out.marginMm = [...t.marginMm] as [number, number, number, number, number, number];
-    }
-    if (t.bop !== undefined) {
-      if (!canProbe) throw new Error(`bop not allowed on ${t.status} tooth #${t.tooth}`);
-      if (!Array.isArray(t.bop) || t.bop.length !== 6 || t.bop.some((v) => typeof v !== "boolean")) {
-        throw new Error(`bop on tooth #${t.tooth} must be 6 booleans`);
-      }
-      out.bop = [...t.bop] as [boolean, boolean, boolean, boolean, boolean, boolean];
-    }
-    if (t.mobility !== undefined) {
-      if (!canProbe) throw new Error(`mobility not allowed on ${t.status} tooth #${t.tooth}`);
-      if (!Number.isInteger(t.mobility) || t.mobility < 0 || t.mobility > 3) {
-        throw new Error(`mobility on tooth #${t.tooth} must be 0..3`);
-      }
-      out.mobility = t.mobility;
-    }
-    if (t.furcation !== undefined) {
-      if (!canProbe) throw new Error(`furcation not allowed on ${t.status} tooth #${t.tooth}`);
-      if (!Number.isInteger(t.furcation) || t.furcation < 0 || t.furcation > 3) {
-        throw new Error(`furcation on tooth #${t.tooth} must be 0..3`);
-      }
-      out.furcation = t.furcation;
-    }
-    if (t.caries !== undefined) {
-      if (t.status !== "present" && t.status !== "root-tip" && !isCustomStatus) {
-        throw new Error(`caries not allowed on ${String(t.status)} tooth #${t.tooth}`);
-      }
-      out.caries = canonicalSurfaces(t.caries, `tooth #${t.tooth} caries`);
-    }
-    if (t.restorations !== undefined) {
-      if (!Array.isArray(t.restorations) || t.restorations.length === 0 || t.restorations.length > 6) {
-        throw new Error(`restorations on tooth #${t.tooth} must have 1..6 entries when present`);
-      }
-      if (t.status === "unerupted") {
-        throw new Error(`restorations not allowed on unerupted tooth #${t.tooth}`);
-      }
-      const rests: ToothRestoration[] = t.restorations.map((r, i) => {
-        if (!isCodeableConcept(r.kind) && !RESTORATIVE_KINDS.includes(r.kind as RestorativeKind)) {
-          throw new Error(`invalid restoration kind on tooth #${t.tooth}[${i}]: ${String(r.kind)}`);
-        }
-        const ro: ToothRestoration = { kind: r.kind };
-        if (r.surfaces !== undefined) {
-          ro.surfaces = canonicalSurfaces(r.surfaces, `tooth #${t.tooth} restoration[${i}].surfaces`);
-        }
+  const teeth: ToothFindingSpec[] = spec.teeth.map((t) => {
+    const out: ToothFindingSpec = { tooth: t.tooth, status: t.status };
+    if (t.probingMm) out.probingMm = [...t.probingMm] as [number, number, number, number, number, number];
+    if (t.marginMm) out.marginMm = [...t.marginMm] as [number, number, number, number, number, number];
+    if (t.bop) out.bop = [...t.bop] as [boolean, boolean, boolean, boolean, boolean, boolean];
+    if (t.mobility !== undefined) out.mobility = t.mobility;
+    if (t.furcation !== undefined) out.furcation = t.furcation;
+    if (t.caries) out.caries = canonicalSurfaces(t.caries);
+    if (t.restorations) {
+      const rests = t.restorations.map((r) => {
+        const ro: ToothRestorationSpec = { kind: r.kind };
+        if (r.surfaces) ro.surfaces = canonicalSurfaces(r.surfaces);
         return ro;
       });
       rests.sort((a, b) => {
@@ -267,18 +275,19 @@ export function canonicalizeChart(chart: DentalChart): DentalChart {
       });
       out.restorations = rests;
     }
-    teeth.push(out);
-  }
+    return out;
+  });
   teeth.sort((a, b) => a.tooth - b.tooth);
 
-  const result: DentalChart = { patient, examDate: chart.examDate, teeth };
-  if (provider) result.provider = provider;
-  if (note !== undefined) result.note = note;
-  return result;
+  const out: DentalChartSpec = { patient, examDate: spec.examDate, teeth };
+  if (spec.provider) out.provider = { name: spec.provider.name };
+  if (spec.note !== undefined) out.note = spec.note;
+  if (spec.shlink) out.shlink = spec.shlink;
+  return out;
 }
 
 /** Deterministic Periodontal Summary computation matching Rust WASM integer arithmetic exactly. */
-export function computePeriodontalSummary(chart: DentalChart): PeriodontalSummary {
+export function computePeriodontalSummary(spec: DentalChartSpec): PeriodontalSummary {
   let teethPresent = 0;
   let teethMissing = 0;
   let teethImplants = 0;
@@ -290,7 +299,7 @@ export function computePeriodontalSummary(chart: DentalChart): PeriodontalSummar
   let maxProbingDepthMm = 0;
   let activeCariesTeeth = 0;
 
-  for (const t of chart.teeth) {
+  for (const t of spec.teeth) {
     if (t.status === "present") teethPresent++;
     else if (t.status === "missing") teethMissing++;
     else if (t.status === "implant") teethImplants++;
@@ -332,11 +341,347 @@ export function computePeriodontalSummary(chart: DentalChart): PeriodontalSummar
   };
 }
 
+function buildToothBodySite(toothNum: number) {
+  const info = TEETH_INFO[toothNum - 1];
+  if (!info) throw new Error(`tooth out of range 1..32: ${toothNum}`);
+  return {
+    coding: [
+      { system: SNOMED_SYSTEM, code: info.sctid, display: info.display },
+      { system: EX_TOOTH_SYSTEM, code: info.fdi, display: info.fdi },
+      { system: ADA_UNIVERSAL_SYSTEM, code: String(info.universal) },
+    ],
+    text: `Tooth #${info.universal} (FDI ${info.fdi})`,
+  };
+}
+
+function buildSurfaceVcc(arr: Array<Surface | Shc2DentalChartCodeableConcept>): Shc2DentalChartSurfaceCC {
+  const builtIns = arr.filter((x): x is Surface => typeof x === "string");
+  const customs = arr.filter((x): x is Shc2DentalChartCodeableConcept => typeof x !== "string");
+  if (builtIns.length === 0 && customs.length === 1) {
+    return customs[0]!;
+  }
+  const coding: Array<{ system?: string; code?: string; display?: string }> = [];
+  for (const s of SURFACES) {
+    if (builtIns.includes(s)) {
+      coding.push({ system: CODE_SYSTEM, code: `surface-${s}`, display: SURFACE_DISPLAYS[s] });
+    }
+  }
+  for (const cc of customs) {
+    for (const c of cc.coding ?? []) coding.push(c);
+  }
+  const textParts: string[] = [];
+  for (const s of SURFACES) {
+    if (builtIns.includes(s)) textParts.push(s);
+  }
+  for (const cc of customs) {
+    textParts.push(cc.text ?? cc.coding?.[0]?.display ?? cc.coding?.[0]?.code ?? cc.coding?.[0]?.system ?? "Custom");
+  }
+  const out: Shc2DentalChartSurfaceCC = {};
+  if (coding.length > 0) out.coding = coding;
+  out.text = textParts.join(",");
+  return out;
+}
+
+export interface BuildBundleOpts {
+  includePerioSummary?: boolean;
+  useUrnUuid?: boolean;
+  omitIds?: boolean;
+  includeProfiles?: boolean;
+}
+
+function fakeUuid(n: number): string {
+  const hex = n.toString(16).padStart(12, "0");
+  return `urn:uuid:00000000-0000-4000-8000-${hex}`;
+}
+
+/** Build a closed FHIR R4 `Shc2DentalChartBundle` from an ergonomic `DentalChartSpec`. */
+export function chartToBundle(rawSpec: DentalChartSpec, opts: BuildBundleOpts = {}): Shc2DentalChartBundle {
+  const spec = canonicalizeSpec(rawSpec);
+  const includeSummary = opts.includePerioSummary ?? true;
+  const includeProfiles = opts.includeProfiles ?? true;
+  const useUuid = opts.useUrnUuid ?? false;
+  const omitIds = opts.omitIds ?? useUuid;
+
+  let resIdx = 0;
+  const nextUrl = () => (useUuid ? fakeUuid(resIdx++) : `resource:${resIdx++}`);
+
+  const entry: Shc2DentalChartBundleEntry[] = [];
+
+  // Patient
+  const patUrl = nextUrl();
+  const patRes: any = { resourceType: "Patient" };
+  if (!omitIds) patRes.id = "0";
+  if (includeProfiles) patRes.meta = { profile: [DENTAL_PROFILES.patient] };
+  const hasName = Boolean(spec.patient.family || spec.patient.given?.length);
+  if (!hasName && !spec.patient.birthDate) {
+    patRes.active = true;
+  } else {
+    if (hasName) {
+      const nm: any = {};
+      if (spec.patient.family) nm.family = spec.patient.family;
+      if (spec.patient.given?.length) nm.given = [...spec.patient.given];
+      patRes.name = [nm];
+    }
+    if (spec.patient.birthDate) patRes.birthDate = spec.patient.birthDate;
+  }
+  entry.push({ fullUrl: patUrl, resource: patRes });
+
+  // Optional Practitioner
+  let pracUrl: string | undefined;
+  if (spec.provider) {
+    pracUrl = nextUrl();
+    const pracRes: any = { resourceType: "Practitioner" };
+    if (!omitIds) pracRes.id = "1";
+    if (includeProfiles) pracRes.meta = { profile: [DENTAL_PROFILES.practitioner] };
+    pracRes.name = [{ text: spec.provider.name }];
+    entry.push({ fullUrl: pracUrl, resource: pracRes });
+  }
+
+  const makeObsBase = (id: string, profile: string, isDerived = false): any => {
+    const obs: any = { resourceType: "Observation" };
+    if (!omitIds) obs.id = id;
+    if (includeProfiles || isDerived) {
+      obs.meta = {};
+      if (includeProfiles) obs.meta.profile = [profile];
+      if (isDerived) {
+        obs.meta.tag = [
+          {
+            system: CODEC_PROVENANCE_SYSTEM,
+            code: CODEC_DERIVED_CODE,
+            display: CODEC_DERIVED_DISPLAY,
+          },
+        ];
+      }
+    }
+    obs.status = "final";
+    obs.category = [
+      { coding: [{ system: OBS_CATEGORY_SYSTEM, code: "exam", display: "Exam" }] },
+    ];
+    obs.subject = { reference: patUrl };
+    if (pracUrl) obs.performer = [{ reference: pracUrl }];
+    obs.effectiveDateTime = spec.examDate;
+    return obs;
+  };
+
+  // Optional codec-derived perio-summary
+  if (includeSummary) {
+    const sum = computePeriodontalSummary(spec);
+    const sumObs = makeObsBase("perio-summary", DENTAL_PROFILES.perioSummary, true);
+    sumObs.code = {
+      coding: [{ system: CODE_SYSTEM, code: "perio-summary", display: "Periodontal examination summary" }],
+      text: "Periodontal examination summary",
+    };
+    if (spec.note) sumObs.note = [{ text: spec.note }];
+    const mkQtyComp = (code: string, display: string, value: number, unit: string) => ({
+      code: { coding: [{ system: CODE_SYSTEM, code, display }] },
+      valueQuantity: { value, unit, system: UCUM_SYSTEM, code: unit },
+    });
+    sumObs.component = [
+      mkQtyComp("teeth-present", "Teeth present", sum.teethPresent, "{teeth}"),
+      mkQtyComp("teeth-missing", "Teeth missing", sum.teethMissing, "{teeth}"),
+      mkQtyComp("teeth-implants", "Dental implants", sum.teethImplants, "{teeth}"),
+      mkQtyComp("sites-probed", "Periodontal sites probed", sum.sitesProbed, "{sites}"),
+      mkQtyComp("bop-percent", "Bleeding on probing percentage", sum.bopPercent, "%"),
+      mkQtyComp("sites-ge-4mm", "Probing sites >= 4 mm", sum.sitesGe4mm, "{sites}"),
+      mkQtyComp("sites-ge-6mm", "Probing sites >= 6 mm", sum.sitesGe6mm, "{sites}"),
+      mkQtyComp("max-probing-depth", "Maximum probing depth", sum.maxProbingDepthMm, "mm"),
+      mkQtyComp("active-caries-teeth", "Teeth with active caries", sum.activeCariesTeeth, "{teeth}"),
+    ];
+    entry.push({ fullUrl: nextUrl(), resource: sumObs });
+  }
+
+  // Per-tooth Observations
+  for (const t of spec.teeth) {
+    const bodySite = buildToothBodySite(t.tooth);
+
+    // 1. Tooth status
+    const stObs = makeObsBase(`tooth-${t.tooth}`, DENTAL_PROFILES.toothStatus);
+    stObs.code = {
+      coding: [{ system: CODE_SYSTEM, code: "tooth-status", display: "Tooth status" }],
+      text: "Tooth status",
+    };
+    stObs.bodySite = bodySite;
+    if (typeof t.status === "string") {
+      stObs.valueCodeableConcept = {
+        coding: [{ system: CODE_SYSTEM, code: t.status, display: STATUS_DISPLAYS[t.status] }],
+        text: STATUS_DISPLAYS[t.status],
+      };
+    } else {
+      stObs.valueCodeableConcept = t.status;
+    }
+    entry.push({ fullUrl: nextUrl(), resource: stObs });
+
+    // 2. Periodontal exam
+    if (t.probingMm || t.marginMm || t.bop || t.mobility !== undefined || t.furcation !== undefined) {
+      const pObs = makeObsBase(`perio-${t.tooth}`, DENTAL_PROFILES.perio);
+      pObs.code = {
+        coding: [
+          {
+            system: SNOMED_SYSTEM,
+            code: SNOMED_PERIO_POCKET_DEPTH,
+            display: "Depth of periodontal pocket",
+          },
+        ],
+        text: "Periodontal examination",
+      };
+      pObs.bodySite = bodySite;
+      const comps: Shc2DentalChartObsComponent[] = [];
+      if (t.probingMm) {
+        PROBE_SITES.forEach((site, idx) => {
+          comps.push({
+            code: {
+              coding: [
+                {
+                  system: CODE_SYSTEM,
+                  code: `probing-${site}`,
+                  display: `Periodontal pocket depth - ${SITE_DISPLAYS[site]}`,
+                },
+              ],
+            },
+            valueQuantity: { value: t.probingMm![idx]!, unit: "mm", system: UCUM_SYSTEM, code: "mm" },
+          });
+        });
+      }
+      if (t.marginMm) {
+        PROBE_SITES.forEach((site, idx) => {
+          comps.push({
+            code: {
+              coding: [
+                {
+                  system: CODE_SYSTEM,
+                  code: `margin-${site}`,
+                  display: `Gingival margin - ${SITE_DISPLAYS[site]}`,
+                },
+              ],
+            },
+            valueQuantity: { value: t.marginMm![idx]!, unit: "mm", system: UCUM_SYSTEM, code: "mm" },
+          });
+        });
+      }
+      if (t.bop) {
+        PROBE_SITES.forEach((site, idx) => {
+          comps.push({
+            code: {
+              coding: [
+                {
+                  system: CODE_SYSTEM,
+                  code: `bop-${site}`,
+                  display: `Bleeding on probing - ${SITE_DISPLAYS[site]}`,
+                },
+              ],
+            },
+            valueBoolean: t.bop![idx]!,
+          });
+        });
+      }
+      if (t.mobility !== undefined) {
+        comps.push({
+          code: {
+            coding: [{ system: CODE_SYSTEM, code: "mobility", display: "Tooth mobility (Miller grade)" }],
+          },
+          valueInteger: t.mobility,
+        });
+      }
+      if (t.furcation !== undefined) {
+        comps.push({
+          code: {
+            coding: [{ system: CODE_SYSTEM, code: "furcation", display: "Furcation involvement grade" }],
+          },
+          valueInteger: t.furcation,
+        });
+      }
+      pObs.component = comps;
+      entry.push({ fullUrl: nextUrl(), resource: pObs });
+    }
+
+    // 3. Caries
+    if (t.caries?.length) {
+      const cObs = makeObsBase(`caries-${t.tooth}`, DENTAL_PROFILES.caries);
+      cObs.code = {
+        coding: [{ system: SNOMED_SYSTEM, code: SNOMED_DENTAL_CARIES, display: "Dental caries" }],
+        text: "Active dental caries",
+      };
+      cObs.bodySite = bodySite;
+      cObs.valueCodeableConcept = buildSurfaceVcc(t.caries);
+      entry.push({ fullUrl: nextUrl(), resource: cObs });
+    }
+
+    // 4. Restorations
+    if (t.restorations?.length) {
+      t.restorations.forEach((r, rIdx) => {
+        const rObs = makeObsBase(`restoration-${t.tooth}-${rIdx}`, DENTAL_PROFILES.restoration);
+        if (typeof r.kind === "string") {
+          rObs.code = {
+            coding: [
+              {
+                system: CODE_SYSTEM,
+                code: `restoration-${r.kind}`,
+                display: RESTORATION_DISPLAYS[r.kind],
+              },
+            ],
+            text: RESTORATION_DISPLAYS[r.kind],
+          };
+        } else {
+          rObs.code = r.kind;
+        }
+        rObs.bodySite = bodySite;
+        if (r.surfaces?.length) {
+          rObs.valueCodeableConcept = buildSurfaceVcc(r.surfaces);
+        } else {
+          rObs.valueCodeableConcept = {
+            coding: [
+              {
+                system: CODE_SYSTEM,
+                code: "full-tooth",
+                display: "Whole tooth / unspecified surfaces",
+              },
+            ],
+            text: "Whole tooth",
+          };
+        }
+        entry.push({ fullUrl: nextUrl(), resource: rObs });
+      });
+    }
+  }
+
+  const bundle: Shc2DentalChartBundle = {
+    resourceType: "Bundle",
+    ...(includeProfiles ? { meta: { profile: [DENTAL_PROFILES.bundle] } } : {}),
+    type: "collection",
+    entry,
+  };
+  return bundle;
+}
+
+export function chartToCard(spec: DentalChartSpec, opts: BuildBundleOpts = {}): Shc2DentalChartCardContents {
+  const bundle = chartToBundle(spec, opts);
+  return spec.shlink ? { bundle, shlink: spec.shlink } : { bundle };
+}
+
+/** Resolve Universal tooth number `1..=32` from an Observation's `bodySite`. */
+export function resolveToothNum(obs: Shc2DentalChartObservation | any): number {
+  const codings: Array<{ system?: string; code?: string }> = obs?.bodySite?.coding ?? [];
+  for (const c of codings) {
+    if (c.system === ADA_UNIVERSAL_SYSTEM && c.code && /^\d+$/.test(c.code)) {
+      return Number(c.code);
+    }
+    if (c.system === EX_TOOTH_SYSTEM && c.code) {
+      const info = TEETH_INFO.find((t) => t.fdi === c.code);
+      if (info) return info.universal;
+    }
+    if (c.system === SNOMED_SYSTEM && c.code) {
+      const info = TEETH_INFO.find((t) => t.sctid === c.code);
+      if (info) return info.universal;
+    }
+  }
+  throw new Error(`Observation ${obs?.id ?? "(no id)"} missing valid permanent tooth bodySite coding`);
+}
+
 /**
- * Extracts a canonical DentalChart back out of a decoded FHIR R4 Bundle emitted by shc_decode.
+ * Extracts a canonical `DentalChartSpec` back out of a decoded FHIR R4 Bundle emitted by `shc_decode`.
  * Used to verify 100% lossless clinical round-trip through the FHIR R4 Bundle.
  */
-export function bundleToModel(bundle: any): DentalChart {
+export function bundleToChartSpec(bundle: any): DentalChartSpec {
   if (bundle?.resourceType !== "Bundle" || !Array.isArray(bundle.entry)) {
     throw new Error("not a FHIR Bundle");
   }
@@ -344,7 +689,7 @@ export function bundleToModel(bundle: any): DentalChart {
   const pat = resources.find((r: any) => r.resourceType === "Patient");
   if (!pat) throw new Error("missing Patient");
 
-  const patient: DentalChart["patient"] = {};
+  const patient: DentalChartSpec["patient"] = {};
   if (pat.name?.[0]?.family) patient.family = pat.name[0].family;
   if (pat.name?.[0]?.given?.length) patient.given = [...pat.name[0].given];
   if (pat.birthDate) patient.birthDate = pat.birthDate;
@@ -352,38 +697,45 @@ export function bundleToModel(bundle: any): DentalChart {
   const prac = resources.find((r: any) => r.resourceType === "Practitioner");
   const provider = prac?.name?.[0]?.text ? { name: prac.name[0].text } : undefined;
 
-  const summary = resources.find((r: any) => r.resourceType === "Observation" && r.id === "perio-summary");
+  const summary = resources.find(
+    (r: any) =>
+      r.resourceType === "Observation" &&
+      r.code?.coding?.some((c: any) => c.system === CODE_SYSTEM && c.code === "perio-summary"),
+  );
   if (!summary) throw new Error("missing perio-summary Observation");
   const examDate: string = summary.effectiveDateTime;
   const note: string | undefined = summary.note?.[0]?.text;
 
-  const toothMap = new Map<number, ToothFinding>();
-  const getToothNum = (obs: any): number => {
-    const u = obs.bodySite?.coding?.find((c: any) => c.system === UNIVERSAL_SYSTEM);
-    if (!u) throw new Error(`Observation ${obs.id} missing Universal bodySite coding`);
-    return Number(u.code);
-  };
+  const toothMap = new Map<number, ToothFindingSpec>();
 
   for (const r of resources) {
-    if (r.resourceType !== "Observation" || r.id === "perio-summary") continue;
-    const id: string = r.id;
-    if (id.startsWith("tooth-")) {
-      const n = getToothNum(r);
-      const builtin = r.valueCodeableConcept?.coding?.find(
-        (c: any) => c.system === CODE_SYSTEM && TOOTH_STATUSES.includes(c.code),
-      )?.code as ToothStatus | undefined;
-      const status: ToothStatus | CodeableConcept = builtin ?? r.valueCodeableConcept;
-      toothMap.set(n, { tooth: n, status });
-    }
+    if (r.resourceType !== "Observation") continue;
+    const isToothStatus = r.code?.coding?.some(
+      (c: any) => c.system === CODE_SYSTEM && c.code === "tooth-status",
+    );
+    if (!isToothStatus) continue;
+    const n = resolveToothNum(r);
+    const builtin = r.valueCodeableConcept?.coding?.find(
+      (c: any) => c.system === CODE_SYSTEM && TOOTH_STATUSES.includes(c.code),
+    )?.code as ToothStatus | undefined;
+    const status: ToothStatus | Shc2DentalChartCodeableConcept = builtin ?? r.valueCodeableConcept;
+    toothMap.set(n, { tooth: n, status });
   }
 
   for (const r of resources) {
-    if (r.resourceType !== "Observation" || r.id === "perio-summary") continue;
-    const id: string = r.id;
-    if (id.startsWith("perio-")) {
-      const n = getToothNum(r);
-      const tf = toothMap.get(n);
-      if (!tf) throw new Error(`perio-${n} without tooth-${n}`);
+    if (r.resourceType !== "Observation") continue;
+    const codings: Array<{ system?: string; code?: string }> = r.code?.coding ?? [];
+    if (
+      codings.some((c) => c.system === CODE_SYSTEM && (c.code === "perio-summary" || c.code === "tooth-status"))
+    ) {
+      continue;
+    }
+
+    const n = resolveToothNum(r);
+    const tf = toothMap.get(n);
+    if (!tf) throw new Error(`Observation on tooth #${n} without tooth-status`);
+
+    if (codings.some((c) => c.system === SNOMED_SYSTEM && c.code === SNOMED_PERIO_POCKET_DEPTH)) {
       const probing: number[] = [];
       const margin: number[] = [];
       const bop: boolean[] = [];
@@ -407,10 +759,7 @@ export function bundleToModel(bundle: any): DentalChart {
       if (probing.length === 6) tf.probingMm = probing as [number, number, number, number, number, number];
       if (margin.length === 6) tf.marginMm = margin as [number, number, number, number, number, number];
       if (bop.length === 6) tf.bop = bop as [boolean, boolean, boolean, boolean, boolean, boolean];
-    } else if (id.startsWith("caries-")) {
-      const n = getToothNum(r);
-      const tf = toothMap.get(n);
-      if (!tf) throw new Error(`caries-${n} without tooth-${n}`);
+    } else if (codings.some((c) => c.system === SNOMED_SYSTEM && c.code === SNOMED_DENTAL_CARIES)) {
       const surfCodings = (r.valueCodeableConcept?.coding ?? []).filter(
         (c: any) => c.system === CODE_SYSTEM && typeof c.code === "string" && c.code.startsWith("surface-"),
       );
@@ -419,21 +768,18 @@ export function bundleToModel(bundle: any): DentalChart {
       } else {
         tf.caries = [r.valueCodeableConcept];
       }
-    } else if (id.startsWith("restoration-")) {
-      const n = getToothNum(r);
-      const tf = toothMap.get(n);
-      if (!tf) throw new Error(`restoration-${n} without tooth-${n}`);
-      const builtinKind = r.code?.coding?.find(
-        (c: any) => c.system === CODE_SYSTEM && typeof c.code === "string" && c.code.startsWith("restoration-"),
+    } else {
+      const builtinKind = codings.find(
+        (c) => c.system === CODE_SYSTEM && typeof c.code === "string" && c.code.startsWith("restoration-"),
       )?.code;
-      const kind: RestorativeKind | CodeableConcept = builtinKind
+      const kind: RestorativeKind | Shc2DentalChartCodeableConcept = builtinKind
         ? (builtinKind.replace("restoration-", "") as RestorativeKind)
         : r.code;
       const isFullTooth =
         r.valueCodeableConcept?.coding?.length === 1 &&
         r.valueCodeableConcept.coding[0].system === CODE_SYSTEM &&
         r.valueCodeableConcept.coding[0].code === "full-tooth";
-      const rest: ToothRestoration = { kind };
+      const rest: ToothRestorationSpec = { kind };
       if (!isFullTooth) {
         const surfCodings = (r.valueCodeableConcept?.coding ?? []).filter(
           (c: any) => c.system === CODE_SYSTEM && typeof c.code === "string" && c.code.startsWith("surface-"),
@@ -450,8 +796,8 @@ export function bundleToModel(bundle: any): DentalChart {
   }
 
   const teeth = [...toothMap.values()].sort((a, b) => a.tooth - b.tooth);
-  const out: DentalChart = { patient, examDate, teeth };
+  const out: DentalChartSpec = { patient, examDate, teeth };
   if (provider) out.provider = provider;
   if (note !== undefined) out.note = note;
-  return canonicalizeChart(out);
+  return canonicalizeSpec(out);
 }
