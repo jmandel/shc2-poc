@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { MODEL_FIELDS, normalize, validateJson } from "./model.ts";
+import { MODEL_FIELDS, normalize, validateJson } from "./model-lib.ts";
 import { SAMPLES } from "./sample.ts";
 import { CROSS_FIELD_RULES, SCHEMA_ID, TYPES_PATH, buildSchema, outputs, readTypes } from "./make-schema.ts";
 import { KEYWORDS, compile, keywordsUsed } from "./json-schema-lite.ts";

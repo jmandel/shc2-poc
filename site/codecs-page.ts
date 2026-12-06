@@ -3,78 +3,43 @@
  * pages (/codecs/fhir-generic/, /codecs/cycle-log/, and all other hash-addressed domain codecs).
  * Reads live manifests from codecs/<name>/codec.json and benchmarks from measurements/codecs.json.
  */
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import * as zlib from "node:zlib";
 import { esc, num, page } from "./layout.ts";
 import { enhanceCodeBlocks } from "./highlight.ts";
 import { REPO } from "./nav.ts";
 import { PAGE_NAMES, qrVersionText, TERMS } from "./shared/terms.ts";
-import { bytesToDigits, qrVersionForBytes, toLinkText } from "../src/transport.ts";
-import { pack } from "../src/card.ts";
-import { encodeCodec, runCodec } from "../src/host.ts";
+import { toLinkText } from "../src/transport.ts";
 import type { BudgetStep } from "../src/budget.ts";
-import { versionFor } from "./shared/qrfit.ts";
-import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
-import type { FhirGenericInput } from "../codecs/fhir-generic/model.d.ts";
 import { slugify } from "./docs.ts";
 import { resultsSection, type PersonaRow } from "./home.ts";
 import type { Doc } from "./docs.ts";
-import type { MeasuredExtensionCodec } from "./extensions.ts";
-import { FHIR_GENERIC_EXAMPLES } from "./catalog.ts";
+import {
+  getMeasuredSamples,
+  loadCodecManifest,
+  loadMeasurements,
+  measureFhirGenericSamples,
+  type CodecManifest,
+  type FhirGenericSampleRow,
+  type MeasuredExtensionCodec,
+  type MeasurementsFile,
+  type MeasurementSample,
+} from "../tools/codec-catalog.ts";
+
+export {
+  loadCodecManifest,
+  loadMeasurements,
+  measureFhirGenericSamples,
+  type CodecManifest,
+  type FhirGenericSampleRow,
+  type MeasurementsFile,
+  type MeasurementSample,
+};
+
+export type CodecManifestJson = CodecManifest;
 
 const repo = join(import.meta.dir, "..");
-
-export interface CodecManifestJson {
-  name: string;
-  addressing: "registered" | "hash-addressed";
-  id: number | null;
-  module: string;
-  sha256: string;
-  wasmBytes: number;
-  brotliBytes: number;
-  exports: string[];
-  declaredMaxMemoryPages: number | null;
-  canonical: boolean;
-  fhirVersion: string;
-  bundleType: string;
-  hasEncode: boolean;
-  preserveOriginalIds: boolean;
-  shcInfo?: Record<string, unknown>;
-  sampleCount: number;
-}
-
-export interface MeasurementSample {
-  name: string;
-  cardBytes: number;
-  qrL: number | null;
-  qrM: number | null;
-  fhirBytes: number;
-  entries: number;
-  ratio: number;
-  decodeMs: number;
-}
-
-export interface MeasurementsFile {
-  qrForm: string;
-  codecs: Record<string, { samples: MeasurementSample[] }>;
-  demoCards?: Record<string, unknown>[];
-}
-
-export function loadCodecManifest(name: string): CodecManifestJson | null {
-  const p = join(repo, "codecs", name, "codec.json");
-  if (!existsSync(p)) return null;
-  return JSON.parse(readFileSync(p, "utf8")) as CodecManifestJson;
-}
-
-let cachedMeasurements: MeasurementsFile | null = null;
-export function loadMeasurements(): MeasurementsFile {
-  if (!cachedMeasurements) {
-    cachedMeasurements = JSON.parse(readFileSync(join(repo, "measurements/codecs.json"), "utf8")) as MeasurementsFile;
-  }
-  return cachedMeasurements;
-}
 
 export type CodecTabId = "overview" | "model" | "format" | "mapping" | "examples" | "tools" | "profiles" | "notes";
 
@@ -128,110 +93,6 @@ export interface HashAddressedCodecEntry {
   moduleBySha256: string;
   documents: string;
   canonical: boolean;
-}
-
-export interface FhirGenericSampleRow {
-  name: string;
-  title: string;
-  fhirVersion: string;
-  origJsonBytes: number;
-  preparedJsonBytes: number;
-  zstdDefaultPayloadBytes: number;
-  zstdDefaultCardBytes: number;
-  zstdPreservePayloadBytes: number;
-  zstdPreserveCardBytes: number;
-  deflateOrigBytes: number;
-  deflateQrL: number | null;
-  qrL: number | null;
-  qrM: number | null;
-  digits: string;
-  linkHash: string;
-  entries: number;
-  hasBundle: boolean;
-  hasShlink: boolean;
-  rewrittenRefs: number;
-  strippedIds: number;
-  origText: string;
-  decodedText: string;
-}
-
-const utf8Enc = new TextEncoder();
-
-/** Measure all showcase examples for fhir-generic in both default and preserveIds modes. */
-export async function measureFhirGenericSamples(codecId = 1): Promise<{
-  samples: FhirGenericSampleRow[];
-  brotliBytes: number;
-  dictBytes: number;
-}> {
-  const wasmBytes = new Uint8Array(readFileSync(join(repo, "codecs/fhir-generic/fhir-generic.wasm")));
-  const wasmMod = await WebAssembly.compile(wasmBytes);
-  const dictBytes = statSync(join(repo, "codecs/fhir-generic/fhir112k.dict")).size;
-  const brotliBytes = zlib.brotliCompressSync(wasmBytes, {
-    params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 },
-  }).length;
-
-  const samples: FhirGenericSampleRow[] = [];
-  for (const spec of FHIR_GENERIC_EXAMPLES) {
-    const rawText = readFileSync(join(repo, spec.file), "utf8");
-    const input = JSON.parse(rawText) as FhirGenericInput;
-    const minifiedOrig = JSON.stringify(input);
-    const origJsonBytes = utf8Enc.encode(minifiedOrig).length;
-
-    let defaultInput: unknown = input;
-    let prepareStats = { rewrittenEntries: 0, rewrittenRefs: 0, strippedIds: 0, savedBytes: 0 };
-    let preparedJsonBytes = origJsonBytes;
-    if ("resourceType" in input && input.resourceType === "Bundle") {
-      const prep = prepareBundle(input, { preserveIds: false });
-      defaultInput = prep.bundle;
-      prepareStats = prep.stats;
-      preparedJsonBytes = utf8Enc.encode(JSON.stringify(prep.bundle)).length;
-    } else if ("bundle" in input && input.bundle) {
-      const prep = prepareBundle(input.bundle, { preserveIds: false });
-      defaultInput = { ...input, bundle: prep.bundle };
-      prepareStats = prep.stats;
-      preparedJsonBytes = utf8Enc.encode(JSON.stringify(prep.bundle)).length;
-    }
-
-    const encDefault = await encodeCodec(wasmMod, defaultInput);
-    const encPreserve = await encodeCodec(wasmMod, input);
-
-    const cardDefault = pack({ codec: { id: codecId }, input: encDefault.bytes });
-    const cardPreserve = pack({ codec: { id: codecId }, input: encPreserve.bytes });
-
-    const decoded = await runCodec(wasmMod, encDefault.bytes);
-    const deflateOrigBytes = Bun.deflateSync(utf8Enc.encode(minifiedOrig), { level: 9 }).length;
-
-    const hasBundle = Boolean(decoded.bundle);
-    const hasShlink = Boolean(decoded.shlink);
-    const entries = hasBundle && Array.isArray(decoded.bundle?.entry) ? decoded.bundle.entry.length : 0;
-
-    samples.push({
-      name: spec.name,
-      title: spec.title,
-      fhirVersion: spec.fhirVersion,
-      origJsonBytes,
-      preparedJsonBytes,
-      zstdDefaultPayloadBytes: encDefault.bytes.length,
-      zstdDefaultCardBytes: cardDefault.length,
-      zstdPreservePayloadBytes: encPreserve.bytes.length,
-      zstdPreserveCardBytes: cardPreserve.length,
-      deflateOrigBytes,
-      deflateQrL: versionFor(deflateOrigBytes, "viewer"),
-      qrL: qrVersionForBytes(cardDefault.length, { ecLevel: "L" }),
-      qrM: qrVersionForBytes(cardDefault.length, { ecLevel: "M" }),
-      digits: bytesToDigits(cardDefault),
-      linkHash: toLinkText(cardDefault, "#"),
-      entries,
-      hasBundle,
-      hasShlink,
-      rewrittenRefs: prepareStats.rewrittenRefs,
-      strippedIds: prepareStats.strippedIds,
-      origText: rawText,
-      decodedText: decoded.text,
-    });
-  }
-
-  return { samples, brotliBytes, dictBytes };
 }
 
 const decodeEntities = (s: string) =>
@@ -342,7 +203,7 @@ function qrRangeText(samples: { qrL: number | null }[]): string {
 }
 
 function medianMs(name: string): string {
-  const samples = loadMeasurements().codecs[name]?.samples ?? [];
+  const samples = getMeasuredSamples(loadMeasurements(), name);
   if (!samples.length) return "—";
   const times = samples.map((s) => s.decodeMs).sort((a, b) => a - b);
   const mid = times[Math.floor(times.length / 2)]!;
@@ -410,7 +271,7 @@ export function codecsDirectoryPage(opts: {
   const registeredItems: UnifiedCodecItem[] = published.map((c) => {
     const idHex = `0x${c.id.toString(16).padStart(2, "0")}`;
     const manifest = loadCodecManifest(c.name);
-    const ms = measurements.codecs[c.name]?.samples ?? [];
+    const ms = getMeasuredSamples(measurements, c.name);
     const fgFeatured =
       fhirGenericSamples.find((s) => s.name === "childhood-immunizations-2020") ?? fhirGenericSamples[0];
     const minCard = ms.length ? Math.min(...ms.map((s) => s.cardBytes)) : null;

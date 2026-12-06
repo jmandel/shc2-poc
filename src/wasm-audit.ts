@@ -36,11 +36,11 @@ export interface AuditResult {
 }
 
 export interface AuditOptions {
-  /** Which ABI export set to allow: "codec", "verifier", or "any" (default: "any"). */
-  mode?: "codec" | "verifier" | "any";
+  /** Which ABI export set to allow: "codec", "verifier", "signer", or "any" (default: "any"). */
+  mode?: "codec" | "verifier" | "signer" | "any";
   /** Host policy: maximum allowed module size in bytes (default: 16 MiB; pass Infinity to disable). */
   maxModuleBytes?: number;
-  /** Host policy: maximum allowed declared memory pages (default: 1024 for codec/any, 256 for verifier; pass Infinity to disable). */
+  /** Host policy: maximum allowed declared memory pages (default: 1024 for codec/any, 256 for verifier/signer; pass Infinity to disable). */
   maxMemoryPages?: number;
 }
 
@@ -60,17 +60,31 @@ const VERIFIER_EXPORTS = new Map<string, number>([
   ["shc_verify", 0],
 ]);
 
+const SIGNER_EXPORTS = new Map<string, number>([
+  ["memory", 2],
+  ["shc_alloc", 0],
+  ["shc_sign_seed", 0],
+]);
+
 const ANY_EXPORTS = new Map<string, number>([
   ...CODEC_EXPORTS,
   ...VERIFIER_EXPORTS,
+  ...SIGNER_EXPORTS,
 ]);
 
 export function auditWasm(buf: Uint8Array, opts?: AuditOptions): AuditResult {
   const mode = opts?.mode ?? "any";
   const maxModuleBytes = opts?.maxModuleBytes ?? 16 * 1024 * 1024;
-  const maxMemoryPages = opts?.maxMemoryPages ?? (mode === "verifier" ? 256 : 1024);
+  const maxMemoryPages =
+    opts?.maxMemoryPages ?? (mode === "verifier" || mode === "signer" ? 256 : 1024);
   const allowedExports =
-    mode === "codec" ? CODEC_EXPORTS : mode === "verifier" ? VERIFIER_EXPORTS : ANY_EXPORTS;
+    mode === "codec"
+      ? CODEC_EXPORTS
+      : mode === "verifier"
+        ? VERIFIER_EXPORTS
+        : mode === "signer"
+          ? SIGNER_EXPORTS
+          : ANY_EXPORTS;
 
   const v: string[] = [];
   const res: AuditResult = { violations: v, sections: [], functionCount: 0, instructionCount: 0, opcodesSeen: new Set() };
@@ -273,7 +287,11 @@ export function auditWasm(buf: Uint8Array, opts?: AuditOptions): AuditResult {
     } else if (id === 13) v.push("tag section (exception handling)");
     p = end;
   }
-  if (!sawMemorySection && (mode === "codec" || mode === "verifier") && Number.isFinite(maxMemoryPages)) {
+  if (
+    !sawMemorySection &&
+    (mode === "codec" || mode === "verifier" || mode === "signer") &&
+    Number.isFinite(maxMemoryPages)
+  ) {
     v.push("memory section is missing (memory must declare a maximum)");
   }
   return res;

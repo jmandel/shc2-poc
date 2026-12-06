@@ -7,7 +7,7 @@
  * Observations, Systemic Therapy MedicationStatements, Emergency Immunotherapy irAE Flags
  * (with honest codec-derived disclosure), Radiotherapy Courses, and Cancer Surgical Procedures.
  */
-import { esc } from "../render.ts";
+import { bundleResources, codingsOf, esc, fmtDate, pluginCssFor, profilesOf } from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 /* ---------- Pure FHIR Bundle scorer (zero codec internals) ---------- */
@@ -15,30 +15,6 @@ import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from ".
 const TNM_STAGE_LOINC = new Set(["21908-9", "21902-2"]);
 const PERF_STATUS_LOINC = new Set(["89247-1", "89243-0"]);
 const TUMOR_MARKER_SPECIFIC_LOINC = new Set(["85337-4", "85339-0", "48676-1", "85147-7", "81695-9", "94076-7"]);
-
-function bundleResources(bundle: any): any[] {
-  if (!bundle || typeof bundle !== "object" || !Array.isArray(bundle.entry)) return [];
-  const out: any[] = [];
-  for (const e of bundle.entry) {
-    if (e?.resource && typeof e.resource === "object") out.push(e.resource);
-  }
-  return out;
-}
-
-function profilesOf(r: any): string[] {
-  return Array.isArray(r?.meta?.profile) ? r.meta.profile.filter((p: unknown) => typeof p === "string") : [];
-}
-
-function codingsOf(cc: any): { system: string; code: string; display: string }[] {
-  if (!cc || typeof cc !== "object" || !Array.isArray(cc.coding)) return [];
-  return cc.coding
-    .filter((c: any) => c && typeof c === "object")
-    .map((c: any) => ({
-      system: typeof c.system === "string" ? c.system : "",
-      code: typeof c.code === "string" ? c.code : "",
-      display: typeof c.display === "string" ? c.display : "",
-    }));
-}
 
 /** Pure FHIR Bundle scorer for mCODE oncology treatment & survivorship passports. */
 export function scoreOncologyMcode(bundle: any): number {
@@ -69,17 +45,10 @@ export function scoreOncologyMcode(bundle: any): number {
 
 /* ---------- Helpers ---------- */
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const numFmt = new Intl.NumberFormat("en-US");
 
 function isFiniteNum(v: unknown): v is number {
   return typeof v === "number" && Number.isFinite(v);
-}
-
-function fmtDate(iso?: string): string {
-  if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return iso ?? "Not recorded";
-  const m = MONTHS[Number(iso.slice(5, 7)) - 1] ?? iso.slice(5, 7);
-  return `${m} ${Number(iso.slice(8, 10))}, ${iso.slice(0, 4)}`;
 }
 
 function fmtPeriod(start?: string, end?: string): string {
@@ -568,7 +537,7 @@ function parseOncologyBundle(bundle: any): OncologyModel {
 
 /* ---------- Scoped Styles (.onc-*) ---------- */
 
-const STYLE = `<style>
+const CSS = `
 .onc-ident { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-2); font-size: var(--fs-sm); color: var(--fg-2); }
 .onc-ident strong { color: var(--fg-1); }
 .onc-irae { margin: var(--space-3) 0; padding: var(--space-4); border: 2px solid #B42318; border-left: 7px double #B42318; border-radius: var(--radius-md); background: #FEF2F2; color: var(--fg-1); }
@@ -627,7 +596,7 @@ const STYLE = `<style>
 .onc-rad-card { padding: var(--space-4); border: 1px solid var(--border); border-top: 3px solid #6E4FA2; border-radius: var(--radius-md); background: var(--surface); min-width: 0; overflow-wrap: anywhere; }
 .onc-rad-dose { font-size: var(--fs-xl); font-weight: 800; color: var(--fg-1); font-variant-numeric: tabular-nums; margin: 4px 0; }
 .onc-rad-dose span { font-size: var(--fs-sm); font-weight: 600; color: var(--fg-2); }
-</style>`;
+`;
 
 /* ---------- Main Renderer ---------- */
 
@@ -921,7 +890,7 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</s
       : "";
 
   return {
-    html: `${STYLE}\n${headerHtml}\n${iraeHtml}\n${cardioHtml}\n${heroHtml}\n${kpiHtml}\n${bioSection}\n${regSection}\n${radSection}\n${surgSection}\n${extraHtml}\n${factsHtml}`,
+    html: `${pluginCssFor({ id: "oncology-mcode", css: CSS })}${headerHtml}\n${iraeHtml}\n${cardioHtml}\n${heroHtml}\n${kpiHtml}\n${bioSection}\n${regSection}\n${radSection}\n${surgSection}\n${extraHtml}\n${factsHtml}`,
     hasDayPanel: false,
     shareCaption: {
       caption: `${title}${m.stage?.group ? ` (Stage ${m.stage.group})` : ""}`,
@@ -936,4 +905,5 @@ export const oncologyMcodePlugin: ViewerPlugin = {
   label: "Oncology Passport (mCODE)",
   canRender: scoreOncologyMcode,
   render: renderOncologyMcode,
+  css: CSS,
 };

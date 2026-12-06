@@ -2,11 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  analyzeTimestampOffsets,
   buildBundleRefMap,
   checkExactStatus,
   checkResourceNarrative,
   checkResourceSubject,
+  parseFhirTimestamp,
   recordStructuralMeta,
+  validateQuantity,
   validateSinglePatientScope,
   type FromBundleIgnoredItem,
   type FromBundleUnmappedItem,
@@ -2208,5 +2211,1041 @@ describe("clinical-safety guardrails: single-patient scope & exact-match status"
     expect(unmapped.length).toBe(2);
     expect(unmapped[0]!.path).toBe("subject");
     expect(unmapped[1]!.path).toBe("status");
+  });
+});
+
+
+describe("clinical-safety hardening (Track 1B): C2/C3/C4/C5/H4/H5/H6/M1/M5", () => {
+  const makePatient = (id: string, family: string, given: string, extra?: Record<string, unknown>) => ({
+    fullUrl: `urn:uuid:${id}`,
+    resource: {
+      resourceType: "Patient",
+      id,
+      name: [{ family, given: [given] }],
+      birthDate: "1980-01-01",
+      gender: "female",
+      ...(extra ?? {}),
+    },
+  });
+
+  const makeIpsComp = (patRef: string) => ({
+    fullUrl: "urn:uuid:comp-1b",
+    resource: {
+      resourceType: "Composition",
+      status: "final",
+      type: { coding: [{ system: "http://loinc.org", code: "60591-5" }] },
+      subject: { reference: patRef },
+      date: "2026-04-15",
+      title: "Patient Summary",
+    },
+  });
+
+  test("[H4] contained-Patient #p ID collision across distinct entries is detected as multi-patient and hard-refused", () => {
+    const bpObsAlice = {
+      fullUrl: "urn:uuid:bp-alice",
+      resource: {
+        resourceType: "Observation",
+        id: "bp-alice",
+        status: "final",
+        contained: [{ resourceType: "Patient", id: "p", name: [{ family: "Alpha", given: ["Alice"] }] }],
+        code: { coding: [{ system: "http://loinc.org", code: "85354-9" }] },
+        subject: { reference: "#p" },
+        effectiveDateTime: "2026-04-01T08:00:00Z",
+        component: [
+          { code: { coding: [{ system: "http://loinc.org", code: "8480-6" }] }, valueQuantity: { value: 120, unit: "mmHg", code: "mm[Hg]" } },
+          { code: { coding: [{ system: "http://loinc.org", code: "8462-4" }] }, valueQuantity: { value: 80, unit: "mmHg", code: "mm[Hg]" } },
+        ],
+      },
+    };
+    const bpObsBob = {
+      fullUrl: "urn:uuid:bp-bob",
+      resource: {
+        resourceType: "Observation",
+        id: "bp-bob",
+        status: "final",
+        contained: [{ resourceType: "Patient", id: "p", name: [{ family: "Beta", given: ["Bob"] }] }],
+        code: { coding: [{ system: "http://loinc.org", code: "85354-9" }] },
+        subject: { reference: "#p" },
+        effectiveDateTime: "2026-04-01T09:00:00Z",
+        component: [
+          { code: { coding: [{ system: "http://loinc.org", code: "8480-6" }] }, valueQuantity: { value: 180, unit: "mmHg", code: "mm[Hg]" } },
+          { code: { coding: [{ system: "http://loinc.org", code: "8462-4" }] }, valueQuantity: { value: 110, unit: "mmHg", code: "mm[Hg]" } },
+        ],
+      },
+    };
+
+    const collidingBpBundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [bpObsAlice, bpObsBob],
+    };
+    expect(BP_SMBP_FROM_BUNDLE.canProject(collidingBpBundle)).toBe(0);
+    expect(() => BP_SMBP_FROM_BUNDLE.fromBundle(collidingBpBundle)).toThrow(/Multi-patient/i);
+
+    const collidingCgmBundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        {
+          fullUrl: "urn:uuid:g-alice",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            contained: [{ resourceType: "Patient", id: "p", name: [{ given: ["Alice"] }] }],
+            code: { coding: [{ system: "http://loinc.org", code: "99504-3" }] },
+            subject: { reference: "#p" },
+            effectiveDateTime: "2026-04-01T08:00:00Z",
+            valueQuantity: { value: 110, unit: "mg/dL", code: "mg/dL" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:g-bob",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            contained: [{ resourceType: "Patient", id: "p", name: [{ given: ["Bob"] }] }],
+            code: { coding: [{ system: "http://loinc.org", code: "99504-3" }] },
+            subject: { reference: "#p" },
+            effectiveDateTime: "2026-04-01T08:05:00Z",
+            valueQuantity: { value: 220, unit: "mg/dL", code: "mg/dL" },
+          },
+        },
+      ],
+    };
+    expect(CGM_AGP_FROM_BUNDLE.canProject(collidingCgmBundle)).toBe(0);
+    expect(() => CGM_AGP_FROM_BUNDLE.fromBundle(collidingCgmBundle)).toThrow(/Multi-patient/i);
+
+    // Positive control: single entry with contained #p is allowed
+    const singleContainedBp = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [bpObsAlice],
+    };
+    expect(BP_SMBP_FROM_BUNDLE.canProject(singleContainedBp)).toBeGreaterThanOrEqual(90);
+    expect(BP_SMBP_FROM_BUNDLE.fromBundle(singleContainedBp).model.readings.length).toBe(1);
+  });
+
+  test("[C4] bp-smbp rejects 160/106 hPa, missing units, BP/HR comparators, bad HR units, Goal >= 110/70, Goal detailRange.low, and converts kPa accurately", () => {
+    const bpBundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        makePatient("p1", "Doe", "Jane"),
+        // Valid mmHg reading + valid bpm HR component
+        {
+          fullUrl: "urn:uuid:bp-valid",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "85354-9" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:00:00Z",
+            component: [
+              { code: { coding: [{ system: "http://loinc.org", code: "8480-6" }] }, valueQuantity: { value: 122, unit: "mmHg", code: "mm[Hg]" } },
+              { code: { coding: [{ system: "http://loinc.org", code: "8462-4" }] }, valueQuantity: { value: 78, unit: "mmHg", code: "mm[Hg]" } },
+              { code: { coding: [{ system: "http://loinc.org", code: "8867-4" }] }, valueQuantity: { value: 70, unit: "bpm" } },
+            ],
+          },
+        },
+        // Valid kPa reading: 16.0 kPa = 120 mmHg, 10.67 kPa = 80 mmHg
+        {
+          fullUrl: "urn:uuid:bp-kpa",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "85354-9" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:30:00Z",
+            component: [
+              { code: { coding: [{ system: "http://loinc.org", code: "8480-6" }] }, valueQuantity: { value: 16.0, unit: "kPa", code: "kPa" } },
+              { code: { coding: [{ system: "http://loinc.org", code: "8462-4" }] }, valueQuantity: { value: 10.67, unit: "kPa", code: "kPa" } },
+              // Bad HR component with comparator -> HR omitted & logged, BP kept
+              { code: { coding: [{ system: "http://loinc.org", code: "8867-4" }] }, valueQuantity: { comparator: "<", value: 45, unit: "/min" } },
+            ],
+          },
+        },
+        // Exact reproducer: 160/106 hPa -> MUST be excluded & logged!
+        {
+          fullUrl: "urn:uuid:bp-hpa",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "85354-9" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T09:00:00Z",
+            component: [
+              { code: { coding: [{ system: "http://loinc.org", code: "8480-6" }] }, valueQuantity: { value: 160, unit: "hPa", code: "hPa" } },
+              { code: { coding: [{ system: "http://loinc.org", code: "8462-4" }] }, valueQuantity: { value: 106, unit: "hPa", code: "hPa" } },
+            ],
+          },
+        },
+        // Comparator on BP systolic (> 220 mmHg) -> excluded & logged!
+        {
+          fullUrl: "urn:uuid:bp-cmp",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "85354-9" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T10:00:00Z",
+            component: [
+              { code: { coding: [{ system: "http://loinc.org", code: "8480-6" }] }, valueQuantity: { comparator: ">", value: 220, unit: "mmHg", code: "mm[Hg]" } },
+              { code: { coding: [{ system: "http://loinc.org", code: "8462-4" }] }, valueQuantity: { value: 115, unit: "mmHg", code: "mm[Hg]" } },
+            ],
+          },
+        },
+        // Missing unit on BP -> excluded & logged!
+        {
+          fullUrl: "urn:uuid:bp-nounit",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "85354-9" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T11:00:00Z",
+            component: [
+              { code: { coding: [{ system: "http://loinc.org", code: "8480-6" }] }, valueQuantity: { value: 135 } },
+              { code: { coding: [{ system: "http://loinc.org", code: "8462-4" }] }, valueQuantity: { value: 85 } },
+            ],
+          },
+        },
+        // Standalone HR with unsupported unit Hz -> excluded & logged
+        {
+          fullUrl: "urn:uuid:hr-badunit",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "8867-4" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:30:00Z",
+            valueQuantity: { value: 72, unit: "Hz", code: "Hz" },
+          },
+        },
+        // Exact reproducer: floor Goal >= 110/70 mmHg -> MUST NOT invert to < 110/70!
+        {
+          fullUrl: "urn:uuid:goal-floor",
+          resource: {
+            resourceType: "Goal",
+            lifecycleStatus: "active",
+            subject: { reference: "Patient/p1" },
+            target: [
+              { measure: { coding: [{ system: "http://loinc.org", code: "8480-6" }] }, detailQuantity: { comparator: ">=", value: 110, unit: "mmHg" } },
+              { measure: { coding: [{ system: "http://loinc.org", code: "8462-4" }] }, detailQuantity: { comparator: ">=", value: 70, unit: "mmHg" } },
+            ],
+          },
+        },
+        // Goal with detailRange.low -> rejected & logged
+        {
+          fullUrl: "urn:uuid:goal-range-low",
+          resource: {
+            resourceType: "Goal",
+            lifecycleStatus: "active",
+            subject: { reference: "Patient/p1" },
+            target: [
+              {
+                measure: { coding: [{ system: "http://loinc.org", code: "8480-6" }] },
+                detailRange: { low: { value: 90, unit: "mmHg" }, high: { value: 130, unit: "mmHg" } },
+              },
+              {
+                measure: { coding: [{ system: "http://loinc.org", code: "8462-4" }] },
+                detailRange: { high: { value: 80, unit: "mmHg" } },
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    const res = BP_SMBP_FROM_BUNDLE.fromBundle(bpBundle);
+    expect(res.model.readings.length).toBe(2);
+    expect(res.model.readings[0]).toMatchObject({ systolicMmHg: 122, diastolicMmHg: 78, heartRateBpm: 70 });
+    expect(res.model.readings[1]).toMatchObject({ systolicMmHg: 120, diastolicMmHg: 80 });
+    expect(res.model.readings[1]!.heartRateBpm).toBeUndefined();
+    expect(res.model.targetBp).toBeUndefined();
+
+    // Check explicit clinicalUnmapped entries
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 3 && u.path === "component" && u.reason.includes("hPa"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 4 && u.path === "component" && u.reason.includes("comparator"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 5 && u.path === "component" && u.reason.includes("unit"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 2 && u.path === "component[8867-4]" && u.reason.includes("comparator"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 6 && u.path === "valueQuantity" && u.reason.includes("Hz"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 7 && u.path === "target" && u.reason.includes(">="))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 8 && u.path === "target" && u.reason.includes("detailRange.low"))).toBe(true);
+
+    // Bundle containing ONLY 160/106 hPa -> canProject === 0 and fromBundle throws
+    const onlyHpa = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [bpBundle.entry[0], bpBundle.entry[3]],
+    };
+    expect(BP_SMBP_FROM_BUNDLE.canProject(onlyHpa)).toBe(0);
+    expect(() => BP_SMBP_FROM_BUNDLE.fromBundle(onlyHpa)).toThrow(/no valid finalized blood pressure readings/i);
+  });
+
+  test("[C4] cgm-agp rejects <40/>400 comparators, unitless 22, contradictory molar/mass LOINC+unit, and logs non-interstitial LOINC", () => {
+    const cgmBundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        makePatient("p1", "Doe", "Jane"),
+        // Valid interstitial mg/dL
+        {
+          fullUrl: "urn:uuid:g-ok",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "99504-3" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:00:00Z",
+            valueQuantity: { value: 115, unit: "mg/dL", code: "mg/dL" },
+          },
+        },
+        // Valid blood glucose (non-interstitial 2339-0) -> projected AND logged with path: "code"
+        {
+          fullUrl: "urn:uuid:g-blood",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "2339-0" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:05:00Z",
+            valueQuantity: { value: 128, unit: "mg/dL", code: "mg/dL" },
+          },
+        },
+        // Exact reproducer: < 40 mg/dL -> MUST be excluded & logged!
+        {
+          fullUrl: "urn:uuid:g-lt40",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "99504-3" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:10:00Z",
+            valueQuantity: { comparator: "<", value: 40, unit: "mg/dL", code: "mg/dL" },
+          },
+        },
+        // Exact reproducer: > 400 mg/dL -> MUST be excluded & logged!
+        {
+          fullUrl: "urn:uuid:g-gt400",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "99504-3" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:15:00Z",
+            valueQuantity: { comparator: ">", value: 400, unit: "mg/dL", code: "mg/dL" },
+          },
+        },
+        // Exact reproducer: unitless 22 -> MUST NOT default to 22 mg/dL!
+        {
+          fullUrl: "urn:uuid:g-unitless",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "15074-8" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:20:00Z",
+            valueQuantity: { value: 22 },
+          },
+        },
+        // Contradictory molar LOINC 15074-8 with mg/dL -> excluded & logged!
+        {
+          fullUrl: "urn:uuid:g-contradict-molar",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "15074-8" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:25:00Z",
+            valueQuantity: { value: 110, unit: "mg/dL", code: "mg/dL" },
+          },
+        },
+        // Contradictory mass LOINC 99504-3 with mmol/L -> excluded & logged!
+        {
+          fullUrl: "urn:uuid:g-contradict-mass",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "99504-3" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:30:00Z",
+            valueQuantity: { value: 6.5, unit: "mmol/L", code: "mmol/L" },
+          },
+        },
+      ],
+    };
+
+    const res = CGM_AGP_FROM_BUNDLE.fromBundle(cgmBundle);
+    expect(res.model.readings).toEqual([
+      { time: "2026-04-01T08:00+00:00", mgdl: 115 },
+      { time: "2026-04-01T08:05+00:00", mgdl: 128 },
+    ]);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 2 && u.path === "code" && u.reason.includes("2339-0"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 3 && u.path === "valueQuantity" && u.reason.includes("<"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 4 && u.path === "valueQuantity" && u.reason.includes(">"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 5 && u.path === "valueQuantity" && u.reason.includes("unit"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 6 && u.path === "valueQuantity" && u.reason.includes("Contradictory"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 7 && u.path === "valueQuantity" && u.reason.includes("Contradictory"))).toBe(true);
+
+    // Bundle with ONLY unitless 22 or <40 -> canProject === 0 and fromBundle throws
+    const onlyBadCgm = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [cgmBundle.entry[0], cgmBundle.entry[3], cgmBundle.entry[5]],
+    };
+    expect(CGM_AGP_FROM_BUNDLE.canProject(onlyBadCgm)).toBe(0);
+    expect(() => CGM_AGP_FROM_BUNDLE.fromBundle(onlyBadCgm)).toThrow(/no valid finalized glucose readings/i);
+  });
+
+  test("[C2/C3/C5/H5] ips-full clinical-safety checks: Allergy verificationStatus, MedicationRequest doNotPerform/cancelled, strict statuses, standalone Device, Condition recordedDate, Observation dataAbsentReason/SampledData/Attachment, Immunization isSubpotent/statusReason, Consent provision deny/permit, Patient deceased/inactive", () => {
+    const bundle = {
+      resourceType: "Bundle",
+      type: "document",
+      entry: [
+        makeIpsComp("Patient/p1"),
+        makePatient("p1", "Safety", "Sam", { deceasedDateTime: "2026-04-01", active: false }),
+        // [C2] Allergies: confirmed kept, refuted/entered-in-error/unconfirmed excluded
+        {
+          fullUrl: "urn:uuid:alg-confirmed",
+          resource: {
+            resourceType: "AllergyIntolerance",
+            verificationStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification", code: "confirmed" }] },
+            code: { text: "Penicillin" },
+            patient: { reference: "Patient/p1" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:alg-refuted",
+          resource: {
+            resourceType: "AllergyIntolerance",
+            verificationStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification", code: "refuted" }] },
+            code: { text: "Shellfish" },
+            patient: { reference: "Patient/p1" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:alg-eie",
+          resource: {
+            resourceType: "AllergyIntolerance",
+            verificationStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification", code: "entered-in-error" }] },
+            code: { text: "Latex" },
+            patient: { reference: "Patient/p1" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:alg-unconfirmed",
+          resource: {
+            resourceType: "AllergyIntolerance",
+            verificationStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification", code: "unconfirmed" }] },
+            code: { text: "Peanuts" },
+            patient: { reference: "Patient/p1" },
+          },
+        },
+        // [C3] MedicationRequest.doNotPerform: true -> excluded
+        {
+          fullUrl: "urn:uuid:mr-dnp",
+          resource: {
+            resourceType: "MedicationRequest",
+            status: "active",
+            intent: "order",
+            doNotPerform: true,
+            medicationCodeableConcept: { text: "Warfarin" },
+            subject: { reference: "Patient/p1" },
+          },
+        },
+        // [H5] MedicationRequest.status: "cancelled" -> excluded (NOT mapped to "stopped")
+        {
+          fullUrl: "urn:uuid:mr-cancelled",
+          resource: {
+            resourceType: "MedicationRequest",
+            status: "cancelled",
+            intent: "order",
+            medicationCodeableConcept: { text: "Digoxin" },
+            subject: { reference: "Patient/p1" },
+          },
+        },
+        // [H5] Active Medication with ingredient.strength, dosage[1+], doseRange, rateQuantity -> mapped + all unmapped parts logged
+        {
+          fullUrl: "urn:uuid:med-ing",
+          resource: {
+            resourceType: "Medication",
+            code: { text: "Heparin infusion" },
+            ingredient: [
+              {
+                itemCodeableConcept: { text: "Heparin" },
+                strength: { numerator: { value: 25000, unit: "U" }, denominator: { value: 250, unit: "mL" } },
+              },
+            ],
+          },
+        },
+        {
+          fullUrl: "urn:uuid:ms-rich",
+          resource: {
+            resourceType: "MedicationStatement",
+            status: "active",
+            medicationReference: { reference: "urn:uuid:med-ing" },
+            subject: { reference: "Patient/p1" },
+            dosage: [
+              {
+                text: "Infuse continuously",
+                doseAndRate: [
+                  {
+                    doseRange: { low: { value: 500, unit: "U" }, high: { value: 1000, unit: "U" } },
+                    rateQuantity: { value: 12, unit: "mL/h" },
+                  },
+                ],
+              },
+              { text: "Hold if aPTT > 100" },
+            ],
+          },
+        },
+        // [H5] Condition.recordedDate without onset[x] -> onset omitted, recordedDate logged
+        {
+          fullUrl: "urn:uuid:cond-rec",
+          resource: {
+            resourceType: "Condition",
+            code: { text: "Migraine" },
+            subject: { reference: "Patient/p1" },
+            recordedDate: "2024-02-10",
+          },
+        },
+        // [H5] Observation with dataAbsentReason -> excluded (NOT emitted as valueCodeableConcept)
+        {
+          fullUrl: "urn:uuid:obs-dar",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "10839-9", display: "Troponin I" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-10",
+            dataAbsentReason: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/data-absent-reason", code: "not-performed", display: "Not Performed" }] },
+          },
+        },
+        // [H5] Observation with valueSampledData & valueAttachment -> excluded & logged
+        {
+          fullUrl: "urn:uuid:obs-sampled",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { text: "ECG lead II" },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-10",
+            valueSampledData: { origin: { value: 0 }, period: 2, dimensions: 1, data: "0 1 2" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:obs-attach",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { text: "Skin lesion photo" },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-10",
+            valueAttachment: { contentType: "image/jpeg", title: "lesion.jpg" },
+          },
+        },
+        // [C5/H5] Immunizations: missing status excluded, isSubpotent: true excluded, valid completed with statusReason mapped + statusReason logged
+        {
+          fullUrl: "urn:uuid:imm-nostatus",
+          resource: {
+            resourceType: "Immunization",
+            vaccineCode: { text: "Tetanus" },
+            patient: { reference: "Patient/p1" },
+            occurrenceDateTime: "2025-05-01",
+          },
+        },
+        {
+          fullUrl: "urn:uuid:imm-subpotent",
+          resource: {
+            resourceType: "Immunization",
+            status: "completed",
+            isSubpotent: true,
+            vaccineCode: { text: "Influenza (cold-chain breach)" },
+            patient: { reference: "Patient/p1" },
+            occurrenceDateTime: "2025-10-01",
+          },
+        },
+        {
+          fullUrl: "urn:uuid:imm-notdone",
+          resource: {
+            resourceType: "Immunization",
+            status: "not-done",
+            statusReason: { text: "Patient declined" },
+            vaccineCode: { text: "Pneumococcal" },
+            patient: { reference: "Patient/p1" },
+            occurrenceDateTime: "2025-11-01",
+          },
+        },
+        // [C5] Procedure, DeviceUseStatement, Consent, Flag with missing/invalid status -> excluded
+        {
+          fullUrl: "urn:uuid:proc-badstatus",
+          resource: {
+            resourceType: "Procedure",
+            status: "bogus-status",
+            code: { text: "Appendectomy" },
+            subject: { reference: "Patient/p1" },
+            performedDateTime: "2020-01-01",
+          },
+        },
+        {
+          fullUrl: "urn:uuid:dus-nostatus",
+          resource: {
+            resourceType: "DeviceUseStatement",
+            subject: { reference: "Patient/p1" },
+            device: { display: "Insulin pump" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:flag-nostatus",
+          resource: {
+            resourceType: "Flag",
+            code: { text: "Fall risk" },
+            subject: { reference: "Patient/p1" },
+          },
+        },
+        // [C5] Standalone Devices: entered-in-error excluded, inactive excluded, unattributed excluded, active+attributed kept
+        {
+          fullUrl: "urn:uuid:dev-eie",
+          resource: {
+            resourceType: "Device",
+            status: "entered-in-error",
+            type: { text: "Entered-in-error stent" },
+            patient: { reference: "Patient/p1" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:dev-inactive",
+          resource: {
+            resourceType: "Device",
+            status: "inactive",
+            type: { text: "Explanted port" },
+            patient: { reference: "Patient/p1" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:dev-unattributed",
+          resource: {
+            resourceType: "Device",
+            status: "active",
+            type: { text: "Clinic scale" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:dev-active",
+          resource: {
+            resourceType: "Device",
+            status: "active",
+            type: { text: "Active pacemaker" },
+            patient: { reference: "Patient/p1" },
+          },
+        },
+        // [C5/H5] Consents: missing status excluded, provision.type: "deny" excluded, provision.type: "permit" + code + action kept & logged
+        {
+          fullUrl: "urn:uuid:consent-nostatus",
+          resource: {
+            resourceType: "Consent",
+            patient: { reference: "Patient/p1" },
+            category: [{ text: "Living Will" }],
+          },
+        },
+        {
+          fullUrl: "urn:uuid:consent-deny",
+          resource: {
+            resourceType: "Consent",
+            status: "active",
+            patient: { reference: "Patient/p1" },
+            category: [{ text: "Blood Transfusion Directive" }],
+            provision: { type: "deny", code: [{ text: "Blood transfusion" }] },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:consent-permit",
+          resource: {
+            resourceType: "Consent",
+            status: "active",
+            patient: { reference: "Patient/p1" },
+            category: [{ text: "Organ Donation" }],
+            provision: {
+              type: "permit",
+              code: [{ text: "Organ harvest" }],
+              action: [{ text: "Collect" }],
+            },
+          },
+        },
+      ],
+    };
+
+    const res = IPS_FROM_BUNDLE.fromBundle(bundle);
+    const model = res.model as Extract<typeof res.model, { patient: unknown }>;
+
+    // Patient deceasedDateTime & active: false logged
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Patient" && u.path === "deceasedDateTime")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Patient" && u.path === "active")).toBe(true);
+
+    // [C2] Only confirmed allergy kept; 3 non-confirmed allergies excluded & logged
+    expect(model.allergies?.length).toBe(1);
+    expect(model.allergies?.[0]?.code.text).toBe("Penicillin");
+    expect(res.clinicalUnmapped.filter((u) => u.resourceType === "AllergyIntolerance" && u.path === "verificationStatus").length).toBe(3);
+
+    // [C3/H5] Only active Heparin MedicationStatement kept; doNotPerform & cancelled MedicationRequests excluded
+    expect(model.medications?.length).toBe(1);
+    expect(model.medications?.[0]?.code.text).toBe("Heparin infusion");
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "MedicationRequest" && u.path === "doNotPerform")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "MedicationRequest" && u.path === "status" && u.reason.includes("cancelled"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Medication" && u.path === "ingredient[0].strength")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "MedicationStatement" && u.path === "dosage")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "MedicationStatement" && u.path === "dosage[0].doseAndRate[0].doseRange")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "MedicationStatement" && u.path === "dosage[0].doseAndRate[0].rateQuantity")).toBe(true);
+
+    // [H5] Condition.recordedDate NOT promoted to onset
+    expect(model.problems?.length).toBe(1);
+    expect(model.problems?.[0]?.onset).toBeUndefined();
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Condition" && u.path === "recordedDate")).toBe(true);
+
+    // [H5] Observation dataAbsentReason / valueSampledData / valueAttachment excluded & logged
+    expect(model.results ?? []).toEqual([]);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Observation" && u.path === "dataAbsentReason")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Observation" && u.path === "valueSampledData")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Observation" && u.path === "valueAttachment")).toBe(true);
+
+    // [C5/H5] Immunizations: only valid not-done kept; missing status & isSubpotent excluded; statusReason logged
+    expect(model.immunizations?.length).toBe(1);
+    expect(model.immunizations?.[0]?.status).toBe("not-done");
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Immunization" && u.path === "status")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Immunization" && u.path === "isSubpotent")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Immunization" && u.path === "statusReason")).toBe(true);
+
+    // [C5] Procedure, DeviceUseStatement, Flag with missing/invalid status excluded & logged
+    expect(model.procedures ?? []).toEqual([]);
+    expect(model.alerts ?? []).toEqual([]);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Procedure" && u.path === "status")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "DeviceUseStatement" && u.path === "status")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Flag" && u.path === "status")).toBe(true);
+
+    // [C5] Standalone Devices: ONLY active + patient-attributed Device kept
+    expect(model.devices?.length).toBe(1);
+    expect(model.devices?.[0]?.code.text).toBe("Active pacemaker");
+    expect(res.clinicalUnmapped.filter((u) => u.resourceType === "Device" && u.path === "status").length).toBe(2);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Device" && u.path === "patient")).toBe(true);
+
+    // [C5/H5] Consents: missing status excluded, deny excluded, permit kept + provision fields logged
+    expect(model.advanceDirectives?.length).toBe(1);
+    expect(model.advanceDirectives?.[0]?.code.text).toBe("Organ Donation");
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Consent" && u.path === "status")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Consent" && u.path === "provision.type" && u.reason.includes("deny"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Consent" && u.path === "provision.type" && u.reason.includes("permit"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Consent" && u.path === "provision.code")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Consent" && u.path === "provision.action")).toBe(true);
+  });
+
+  test("[H6] unrelated lab summaries with derivedFrom/hasMember + effectivePeriod are NOT swallowed into structuralIgnored", () => {
+    const bpBundleWithUnrelatedDerivedLab = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        makePatient("p1", "Doe", "Jane"),
+        {
+          fullUrl: "urn:uuid:bp-1",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "85354-9" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:00:00Z",
+            component: [
+              { code: { coding: [{ system: "http://loinc.org", code: "8480-6" }] }, valueQuantity: { value: 120, unit: "mmHg" } },
+              { code: { coding: [{ system: "http://loinc.org", code: "8462-4" }] }, valueQuantity: { value: 80, unit: "mmHg" } },
+            ],
+          },
+        },
+        {
+          fullUrl: "urn:uuid:creatinine-raw",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "2160-0", display: "Creatinine" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:00:00Z",
+            valueQuantity: { value: 1.1, unit: "mg/dL" },
+          },
+        },
+        // Unrelated derived lab summary (derivedFrom + effectivePeriod, NOT BP-related)
+        {
+          fullUrl: "urn:uuid:egfr-summary",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "62238-1", display: "eGFR" }] },
+            subject: { reference: "Patient/p1" },
+            effectivePeriod: { start: "2026-04-01T00:00:00Z", end: "2026-04-01T23:59:00Z" },
+            derivedFrom: [{ reference: "urn:uuid:creatinine-raw" }],
+            valueQuantity: { value: 78, unit: "mL/min" },
+          },
+        },
+      ],
+    };
+
+    const bpRes = BP_SMBP_FROM_BUNDLE.fromBundle(bpBundleWithUnrelatedDerivedLab);
+    expect(bpRes.structuralIgnored.some((i) => i.entryIndex === 3)).toBe(false);
+    expect(bpRes.clinicalUnmapped.some((u) => u.entryIndex === 3 && u.resourceType === "Observation")).toBe(true);
+
+    const cgmBundleWithUnrelatedPanel = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        makePatient("p1", "Doe", "Jane"),
+        {
+          fullUrl: "urn:uuid:g-1",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "99504-3" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:00:00Z",
+            valueQuantity: { value: 112, unit: "mg/dL", code: "mg/dL" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:lipid-ldl",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "2089-1", display: "LDL Cholesterol" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:00:00Z",
+            valueQuantity: { value: 135, unit: "mg/dL" },
+          },
+        },
+        // Unrelated lipid panel grouper (hasMember + effectivePeriod, NOT CGM-related)
+        {
+          fullUrl: "urn:uuid:lipid-panel",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "24331-1", display: "Lipid panel" }] },
+            subject: { reference: "Patient/p1" },
+            effectivePeriod: { start: "2026-04-01T00:00:00Z", end: "2026-04-01T23:59:00Z" },
+            hasMember: [{ reference: "urn:uuid:lipid-ldl" }],
+          },
+        },
+      ],
+    };
+
+    const cgmRes = CGM_AGP_FROM_BUNDLE.fromBundle(cgmBundleWithUnrelatedPanel);
+    expect(cgmRes.structuralIgnored.some((i) => i.entryIndex === 3)).toBe(false);
+    expect(cgmRes.clinicalUnmapped.some((u) => u.entryIndex === 3 && u.resourceType === "Observation")).toBe(true);
+  });
+
+  test("[M1] paired HR dropped on BP duplicate-minute dedupe is NOT counted in mappedEntries and IS logged; BP/CGM extra fields & multi-device & Patient deceased/inactive are logged", () => {
+    const longBpNote = "Patient reported mild headache and took 5mg amlodipine thirty minutes before reading; ".repeat(3).trim();
+    const bpBundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        makePatient("p1", "Doe", "Jane", { deceasedBoolean: true, active: false }),
+        { fullUrl: "urn:uuid:dev-a", resource: { resourceType: "Device", deviceName: [{ name: "Omron A" }] } },
+        { fullUrl: "urn:uuid:dev-b", resource: { resourceType: "Device", deviceName: [{ name: "Withings B" }] } },
+        // First BP at 08:00 (kept, has extra MAP component, long note + 2nd note, interpretation, method, device A)
+        {
+          fullUrl: "urn:uuid:bp-keep",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "85354-9" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:00:00Z",
+            device: { reference: "urn:uuid:dev-a" },
+            interpretation: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", code: "H", display: "High" }] }],
+            method: { text: "Oscillometric automatic cuff" },
+            note: [{ text: longBpNote }, { text: "Second clinician note" }],
+            component: [
+              { code: { coding: [{ system: "http://loinc.org", code: "8480-6" }] }, valueQuantity: { value: 142, unit: "mmHg" } },
+              { code: { coding: [{ system: "http://loinc.org", code: "8462-4" }] }, valueQuantity: { value: 90, unit: "mmHg" } },
+              { code: { coding: [{ system: "http://loinc.org", code: "8478-0", display: "Mean blood pressure" }] }, valueQuantity: { value: 107, unit: "mmHg" } },
+            ],
+          },
+        },
+        // Duplicate-minute BP at 08:00 (dropped on dedupe; will be paired with hr-2!)
+        {
+          fullUrl: "urn:uuid:bp-dup",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "85354-9" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:00:30Z",
+            component: [
+              { code: { coding: [{ system: "http://loinc.org", code: "8480-6" }] }, valueQuantity: { value: 138, unit: "mmHg" } },
+              { code: { coding: [{ system: "http://loinc.org", code: "8462-4" }] }, valueQuantity: { value: 86, unit: "mmHg" } },
+            ],
+          },
+        },
+        // Second kept BP at 09:00 referencing Device B (triggers multi-device re-attribution log)
+        {
+          fullUrl: "urn:uuid:bp-2",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "85354-9" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T09:00:00Z",
+            device: { reference: "urn:uuid:dev-b" },
+            component: [
+              { code: { coding: [{ system: "http://loinc.org", code: "8480-6" }] }, valueQuantity: { value: 126, unit: "mmHg" } },
+              { code: { coding: [{ system: "http://loinc.org", code: "8462-4" }] }, valueQuantity: { value: 82, unit: "mmHg" } },
+            ],
+          },
+        },
+        // Paired HR #1 at 08:00 -> attaches to bp-keep (KEPT)
+        {
+          fullUrl: "urn:uuid:hr-1",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "8867-4" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:00:00Z",
+            valueQuantity: { value: 74, unit: "{beats}/min" },
+          },
+        },
+        // Paired HR #2 at 08:00 -> attaches to bp-dup, which is DROPPED on dedupe!
+        {
+          fullUrl: "urn:uuid:hr-2",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "8867-4" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:00:30Z",
+            valueQuantity: { value: 79, unit: "/min" },
+          },
+        },
+      ],
+    };
+
+    const res = BP_SMBP_FROM_BUNDLE.fromBundle(bpBundle);
+    expect(res.model.readings.length).toBe(2);
+    expect(res.model.readings[0]!.heartRateBpm).toBe(74);
+    // Mapped entries: Patient (0), Device A (1), bp-keep (3), bp-2 (5), hr-1 (6) = 5 (NOT bp-dup, hr-2, or Device B!)
+    expect(res.mappedEntries).toBe(5);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 7 && u.reason.includes("Paired standalone heart rate"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 3 && u.path === "component" && u.summary?.includes("Mean blood pressure"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 3 && u.path === "note" && u.reason.includes("160 UTF-8 bytes"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 3 && u.path === "note" && u.reason.includes("first note only"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 3 && u.path === "interpretation")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.entryIndex === 3 && u.path === "method")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.path === "device" && u.reason.includes("Multiple distinct devices"))).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Patient" && u.path === "deceasedBoolean")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Patient" && u.path === "active")).toBe(true);
+  });
+
+  test("[M5] effectiveInstant support and mixed naive vs explicit-offset timestamp detection (bp-smbp & cgm-agp)", () => {
+    const tExplicit = parseFhirTimestamp("2026-04-01T08:00:00-05:00")!;
+    const tNaive = parseFhirTimestamp("2026-04-01T08:30:00")!;
+    const summary = analyzeTimestampOffsets([tExplicit, tNaive]);
+    expect(summary.hasMixedNaiveAndExplicit).toBe(true);
+    expect(summary.dominantOffsetMinutes).toBe(-300);
+    expect(summary.explicitCount).toBe(1);
+    expect(summary.naiveCount).toBe(1);
+
+    // BP: effectiveInstant works, and naive timestamp mixed with -05:00 is excluded rather than silently shifted to 03:30-05:00
+    const bpMixed = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        makePatient("p1", "Doe", "Jane"),
+        {
+          fullUrl: "urn:uuid:bp-inst",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "85354-9" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveInstant: "2026-04-01T08:00:00-05:00",
+            component: [
+              { code: { coding: [{ system: "http://loinc.org", code: "8480-6" }] }, valueQuantity: { value: 120, unit: "mmHg" } },
+              { code: { coding: [{ system: "http://loinc.org", code: "8462-4" }] }, valueQuantity: { value: 80, unit: "mmHg" } },
+            ],
+          },
+        },
+        {
+          fullUrl: "urn:uuid:bp-naive",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "85354-9" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:30:00",
+            component: [
+              { code: { coding: [{ system: "http://loinc.org", code: "8480-6" }] }, valueQuantity: { value: 140, unit: "mmHg" } },
+              { code: { coding: [{ system: "http://loinc.org", code: "8462-4" }] }, valueQuantity: { value: 90, unit: "mmHg" } },
+            ],
+          },
+        },
+      ],
+    };
+    const bpRes = BP_SMBP_FROM_BUNDLE.fromBundle(bpMixed);
+    expect(bpRes.model.readings).toEqual([{ time: "2026-04-01T08:00-05:00", systolicMmHg: 120, diastolicMmHg: 80 }]);
+    expect(bpRes.clinicalUnmapped.some((u) => u.entryIndex === 2 && u.path === "effectiveDateTime" && u.reason.includes("Naive"))).toBe(true);
+
+    // CGM: effectiveInstant + multi-device + Patient deceasedBoolean + mixed naive/offset timestamp
+    const cgmMixed = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        makePatient("p1", "Doe", "Jane", { deceasedBoolean: true, active: false }),
+        { fullUrl: "urn:uuid:dev-1", resource: { resourceType: "Device", deviceName: [{ name: "Dexcom G7" }] } },
+        { fullUrl: "urn:uuid:dev-2", resource: { resourceType: "Device", deviceName: [{ name: "Libre 3" }] } },
+        {
+          fullUrl: "urn:uuid:g-inst-1",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "99504-3" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveInstant: "2026-04-01T08:00:00-05:00",
+            device: { reference: "urn:uuid:dev-1" },
+            valueQuantity: { value: 105, unit: "mg/dL", code: "mg/dL" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:g-inst-2",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "99504-3" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveInstant: "2026-04-01T08:05:00-05:00",
+            device: { reference: "urn:uuid:dev-2" },
+            valueQuantity: { value: 112, unit: "mg/dL", code: "mg/dL" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:g-naive",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "99504-3" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-04-01T08:10:00",
+            valueQuantity: { value: 199, unit: "mg/dL", code: "mg/dL" },
+          },
+        },
+      ],
+    };
+    const cgmRes = CGM_AGP_FROM_BUNDLE.fromBundle(cgmMixed);
+    expect(cgmRes.model.readings).toEqual([
+      { time: "2026-04-01T08:00-05:00", mgdl: 105 },
+      { time: "2026-04-01T08:05-05:00", mgdl: 112 },
+    ]);
+    expect(cgmRes.clinicalUnmapped.some((u) => u.entryIndex === 5 && u.path === "effectiveDateTime" && u.reason.includes("Naive"))).toBe(true);
+    expect(cgmRes.clinicalUnmapped.some((u) => u.path === "device" && u.reason.includes("Multiple distinct devices"))).toBe(true);
+    expect(cgmRes.clinicalUnmapped.some((u) => u.resourceType === "Patient" && u.path === "deceasedBoolean")).toBe(true);
+    expect(cgmRes.clinicalUnmapped.some((u) => u.resourceType === "Patient" && u.path === "active")).toBe(true);
+
+    // Direct validateQuantity helper unit checks
+    expect(validateQuantity({ value: 120, unit: "mmHg", code: "mm[Hg]" }, { label: "BP", allowedUnits: new Set(["mm[hg]", "mmhg"]) }).ok).toBe(true);
+    expect(validateQuantity({ value: 160, unit: "hPa" }, { label: "BP", allowedUnits: new Set(["mm[hg]", "mmhg"]) }).ok).toBe(false);
+    expect(validateQuantity({ value: 40, comparator: "<", unit: "mg/dL" }, { label: "Glucose", allowedUnits: new Set(["mg/dl"]) }).ok).toBe(false);
   });
 });

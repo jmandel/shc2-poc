@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join, relative } from "node:path";
 import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
 import { pack } from "../src/card.ts";
+import { asBufferSource } from "../src/encoding.ts";
 import {
   callCodecExport,
   encodeCodec,
@@ -20,135 +21,41 @@ import {
   parseDecodedOutput,
   readCodecInfo,
   sha256,
-  type CodecInfo,
 } from "../src/host.ts";
 import { validateRegistryEntry, type RegistryEntry } from "../src/registry.ts";
 import { qrVersionForBytes } from "../src/transport.ts";
 import { auditWasm } from "../src/wasm-audit.ts";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
-import { normalize } from "../codecs/cycle-log/model.ts";
+import { normalize } from "../codecs/cycle-log/model-lib.ts";
 import { SAMPLES as CYCLE_LOG_SAMPLES } from "../codecs/cycle-log/sample.ts";
-import { EXTENSION_SPECS } from "../site/extensions.ts";
-import { FHIR_GENERIC_EXAMPLES } from "../site/catalog.ts";
+import {
+  ALL_CODECS,
+  EXTENSION_SPECS,
+  FHIR_GENERIC_EXAMPLES,
+  REPO_ROOT,
+  type CodecManifest,
+  type CodecName,
+  type DemoCardMeasurement,
+  type DomainSampleMeasurement,
+  type FhirGenericSampleMeasurement,
+  type MeasurementsFile,
+} from "./codec-catalog.ts";
 import { buildDemoIssuer } from "../site/demo-issuer.ts";
 import { qrVersionText } from "../site/shared/terms.ts";
 import { runGenSchemas } from "./gen-schema.ts";
 
-export const REPO_ROOT = join(import.meta.dir, "..");
-
-export const ALL_CODECS = [
-  "fhir-generic",
-  "cycle-log",
-  "ips-full",
-  "ecg-strip",
-  "cgm-agp",
-  "dental-chart",
-  "pgx-cpic",
-  "bp-smbp",
-  "cied-implant",
-  "adi-polst",
-  "insurance-card",
-  "eye-exam",
-  "oncology-mcode",
-  "growth-chart",
-  "genetic-pedigree",
-] as const;
-
-export type CodecName = (typeof ALL_CODECS)[number];
+export {
+  ALL_CODECS,
+  REPO_ROOT,
+  type CodecManifest,
+  type CodecName,
+  type DemoCardMeasurement,
+  type DomainSampleMeasurement,
+  type FhirGenericSampleMeasurement,
+  type MeasurementsFile,
+};
 
 export const FHIR_GENERIC_SAMPLES = FHIR_GENERIC_EXAMPLES;
-
-export interface CodecManifest {
-  name: CodecName;
-  addressing: "registered" | "hash-addressed";
-  id: number | null;
-  module: string;
-  sha256: string;
-  wasmBytes: number;
-  brotliBytes: number;
-  exports: string[];
-  declaredMaxMemoryPages: number | null;
-  canonical: boolean;
-  fhirVersion: string;
-  bundleType: string | null;
-  hasEncode: boolean;
-  preserveOriginalIds: boolean;
-  shcInfo: CodecInfo;
-  sampleCount: number;
-}
-
-export interface FhirGenericSampleMeasurement {
-  name: string;
-  file: string;
-  origJsonBytes: number;
-  preparedJsonBytes: number;
-  payloadBytes: number;
-  preserveIdsPayloadBytes: number;
-  rawDeflateBytes: number;
-  deflateQrL: number | null;
-  cardBytes: number;
-  preserveIdsCardBytes: number;
-  qrL: number | null;
-  qrM: number | null;
-  fhirBytes: number;
-  entries: number;
-  ratio: number;
-  decodeMs: number;
-}
-
-export interface DomainSampleMeasurement {
-  name: string;
-  title: string;
-  file?: string;
-  payloadBytes: number;
-  cardBytes: number;
-  qrL: number | null;
-  qrM: number | null;
-  fhirBytes: number;
-  entries: number;
-  deflateBytes: number;
-  deflateQrL: number | null;
-  fhirGenericBytes: number;
-  fhirGenericQrL: number | null;
-  ratio: number;
-  decodeMs: number;
-}
-
-export interface DemoCardMeasurement {
-  id: string;
-  kind: string;
-  modeBadge: string;
-  title: string;
-  codecName: string;
-  cardBytes: number;
-  qrL: number | null;
-  isLinkForm: boolean;
-  hashPrefix: string | null;
-  shlPath: string | null;
-  shlJweBytes: number | null;
-}
-
-export interface MeasurementsFile {
-  qrForm: "viewer";
-  codecs: {
-    "fhir-generic": { samples: FhirGenericSampleMeasurement[] };
-    "cycle-log": { samples: DomainSampleMeasurement[] };
-    "ips-full": { samples: DomainSampleMeasurement[] };
-    "ecg-strip": { samples: DomainSampleMeasurement[] };
-    "cgm-agp": { samples: DomainSampleMeasurement[] };
-    "dental-chart": { samples: DomainSampleMeasurement[] };
-    "pgx-cpic": { samples: DomainSampleMeasurement[] };
-    "bp-smbp": { samples: DomainSampleMeasurement[] };
-    "cied-implant": { samples: DomainSampleMeasurement[] };
-    "adi-polst": { samples: DomainSampleMeasurement[] };
-    "insurance-card": { samples: DomainSampleMeasurement[] };
-    "eye-exam": { samples: DomainSampleMeasurement[] };
-    "oncology-mcode": { samples: DomainSampleMeasurement[] };
-    "growth-chart": { samples: DomainSampleMeasurement[] };
-    "genetic-pedigree": { samples: DomainSampleMeasurement[] };
-  };
-  demoCards: DemoCardMeasurement[];
-}
 
 const utf8 = new TextEncoder();
 const decUtf8 = new TextDecoder("utf-8", { fatal: true });
@@ -325,7 +232,7 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
     const { bytes: decBytes, decodeMs } = await benchmarkDecode(clMod, enc.bytes, 5);
     const parsed = parseDecodedOutput(decUtf8.decode(decBytes));
     const entries = Array.isArray(parsed.bundle?.entry) ? parsed.bundle.entry.length : 0;
-    const deflateBytes = Bun.deflateSync(decBytes, { level: 9 }).length;
+    const deflateBytes = Bun.deflateSync(asBufferSource(decBytes), { level: 9 }).length;
     const { fhirGenericBytes, fhirGenericQrL } = await measureFhirGenericBaseline(parsed);
     clSamples.push({
       name: s.name,
@@ -362,7 +269,7 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
       const { bytes: decBytes, decodeMs } = await benchmarkDecode(mod, enc.bytes, 5);
       const parsed = parseDecodedOutput(decUtf8.decode(decBytes));
       const entries = Array.isArray(parsed.bundle?.entry) ? parsed.bundle.entry.length : 0;
-      const deflateBytes = Bun.deflateSync(decBytes, { level: 9 }).length;
+      const deflateBytes = Bun.deflateSync(asBufferSource(decBytes), { level: 9 }).length;
       const { fhirGenericBytes, fhirGenericQrL } = await measureFhirGenericBaseline(parsed);
       samples.push({
         name: s.name,

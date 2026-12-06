@@ -364,7 +364,7 @@ export type PgxSeverity =
 
 /**
  * One deterministic CPIC drug-gene clinical alert rule embedded in the codec's immutable
- * 2026-03 guideline table (`cpic.rs` / `model.ts`).
+ * 2026-03 guideline table (`cpic.rs` / `test-helpers.ts`).
  *
  * **Not accepted as codec input.** Synthesized on decode into `DetectedIssue` resources
  * tagged `https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived`.
@@ -384,7 +384,7 @@ export interface CpicDrugAlert {
 
 /**
  * Static metadata describing one pharmacogene's wire bit layout, HGNC coding, and built-in
- * CPIC diplotype-to-phenotype lookup table (`GENE_SPECS` in `model.ts`).
+ * CPIC diplotype-to-phenotype lookup table (`GENE_SPECS` in `test-helpers.ts`).
  *
  * **Not accepted as codec input.**
  */

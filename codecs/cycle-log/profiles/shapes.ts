@@ -13,7 +13,7 @@ import {
   BBT_RANGE, BUILTIN_CONDITIONS, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CODED_SERIES, CONDITION_STATUS, EXCLUDE_REASON_KEY, FLOW_VALUE,
   INTERVAL_CODE, LEVELS, LIMITS, OBS, PROCEDURE_CODE, QUESTIONS, QUESTION_NAMES, SKIN_TEMP_RANGE, SLEEP_MAX_MIN, SOURCE_NAME_MAX, SOURCE_VERSION_MAX,
   SYS, VITAL_SIGNS, VOLUME_MAX_ML, answerKey, answerNames, conceptKey, isCodedQuestion, parseConcept, type Code, type ConceptKey,
-} from "../model.ts";
+} from "../model-lib.ts";
 import { DEVICE_REF, SUBJECT, SUBSETTED } from "../to-bundle.ts";
 
 export const BASE_URL = "https://lab.smarthealth.cards";

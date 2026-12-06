@@ -541,7 +541,7 @@ Every loop is bounded by model limits, every count is checked immediately on dec
 
 ### 5.4 Tools module exports (`cycle-log-tools.wasm`)
 
-In addition to the standard codec exports, `cycle-log-tools.wasm` exports four diagnostic functions (`rust/shim.rs`):
+In addition to the standard codec exports, `cycle-log-tools.wasm` exports four diagnostic functions (`rust/tools/src/lib.rs`):
 - `cy_trace(card)`: decodes, verifies canonicality, and returns JSON with `bytes`, `symbols`, `categories` (27 categories: 25 model sections plus `declarations` and `stringPool`), `modelledBits256`, `cardBits256`, `terminationBits256`, `mode`, `poolBytes`, `poolMode`, `poolRawBytes`, `poolStrings`, `decisions`, and `work`.
 - `cy_cost(input, is_model)`: returns `card`, `work`, `decisions`, `facts`, `bundleBytes`, `memoryBytes`, and `estInstructions = 5_000_000 + 9_500 * work + 8 * bundleBytes + 12_000 * facts`.
 - `cy_sizes(model)`: returns `modelled`, `plain`, and `decisions` (with a `65,536`-byte cap so oversized models can still be measured).

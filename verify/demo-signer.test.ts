@@ -14,6 +14,7 @@ import {
   type Jwks,
 } from "../src/auth.ts";
 import { packInnerBody, type Card } from "../src/card.ts";
+import { asBufferSource } from "../src/encoding.ts";
 import { hex, sha256 } from "../src/host.ts";
 import { auditWasm } from "../src/wasm-audit.ts";
 import {
@@ -43,16 +44,17 @@ const demoKeyJson = JSON.parse(
 };
 
 describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () => {
-  test("passes auditWasm with 0 imports, 0 floats, 0 SIMD, 0 start section, <= 256 memory pages", async () => {
-    const audit = auditWasm(signerWasmBytes, { mode: "any", maxMemoryPages: 256 });
-    const nonExportViolations = audit.violations.filter(
-      (v) => v !== "unexpected export shc_sign_seed (kind 0)",
-    );
-    expect(nonExportViolations).toEqual([]);
+  test("passes auditWasm (mode: signer) with 0 imports, 0 floats, 0 SIMD, 0 start section, <= 256 memory pages", async () => {
+    const audit = auditWasm(signerWasmBytes, { mode: "signer", maxMemoryPages: 256 });
+    expect(audit.violations).toEqual([]);
     expect(audit.sections).not.toContain(2); // zero import section
     expect(audit.sections).not.toContain(8); // zero start section
     expect(audit.memoryMaxPages).toBeDefined();
     expect(audit.memoryMaxPages!).toBeLessThanOrEqual(256);
+
+    // mode: "verifier" must reject shc_sign_seed while mode: "signer" accepts it
+    const verifierAudit = auditWasm(signerWasmBytes, { mode: "verifier", maxMemoryPages: 256 });
+    expect(verifierAudit.violations).toContain("unexpected export shc_sign_seed (kind 0)");
 
     const mod = await WebAssembly.compile(signerWasmBytes);
     expect(WebAssembly.Module.imports(mod)).toEqual([]);
@@ -62,6 +64,29 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
     expect(exportNames).toEqual(["memory", "shc_alloc", "shc_sign_seed"]);
 
     expect(hex(await sha256(signerWasmBytes))).toBe(ML_DSA_65_DEMO_SIGNER_WASM_SHA256);
+  });
+
+  test("enforces ML_DSA_65_DEMO_SIGNER_WASM_SHA256 pin and rejects tampered WASM bytes", async () => {
+    const privSeed = decodeMlDsa65PrivateKey(demoKeyJson.privateJwk);
+    const msg = new TextEncoder().encode("tamper-pin-check");
+    const tampered = signerWasmBytes.slice();
+    tampered[tampered.length - 1] ^= 0x01;
+
+    await expect(signMlDsa65Wasm(tampered, privSeed, msg)).rejects.toThrow(/SHA-256 mismatch/);
+
+    // Explicit wrong expectedSha256 also rejects genuine bytes
+    await expect(
+      signMlDsa65Wasm(signerWasmBytes, privSeed, msg, undefined, {
+        expectedSha256: "0".repeat(64),
+      }),
+    ).rejects.toThrow(/SHA-256 mismatch/);
+
+    // skipPinCheck allows bypassing pin check in tests
+    const sig = await signMlDsa65Wasm(signerWasmBytes, privSeed, msg, undefined, {
+      expectedSha256: "0".repeat(64),
+      skipPinCheck: true,
+    });
+    expect(sig.length).toBe(ML_DSA_65_SIG_BYTES);
   });
 
   test("signs with site/demo-key.jwk.json and cross-verifies with Bun WebCrypto + verify/ml-dsa-65.wasm", async () => {
@@ -91,8 +116,8 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
       const nativeOk = await crypto.subtle.verify(
         { name: "ML-DSA-65" },
         webCryptoPubKey,
-        sig,
-        msg,
+        asBufferSource(sig),
+        asBufferSource(msg),
       );
       expect(nativeOk).toBe(true);
 
@@ -103,7 +128,7 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
       // Tampered signature must fail both verifiers
       const badSig = sig.slice();
       badSig[badSig.length >> 1] ^= 0x40;
-      expect(await crypto.subtle.verify({ name: "ML-DSA-65" }, webCryptoPubKey, badSig, msg)).toBe(
+      expect(await crypto.subtle.verify({ name: "ML-DSA-65" }, webCryptoPubKey, badSig, asBufferSource(msg))).toBe(
         false,
       );
       expect(await verifyMlDsa65Wasm(pubBytes, msg, badSig, verifierWasmBytes)).toBe(false);
@@ -113,7 +138,7 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
         const badMsg = msg.slice();
         badMsg[0] ^= 0x01;
         expect(
-          await crypto.subtle.verify({ name: "ML-DSA-65" }, webCryptoPubKey, sig, badMsg),
+          await crypto.subtle.verify({ name: "ML-DSA-65" }, webCryptoPubKey, asBufferSource(sig), badMsg),
         ).toBe(false);
         expect(await verifyMlDsa65Wasm(pubBytes, badMsg, sig, verifierWasmBytes)).toBe(false);
       }

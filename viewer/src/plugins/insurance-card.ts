@@ -7,13 +7,12 @@
  * pharmacy RxBIN/RxPCN/RxGroup/RxID routing, PCP & PBM extensions, costToBeneficiary),
  * and optional InsurancePlan (SBC deductible, out-of-pocket max, medical & pharmacy tiers).
  */
-import { esc } from "../render.ts";
+import { bundleResources, codingsOf, esc, fmtDate, pluginCssFor, profilesOf } from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 const intFmt = new Intl.NumberFormat("en-US");
 const usdWholeFmt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const usdCentsFmt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 interface ContactEntry {
   role: string;
@@ -68,30 +67,6 @@ interface InsuranceModel {
 
 /* ---------- Pure FHIR scoring (zero codec coupling) ---------- */
 
-function bundleResources(bundle: any): any[] {
-  if (!bundle || typeof bundle !== "object" || !Array.isArray(bundle.entry)) return [];
-  const out: any[] = [];
-  for (const e of bundle.entry) {
-    if (e?.resource && typeof e.resource === "object") out.push(e.resource);
-  }
-  return out;
-}
-
-function codingsOf(cc: any): { system: string; code: string; display: string }[] {
-  if (!cc || typeof cc !== "object" || !Array.isArray(cc.coding)) return [];
-  return cc.coding
-    .filter((c: any) => c && typeof c === "object")
-    .map((c: any) => ({
-      system: typeof c.system === "string" ? c.system : "",
-      code: typeof c.code === "string" ? c.code : "",
-      display: typeof c.display === "string" ? c.display : "",
-    }));
-}
-
-function profilesOf(r: any): string[] {
-  return Array.isArray(r?.meta?.profile) ? r.meta.profile.filter((p: unknown) => typeof p === "string") : [];
-}
-
 /**
  * Pure FHIR Bundle scorer for Digital Health Insurance Cards.
  * - 100: CARIN C4DIC profile (`hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC`)
@@ -125,14 +100,6 @@ function formatPersonName(resource: any): string {
   return [given, family].filter(Boolean).join(" ");
 }
 
-function fmtDate(ymd?: string): string {
-  if (!ymd) return "";
-  const s = ymd.slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return ymd;
-  const m = MONTHS[Number(s.slice(5, 7)) - 1] ?? s.slice(5, 7);
-  return `${m} ${Number(s.slice(8, 10))}, ${s.slice(0, 4)}`;
-}
-
 function computeAge(birthDate?: string, refDate?: string): number | null {
   if (!birthDate || !/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) return null;
   const ref = refDate && /^\d{4}-\d{2}-\d{2}/.test(refDate) ? refDate.slice(0, 10) : new Date().toISOString().slice(0, 10);
@@ -163,7 +130,16 @@ function safeTelHref(raw: string): string | null {
 }
 
 function isSafeHttpsUrl(url: string): boolean {
-  return /^https?:\/\/\S+$/i.test(url.trim());
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol !== "https:") return false;
+    if (u.username || u.password) return false;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function findExt(obj: any, suffix: string): any {
@@ -522,7 +498,7 @@ function buildLimitsSvg(benefits: BenefitRow[]): string {
 
 /* ---------- Scoped Styles (.ins-*) ---------- */
 
-const STYLE = `<style>
+const CSS = `
 .ins-who { margin: 0 0 var(--space-2); font-size: var(--fs-base); color: var(--fg-2); display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; }
 .ins-who strong { color: var(--fg-1); }
 
@@ -568,7 +544,7 @@ const STYLE = `<style>
 .ins-contact-k { display: block; font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-3); margin-bottom: 4px; }
 .ins-tel { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-weight: 700; font-size: var(--fs-sm); color: var(--brand-ink); text-decoration: none; overflow-wrap: anywhere; }
 .ins-tel:hover { text-decoration: underline; }
-</style>`;
+`;
 
 /* ---------- Renderer ---------- */
 
@@ -748,7 +724,7 @@ ${m.contacts.length > 0 ? `<div class="ins-contacts">${contactCards}</div>` : `<
 </dl>
 </section>`;
 
-  const html = `${STYLE}\n${headerHtml}\n${alertHtml}\n${walletHtml}\n${noteHtml}\n${kpiHtml}\n${benefitsHtml}\n${contactsHtml}`;
+  const html = `${pluginCssFor({ id: "insurance-card", css: CSS })}${headerHtml}\n${alertHtml}\n${walletHtml}\n${noteHtml}\n${kpiHtml}\n${benefitsHtml}\n${contactsHtml}`;
 
   return {
     html,
@@ -766,4 +742,5 @@ export const insuranceCardPlugin: ViewerPlugin = {
   label: "Health Insurance Card",
   canRender: scoreInsuranceCard,
   render: renderInsuranceCard,
+  css: CSS,
 };

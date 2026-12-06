@@ -6,6 +6,7 @@ import {
   buildBundleRefMap,
   checkExactStatus,
   checkNarrativeObject,
+  checkPatientSafetyFields,
   checkResourceNarrative,
   checkResourceSubject,
   codeableConceptLabel,
@@ -29,6 +30,7 @@ import {
   type FromBundleResult,
   type FromBundleUnmappedItem,
   type IndexedBundleEntry,
+  type SinglePatientScopeOk,
 } from "../../src/from-bundle.ts";
 import type {
   AdministrativeGender,
@@ -52,6 +54,7 @@ import type {
   ObservationEntry,
   ObservationInterpretation,
   Organization,
+  Patient,
   Problem,
   ProblemClinicalStatus,
   Procedure,
@@ -62,7 +65,6 @@ import type {
   VerificationStatus,
 } from "./model.d.ts";
 
-const LOINC_SYSTEM = "http://loinc.org";
 const SNOMED_SYSTEM = "http://snomed.info/sct";
 const OBS_CAT_SYSTEM = "http://terminology.hl7.org/CodeSystem/observation-category";
 const OBS_INTERP_SYSTEM = "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation";
@@ -84,6 +86,19 @@ interface FieldLogCtx {
   entryIndex?: number;
   resourceType: string;
   path: string;
+}
+
+/** Shared mutable projection state threaded cleanly across per-section helpers. */
+interface IpsProjectionContext {
+  readonly refMap: BundleRefMap;
+  readonly scope: SinglePatientScopeOk;
+  readonly clinicalUnmapped: FromBundleUnmappedItem[];
+  readonly structuralIgnored: FromBundleIgnoredItem[];
+  readonly mappedEntries: Set<number>;
+  readonly skippedEntries: Set<number>;
+  readonly entrySectionLoinc: Map<number, string>;
+  readonly sectionOrderedIndices: Map<string, number[]>;
+  summaryDate: string;
 }
 
 /** Replaces unpaired UTF-16 surrogates with U+FFFD so strict JSON/UTF-8 WASM parsers never reject dirty EHR text. */
@@ -450,6 +465,20 @@ function formatQuantityText(raw: unknown): string | undefined {
   return unit ? `${numPart} ${unit}` : numPart;
 }
 
+function formatRatioText(raw: unknown): string | undefined {
+  if (!isRecord(raw)) return undefined;
+  const numStr = formatQuantityText(raw.numerator);
+  const denStr = formatQuantityText(raw.denominator);
+  if (numStr && denStr) return `${numStr} / ${denStr}`;
+  return numStr ?? denStr;
+}
+
+function formatRangeText(raw: unknown): string | undefined {
+  if (!isRecord(raw)) return undefined;
+  const parts = [formatQuantityText(raw.low), formatQuantityText(raw.high)].filter(Boolean);
+  return parts.length > 0 ? parts.join(" – ") : undefined;
+}
+
 function formatReferenceRanges(raw: unknown): string | undefined {
   if (!Array.isArray(raw) || raw.length === 0) return undefined;
   const parts: string[] = [];
@@ -491,6 +520,29 @@ function checkResourceNotes(
     reason: `${resourceType} free-text note not carried by ips-full ${modelName} model`,
     summary: truncateUtf8(texts.join("; "), 140),
   });
+}
+
+/** Validates a required status field against a wire-supported set without silently defaulting. */
+function requireValidStatus<T extends string>(
+  res: FhirResource,
+  entryIndex: number,
+  validSet: ReadonlySet<T>,
+  clinicalUnmapped: FromBundleUnmappedItem[],
+): T | undefined {
+  const raw = typeof res.status === "string" ? res.status.trim() : "";
+  if (raw && validSet.has(raw as T)) {
+    return raw as T;
+  }
+  const resourceType = typeof res.resourceType === "string" ? res.resourceType : "Resource";
+  const actual = raw ? `"${raw}"` : "missing";
+  clinicalUnmapped.push({
+    ...(entryIndex >= 0 ? { entryIndex } : {}),
+    resourceType,
+    path: "status",
+    reason: `${resourceType}.status is ${actual} (cannot safely default to a different status without altering clinical meaning); excluded`,
+    summary: summarizeResource(res),
+  });
+  return undefined;
 }
 
 function extractAuthorOrg(
@@ -729,7 +781,7 @@ function mapMedicationStatus(
   res: FhirResource,
   entryIndex: number,
   clinicalUnmapped: FromBundleUnmappedItem[],
-): MedicationStatus {
+): MedicationStatus | undefined {
   const raw = typeof res.status === "string" ? res.status.trim() : "";
   if (!raw) return "unknown";
   if (res.resourceType === "MedicationRequest") {
@@ -741,8 +793,17 @@ function mapMedicationStatus(
       case "completed":
         return "completed";
       case "stopped":
-      case "cancelled":
         return "stopped";
+      case "cancelled":
+        clinicalUnmapped.push({
+          ...(entryIndex >= 0 ? { entryIndex } : {}),
+          resourceType: "MedicationRequest",
+          path: "status",
+          reason:
+            'MedicationRequest.status is "cancelled" (ips-full MedicationStatement.status has no "cancelled" value and cannot represent a cancelled order as "stopped" without altering clinical meaning); excluded',
+          summary: summarizeResource(res),
+        });
+        return undefined;
       case "draft":
         return "intended";
       case "entered-in-error":
@@ -863,6 +924,1932 @@ function isIpsComposition(res: FhirResource): boolean {
   return res.resourceType === "Composition" && hasCoding(res.type, [IPS_DOC_LOINC]);
 }
 
+function orderedEntriesFor(
+  ctx: IpsProjectionContext,
+  sectionCode: string | undefined,
+  predicate: (entry: IndexedBundleEntry) => boolean,
+): IndexedBundleEntry[] {
+  const out: IndexedBundleEntry[] = [];
+  const seen = new Set<number>();
+  if (sectionCode) {
+    for (const idx of ctx.sectionOrderedIndices.get(sectionCode) ?? []) {
+      const e = ctx.refMap.entries.find((x) => x.entryIndex === idx);
+      if (e && predicate(e) && !seen.has(e.entryIndex)) {
+        seen.add(e.entryIndex);
+        out.push(e);
+      }
+    }
+  }
+  for (const e of ctx.refMap.entries) {
+    if (predicate(e) && !seen.has(e.entryIndex)) {
+      seen.add(e.entryIndex);
+      out.push(e);
+    }
+  }
+  return out;
+}
+
+function indexCompositionSections(ctx: IpsProjectionContext, compEntry: IndexedBundleEntry | undefined): void {
+  if (!compEntry) return;
+  ctx.mappedEntries.add(compEntry.entryIndex);
+  checkResourceNarrative(compEntry.resource, compEntry.entryIndex, ctx.clinicalUnmapped, ctx.structuralIgnored);
+  recordStructuralMeta(compEntry.resource, compEntry.entryIndex, ctx.structuralIgnored);
+
+  const recordSectionTarget = (
+    target: IndexedBundleEntry,
+    secCode: string,
+    list: number[],
+    visited: Set<number>,
+  ) => {
+    if (target.entryIndex < 0 || visited.has(target.entryIndex)) return;
+    visited.add(target.entryIndex);
+    if (!ctx.entrySectionLoinc.has(target.entryIndex)) {
+      ctx.entrySectionLoinc.set(target.entryIndex, secCode);
+    }
+    if (!list.includes(target.entryIndex)) {
+      list.push(target.entryIndex);
+    }
+    if (target.resourceType === "Observation" && Array.isArray(target.resource.hasMember)) {
+      for (const mRef of target.resource.hasMember) {
+        const member = ctx.refMap.resolve(mRef, target.resource);
+        if (member && member.entryIndex >= 0) {
+          recordSectionTarget(member, secCode, list, visited);
+        }
+      }
+    }
+  };
+
+  if (!Array.isArray(compEntry.resource.section)) return;
+  for (let sIdx = 0; sIdx < compEntry.resource.section.length; sIdx++) {
+    const sec = compEntry.resource.section[sIdx];
+    if (!isRecord(sec)) continue;
+    checkNarrativeObject(
+      sec.text,
+      "Composition",
+      compEntry.entryIndex,
+      `section[${sIdx}].text`,
+      ctx.clinicalUnmapped,
+      ctx.structuralIgnored,
+    );
+    const secCode = firstCoding(sec.code)?.code;
+    if (secCode && Array.isArray(sec.entry) && sec.entry.length > 0) {
+      const list = ctx.sectionOrderedIndices.get(secCode) ?? [];
+      const visited = new Set<number>();
+      for (const ref of sec.entry) {
+        const target = ctx.refMap.resolve(ref, compEntry.resource);
+        if (target && target.entryIndex >= 0) {
+          recordSectionTarget(target, secCode, list, visited);
+        }
+      }
+      ctx.sectionOrderedIndices.set(secCode, list);
+    } else if (isRecord(sec.emptyReason)) {
+      const erCode = firstCoding(sec.emptyReason)?.code;
+      const erLabel = codeableConceptLabel(sec.emptyReason) ?? erCode ?? "emptyReason";
+      if (erCode === "nilknown") {
+        ctx.structuralIgnored.push({
+          entryIndex: compEntry.entryIndex,
+          resourceType: "Composition",
+          path: `section[${sIdx}].emptyReason`,
+          reason: "Empty section emptyReason=nilknown ignored (re-synthesized for mandatory IPS sections)",
+        });
+      } else {
+        ctx.clinicalUnmapped.push({
+          entryIndex: compEntry.entryIndex,
+          resourceType: "Composition",
+          path: `section[${sIdx}].emptyReason`,
+          reason: `Section emptyReason (${erLabel}) not preserved verbatim by ips-full`,
+          summary: `${sanitizeText(sec.title, { maxBytes: 80 }) ?? secCode ?? `section[${sIdx}]`}: ${erLabel}`,
+        });
+      }
+    }
+  }
+}
+
+function extractSummaryDate(
+  ctx: IpsProjectionContext,
+  bundle: FhirResource,
+  compEntry: IndexedBundleEntry | undefined,
+): string {
+  const rawDate = compEntry?.resource.date ?? bundle.timestamp;
+  const summaryDate = normalizeFhirDate(rawDate, { stripMidnightUtc: true });
+  if (summaryDate) return summaryDate;
+
+  ctx.clinicalUnmapped.push({
+    ...(compEntry ? { entryIndex: compEntry.entryIndex } : {}),
+    resourceType: compEntry ? "Composition" : "Bundle",
+    path: compEntry ? "date" : "timestamp",
+    reason: "Summary date missing or unparseable; defaulted to 1970-01-01",
+  });
+  return "1970-01-01";
+}
+
+function extractIpsPatient(ctx: IpsProjectionContext): Patient {
+  const patEntry = ctx.scope.primaryPatient;
+  let family = "Unknown";
+  let given: string[] = ["Unknown"];
+  let birthDate = "1900-01-01";
+  let gender: AdministrativeGender = "unknown";
+  let identifier: string | undefined;
+
+  if (patEntry && patEntry.resourceType === "Patient") {
+    const pRes = patEntry.resource;
+    ctx.mappedEntries.add(patEntry.entryIndex);
+    checkResourceNarrative(pRes, patEntry.entryIndex, ctx.clinicalUnmapped, ctx.structuralIgnored);
+    recordStructuralMeta(pRes, patEntry.entryIndex, ctx.structuralIgnored);
+    markSupportingRefs(pRes, ctx.refMap, ctx.mappedEntries, ctx.clinicalUnmapped, ctx.structuralIgnored);
+    checkPatientSafetyFields(pRes, patEntry.entryIndex, "ips-full", ctx.clinicalUnmapped);
+
+    // Check for oversized Patient.name fields before extracting
+    if (Array.isArray(pRes.name)) {
+      for (let nIdx = 0; nIdx < pRes.name.length; nIdx++) {
+        const rawN = pRes.name[nIdx];
+        if (!isRecord(rawN)) continue;
+        if (typeof rawN.family === "string" && utf8ByteLength(rawN.family.trim()) > 512) {
+          sanitizeLoggedText(
+            rawN.family,
+            512,
+            { entryIndex: patEntry.entryIndex, resourceType: "Patient", path: `name[${nIdx}].family` },
+            ctx.clinicalUnmapped,
+          );
+        }
+        if (Array.isArray(rawN.given)) {
+          if (rawN.given.length > 8) {
+            ctx.clinicalUnmapped.push({
+              entryIndex: patEntry.entryIndex,
+              resourceType: "Patient",
+              path: `name[${nIdx}].given`,
+              reason: `Patient had ${rawN.given.length} given names; kept first 8 (ips-full maxItems)`,
+            });
+          }
+          for (let gIdx = 0; gIdx < Math.min(rawN.given.length, 8); gIdx++) {
+            const gVal = rawN.given[gIdx];
+            if (typeof gVal === "string" && utf8ByteLength(gVal.trim()) > 512) {
+              sanitizeLoggedText(
+                gVal,
+                512,
+                { entryIndex: patEntry.entryIndex, resourceType: "Patient", path: `name[${nIdx}].given[${gIdx}]` },
+                ctx.clinicalUnmapped,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    const hn = extractHumanName(pRes.name, { maxNameBytes: 512, maxGiven: 8 });
+    if (hn.family) {
+      family = scrubUnpairedSurrogates(hn.family);
+    } else {
+      ctx.clinicalUnmapped.push({
+        entryIndex: patEntry.entryIndex,
+        resourceType: "Patient",
+        path: "name.family",
+        reason: "Patient family name missing; defaulted to 'Unknown'",
+      });
+    }
+    if (hn.given && hn.given.length > 0) {
+      given = hn.given.map((g) => scrubUnpairedSurrogates(g));
+    } else {
+      ctx.clinicalUnmapped.push({
+        entryIndex: patEntry.entryIndex,
+        resourceType: "Patient",
+        path: "name.given",
+        reason: "Patient given name missing; defaulted to ['Unknown']",
+      });
+    }
+
+    const parsedDob = normalizeFhirDate(pRes.birthDate, { stripMidnightUtc: true });
+    if (parsedDob) {
+      birthDate = parsedDob;
+    } else {
+      ctx.clinicalUnmapped.push({
+        entryIndex: patEntry.entryIndex,
+        resourceType: "Patient",
+        path: "birthDate",
+        reason: "Patient birthDate missing; defaulted to '1900-01-01'",
+      });
+    }
+
+    if (typeof pRes.gender === "string" && pRes.gender.trim()) {
+      const rawGender = pRes.gender.trim();
+      if (VALID_GENDERS.has(rawGender as AdministrativeGender)) {
+        gender = rawGender as AdministrativeGender;
+      } else {
+        ctx.clinicalUnmapped.push({
+          entryIndex: patEntry.entryIndex,
+          resourceType: "Patient",
+          path: "gender",
+          reason: `Unrecognized Patient.gender "${rawGender}" mapped to "unknown"`,
+        });
+      }
+    }
+
+    if (Array.isArray(pRes.identifier)) {
+      let mrVal: string | undefined;
+      let firstVal: string | undefined;
+      for (let iIdx = 0; iIdx < pRes.identifier.length; iIdx++) {
+        const ident = pRes.identifier[iIdx];
+        if (!isRecord(ident)) continue;
+        const val = sanitizeLoggedText(
+          ident.value,
+          512,
+          { entryIndex: patEntry.entryIndex, resourceType: "Patient", path: `identifier[${iIdx}].value` },
+          ctx.clinicalUnmapped,
+        );
+        if (!val) continue;
+        if (!firstVal) firstVal = val;
+        if (!mrVal && hasCoding(ident.type, ["MR"])) {
+          mrVal = val;
+        }
+      }
+      identifier = mrVal ?? firstVal;
+    }
+  } else {
+    ctx.clinicalUnmapped.push({
+      resourceType: "Patient",
+      reason: "No Patient resource found in Bundle; placeholder patient populated",
+    });
+  }
+
+  return {
+    family,
+    given,
+    birthDate,
+    gender,
+    ...(identifier ? { identifier } : {}),
+  };
+}
+
+function extractAuthorAndCustodian(
+  ctx: IpsProjectionContext,
+  compEntry: IndexedBundleEntry | undefined,
+): { author: Organization; custodian?: Organization } {
+  let author: Organization | undefined;
+  let authorEntryIndex: number | undefined;
+
+  if (compEntry && Array.isArray(compEntry.resource.author) && compEntry.resource.author.length > 0) {
+    for (let i = 0; i < compEntry.resource.author.length; i++) {
+      const authorRef = compEntry.resource.author[i];
+      const resolved = ctx.refMap.resolve(authorRef, compEntry.resource);
+      if (resolved) {
+        if (!author) {
+          author = extractAuthorOrg(
+            resolved,
+            ctx.refMap,
+            ctx.mappedEntries,
+            ctx.clinicalUnmapped,
+            ctx.structuralIgnored,
+          );
+          if (author) authorEntryIndex = resolved.entryIndex;
+        } else if (resolved.entryIndex >= 0 && !ctx.mappedEntries.has(resolved.entryIndex)) {
+          ctx.mappedEntries.add(resolved.entryIndex);
+          checkResourceNarrative(resolved.resource, resolved.entryIndex, ctx.clinicalUnmapped, ctx.structuralIgnored);
+          recordStructuralMeta(resolved.resource, resolved.entryIndex, ctx.structuralIgnored);
+          markSupportingRefs(
+            resolved.resource,
+            ctx.refMap,
+            ctx.mappedEntries,
+            ctx.clinicalUnmapped,
+            ctx.structuralIgnored,
+          );
+        }
+      } else if (!author && isRecord(authorRef)) {
+        const disp = sanitizeLoggedText(
+          authorRef.display,
+          512,
+          { entryIndex: compEntry.entryIndex, resourceType: "Composition", path: `author[${i}].display` },
+          ctx.clinicalUnmapped,
+        );
+        if (disp) author = { name: disp };
+      }
+    }
+  }
+  if (!author) {
+    const firstOrg = ctx.refMap.entries.find((e) => e.resourceType === "Organization");
+    if (firstOrg) {
+      author = extractAuthorOrg(
+        firstOrg,
+        ctx.refMap,
+        ctx.mappedEntries,
+        ctx.clinicalUnmapped,
+        ctx.structuralIgnored,
+      );
+      authorEntryIndex = firstOrg.entryIndex;
+    }
+  }
+  if (!author) {
+    author = { name: "Unknown Author" };
+  }
+
+  let custodian: Organization | undefined;
+  if (compEntry && compEntry.resource.custodian) {
+    const custResolved = ctx.refMap.resolve(compEntry.resource.custodian, compEntry.resource);
+    if (custResolved) {
+      if (custResolved.entryIndex !== authorEntryIndex) {
+        const custOrg = extractAuthorOrg(
+          custResolved,
+          ctx.refMap,
+          ctx.mappedEntries,
+          ctx.clinicalUnmapped,
+          ctx.structuralIgnored,
+        );
+        if (custOrg && (custOrg.name !== author.name || custOrg.country !== author.country)) {
+          custodian = custOrg;
+        }
+      }
+    } else if (isRecord(compEntry.resource.custodian)) {
+      const disp = sanitizeLoggedText(
+        compEntry.resource.custodian.display,
+        512,
+        { entryIndex: compEntry.entryIndex, resourceType: "Composition", path: "custodian.display" },
+        ctx.clinicalUnmapped,
+      );
+      if (disp && disp !== author.name) {
+        custodian = { name: disp };
+      }
+    }
+  }
+
+  return { author, custodian };
+}
+
+function projectAllergies(ctx: IpsProjectionContext): Allergy[] {
+  const allergies: Allergy[] = [];
+  for (const e of orderedEntriesFor(ctx, SECTION_LOINC.allergies, (x) => x.resourceType === "AllergyIntolerance")) {
+    const res = e.resource;
+    if (!checkResourceSubject(res, e.entryIndex, ctx.refMap, ctx.scope, ctx.clinicalUnmapped)) {
+      ctx.skippedEntries.add(e.entryIndex);
+      continue;
+    }
+
+    // [C2] ips-full Allergy model has no verificationStatus field; exclude anything other than "confirmed" or omitted.
+    if (res.verificationStatus !== undefined) {
+      const vsCode = firstCoding(res.verificationStatus)?.code;
+      if (vsCode !== "confirmed") {
+        const vsLabel = vsCode ?? codeableConceptLabel(res.verificationStatus) ?? "non-confirmed";
+        ctx.skippedEntries.add(e.entryIndex);
+        ctx.clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: e.resourceType,
+          path: "verificationStatus",
+          reason: `AllergyIntolerance.verificationStatus is "${vsLabel}" (ips-full Allergy model cannot represent non-confirmed verificationStatus without altering clinical meaning); excluded`,
+          summary: summarizeResource(res),
+        });
+        continue;
+      }
+    }
+
+    if (allergies.length >= CAPS.allergies) {
+      ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        reason: `Exceeded ips-full maximum of ${CAPS.allergies} allergies`,
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+    const code = extractIpsConcept(
+      res.code,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "code" },
+      ctx.clinicalUnmapped,
+    );
+    if (!code) {
+      ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "code",
+        reason: "AllergyIntolerance missing code; skipped",
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+
+    ctx.mappedEntries.add(e.entryIndex);
+    checkResourceNarrative(res, e.entryIndex, ctx.clinicalUnmapped, ctx.structuralIgnored);
+    recordStructuralMeta(res, e.entryIndex, ctx.structuralIgnored);
+    markSupportingRefs(res, ctx.refMap, ctx.mappedEntries, ctx.clinicalUnmapped, ctx.structuralIgnored);
+
+    const item: Allergy = { code };
+    const cs = firstCoding(res.clinicalStatus)?.code;
+    if (cs && VALID_ALLERGY_CLINICAL.has(cs as AllergyClinicalStatus)) {
+      item.clinicalStatus = cs as AllergyClinicalStatus;
+    }
+    if (Array.isArray(res.category)) {
+      for (const cat of res.category) {
+        if (typeof cat === "string" && VALID_ALLERGY_CAT.has(cat as AllergyCategory)) {
+          item.category = cat as AllergyCategory;
+          break;
+        }
+      }
+    }
+    if (typeof res.criticality === "string" && VALID_CRITICALITY.has(res.criticality as AllergyCriticality)) {
+      item.criticality = res.criticality as AllergyCriticality;
+    }
+    if (Array.isArray(res.reaction) && isRecord(res.reaction[0])) {
+      const r0 = res.reaction[0];
+      if (Array.isArray(r0.manifestation) && r0.manifestation.length > 0) {
+        const manif = extractIpsConcept(
+          r0.manifestation[0],
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "reaction[0].manifestation[0]" },
+          ctx.clinicalUnmapped,
+        );
+        if (manif) item.reaction = manif;
+        if (r0.manifestation.length > 1) {
+          const extras = r0.manifestation
+            .slice(1)
+            .map((m) => codeableConceptLabel(m))
+            .filter(Boolean)
+            .join(", ");
+          ctx.clinicalUnmapped.push({
+            entryIndex: e.entryIndex,
+            resourceType: e.resourceType,
+            path: "reaction[0].manifestation",
+            reason: `AllergyIntolerance reaction had ${r0.manifestation.length} manifestations; ips-full carries first only`,
+            ...(extras ? { summary: extras } : {}),
+          });
+        }
+      } else if (typeof r0.description === "string") {
+        const desc = sanitizeLoggedText(
+          r0.description,
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "reaction[0].description" },
+          ctx.clinicalUnmapped,
+        );
+        if (desc) item.reaction = { text: desc };
+      }
+      if (typeof r0.severity === "string" && VALID_SEVERITY.has(r0.severity as Severity)) {
+        item.severity = r0.severity as Severity;
+      }
+      if (res.reaction.length > 1) {
+        ctx.clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: e.resourceType,
+          path: "reaction",
+          reason: `AllergyIntolerance had ${res.reaction.length} reaction entries; ips-full carries first only`,
+          summary: summarizeResource(res),
+        });
+      }
+    }
+
+    const onset = normalizeFhirDate(
+      res.onsetDateTime ??
+        (isRecord(res.onsetPeriod) ? res.onsetPeriod.start : undefined) ??
+        res.onsetString,
+      { stripMidnightUtc: true },
+    );
+    if (onset) {
+      item.onset = onset;
+    } else if (typeof res.onsetString === "string" && res.onsetString.trim()) {
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "onsetString",
+        reason: "AllergyIntolerance non-date onsetString not carried by ips-full Allergy model",
+        summary: truncateUtf8(res.onsetString.trim(), 140),
+      });
+    } else if (isRecord(res.onsetAge)) {
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "onsetAge",
+        reason: "AllergyIntolerance onsetAge not carried by ips-full Allergy model",
+        summary: formatQuantityText(res.onsetAge) ?? summarizeResource(res),
+      });
+    } else if (isRecord(res.onsetRange)) {
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "onsetRange",
+        reason: "AllergyIntolerance onsetRange not carried by ips-full Allergy model",
+        summary: summarizeResource(res),
+      });
+    }
+
+    checkResourceNotes(res, e.entryIndex, "AllergyIntolerance", "Allergy", ctx.clinicalUnmapped);
+    allergies.push(item);
+  }
+  return allergies;
+}
+
+function projectProblems(ctx: IpsProjectionContext): Problem[] {
+  const problems: Problem[] = [];
+  for (const e of orderedEntriesFor(ctx, SECTION_LOINC.problems, (x) => x.resourceType === "Condition")) {
+    const res = e.resource;
+    if (!checkResourceSubject(res, e.entryIndex, ctx.refMap, ctx.scope, ctx.clinicalUnmapped)) {
+      ctx.skippedEntries.add(e.entryIndex);
+      continue;
+    }
+    if (problems.length >= CAPS.problems) {
+      ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        reason: `Exceeded ips-full maximum of ${CAPS.problems} problems`,
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+    const code = extractIpsConcept(
+      res.code,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "code" },
+      ctx.clinicalUnmapped,
+    );
+    if (!code) {
+      ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "code",
+        reason: "Condition missing code; skipped",
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+
+    ctx.mappedEntries.add(e.entryIndex);
+    checkResourceNarrative(res, e.entryIndex, ctx.clinicalUnmapped, ctx.structuralIgnored);
+    recordStructuralMeta(res, e.entryIndex, ctx.structuralIgnored);
+    markSupportingRefs(res, ctx.refMap, ctx.mappedEntries, ctx.clinicalUnmapped, ctx.structuralIgnored);
+
+    const item: Problem = { code };
+    const cs = firstCoding(res.clinicalStatus)?.code;
+    if (cs && VALID_PROBLEM_CLINICAL.has(cs as ProblemClinicalStatus)) {
+      item.clinicalStatus = cs as ProblemClinicalStatus;
+    }
+    const vs = firstCoding(res.verificationStatus)?.code;
+    if (vs && VALID_VERIFICATION.has(vs as VerificationStatus)) {
+      item.verificationStatus = vs as VerificationStatus;
+    }
+    const sev = extractSeverity(
+      res.severity,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "severity" },
+      ctx.clinicalUnmapped,
+    );
+    if (sev) item.severity = sev;
+
+    const directOnset = normalizeFhirDate(
+      res.onsetDateTime ?? (isRecord(res.onsetPeriod) ? res.onsetPeriod.start : undefined),
+      { stripMidnightUtc: true },
+    );
+    if (directOnset) {
+      item.onset = directOnset;
+    } else if (typeof res.onsetString === "string" && res.onsetString.trim()) {
+      const parsedStr = normalizeFhirDate(res.onsetString, { stripMidnightUtc: true });
+      if (parsedStr) {
+        item.onset = parsedStr;
+      } else {
+        ctx.clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Condition",
+          path: "onsetString",
+          reason: "Condition non-date onsetString not carried by ips-full Problem model",
+          summary: truncateUtf8(res.onsetString.trim(), 140),
+        });
+      }
+    } else if (isRecord(res.onsetAge)) {
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: "Condition",
+        path: "onsetAge",
+        reason: "Condition onsetAge not carried by ips-full Problem model",
+        summary: formatQuantityText(res.onsetAge) ?? summarizeResource(res),
+      });
+    } else if (isRecord(res.onsetRange)) {
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: "Condition",
+        path: "onsetRange",
+        reason: "Condition onsetRange not carried by ips-full Problem model",
+        summary: summarizeResource(res),
+      });
+    } else if (typeof res.recordedDate === "string" && res.recordedDate.trim()) {
+      // [H5] Never silently promote Condition.recordedDate to onsetDateTime.
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: "Condition",
+        path: "recordedDate",
+        reason: "Condition.recordedDate not carried by ips-full Problem model (not promoted to onsetDateTime)",
+        summary: truncateUtf8(res.recordedDate.trim(), 80),
+      });
+    }
+
+    if (
+      res.abatementDateTime ||
+      isRecord(res.abatementPeriod) ||
+      isRecord(res.abatementAge) ||
+      (typeof res.abatementString === "string" && res.abatementString.trim())
+    ) {
+      const path = res.abatementDateTime
+        ? "abatementDateTime"
+        : isRecord(res.abatementPeriod)
+          ? "abatementPeriod"
+          : isRecord(res.abatementAge)
+            ? "abatementAge"
+            : "abatementString";
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: "Condition",
+        path,
+        reason: "Condition abatement not carried by ips-full Problem model",
+        summary: summarizeResource(res),
+      });
+    }
+    checkResourceNotes(res, e.entryIndex, "Condition", "Problem", ctx.clinicalUnmapped);
+
+    problems.push(item);
+  }
+  return problems;
+}
+
+function projectMedications(ctx: IpsProjectionContext): Medication[] {
+  const medications: Medication[] = [];
+  const loggedMedStrength = new WeakSet<FhirResource>();
+
+  for (const e of orderedEntriesFor(
+    ctx,
+    SECTION_LOINC.medications,
+    (x) => x.resourceType === "MedicationStatement" || x.resourceType === "MedicationRequest",
+  )) {
+    const res = e.resource;
+    if (!checkResourceSubject(res, e.entryIndex, ctx.refMap, ctx.scope, ctx.clinicalUnmapped)) {
+      ctx.skippedEntries.add(e.entryIndex);
+      continue;
+    }
+
+    // [C3] Never project MedicationRequest.doNotPerform === true as an active/ordinary medication.
+    if (res.resourceType === "MedicationRequest" && res.doNotPerform === true) {
+      ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "doNotPerform",
+        reason:
+          "MedicationRequest.doNotPerform is true (ips-full Medication model cannot represent do-not-perform orders without inverting clinical meaning); excluded",
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+
+    // [H5] Validate status before mapping (excludes MedicationRequest.status === "cancelled").
+    const status = mapMedicationStatus(res, e.entryIndex, ctx.clinicalUnmapped);
+    if (!status) {
+      ctx.skippedEntries.add(e.entryIndex);
+      continue;
+    }
+
+    if (medications.length >= CAPS.medications) {
+      ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        reason: `Exceeded ips-full maximum of ${CAPS.medications} medications`,
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+
+    let code = extractIpsConcept(
+      res.medicationCodeableConcept,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "medicationCodeableConcept" },
+      ctx.clinicalUnmapped,
+    );
+    let doseForm: CodeableConcept | undefined;
+
+    if (!code && res.medicationReference) {
+      const medEntry = ctx.refMap.resolve(res.medicationReference, res);
+      if (medEntry && medEntry.resourceType === "Medication") {
+        if (medEntry.entryIndex >= 0) {
+          ctx.mappedEntries.add(medEntry.entryIndex);
+          checkResourceNarrative(medEntry.resource, medEntry.entryIndex, ctx.clinicalUnmapped, ctx.structuralIgnored);
+          recordStructuralMeta(medEntry.resource, medEntry.entryIndex, ctx.structuralIgnored);
+          markSupportingRefs(
+            medEntry.resource,
+            ctx.refMap,
+            ctx.mappedEntries,
+            ctx.clinicalUnmapped,
+            ctx.structuralIgnored,
+          );
+        }
+        code = extractIpsConcept(
+          medEntry.resource.code,
+          { entryIndex: medEntry.entryIndex, resourceType: "Medication", path: "code" },
+          ctx.clinicalUnmapped,
+        );
+        if (Array.isArray(medEntry.resource.ingredient)) {
+          const shouldLogStrength = !loggedMedStrength.has(medEntry.resource);
+          if (shouldLogStrength) loggedMedStrength.add(medEntry.resource);
+          for (let iIdx = 0; iIdx < medEntry.resource.ingredient.length; iIdx++) {
+            const ing = medEntry.resource.ingredient[iIdx];
+            if (!isRecord(ing)) continue;
+            if (!code && ing.itemCodeableConcept) {
+              code = extractIpsConcept(
+                ing.itemCodeableConcept,
+                { entryIndex: medEntry.entryIndex, resourceType: "Medication", path: "ingredient.itemCodeableConcept" },
+                ctx.clinicalUnmapped,
+              );
+            }
+            if (shouldLogStrength && isRecord(ing.strength)) {
+              const strText = formatRatioText(ing.strength);
+              ctx.clinicalUnmapped.push({
+                ...(medEntry.entryIndex >= 0 ? { entryIndex: medEntry.entryIndex } : {}),
+                resourceType: "Medication",
+                path: `ingredient[${iIdx}].strength`,
+                reason: "Medication.ingredient.strength not carried by ips-full Medication model",
+                ...(strText ? { summary: strText } : {}),
+              });
+            }
+          }
+        }
+        doseForm = extractIpsConcept(
+          medEntry.resource.form,
+          { entryIndex: medEntry.entryIndex, resourceType: "Medication", path: "form" },
+          ctx.clinicalUnmapped,
+        );
+      }
+      if (!code && isRecord(res.medicationReference)) {
+        const disp = sanitizeLoggedText(
+          res.medicationReference.display,
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "medicationReference.display" },
+          ctx.clinicalUnmapped,
+        );
+        if (disp) code = { text: disp };
+      }
+    }
+
+    if (!code) {
+      ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "medication[x]",
+        reason: `${e.resourceType} missing medication code/reference; skipped`,
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+
+    ctx.mappedEntries.add(e.entryIndex);
+    checkResourceNarrative(res, e.entryIndex, ctx.clinicalUnmapped, ctx.structuralIgnored);
+    recordStructuralMeta(res, e.entryIndex, ctx.structuralIgnored);
+    markSupportingRefs(res, ctx.refMap, ctx.mappedEntries, ctx.clinicalUnmapped, ctx.structuralIgnored);
+
+    const item: Medication = { code, status };
+
+    const dosageField = Array.isArray(res.dosage) ? "dosage" : "dosageInstruction";
+    const dosageList = Array.isArray(res.dosage)
+      ? res.dosage
+      : Array.isArray(res.dosageInstruction)
+        ? res.dosageInstruction
+        : [];
+    if (dosageList.length > 1) {
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: dosageField,
+        reason: `${e.resourceType} had ${dosageList.length} ${dosageField} entries; ips-full carries first only`,
+        summary: summarizeResource(res),
+      });
+    }
+    const d0 = isRecord(dosageList[0]) ? dosageList[0] : undefined;
+    if (d0) {
+      if (Array.isArray(d0.doseAndRate)) {
+        if (isRecord(d0.doseAndRate[0])) {
+          const dr0 = d0.doseAndRate[0];
+          const dose = extractQuantity(
+            dr0.doseQuantity,
+            { entryIndex: e.entryIndex, resourceType: e.resourceType, path: `${dosageField}[0].doseAndRate[0].doseQuantity` },
+            ctx.clinicalUnmapped,
+          );
+          if (dose) item.dose = dose;
+
+          if (isRecord(dr0.doseRange)) {
+            ctx.clinicalUnmapped.push({
+              entryIndex: e.entryIndex,
+              resourceType: e.resourceType,
+              path: `${dosageField}[0].doseAndRate[0].doseRange`,
+              reason: `${e.resourceType} doseRange not carried by ips-full Medication model`,
+              ...(formatRangeText(dr0.doseRange) ? { summary: formatRangeText(dr0.doseRange) } : {}),
+            });
+          }
+          if (isRecord(dr0.rateQuantity)) {
+            ctx.clinicalUnmapped.push({
+              entryIndex: e.entryIndex,
+              resourceType: e.resourceType,
+              path: `${dosageField}[0].doseAndRate[0].rateQuantity`,
+              reason: `${e.resourceType} rateQuantity not carried by ips-full Medication model`,
+              ...(formatQuantityText(dr0.rateQuantity) ? { summary: formatQuantityText(dr0.rateQuantity) } : {}),
+            });
+          }
+          if (isRecord(dr0.rateRange)) {
+            ctx.clinicalUnmapped.push({
+              entryIndex: e.entryIndex,
+              resourceType: e.resourceType,
+              path: `${dosageField}[0].doseAndRate[0].rateRange`,
+              reason: `${e.resourceType} rateRange not carried by ips-full Medication model`,
+              ...(formatRangeText(dr0.rateRange) ? { summary: formatRangeText(dr0.rateRange) } : {}),
+            });
+          }
+          if (isRecord(dr0.rateRatio)) {
+            ctx.clinicalUnmapped.push({
+              entryIndex: e.entryIndex,
+              resourceType: e.resourceType,
+              path: `${dosageField}[0].doseAndRate[0].rateRatio`,
+              reason: `${e.resourceType} rateRatio not carried by ips-full Medication model`,
+              ...(formatRatioText(dr0.rateRatio) ? { summary: formatRatioText(dr0.rateRatio) } : {}),
+            });
+          }
+        }
+        if (d0.doseAndRate.length > 1) {
+          ctx.clinicalUnmapped.push({
+            entryIndex: e.entryIndex,
+            resourceType: e.resourceType,
+            path: `${dosageField}[0].doseAndRate`,
+            reason: `${e.resourceType} had ${d0.doseAndRate.length} doseAndRate entries; ips-full carries first only`,
+            summary: summarizeResource(res),
+          });
+        }
+      }
+      const route = extractIpsConcept(
+        d0.route,
+        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: `${dosageField}[0].route` },
+        ctx.clinicalUnmapped,
+      );
+      if (route) item.route = route;
+
+      let rawFreq = typeof d0.text === "string" ? d0.text.trim() : "";
+      if (rawFreq) {
+        if (d0.asNeededBoolean === true && !/\b(as needed|prn)\b/i.test(rawFreq)) {
+          rawFreq = `${rawFreq} (as needed)`;
+        } else if (isRecord(d0.asNeededCodeableConcept)) {
+          const prnLabel = codeableConceptLabel(d0.asNeededCodeableConcept);
+          if (prnLabel && !rawFreq.toLowerCase().includes(prnLabel.toLowerCase())) {
+            rawFreq = `${rawFreq} (as needed: ${prnLabel})`;
+          }
+        }
+      } else if (d0.asNeededBoolean === true) {
+        rawFreq = "as needed";
+      } else if (isRecord(d0.asNeededCodeableConcept)) {
+        rawFreq = codeableConceptLabel(d0.asNeededCodeableConcept) ?? "";
+      } else if (isRecord(d0.timing) && isRecord(d0.timing.code)) {
+        rawFreq = codeableConceptLabel(d0.timing.code) ?? "";
+      }
+      const freq = sanitizeLoggedText(
+        rawFreq || undefined,
+        512,
+        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: `${dosageField}[0].text` },
+        ctx.clinicalUnmapped,
+      );
+      if (freq) item.frequency = freq;
+    }
+
+    if (doseForm) item.doseForm = doseForm;
+
+    const start = normalizeFhirDate(
+      (isRecord(res.effectivePeriod) ? res.effectivePeriod.start : undefined) ??
+        res.effectiveDateTime ??
+        res.authoredOn,
+      { stripMidnightUtc: true },
+    );
+    if (start) item.start = start;
+
+    let noteText: string | undefined;
+    if (Array.isArray(res.note)) {
+      const parts: string[] = [];
+      for (const n of res.note) {
+        if (isRecord(n) && typeof n.text === "string" && n.text.trim()) {
+          parts.push(n.text.trim());
+        }
+      }
+      if (parts.length > 0) {
+        noteText = sanitizeLoggedText(
+          parts.join("; "),
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "note" },
+          ctx.clinicalUnmapped,
+        );
+      }
+    }
+    if (!noteText && Array.isArray(res.reasonCode)) {
+      const reasons: string[] = [];
+      for (const rc of res.reasonCode) {
+        const label = codeableConceptLabel(rc);
+        if (label) reasons.push(label);
+      }
+      if (reasons.length > 0) {
+        noteText = sanitizeLoggedText(
+          `Indication: ${reasons.join(", ")}`,
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "reasonCode" },
+          ctx.clinicalUnmapped,
+        );
+      }
+    }
+    if (noteText) item.note = noteText;
+
+    medications.push(item);
+  }
+  return medications;
+}
+
+function projectImmunizations(ctx: IpsProjectionContext): Immunization[] {
+  const immunizations: Immunization[] = [];
+  for (const e of orderedEntriesFor(ctx, SECTION_LOINC.immunizations, (x) => x.resourceType === "Immunization")) {
+    const res = e.resource;
+    if (!checkResourceSubject(res, e.entryIndex, ctx.refMap, ctx.scope, ctx.clinicalUnmapped)) {
+      ctx.skippedEntries.add(e.entryIndex);
+      continue;
+    }
+
+    // [C5] Strict status validation — never silently default missing/invalid status to "completed".
+    const status = requireValidStatus(res, e.entryIndex, VALID_IMM_STATUS, ctx.clinicalUnmapped);
+    if (!status) {
+      ctx.skippedEntries.add(e.entryIndex);
+      continue;
+    }
+
+    // [H5] Never emit a subpotent vaccine as a normal completed immunization.
+    if (res.isSubpotent === true) {
+      ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "isSubpotent",
+        reason:
+          "Immunization.isSubpotent is true (ips-full Immunization model cannot represent subpotent vaccine doses without presenting them as valid full-potency vaccinations); excluded",
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+
+    if (immunizations.length >= CAPS.immunizations) {
+      ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        reason: `Exceeded ips-full maximum of ${CAPS.immunizations} immunizations`,
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+    const vaccine = extractIpsConcept(
+      res.vaccineCode,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "vaccineCode" },
+      ctx.clinicalUnmapped,
+    );
+    const date = normalizeFhirDate(res.occurrenceDateTime ?? res.occurrenceString, { stripMidnightUtc: true });
+    if (!vaccine || !date) {
+      ctx.skippedEntries.add(e.entryIndex);
+      const datePath =
+        typeof res.occurrenceString === "string" && !res.occurrenceDateTime
+          ? "occurrenceString"
+          : "occurrenceDateTime";
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: !vaccine ? "vaccineCode" : datePath,
+        reason: !vaccine
+          ? "Immunization missing vaccineCode; skipped"
+          : "Immunization missing valid occurrence date; skipped",
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+
+    ctx.mappedEntries.add(e.entryIndex);
+    checkResourceNarrative(res, e.entryIndex, ctx.clinicalUnmapped, ctx.structuralIgnored);
+    recordStructuralMeta(res, e.entryIndex, ctx.structuralIgnored);
+    markSupportingRefs(res, ctx.refMap, ctx.mappedEntries, ctx.clinicalUnmapped, ctx.structuralIgnored);
+
+    if (isRecord(res.statusReason)) {
+      const srLabel = codeableConceptLabel(res.statusReason);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "statusReason",
+        reason: "Immunization.statusReason not carried by ips-full Immunization model",
+        ...(srLabel ? { summary: srLabel } : {}),
+      });
+    }
+
+    const lotNumber = sanitizeLoggedText(
+      res.lotNumber,
+      64,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "lotNumber" },
+      ctx.clinicalUnmapped,
+    );
+    checkResourceNotes(res, e.entryIndex, "Immunization", "Immunization", ctx.clinicalUnmapped);
+    immunizations.push({
+      vaccine,
+      date,
+      status,
+      ...(lotNumber ? { lotNumber } : {}),
+    });
+  }
+  return immunizations;
+}
+
+function projectProcedures(ctx: IpsProjectionContext): Procedure[] {
+  const procedures: Procedure[] = [];
+  for (const e of orderedEntriesFor(ctx, SECTION_LOINC.procedures, (x) => x.resourceType === "Procedure")) {
+    const res = e.resource;
+    if (!checkResourceSubject(res, e.entryIndex, ctx.refMap, ctx.scope, ctx.clinicalUnmapped)) {
+      ctx.skippedEntries.add(e.entryIndex);
+      continue;
+    }
+
+    // [C5] Strict status validation — never silently default missing/invalid status to "completed".
+    const status = requireValidStatus(res, e.entryIndex, VALID_PROC_STATUS, ctx.clinicalUnmapped);
+    if (!status) {
+      ctx.skippedEntries.add(e.entryIndex);
+      continue;
+    }
+
+    if (procedures.length >= CAPS.procedures) {
+      ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        reason: `Exceeded ips-full maximum of ${CAPS.procedures} procedures`,
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+    const code = extractIpsConcept(
+      res.code,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "code" },
+      ctx.clinicalUnmapped,
+    );
+    const date = normalizeFhirDate(
+      res.performedDateTime ??
+        (isRecord(res.performedPeriod) ? res.performedPeriod.start ?? res.performedPeriod.end : undefined) ??
+        res.performedString,
+      { stripMidnightUtc: true },
+    );
+    if (!code || !date) {
+      ctx.skippedEntries.add(e.entryIndex);
+      const datePath = isRecord(res.performedAge)
+        ? "performedAge"
+        : isRecord(res.performedRange)
+          ? "performedRange"
+          : typeof res.performedString === "string"
+            ? "performedString"
+            : isRecord(res.performedPeriod)
+              ? "performedPeriod"
+              : "performedDateTime";
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: !code ? "code" : datePath,
+        reason: !code ? "Procedure missing code; skipped" : `Procedure missing valid performed date (${datePath}); skipped`,
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+
+    ctx.mappedEntries.add(e.entryIndex);
+    checkResourceNarrative(res, e.entryIndex, ctx.clinicalUnmapped, ctx.structuralIgnored);
+    recordStructuralMeta(res, e.entryIndex, ctx.structuralIgnored);
+    markSupportingRefs(res, ctx.refMap, ctx.mappedEntries, ctx.clinicalUnmapped, ctx.structuralIgnored);
+
+    checkResourceNotes(res, e.entryIndex, "Procedure", "Procedure", ctx.clinicalUnmapped);
+    procedures.push({ code, date, status });
+  }
+  return procedures;
+}
+
+function projectObservations(ctx: IpsProjectionContext): {
+  results: ObservationEntry[];
+  vitalSigns: ObservationEntry[];
+  socialHistory: ObservationEntry[];
+  pregnancy: ObservationEntry[];
+} {
+  const results: ObservationEntry[] = [];
+  const vitalSigns: ObservationEntry[] = [];
+  const socialHistory: ObservationEntry[] = [];
+  const pregnancy: ObservationEntry[] = [];
+
+  const obsBucketInfo = {
+    results: { arr: results, cap: CAPS.results, sectionCode: SECTION_LOINC.results, allowCategory: true },
+    vitalSigns: { arr: vitalSigns, cap: CAPS.vitalSigns, sectionCode: SECTION_LOINC.vitalSigns, allowCategory: false },
+    socialHistory: { arr: socialHistory, cap: CAPS.socialHistory, sectionCode: SECTION_LOINC.socialHistory, allowCategory: false },
+    pregnancy: { arr: pregnancy, cap: CAPS.pregnancy, sectionCode: SECTION_LOINC.pregnancy, allowCategory: false },
+  } as const;
+
+  // Preserve section ordering across the 4 Observation sections, then remaining Observations
+  const seenObs = new Set<number>();
+  const seenContainedObs = new WeakSet<FhirResource>();
+  const orderedObs: Array<{ entry: IndexedBundleEntry; containerResource?: FhirResource }> = [];
+  const pushObsAndMembers = (
+    e: IndexedBundleEntry,
+    inheritedSecCode?: string,
+    containerResource?: FhirResource,
+  ) => {
+    if (e.resourceType !== "Observation") return;
+    if (e.entryIndex >= 0) {
+      if (seenObs.has(e.entryIndex)) return;
+      seenObs.add(e.entryIndex);
+      if (inheritedSecCode && !ctx.entrySectionLoinc.has(e.entryIndex)) {
+        ctx.entrySectionLoinc.set(e.entryIndex, inheritedSecCode);
+      }
+    } else {
+      if (seenContainedObs.has(e.resource)) return;
+      seenContainedObs.add(e.resource);
+    }
+    orderedObs.push({ entry: e, containerResource });
+    const secForChildren =
+      (e.entryIndex >= 0 ? ctx.entrySectionLoinc.get(e.entryIndex) : undefined) ?? inheritedSecCode;
+    if (Array.isArray(e.resource.hasMember)) {
+      for (const mRef of e.resource.hasMember) {
+        const member = ctx.refMap.resolve(mRef, e.resource);
+        if (member && member.resourceType === "Observation") {
+          pushObsAndMembers(member, secForChildren, member.entryIndex < 0 ? e.resource : undefined);
+        }
+      }
+    }
+  };
+
+  for (const secCode of [
+    SECTION_LOINC.results,
+    SECTION_LOINC.vitalSigns,
+    SECTION_LOINC.socialHistory,
+    SECTION_LOINC.pregnancy,
+  ]) {
+    for (const idx of ctx.sectionOrderedIndices.get(secCode) ?? []) {
+      const e = ctx.refMap.entries.find((x) => x.entryIndex === idx);
+      if (e && e.resourceType === "Observation") {
+        pushObsAndMembers(e, secCode);
+      }
+    }
+  }
+  for (const e of ctx.refMap.entries) {
+    if (e.resourceType === "Observation") {
+      pushObsAndMembers(e);
+    }
+  }
+
+  // Suppress transitive members of any invalid/non-final hasMember grouper panel
+  const suppressedByInvalidPanel = new WeakMap<FhirResource, { path: string; reason: string }>();
+  const markSuppressedMembers = (
+    panelRes: FhirResource,
+    path: string,
+    reason: string,
+    visited = new WeakSet<FhirResource>(),
+  ) => {
+    if (!Array.isArray(panelRes.hasMember)) return;
+    for (const mRef of panelRes.hasMember) {
+      const member = ctx.refMap.resolve(mRef, panelRes);
+      if (!member || member.resourceType !== "Observation") continue;
+      if (visited.has(member.resource)) continue;
+      visited.add(member.resource);
+      if (!suppressedByInvalidPanel.has(member.resource)) {
+        suppressedByInvalidPanel.set(member.resource, { path, reason });
+      }
+      markSuppressedMembers(member.resource, path, reason, visited);
+    }
+  };
+  for (const { entry: obsEntry, containerResource } of orderedObs) {
+    const res = obsEntry.resource;
+    if (!Array.isArray(res.hasMember) || res.hasMember.length === 0) continue;
+    const statusOk = res.status === "final";
+    const subjectOk = isResourceSubjectValid(res, ctx.refMap, ctx.scope, containerResource);
+    if (!statusOk || !subjectOk) {
+      const actualStatus =
+        typeof res.status === "string" && res.status.trim() ? `"${res.status.trim()}"` : "missing";
+      const path = !statusOk ? "status" : "subject";
+      const reason = !statusOk
+        ? `Member of excluded grouper Observation (parent Observation.status is ${actualStatus}; ips-full hardcodes status: 'final'); excluded rather than emitting member as final`
+        : "Member of excluded grouper Observation with missing or unverifiable subject; excluded";
+      markSuppressedMembers(res, path, reason);
+    }
+  }
+
+  for (const { entry: e, containerResource } of orderedObs) {
+    const res = e.resource;
+
+    const panelSuppression = suppressedByInvalidPanel.get(res);
+    if (panelSuppression) {
+      if (e.entryIndex >= 0) ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
+        resourceType: e.resourceType,
+        path: panelSuppression.path,
+        reason: panelSuppression.reason,
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+
+    const subjectOk = checkResourceSubject(
+      res,
+      e.entryIndex,
+      ctx.refMap,
+      ctx.scope,
+      ctx.clinicalUnmapped,
+      containerResource,
+    );
+    const statusOk = checkExactStatus(res, e.entryIndex, "status", "final", "ips-full", ctx.clinicalUnmapped);
+    if (!subjectOk || !statusOk) {
+      if (e.entryIndex >= 0) ctx.skippedEntries.add(e.entryIndex);
+      continue;
+    }
+
+    const bucketKey = classifyObservationSection(
+      res,
+      e.entryIndex >= 0 ? ctx.entrySectionLoinc.get(e.entryIndex) : undefined,
+    );
+    const bucket = obsBucketInfo[bucketKey];
+
+    // Check whether this Observation is a pure `hasMember` panel grouper
+    const hasMemberArr = Array.isArray(res.hasMember) ? res.hasMember : [];
+    let resolvedMemberCount = 0;
+    let unresolvedMemberCount = 0;
+    for (const mRef of hasMemberArr) {
+      const member = ctx.refMap.resolve(mRef, res);
+      if (member && member.resourceType === "Observation") {
+        resolvedMemberCount++;
+      } else {
+        unresolvedMemberCount++;
+      }
+    }
+    if (unresolvedMemberCount > 0) {
+      ctx.clinicalUnmapped.push({
+        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
+        resourceType: e.resourceType,
+        path: "hasMember",
+        reason: `${unresolvedMemberCount} Observation.hasMember reference(s) could not be resolved in Bundle`,
+        summary: summarizeResource(res),
+      });
+    }
+
+    const hasRepresentableValue =
+      res.valueQuantity !== undefined ||
+      res.valueCodeableConcept !== undefined ||
+      res.valueString !== undefined ||
+      res.valueBoolean !== undefined ||
+      res.valueInteger !== undefined ||
+      res.valueDateTime !== undefined ||
+      res.valueTime !== undefined ||
+      res.valuePeriod !== undefined ||
+      res.valueRange !== undefined ||
+      res.valueRatio !== undefined ||
+      (Array.isArray(res.component) && res.component.length > 0);
+
+    const hasDirectValue =
+      hasRepresentableValue ||
+      res.dataAbsentReason !== undefined ||
+      res.valueSampledData !== undefined ||
+      res.valueAttachment !== undefined;
+
+    if (
+      resolvedMemberCount > 0 &&
+      unresolvedMemberCount === 0 &&
+      !hasDirectValue &&
+      res.interpretation === undefined
+    ) {
+      if (e.entryIndex >= 0) {
+        ctx.mappedEntries.add(e.entryIndex);
+        checkResourceNarrative(res, e.entryIndex, ctx.clinicalUnmapped, ctx.structuralIgnored);
+        recordStructuralMeta(res, e.entryIndex, ctx.structuralIgnored);
+        markSupportingRefs(res, ctx.refMap, ctx.mappedEntries, ctx.clinicalUnmapped, ctx.structuralIgnored);
+      }
+      checkResourceNotes(res, e.entryIndex, "Observation", "ObservationEntry", ctx.clinicalUnmapped);
+      ctx.structuralIgnored.push({
+        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
+        resourceType: "Observation",
+        path: "hasMember",
+        reason: "Panel grouper Observation flattened to its hasMember observations",
+      });
+      continue;
+    }
+
+    // [H5] Never silently emit dataAbsentReason as valueCodeableConcept; exclude unrepresentable value-only Observations.
+    if (!hasRepresentableValue) {
+      if (isRecord(res.dataAbsentReason)) {
+        if (e.entryIndex >= 0) ctx.skippedEntries.add(e.entryIndex);
+        const darLabel = codeableConceptLabel(res.dataAbsentReason);
+        ctx.clinicalUnmapped.push({
+          ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
+          resourceType: e.resourceType,
+          path: "dataAbsentReason",
+          reason:
+            "Observation carries dataAbsentReason instead of a result value (ips-full ObservationEntry cannot represent dataAbsentReason without coercing it to valueCodeableConcept); excluded",
+          summary: darLabel ? `${codeableConceptLabel(res.code) ?? "Observation"}: ${darLabel}` : summarizeResource(res),
+        });
+        continue;
+      }
+      if (isRecord(res.valueSampledData)) {
+        if (e.entryIndex >= 0) ctx.skippedEntries.add(e.entryIndex);
+        ctx.clinicalUnmapped.push({
+          ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
+          resourceType: e.resourceType,
+          path: "valueSampledData",
+          reason: "Observation.valueSampledData not carried by ips-full ObservationEntry model; excluded",
+          summary: summarizeResource(res),
+        });
+        continue;
+      }
+      if (isRecord(res.valueAttachment)) {
+        if (e.entryIndex >= 0) ctx.skippedEntries.add(e.entryIndex);
+        ctx.clinicalUnmapped.push({
+          ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
+          resourceType: e.resourceType,
+          path: "valueAttachment",
+          reason: "Observation.valueAttachment not carried by ips-full ObservationEntry model; excluded",
+          summary: summarizeResource(res),
+        });
+        continue;
+      }
+    }
+
+    if (bucket.arr.length >= bucket.cap) {
+      if (e.entryIndex >= 0) ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
+        resourceType: e.resourceType,
+        reason: `Exceeded ips-full maximum of ${bucket.cap} entries in ${bucketKey}`,
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+
+    const code = extractIpsConcept(
+      res.code,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "code" },
+      ctx.clinicalUnmapped,
+    );
+    if (!code) {
+      if (e.entryIndex >= 0) ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
+        resourceType: e.resourceType,
+        path: "code",
+        reason: "Observation missing code; skipped",
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+
+    let date = normalizeFhirDate(
+      res.effectiveDateTime ??
+        (isRecord(res.effectivePeriod) ? res.effectivePeriod.start ?? res.effectivePeriod.end : undefined) ??
+        res.effectiveInstant ??
+        res.issued,
+      { stripMidnightUtc: true },
+    );
+    if (!date) {
+      date = ctx.summaryDate;
+      ctx.clinicalUnmapped.push({
+        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
+        resourceType: e.resourceType,
+        path: "effectiveDateTime",
+        reason: "Observation missing effective date; defaulted to summary date",
+        summary: summarizeResource(res),
+      });
+    }
+
+    if (e.entryIndex >= 0) {
+      ctx.mappedEntries.add(e.entryIndex);
+      checkResourceNarrative(res, e.entryIndex, ctx.clinicalUnmapped, ctx.structuralIgnored);
+      recordStructuralMeta(res, e.entryIndex, ctx.structuralIgnored);
+      markSupportingRefs(res, ctx.refMap, ctx.mappedEntries, ctx.clinicalUnmapped, ctx.structuralIgnored);
+    }
+
+    const obs: ObservationEntry = { code, date };
+    const hasQtyComparator =
+      isRecord(res.valueQuantity) &&
+      typeof res.valueQuantity.comparator === "string" &&
+      res.valueQuantity.comparator.trim().length > 0;
+
+    if (hasQtyComparator) {
+      const formatted = formatQuantityText(res.valueQuantity);
+      const vs = sanitizeLoggedText(
+        formatted,
+        512,
+        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueQuantity" },
+        ctx.clinicalUnmapped,
+      );
+      if (vs) {
+        obs.valueString = vs;
+        ctx.clinicalUnmapped.push({
+          ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
+          resourceType: e.resourceType,
+          path: "valueQuantity.comparator",
+          reason: "Observation valueQuantity comparator preserved as valueString to avoid losing inequality sign",
+          summary: vs,
+        });
+      }
+    } else {
+      const vq = extractQuantity(
+        res.valueQuantity,
+        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueQuantity" },
+        ctx.clinicalUnmapped,
+      );
+      if (vq) {
+        obs.valueQuantity = vq;
+      } else if (res.valueCodeableConcept) {
+        const vcc = extractIpsConcept(
+          res.valueCodeableConcept,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueCodeableConcept" },
+          ctx.clinicalUnmapped,
+        );
+        if (vcc) obs.valueCodeableConcept = vcc;
+      } else if (typeof res.valueString === "string") {
+        const vs = sanitizeLoggedText(
+          res.valueString,
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueString" },
+          ctx.clinicalUnmapped,
+        );
+        if (vs) obs.valueString = vs;
+      } else if (typeof res.valueBoolean === "boolean") {
+        obs.valueString = String(res.valueBoolean);
+      } else if (typeof res.valueInteger === "number" && Number.isFinite(res.valueInteger)) {
+        obs.valueString = String(res.valueInteger);
+      } else if (typeof res.valueDateTime === "string") {
+        const vs = sanitizeLoggedText(
+          res.valueDateTime,
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueDateTime" },
+          ctx.clinicalUnmapped,
+        );
+        if (vs) obs.valueString = vs;
+      } else if (typeof res.valueTime === "string") {
+        const vs = sanitizeLoggedText(
+          res.valueTime,
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueTime" },
+          ctx.clinicalUnmapped,
+        );
+        if (vs) obs.valueString = vs;
+      } else if (isRecord(res.valuePeriod)) {
+        const pStr = [res.valuePeriod.start, res.valuePeriod.end]
+          .filter((x) => typeof x === "string" && x.trim())
+          .join(" – ");
+        const vs = sanitizeLoggedText(
+          pStr,
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valuePeriod" },
+          ctx.clinicalUnmapped,
+        );
+        if (vs) obs.valueString = vs;
+      } else if (isRecord(res.valueRange)) {
+        const rStr = formatRangeText(res.valueRange);
+        const vs = sanitizeLoggedText(
+          rStr,
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueRange" },
+          ctx.clinicalUnmapped,
+        );
+        if (vs) obs.valueString = vs;
+      } else if (isRecord(res.valueRatio)) {
+        const vs = sanitizeLoggedText(
+          formatRatioText(res.valueRatio),
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueRatio" },
+          ctx.clinicalUnmapped,
+        );
+        if (vs) obs.valueString = vs;
+      } else if (Array.isArray(res.component) && res.component.length > 0) {
+        const flattened = formatComponentsToString(
+          res.component,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "component" },
+          ctx.clinicalUnmapped,
+        );
+        if (flattened) {
+          obs.valueString = flattened;
+          ctx.clinicalUnmapped.push({
+            ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
+            resourceType: e.resourceType,
+            path: "component",
+            reason: "Multi-component Observation flattened to valueString",
+            summary: `${codeableConceptLabel(res.code) ?? "Observation"}: ${flattened}`,
+          });
+        }
+      }
+    }
+
+    if (isRecord(res.dataAbsentReason)) {
+      ctx.clinicalUnmapped.push({
+        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
+        resourceType: e.resourceType,
+        path: "dataAbsentReason",
+        reason: "Observation.dataAbsentReason not carried by ips-full ObservationEntry model",
+        ...(codeableConceptLabel(res.dataAbsentReason) ? { summary: codeableConceptLabel(res.dataAbsentReason) } : {}),
+      });
+    }
+
+    const interp = extractInterpretation(
+      res.interpretation,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "interpretation" },
+      ctx.clinicalUnmapped,
+    );
+    if (interp) obs.interpretation = interp;
+
+    if (bucket.allowCategory) {
+      const cat = extractResultCategory(
+        res.category,
+        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "category" },
+        ctx.clinicalUnmapped,
+      );
+      if (cat) obs.category = cat;
+    }
+
+    const rrSummary = formatReferenceRanges(res.referenceRange);
+    if (rrSummary) {
+      ctx.clinicalUnmapped.push({
+        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
+        resourceType: e.resourceType,
+        path: "referenceRange",
+        reason: "Observation referenceRange not carried by ips-full ObservationEntry model",
+        summary: rrSummary,
+      });
+    }
+    checkResourceNotes(res, e.entryIndex, "Observation", "ObservationEntry", ctx.clinicalUnmapped);
+
+    bucket.arr.push(obs);
+  }
+
+  return { results, vitalSigns, socialHistory, pregnancy };
+}
+
+function projectDevices(ctx: IpsProjectionContext): MedicalDevice[] {
+  const checkDeviceIdentifiers = (devRes: FhirResource, devEntryIndex: number) => {
+    if (Array.isArray(devRes.udiCarrier) && devRes.udiCarrier.length > 0) {
+      const udis = devRes.udiCarrier
+        .map((u) =>
+          isRecord(u)
+            ? sanitizeText(u.carrierHRF ?? u.deviceIdentifier ?? u.carrierAIDC, { maxBytes: 120 })
+            : undefined,
+        )
+        .filter(Boolean)
+        .join("; ");
+      ctx.clinicalUnmapped.push({
+        ...(devEntryIndex >= 0 ? { entryIndex: devEntryIndex } : {}),
+        resourceType: "Device",
+        path: "udiCarrier",
+        reason: "Device UDI carrier not carried by ips-full MedicalDevice model",
+        ...(udis ? { summary: udis } : {}),
+      });
+    }
+    if (typeof devRes.serialNumber === "string" && devRes.serialNumber.trim()) {
+      ctx.clinicalUnmapped.push({
+        ...(devEntryIndex >= 0 ? { entryIndex: devEntryIndex } : {}),
+        resourceType: "Device",
+        path: "serialNumber",
+        reason: "Device serialNumber not carried by ips-full MedicalDevice model",
+        summary: truncateUtf8(devRes.serialNumber.trim(), 80),
+      });
+    }
+  };
+
+  const extractDeviceConcept = (devRes: FhirResource, devEntryIndex: number): CodeableConcept | undefined => {
+    let code = extractIpsConcept(
+      devRes.type,
+      { entryIndex: devEntryIndex, resourceType: "Device", path: "type" },
+      ctx.clinicalUnmapped,
+    );
+    if (!code && Array.isArray(devRes.deviceName) && isRecord(devRes.deviceName[0])) {
+      const dn = sanitizeLoggedText(
+        devRes.deviceName[0].name,
+        512,
+        { entryIndex: devEntryIndex, resourceType: "Device", path: "deviceName[0].name" },
+        ctx.clinicalUnmapped,
+      );
+      if (dn) code = { text: dn };
+    }
+    if (!code) {
+      const mfgModel = [devRes.manufacturer, devRes.modelNumber]
+        .filter((x) => typeof x === "string" && x.trim())
+        .join(" ");
+      const fallback = sanitizeLoggedText(
+        mfgModel || undefined,
+        512,
+        { entryIndex: devEntryIndex, resourceType: "Device", path: "manufacturer" },
+        ctx.clinicalUnmapped,
+      );
+      if (fallback) code = { text: fallback };
+    }
+    return code;
+  };
+
+  const devices: MedicalDevice[] = [];
+  for (const e of orderedEntriesFor(ctx, SECTION_LOINC.devices, (x) => x.resourceType === "DeviceUseStatement")) {
+    const res = e.resource;
+    if (!checkResourceSubject(res, e.entryIndex, ctx.refMap, ctx.scope, ctx.clinicalUnmapped)) {
+      ctx.skippedEntries.add(e.entryIndex);
+      continue;
+    }
+
+    // [C5] Strict status validation — never silently default missing/invalid status to "active".
+    const status = requireValidStatus(res, e.entryIndex, VALID_DEVICE_STATUS, ctx.clinicalUnmapped);
+    if (!status) {
+      ctx.skippedEntries.add(e.entryIndex);
+      continue;
+    }
+
+    if (devices.length >= CAPS.devices) {
+      ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        reason: `Exceeded ips-full maximum of ${CAPS.devices} devices`,
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+    const devEntry = ctx.refMap.resolve(res.device, res);
+    let code: CodeableConcept | undefined;
+    if (devEntry && devEntry.resourceType === "Device") {
+      if (devEntry.entryIndex >= 0) {
+        ctx.mappedEntries.add(devEntry.entryIndex);
+        checkResourceNarrative(devEntry.resource, devEntry.entryIndex, ctx.clinicalUnmapped, ctx.structuralIgnored);
+        recordStructuralMeta(devEntry.resource, devEntry.entryIndex, ctx.structuralIgnored);
+        markSupportingRefs(
+          devEntry.resource,
+          ctx.refMap,
+          ctx.mappedEntries,
+          ctx.clinicalUnmapped,
+          ctx.structuralIgnored,
+        );
+      }
+      code = extractDeviceConcept(devEntry.resource, devEntry.entryIndex);
+      checkDeviceIdentifiers(devEntry.resource, devEntry.entryIndex);
+    } else if (isRecord(res.device)) {
+      const disp = sanitizeLoggedText(
+        res.device.display,
+        512,
+        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "device.display" },
+        ctx.clinicalUnmapped,
+      );
+      if (disp) code = { text: disp };
+    }
+    if (!code) {
+      ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "device",
+        reason: "DeviceUseStatement missing resolvable Device.type; skipped",
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+
+    ctx.mappedEntries.add(e.entryIndex);
+    checkResourceNarrative(res, e.entryIndex, ctx.clinicalUnmapped, ctx.structuralIgnored);
+    recordStructuralMeta(res, e.entryIndex, ctx.structuralIgnored);
+    markSupportingRefs(res, ctx.refMap, ctx.mappedEntries, ctx.clinicalUnmapped, ctx.structuralIgnored);
+
+    const start = normalizeFhirDate(
+      (isRecord(res.timingPeriod) ? res.timingPeriod.start : undefined) ??
+        res.timingDateTime ??
+        res.recordedOn,
+      { stripMidnightUtc: true },
+    );
+    checkResourceNotes(res, e.entryIndex, "DeviceUseStatement", "MedicalDevice", ctx.clinicalUnmapped);
+    devices.push({ code, status, ...(start ? { start } : {}) });
+  }
+
+  // Standalone Device resources (not already referenced by a DeviceUseStatement or Composition.author)
+  for (const e of ctx.refMap.entries) {
+    if (e.resourceType !== "Device" || ctx.mappedEntries.has(e.entryIndex)) continue;
+
+    // [C5] Standalone Device MUST verify patient attribution AND status: "active" before synthesizing an active MedicalDevice.
+    const subjectOk = checkResourceSubject(e.resource, e.entryIndex, ctx.refMap, ctx.scope, ctx.clinicalUnmapped);
+    const statusOk = checkExactStatus(e.resource, e.entryIndex, "status", "active", "ips-full", ctx.clinicalUnmapped);
+    if (!subjectOk || !statusOk) {
+      ctx.skippedEntries.add(e.entryIndex);
+      continue;
+    }
+
+    if (devices.length >= CAPS.devices) {
+      ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        reason: `Exceeded ips-full maximum of ${CAPS.devices} devices`,
+        summary: summarizeResource(e.resource),
+      });
+      continue;
+    }
+    const code = extractDeviceConcept(e.resource, e.entryIndex);
+    if (!code) {
+      ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "type",
+        reason: "Device missing type/deviceName; skipped",
+        summary: summarizeResource(e.resource),
+      });
+      continue;
+    }
+    ctx.mappedEntries.add(e.entryIndex);
+    checkResourceNarrative(e.resource, e.entryIndex, ctx.clinicalUnmapped, ctx.structuralIgnored);
+    recordStructuralMeta(e.resource, e.entryIndex, ctx.structuralIgnored);
+    checkDeviceIdentifiers(e.resource, e.entryIndex);
+    devices.push({ code, status: "active" });
+  }
+
+  return devices;
+}
+
+function hasDenyProvision(prov: unknown): boolean {
+  if (!isRecord(prov)) return false;
+  if (typeof prov.type === "string" && prov.type.trim().toLowerCase() === "deny") return true;
+  if (Array.isArray(prov.provision)) {
+    return prov.provision.some((child) => hasDenyProvision(child));
+  }
+  return false;
+}
+
+function projectAdvanceDirectives(ctx: IpsProjectionContext): AdvanceDirective[] {
+  const advanceDirectives: AdvanceDirective[] = [];
+  for (const e of orderedEntriesFor(ctx, SECTION_LOINC.advanceDirectives, (x) => x.resourceType === "Consent")) {
+    const res = e.resource;
+    if (!checkResourceSubject(res, e.entryIndex, ctx.refMap, ctx.scope, ctx.clinicalUnmapped)) {
+      ctx.skippedEntries.add(e.entryIndex);
+      continue;
+    }
+
+    // [C5] Strict status validation — never silently default missing/invalid status to "active".
+    const status = requireValidStatus(res, e.entryIndex, VALID_CONSENT_STATUS, ctx.clinicalUnmapped);
+    if (!status) {
+      ctx.skippedEntries.add(e.entryIndex);
+      continue;
+    }
+
+    // [H5] Never strip Consent.provision.type === "deny" (exclusion protects explicit refusals).
+    if (hasDenyProvision(res.provision)) {
+      ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "provision.type",
+        reason:
+          'Consent.provision.type is "deny" (ips-full AdvanceDirective cannot represent explicit denial provisions without stripping the refusal); excluded',
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+
+    if (advanceDirectives.length >= CAPS.advanceDirectives) {
+      ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        reason: `Exceeded ips-full maximum of ${CAPS.advanceDirectives} advance directives`,
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+    const code =
+      (Array.isArray(res.category)
+        ? extractIpsConcept(
+            res.category[0],
+            { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "category[0]" },
+            ctx.clinicalUnmapped,
+          )
+        : undefined) ??
+      extractIpsConcept(
+        res.scope,
+        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "scope" },
+        ctx.clinicalUnmapped,
+      ) ?? { text: "Advance Directive" };
+
+    ctx.mappedEntries.add(e.entryIndex);
+    checkResourceNarrative(res, e.entryIndex, ctx.clinicalUnmapped, ctx.structuralIgnored);
+    recordStructuralMeta(res, e.entryIndex, ctx.structuralIgnored);
+    markSupportingRefs(res, ctx.refMap, ctx.mappedEntries, ctx.clinicalUnmapped, ctx.structuralIgnored);
+
+    if (isRecord(res.provision)) {
+      if (typeof res.provision.type === "string" && res.provision.type.trim()) {
+        ctx.clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: e.resourceType,
+          path: "provision.type",
+          reason: `Consent.provision.type ("${res.provision.type.trim()}") not carried by ips-full AdvanceDirective model`,
+          summary: summarizeResource(res),
+        });
+      }
+      if ((Array.isArray(res.provision.code) && res.provision.code.length > 0) || isRecord(res.provision.code)) {
+        const labels = (Array.isArray(res.provision.code) ? res.provision.code : [res.provision.code])
+          .map((c) => codeableConceptLabel(c))
+          .filter(Boolean)
+          .join(", ");
+        ctx.clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: e.resourceType,
+          path: "provision.code",
+          reason: "Consent.provision.code not carried by ips-full AdvanceDirective model",
+          ...(labels ? { summary: labels } : {}),
+        });
+      }
+      if ((Array.isArray(res.provision.action) && res.provision.action.length > 0) || isRecord(res.provision.action)) {
+        const labels = (Array.isArray(res.provision.action) ? res.provision.action : [res.provision.action])
+          .map((a) => codeableConceptLabel(a))
+          .filter(Boolean)
+          .join(", ");
+        ctx.clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: e.resourceType,
+          path: "provision.action",
+          reason: "Consent.provision.action not carried by ips-full AdvanceDirective model",
+          ...(labels ? { summary: labels } : {}),
+        });
+      }
+    }
+
+    const date = normalizeFhirDate(res.dateTime, { stripMidnightUtc: true });
+    const note = sanitizeLoggedText(
+      (isRecord(res.policyRule) ? res.policyRule.text ?? codeableConceptLabel(res.policyRule) : undefined) ??
+        (isRecord(res.provision) ? res.provision.text : undefined),
+      512,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "policyRule" },
+      ctx.clinicalUnmapped,
+    );
+    advanceDirectives.push({
+      code,
+      status,
+      ...(date ? { date } : {}),
+      ...(note ? { note } : {}),
+    });
+  }
+  return advanceDirectives;
+}
+
+function projectAlerts(ctx: IpsProjectionContext): Alert[] {
+  const alerts: Alert[] = [];
+  for (const e of orderedEntriesFor(ctx, SECTION_LOINC.alerts, (x) => x.resourceType === "Flag")) {
+    const res = e.resource;
+    if (!checkResourceSubject(res, e.entryIndex, ctx.refMap, ctx.scope, ctx.clinicalUnmapped)) {
+      ctx.skippedEntries.add(e.entryIndex);
+      continue;
+    }
+
+    // [C5] Strict status validation — never silently default missing/invalid status to "active".
+    const status = requireValidStatus(res, e.entryIndex, VALID_FLAG_STATUS, ctx.clinicalUnmapped);
+    if (!status) {
+      ctx.skippedEntries.add(e.entryIndex);
+      continue;
+    }
+
+    if (alerts.length >= CAPS.alerts) {
+      ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        reason: `Exceeded ips-full maximum of ${CAPS.alerts} alerts`,
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+    const code = extractIpsConcept(
+      res.code,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "code" },
+      ctx.clinicalUnmapped,
+    );
+    if (!code) {
+      ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "code",
+        reason: "Flag missing code; skipped",
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+
+    ctx.mappedEntries.add(e.entryIndex);
+    checkResourceNarrative(res, e.entryIndex, ctx.clinicalUnmapped, ctx.structuralIgnored);
+    recordStructuralMeta(res, e.entryIndex, ctx.structuralIgnored);
+    markSupportingRefs(res, ctx.refMap, ctx.mappedEntries, ctx.clinicalUnmapped, ctx.structuralIgnored);
+
+    const start = normalizeFhirDate(isRecord(res.period) ? res.period.start : undefined, {
+      stripMidnightUtc: true,
+    });
+    alerts.push({ code, status, ...(start ? { start } : {}) });
+  }
+  return alerts;
+}
+
+function sweepUnmappedEntries(ctx: IpsProjectionContext): void {
+  for (const e of ctx.refMap.entries) {
+    if (ctx.mappedEntries.has(e.entryIndex) || ctx.skippedEntries.has(e.entryIndex)) continue;
+    checkResourceNarrative(e.resource, e.entryIndex, ctx.clinicalUnmapped, ctx.structuralIgnored);
+    ctx.clinicalUnmapped.push({
+      entryIndex: e.entryIndex,
+      resourceType: e.resourceType,
+      reason: `Resource type ${e.resourceType} is not supported by ips-full compact model`,
+      summary: summarizeResource(e.resource),
+    });
+  }
+}
+
 export function canProjectIpsBundle(bundle: unknown): number {
   if (!isFhirBundle(bundle) || !Array.isArray(bundle.entry) || bundle.entry.length === 0) {
     return 0;
@@ -940,10 +2927,6 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
 
   const refMap = buildBundleRefMap(bundle);
   const sourceEntries = Array.isArray(bundle.entry) ? bundle.entry.length : 0;
-  const clinicalUnmapped: FromBundleUnmappedItem[] = [];
-  const structuralIgnored: FromBundleIgnoredItem[] = [];
-  const mappedEntries = new Set<number>();
-  const skippedEntries = new Set<number>();
 
   // 1. Composition & single-patient / status safety checks
   const compEntry =
@@ -974,1580 +2957,40 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
     }
   }
 
-  const entrySectionLoinc = new Map<number, string>();
-  const sectionOrderedIndices = new Map<string, number[]>();
-
-  if (compEntry) {
-    mappedEntries.add(compEntry.entryIndex);
-    checkResourceNarrative(compEntry.resource, compEntry.entryIndex, clinicalUnmapped, structuralIgnored);
-    recordStructuralMeta(compEntry.resource, compEntry.entryIndex, structuralIgnored);
-
-    const recordSectionTarget = (
-      target: IndexedBundleEntry,
-      secCode: string,
-      list: number[],
-      visited: Set<number>,
-    ) => {
-      if (target.entryIndex < 0 || visited.has(target.entryIndex)) return;
-      visited.add(target.entryIndex);
-      if (!entrySectionLoinc.has(target.entryIndex)) {
-        entrySectionLoinc.set(target.entryIndex, secCode);
-      }
-      if (!list.includes(target.entryIndex)) {
-        list.push(target.entryIndex);
-      }
-      if (target.resourceType === "Observation" && Array.isArray(target.resource.hasMember)) {
-        for (const mRef of target.resource.hasMember) {
-          const member = refMap.resolve(mRef, target.resource);
-          if (member && member.entryIndex >= 0) {
-            recordSectionTarget(member, secCode, list, visited);
-          }
-        }
-      }
-    };
-
-    if (Array.isArray(compEntry.resource.section)) {
-      for (let sIdx = 0; sIdx < compEntry.resource.section.length; sIdx++) {
-        const sec = compEntry.resource.section[sIdx];
-        if (!isRecord(sec)) continue;
-        checkNarrativeObject(
-          sec.text,
-          "Composition",
-          compEntry.entryIndex,
-          `section[${sIdx}].text`,
-          clinicalUnmapped,
-          structuralIgnored,
-        );
-        const secCode = firstCoding(sec.code)?.code;
-        if (secCode && Array.isArray(sec.entry) && sec.entry.length > 0) {
-          const list = sectionOrderedIndices.get(secCode) ?? [];
-          const visited = new Set<number>();
-          for (const ref of sec.entry) {
-            const target = refMap.resolve(ref, compEntry.resource);
-            if (target && target.entryIndex >= 0) {
-              recordSectionTarget(target, secCode, list, visited);
-            }
-          }
-          sectionOrderedIndices.set(secCode, list);
-        } else if (isRecord(sec.emptyReason)) {
-          const erCode = firstCoding(sec.emptyReason)?.code;
-          const erLabel = codeableConceptLabel(sec.emptyReason) ?? erCode ?? "emptyReason";
-          if (erCode === "nilknown") {
-            structuralIgnored.push({
-              entryIndex: compEntry.entryIndex,
-              resourceType: "Composition",
-              path: `section[${sIdx}].emptyReason`,
-              reason: "Empty section emptyReason=nilknown ignored (re-synthesized for mandatory IPS sections)",
-            });
-          } else {
-            clinicalUnmapped.push({
-              entryIndex: compEntry.entryIndex,
-              resourceType: "Composition",
-              path: `section[${sIdx}].emptyReason`,
-              reason: `Section emptyReason (${erLabel}) not preserved verbatim by ips-full`,
-              summary: `${sanitizeText(sec.title, { maxBytes: 80 }) ?? secCode ?? `section[${sIdx}]`}: ${erLabel}`,
-            });
-          }
-        }
-      }
-    }
-  }
-
-  // 2. Summary date
-  const rawDate = compEntry?.resource.date ?? bundle.timestamp;
-  let summaryDate = normalizeFhirDate(rawDate, { stripMidnightUtc: true });
-  if (!summaryDate) {
-    summaryDate = "1970-01-01";
-    clinicalUnmapped.push({
-      ...(compEntry ? { entryIndex: compEntry.entryIndex } : {}),
-      resourceType: compEntry ? "Composition" : "Bundle",
-      path: compEntry ? "date" : "timestamp",
-      reason: "Summary date missing or unparseable; defaulted to 1970-01-01",
-    });
-  }
-
-  // 3. Patient
-  const patEntry = scope.primaryPatient;
-
-  let family = "Unknown";
-  let given: string[] = ["Unknown"];
-  let birthDate = "1900-01-01";
-  let gender: AdministrativeGender = "unknown";
-  let identifier: string | undefined;
-
-  if (patEntry && patEntry.resourceType === "Patient") {
-    const pRes = patEntry.resource;
-    mappedEntries.add(patEntry.entryIndex);
-    checkResourceNarrative(pRes, patEntry.entryIndex, clinicalUnmapped, structuralIgnored);
-    recordStructuralMeta(pRes, patEntry.entryIndex, structuralIgnored);
-    markSupportingRefs(pRes, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
-
-    // Check for oversized Patient.name fields before extracting
-    if (Array.isArray(pRes.name)) {
-      for (let nIdx = 0; nIdx < pRes.name.length; nIdx++) {
-        const rawN = pRes.name[nIdx];
-        if (!isRecord(rawN)) continue;
-        if (typeof rawN.family === "string" && utf8ByteLength(rawN.family.trim()) > 512) {
-          sanitizeLoggedText(
-            rawN.family,
-            512,
-            { entryIndex: patEntry.entryIndex, resourceType: "Patient", path: `name[${nIdx}].family` },
-            clinicalUnmapped,
-          );
-        }
-        if (Array.isArray(rawN.given)) {
-          if (rawN.given.length > 8) {
-            clinicalUnmapped.push({
-              entryIndex: patEntry.entryIndex,
-              resourceType: "Patient",
-              path: `name[${nIdx}].given`,
-              reason: `Patient had ${rawN.given.length} given names; kept first 8 (ips-full maxItems)`,
-            });
-          }
-          for (let gIdx = 0; gIdx < Math.min(rawN.given.length, 8); gIdx++) {
-            const gVal = rawN.given[gIdx];
-            if (typeof gVal === "string" && utf8ByteLength(gVal.trim()) > 512) {
-              sanitizeLoggedText(
-                gVal,
-                512,
-                { entryIndex: patEntry.entryIndex, resourceType: "Patient", path: `name[${nIdx}].given[${gIdx}]` },
-                clinicalUnmapped,
-              );
-            }
-          }
-        }
-      }
-    }
-
-    const hn = extractHumanName(pRes.name, { maxNameBytes: 512, maxGiven: 8 });
-    if (hn.family) {
-      family = scrubUnpairedSurrogates(hn.family);
-    } else {
-      clinicalUnmapped.push({
-        entryIndex: patEntry.entryIndex,
-        resourceType: "Patient",
-        path: "name.family",
-        reason: "Patient family name missing; defaulted to 'Unknown'",
-      });
-    }
-    if (hn.given && hn.given.length > 0) {
-      given = hn.given.map((g) => scrubUnpairedSurrogates(g));
-    } else {
-      clinicalUnmapped.push({
-        entryIndex: patEntry.entryIndex,
-        resourceType: "Patient",
-        path: "name.given",
-        reason: "Patient given name missing; defaulted to ['Unknown']",
-      });
-    }
-
-    const parsedDob = normalizeFhirDate(pRes.birthDate, { stripMidnightUtc: true });
-    if (parsedDob) {
-      birthDate = parsedDob;
-    } else {
-      clinicalUnmapped.push({
-        entryIndex: patEntry.entryIndex,
-        resourceType: "Patient",
-        path: "birthDate",
-        reason: "Patient birthDate missing; defaulted to '1900-01-01'",
-      });
-    }
-
-    if (typeof pRes.gender === "string" && pRes.gender.trim()) {
-      const rawGender = pRes.gender.trim();
-      if (VALID_GENDERS.has(rawGender as AdministrativeGender)) {
-        gender = rawGender as AdministrativeGender;
-      } else {
-        clinicalUnmapped.push({
-          entryIndex: patEntry.entryIndex,
-          resourceType: "Patient",
-          path: "gender",
-          reason: `Unrecognized Patient.gender "${rawGender}" mapped to "unknown"`,
-        });
-      }
-    }
-
-    if (Array.isArray(pRes.identifier)) {
-      let mrVal: string | undefined;
-      let firstVal: string | undefined;
-      for (let iIdx = 0; iIdx < pRes.identifier.length; iIdx++) {
-        const ident = pRes.identifier[iIdx];
-        if (!isRecord(ident)) continue;
-        const val = sanitizeLoggedText(
-          ident.value,
-          512,
-          { entryIndex: patEntry.entryIndex, resourceType: "Patient", path: `identifier[${iIdx}].value` },
-          clinicalUnmapped,
-        );
-        if (!val) continue;
-        if (!firstVal) firstVal = val;
-        if (!mrVal && hasCoding(ident.type, ["MR"])) {
-          mrVal = val;
-        }
-      }
-      identifier = mrVal ?? firstVal;
-    }
-  } else {
-    clinicalUnmapped.push({
-      resourceType: "Patient",
-      reason: "No Patient resource found in Bundle; placeholder patient populated",
-    });
-  }
-
-  // 4. Author & Custodian
-  let author: Organization | undefined;
-  let authorEntryIndex: number | undefined;
-  if (compEntry && Array.isArray(compEntry.resource.author) && compEntry.resource.author.length > 0) {
-    for (let i = 0; i < compEntry.resource.author.length; i++) {
-      const authorRef = compEntry.resource.author[i];
-      const resolved = refMap.resolve(authorRef, compEntry.resource);
-      if (resolved) {
-        if (!author) {
-          author = extractAuthorOrg(resolved, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
-          if (author) authorEntryIndex = resolved.entryIndex;
-        } else if (resolved.entryIndex >= 0 && !mappedEntries.has(resolved.entryIndex)) {
-          mappedEntries.add(resolved.entryIndex);
-          checkResourceNarrative(resolved.resource, resolved.entryIndex, clinicalUnmapped, structuralIgnored);
-          recordStructuralMeta(resolved.resource, resolved.entryIndex, structuralIgnored);
-          markSupportingRefs(resolved.resource, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
-        }
-      } else if (!author && isRecord(authorRef)) {
-        const disp = sanitizeLoggedText(
-          authorRef.display,
-          512,
-          { entryIndex: compEntry.entryIndex, resourceType: "Composition", path: `author[${i}].display` },
-          clinicalUnmapped,
-        );
-        if (disp) author = { name: disp };
-      }
-    }
-  }
-  if (!author) {
-    const firstOrg = refMap.entries.find((e) => e.resourceType === "Organization");
-    if (firstOrg) {
-      author = extractAuthorOrg(firstOrg, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
-      authorEntryIndex = firstOrg.entryIndex;
-    }
-  }
-  if (!author) {
-    author = { name: "Unknown Author" };
-  }
-
-  let custodian: Organization | undefined;
-  if (compEntry && compEntry.resource.custodian) {
-    const custResolved = refMap.resolve(compEntry.resource.custodian, compEntry.resource);
-    if (custResolved) {
-      if (custResolved.entryIndex !== authorEntryIndex) {
-        const custOrg = extractAuthorOrg(custResolved, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
-        if (custOrg && (custOrg.name !== author.name || custOrg.country !== author.country)) {
-          custodian = custOrg;
-        }
-      }
-    } else if (isRecord(compEntry.resource.custodian)) {
-      const disp = sanitizeLoggedText(
-        compEntry.resource.custodian.display,
-        512,
-        { entryIndex: compEntry.entryIndex, resourceType: "Composition", path: "custodian.display" },
-        clinicalUnmapped,
-      );
-      if (disp && disp !== author.name) {
-        custodian = { name: disp };
-      }
-    }
-  }
-
-  // Helper to collect entries in Composition section order first, then any remaining matching Bundle entries.
-  const orderedEntriesFor = (
-    sectionCode: string | undefined,
-    predicate: (entry: IndexedBundleEntry) => boolean,
-  ): IndexedBundleEntry[] => {
-    const out: IndexedBundleEntry[] = [];
-    const seen = new Set<number>();
-    if (sectionCode) {
-      for (const idx of sectionOrderedIndices.get(sectionCode) ?? []) {
-        const e = refMap.entries.find((x) => x.entryIndex === idx);
-        if (e && predicate(e) && !seen.has(e.entryIndex)) {
-          seen.add(e.entryIndex);
-          out.push(e);
-        }
-      }
-    }
-    for (const e of refMap.entries) {
-      if (predicate(e) && !seen.has(e.entryIndex)) {
-        seen.add(e.entryIndex);
-        out.push(e);
-      }
-    }
-    return out;
+  const ctx: IpsProjectionContext = {
+    refMap,
+    scope,
+    clinicalUnmapped: [],
+    structuralIgnored: [],
+    mappedEntries: new Set<number>(),
+    skippedEntries: new Set<number>(),
+    entrySectionLoinc: new Map<number, string>(),
+    sectionOrderedIndices: new Map<string, number[]>(),
+    summaryDate: "1970-01-01",
   };
 
-  // 5. Allergies (`AllergyIntolerance`)
-  const allergies: Allergy[] = [];
-  for (const e of orderedEntriesFor(SECTION_LOINC.allergies, (x) => x.resourceType === "AllergyIntolerance")) {
-    const res = e.resource;
-    if (!checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped)) {
-      skippedEntries.add(e.entryIndex);
-      continue;
-    }
-    if (allergies.length >= CAPS.allergies) {
-      skippedEntries.add(e.entryIndex);
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        reason: `Exceeded ips-full maximum of ${CAPS.allergies} allergies`,
-        summary: summarizeResource(res),
-      });
-      continue;
-    }
-    const code = extractIpsConcept(
-      res.code,
-      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "code" },
-      clinicalUnmapped,
-    );
-    if (!code) {
-      skippedEntries.add(e.entryIndex);
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        path: "code",
-        reason: "AllergyIntolerance missing code; skipped",
-        summary: summarizeResource(res),
-      });
-      continue;
-    }
-
-    mappedEntries.add(e.entryIndex);
-    checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
-    recordStructuralMeta(res, e.entryIndex, structuralIgnored);
-    markSupportingRefs(res, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
-
-    const item: Allergy = { code };
-    const cs = firstCoding(res.clinicalStatus)?.code;
-    if (cs && VALID_ALLERGY_CLINICAL.has(cs as AllergyClinicalStatus)) {
-      item.clinicalStatus = cs as AllergyClinicalStatus;
-    }
-    if (Array.isArray(res.category)) {
-      for (const cat of res.category) {
-        if (typeof cat === "string" && VALID_ALLERGY_CAT.has(cat as AllergyCategory)) {
-          item.category = cat as AllergyCategory;
-          break;
-        }
-      }
-    }
-    if (typeof res.criticality === "string" && VALID_CRITICALITY.has(res.criticality as AllergyCriticality)) {
-      item.criticality = res.criticality as AllergyCriticality;
-    }
-    if (Array.isArray(res.reaction) && isRecord(res.reaction[0])) {
-      const r0 = res.reaction[0];
-      if (Array.isArray(r0.manifestation) && r0.manifestation.length > 0) {
-        const manif = extractIpsConcept(
-          r0.manifestation[0],
-          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "reaction[0].manifestation[0]" },
-          clinicalUnmapped,
-        );
-        if (manif) item.reaction = manif;
-        if (r0.manifestation.length > 1) {
-          const extras = r0.manifestation
-            .slice(1)
-            .map((m) => codeableConceptLabel(m))
-            .filter(Boolean)
-            .join(", ");
-          clinicalUnmapped.push({
-            entryIndex: e.entryIndex,
-            resourceType: e.resourceType,
-            path: "reaction[0].manifestation",
-            reason: `AllergyIntolerance reaction had ${r0.manifestation.length} manifestations; ips-full carries first only`,
-            ...(extras ? { summary: extras } : {}),
-          });
-        }
-      } else if (typeof r0.description === "string") {
-        const desc = sanitizeLoggedText(
-          r0.description,
-          512,
-          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "reaction[0].description" },
-          clinicalUnmapped,
-        );
-        if (desc) item.reaction = { text: desc };
-      }
-      if (typeof r0.severity === "string" && VALID_SEVERITY.has(r0.severity as Severity)) {
-        item.severity = r0.severity as Severity;
-      }
-      if (res.reaction.length > 1) {
-        clinicalUnmapped.push({
-          entryIndex: e.entryIndex,
-          resourceType: e.resourceType,
-          path: "reaction",
-          reason: `AllergyIntolerance had ${res.reaction.length} reaction entries; ips-full carries first only`,
-          summary: summarizeResource(res),
-        });
-      }
-    }
-
-    const onset = normalizeFhirDate(
-      res.onsetDateTime ??
-        (isRecord(res.onsetPeriod) ? res.onsetPeriod.start : undefined) ??
-        res.onsetString,
-      { stripMidnightUtc: true },
-    );
-    if (onset) {
-      item.onset = onset;
-    } else if (typeof res.onsetString === "string" && res.onsetString.trim()) {
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        path: "onsetString",
-        reason: "AllergyIntolerance non-date onsetString not carried by ips-full Allergy model",
-        summary: truncateUtf8(res.onsetString.trim(), 140),
-      });
-    } else if (isRecord(res.onsetAge)) {
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        path: "onsetAge",
-        reason: "AllergyIntolerance onsetAge not carried by ips-full Allergy model",
-        summary: formatQuantityText(res.onsetAge) ?? summarizeResource(res),
-      });
-    } else if (isRecord(res.onsetRange)) {
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        path: "onsetRange",
-        reason: "AllergyIntolerance onsetRange not carried by ips-full Allergy model",
-        summary: summarizeResource(res),
-      });
-    }
-
-    checkResourceNotes(res, e.entryIndex, "AllergyIntolerance", "Allergy", clinicalUnmapped);
-    allergies.push(item);
-  }
-
-  // 6. Problems (`Condition`)
-  const problems: Problem[] = [];
-  for (const e of orderedEntriesFor(SECTION_LOINC.problems, (x) => x.resourceType === "Condition")) {
-    const res = e.resource;
-    if (!checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped)) {
-      skippedEntries.add(e.entryIndex);
-      continue;
-    }
-    if (problems.length >= CAPS.problems) {
-      skippedEntries.add(e.entryIndex);
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        reason: `Exceeded ips-full maximum of ${CAPS.problems} problems`,
-        summary: summarizeResource(res),
-      });
-      continue;
-    }
-    const code = extractIpsConcept(
-      res.code,
-      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "code" },
-      clinicalUnmapped,
-    );
-    if (!code) {
-      skippedEntries.add(e.entryIndex);
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        path: "code",
-        reason: "Condition missing code; skipped",
-        summary: summarizeResource(res),
-      });
-      continue;
-    }
-
-    mappedEntries.add(e.entryIndex);
-    checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
-    recordStructuralMeta(res, e.entryIndex, structuralIgnored);
-    markSupportingRefs(res, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
-
-    const item: Problem = { code };
-    const cs = firstCoding(res.clinicalStatus)?.code;
-    if (cs && VALID_PROBLEM_CLINICAL.has(cs as ProblemClinicalStatus)) {
-      item.clinicalStatus = cs as ProblemClinicalStatus;
-    }
-    const vs = firstCoding(res.verificationStatus)?.code;
-    if (vs && VALID_VERIFICATION.has(vs as VerificationStatus)) {
-      item.verificationStatus = vs as VerificationStatus;
-    }
-    const sev = extractSeverity(
-      res.severity,
-      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "severity" },
-      clinicalUnmapped,
-    );
-    if (sev) item.severity = sev;
-
-    const directOnset = normalizeFhirDate(
-      res.onsetDateTime ?? (isRecord(res.onsetPeriod) ? res.onsetPeriod.start : undefined),
-      { stripMidnightUtc: true },
-    );
-    if (directOnset) {
-      item.onset = directOnset;
-    } else if (typeof res.onsetString === "string" && res.onsetString.trim()) {
-      const parsedStr = normalizeFhirDate(res.onsetString, { stripMidnightUtc: true });
-      if (parsedStr) {
-        item.onset = parsedStr;
-      } else {
-        clinicalUnmapped.push({
-          entryIndex: e.entryIndex,
-          resourceType: "Condition",
-          path: "onsetString",
-          reason: "Condition non-date onsetString not carried by ips-full Problem model",
-          summary: truncateUtf8(res.onsetString.trim(), 140),
-        });
-      }
-    } else if (isRecord(res.onsetAge)) {
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: "Condition",
-        path: "onsetAge",
-        reason: "Condition onsetAge not carried by ips-full Problem model",
-        summary: formatQuantityText(res.onsetAge) ?? summarizeResource(res),
-      });
-    } else if (isRecord(res.onsetRange)) {
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: "Condition",
-        path: "onsetRange",
-        reason: "Condition onsetRange not carried by ips-full Problem model",
-        summary: summarizeResource(res),
-      });
-    } else {
-      const recorded = normalizeFhirDate(res.recordedDate, { stripMidnightUtc: true });
-      if (recorded) item.onset = recorded;
-    }
-
-    if (
-      res.abatementDateTime ||
-      isRecord(res.abatementPeriod) ||
-      isRecord(res.abatementAge) ||
-      (typeof res.abatementString === "string" && res.abatementString.trim())
-    ) {
-      const path = res.abatementDateTime
-        ? "abatementDateTime"
-        : isRecord(res.abatementPeriod)
-          ? "abatementPeriod"
-          : isRecord(res.abatementAge)
-            ? "abatementAge"
-            : "abatementString";
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: "Condition",
-        path,
-        reason: "Condition abatement not carried by ips-full Problem model",
-        summary: summarizeResource(res),
-      });
-    }
-    checkResourceNotes(res, e.entryIndex, "Condition", "Problem", clinicalUnmapped);
-
-    problems.push(item);
-  }
-
-  // 7. Medications (`MedicationStatement` and `MedicationRequest`)
-  const medications: Medication[] = [];
-  for (const e of orderedEntriesFor(
-    SECTION_LOINC.medications,
-    (x) => x.resourceType === "MedicationStatement" || x.resourceType === "MedicationRequest",
-  )) {
-    const res = e.resource;
-    if (!checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped)) {
-      skippedEntries.add(e.entryIndex);
-      continue;
-    }
-    if (medications.length >= CAPS.medications) {
-      skippedEntries.add(e.entryIndex);
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        reason: `Exceeded ips-full maximum of ${CAPS.medications} medications`,
-        summary: summarizeResource(res),
-      });
-      continue;
-    }
-
-    let code = extractIpsConcept(
-      res.medicationCodeableConcept,
-      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "medicationCodeableConcept" },
-      clinicalUnmapped,
-    );
-    let doseForm: CodeableConcept | undefined;
-
-    if (!code && res.medicationReference) {
-      const medEntry = refMap.resolve(res.medicationReference, res);
-      if (medEntry && medEntry.resourceType === "Medication") {
-        if (medEntry.entryIndex >= 0) {
-          mappedEntries.add(medEntry.entryIndex);
-          checkResourceNarrative(medEntry.resource, medEntry.entryIndex, clinicalUnmapped, structuralIgnored);
-          recordStructuralMeta(medEntry.resource, medEntry.entryIndex, structuralIgnored);
-          markSupportingRefs(medEntry.resource, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
-        }
-        code = extractIpsConcept(
-          medEntry.resource.code,
-          { entryIndex: medEntry.entryIndex, resourceType: "Medication", path: "code" },
-          clinicalUnmapped,
-        );
-        if (!code && Array.isArray(medEntry.resource.ingredient)) {
-          for (const ing of medEntry.resource.ingredient) {
-            if (isRecord(ing) && ing.itemCodeableConcept) {
-              code = extractIpsConcept(
-                ing.itemCodeableConcept,
-                { entryIndex: medEntry.entryIndex, resourceType: "Medication", path: "ingredient.itemCodeableConcept" },
-                clinicalUnmapped,
-              );
-              if (code) break;
-            }
-          }
-        }
-        doseForm = extractIpsConcept(
-          medEntry.resource.form,
-          { entryIndex: medEntry.entryIndex, resourceType: "Medication", path: "form" },
-          clinicalUnmapped,
-        );
-      }
-      if (!code && isRecord(res.medicationReference)) {
-        const disp = sanitizeLoggedText(
-          res.medicationReference.display,
-          512,
-          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "medicationReference.display" },
-          clinicalUnmapped,
-        );
-        if (disp) code = { text: disp };
-      }
-    }
-
-    if (!code) {
-      skippedEntries.add(e.entryIndex);
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        path: "medication[x]",
-        reason: `${e.resourceType} missing medication code/reference; skipped`,
-        summary: summarizeResource(res),
-      });
-      continue;
-    }
-
-    mappedEntries.add(e.entryIndex);
-    checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
-    recordStructuralMeta(res, e.entryIndex, structuralIgnored);
-    markSupportingRefs(res, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
-
-    const status = mapMedicationStatus(res, e.entryIndex, clinicalUnmapped);
-    const item: Medication = { code, status };
-
-    const dosageField = Array.isArray(res.dosage) ? "dosage" : "dosageInstruction";
-    const dosageList = Array.isArray(res.dosage)
-      ? res.dosage
-      : Array.isArray(res.dosageInstruction)
-        ? res.dosageInstruction
-        : [];
-    const d0 = isRecord(dosageList[0]) ? dosageList[0] : undefined;
-    if (d0) {
-      if (Array.isArray(d0.doseAndRate) && isRecord(d0.doseAndRate[0])) {
-        const dose = extractQuantity(
-          d0.doseAndRate[0].doseQuantity,
-          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: `${dosageField}[0].doseAndRate[0].doseQuantity` },
-          clinicalUnmapped,
-        );
-        if (dose) item.dose = dose;
-      }
-      const route = extractIpsConcept(
-        d0.route,
-        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: `${dosageField}[0].route` },
-        clinicalUnmapped,
-      );
-      if (route) item.route = route;
-
-      let rawFreq = typeof d0.text === "string" ? d0.text.trim() : "";
-      if (rawFreq) {
-        if (d0.asNeededBoolean === true && !/\b(as needed|prn)\b/i.test(rawFreq)) {
-          rawFreq = `${rawFreq} (as needed)`;
-        } else if (isRecord(d0.asNeededCodeableConcept)) {
-          const prnLabel = codeableConceptLabel(d0.asNeededCodeableConcept);
-          if (prnLabel && !rawFreq.toLowerCase().includes(prnLabel.toLowerCase())) {
-            rawFreq = `${rawFreq} (as needed: ${prnLabel})`;
-          }
-        }
-      } else if (d0.asNeededBoolean === true) {
-        rawFreq = "as needed";
-      } else if (isRecord(d0.asNeededCodeableConcept)) {
-        rawFreq = codeableConceptLabel(d0.asNeededCodeableConcept) ?? "";
-      } else if (isRecord(d0.timing) && isRecord(d0.timing.code)) {
-        rawFreq = codeableConceptLabel(d0.timing.code) ?? "";
-      }
-      const freq = sanitizeLoggedText(
-        rawFreq || undefined,
-        512,
-        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: `${dosageField}[0].text` },
-        clinicalUnmapped,
-      );
-      if (freq) item.frequency = freq;
-    }
-
-    if (doseForm) item.doseForm = doseForm;
-
-    const start = normalizeFhirDate(
-      (isRecord(res.effectivePeriod) ? res.effectivePeriod.start : undefined) ??
-        res.effectiveDateTime ??
-        res.authoredOn,
-      { stripMidnightUtc: true },
-    );
-    if (start) item.start = start;
-
-    let noteText: string | undefined;
-    if (Array.isArray(res.note)) {
-      const parts: string[] = [];
-      for (const n of res.note) {
-        if (isRecord(n) && typeof n.text === "string" && n.text.trim()) {
-          parts.push(n.text.trim());
-        }
-      }
-      if (parts.length > 0) {
-        noteText = sanitizeLoggedText(
-          parts.join("; "),
-          512,
-          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "note" },
-          clinicalUnmapped,
-        );
-      }
-    }
-    if (!noteText && Array.isArray(res.reasonCode)) {
-      const reasons: string[] = [];
-      for (const rc of res.reasonCode) {
-        const label = codeableConceptLabel(rc);
-        if (label) reasons.push(label);
-      }
-      if (reasons.length > 0) {
-        noteText = sanitizeLoggedText(
-          `Indication: ${reasons.join(", ")}`,
-          512,
-          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "reasonCode" },
-          clinicalUnmapped,
-        );
-      }
-    }
-    if (noteText) item.note = noteText;
-
-    medications.push(item);
-  }
-
-  // 8. Immunizations
-  const immunizations: Immunization[] = [];
-  for (const e of orderedEntriesFor(SECTION_LOINC.immunizations, (x) => x.resourceType === "Immunization")) {
-    const res = e.resource;
-    if (!checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped)) {
-      skippedEntries.add(e.entryIndex);
-      continue;
-    }
-    if (immunizations.length >= CAPS.immunizations) {
-      skippedEntries.add(e.entryIndex);
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        reason: `Exceeded ips-full maximum of ${CAPS.immunizations} immunizations`,
-        summary: summarizeResource(res),
-      });
-      continue;
-    }
-    const vaccine = extractIpsConcept(
-      res.vaccineCode,
-      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "vaccineCode" },
-      clinicalUnmapped,
-    );
-    const date = normalizeFhirDate(res.occurrenceDateTime ?? res.occurrenceString, { stripMidnightUtc: true });
-    if (!vaccine || !date) {
-      skippedEntries.add(e.entryIndex);
-      const datePath =
-        typeof res.occurrenceString === "string" && !res.occurrenceDateTime
-          ? "occurrenceString"
-          : "occurrenceDateTime";
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        path: !vaccine ? "vaccineCode" : datePath,
-        reason: !vaccine
-          ? "Immunization missing vaccineCode; skipped"
-          : "Immunization missing valid occurrence date; skipped",
-        summary: summarizeResource(res),
-      });
-      continue;
-    }
-
-    mappedEntries.add(e.entryIndex);
-    checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
-    recordStructuralMeta(res, e.entryIndex, structuralIgnored);
-    markSupportingRefs(res, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
-
-    const status =
-      typeof res.status === "string" && VALID_IMM_STATUS.has(res.status as ImmunizationStatus)
-        ? (res.status as ImmunizationStatus)
-        : "completed";
-    const lotNumber = sanitizeLoggedText(
-      res.lotNumber,
-      64,
-      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "lotNumber" },
-      clinicalUnmapped,
-    );
-    checkResourceNotes(res, e.entryIndex, "Immunization", "Immunization", clinicalUnmapped);
-    immunizations.push({
-      vaccine,
-      date,
-      status,
-      ...(lotNumber ? { lotNumber } : {}),
-    });
-  }
-
-  // 9. Procedures
-  const procedures: Procedure[] = [];
-  for (const e of orderedEntriesFor(SECTION_LOINC.procedures, (x) => x.resourceType === "Procedure")) {
-    const res = e.resource;
-    if (!checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped)) {
-      skippedEntries.add(e.entryIndex);
-      continue;
-    }
-    if (procedures.length >= CAPS.procedures) {
-      skippedEntries.add(e.entryIndex);
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        reason: `Exceeded ips-full maximum of ${CAPS.procedures} procedures`,
-        summary: summarizeResource(res),
-      });
-      continue;
-    }
-    const code = extractIpsConcept(
-      res.code,
-      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "code" },
-      clinicalUnmapped,
-    );
-    const date = normalizeFhirDate(
-      res.performedDateTime ??
-        (isRecord(res.performedPeriod) ? res.performedPeriod.start ?? res.performedPeriod.end : undefined) ??
-        res.performedString,
-      { stripMidnightUtc: true },
-    );
-    if (!code || !date) {
-      skippedEntries.add(e.entryIndex);
-      const datePath = isRecord(res.performedAge)
-        ? "performedAge"
-        : isRecord(res.performedRange)
-          ? "performedRange"
-          : typeof res.performedString === "string"
-            ? "performedString"
-            : isRecord(res.performedPeriod)
-              ? "performedPeriod"
-              : "performedDateTime";
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        path: !code ? "code" : datePath,
-        reason: !code ? "Procedure missing code; skipped" : `Procedure missing valid performed date (${datePath}); skipped`,
-        summary: summarizeResource(res),
-      });
-      continue;
-    }
-
-    mappedEntries.add(e.entryIndex);
-    checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
-    recordStructuralMeta(res, e.entryIndex, structuralIgnored);
-    markSupportingRefs(res, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
-
-    const status =
-      typeof res.status === "string" && VALID_PROC_STATUS.has(res.status as ProcedureStatus)
-        ? (res.status as ProcedureStatus)
-        : "completed";
-    checkResourceNotes(res, e.entryIndex, "Procedure", "Procedure", clinicalUnmapped);
-    procedures.push({ code, date, status });
-  }
-
-  // 10. Observations (`results`, `vitalSigns`, `socialHistory`, `pregnancy`)
-  const results: ObservationEntry[] = [];
-  const vitalSigns: ObservationEntry[] = [];
-  const socialHistory: ObservationEntry[] = [];
-  const pregnancy: ObservationEntry[] = [];
-
-  const obsBucketInfo = {
-    results: { arr: results, cap: CAPS.results, sectionCode: SECTION_LOINC.results, allowCategory: true },
-    vitalSigns: { arr: vitalSigns, cap: CAPS.vitalSigns, sectionCode: SECTION_LOINC.vitalSigns, allowCategory: false },
-    socialHistory: { arr: socialHistory, cap: CAPS.socialHistory, sectionCode: SECTION_LOINC.socialHistory, allowCategory: false },
-    pregnancy: { arr: pregnancy, cap: CAPS.pregnancy, sectionCode: SECTION_LOINC.pregnancy, allowCategory: false },
-  } as const;
-
-  // Preserve section ordering across the 4 Observation sections, then remaining Observations
-  const seenObs = new Set<number>();
-  const seenContainedObs = new WeakSet<FhirResource>();
-  const orderedObs: Array<{ entry: IndexedBundleEntry; containerResource?: FhirResource }> = [];
-  const pushObsAndMembers = (
-    e: IndexedBundleEntry,
-    inheritedSecCode?: string,
-    containerResource?: FhirResource,
-  ) => {
-    if (e.resourceType !== "Observation") return;
-    if (e.entryIndex >= 0) {
-      if (seenObs.has(e.entryIndex)) return;
-      seenObs.add(e.entryIndex);
-      if (inheritedSecCode && !entrySectionLoinc.has(e.entryIndex)) {
-        entrySectionLoinc.set(e.entryIndex, inheritedSecCode);
-      }
-    } else {
-      if (seenContainedObs.has(e.resource)) return;
-      seenContainedObs.add(e.resource);
-    }
-    orderedObs.push({ entry: e, containerResource });
-    const secForChildren =
-      (e.entryIndex >= 0 ? entrySectionLoinc.get(e.entryIndex) : undefined) ?? inheritedSecCode;
-    if (Array.isArray(e.resource.hasMember)) {
-      for (const mRef of e.resource.hasMember) {
-        const member = refMap.resolve(mRef, e.resource);
-        if (member && member.resourceType === "Observation") {
-          pushObsAndMembers(member, secForChildren, member.entryIndex < 0 ? e.resource : undefined);
-        }
-      }
-    }
-  };
-
-  for (const secCode of [
-    SECTION_LOINC.results,
-    SECTION_LOINC.vitalSigns,
-    SECTION_LOINC.socialHistory,
-    SECTION_LOINC.pregnancy,
-  ]) {
-    for (const idx of sectionOrderedIndices.get(secCode) ?? []) {
-      const e = refMap.entries.find((x) => x.entryIndex === idx);
-      if (e && e.resourceType === "Observation") {
-        pushObsAndMembers(e, secCode);
-      }
-    }
-  }
-  for (const e of refMap.entries) {
-    if (e.resourceType === "Observation") {
-      pushObsAndMembers(e);
-    }
-  }
-
-  // If a `hasMember` grouper panel itself is non-final or lacks a valid subject, suppress all of its
-  // transitive member Observations so we never silently emit members of an entered-in-error/cancelled panel.
-  const suppressedByInvalidPanel = new WeakMap<FhirResource, { path: string; reason: string }>();
-  const markSuppressedMembers = (
-    panelRes: FhirResource,
-    path: string,
-    reason: string,
-    visited = new WeakSet<FhirResource>(),
-  ) => {
-    if (!Array.isArray(panelRes.hasMember)) return;
-    for (const mRef of panelRes.hasMember) {
-      const member = refMap.resolve(mRef, panelRes);
-      if (!member || member.resourceType !== "Observation") continue;
-      if (visited.has(member.resource)) continue;
-      visited.add(member.resource);
-      if (!suppressedByInvalidPanel.has(member.resource)) {
-        suppressedByInvalidPanel.set(member.resource, { path, reason });
-      }
-      markSuppressedMembers(member.resource, path, reason, visited);
-    }
-  };
-  for (const { entry: obsEntry, containerResource } of orderedObs) {
-    const res = obsEntry.resource;
-    if (!Array.isArray(res.hasMember) || res.hasMember.length === 0) continue;
-    const statusOk = res.status === "final";
-    const subjectOk = isResourceSubjectValid(res, refMap, scope, containerResource);
-    if (!statusOk || !subjectOk) {
-      const actualStatus =
-        typeof res.status === "string" && res.status.trim() ? `"${res.status.trim()}"` : "missing";
-      const path = !statusOk ? "status" : "subject";
-      const reason = !statusOk
-        ? `Member of excluded grouper Observation (parent Observation.status is ${actualStatus}; ips-full hardcodes status: 'final'); excluded rather than emitting member as final`
-        : "Member of excluded grouper Observation with missing or unverifiable subject; excluded";
-      markSuppressedMembers(res, path, reason);
-    }
-  }
-
-  for (const { entry: e, containerResource } of orderedObs) {
-    const res = e.resource;
-
-    const panelSuppression = suppressedByInvalidPanel.get(res);
-    if (panelSuppression) {
-      if (e.entryIndex >= 0) skippedEntries.add(e.entryIndex);
-      clinicalUnmapped.push({
-        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
-        resourceType: e.resourceType,
-        path: panelSuppression.path,
-        reason: panelSuppression.reason,
-        summary: summarizeResource(res),
-      });
-      continue;
-    }
-
-    const subjectOk = checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped, containerResource);
-    const statusOk = checkExactStatus(res, e.entryIndex, "status", "final", "ips-full", clinicalUnmapped);
-    if (!subjectOk || !statusOk) {
-      if (e.entryIndex >= 0) skippedEntries.add(e.entryIndex);
-      continue;
-    }
-
-    const bucketKey = classifyObservationSection(
-      res,
-      e.entryIndex >= 0 ? entrySectionLoinc.get(e.entryIndex) : undefined,
-    );
-    const bucket = obsBucketInfo[bucketKey];
-
-    // Check whether this Observation is a pure `hasMember` panel grouper
-    const hasMemberArr = Array.isArray(res.hasMember) ? res.hasMember : [];
-    let resolvedMemberCount = 0;
-    let unresolvedMemberCount = 0;
-    for (const mRef of hasMemberArr) {
-      const member = refMap.resolve(mRef, res);
-      if (member && member.resourceType === "Observation") {
-        resolvedMemberCount++;
-      } else {
-        unresolvedMemberCount++;
-      }
-    }
-    if (unresolvedMemberCount > 0) {
-      clinicalUnmapped.push({
-        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
-        resourceType: e.resourceType,
-        path: "hasMember",
-        reason: `${unresolvedMemberCount} Observation.hasMember reference(s) could not be resolved in Bundle`,
-        summary: summarizeResource(res),
-      });
-    }
-
-    const hasDirectValue =
-      res.valueQuantity !== undefined ||
-      res.valueCodeableConcept !== undefined ||
-      res.valueString !== undefined ||
-      res.valueBoolean !== undefined ||
-      res.valueInteger !== undefined ||
-      res.valueDateTime !== undefined ||
-      res.valueTime !== undefined ||
-      res.valuePeriod !== undefined ||
-      res.valueRange !== undefined ||
-      res.valueRatio !== undefined ||
-      res.dataAbsentReason !== undefined ||
-      (Array.isArray(res.component) && res.component.length > 0);
-
-    if (
-      resolvedMemberCount > 0 &&
-      unresolvedMemberCount === 0 &&
-      !hasDirectValue &&
-      res.interpretation === undefined
-    ) {
-      if (e.entryIndex >= 0) {
-        mappedEntries.add(e.entryIndex);
-        checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
-        recordStructuralMeta(res, e.entryIndex, structuralIgnored);
-        markSupportingRefs(res, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
-      }
-      checkResourceNotes(res, e.entryIndex, "Observation", "ObservationEntry", clinicalUnmapped);
-      structuralIgnored.push({
-        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
-        resourceType: "Observation",
-        path: "hasMember",
-        reason: "Panel grouper Observation flattened to its hasMember observations",
-      });
-      continue;
-    }
-
-    if (bucket.arr.length >= bucket.cap) {
-      if (e.entryIndex >= 0) skippedEntries.add(e.entryIndex);
-      clinicalUnmapped.push({
-        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
-        resourceType: e.resourceType,
-        reason: `Exceeded ips-full maximum of ${bucket.cap} entries in ${bucketKey}`,
-        summary: summarizeResource(res),
-      });
-      continue;
-    }
-
-    const code = extractIpsConcept(
-      res.code,
-      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "code" },
-      clinicalUnmapped,
-    );
-    if (!code) {
-      if (e.entryIndex >= 0) skippedEntries.add(e.entryIndex);
-      clinicalUnmapped.push({
-        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
-        resourceType: e.resourceType,
-        path: "code",
-        reason: "Observation missing code; skipped",
-        summary: summarizeResource(res),
-      });
-      continue;
-    }
-
-    let date = normalizeFhirDate(
-      res.effectiveDateTime ??
-        (isRecord(res.effectivePeriod) ? res.effectivePeriod.start ?? res.effectivePeriod.end : undefined) ??
-        res.effectiveInstant ??
-        res.issued,
-      { stripMidnightUtc: true },
-    );
-    if (!date) {
-      date = summaryDate;
-      clinicalUnmapped.push({
-        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
-        resourceType: e.resourceType,
-        path: "effectiveDateTime",
-        reason: "Observation missing effective date; defaulted to summary date",
-        summary: summarizeResource(res),
-      });
-    }
-
-    if (e.entryIndex >= 0) {
-      mappedEntries.add(e.entryIndex);
-      checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
-      recordStructuralMeta(res, e.entryIndex, structuralIgnored);
-      markSupportingRefs(res, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
-    }
-
-    const obs: ObservationEntry = { code, date };
-    const hasQtyComparator =
-      isRecord(res.valueQuantity) &&
-      typeof res.valueQuantity.comparator === "string" &&
-      res.valueQuantity.comparator.trim().length > 0;
-
-    if (hasQtyComparator) {
-      const formatted = formatQuantityText(res.valueQuantity);
-      const vs = sanitizeLoggedText(
-        formatted,
-        512,
-        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueQuantity" },
-        clinicalUnmapped,
-      );
-      if (vs) {
-        obs.valueString = vs;
-        clinicalUnmapped.push({
-          ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
-          resourceType: e.resourceType,
-          path: "valueQuantity.comparator",
-          reason: "Observation valueQuantity comparator preserved as valueString to avoid losing inequality sign",
-          summary: vs,
-        });
-      }
-    } else {
-      const vq = extractQuantity(
-        res.valueQuantity,
-        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueQuantity" },
-        clinicalUnmapped,
-      );
-      if (vq) {
-        obs.valueQuantity = vq;
-      } else if (res.valueCodeableConcept) {
-        const vcc = extractIpsConcept(
-          res.valueCodeableConcept,
-          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueCodeableConcept" },
-          clinicalUnmapped,
-        );
-        if (vcc) obs.valueCodeableConcept = vcc;
-      } else if (typeof res.valueString === "string") {
-        const vs = sanitizeLoggedText(
-          res.valueString,
-          512,
-          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueString" },
-          clinicalUnmapped,
-        );
-        if (vs) obs.valueString = vs;
-      } else if (typeof res.valueBoolean === "boolean") {
-        obs.valueString = String(res.valueBoolean);
-      } else if (typeof res.valueInteger === "number" && Number.isFinite(res.valueInteger)) {
-        obs.valueString = String(res.valueInteger);
-      } else if (typeof res.valueDateTime === "string") {
-        const vs = sanitizeLoggedText(
-          res.valueDateTime,
-          512,
-          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueDateTime" },
-          clinicalUnmapped,
-        );
-        if (vs) obs.valueString = vs;
-      } else if (typeof res.valueTime === "string") {
-        const vs = sanitizeLoggedText(
-          res.valueTime,
-          512,
-          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueTime" },
-          clinicalUnmapped,
-        );
-        if (vs) obs.valueString = vs;
-      } else if (isRecord(res.valuePeriod)) {
-        const pStr = [res.valuePeriod.start, res.valuePeriod.end]
-          .filter((x) => typeof x === "string" && x.trim())
-          .join(" – ");
-        const vs = sanitizeLoggedText(
-          pStr,
-          512,
-          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valuePeriod" },
-          clinicalUnmapped,
-        );
-        if (vs) obs.valueString = vs;
-      } else if (isRecord(res.valueRange)) {
-        const rStr = [formatQuantityText(res.valueRange.low), formatQuantityText(res.valueRange.high)]
-          .filter(Boolean)
-          .join(" – ");
-        const vs = sanitizeLoggedText(
-          rStr,
-          512,
-          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueRange" },
-          clinicalUnmapped,
-        );
-        if (vs) obs.valueString = vs;
-      } else if (isRecord(res.valueRatio)) {
-        const numStr = formatQuantityText(res.valueRatio.numerator);
-        const denStr = formatQuantityText(res.valueRatio.denominator);
-        const vs = sanitizeLoggedText(
-          numStr && denStr ? `${numStr} / ${denStr}` : numStr ?? denStr,
-          512,
-          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueRatio" },
-          clinicalUnmapped,
-        );
-        if (vs) obs.valueString = vs;
-      } else if (Array.isArray(res.component) && res.component.length > 0) {
-        const flattened = formatComponentsToString(
-          res.component,
-          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "component" },
-          clinicalUnmapped,
-        );
-        if (flattened) {
-          obs.valueString = flattened;
-          clinicalUnmapped.push({
-            ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
-            resourceType: e.resourceType,
-            path: "component",
-            reason: "Multi-component Observation flattened to valueString",
-            summary: `${codeableConceptLabel(res.code) ?? "Observation"}: ${flattened}`,
-          });
-        }
-      } else if (isRecord(res.dataAbsentReason)) {
-        const dar = extractIpsConcept(
-          res.dataAbsentReason,
-          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "dataAbsentReason" },
-          clinicalUnmapped,
-        );
-        if (dar) obs.valueCodeableConcept = dar;
-      }
-    }
-
-    const interp = extractInterpretation(
-      res.interpretation,
-      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "interpretation" },
-      clinicalUnmapped,
-    );
-    if (interp) obs.interpretation = interp;
-
-    if (bucket.allowCategory) {
-      const cat = extractResultCategory(
-        res.category,
-        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "category" },
-        clinicalUnmapped,
-      );
-      if (cat) obs.category = cat;
-    }
-
-    const rrSummary = formatReferenceRanges(res.referenceRange);
-    if (rrSummary) {
-      clinicalUnmapped.push({
-        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
-        resourceType: e.resourceType,
-        path: "referenceRange",
-        reason: "Observation referenceRange not carried by ips-full ObservationEntry model",
-        summary: rrSummary,
-      });
-    }
-    checkResourceNotes(res, e.entryIndex, "Observation", "ObservationEntry", clinicalUnmapped);
-
-    bucket.arr.push(obs);
-  }
-
-  // 11. Medical Devices (`DeviceUseStatement` + referenced `Device`, plus any standalone `Device`)
-  const checkDeviceIdentifiers = (devRes: FhirResource, devEntryIndex: number) => {
-    if (Array.isArray(devRes.udiCarrier) && devRes.udiCarrier.length > 0) {
-      const udis = devRes.udiCarrier
-        .map((u) =>
-          isRecord(u)
-            ? sanitizeText(u.carrierHRF ?? u.deviceIdentifier ?? u.carrierAIDC, { maxBytes: 120 })
-            : undefined,
-        )
-        .filter(Boolean)
-        .join("; ");
-      clinicalUnmapped.push({
-        ...(devEntryIndex >= 0 ? { entryIndex: devEntryIndex } : {}),
-        resourceType: "Device",
-        path: "udiCarrier",
-        reason: "Device UDI carrier not carried by ips-full MedicalDevice model",
-        ...(udis ? { summary: udis } : {}),
-      });
-    }
-    if (typeof devRes.serialNumber === "string" && devRes.serialNumber.trim()) {
-      clinicalUnmapped.push({
-        ...(devEntryIndex >= 0 ? { entryIndex: devEntryIndex } : {}),
-        resourceType: "Device",
-        path: "serialNumber",
-        reason: "Device serialNumber not carried by ips-full MedicalDevice model",
-        summary: truncateUtf8(devRes.serialNumber.trim(), 80),
-      });
-    }
-  };
-
-  const extractDeviceConcept = (devRes: FhirResource, devEntryIndex: number): CodeableConcept | undefined => {
-    let code = extractIpsConcept(
-      devRes.type,
-      { entryIndex: devEntryIndex, resourceType: "Device", path: "type" },
-      clinicalUnmapped,
-    );
-    if (!code && Array.isArray(devRes.deviceName) && isRecord(devRes.deviceName[0])) {
-      const dn = sanitizeLoggedText(
-        devRes.deviceName[0].name,
-        512,
-        { entryIndex: devEntryIndex, resourceType: "Device", path: "deviceName[0].name" },
-        clinicalUnmapped,
-      );
-      if (dn) code = { text: dn };
-    }
-    if (!code) {
-      const mfgModel = [devRes.manufacturer, devRes.modelNumber]
-        .filter((x) => typeof x === "string" && x.trim())
-        .join(" ");
-      const fallback = sanitizeLoggedText(
-        mfgModel || undefined,
-        512,
-        { entryIndex: devEntryIndex, resourceType: "Device", path: "manufacturer" },
-        clinicalUnmapped,
-      );
-      if (fallback) code = { text: fallback };
-    }
-    return code;
-  };
-
-  const devices: MedicalDevice[] = [];
-  for (const e of orderedEntriesFor(SECTION_LOINC.devices, (x) => x.resourceType === "DeviceUseStatement")) {
-    const res = e.resource;
-    if (!checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped)) {
-      skippedEntries.add(e.entryIndex);
-      continue;
-    }
-    if (devices.length >= CAPS.devices) {
-      skippedEntries.add(e.entryIndex);
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        reason: `Exceeded ips-full maximum of ${CAPS.devices} devices`,
-        summary: summarizeResource(res),
-      });
-      continue;
-    }
-    const devEntry = refMap.resolve(res.device, res);
-    let code: CodeableConcept | undefined;
-    if (devEntry && devEntry.resourceType === "Device") {
-      if (devEntry.entryIndex >= 0) {
-        mappedEntries.add(devEntry.entryIndex);
-        checkResourceNarrative(devEntry.resource, devEntry.entryIndex, clinicalUnmapped, structuralIgnored);
-        recordStructuralMeta(devEntry.resource, devEntry.entryIndex, structuralIgnored);
-        markSupportingRefs(devEntry.resource, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
-      }
-      code = extractDeviceConcept(devEntry.resource, devEntry.entryIndex);
-      checkDeviceIdentifiers(devEntry.resource, devEntry.entryIndex);
-    } else if (isRecord(res.device)) {
-      const disp = sanitizeLoggedText(
-        res.device.display,
-        512,
-        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "device.display" },
-        clinicalUnmapped,
-      );
-      if (disp) code = { text: disp };
-    }
-    if (!code) {
-      skippedEntries.add(e.entryIndex);
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        path: "device",
-        reason: "DeviceUseStatement missing resolvable Device.type; skipped",
-        summary: summarizeResource(res),
-      });
-      continue;
-    }
-
-    mappedEntries.add(e.entryIndex);
-    checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
-    recordStructuralMeta(res, e.entryIndex, structuralIgnored);
-    markSupportingRefs(res, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
-
-    const status =
-      typeof res.status === "string" && VALID_DEVICE_STATUS.has(res.status as DeviceStatus)
-        ? (res.status as DeviceStatus)
-        : "active";
-    const start = normalizeFhirDate(
-      (isRecord(res.timingPeriod) ? res.timingPeriod.start : undefined) ??
-        res.timingDateTime ??
-        res.recordedOn,
-      { stripMidnightUtc: true },
-    );
-    checkResourceNotes(res, e.entryIndex, "DeviceUseStatement", "MedicalDevice", clinicalUnmapped);
-    devices.push({ code, status, ...(start ? { start } : {}) });
-  }
-
-  for (const e of refMap.entries) {
-    if (e.resourceType !== "Device" || mappedEntries.has(e.entryIndex)) continue;
-    if (devices.length >= CAPS.devices) {
-      skippedEntries.add(e.entryIndex);
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        reason: `Exceeded ips-full maximum of ${CAPS.devices} devices`,
-        summary: summarizeResource(e.resource),
-      });
-      continue;
-    }
-    const code = extractDeviceConcept(e.resource, e.entryIndex);
-    if (!code) {
-      skippedEntries.add(e.entryIndex);
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        path: "type",
-        reason: "Device missing type/deviceName; skipped",
-        summary: summarizeResource(e.resource),
-      });
-      continue;
-    }
-    mappedEntries.add(e.entryIndex);
-    checkResourceNarrative(e.resource, e.entryIndex, clinicalUnmapped, structuralIgnored);
-    recordStructuralMeta(e.resource, e.entryIndex, structuralIgnored);
-    checkDeviceIdentifiers(e.resource, e.entryIndex);
-    devices.push({ code, status: "active" });
-  }
-
-  // 12. Advance Directives (`Consent`)
-  const advanceDirectives: AdvanceDirective[] = [];
-  for (const e of orderedEntriesFor(SECTION_LOINC.advanceDirectives, (x) => x.resourceType === "Consent")) {
-    const res = e.resource;
-    if (!checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped)) {
-      skippedEntries.add(e.entryIndex);
-      continue;
-    }
-    if (advanceDirectives.length >= CAPS.advanceDirectives) {
-      skippedEntries.add(e.entryIndex);
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        reason: `Exceeded ips-full maximum of ${CAPS.advanceDirectives} advance directives`,
-        summary: summarizeResource(res),
-      });
-      continue;
-    }
-    const code =
-      (Array.isArray(res.category)
-        ? extractIpsConcept(
-            res.category[0],
-            { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "category[0]" },
-            clinicalUnmapped,
-          )
-        : undefined) ??
-      extractIpsConcept(
-        res.scope,
-        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "scope" },
-        clinicalUnmapped,
-      ) ?? { text: "Advance Directive" };
-
-    mappedEntries.add(e.entryIndex);
-    checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
-    recordStructuralMeta(res, e.entryIndex, structuralIgnored);
-    markSupportingRefs(res, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
-
-    const status =
-      typeof res.status === "string" && VALID_CONSENT_STATUS.has(res.status as ConsentStatus)
-        ? (res.status as ConsentStatus)
-        : "active";
-    const date = normalizeFhirDate(res.dateTime, { stripMidnightUtc: true });
-    const note = sanitizeLoggedText(
-      (isRecord(res.policyRule) ? res.policyRule.text ?? codeableConceptLabel(res.policyRule) : undefined) ??
-        (isRecord(res.provision) ? res.provision.text : undefined),
-      512,
-      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "policyRule" },
-      clinicalUnmapped,
-    );
-    advanceDirectives.push({
-      code,
-      status,
-      ...(date ? { date } : {}),
-      ...(note ? { note } : {}),
-    });
-  }
-
-  // 13. Alerts (`Flag`)
-  const alerts: Alert[] = [];
-  for (const e of orderedEntriesFor(SECTION_LOINC.alerts, (x) => x.resourceType === "Flag")) {
-    const res = e.resource;
-    if (!checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped)) {
-      skippedEntries.add(e.entryIndex);
-      continue;
-    }
-    if (alerts.length >= CAPS.alerts) {
-      skippedEntries.add(e.entryIndex);
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        reason: `Exceeded ips-full maximum of ${CAPS.alerts} alerts`,
-        summary: summarizeResource(res),
-      });
-      continue;
-    }
-    const code = extractIpsConcept(
-      res.code,
-      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "code" },
-      clinicalUnmapped,
-    );
-    if (!code) {
-      skippedEntries.add(e.entryIndex);
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        path: "code",
-        reason: "Flag missing code; skipped",
-        summary: summarizeResource(res),
-      });
-      continue;
-    }
-
-    mappedEntries.add(e.entryIndex);
-    checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
-    recordStructuralMeta(res, e.entryIndex, structuralIgnored);
-    markSupportingRefs(res, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
-
-    const status =
-      typeof res.status === "string" && VALID_FLAG_STATUS.has(res.status as FlagStatus)
-        ? (res.status as FlagStatus)
-        : "active";
-    const start = normalizeFhirDate(isRecord(res.period) ? res.period.start : undefined, {
-      stripMidnightUtc: true,
-    });
-    alerts.push({ code, status, ...(start ? { start } : {}) });
-  }
-
-  // 14. Sweep any remaining unmapped entries in the Bundle
-  for (const e of refMap.entries) {
-    if (mappedEntries.has(e.entryIndex) || skippedEntries.has(e.entryIndex)) continue;
-
-    checkResourceNarrative(e.resource, e.entryIndex, clinicalUnmapped, structuralIgnored);
-    clinicalUnmapped.push({
-      entryIndex: e.entryIndex,
-      resourceType: e.resourceType,
-      reason: `Resource type ${e.resourceType} is not supported by ips-full compact model`,
-      summary: summarizeResource(e.resource),
-    });
-  }
+  indexCompositionSections(ctx, compEntry);
+  ctx.summaryDate = extractSummaryDate(ctx, bundle, compEntry);
+
+  const patient = extractIpsPatient(ctx);
+  const { author, custodian } = extractAuthorAndCustodian(ctx, compEntry);
+  const allergies = projectAllergies(ctx);
+  const problems = projectProblems(ctx);
+  const medications = projectMedications(ctx);
+  const immunizations = projectImmunizations(ctx);
+  const procedures = projectProcedures(ctx);
+  const { results, vitalSigns, socialHistory, pregnancy } = projectObservations(ctx);
+  const devices = projectDevices(ctx);
+  const advanceDirectives = projectAdvanceDirectives(ctx);
+  const alerts = projectAlerts(ctx);
+
+  sweepUnmappedEntries(ctx);
 
   const model: IpsClinicalModel = {
-    patient: {
-      family,
-      given,
-      birthDate,
-      gender,
-      ...(identifier ? { identifier } : {}),
-    },
+    patient,
     author,
     ...(custodian ? { custodian } : {}),
-    date: summaryDate,
+    date: ctx.summaryDate,
     ...(problems.length > 0 ? { problems } : {}),
     ...(allergies.length > 0 ? { allergies } : {}),
     ...(medications.length > 0 ? { medications } : {}),
@@ -2566,10 +3009,10 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
     codecName: "ips-full",
     igLabel: "HL7 FHIR R4 International Patient Summary (IPS 2.0.1)",
     model,
-    clinicalUnmapped,
-    structuralIgnored,
+    clinicalUnmapped: ctx.clinicalUnmapped,
+    structuralIgnored: ctx.structuralIgnored,
     sourceEntries,
-    mappedEntries: mappedEntries.size,
+    mappedEntries: ctx.mappedEntries.size,
   };
 }
 

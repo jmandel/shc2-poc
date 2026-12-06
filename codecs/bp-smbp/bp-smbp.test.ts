@@ -12,7 +12,7 @@ import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
 import type { BpCategory, BpReading, BpSmbpRecord } from "./model.d.ts";
 
-const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 };
 const wasmBytes = new Uint8Array(await Bun.file(new URL("./bp-smbp.wasm", import.meta.url)).arrayBuffer());
 const wasmMod = await WebAssembly.compile(wasmBytes);
 const wasmSha = await sha256(wasmBytes);

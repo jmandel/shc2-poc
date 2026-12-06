@@ -3,7 +3,7 @@
  */
 import { SAMPLES } from "../sample.ts";
 import { randomModel } from "../codec-fixtures.ts";
-import { emptyModel, errors, normalize, type CycleLog } from "../model.ts";
+import { emptyModel, errors, normalize, type CodeableConcept, type CycleLog } from "../model-lib.ts";
 import { toBundle } from "../to-bundle.ts";
 import { loadProfiles, type Profiles } from "./check.ts";
 import { generate } from "./make-profiles.ts";
@@ -33,8 +33,8 @@ export function sources(nRandom = 120): { name: string; model: CycleLog }[] {
  */
 export function coverageModel(): CycleLog {
   const A = "https://app.invalid/cs";
-  const c = (code: string) => ({ coding: [{ system: A, code, display: `Label ${code}` }], text: `Text ${code}` });
-  const loinc = (code: string) => ({ coding: [{ system: "http://loinc.org", code }] });
+  const c = (code: string): CodeableConcept => ({ coding: [{ system: A, code, display: `Label ${code}` }], text: `Text ${code}` });
+  const loinc = (code: string): CodeableConcept => ({ coding: [{ system: "http://loinc.org", code }] });
   const m = emptyModel();
   m.source = { name: "Coverage app" };
   m.exportedAt = "2025-03-11T12:00-05:00";

@@ -62,9 +62,10 @@ macro_rules! export_shc_codec {
 
         impl $crate::Mem for Arena {
             fn take<T: $crate::Pod>(&mut self, n: usize) -> Option<&'static mut [T]> {
+                const { assert!(core::mem::align_of::<T>() <= 8); }
                 let bytes = n.checked_mul(core::mem::size_of::<T>())?;
                 let p = __shc_bump(bytes)?;
-                // SAFETY: __shc_bump returns an 8-byte aligned, non-overlapping, zero-filled region in linear memory.
+                // SAFETY: __shc_bump returns an 8-byte aligned (>= align_of::<T>()), non-overlapping, zero-filled region in linear memory.
                 Some(unsafe { core::slice::from_raw_parts_mut(p as *mut T, n) })
             }
             fn used(&self) -> usize {
@@ -133,18 +134,20 @@ macro_rules! export_shc_codec {
         )?
 
         $(
-            static mut __SHC_INFO_REC: [u32; 3] = [0, 0, 0];
+            static __SHC_INFO_REC: [core::sync::atomic::AtomicU32; 3] = [
+                core::sync::atomic::AtomicU32::new(0),
+                core::sync::atomic::AtomicU32::new(0),
+                core::sync::atomic::AtomicU32::new(0),
+            ];
 
             #[no_mangle]
             pub extern "C" fn shc_info() -> i32 {
+                use core::sync::atomic::Ordering::Relaxed;
                 const INFO_BYTES: &[u8] = $info;
-                // SAFETY: Single-threaded WASM execution; writes static 12-byte result record pointing to .rodata.
-                unsafe {
-                    __SHC_INFO_REC[0] = 0;
-                    __SHC_INFO_REC[1] = INFO_BYTES.as_ptr() as usize as u32;
-                    __SHC_INFO_REC[2] = INFO_BYTES.len() as u32;
-                    core::ptr::addr_of!(__SHC_INFO_REC) as usize as i32
-                }
+                __SHC_INFO_REC[0].store(0, Relaxed);
+                __SHC_INFO_REC[1].store(INFO_BYTES.as_ptr() as usize as u32, Relaxed);
+                __SHC_INFO_REC[2].store(INFO_BYTES.len() as u32, Relaxed);
+                __SHC_INFO_REC.as_ptr() as usize as i32
             }
         )?
 

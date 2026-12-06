@@ -7,11 +7,14 @@
  * and 3-digit axes, side-by-side OD/OS 0°–180° astigmatism & prism protractors,
  * and lens coating/dispensing notes.
  */
-import { esc } from "../render.ts";
-import type { CodecRenderer, RenderContext, RenderedView } from "../renderers.ts";
+import { bundleResources, esc, fmtDate, pluginCssFor } from "./shared.ts";
+import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
+
+export function scoreVisionRx(bundle: any): number {
+  return bundleResources(bundle).some((r) => r.resourceType === "VisionPrescription") ? 85 : 0;
+}
 
 const numFmt = new Intl.NumberFormat("en-US");
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 interface PrismSpec {
   amount: number;
@@ -46,12 +49,6 @@ interface PractitionerInfo {
   name: string;
   qualification?: string;
   npi?: string;
-}
-
-function fmtDate(ymd?: string): string {
-  if (!ymd || !/^\d{4}-\d{2}-\d{2}/.test(ymd)) return ymd ?? "";
-  const m = MONTHS[Number(ymd.slice(5, 7)) - 1] ?? ymd.slice(5, 7);
-  return `${m} ${Number(ymd.slice(8, 10))}, ${ymd.slice(0, 4)}`;
 }
 
 function computeAge(birthDate?: string, refDate?: string): number | null {
@@ -539,7 +536,7 @@ function renderNotesBlock(glasses: LensSpec[], contacts: LensSpec[]): string {
 </div>`;
 }
 
-const STYLE = `<style>
+const CSS = `
 .vrx-who { margin: 0 0 var(--space-2); font-size: var(--fs-md); color: var(--fg-1); }
 .vrx-who span { color: var(--fg-2); font-size: var(--fs-sm); }
 .vrx-tag-product { background: var(--brand-wash); border-color: #93c5fd; color: var(--brand-ink); }
@@ -575,7 +572,7 @@ const STYLE = `<style>
 }
 .vrx-notes ul { margin: 0; padding-left: 1.15rem; font-size: var(--fs-sm); }
 .vrx-notes li { margin: 2px 0; }
-</style>`;
+`;
 
 export const renderVisionRx: CodecRenderer = (ctx: RenderContext): RenderedView => {
   const entries: any[] = Array.isArray(ctx.bundle?.entry) ? ctx.bundle.entry : [];
@@ -720,7 +717,7 @@ ${notesHtml}
 ${factRows.length ? `<dl class="facts">${factRows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
 </section>`;
 
-  const html = `${STYLE}\n${headerHtml}\n${kpiHtml}\n${tablesHtml}\n${protractorHtml}\n${detailsHtml}`;
+  const html = `${pluginCssFor({ id: "vision-rx", css: CSS })}${headerHtml}\n${kpiHtml}\n${tablesHtml}\n${protractorHtml}\n${detailsHtml}`;
   const slug = dateWritten ?? "record";
 
   return {
@@ -732,4 +729,12 @@ ${factRows.length ? `<dl class="facts">${factRows.map(([k, v]) => `<div><dt>${es
     },
     downloadName: `vision-rx-${slug}.fhir.json`,
   };
+};
+
+export const visionRxPlugin: ViewerPlugin = {
+  id: "vision-rx",
+  label: "Vision Prescription",
+  canRender: scoreVisionRx,
+  render: renderVisionRx,
+  css: CSS,
 };

@@ -233,7 +233,7 @@ export function docList(): Doc[] {
   /* ---- Research (research/*.md -> evidence/research/<slug>/) ---- */
   const research = join(repo, "research");
   if (existsSync(research)) {
-    for (const f of readdirSync(research).filter((f) => f.endsWith(".md")).sort()) {
+    for (const f of readdirSync(research).filter((f: string) => f.endsWith(".md")).sort()) {
       const text = readFileSync(join(research, f), "utf8");
       const title = /^#\s+(.+)$/m.exec(text)?.[1] ?? f;
       const dateMatch = /Research date:\s*(\d{4}-\d{2}-\d{2})/i.exec(text);

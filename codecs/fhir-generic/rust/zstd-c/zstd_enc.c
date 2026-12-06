@@ -64,7 +64,11 @@ int32_t shc_zstd_compress_dict(
     cmem.opaque = NULL;
 
     ZSTD_CCtx *cctx = ZSTD_createCCtx_advanced(cmem);
-    if (!cctx) return -2;
+    if (!cctx) {
+        g_alloc = NULL;
+        g_free = NULL;
+        return -2;
+    }
 
     int32_t err = 0;
     if (ZSTD_isError(ZSTD_CCtx_setParameter(cctx, ZSTD_c_compressionLevel, level))) {
@@ -87,11 +91,15 @@ int32_t shc_zstd_compress_dict(
         size_t out_len = ZSTD_compress2(cctx, dst_ptr, dst_cap, src_ptr, src_len);
         if (ZSTD_isError(out_len)) {
             result = -9;
+        } else if (out_len > (size_t)INT32_MAX) {
+            result = -3;
         } else {
             result = (int32_t)out_len;
         }
     }
 
     ZSTD_freeCCtx(cctx);
+    g_alloc = NULL;
+    g_free = NULL;
     return result;
 }

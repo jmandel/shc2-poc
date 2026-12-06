@@ -1,5 +1,5 @@
 /**
- * model.ts — Helper utilities for canonicalizing `GeneticPedigree` inputs and
+ * test-helpers.ts — Helper utilities for canonicalizing `GeneticPedigree` inputs and
  * losslessly extracting a `GeneticPedigree` back out of a decoded FHIR R4 Bundle.
  */
 import type {

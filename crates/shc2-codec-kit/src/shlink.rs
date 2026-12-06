@@ -14,6 +14,7 @@ use crate::strpool::{StrPoolReader, StrPoolWriter};
 pub const MAX_SHL_URL_LEN: usize = 512;
 pub const MAX_SHL_FLAG_LEN: usize = 16;
 pub const MAX_SHL_LABEL_LEN: usize = 128;
+pub const MAX_SHL_EXP: u64 = 9_007_199_254_740_991; // JS Number.MAX_SAFE_INTEGER (2^53 - 1)
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub struct ShlInput {
@@ -104,28 +105,52 @@ pub fn parse_shlink_json<M: Mem>(
     m: &mut M,
     pool: &mut Buf,
 ) -> R<ShlInput> {
+    const SEEN_URL: u8 = 1 << 0;
+    const SEEN_KEY: u8 = 1 << 1;
+    const SEEN_EXP: u8 = 1 << 2;
+    const SEEN_FLAG: u8 = 1 << 3;
+    const SEEN_LABEL: u8 = 1 << 4;
+    const SEEN_V: u8 = 1 << 5;
+
     let mut shl = ShlInput { present: true, ..ShlInput::default() };
-    let mut has_url = false;
-    let mut has_key = false;
+    let mut seen: u8 = 0;
 
     jr.read_object(|r, key| {
         if key == b"url" {
+            if (seen & SEEN_URL) != 0 {
+                return Err(malformed("duplicate field in shlink object"));
+            }
+            seen |= SEEN_URL;
             let s = r.parse_str(m, pool, MAX_SHL_URL_LEN)?;
             if s.is_empty() {
                 return Err(malformed("shlink.url must not be empty"));
             }
             shl.url = s;
-            has_url = true;
         } else if key == b"key" {
+            if (seen & SEEN_KEY) != 0 {
+                return Err(malformed("duplicate field in shlink object"));
+            }
+            seen |= SEEN_KEY;
             let s = r.parse_str(m, pool, 64)?;
             shl.key = base64url_decode_32(pool.slice_ref(s))?;
-            has_key = true;
         } else if key == b"exp" {
+            if (seen & SEEN_EXP) != 0 {
+                return Err(malformed("duplicate field in shlink object"));
+            }
+            seen |= SEEN_EXP;
             if !r.eat_null()? {
-                shl.exp = r.parse_u64()?;
+                let exp = r.parse_u64()?;
+                if exp > MAX_SHL_EXP {
+                    return Err(malformed("shlink.exp exceeds MAX_SAFE_INTEGER"));
+                }
+                shl.exp = exp;
                 shl.has_exp = true;
             }
         } else if key == b"flag" {
+            if (seen & SEEN_FLAG) != 0 {
+                return Err(malformed("duplicate field in shlink object"));
+            }
+            seen |= SEEN_FLAG;
             if !r.eat_null()? {
                 let s = r.parse_str(m, pool, MAX_SHL_FLAG_LEN)?;
                 if s.is_empty() {
@@ -135,6 +160,10 @@ pub fn parse_shlink_json<M: Mem>(
                 shl.has_flag = true;
             }
         } else if key == b"label" {
+            if (seen & SEEN_LABEL) != 0 {
+                return Err(malformed("duplicate field in shlink object"));
+            }
+            seen |= SEEN_LABEL;
             if !r.eat_null()? {
                 let s = r.parse_str(m, pool, MAX_SHL_LABEL_LEN)?;
                 if s.is_empty() {
@@ -144,6 +173,10 @@ pub fn parse_shlink_json<M: Mem>(
                 shl.has_label = true;
             }
         } else if key == b"v" {
+            if (seen & SEEN_V) != 0 {
+                return Err(malformed("duplicate field in shlink object"));
+            }
+            seen |= SEEN_V;
             if !r.eat_null()? {
                 let v = r.parse_u64()?;
                 if v != 1 {
@@ -156,10 +189,10 @@ pub fn parse_shlink_json<M: Mem>(
         Ok(())
     })?;
 
-    if !has_url {
+    if (seen & SEEN_URL) == 0 {
         return Err(malformed("shlink.url is required"));
     }
-    if !has_key {
+    if (seen & SEEN_KEY) == 0 {
         return Err(malformed("shlink.key is required"));
     }
     Ok(shl)
@@ -463,5 +496,53 @@ mod tests {
         let mut jr4 = JsonReader::new(json_v0.as_bytes());
         let err0 = parse_shlink_json(&mut jr4, &mut mem, &mut pool).err().expect("v: 0 should fail");
         assert_eq!(err0.st, St::Malformed);
+    }
+
+    #[test]
+    fn parse_shlink_rejects_duplicate_keys_and_oversized_exp() {
+        let key = "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA";
+        let mut mem = SafeTestMem { used: 0 };
+        let mut pool = Buf::new(&mut mem, 512).unwrap();
+
+        let dup_cases = [
+            std::format!(r#"{{"url":"https://a.example/1","url":"https://a.example/2","key":"{}"}}"#, key),
+            std::format!(r#"{{"url":"https://a.example/1","key":"{}","key":"{}"}}"#, key, key),
+            std::format!(r#"{{"url":"https://a.example/1","key":"{}","exp":10,"exp":20}}"#, key),
+            std::format!(r#"{{"url":"https://a.example/1","key":"{}","exp":null,"exp":20}}"#, key),
+            std::format!(r#"{{"url":"https://a.example/1","key":"{}","flag":"L","flag":"P"}}"#, key),
+            std::format!(r#"{{"url":"https://a.example/1","key":"{}","label":"A","label":"B"}}"#, key),
+            std::format!(r#"{{"url":"https://a.example/1","key":"{}","v":1,"v":1}}"#, key),
+        ];
+        for case in &dup_cases {
+            let mut jr = JsonReader::new(case.as_bytes());
+            let err = parse_shlink_json(&mut jr, &mut mem, &mut pool)
+                .err()
+                .expect("duplicate key should fail");
+            assert_eq!(err.st, St::Malformed);
+            assert_eq!(err.msg, "duplicate field in shlink object");
+        }
+
+        // exp == MAX_SHL_EXP (2^53 - 1) is accepted
+        let ok_exp = std::format!(
+            r#"{{"url":"https://a.example/1","key":"{}","exp":{}}}"#,
+            key, MAX_SHL_EXP
+        );
+        let mut jr_ok = JsonReader::new(ok_exp.as_bytes());
+        let parsed = parse_shlink_json(&mut jr_ok, &mut mem, &mut pool).expect("MAX_SAFE_INT exp should parse");
+        assert!(parsed.has_exp);
+        assert_eq!(parsed.exp, MAX_SHL_EXP);
+
+        // exp == MAX_SHL_EXP + 1 is rejected
+        let bad_exp = std::format!(
+            r#"{{"url":"https://a.example/1","key":"{}","exp":{}}}"#,
+            key,
+            MAX_SHL_EXP + 1
+        );
+        let mut jr_bad = JsonReader::new(bad_exp.as_bytes());
+        let err = parse_shlink_json(&mut jr_bad, &mut mem, &mut pool)
+            .err()
+            .expect("oversized exp should fail");
+        assert_eq!(err.st, St::Malformed);
+        assert_eq!(err.msg, "shlink.exp exceeds MAX_SAFE_INTEGER");
     }
 }

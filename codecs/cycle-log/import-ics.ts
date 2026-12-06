@@ -20,7 +20,7 @@
  *   negations ("period due", "no period", "late?") are skipped with a reason.
  * - The result passes validate(); everything skipped is listed in `report`.
  */
-import { MAX_DATE, MAX_DAYS, MIN_DATE, addDays, dayDiff, emptyModel, isDate, validate, type Bleeding, type CycleLog, type ObservationEntry, type Problem } from "./model.ts";
+import { MAX_DATE, MAX_DAYS, MIN_DATE, addDays, dayDiff, emptyModel, isDate, validate, type Bleeding, type CycleLog, type ObservationEntry, type Problem } from "./model-lib.ts";
 
 export type PositiveBleeding = Exclude<Bleeding, "no-bleeding" | "flow-none">;
 /**

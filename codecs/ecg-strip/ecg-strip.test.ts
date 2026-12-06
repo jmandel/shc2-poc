@@ -6,17 +6,15 @@ import { callCodecExport, CodecError, encodeCodec, hex, readCodecInfo, runCodec,
 import { bytesToDigits, digitsToBytes, toQr, toViewerQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
+import type { EcgStrip, EcgStripInput, LeadName } from "./model.d.ts";
 import {
   CODEC_DERIVED_TAG,
   DERIVED_LIMB_LEADS,
   deriveLimbLeadSamples,
-  type EcgStrip,
-  type EcgStripInput,
   LEAD_MDC,
   LEAD_NAMES,
-  type LeadName,
   validateEcgStrip,
-} from "./model.ts";
+} from "./test-helpers.ts";
 import { BUDGET_STEPS } from "./budget.ts";
 
 const WASM_BYTES = new Uint8Array(await Bun.file(new URL("./ecg-strip.wasm", import.meta.url)).arrayBuffer());

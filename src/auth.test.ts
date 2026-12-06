@@ -45,7 +45,7 @@ import { ML_DSA_65_PK_BYTES } from "../verify/verifier.ts";
 const wasmBytes = new Uint8Array(readFileSync(new URL("../verify/ml-dsa-65.wasm", import.meta.url)));
 
 async function generateIssuer(iss = "issuer.example.org") {
-  const kp = await crypto.subtle.generateKey({ name: "ML-DSA-65" }, true, ["sign", "verify"]);
+  const kp = (await crypto.subtle.generateKey({ name: "ML-DSA-65" }, true, ["sign", "verify"])) as CryptoKeyPair;
   const jwk = await exportAkpJwk(kp.publicKey);
   const jwks: Jwks = { keys: [jwk] };
   const pubBytes = akpPubKeyFromJwk(jwk);
@@ -92,7 +92,7 @@ describe("Signed cards — Inline ML-DSA-65 signature (verified BEFORE decode)",
         return new Response(JSON.stringify(issuer.jwks), { status: 200 });
       }
       return new Response("not found", { status: 404 });
-    }) as typeof fetch;
+    });
 
     // Native WebCrypto
     const resNative = await verifyCardInline(signedBytes, { fetchFn: mockFetch });
@@ -133,7 +133,7 @@ describe("Signed cards — Inline ML-DSA-65 signature (verified BEFORE decode)",
     // Unreachable JWKS returns status: "unreachable"
     const offlineFetch = (async () => {
       throw new Error("network down");
-    }) as typeof fetch;
+    });
     const unreachableRes = await verifyCardInline(signedBytes, { fetchFn: offlineFetch });
     expect(unreachableRes.valid).toBe(false);
     expect(unreachableRes.status).toBe("unreachable");
@@ -340,7 +340,7 @@ describe("Signed cards — Inline ML-DSA-65 signature (verified BEFORE decode)",
         );
       }
       return new Response("not found", { status: 404 });
-    }) as typeof fetch;
+    });
 
     // A) Direct U-flag GET -> application/shc2 -> verifyCardInline (WebCrypto + WASM)
     const directShl: EmbeddedLink = {
@@ -467,7 +467,7 @@ describe("Hash-listed cards — k-Anonymous ML-DSA-65-signed static hash buckets
         return new Response(JSON.stringify({ jws: bucketJws2 }), { status: 200 });
       }
       return new Response("not found", { status: 404 });
-    }) as typeof fetch;
+    });
 
     // Default prefixLen is 4 hex chars
     const okNative = await verifyCardOnlineHashBucket(packed, { fetchFn: mockFetch, now: 1_800_000_000 });
@@ -552,7 +552,7 @@ describe("Hash-listed cards — k-Anonymous ML-DSA-65-signed static hash buckets
         return new Response(JSON.stringify(issuer.jwks), { status: 200 });
       }
       return new Response("not found", { status: 404 });
-    }) as typeof fetch;
+    });
     const missingBucket = await verifyCardOnlineHashBucket(packed, { fetchFn: notFoundFetch });
     expect(missingBucket.valid).toBe(false);
     expect(missingBucket.status).toBe("not-listed");
@@ -560,7 +560,7 @@ describe("Hash-listed cards — k-Anonymous ML-DSA-65-signed static hash buckets
     // Offline / network error -> status: "unreachable"
     const offlineFetch = (async () => {
       throw new Error("offline");
-    }) as typeof fetch;
+    });
     const offlineRes = await verifyCardOnlineHashBucket(packed, { fetchFn: offlineFetch });
     expect(offlineRes.valid).toBe(false);
     expect(offlineRes.status).toBe("unreachable");
@@ -616,7 +616,7 @@ describe("Hash-listed cards — k-Anonymous ML-DSA-65-signed static hash buckets
 
     const rNoIssOnline = await verifyCardOnlineHashBucket(packed, {
       jwks: issuer.jwks,
-      fetchFn: (async () => new Response(JSON.stringify({ jws: noIssJws }), { status: 200 })) as typeof fetch,
+      fetchFn: (async () => new Response(JSON.stringify({ jws: noIssJws }), { status: 200 })),
     });
     expect(rNoIssOnline.valid).toBe(false);
     expect(rNoIssOnline.status).toBe("bad-list-sig");
@@ -664,7 +664,7 @@ describe("Hash-listed cards — k-Anonymous ML-DSA-65-signed static hash buckets
     );
     const rWrongIss = await verifyCardOnlineHashBucket(packed, {
       jwks: issuer.jwks,
-      fetchFn: (async () => new Response(JSON.stringify({ jws: wrongIssJws }), { status: 200 })) as typeof fetch,
+      fetchFn: (async () => new Response(JSON.stringify({ jws: wrongIssJws }), { status: 200 })),
     });
     expect(rWrongIss.valid).toBe(false);
     expect(rWrongIss.status).toBe("bad-list-sig");
@@ -700,7 +700,7 @@ describe("Bound linked record — application/shc2 signed card behind embedded l
       if (url.startsWith(`https://${issuer.iss}/shl/card-1`)) return new Response(shlJwe, { status: 200 });
       if (url === `https://${issuer.iss}/.well-known/jwks.json`) return new Response(JSON.stringify(issuer.jwks), { status: 200 });
       return new Response("not found", { status: 404 });
-    }) as typeof fetch;
+    });
 
     // 4. Receiver resolves SHL and verifies ML-DSA-65 + binds_sha256 (native + WASM)
     const resolved = await resolveShl(shl, { fetchFn: mockFetch });
@@ -805,7 +805,7 @@ describe("ES384 (AUTH_ALG.ES384 = 4, ECDSA P-384 / SHA-384 — classical transit
         return new Response(JSON.stringify(mixedJwks), { status: 200 });
       }
       return new Response("not found", { status: 404 });
-    }) as typeof fetch;
+    });
 
     const es384Res = await verifyCardInline(es384Signed, { fetchFn: mockFetch });
     expect(es384Res.valid).toBe(true);
@@ -1114,7 +1114,7 @@ describe("Security hardening & cryptographic agility (HTTPS-only iss, kidPrefix8
         return new Response(JSON.stringify({ jws: validBucketJws }), { status: 200 });
       }
       return new Response("not found", { status: 404 });
-    }) as typeof fetch;
+    });
     const localRes = await verifyCardOnlineHashBucket(card, {
       baseUrl: "http://127.0.0.1:8787",
       fetchFn: localFetch,

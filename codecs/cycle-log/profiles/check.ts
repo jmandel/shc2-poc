@@ -15,7 +15,7 @@
  * reported; bdl-7's fullUrl uniqueness is cy-b-fullurl).
  */
 import { INVARIANTS } from "./invariants.ts";
-import { isDate } from "../model.ts";
+import { isDate } from "../model-lib.ts";
 import { vsConcepts } from "./make-profiles.ts";
 
 type Json = any;

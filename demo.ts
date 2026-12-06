@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { normalize } from "./codecs/cycle-log/model.ts";
+import { normalize } from "./codecs/cycle-log/model-lib.ts";
 import { SAMPLES } from "./codecs/cycle-log/sample.ts";
 import { stringify, toBundle } from "./codecs/cycle-log/to-bundle.ts";
 import { pack, parse } from "./src/card.ts";

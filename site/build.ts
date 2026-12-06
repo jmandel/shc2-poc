@@ -35,13 +35,16 @@ import {
   cycleLogHubPage,
   extensionCodecHubPage,
   fhirGenericHubPage,
-  loadCodecManifest,
-  measureFhirGenericSamples,
   renderCodecReadme,
   renderExtensionReadme,
   type HashAddressedCodecEntry,
 } from "./codecs-page.ts";
-import { measureExtensions } from "./extensions.ts";
+import {
+  CYCLE_LOG_META,
+  loadCodecManifest,
+  measureExtensions,
+  measureFhirGenericSamples,
+} from "../tools/codec-catalog.ts";
 import { buildDemoIssuer } from "./demo-issuer.ts";
 import { buildLlms } from "./llms.ts";
 import { PAGE_NAMES } from "./shared/terms.ts";
@@ -130,25 +133,24 @@ const fhirGenericPublished = published.find((c) => c.name === "fhir-generic")!;
 write("registry.json", JSON.stringify({ note: registry.note, codecs: published }, null, 2) + "\n");
 
 // cycle-log: hash-addressed canonical domain codec (0x00 || sha256(cycle-log.wasm), no codecs/2.wasm)
-const cycleLogWasm = new Uint8Array(readFileSync(join(root, "codecs/cycle-log/cycle-log.wasm")));
+const cycleLogWasm = new Uint8Array(readFileSync(join(root, CYCLE_LOG_META.module)));
 const cycleLogSha256Bytes = await sha256(cycleLogWasm);
 const cycleLogSha256 = hex(cycleLogSha256Bytes);
 write(`codecs/sha256/${cycleLogSha256}.wasm`, cycleLogWasm);
 write(
-  "codecs/cycle-log/cycle-log-tools.wasm",
-  new Uint8Array(readFileSync(join(root, "codecs/cycle-log/cycle-log-tools.wasm"))),
+  CYCLE_LOG_META.toolsModule,
+  new Uint8Array(readFileSync(join(root, CYCLE_LOG_META.toolsModule))),
 );
 const cycleLogPublished: HashAddressedCodecEntry = {
-  name: "cycle-log",
-  title: "Menstrual Cycle & Health Log",
-  paradigm: "Canonical adaptive range coder + dominant grids + strpool (up to 10,000 days)",
+  name: CYCLE_LOG_META.name,
+  title: CYCLE_LOG_META.title,
+  paradigm: CYCLE_LOG_META.paradigm,
   sha256: cycleLogSha256,
   bytes: cycleLogWasm.length,
-  summary:
-    "Longitudinal menstrual-cycle and health tracking spanning up to 10,000 days (bounded naturally by QR capacity): uniform FHIR-aligned entry arrays for bleeding and flow, pain, symptoms, basal and wearable temperature (with exclusions), fertility signs, wellbeing series, pill log, medications (with optional doses), contraception, pregnancy and breastfeeding intervals, procedures, screening answers, custom series, optional export timestamp, name and birth date.",
+  summary: CYCLE_LOG_META.summary,
   moduleBySha256: `codecs/sha256/${cycleLogSha256}.wasm`,
-  documents: "codecs/cycle-log/",
-  canonical: true,
+  documents: CYCLE_LOG_META.documents,
+  canonical: CYCLE_LOG_META.canonical,
 };
 const codeSystemText = readFileSync(join(root, "codecs/cycle-log/CodeSystem-cycle-log.json"), "utf8");
 write("CodeSystem/cycle-log.json", codeSystemText);
@@ -506,8 +508,8 @@ write(
   builtPages.push("evidence/");
   builtPages.sort();
 
-  const fontFileList = readdirSync(join(import.meta.dir, "fonts")).filter((f) => f.endsWith(".woff2"));
-  const fontBytes = fontFileList.reduce((a, f) => a + statSync(join(import.meta.dir, "fonts", f)).size, 0);
+  const fontFileList = readdirSync(join(import.meta.dir, "fonts")).filter((f: string) => f.endsWith(".woff2"));
+  const fontBytes = fontFileList.reduce((a: number, f: string) => a + statSync(join(import.meta.dir, "fonts", f)).size, 0);
 
   write(
     "evidence/index.html",

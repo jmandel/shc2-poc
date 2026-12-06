@@ -7,7 +7,7 @@ import {
   isCodedQuestion, isConceptId, isDate, keyToCoding, normalize, parseConcept, perDaySeries, toHundredths, validate, validateJson,
   type CodeableConcept, type ConditionKind, type CustomSeries, type CycleLog, type MedEntry, type MedicationKind, type ObservationEntry,
   type ShlInput, type SymptomKind, type TempEntry,
-} from "./model.ts";
+} from "./model-lib.ts";
 import { SUBJECT, SUBSETTED, KEY_ORDER, PROFILE_URL, fromBundle, profileNameOf, stringify, stringifyCardContents, toBundle, toCardContents } from "./to-bundle.ts";
 import { callCodecExport } from "../../src/host.ts";
 import { SAMPLES, coarsen, generate, rng, PERSONAS } from "./sample.ts";
@@ -209,8 +209,8 @@ function randomModel(seed: number, atLimits = false): CycleLog {
     const sa = dt(a), sb = dt(b);
     const iv = r.chance(0.6)
       ? { kind: r.pick(INTERVAL_KIND), start: sa, end: sb }
-      : { code: { coding: [{ system: SYS.loinc, code: "8659-5" }] }, value: r.pick([{ coding: [{ system: SYS.loinc, code: "LA27913-5" }] }, { coding: [{ system: SYS.loinc, code: "LA27905-1" }] }, appConcept(2000 + k)]), start: sa, end: sb };
-    const same = (x: any) => ("kind" in x && "kind" in iv ? x.kind === iv.kind : "code" in x && "code" in iv ? ccToKey(x.value) === ccToKey(iv.value) : false);
+      : { code: { coding: [{ system: SYS.loinc, code: "8659-5" }] as [{ system: string; code: string }] }, value: r.pick<CodeableConcept>([{ coding: [{ system: SYS.loinc, code: "LA27913-5" }] }, { coding: [{ system: SYS.loinc, code: "LA27905-1" }] }, appConcept(2000 + k)]), start: sa, end: sb };
+    const same = (x: any) => ("kind" in x && "kind" in iv ? x.kind === iv.kind : "code" in x && "value" in iv && iv.value ? ccToKey(x.value) === ccToKey(iv.value) : false);
     if (!intervals.some((x) => same(x) && x.start <= sb && sa <= x.end)) intervals.push(iv);
   }
   if (intervals.length) m.intervals = intervals;

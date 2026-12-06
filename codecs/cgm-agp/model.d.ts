@@ -301,7 +301,7 @@ export type UnixEpochSeconds = number;
 
 /**
  * Pure-integer Ambulatory Glucose Profile (AGP) summary metrics deterministically computed
- * from `CgmRecord.readings` on decode (and by the reference TypeScript helper in `model.ts`).
+ * from `CgmRecord.readings` on decode (and by the reference TypeScript helper in `test-helpers.ts`).
  *
  * **Not accepted as codec input.** On decode, `cgm-agp.wasm` emits these values across 7
  * FHIR R4 CGM IG `Observation` resources tagged

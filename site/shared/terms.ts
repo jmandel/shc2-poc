@@ -3,7 +3,7 @@
  *
  * Labels on the pages take their names from here where practical (the header, the squeeze lab's
  * categories, the byte breakdown's categories, the home page's list of pages). RETIRED lists the
- * other names a concept has had; site/shared/scripts/review-site.ts checks that the built pages do
+ * other names a concept has had; tools/site-qa/review-site.ts checks that the built pages do
  * not show them. No DOM and no Node imports: browser code imports this too.
  */
 
@@ -96,7 +96,7 @@ export const SPEC_RETIRED_TERMS: { pattern: RegExp; use: string }[] = [
   { pattern: /\btracking window\b/gi, use: "recorded span / date span" },
   { pattern: /\bper-day array\b/gi, use: "entry array" },
   { pattern: /\bcycle-year\b/gi, use: "cycle-log" },
-  { pattern: /registry id 1\b.*cycle-log|cycle-log.*registry id 1\b/gi, use: "registry id 2 for cycle-log" },
+  { pattern: /registry id 1\b.*cycle-log|cycle-log.*registry id 1\b/gi, use: "hash-addressed cycle-log" },
 ];
 
 export interface SpecRetiredTermHit {

@@ -16,9 +16,9 @@ import {
   SNOMED_SYSTEM,
   TEETH_INFO,
   UNIVERSAL_SYSTEM,
-} from "./model.ts";
+} from "./test-helpers.ts";
 
-const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 };
 const wasmBytes = new Uint8Array(await Bun.file(new URL("./dental-chart.wasm", import.meta.url)).arrayBuffer());
 const wasmMod = await WebAssembly.compile(wasmBytes);
 const wasmHash = await sha256(wasmBytes);

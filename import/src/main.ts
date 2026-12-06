@@ -9,7 +9,7 @@
  */
 import { importIcs, type ImportReport } from "../../codecs/cycle-log/import-ics.ts";
 import { CALENDAR_YEAR_ICS } from "../../codecs/cycle-log/calendar-sample.ts";
-import { addDays, datedSpan, dayDiff, MAX_DAYS, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { addDays, datedSpan, dayDiff, MAX_DAYS, type CycleLog } from "../../codecs/cycle-log/model-lib.ts";
 import { pack } from "../../src/card.ts";
 import { bytesToDigits, SCHEME, toLinkText } from "../../src/transport.ts";
 import { bindShare, shareHtml } from "../../site/shared/share.ts";
@@ -63,7 +63,10 @@ function reportHtml(r: ImportReport, m: CycleLog): string {
     ? `<h3>Skipped, with the reason</h3><div class="tablewrap"><table class="skipped"><thead><tr><th>Event title</th><th>Why it was not used</th></tr></thead><tbody>${r.skipped.map((s) => `<tr><td>${esc(s.summary || "(no title)")}</td><td>${esc(s.reason)}</td></tr>`).join("")}</tbody></table></div>` : "";
   const merged = r.merged.length ? `<p class="note">On ${r.merged.length} day${r.merged.length > 1 ? "s" : ""} several events disagreed; the most specific was kept (${esc(r.merged.slice(0, 3).map((x) => `${x.date}: ${x.kept}`).join(", "))}${r.merged.length > 3 ? ", …" : ""}).</p>` : "";
   const states = new Map<string, number>();
-  for (const e of m.bleeding ?? []) states.set(e.value, (states.get(e.value) ?? 0) + 1);
+  for (const e of m.bleeding ?? []) {
+    const k = typeof e.value === "string" ? e.value : (e.value.text ?? ("coding" in e.value ? e.value.coding[0].display ?? e.value.coding[0].code : "other"));
+    states.set(k, (states.get(k) ?? 0) + 1);
+  }
   return `<h2>2. What was found</h2>
 <ul class="dense">
 <li>${plural(r.events, "event")} in ${esc(fileLabel)}.</li>

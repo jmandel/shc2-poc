@@ -7,6 +7,7 @@
 // each 7-byte block becomes a 17-digit decimal number: 10^17 > 2^56, so it always fits, the
 // arithmetic stays inside 64-bit integers, and 56 bits ride in 56.67 bits of QR (98.8%).
 
+import { b64uDecode, b64uEncode } from "./encoding.ts";
 import { type QrCode, type QrEcLevel, type QrSegment, encodeQr, qrDataCapacityBits, qrSegmentsBitLength } from "./qr.ts";
 
 /** Digits needed for a final block of 1..6 bytes: the smallest d with 10^d >= 256^n. */
@@ -90,33 +91,8 @@ export function fromQrText(text: string): Uint8Array {
 // after the marker "b/". What follows "shc2:/" starts with a digit in the QR form and never in the
 // link form, so a receiver tells them apart by the first character.
 
-const B64U = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
-function base64url(bytes: Uint8Array): string {
-  let out = "";
-  for (let i = 0; i < bytes.length; i += 3) {
-    const n = (bytes[i]! << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
-    out += B64U[n >> 18]! + B64U[(n >> 12) & 63]! + (i + 1 < bytes.length ? B64U[(n >> 6) & 63]! : "") + (i + 2 < bytes.length ? B64U[n & 63]! : "");
-  }
-  return out;
-}
-
-function fromBase64url(text: string): Uint8Array {
-  if (text.length % 4 === 1) throw new Error("link text has an impossible length");
-  const out = new Uint8Array(Math.floor((text.length * 3) / 4));
-  let bits = 0, held = 0, at = 0;
-  for (const ch of text) {
-    const v = B64U.indexOf(ch);
-    if (v < 0) throw new Error("link text has a character that is not base64url");
-    held = (held << 6) | v; bits += 6;
-    if (bits >= 8) { bits -= 8; out[at++] = (held >> bits) & 0xff; }
-  }
-  if (held & ((1 << bits) - 1)) throw new Error("link text is not in canonical form");
-  return out;
-}
-
 /** The card as a link: the viewer address (or none) + "shc2:/b/" + base64url. Not for QR codes. */
-export const toLinkText = (bytes: Uint8Array, viewer: string = VIEWER) => `${viewer}${SCHEME}b/${base64url(bytes)}`;
+export const toLinkText = (bytes: Uint8Array, viewer: string = VIEWER) => `${viewer}${SCHEME}b/${b64uEncode(bytes)}`;
 
 /**
  * Reads a card from scanned or pasted text in either form, with or without a viewer address in
@@ -126,7 +102,7 @@ export function cardBytesFromText(text: string): Uint8Array {
   const at = text.indexOf(SCHEME);
   if (at < 0) throw new Error(`no ${SCHEME} in the text`);
   const body = text.slice(at + SCHEME.length).trim();
-  if (body.startsWith("b/")) return fromBase64url(body.slice(2));
+  if (body.startsWith("b/")) return b64uDecode(body.slice(2));
   return digitsToBytes(body);
 }
 
@@ -146,9 +122,7 @@ export function toViewerQr(bytes: Uint8Array, options: { ecLevel?: "L" | "M" | "
 
 /** Health Cards 1.x: base64url, then two digits per character. */
 export function shc1Digits(bytes: Uint8Array): string {
-  let s = "";
-  for (const b of bytes) s += String.fromCharCode(b);
-  const b64u = btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const b64u = b64uEncode(bytes);
   return [...b64u].map((c) => String(c.charCodeAt(0) - 45).padStart(2, "0")).join("");
 }
 

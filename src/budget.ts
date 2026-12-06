@@ -145,6 +145,11 @@ function resolveBudgetOpts(opts?: BudgetOptions): ResolvedBudgetOpts {
   };
 }
 
+function effectiveTotalBytes<M>(m: BudgetMeasurement<M>, resolved: ResolvedBudgetOpts): number {
+  const extraBytes = m.subsetted || resolved.reserveOnOriginal ? resolved.reserveShlinkBytes : 0;
+  return m.cardBytes + extraBytes;
+}
+
 function makeMeasurement<M>(
   model: M,
   encoded: Uint8Array,
@@ -315,10 +320,39 @@ export async function fitToBudget<M>(
     if (measurement.fits) {
       return measurement;
     }
-    if (measurement.cardBytes < best.cardBytes) {
+    if (effectiveTotalBytes(measurement, resolved) < effectiveTotalBytes(best, resolved)) {
       best = measurement;
     }
   }
 
   return best;
+}
+
+/**
+ * Applies an explicit ordered list of `selectedSteps` to `model` (skipping no-op steps where
+ * `changed === false`), encodes the resulting model once, and returns its exact `BudgetMeasurement`.
+ */
+export async function applyBudgetSteps<M>(
+  model: M,
+  selectedSteps: readonly BudgetStep<M>[],
+  encodeCardBytes: EncodeCardBytes<M>,
+  opts?: BudgetOptions,
+): Promise<BudgetMeasurement<M>> {
+  const resolved = resolveBudgetOpts(opts);
+  let currentModel = model;
+  const appliedStepIds: string[] = [];
+  const receipts: string[] = [];
+  let subsetted = false;
+
+  for (const step of selectedSteps) {
+    const res = step.apply(currentModel);
+    if (!res.changed) continue;
+    currentModel = res.model;
+    appliedStepIds.push(step.id);
+    receipts.push(res.receipt);
+    if (step.setsSubsetted) subsetted = true;
+  }
+
+  const encoded = await encodeCardBytes(currentModel);
+  return makeMeasurement(currentModel, encoded, appliedStepIds, receipts, subsetted, resolved);
 }

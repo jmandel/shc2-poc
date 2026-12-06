@@ -22,7 +22,7 @@ import {
   PROCEDURE_CODE, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SEX, SHL_LIMITS, SKIN_TEMP_KIND,
   SKIN_TEMP_RANGE, SLEEP_MAX_MIN, SOURCE_NAME_MAX, SOURCE_VERSION_MAX, SYMPTOM_KEY_BY_KIND, SYMPTOM_KIND, TEST_RESULT,
   VOLUME_MAX_ML, answerKey, answerNames, conceptKey, isCodedQuestion, normalize, parseConcept, type CycleLog,
-} from "./model.ts";
+} from "./model-lib.ts";
 
 export const SCHEMA_ID = "https://lab.smarthealth.cards/codecs/cycle-log/model.schema.json";
 export const TYPES_URL = "https://lab.smarthealth.cards/codecs/cycle-log/model.d.ts";

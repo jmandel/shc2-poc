@@ -7,7 +7,7 @@
  * Settings live in the URL fragment, so a configuration can be linked:
  *   #p=<persona>&span=<3m|all>&off=bbt,sleep&sleep=5&temp=5&skin=5&times=5&qr=bare
  */
-import { validate, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { validate, type CycleLog } from "../../codecs/cycle-log/model-lib.ts";
 import { stringify, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
 import { CHECK_BYTES, pack } from "../../src/card.ts";
 

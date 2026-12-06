@@ -17,42 +17,23 @@ import { REPO } from "./nav.ts";
 import { rel, type Doc } from "./docs.ts";
 import {
   formatWasmSize,
-  loadCodecManifest,
-  type FhirGenericSampleRow,
   type HashAddressedCodecEntry,
   type PublishedCodecEntry,
 } from "./codecs-page.ts";
-import type { MeasuredExtensionCodec } from "./extensions.ts";
+import {
+  getMeasuredSamples,
+  loadCodecManifest,
+  loadMeasurements,
+  type FhirGenericSampleRow,
+  type MeasuredExtensionCodec,
+  type MeasurementSample,
+} from "../tools/codec-catalog.ts";
 import type { DemoIssuerBundle } from "./demo-issuer.ts";
 import type { PersonaRow } from "./home.ts";
 import { capacity, modulesFor, versionFor } from "./shared/qrfit.ts";
 import { qrVersionText, sampleTitle } from "./shared/terms.ts";
 
 const repo = join(import.meta.dir, "..");
-
-interface RawMeasurementSample {
-  name: string;
-  title?: string;
-  file?: string;
-  payloadBytes?: number;
-  cardBytes: number;
-  qrL: number | null;
-  qrM: number | null;
-  fhirBytes: number;
-  entries: number;
-  deflateBytes?: number;
-  rawDeflateBytes?: number;
-  deflateQrL?: number | null;
-  fhirGenericBytes?: number;
-  fhirGenericQrL?: number | null;
-  ratio: number;
-  decodeMs: number;
-}
-
-interface RawMeasurementsFile {
-  qrForm: string;
-  codecs: Record<string, { samples: RawMeasurementSample[] }>;
-}
 
 export interface EvidencePageOptions {
   published: PublishedCodecEntry[];
@@ -148,7 +129,7 @@ function countConformanceVectors(): { totalVectors: number; totalSuites: number;
 
   const specVecDir = join(repo, "spec/vectors");
   if (existsSync(specVecDir)) {
-    for (const f of readdirSync(specVecDir).filter((x) => x.endsWith(".json")).sort()) {
+    for (const f of readdirSync(specVecDir).filter((x: string) => x.endsWith(".json")).sort()) {
       protocolSuites++;
       totalVectors += countFile(join(specVecDir, f));
     }
@@ -159,7 +140,7 @@ function countConformanceVectors(): { totalVectors: number; totalSuites: number;
     for (const c of readdirSync(codecsDir).sort()) {
       const vecDir = join(codecsDir, c, "vectors");
       if (!existsSync(vecDir)) continue;
-      for (const f of readdirSync(vecDir).filter((x) => x.endsWith(".json")).sort()) {
+      for (const f of readdirSync(vecDir).filter((x: string) => x.endsWith(".json")).sort()) {
         codecSuites++;
         totalVectors += countFile(join(vecDir, f));
       }
@@ -408,7 +389,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
     fontBytes,
   } = opts;
 
-  const measurements = JSON.parse(readFileSync(join(repo, "measurements/codecs.json"), "utf8")) as RawMeasurementsFile;
+  const measurements = loadMeasurements();
   const allCodecNames = [...published.map((c) => c.name), cycleLog.name, ...extensions.map((e) => e.name)];
 
   /* ---- Live viewer link lookup for every codec sample ---- */
@@ -425,9 +406,9 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
   };
 
   /* ---- Headline KPIs (100% live from committed data) ---- */
-  const allSamples: { codec: string; sample: RawMeasurementSample }[] = [];
+  const allSamples: { codec: string; sample: MeasurementSample }[] = [];
   for (const name of allCodecNames) {
-    for (const s of measurements.codecs[name]?.samples ?? []) {
+    for (const s of getMeasuredSamples(measurements, name)) {
       allSamples.push({ codec: name, sample: s });
     }
   }
@@ -525,9 +506,9 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
   const cap40 = capacity(40, "viewer");
 
   const flagshipRows: FlagshipRow[] = FLAGSHIP_SPECS.map((spec) => {
-    const sample = measurements.codecs[spec.codec]?.samples.find((s) => s.name === spec.sample);
+    const sample = getMeasuredSamples(measurements, spec.codec).find((s) => s.name === spec.sample);
     if (!sample) throw new Error(`Missing flagship sample ${spec.codec}/${spec.sample} in measurements/codecs.json`);
-    const deflateBytes = sample.deflateBytes ?? sample.rawDeflateBytes ?? 0;
+    const deflateBytes = "deflateBytes" in sample ? sample.deflateBytes : sample.rawDeflateBytes;
     const isGeneric = spec.codec === "fhir-generic";
     return {
       codec: spec.codec,
@@ -535,8 +516,8 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
       label: spec.label,
       fhirBytes: sample.fhirBytes,
       deflateBytes,
-      fhirGenericBytes: isGeneric ? null : (sample.fhirGenericBytes ?? null),
-      fhirGenericQrL: isGeneric ? null : (sample.fhirGenericQrL ?? null),
+      fhirGenericBytes: isGeneric || !("fhirGenericBytes" in sample) ? null : sample.fhirGenericBytes,
+      fhirGenericQrL: isGeneric || !("fhirGenericQrL" in sample) ? null : sample.fhirGenericQrL,
       cardBytes: sample.cardBytes,
       qrL: sample.qrL,
       ratio: Math.round(sample.fhirBytes / sample.cardBytes),
@@ -547,20 +528,22 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
 
   // Compute live takeaway ranges for fhir-generic (excluding link-only 0-entry sample) and domain codecs.
   const fgBundleRatios = (measurements.codecs["fhir-generic"]?.samples ?? [])
-    .filter((s) => s.entries > 0 && (s.rawDeflateBytes ?? 0) > 0)
-    .map((s) => (s.rawDeflateBytes ?? 0) / s.cardBytes);
+    .filter((s) => s.entries > 0 && s.rawDeflateBytes > 0)
+    .map((s) => s.rawDeflateBytes / s.cardBytes);
   const fgMinVsDeflate = Math.min(...fgBundleRatios).toFixed(1);
   const fgMaxVsDeflate = Math.max(...fgBundleRatios).toFixed(1);
 
   const domainVsDeflate = allSamples
-    .filter((e) => e.codec !== "fhir-generic" && e.sample.entries > 0 && (e.sample.deflateBytes ?? 0) > 0)
-    .map((e) => (e.sample.deflateBytes ?? 0) / e.sample.cardBytes);
+    .filter((e) => e.codec !== "fhir-generic" && e.sample.entries > 0 && "deflateBytes" in e.sample && e.sample.deflateBytes > 0)
+    .map((e) => ("deflateBytes" in e.sample ? e.sample.deflateBytes : 0) / e.sample.cardBytes);
   const domMinVsDeflate = Math.min(...domainVsDeflate).toFixed(1);
   const domMaxVsDeflate = Math.round(Math.max(...domainVsDeflate));
 
   const domainVsFg = allSamples
-    .filter((e) => e.codec !== "fhir-generic" && e.sample.entries > 0 && (e.sample.fhirGenericBytes ?? 0) > 0)
-    .map((e) => (e.sample.fhirGenericBytes ?? 0) / e.sample.cardBytes);
+    .filter(
+      (e) => e.codec !== "fhir-generic" && e.sample.entries > 0 && "fhirGenericBytes" in e.sample && e.sample.fhirGenericBytes > 0,
+    )
+    .map((e) => ("fhirGenericBytes" in e.sample ? e.sample.fhirGenericBytes : 0) / e.sample.cardBytes);
   const domMinVsFg = domainVsFg.length ? Math.min(...domainVsFg).toFixed(1) : null;
   const domMaxVsFg = domainVsFg.length ? Math.round(Math.max(...domainVsFg)) : null;
 
@@ -613,7 +596,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
   const es384Env = es384Raw ? parseEnvelope(es384Raw) : null;
   const es384InnerBytes = es384Env
     ? es384Env.inner.rawBody.length + CHECK_BYTES
-    : (fhirGenericSamples.find((s) => s.name === "childhood-immunizations-2020")?.cardBytes ?? 934);
+    : (fhirGenericSamples.find((s) => s.name === "childhood-immunizations-2020")?.zstdDefaultCardBytes ?? 934);
   const es384InnerQrL = versionFor(es384InnerBytes, "viewer");
   const es384TotalBytes = es384Card?.cardBytes ?? es384InnerBytes + 134;
   const es384Overhead = es384TotalBytes - es384InnerBytes;
@@ -662,7 +645,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
   const codecSummaryRows = allCodecNames
     .map((name) => {
       const m = loadCodecManifest(name);
-      const samples = measurements.codecs[name]?.samples ?? [];
+      const samples = getMeasuredSamples(measurements, name);
       const minCard = samples.length ? Math.min(...samples.map((s) => s.cardBytes)) : 0;
       const maxCard = samples.length ? Math.max(...samples.map((s) => s.cardBytes)) : 0;
       const qrLs = samples.map((s) => s.qrL).filter((v): v is number => v != null);
@@ -688,7 +671,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
 
   const perCodecDisclosures = allCodecNames
     .map((name) => {
-      const samples = measurements.codecs[name]?.samples ?? [];
+      const samples = getMeasuredSamples(measurements, name);
       const minCard = samples.length ? Math.min(...samples.map((s) => s.cardBytes)) : 0;
       const maxCard = samples.length ? Math.max(...samples.map((s) => s.cardBytes)) : 0;
       const maxRatio = samples.length ? Math.max(...samples.map((s) => Math.round(s.fhirBytes / s.cardBytes))) : 0;
@@ -696,20 +679,18 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
       const isGeneric = name === "fhir-generic";
       const rowsHtml = samples
         .map((s) => {
-          const defBytes = s.deflateBytes ?? s.rawDeflateBytes ?? 0;
-          const cleanTitle = s.title
-            ? name === "cycle-log"
-              ? sampleTitle(s.title)
-              : s.title
-            : "";
+          const defBytes = "deflateBytes" in s ? s.deflateBytes : s.rawDeflateBytes;
+          const cleanTitle =
+            "title" in s && s.title ? (name === "cycle-log" ? sampleTitle(s.title) : s.title) : "";
           const ratio = Math.round(s.fhirBytes / s.cardBytes);
           const fgBaselineCells = isGeneric
             ? ""
             : (() => {
-                const fgBytes = s.fhirGenericBytes ?? null;
+                const fgBytes = "fhirGenericBytes" in s ? s.fhirGenericBytes : null;
+                const fgQrL = "fhirGenericQrL" in s ? s.fhirGenericQrL : null;
                 const fgCell =
                   fgBytes != null
-                    ? `${fmtBytesCompact(fgBytes)}<span class="note" style="display:block">${s.fhirGenericQrL ? esc(qrVersionText(s.fhirGenericQrL, "L")) : "over Version 40-L"}</span>`
+                    ? `${fmtBytesCompact(fgBytes)}<span class="note" style="display:block">${fgQrL ? esc(qrVersionText(fgQrL, "L")) : "over Version 40-L"}</span>`
                     : "—";
                 const win = fmtWinRatio(fgBytes, s.cardBytes);
                 return `<td class="n" data-label="fhir-generic (id: 1)">${fgCell}</td><td class="n" data-label="Win vs. id: 1">${win === "—" ? "—" : `<strong>${win}</strong>`}</td>`;

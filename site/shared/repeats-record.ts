@@ -2,7 +2,7 @@
 // case the model carries as recorded (MODEL.md §8, "Repeats are separate facts, never merged"). It goes
 // through the codec (model → card → Bundle) in the tests, never as hand-written FHIR. No DOM.
 
-import { addDays, emptyModel, SYS, type CodeableConcept, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { addDays, emptyModel, SYS, type CodeableConcept, type CycleLog } from "../../codecs/cycle-log/model-lib.ts";
 
 export const REPEAT_START = "2026-03-01";
 const D = (n: number) => addDays(REPEAT_START, n);

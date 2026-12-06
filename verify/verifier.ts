@@ -6,8 +6,8 @@
 // pinned SHA-256 digest before execution.
 
 import { AUTH_ALG, ES384_PK_BYTES, ES384_SIG_BYTES } from "../src/card.ts";
+import { asBufferSource, b64uEncode } from "../src/encoding.ts";
 import { hex, sha256 } from "../src/host.ts";
-import { b64uEncode } from "../src/shl.ts";
 import { auditWasm } from "../src/wasm-audit.ts";
 
 /** FIPS 204 ML-DSA-65 public key length in bytes. */
@@ -17,7 +17,7 @@ export const ML_DSA_65_SIG_BYTES = 3309;
 
 /** Pinned SHA-256 (lowercase hex) of `verify/ml-dsa-65.wasm`. */
 export const ML_DSA_65_WASM_SHA256 =
-  "66bde220bd708bdaadaa94b00fdd19e9f2dc9a20bf6781359e68af2e7974f826";
+  "24decb431a363f88264573f8862ce4589baa765a815bea32c9bbf54e06b60914";
 
 /** Maximum linear memory pages allowed for VERIFY-ABI v0.1 WASM verifiers (256 pages = 16 MiB). */
 export const VERIFIER_MAX_MEMORY_PAGES = 256;
@@ -108,8 +108,8 @@ export async function verifyMlDsa65Native(
   let key: CryptoKey;
   try {
     key = await crypto.subtle.importKey(
-      "raw-public" as KeyFormat,
-      publicKeyBytes,
+      "raw-public" as "raw",
+      asBufferSource(publicKeyBytes),
       { name: "ML-DSA-65" },
       false,
       ["verify"],
@@ -130,7 +130,12 @@ export async function verifyMlDsa65Native(
     }
   }
   try {
-    return await crypto.subtle.verify({ name: "ML-DSA-65" }, key, signature, message);
+    return await crypto.subtle.verify(
+      { name: "ML-DSA-65" },
+      key,
+      asBufferSource(signature),
+      asBufferSource(message),
+    );
   } catch (verifyErr) {
     if (isWebCryptoDataError(verifyErr)) return false;
     return null;

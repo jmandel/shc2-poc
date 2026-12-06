@@ -10,7 +10,7 @@
  * classes considered for pills. Proposed (cycle-log), guide and .invalid app codes are not
  * looked up (they are defined in this directory or by the guide).
  */
-import { BUILTIN_CONDITIONS, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, INTERVAL_CODE, LEVELS, OBS, PROCEDURE_CODE, QUESTIONS, QUESTION_NAMES, SYS, answerKey, answerNames, parseConcept } from "./model.ts";
+import { BUILTIN_CONDITIONS, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, INTERVAL_CODE, LEVELS, OBS, PROCEDURE_CODE, QUESTIONS, QUESTION_NAMES, SYS, answerKey, answerNames, parseConcept } from "./model-lib.ts";
 import { SAMPLES } from "./sample.ts";
 import { toBundle } from "./to-bundle.ts";
 

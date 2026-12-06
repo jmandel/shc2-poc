@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { AUTH_ALG, ES384_PK_BYTES, ES384_SIG_BYTES } from "../src/card.ts";
 import { auditWasm } from "../src/wasm-audit.ts";
 import {
@@ -50,8 +52,8 @@ describe("VERIFIER_REGISTRY & VERIFY-ABI hardening", () => {
     expect(audit.violations).toEqual([]);
     expect(audit.memoryMaxPages).toBeLessThanOrEqual(256);
 
-    const kp = await crypto.subtle.generateKey({ name: "ML-DSA-65" }, true, ["sign", "verify"]);
-    const pk = new Uint8Array(await crypto.subtle.exportKey("raw-public" as KeyFormat, kp.publicKey));
+    const kp = (await crypto.subtle.generateKey({ name: "ML-DSA-65" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const pk = new Uint8Array(await crypto.subtle.exportKey("raw-public" as "raw", kp.publicKey));
     const msg = new TextEncoder().encode("verifier-256-pages-test");
     const sig = new Uint8Array(await crypto.subtle.sign({ name: "ML-DSA-65" }, kp.privateKey, msg));
 
@@ -86,5 +88,35 @@ describe("VERIFIER_REGISTRY & VERIFY-ABI hardening", () => {
     } finally {
       (crypto.subtle as any).importKey = origImportKey;
     }
+  });
+
+  test("all committed WASM binaries (verify/*.wasm + codecs/*/*.wasm) contain zero host path leaks (/home/ or /Users/)", () => {
+    const repoRoot = fileURLToPath(new URL("..", import.meta.url));
+    const wasmPaths: string[] = [];
+
+    const verifyDir = join(repoRoot, "verify");
+    for (const name of readdirSync(verifyDir)) {
+      if (name.endsWith(".wasm")) wasmPaths.push(join(verifyDir, name));
+    }
+
+    const codecsDir = join(repoRoot, "codecs");
+    for (const codec of readdirSync(codecsDir, { withFileTypes: true })) {
+      if (!codec.isDirectory()) continue;
+      const dir = join(codecsDir, codec.name);
+      for (const name of readdirSync(dir)) {
+        if (name.endsWith(".wasm")) wasmPaths.push(join(dir, name));
+      }
+    }
+
+    expect(wasmPaths.length).toBeGreaterThanOrEqual(17);
+
+    const leaked: string[] = [];
+    for (const p of wasmPaths) {
+      const buf = readFileSync(p);
+      if (buf.includes("/home/") || buf.includes("/Users/")) {
+        leaked.push(p);
+      }
+    }
+    expect(leaked).toEqual([]);
   });
 });

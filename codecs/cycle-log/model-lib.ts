@@ -914,7 +914,7 @@ function validateUnsafe(m: CycleLog): Problem[] {
   const out: Problem[] = [];
   const err = (path: string, message: string, date?: string) =>
     out.push({ level: "error", path, message: date == null ? message : `${message} (${date})`, ...(date == null ? {} : { date }) });
-  const fields = (o: Record<string, unknown>, path: string, allowed: readonly string[], date?: string) => {
+  const fields = (o: object, path: string, allowed: readonly string[], date?: string) => {
     for (const k of Object.keys(o)) if (!allowed.includes(k)) err(path ? `${path}.${k}` : k, `unknown field "${k}" (allowed: ${allowed.join(", ")})`, date);
   };
 

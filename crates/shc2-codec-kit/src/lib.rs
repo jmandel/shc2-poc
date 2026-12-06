@@ -33,13 +33,12 @@ pub mod wasm_abi;
 
 pub use bits::{BitReader, BitWriter, MAX_CARD_BYTES};
 pub use date::{
-    civil_from_days, days_from_civil, days_in_month, decode_compact_date, encode_compact_date,
-    eq_date, is_leap_year, parse_compact_date, write_bundle_timestamp, write_compact_date,
-    CompactDate,
+    civil_from_days, days_from_civil, days_in_month, is_leap_year, parse_compact_date,
+    write_bundle_timestamp, write_compact_date, CompactDate,
 };
 #[cfg(feature = "deflate")]
 pub use deflate::{deflate_raw_with_dict, inflate_raw, inflate_raw_exact};
-pub use json::{JsonReader, JsonWriter};
+pub use json::JsonReader;
 pub use mem::{
     alloc, at, fail, is_valid_utf8, limit, malformed, put, unsupported, Av, Buf, Decimal, Mem,
     Out, Pod, St, StrRef, E, R,

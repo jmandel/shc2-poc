@@ -4,7 +4,7 @@
 import {
   BUILTIN_CONDITIONS, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CONDITION_KIND, MEDICATION_KIND, SYMPTOM_KIND,
   collectEscapeTexts, datedSpan, datePart, dayDiff, type CycleLog,
-} from "../../codecs/cycle-log/model.ts";
+} from "../../codecs/cycle-log/model-lib.ts";
 import { CHECK_BYTES } from "../../src/card.ts";
 import { TERMS } from "./terms.ts";
 import { knownLabels } from "../../viewer/src/vocab.ts";
@@ -128,7 +128,9 @@ export const EPISODE_GAP = 7;
 export function onsets(m: CycleLog): number[] {
   const sp = datedSpan(m);
   if (!sp) return [];
-  const bleedDates = [...new Set((m.bleeding ?? []).filter((e) => BLEED.has(e.value)).map((e) => datePart(e.date)))].sort();
+  const bleedDates = [
+    ...new Set((m.bleeding ?? []).filter((e) => typeof e.value === "string" && BLEED.has(e.value)).map((e) => datePart(e.date))),
+  ].sort();
   const out: number[] = [];
   let lastBleed = -Infinity;
   for (const date of bleedDates) {

@@ -5,9 +5,9 @@
  * Imports the 9 pure-TS per-codec `BUDGET_STEPS` modules and `src/budget.ts` (zero Node APIs).
  */
 import {
+  applyBudgetSteps,
   evaluateBudgetSteps,
   fitToBudget,
-  measureCardQrVersion,
   type BudgetMeasurement,
   type BudgetStep,
   type EncodeCardBytes,
@@ -171,51 +171,21 @@ export async function computeBudgetAnalysis<M>(
       ...budgetOpts,
       targetQrVersion,
     });
-    for (let i = 0; i < active.appliedStepIds.length; i++) {
-      const id = active.appliedStepIds[i]!;
-      const rec = active.receipts[i];
-      if (rec) activeReceiptByStepId.set(id, rec);
-    }
   } else if (mode === "manual") {
-    const selected = new Set(manualStepIds);
-    let currentModel: M = originalModel;
-    const appliedIds: string[] = [];
-    const receipts: string[] = [];
-    let subsetted = false;
-
-    for (const step of steps) {
-      if (!selected.has(step.id)) continue;
-      const res = step.apply(currentModel);
-      if (!res.changed) continue;
-      currentModel = res.model;
-      appliedIds.push(step.id);
-      receipts.push(res.receipt);
-      activeReceiptByStepId.set(step.id, res.receipt);
-      if (step.setsSubsetted) subsetted = true;
-    }
-
-    const encoded = await memoEncode(currentModel);
-    const extraBytes = subsetted || reserveOnOriginal ? reserveShlinkBytes : 0;
-    const qrVersion = measureCardQrVersion(encoded, {
-      ...(viewerPrefix !== undefined ? { viewerPrefix } : {}),
-      ecLevel: "L",
-      extraBytes,
+    const selectedSet = new Set(manualStepIds);
+    const selectedSteps = steps.filter((s) => selectedSet.has(s.id));
+    active = await applyBudgetSteps(originalModel, selectedSteps, memoEncode, {
+      ...budgetOpts,
+      targetQrVersion: targetQrVersion ?? 40,
     });
-    const fits =
-      targetQrVersion === null ? qrVersion !== null : qrVersion !== null && qrVersion <= targetQrVersion;
-
-    active = {
-      cardBytes: encoded.length,
-      qrVersion,
-      fits,
-      receipts,
-      appliedStepIds: appliedIds,
-      subsetted,
-      shlinkRecommended: subsetted,
-      model: currentModel,
-    };
   } else {
     active = evaluation.original;
+  }
+
+  for (let i = 0; i < active.appliedStepIds.length; i++) {
+    const id = active.appliedStepIds[i]!;
+    const rec = active.receipts[i];
+    if (rec) activeReceiptByStepId.set(id, rec);
   }
 
   const appliedSet = new Set(active.appliedStepIds);

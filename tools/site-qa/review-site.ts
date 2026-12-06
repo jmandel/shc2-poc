@@ -12,11 +12,11 @@
  * TERMS_SKIP lists the pages left out of the retired-names check while their own fixes are pending;
  * empty it to check every page of site/dist.
  */
-import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
+import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
 import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "./cdp.ts";
-import { PAGE_NAMES, RETIRED } from "../terms.ts";
+import { PAGE_NAMES, RETIRED } from "../../site/shared/terms.ts";
 import {
   MENU_AGENT_LINKS,
   MENU_BUILD_LINKS,
@@ -24,7 +24,7 @@ import {
   MENU_SPEC_LINKS,
   MENU_TOOL_LINKS,
   SITE_LINKS,
-} from "../../nav.ts";
+} from "../../site/nav.ts";
 
 export interface ReviewContext { p: Page; base: string; check: (name: string, ok: boolean, detail?: string) => void; out: string; shots: boolean; dist: string }
 

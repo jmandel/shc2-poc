@@ -6,7 +6,7 @@
  *
  *   #p=<persona>&day=<n>
  */
-import { addDays, ccToKey, datedSpan, datePart, isTextOnlyKey, perDaySeries, textFromKey, timePart, type CodeableConcept, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { addDays, ccToKey, datedSpan, datePart, isTextOnlyKey, perDaySeries, textFromKey, timePart, type CodeableConcept, type CycleLog } from "../../codecs/cycle-log/model-lib.ts";
 import { CHECK_BYTES, pack, parse } from "../../src/card.ts";
 import { bytesToDigits, SCHEME, VIEWER } from "../../src/transport.ts";
 import { readingText, type ReadingPart } from "../../viewer/src/transform.ts";

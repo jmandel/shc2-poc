@@ -16,7 +16,7 @@ import type {
   TherapyStopReason,
 } from "./model.d.ts";
 
-const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 };
 const WASM_BYTES = new Uint8Array(await Bun.file(new URL("./oncology-mcode.wasm", import.meta.url)).arrayBuffer());
 const WASM_MOD = await WebAssembly.compile(WASM_BYTES);
 const WASM_HASH = await sha256(WASM_BYTES);

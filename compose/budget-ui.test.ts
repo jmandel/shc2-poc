@@ -8,9 +8,11 @@ import {
   getBudgetStepsForCodec,
   hasBudgetSteps,
 } from "./src/budget-ui.ts";
+import { detectFromBundleMatch, selectPrimaryComposition } from "./src/pipeline.ts";
 import { DOMAIN_PRESETS, FHIR_GENERIC_WASM_SHA256, GENERIC_PRESETS } from "./src/generated/presets.ts";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import { pack } from "../src/card.ts";
+import { buildBundleRefMap } from "../src/from-bundle.ts";
 import { encodeCodec, hex, sha256 } from "../src/host.ts";
 import { measureExtensions } from "../site/extensions.ts";
 
@@ -128,10 +130,11 @@ describe("compose computeBudgetAnalysis live wiring", () => {
       targetQrVersion: 22,
     });
     expect(fit22.active.fits).toBe(true);
-    expect(fit22.active.appliedStepIds).toEqual(["thin-7d-window", "thin-15m-preserve-excursions"]);
-    expect(fit22.active.qrVersion).toBeLessThanOrEqual(22);
+    expect(fit22.active.appliedStepIds).toEqual(["thin-7d-window", "thin-tir-exact-step3"]);
+    expect(fit22.active.cardBytes).toBe(824);
+    expect(fit22.active.qrVersion).toBe(21);
 
-    // 4. Manual override: 15-min cadence only (keeps full 14-day span!)
+    // 4. Manual override: uniform 15-min cadence only (keeps full 14-day span!)
     const manual15m = await computeBudgetAnalysis({
       codecName: "cgm-agp",
       originalModel,
@@ -139,10 +142,10 @@ describe("compose computeBudgetAnalysis live wiring", () => {
       encodeCardBytes: encodeCard,
       mode: "manual",
       targetQrVersion: 25,
-      manualStepIds: ["thin-15m-preserve-excursions"],
+      manualStepIds: ["thin-15m-uniform"],
     });
-    expect(manual15m.active.appliedStepIds).toEqual(["thin-15m-preserve-excursions"]);
-    expect(manual15m.active.cardBytes).toBe(1035);
+    expect(manual15m.active.appliedStepIds).toEqual(["thin-15m-uniform"]);
+    expect(manual15m.active.cardBytes).toBe(985);
     expect(manual15m.active.qrVersion).toBe(23);
     expect(manual15m.shlinkRecommended).toBe(true);
   });
@@ -164,8 +167,8 @@ describe("compose computeBudgetAnalysis live wiring", () => {
     expect(fit25.original.cardBytes).toBe(1771);
     expect(fit25.original.qrVersion).toBe(31);
     expect(fit25.active.fits).toBe(true);
-    expect(fit25.active.cardBytes).toBe(904);
-    expect(fit25.active.qrVersion).toBe(22);
+    expect(fit25.active.cardBytes).toBe(871);
+    expect(fit25.active.qrVersion).toBe(21);
     expect(fit25.appliedSteps.length).toBe(3);
     expect(fit25.shlinkRecommended).toBe(true);
 
@@ -272,5 +275,146 @@ describe("compose computeBudgetAnalysis live wiring", () => {
     expect(fit22.active.fits).toBe(true);
     expect(fit22.shlinkRecommended).toBe(false);
     expect(fit22.appliedLossBadges.every((b) => b.kind === "lossless")).toBe(true);
+  });
+});
+
+describe("compose pipeline detectFromBundleMatch", () => {
+  const ipsPatient = {
+    resourceType: "Patient",
+    id: "pat-1",
+    name: [{ family: "Rivera", given: ["Elena"] }],
+    birthDate: "1986-07-19",
+    gender: "female",
+  };
+
+  const ipsComposition = {
+    resourceType: "Composition",
+    id: "comp-ips",
+    status: "final",
+    type: {
+      coding: [{ system: "http://loinc.org", code: "60591-5", display: "Patient summary Document" }],
+    },
+    subject: { reference: "Patient/pat-1" },
+    date: "2026-04-15T10:00:00Z",
+    title: "International Patient Summary",
+    section: [
+      {
+        title: "Problem List",
+        code: { coding: [{ system: "http://loinc.org", code: "11450-4" }] },
+        entry: [{ reference: "Condition/cond-1" }],
+      },
+    ],
+  };
+
+  const sampleCondition = {
+    resourceType: "Condition",
+    id: "cond-1",
+    clinicalStatus: {
+      coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "active" }],
+    },
+    code: {
+      coding: [{ system: "http://snomed.info/sct", code: "44054006", display: "Type 2 diabetes mellitus" }],
+    },
+    subject: { reference: "Patient/pat-1" },
+  };
+
+  test("matches single-patient IPS Bundle for ips-full projection", () => {
+    const bundle = {
+      resourceType: "Bundle",
+      type: "document",
+      entry: [
+        { fullUrl: "urn:uuid:comp-ips", resource: ipsComposition },
+        { fullUrl: "urn:uuid:pat-1", resource: ipsPatient },
+        { fullUrl: "urn:uuid:cond-1", resource: sampleCondition },
+      ],
+    };
+
+    const detection = detectFromBundleMatch(JSON.stringify(bundle));
+    expect(detection?.kind).toBe("match");
+    if (detection?.kind === "match") {
+      expect(detection.processor.codecName).toBe("ips-full");
+      expect(detection.score).toBeGreaterThanOrEqual(50);
+    }
+  });
+
+  test("prefers IPS Composition (LOINC 60591-5) over an earlier non-IPS Composition", () => {
+    const nonIpsComp = {
+      resourceType: "Composition",
+      id: "comp-note",
+      status: "final",
+      type: {
+        coding: [{ system: "http://loinc.org", code: "11506-3", display: "Progress note" }],
+      },
+      date: "2026-04-14T09:00:00Z",
+      title: "Prior Progress Note",
+    };
+
+    const ipsWithContainedPatient = {
+      ...ipsComposition,
+      subject: { reference: "#pat-contained" },
+      contained: [{ ...ipsPatient, id: "pat-contained" }],
+    };
+
+    const bundle = {
+      resourceType: "Bundle",
+      type: "document",
+      entry: [
+        { fullUrl: "urn:uuid:comp-note", resource: nonIpsComp },
+        { fullUrl: "urn:uuid:comp-ips", resource: ipsWithContainedPatient },
+        { fullUrl: "urn:uuid:cond-1", resource: { ...sampleCondition, subject: undefined } },
+      ],
+    };
+
+    const refMap = buildBundleRefMap(bundle);
+    const selected = selectPrimaryComposition(refMap);
+    expect(selected?.id).toBe("comp-ips");
+
+    // Also verify end-to-end match when IPS Composition (60591-5) appears after a non-IPS Composition
+    const multiCompBundle = {
+      resourceType: "Bundle",
+      type: "document",
+      entry: [
+        { fullUrl: "urn:uuid:comp-note", resource: nonIpsComp },
+        { fullUrl: "urn:uuid:comp-ips", resource: ipsComposition },
+        { fullUrl: "urn:uuid:pat-1", resource: ipsPatient },
+        { fullUrl: "urn:uuid:cond-1", resource: sampleCondition },
+      ],
+    };
+    expect(selectPrimaryComposition(buildBundleRefMap(multiCompBundle))?.id).toBe("comp-ips");
+    const detection = detectFromBundleMatch(JSON.stringify(multiCompBundle));
+    expect(detection?.kind).toBe("match");
+    if (detection?.kind === "match") {
+      expect(detection.processor.codecName).toBe("ips-full");
+    }
+  });
+
+  test("hard-refuses multi-patient Bundles (blocks domain projection)", () => {
+    const multiPatientBundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        { fullUrl: "urn:uuid:comp-ips", resource: ipsComposition },
+        { fullUrl: "urn:uuid:pat-1", resource: ipsPatient },
+        {
+          fullUrl: "urn:uuid:pat-2",
+          resource: {
+            resourceType: "Patient",
+            id: "pat-2",
+            name: [{ family: "Chen", given: ["Marcus"] }],
+          },
+        },
+        { fullUrl: "urn:uuid:cond-1", resource: sampleCondition },
+      ],
+    };
+
+    const detection = detectFromBundleMatch(JSON.stringify(multiPatientBundle));
+    expect(detection?.kind).toBe("blocked");
+    if (detection?.kind === "blocked") {
+      expect(detection.reason).toMatch(/Multi-patient/i);
+    }
+
+    // Invalid JSON and non-Bundle objects return null
+    expect(detectFromBundleMatch("{not valid json")).toBeNull();
+    expect(detectFromBundleMatch(JSON.stringify(ipsPatient))).toBeNull();
   });
 });

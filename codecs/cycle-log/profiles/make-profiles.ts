@@ -20,7 +20,7 @@
  *   bun make-profiles.ts --out DIR [--snapshot] [--flat]   writes StructureDefinition/, ValueSet/ (--flat: Type-id.json), index.json, profile-map.json
  *   bun make-profiles.ts                          prints the profiles and their sizes
  */
-import { conceptKey, parseConcept } from "../model.ts";
+import { conceptKey, parseConcept } from "../model-lib.ts";
 import { INVARIANTS, type Invariant } from "./invariants.ts";
 import { isPrimitive, loadR4, type BaseElement, type R4 } from "./r4.ts";
 import { BASE_URL, PREFIX, SD_URL, SHAPES, VALUE_SETS, VS_URL, type Rule, type Shape } from "./shapes.ts";

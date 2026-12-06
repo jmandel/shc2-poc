@@ -8,7 +8,7 @@
  * Visual Field MD/PSD, and OCT RNFL thickness), plus optional active VisionPrescription resources
  * and Pupillary Distance Observations (LOINC 79886-8).
  */
-import { esc } from "../render.ts";
+import { bundleResources, codingsOf, esc, fmtDate, pluginCssFor, profilesOf } from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 /* ---------- Pure FHIR Bundle scorer (zero codec internals) ---------- */
@@ -27,32 +27,11 @@ const EYE_EXAM_LOINC = new Set([
   "79826-4", // Pachymetry OS
 ]);
 
-function bundleResources(bundle: any): any[] {
-  if (!bundle || typeof bundle !== "object" || !Array.isArray(bundle.entry)) return [];
-  const out: any[] = [];
-  for (const e of bundle.entry) {
-    if (e?.resource && typeof e.resource === "object") out.push(e.resource);
-  }
-  return out;
-}
-
-function codingsOf(cc: any): { system: string; code: string; display: string }[] {
-  if (!cc || typeof cc !== "object" || !Array.isArray(cc.coding)) return [];
-  return cc.coding
-    .filter((c: any) => c && typeof c === "object")
-    .map((c: any) => ({
-      system: typeof c.system === "string" ? c.system : "",
-      code: typeof c.code === "string" ? c.code : "",
-      display: typeof c.display === "string" ? c.display : "",
-    }));
-}
-
 /** Pure FHIR Bundle scorer for ophthalmology / glaucoma eye exam records. */
 export function scoreEyeExam(bundle: any): number {
   let score = 0;
   for (const r of bundleResources(bundle)) {
-    const profiles: string[] = Array.isArray(r?.meta?.profile) ? r.meta.profile : [];
-    if (profiles.some((p) => typeof p === "string" && (p.includes("eye-exam") || p.includes("ophthalmology")))) {
+    if (profilesOf(r).some((p) => p.includes("eye-exam") || p.includes("ophthalmology"))) {
       return 100;
     }
     if (r.resourceType === "Observation") {
@@ -96,12 +75,6 @@ function fmtSigned(v: number, digits = 1): string {
   if (!Number.isFinite(v)) return "—";
   const clean = Object.is(v, -0) || Math.abs(v) < 1e-9 ? 0 : v;
   return `${clean > 0 ? "+" : ""}${clean.toFixed(digits)}`;
-}
-
-function fmtDate(iso?: string): string {
-  if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return iso ?? "Not recorded";
-  const m = MONTHS[Number(iso.slice(5, 7)) - 1] ?? iso.slice(5, 7);
-  return `${m} ${Number(iso.slice(8, 10))}, ${iso.slice(0, 4)}`;
 }
 
 function fmtShortDate(iso?: string): string {
@@ -1044,7 +1017,7 @@ ${pdOnlyRow}
 
 /* ---------- Scoped Styles (.eye-*) ---------- */
 
-const STYLE = `<style>
+const CSS = `
 .eye-ident { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-2); font-size: var(--fs-sm); color: var(--fg-2); }
 .eye-ident strong { color: var(--fg-1); }
 .eye-alert { margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border: 1.5px solid #B42318; border-left: 6px double #B42318; border-radius: var(--radius-md); background: #FEF2F2; color: var(--fg-1); }
@@ -1094,7 +1067,7 @@ const STYLE = `<style>
 @media (max-width: 36rem) {
   .eye-chart { padding: var(--space-3) var(--space-2); }
 }
-</style>`;
+`;
 
 /* ---------- Main Renderer ---------- */
 
@@ -1396,7 +1369,7 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</s
       : "";
 
   return {
-    html: `${STYLE}\n${headerHtml}\n${alertHtml}\n${bannerHtml}\n${kpiHtml}\n${iopChartHtml}\n${sfChartHtml}\n${visionRxHtml}\n${tableHtml}\n${extraHtml}\n${factsHtml}`,
+    html: `${pluginCssFor({ id: "eye-exam", css: CSS })}${headerHtml}\n${alertHtml}\n${bannerHtml}\n${kpiHtml}\n${iopChartHtml}\n${sfChartHtml}\n${visionRxHtml}\n${tableHtml}\n${extraHtml}\n${factsHtml}`,
     hasDayPanel: false,
     shareCaption: {
       caption: `${patTitle} (${m.visits.length} exam${m.visits.length === 1 ? "" : "s"})`,
@@ -1411,4 +1384,5 @@ export const eyeExamPlugin: ViewerPlugin = {
   label: "Ophthalmology & Glaucoma",
   canRender: scoreEyeExam,
   render: renderEyeExam,
+  css: CSS,
 };

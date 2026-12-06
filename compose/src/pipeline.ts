@@ -1,0 +1,972 @@
+/**
+ * compose/src/pipeline.ts — DOM-free composition, budget fitting, WASM loading,
+ * live ML-DSA-65 / ES384 signing, SHL binding, and IG-aware `fromBundle` detection.
+ */
+import {
+  DEMO_ES384_KID_PREFIX8_HEX,
+  DEMO_ES384_PRIVATE_JWK,
+  DEMO_ISSUER,
+  DEMO_ISSUER_KID,
+  DEMO_ISSUER_URL,
+  FHIR_GENERIC_WASM_SHA256,
+  type ShlTargetPreset,
+} from "./generated/presets.ts";
+import { prepareBundle, type PrepareStats } from "../../codecs/fhir-generic/prepare.ts";
+import { IPS_FROM_BUNDLE } from "../../codecs/ips-full/from-bundle.ts";
+import { BP_SMBP_FROM_BUNDLE } from "../../codecs/bp-smbp/from-bundle.ts";
+import { CGM_AGP_FROM_BUNDLE } from "../../codecs/cgm-agp/from-bundle.ts";
+import {
+  AUTH_ALG,
+  ES384_SIG_BYTES,
+  pack,
+  packAuthHashCheck,
+  packInnerBody,
+  type CodecRef,
+} from "../../src/card.ts";
+import {
+  computeSaltedCardHash,
+  kidPrefix8,
+  signCardInline,
+  type HashBucketPayload,
+} from "../../src/auth.ts";
+import {
+  buildBundleRefMap,
+  hasCoding,
+  validateSinglePatientScope,
+  type BundleRefMap,
+  type FromBundleProcessor,
+  type IndexedBundleEntry,
+} from "../../src/from-bundle.ts";
+import { encodeCodec, hex, hexToBytes, LIMITS, runCodec, sha256 } from "../../src/host.ts";
+import { encodeQr, type QrCode } from "../../src/qr.ts";
+import { b64uEncode, encryptShlJwe, type EmbeddedLink } from "../../src/shl.ts";
+import { bytesToDigits, qrVersionForBytes, SCHEME, toLinkText } from "../../src/transport.ts";
+import { WasmModuleCache } from "../../src/wasm-loader.ts";
+import { saveDemoBucket, saveDemoShl } from "../../site/shared/demo-store.ts";
+import {
+  decodeMlDsa65PrivateKey,
+  ML_DSA_65_DEMO_SIGNER_WASM_SHA256,
+  ML_DSA_65_SIG_BYTES,
+  signCardInlineBrowser,
+  signHashBucketBrowser,
+  type AkpPrivateJwk,
+} from "../../verify/demo-signer.ts";
+import {
+  computeBudgetAnalysis,
+  getBudgetStepsForCodec,
+  type BudgetUiAnalysis,
+} from "./budget-ui.ts";
+import {
+  activeCodecName,
+  computeJsonDirty,
+  effectiveLinkMode,
+  findDomainPreset,
+  findGenericPreset,
+  findShlTarget,
+  type ComposedOutput,
+  type ComposerState,
+  type HashListBucketInfo,
+  type LinkedRecordInfo,
+  type LinkMode,
+} from "./state.ts";
+
+const utf8 = new TextEncoder();
+const countFmt = new Intl.NumberFormat("en-US");
+
+/* ---------- IG-Aware fromBundle Detection ---------- */
+
+export const FROM_BUNDLE_PROCESSORS: readonly FromBundleProcessor<any>[] = [
+  IPS_FROM_BUNDLE,
+  BP_SMBP_FROM_BUNDLE,
+  CGM_AGP_FROM_BUNDLE,
+];
+
+export type FromBundleDetection =
+  | { kind: "match"; processor: FromBundleProcessor<any>; score: number; parsed: unknown }
+  | { kind: "blocked"; reason: string; parsed: unknown }
+  | null;
+
+/**
+ * Selects the primary `Composition` entry for single-patient scope validation, preferring
+ * an HL7 IPS `Composition` (`type` coding LOINC `60591-5`) over any non-IPS `Composition`.
+ */
+export function selectPrimaryComposition(refMap: BundleRefMap): IndexedBundleEntry | undefined {
+  return (
+    refMap.entries.find(
+      (e) => e.resourceType === "Composition" && hasCoding(e.resource.type, ["60591-5"]),
+    ) ?? refMap.entries.find((e) => e.resourceType === "Composition")
+  );
+}
+
+export function detectFromBundleMatch(jsonText: string): FromBundleDetection {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || (parsed as any).resourceType !== "Bundle") return null;
+
+  const refMap = buildBundleRefMap(parsed);
+  const compEntry = selectPrimaryComposition(refMap);
+  const compSubject = compEntry ? refMap.resolve(compEntry.resource.subject, compEntry.resource) : undefined;
+  const scope = validateSinglePatientScope(refMap, compSubject);
+  if (!scope.ok) {
+    return { kind: "blocked", reason: scope.reason, parsed };
+  }
+
+  let best: { kind: "match"; processor: FromBundleProcessor<any>; score: number; parsed: unknown } | null = null;
+  for (const processor of FROM_BUNDLE_PROCESSORS) {
+    try {
+      const score = processor.canProject(parsed);
+      if (score >= 50 && (!best || score > best.score)) {
+        best = { kind: "match", processor, score, parsed };
+      }
+    } catch {
+      // ignore processor check failure on malformed inputs
+    }
+  }
+  return best;
+}
+
+/* ---------- Byte, Wrapper & SHL Estimators ---------- */
+
+export function b64ToBytes(b64: string): Uint8Array {
+  if (!b64) return new Uint8Array(0);
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** Exact authentication wrapper overhead (excluding the universal 2-byte check) for `DEMO_ISSUER`. */
+export function computeWrapperOverheads(): {
+  hashListBytes: number;
+  signedEs384Bytes: number;
+  signedBytes: number;
+} {
+  const issLen = utf8.encode(DEMO_ISSUER).length;
+  // Hash-listed wrapper: 0x80 0x00 ENVELOPE_HASH_LISTED(1) || iss_len(1) || iss || salt(16)
+  const hashListBytes = 3 + 1 + issLen + 16;
+  // Standalone signed wrapper: 0x80 0x00 ENVELOPE_SIGNED(1) || alg_id(1) || key_ref(2+issLen+8) || bind_kind(1) || sig_len(LEB128) || sig
+  const es384SigLenBytes = ES384_SIG_BYTES < 128 ? 1 : 2;
+  const signedEs384Bytes = 4 + (2 + issLen + 8) + 1 + es384SigLenBytes + ES384_SIG_BYTES;
+  const sigLenBytes = ML_DSA_65_SIG_BYTES < 128 ? 1 : ML_DSA_65_SIG_BYTES < 16384 ? 2 : 3;
+  const signedBytes = 4 + (2 + issLen + 8) + 1 + sigLenBytes + ML_DSA_65_SIG_BYTES;
+  return { hashListBytes, signedEs384Bytes, signedBytes };
+}
+
+export function estimateShlinkWireBytes(link: EmbeddedLink): number {
+  const smallLenBits = (n: number) => (n < 31 ? 5 : 5 + (n - 31 < 128 ? 8 : 16));
+  const urlBody = utf8.encode(link.url.startsWith("https://") ? link.url.slice(8) : link.url);
+  let bits = 1 + smallLenBits(urlBody.length) + urlBody.length * 8 + 256 + 3;
+  if (link.exp !== undefined) {
+    let v = Math.max(0, Math.floor(link.exp));
+    do {
+      bits += 8;
+      v = Math.floor(v / 128);
+    } while (v > 0);
+  }
+  if (link.flag) {
+    bits += 2;
+    if (link.flag !== "L" && link.flag !== "P" && link.flag !== "LP") {
+      const flLen = utf8.encode(link.flag).length;
+      bits += smallLenBits(flLen) + flLen * 8;
+    }
+  }
+  if (link.label) {
+    const lbLen = utf8.encode(link.label).length;
+    bits += smallLenBits(lbLen) + lbLen * 8;
+  }
+  return Math.ceil(bits / 8);
+}
+
+export function estimateShlinkReserveBytes(state: ComposerState): number {
+  const linkMode = effectiveLinkMode(state);
+  if (linkMode !== "summary-with-link") return 0;
+  try {
+    const target = findShlTarget(state.shlTargetId);
+    const label = state.shlLabel.trim().slice(0, 128);
+    const sampleLink: EmbeddedLink = state.bindLocalShl
+      ? {
+          url: `${DEMO_ISSUER_URL}/demo-shl/local-00000000.jwe`,
+          key: b64uEncode(new Uint8Array(32)),
+          flag: "U",
+          exp: target.exp,
+          ...(label ? { label } : {}),
+        }
+      : {
+          url: target.url,
+          key: target.key,
+          flag: target.flag,
+          exp: target.exp,
+          ...(label ? { label } : {}),
+        };
+    return Math.max(1, estimateShlinkWireBytes(sampleLink));
+  } catch {
+    return 110;
+  }
+}
+
+export async function generateDecoyHashes(prefix: string, realHashHex: string): Promise<string[]> {
+  const decoys: string[] = [];
+  for (let i = 1; decoys.length < 3; i++) {
+    const d = hex(await sha256(utf8.encode(`shc2-demo-decoy-v1:${prefix}:${i}`)));
+    const candidate = `${prefix}${d.slice(prefix.length)}`;
+    if (candidate !== realHashHex && !decoys.includes(candidate)) {
+      decoys.push(candidate);
+    }
+  }
+  return decoys;
+}
+
+/* ---------- Verified, Audited WASM & Signer Loaders ---------- */
+
+export const wasmCache = new WasmModuleCache();
+
+function resolveRelativeAssetUrl(relPath: string, baseHref?: string): string {
+  if (baseHref) return new URL(relPath, baseHref).href;
+  if (typeof location !== "undefined" && /^https?:/.test(location.href)) {
+    return new URL(relPath, location.href).href;
+  }
+  return relPath;
+}
+
+export function loadCodecWasm(
+  codecName: string,
+  wasmSha256: string,
+  baseHref?: string,
+): Promise<WebAssembly.Module> {
+  return wasmCache.getModule({
+    url: resolveRelativeAssetUrl(`../codecs/sha256/${wasmSha256}.wasm`, baseHref),
+    sha256: wasmSha256,
+    label: `${codecName}.wasm`,
+    auditMode: "codec",
+  });
+}
+
+export interface SignerAssets {
+  wasmBytes: Uint8Array;
+  privKeyBytes: Uint8Array;
+  kidPrefix: Uint8Array;
+}
+
+let signerAssetsPromise: Promise<SignerAssets> | null = null;
+
+export function loadSignerAssets(baseHref?: string): Promise<SignerAssets> {
+  return (signerAssetsPromise ??= (async () => {
+    try {
+      const wasmUrl = resolveRelativeAssetUrl("../verify/ml-dsa-65-demo-signer.wasm", baseHref);
+      const keyUrl = resolveRelativeAssetUrl("../verify/demo-key.jwk.json", baseHref);
+      const [wasmBytes, keyRes] = await Promise.all([
+        wasmCache.getBytes({
+          url: wasmUrl,
+          sha256: ML_DSA_65_DEMO_SIGNER_WASM_SHA256,
+          label: "ml-dsa-65-demo-signer.wasm",
+          auditMode: "signer",
+        }),
+        fetch(keyUrl),
+      ]);
+      if (!keyRes.ok) {
+        throw new Error(`Could not fetch ../verify/demo-key.jwk.json (HTTP ${keyRes.status})`);
+      }
+      const keyFile = await keyRes.json();
+      const jwk: AkpPrivateJwk = keyFile.privateJwk ?? keyFile;
+      const privKeyBytes = decodeMlDsa65PrivateKey(jwk);
+      const kidPrefix = await kidPrefix8(DEMO_ISSUER_KID);
+      return { wasmBytes, privKeyBytes, kidPrefix };
+    } catch (err) {
+      signerAssetsPromise = null;
+      throw err;
+    }
+  })());
+}
+
+let es384SignerPromise: Promise<{ privateKey: CryptoKey; kidPrefix: Uint8Array }> | null = null;
+
+export function loadEs384Signer(): Promise<{ privateKey: CryptoKey; kidPrefix: Uint8Array }> {
+  return (es384SignerPromise ??= (async () => {
+    try {
+      const privateKey = await crypto.subtle.importKey(
+        "jwk",
+        DEMO_ES384_PRIVATE_JWK,
+        { name: "ECDSA", namedCurve: "P-384" },
+        false,
+        ["sign"],
+      );
+      return { privateKey, kidPrefix: hexToBytes(DEMO_ES384_KID_PREFIX8_HEX) };
+    } catch (err) {
+      es384SignerPromise = null;
+      throw err;
+    }
+  })());
+}
+
+/* ---------- Budget Fitting Pipeline ---------- */
+
+export interface ApplyBudgetFitParams {
+  state: ComposerState;
+  qrPrefix: string;
+  baseHref?: string;
+  onCodecBusy?: (message: string | null) => void;
+  isStale?: () => boolean;
+}
+
+/**
+ * Evaluates sender-side QR budget steps (`fitToBudget` / manual override) against
+ * `state.originalJsonText` without mutating the DOM. Returns `null` when superseded (`isStale`).
+ */
+export async function applyBudgetFit(params: ApplyBudgetFitParams): Promise<BudgetUiAnalysis | null> {
+  const { state, qrPrefix, baseHref, onCodecBusy, isStale } = params;
+  const codecName = activeCodecName(state);
+  const steps = getBudgetStepsForCodec(codecName);
+  const dom = findDomainPreset(state.presetId);
+  const linkMode = effectiveLinkMode(state);
+
+  if (!steps) return null;
+
+  let originalModel: unknown;
+  try {
+    originalModel = JSON.parse(state.originalJsonText);
+  } catch (e) {
+    throw new Error(`Cannot evaluate QR budget — invalid JSON: ${(e as Error).message}`);
+  }
+
+  if (dom) {
+    if (!originalModel || typeof originalModel !== "object" || Array.isArray(originalModel)) {
+      throw new Error(`Expected a JSON object for the ${dom.codecName} model.`);
+    }
+  } else {
+    const b = originalModel as Record<string, unknown> | null;
+    if (!b || typeof b !== "object" || b.resourceType !== "Bundle" || !Array.isArray(b.entry)) {
+      throw new Error('Expected a FHIR Bundle JSON object with "resourceType": "Bundle" and an "entry" array.');
+    }
+  }
+
+  let baseModel: unknown = originalModel;
+  if (dom && baseModel && typeof baseModel === "object" && !Array.isArray(baseModel) && "shlink" in baseModel) {
+    const copy = { ...(baseModel as Record<string, unknown>) };
+    delete copy.shlink;
+    baseModel = copy;
+  }
+
+  let encodeCardBytes: (m: unknown) => Uint8Array | Promise<Uint8Array>;
+
+  if (dom) {
+    const codecRef: CodecRef = { sha256: hexToBytes(dom.wasmSha256) };
+    if (!wasmCache.has(dom.wasmSha256)) {
+      onCodecBusy?.(`Loading ${dom.codecName}.wasm…`);
+    }
+    let mod: WebAssembly.Module;
+    try {
+      mod = await loadCodecWasm(dom.codecName, dom.wasmSha256, baseHref);
+    } finally {
+      if (!isStale?.()) onCodecBusy?.(null);
+    }
+    if (isStale?.()) return null;
+
+    const origCompact = JSON.stringify(baseModel);
+    const fastOrigCardBytes = !computeJsonDirty(state.presetId, state.originalJsonText)
+      ? pack({ codec: codecRef, input: b64ToBytes(dom.inputB64) })
+      : null;
+
+    encodeCardBytes = async (m: unknown) => {
+      const serialized = JSON.stringify(m);
+      if (fastOrigCardBytes && serialized === origCompact) {
+        return fastOrigCardBytes;
+      }
+      const enc = await encodeCodec(mod, serialized);
+      return pack({ codec: codecRef, input: enc.bytes });
+    };
+  } else {
+    const codecRef: CodecRef = { id: 1 };
+    if (!wasmCache.has(FHIR_GENERIC_WASM_SHA256)) {
+      onCodecBusy?.("Loading fhir-generic.wasm…");
+    }
+    let mod: WebAssembly.Module;
+    try {
+      mod = await loadCodecWasm("fhir-generic", FHIR_GENERIC_WASM_SHA256, baseHref);
+    } finally {
+      if (!isStale?.()) onCodecBusy?.(null);
+    }
+    if (isStale?.()) return null;
+
+    encodeCardBytes = async (m: unknown) => {
+      const prepared = prepareBundle(m as any, { preserveIds: state.preserveIds });
+      const enc = await encodeCodec(mod, prepared.bundle);
+      return pack({ codec: codecRef, input: enc.bytes });
+    };
+  }
+
+  const reserveShlinkBytes = estimateShlinkReserveBytes(state);
+  const targetQrVersion = state.budgetTarget === "off" ? null : state.budgetTarget;
+
+  const analysis = await computeBudgetAnalysis({
+    codecName,
+    originalModel: baseModel,
+    steps,
+    encodeCardBytes,
+    mode: state.budgetMode,
+    targetQrVersion,
+    manualStepIds: state.budgetManualStepIds,
+    reserveShlinkBytes,
+    reserveOnOriginal: linkMode === "summary-with-link",
+    viewerPrefix: qrPrefix,
+  });
+
+  if (isStale?.()) return null;
+  return analysis;
+}
+
+/* ---------- Core Composition, SHL Binding & Live Signing Pipeline ---------- */
+
+export class ComposePipelineError extends Error {
+  readonly phase: "payload" | "signing";
+  constructor(phase: "payload" | "signing", message: string) {
+    super(message);
+    this.name = "ComposePipelineError";
+    this.phase = phase;
+  }
+}
+
+interface BoundShlRequest {
+  slug: string;
+  url: string;
+  shlKey: Uint8Array;
+  target: ShlTargetPreset;
+}
+
+interface BuiltInner {
+  codecRef: CodecRef;
+  innerBody: Uint8Array;
+  codecRefBytes: number;
+  shlinkBytes: number;
+  origFhirBytes: number;
+  entries: number;
+  offlineSummary: string;
+  preparedJsonBytes: number;
+  prepareStats: PrepareStats;
+  compressionLabel: "zstd-wasm" | "domain" | "domain-wasm" | "link-only";
+  wasmEncodeMs: number | null;
+  boundShlRequest: BoundShlRequest | null;
+  staticShlInfo: LinkedRecordInfo | null;
+}
+
+async function deriveLocalShl(
+  state: ComposerState,
+  contentSeedBytes: Uint8Array,
+  target: ShlTargetPreset,
+  mode: LinkMode,
+  label: string,
+): Promise<{ slug: string; url: string; shlKey: Uint8Array; link: EmbeddedLink }> {
+  const meta = utf8.encode(
+    `shc2-compose-local-shl-v1|${state.presetId}|${target.id}|${mode}|${state.preserveIds ? "p" : "r"}|${label}|`,
+  );
+  const seedInput = new Uint8Array(meta.length + contentSeedBytes.length);
+  seedInput.set(meta, 0);
+  seedInput.set(contentSeedBytes, meta.length);
+  const seedHash = await sha256(seedInput);
+  const slug = `local-${hex(seedHash).slice(0, 8)}`;
+
+  const keyPreimage = utf8.encode("shc2-shl-key-v1:");
+  const keyInput = new Uint8Array(keyPreimage.length + seedHash.length);
+  keyInput.set(keyPreimage, 0);
+  keyInput.set(seedHash, keyPreimage.length);
+  const shlKey = await sha256(keyInput);
+
+  const url = `${DEMO_ISSUER_URL}/demo-shl/${slug}.jwe`;
+  const link: EmbeddedLink = {
+    url,
+    key: b64uEncode(shlKey),
+    flag: "U",
+    exp: target.exp,
+    ...(label ? { label } : {}),
+  };
+  return { slug, url, shlKey, link };
+}
+
+async function resolveActiveShlink(
+  state: ComposerState,
+  contentSeedBytes: Uint8Array,
+  target: ShlTargetPreset,
+  linkMode: LinkMode,
+  label: string,
+): Promise<{
+  activeShlink?: EmbeddedLink;
+  boundShlRequest: BoundShlRequest | null;
+  staticShlInfo: LinkedRecordInfo | null;
+}> {
+  if (linkMode === "off") {
+    return { activeShlink: undefined, boundShlRequest: null, staticShlInfo: null };
+  }
+  if (state.bindLocalShl) {
+    const derived = await deriveLocalShl(state, contentSeedBytes, target, linkMode, label);
+    return {
+      activeShlink: derived.link,
+      boundShlRequest: {
+        slug: derived.slug,
+        url: derived.url,
+        shlKey: derived.shlKey,
+        target,
+      },
+      staticShlInfo: null,
+    };
+  }
+  return {
+    activeShlink: {
+      url: target.url,
+      key: target.key,
+      flag: target.flag,
+      exp: target.exp,
+      ...(label ? { label } : {}),
+    },
+    boundShlRequest: null,
+    staticShlInfo: {
+      mode: "static-demo",
+      slug: null,
+      url: target.url,
+      flag: target.flag,
+      remoteCodecName: target.remoteCodecName,
+      remoteCardBytes: null,
+      publishedLocal: false,
+      signMs: null,
+    },
+  };
+}
+
+async function buildInnerPayload(
+  state: ComposerState,
+  baseHref?: string,
+  onCodecBusy?: (message: string | null) => void,
+  isStale?: () => boolean,
+): Promise<BuiltInner> {
+  const zeroStats: PrepareStats = { rewrittenEntries: 0, rewrittenRefs: 0, strippedIds: 0, savedBytes: 0 };
+  const gen = findGenericPreset(state.presetId);
+  const dom = findDomainPreset(state.presetId);
+  const target = findShlTarget(state.shlTargetId);
+  const linkMode = effectiveLinkMode(state);
+  const label = state.shlLabel.trim().slice(0, 128);
+
+  // Universal Link-only card (zero inline health data, compact 1-byte fhir-generic codec ref)
+  if (linkMode === "link-only") {
+    const { activeShlink, boundShlRequest, staticShlInfo } = await resolveActiveShlink(
+      state,
+      new Uint8Array(0),
+      target,
+      "link-only",
+      label,
+    );
+    if (!wasmCache.has(FHIR_GENERIC_WASM_SHA256)) {
+      onCodecBusy?.("Loading fhir-generic.wasm…");
+    }
+    let mod: WebAssembly.Module;
+    try {
+      mod = await loadCodecWasm("fhir-generic", FHIR_GENERIC_WASM_SHA256, baseHref);
+    } finally {
+      if (!isStale?.()) onCodecBusy?.(null);
+    }
+    const enc = await encodeCodec(mod, { shlink: activeShlink! });
+    const codecRef: CodecRef = { id: 1 };
+    const innerBody = packInnerBody({ codec: codecRef, input: enc.bytes });
+    return {
+      codecRef,
+      innerBody,
+      codecRefBytes: 1,
+      shlinkBytes: Math.max(0, enc.bytes.length - 1),
+      origFhirBytes: 0,
+      entries: 0,
+      offlineSummary: "Link-only card (zero inline health data)",
+      preparedJsonBytes: 0,
+      prepareStats: zeroStats,
+      compressionLabel: "link-only",
+      wasmEncodeMs: Math.max(1, Math.round(enc.milliseconds)),
+      boundShlRequest,
+      staticShlInfo,
+    };
+  }
+
+  // Domain codec preset (all 14 hash-addressed WASM codecs)
+  if (dom) {
+    const codecRef: CodecRef = { sha256: hexToBytes(dom.wasmSha256) };
+    const codecRefBytes = 33;
+
+    // Instant zero-network fast path when no link is attached and the preset model is unmodified
+    if (linkMode === "off" && !state.jsonDirty) {
+      const input = b64ToBytes(dom.inputB64);
+      const innerBody = packInnerBody({ codec: codecRef, input });
+      return {
+        codecRef,
+        innerBody,
+        codecRefBytes,
+        shlinkBytes: 0,
+        origFhirBytes: dom.fhirBytes,
+        entries: dom.entries,
+        offlineSummary: dom.offlineSummary,
+        preparedJsonBytes: dom.fhirBytes,
+        prepareStats: zeroStats,
+        compressionLabel: "domain",
+        wasmEncodeMs: null,
+        boundShlRequest: null,
+        staticShlInfo: null,
+      };
+    }
+
+    // Live in-browser WASM shc_encode path (for embedded shlink AND/OR live model JSON edits)
+    let parsedModel: unknown;
+    try {
+      parsedModel = JSON.parse(state.jsonText);
+    } catch (e) {
+      throw new Error(`Invalid JSON: ${(e as Error).message}`);
+    }
+    if (!parsedModel || typeof parsedModel !== "object" || Array.isArray(parsedModel)) {
+      throw new Error(`Expected a JSON object for the ${dom.codecName} model.`);
+    }
+    const cleanModel: Record<string, unknown> = { ...(parsedModel as Record<string, unknown>) };
+    delete cleanModel.shlink;
+    const cleanModelJson = JSON.stringify(cleanModel);
+    const contentSeedBytes = utf8.encode(cleanModelJson);
+
+    const { activeShlink, boundShlRequest, staticShlInfo } = await resolveActiveShlink(
+      state,
+      contentSeedBytes,
+      target,
+      linkMode,
+      label,
+    );
+
+    if (!wasmCache.has(dom.wasmSha256)) {
+      onCodecBusy?.(`Loading ${dom.codecName}.wasm…`);
+    }
+    let mod: WebAssembly.Module;
+    try {
+      mod = await loadCodecWasm(dom.codecName, dom.wasmSha256, baseHref);
+    } finally {
+      if (!isStale?.()) onCodecBusy?.(null);
+    }
+
+    const encodeInputObj = activeShlink ? { ...cleanModel, shlink: activeShlink } : cleanModel;
+    const enc = await encodeCodec(mod, encodeInputObj);
+
+    let shlinkBytes = 0;
+    if (activeShlink) {
+      if (!state.jsonDirty) {
+        const baseLen = b64ToBytes(dom.inputB64).length;
+        shlinkBytes = Math.max(0, enc.bytes.length - baseLen);
+      } else {
+        try {
+          const baseEnc = await encodeCodec(mod, contentSeedBytes);
+          shlinkBytes = Math.max(0, enc.bytes.length - baseEnc.bytes.length);
+        } catch {
+          shlinkBytes = 0;
+        }
+      }
+    }
+
+    let origFhirBytes = dom.fhirBytes;
+    let entries = dom.entries;
+    if (state.jsonDirty) {
+      try {
+        const dec = await runCodec(mod, enc.bytes, { readInfo: false, maxInputBytes: LIMITS.linkedInputBytes });
+        origFhirBytes = dec.outputBytes;
+        if (Array.isArray(dec.bundle?.entry)) entries = dec.bundle.entry.length;
+      } catch {
+        // Keep preset baseline metrics if decode preview fails
+      }
+    }
+
+    const innerBody = packInnerBody({ codec: codecRef, input: enc.bytes });
+    const thinnedSteps = state.budgetResult?.appliedSteps.length ?? 0;
+    const offlineSummary =
+      thinnedSteps > 0
+        ? `Thinned ${dom.codecName} card (${countFmt.format(entries)} FHIR entries)`
+        : state.loadedExternalSample
+          ? `${state.loadedExternalSample.title || state.loadedExternalSample.sample} (${countFmt.format(entries)} FHIR entries)`
+          : state.jsonDirty
+            ? `Edited ${dom.codecName} card (${countFmt.format(entries)} FHIR entries)`
+            : dom.offlineSummary;
+
+    return {
+      codecRef,
+      innerBody,
+      codecRefBytes,
+      shlinkBytes,
+      origFhirBytes,
+      entries,
+      offlineSummary,
+      preparedJsonBytes: origFhirBytes,
+      prepareStats: zeroStats,
+      compressionLabel: "domain-wasm",
+      wasmEncodeMs: Math.max(1, Math.round(enc.milliseconds)),
+      boundShlRequest,
+      staticShlInfo,
+    };
+  }
+
+  // Baseline codec (fhir-generic) preset or Custom FHIR R4-R6 JSON — unified live WASM shc_encode
+  let parsedBundle: any;
+  try {
+    parsedBundle = JSON.parse(state.jsonText);
+  } catch (e) {
+    throw new Error(`Invalid JSON: ${(e as Error).message}`);
+  }
+  if (
+    !parsedBundle ||
+    typeof parsedBundle !== "object" ||
+    parsedBundle.resourceType !== "Bundle" ||
+    !Array.isArray(parsedBundle.entry)
+  ) {
+    throw new Error('Expected a FHIR Bundle JSON object with "resourceType": "Bundle" and an "entry" array.');
+  }
+
+  const contentSeedBytes = utf8.encode(JSON.stringify(parsedBundle));
+  const origFhirBytes = contentSeedBytes.length;
+  const entries = parsedBundle.entry.length;
+  const prepared = prepareBundle(parsedBundle, { preserveIds: state.preserveIds });
+  const preparedJsonBytes = utf8.encode(JSON.stringify(prepared.bundle)).length;
+
+  const { activeShlink, boundShlRequest, staticShlInfo } = await resolveActiveShlink(
+    state,
+    contentSeedBytes,
+    target,
+    linkMode,
+    label,
+  );
+
+  if (!wasmCache.has(FHIR_GENERIC_WASM_SHA256)) {
+    onCodecBusy?.("Loading fhir-generic.wasm…");
+  }
+  let mod: WebAssembly.Module;
+  try {
+    mod = await loadCodecWasm("fhir-generic", FHIR_GENERIC_WASM_SHA256, baseHref);
+  } finally {
+    if (!isStale?.()) onCodecBusy?.(null);
+  }
+
+  const encodeInputObj = activeShlink ? { bundle: prepared.bundle, shlink: activeShlink } : prepared.bundle;
+  const enc = await encodeCodec(mod, encodeInputObj);
+  const shlinkBytes = activeShlink
+    ? Math.max(0, (await encodeCodec(mod, { shlink: activeShlink })).bytes.length - 1)
+    : 0;
+  const codecRef: CodecRef = { id: 1 };
+  const innerBody = packInnerBody({ codec: codecRef, input: enc.bytes });
+  return {
+    codecRef,
+    innerBody,
+    codecRefBytes: 1,
+    shlinkBytes,
+    origFhirBytes,
+    entries,
+    offlineSummary: gen
+      ? state.jsonDirty
+        ? `Edited ${gen.offlineSummary} (${countFmt.format(entries)} entries)`
+        : gen.offlineSummary
+      : `Custom FHIR Bundle (${countFmt.format(entries)} ${entries === 1 ? "entry" : "entries"})`,
+    preparedJsonBytes,
+    prepareStats: prepared.stats,
+    compressionLabel: "zstd-wasm",
+    wasmEncodeMs: Math.max(1, Math.round(enc.milliseconds)),
+    boundShlRequest,
+    staticShlInfo,
+  };
+}
+
+export interface ComposeCardParams {
+  state: ComposerState;
+  siteRootUrl: string;
+  viewRootUrl: string;
+  baseHref?: string;
+  onCodecBusy?: (message: string | null) => void;
+  onSigningStart?: () => void;
+  isStale?: () => boolean;
+}
+
+/**
+ * Pure async composition, live signing (ML-DSA-65 / ES384 / hash-listed), SHL binding,
+ * and QR generation. Returns `null` if superseded (`isStale`), or throws `ComposePipelineError`.
+ */
+export async function composeCard(params: ComposeCardParams): Promise<ComposedOutput | null> {
+  const { state, siteRootUrl, viewRootUrl, baseHref, onCodecBusy, onSigningStart, isStale } = params;
+
+  let built: BuiltInner;
+  try {
+    built = await buildInnerPayload(state, baseHref, onCodecBusy, isStale);
+  } catch (e) {
+    throw new ComposePipelineError("payload", (e as Error).message);
+  }
+  if (isStale?.()) return null;
+
+  const { codecRef, innerBody, codecRefBytes, shlinkBytes, boundShlRequest } = built;
+  const payloadBytes = Math.max(0, innerBody.length - codecRefBytes - shlinkBytes);
+  const checkBytes = 2;
+
+  let cardBytes: Uint8Array;
+  let signMs: number | null = null;
+  let bucket: HashListBucketInfo | null = null;
+  let linkedRecord: LinkedRecordInfo | null = built.staticShlInfo;
+
+  const needsMlDsaSigner =
+    state.authType === "hash-listed" || state.authType === "signed" || Boolean(boundShlRequest);
+  const needsEs384Signer = state.authType === "signed-es384";
+  const needsAnySigner = needsMlDsaSigner || needsEs384Signer;
+
+  if (!needsAnySigner) {
+    cardBytes = pack({ codec: codecRef, input: innerBody.subarray(codecRefBytes) });
+  } else {
+    onSigningStart?.();
+    try {
+      const assets = needsMlDsaSigner ? await loadSignerAssets(baseHref) : null;
+      if (isStale?.()) return null;
+
+      let totalSignMs = 0;
+
+      // 1. If bound linked record is active, sign & bind the remote application/shc2 card to this innerBody
+      if (boundShlRequest && assets) {
+        const targetInnerBytes = b64ToBytes(boundShlRequest.target.remoteInnerB64);
+        const t0 = performance.now();
+        const signedRemoteShc2 = await signCardInlineBrowser({
+          card: targetInnerBytes,
+          privateKey: assets.privKeyBytes,
+          keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: assets.kidPrefix },
+          wasmBytes: assets.wasmBytes,
+          previewInnerBody: innerBody,
+        });
+        const shlSignMs = Math.max(1, Math.round(performance.now() - t0));
+        totalSignMs += shlSignMs;
+        if (isStale?.()) return null;
+
+        const jwe = await encryptShlJwe(signedRemoteShc2, boundShlRequest.shlKey, "application/shc2");
+        if (isStale?.()) return null;
+
+        const publishedLocal = saveDemoShl(boundShlRequest.slug, jwe);
+        linkedRecord = {
+          mode: "bound-local",
+          slug: boundShlRequest.slug,
+          url: boundShlRequest.url,
+          flag: "U",
+          remoteCodecName: boundShlRequest.target.remoteCodecName,
+          remoteCardBytes: signedRemoteShc2.length,
+          publishedLocal,
+          signMs: shlSignMs,
+        };
+      }
+
+      // 2. Wrap the composed card according to selected card authentication type
+      if (state.authType === "unsigned") {
+        cardBytes = pack({ codec: codecRef, input: innerBody.subarray(codecRefBytes) });
+      } else if (state.authType === "hash-listed") {
+        const hashHex = hex(await computeSaltedCardHash(state.hashListSalt, innerBody));
+        const prefix = hashHex.slice(0, 4);
+        const decoys = await generateDecoyHashes(prefix, hashHex);
+        const bucketPayload: HashBucketPayload = state.hashListRevoked
+          ? {
+              iss: DEMO_ISSUER_URL,
+              prefix,
+              iat: Math.floor(Date.now() / 1000),
+              hashes: [...decoys].sort(),
+              revoked: [hashHex],
+            }
+          : {
+              iss: DEMO_ISSUER_URL,
+              prefix,
+              iat: Math.floor(Date.now() / 1000),
+              hashes: [...decoys, hashHex].sort(),
+            };
+
+        const t0 = performance.now();
+        const jws = await signHashBucketBrowser({
+          bucket: bucketPayload,
+          privateKey: assets!.privKeyBytes,
+          kid: DEMO_ISSUER_KID,
+          wasmBytes: assets!.wasmBytes,
+        });
+        totalSignMs += Math.max(1, Math.round(performance.now() - t0));
+        if (isStale?.()) return null;
+
+        const bucketJson = JSON.stringify({ jws }, null, 2) + "\n";
+        const publishedLocal = saveDemoBucket(prefix, jws, bucketJson);
+        bucket = { prefix, hashHex, payload: bucketPayload, bucketJson, publishedLocal };
+        cardBytes = packAuthHashCheck({ iss: DEMO_ISSUER, salt: state.hashListSalt, inner: innerBody });
+      } else if (state.authType === "signed-es384") {
+        // Signed QR card (inline ECDSA P-384 / SHA-384, classical transitional)
+        const es384 = await loadEs384Signer();
+        if (isStale?.()) return null;
+        const t0 = performance.now();
+        cardBytes = await signCardInline({
+          card: innerBody,
+          privateKey: es384.privateKey,
+          algId: AUTH_ALG.ES384,
+          keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: es384.kidPrefix },
+        });
+        totalSignMs += Math.max(1, Math.round(performance.now() - t0));
+        if (isStale?.()) return null;
+      } else {
+        // Signed card (inline ML-DSA-65 signature, standalone)
+        const t0 = performance.now();
+        cardBytes = await signCardInlineBrowser({
+          card: innerBody,
+          privateKey: assets!.privKeyBytes,
+          keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: assets!.kidPrefix },
+          wasmBytes: assets!.wasmBytes,
+        });
+        totalSignMs += Math.max(1, Math.round(performance.now() - t0));
+        if (isStale?.()) return null;
+      }
+
+      signMs = totalSignMs;
+    } catch (e) {
+      throw new ComposePipelineError("signing", (e as Error).message);
+    }
+  }
+
+  const authBytes = cardBytes.length - innerBody.length - checkBytes;
+  const qrPrefix = siteRootUrl + "#" + SCHEME;
+  const qrL = qrVersionForBytes(cardBytes.length, { prefix: qrPrefix, ecLevel: "L" });
+  const qrM = qrVersionForBytes(cardBytes.length, { prefix: qrPrefix, ecLevel: "M" });
+  const digits = bytesToDigits(cardBytes);
+
+  let qr: QrCode | null = null;
+  if (qrL !== null) {
+    try {
+      qr = encodeQr(
+        [
+          { mode: "byte", data: qrPrefix },
+          { mode: "numeric", data: digits },
+        ],
+        { ecLevel: "L" },
+      );
+    } catch {
+      qr = null;
+    }
+  }
+
+  const isLinkOnly = qr === null;
+  const linkText = toLinkText(cardBytes, viewRootUrl + "#");
+  const viewerHref = toLinkText(cardBytes, "../view/#");
+
+  return {
+    cardBytes,
+    innerBody,
+    authBytes,
+    codecRefBytes,
+    shlinkBytes,
+    payloadBytes,
+    checkBytes,
+    origFhirBytes: built.origFhirBytes,
+    entries: built.entries,
+    offlineSummary: built.offlineSummary,
+    preparedJsonBytes: built.preparedJsonBytes,
+    prepareStats: built.prepareStats,
+    compressionLabel: built.compressionLabel,
+    wasmEncodeMs: built.wasmEncodeMs,
+    qr,
+    qrL,
+    qrM,
+    digits,
+    linkText,
+    viewerHref,
+    isLinkOnly,
+    signMs,
+    bucket,
+    linkedRecord,
+  };
+}

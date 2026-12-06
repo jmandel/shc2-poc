@@ -9,6 +9,7 @@ import { pack, parse } from "../../src/card.ts";
 import { callCodecExport, hex, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
 import { bytesToDigits, digitsToBytes, toQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
+import type { CgmRecord } from "./model.d.ts";
 import {
   CGM_PROVENANCE_TAG,
   CGM_SUMMARY_SYSTEM,
@@ -16,10 +17,9 @@ import {
   fromBundle,
   LOINC_SYSTEM,
   validateCgmRecord,
-  type CgmRecord,
-} from "./model.ts";
+} from "./test-helpers.ts";
 
-const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 };
 const wasmBytes = new Uint8Array(await Bun.file(new URL("./cgm-agp.wasm", import.meta.url)).arrayBuffer());
 const wasmMod = await WebAssembly.compile(wasmBytes);
 const wasmSha = await sha256(wasmBytes);

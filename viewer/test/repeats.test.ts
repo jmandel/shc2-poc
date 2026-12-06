@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { addDays, datedSpan, normalize } from "../../codecs/cycle-log/model.ts";
+import { addDays, datedSpan, normalize } from "../../codecs/cycle-log/model-lib.ts";
 import { encodeCodec, runCodec } from "../../src/host.ts";
 import { REPEAT_DAYS, REPEAT_START, repeatsModel } from "../../site/shared/repeats-record.ts";
 import { transformBundle } from "../src/transform.ts";

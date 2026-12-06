@@ -14,7 +14,7 @@ import { stampText, type DayRec, type Entry, type Stamp, type ViewModel } from "
 import { bleedWords } from "./render.ts";
 import { ENERGY_NAMES, FLOW_NAMES, MOOD_NAMES, MUCUS_NAMES, OVTEST_NAMES, SEX_NAMES, TEST_NAMES } from "./vocab.ts";
 
-const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const hm = (min: number) => `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, "0")}`;
 const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 

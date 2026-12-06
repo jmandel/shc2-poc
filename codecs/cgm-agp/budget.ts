@@ -24,7 +24,7 @@ function retainLastDays(model: CgmRecord, days: number): { model: CgmRecord; cha
     return { model: next, changed: false, receipt: `Trace already spans <= ${days} days` };
   }
   const cutoffMs = lastMs - windowMs;
-  const kept = readings.filter((r) => Date.parse(r.time) >= cutoffMs);
+  const kept = readings.filter((r: CgmReading) => Date.parse(r.time) >= cutoffMs);
   if (kept.length === readings.length || kept.length === 0) {
     return { model: next, changed: false, receipt: `Trace already spans <= ${days} days` };
   }
@@ -35,10 +35,6 @@ function retainLastDays(model: CgmRecord, days: number): { model: CgmRecord; cha
     changed: true,
     receipt: `Retained last ${days} days (${kept.length} of ${readings.length} readings; dropped ${dropped})`,
   };
-}
-
-function isExcursion(mgdl: number): boolean {
-  return mgdl < 70 || mgdl > 250;
 }
 
 /**
@@ -79,73 +75,9 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmRecord>[] = [
     },
   },
   {
-    id: "thin-15m-preserve-excursions",
-    label: "15-min cadence (preserve excursions)",
-    description: "Thin in-range readings to >= 15-minute cadence while keeping every hypoglycemia (< 70 mg/dL) and hyperglycemia (> 250 mg/dL) reading intact.",
-    lossKind: "coarsening",
-    clinicalRisk: "low",
-    setsSubsetted: true,
-    apply(model) {
-      const next = cloneRecord(model);
-      const readings = next.readings;
-      if (readings.length <= 2) {
-        return {
-          model: next,
-          changed: false,
-          receipt: "Readings already at >= 15-minute cadence (excursions preserved)",
-        };
-      }
-      const lastIdx = readings.length - 1;
-      const kept: CgmReading[] = [];
-      let lastNormalMs: number | null = null;
-      let preservedExcursions = 0;
-
-      for (let i = 0; i < readings.length; i++) {
-        const r = readings[i]!;
-        const excursion = isExcursion(r.mgdl);
-        if (excursion) {
-          kept.push(r);
-          preservedExcursions++;
-          continue;
-        }
-        const tMs = Date.parse(r.time);
-        if (i === 0 || i === lastIdx) {
-          kept.push(r);
-          if (lastNormalMs === null) {
-            lastNormalMs = tMs;
-          }
-          continue;
-        }
-        if (lastNormalMs === null || tMs - lastNormalMs >= 15 * MS_PER_MINUTE) {
-          kept.push(r);
-          lastNormalMs = tMs;
-        }
-      }
-
-      const dropped = readings.length - kept.length;
-      if (dropped === 0) {
-        return {
-          model: next,
-          changed: false,
-          receipt: "Readings already at >= 15-minute cadence (excursions preserved)",
-        };
-      }
-
-      next.readings = kept;
-      if (next.nominalIntervalMin < 15) {
-        next.nominalIntervalMin = 15;
-      }
-      return {
-        model: next,
-        changed: true,
-        receipt: `Thinned ${dropped} in-range readings to 15-minute cadence (${kept.length} kept, ${preservedExcursions} excursion points preserved)`,
-      };
-    },
-  },
-  {
     id: "thin-tir-exact-step3",
     label: "TIR-exact quantization (>= 90 mg/dL)",
-    description: "Quantize readings >= 90 mg/dL into TIR-boundary-aligned bins ([90..180] step 3, [181..250] step 4, [251..600] step 5) while keeping < 90 mg/dL exact 1 mg/dL.",
+    description: "Quantize readings >= 90 mg/dL into TIR-boundary-aligned bins ([90..180] step 3, [181..250] step 4, [251..600] step 5) while keeping < 90 mg/dL exact 1 mg/dL (0.00% TIR/hypo drift).",
     lossKind: "coarsening",
     clinicalRisk: "low",
     setsSubsetted: true,
@@ -170,6 +102,63 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmRecord>[] = [
         model: next,
         changed: true,
         receipt: `Quantized ${modified} of ${next.readings.length} readings >= 90 mg/dL into TIR-boundary-aligned bins (0 hypo error, 0.00% TIR drift)`,
+      };
+    },
+  },
+  {
+    id: "thin-15m-uniform",
+    label: "Uniform 15-min cadence",
+    description: "Thin readings uniformly to >= 15-minute cadence (retaining first and last endpoints) so unweighted AGP Time-in-Range and Time-Below-Range percentages remain accurate.",
+    lossKind: "coarsening",
+    clinicalRisk: "low",
+    setsSubsetted: true,
+    apply(model) {
+      const next = cloneRecord(model);
+      const readings = next.readings;
+      if (readings.length <= 2) {
+        return {
+          model: next,
+          changed: false,
+          receipt: "Readings already at >= 15-minute cadence",
+        };
+      }
+      const lastIdx = readings.length - 1;
+      const kept: CgmReading[] = [];
+      let lastKeptMs: number | null = null;
+
+      for (let i = 0; i < readings.length; i++) {
+        const r = readings[i]!;
+        const tMs = Date.parse(r.time);
+        if (i === 0 || i === lastIdx) {
+          kept.push(r);
+          if (lastKeptMs === null) {
+            lastKeptMs = tMs;
+          }
+          continue;
+        }
+        if (lastKeptMs === null || tMs - lastKeptMs >= 15 * MS_PER_MINUTE) {
+          kept.push(r);
+          lastKeptMs = tMs;
+        }
+      }
+
+      const dropped = readings.length - kept.length;
+      if (dropped === 0) {
+        return {
+          model: next,
+          changed: false,
+          receipt: "Readings already at >= 15-minute cadence",
+        };
+      }
+
+      next.readings = kept;
+      if (next.nominalIntervalMin < 15) {
+        next.nominalIntervalMin = 15;
+      }
+      return {
+        model: next,
+        changed: true,
+        receipt: `Thinned ${dropped} readings uniformly to 15-minute cadence (${kept.length} kept; unweighted AGP proportions preserved)`,
       };
     },
   },

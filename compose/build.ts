@@ -18,11 +18,14 @@ import { readFileSync } from "node:fs";
 import { fillChrome } from "../site/nav.ts";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import { SAMPLES } from "../codecs/cycle-log/sample.ts";
-import { normalize } from "../codecs/cycle-log/model.ts";
+import { normalize } from "../codecs/cycle-log/model-lib.ts";
 import { stringify, toBundle } from "../codecs/cycle-log/to-bundle.ts";
 import { buildFullLongitudinalIpsBundle } from "../site/demo-ips-full-bundle.ts";
-import { FHIR_GENERIC_EXAMPLES } from "../site/catalog.ts";
-import { measureExtensions, type MeasuredExtensionCodec } from "../site/extensions.ts";
+import {
+  FHIR_GENERIC_EXAMPLES,
+  measureExtensions,
+  type MeasuredExtensionCodec,
+} from "../tools/codec-catalog.ts";
 import { buildDemoIssuer, DEMO_ISSUER, DEMO_ISSUER_URL, type DemoIssuerBundle } from "../site/demo-issuer.ts";
 import { kidPrefix8 } from "../src/auth.ts";
 import { pack, packInnerBody, parse } from "../src/card.ts";
@@ -191,7 +194,7 @@ function targetSubtitle(id: string, fallback: string): string {
 export async function buildCompose(ctx?: ComposeBuildContext): Promise<void> {
   await mkdir(`${root}/src/generated`, { recursive: true });
 
-  // 1. Baseline codec (fhir-generic) presets (all 6 examples from site/catalog.ts)
+  // 1. Baseline codec (fhir-generic) presets (all 6 examples from tools/codec-catalog.ts)
   const fhirGenericWasm = new Uint8Array(readFileSync(`${repo}/codecs/fhir-generic/fhir-generic.wasm`));
   const fhirGenericMod = await WebAssembly.compile(fhirGenericWasm);
   const fhirGenericWasmSha256Hex = hex(await sha256(fhirGenericWasm));
@@ -438,7 +441,7 @@ export async function buildCompose(ctx?: ComposeBuildContext): Promise<void> {
       `export const DEMO_ISSUER_ES384_KID = ${JSON.stringify(demoIssuer.es384Kid)};\n` +
       `export const DEMO_ES384_KID_PREFIX8_HEX = ${JSON.stringify(es384KidPrefix8Hex)};\n` +
       `/** DEMO-ONLY ECDSA P-384 (ES384) private JWK for live browser demo signing — NOT SECRET. */\n` +
-      `export const DEMO_ES384_PRIVATE_JWK: JsonWebKey = ${JSON.stringify(es384KeyFile.privateJwk, null, 1)};\n`,
+      `export const DEMO_ES384_PRIVATE_JWK: JsonWebKey & { kid?: string } = ${JSON.stringify(es384KeyFile.privateJwk, null, 1)};\n`,
   );
 
   // 4. Bundle compose/src/main.ts -> compose/dist/app.js + index.html + style.css

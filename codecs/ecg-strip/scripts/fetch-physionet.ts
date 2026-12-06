@@ -9,7 +9,8 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { type EcgStrip, type LeadName, validateEcgStrip } from "../model.ts";
+import type { EcgStrip, LeadName } from "../model.d.ts";
+import { validateEcgStrip } from "../test-helpers.ts";
 
 const MITDB_BASE = "https://physionet.org/files/mitdb/1.0.0/";
 const EDB_BASE = "https://physionet.org/files/edb/1.0.0/";

@@ -19,6 +19,7 @@
 //       0x80 0x00 0x02 || alg_id(1 B) || key_ref || bind_kind(1 B) [|| bound_card_sha256(32 B)]
 //       || sig_len(LEB128) || sig(sig_len B) || inner_body || check(2 B)
 
+import { concatBytes } from "./encoding.ts";
 import { sha256Sync } from "./sha256.ts";
 
 /** Bytes a card adds at the end as a truncation/corruption check. */
@@ -112,18 +113,6 @@ const dec = new TextDecoder("utf-8", { fatal: true });
 
 const HASH_DOMAIN = enc.encode("shc2-hash-v1\0");
 const SIG_DOMAIN = enc.encode("shc2-sig-v1\0");
-
-function concatBytes(...parts: Uint8Array[]): Uint8Array {
-  let total = 0;
-  for (const p of parts) total += p.length;
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const p of parts) {
-    out.set(p, at);
-    at += p.length;
-  }
-  return out;
-}
 
 function encodeUleb128(value: number, label = "integer"): number[] {
   if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${label} must be a non-negative integer`);

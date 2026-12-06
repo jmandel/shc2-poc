@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
 import { DEVICE_REF, KEY_ORDER, stringify, SUBJECT, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
-import { addDays as addModelDays, ccToKey, datedSpan, datePart, normalize, PER_DAY_SERIES, perDaySeries, validate } from "../../codecs/cycle-log/model.ts";
+import { addDays as addModelDays, ccToKey, datedSpan, datePart, normalize, PER_DAY_SERIES, perDaySeries, validate } from "../../codecs/cycle-log/model-lib.ts";
 import { CODEC_KEYS, DEVICE_REF as DEVICE_REF_C, SUBJECT as SUBJECT_C } from "../src/contract.ts";
 import { stampOf, transformBundle } from "../src/transform.ts";
 import { dayBody, rowsFor } from "../src/daypanel.ts";
@@ -497,7 +497,7 @@ describe("wearable: nightly skin temperature", () => {
     const { html, charts } = renderRecord(vm, a, "");
     expect(html).toContain('id="fertility"');
     const svg = charts.find((c) => c.id.startsWith("fc"))!.draw(600, 16);
-    expect(svg).toContain("difference from the device&#39;s baseline".replace("&#39;", "'"));
+    expect(svg).toContain("difference from the device&#39;s baseline");
     expect(svg).not.toContain("Basal temperature");
   });
 });
@@ -636,7 +636,7 @@ describe("times of day", () => {
     expect(d.flow).toBe(Math.max(...flows));
     const html = dayBody(vm, a, rowsFor(vm, a), i);
     expect(html).toContain('class="dp-entries"');
-    expect(html).toContain("(the day&#39;s heaviest)".replace("&#39;", "'"));
+    expect(html).toContain("(the day&#39;s heaviest)");
     const times = d.entries.bleeding!.map((e) => e.time!.minutes);
     expect(times).toEqual([...times].sort((x, y) => x - y));
   });

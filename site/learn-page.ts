@@ -9,6 +9,7 @@ import { packAuthHashCheck, packInnerBody, parse, parseEnvelope } from "../src/c
 import { sha256 } from "../src/host.ts";
 import { qrToSvg } from "../src/qr.ts";
 import { bytesToDigits, cardBytesFromText, SCHEME, toLinkText, toViewerQr } from "../src/transport.ts";
+import type { CodecName } from "../tools/codec-catalog.ts";
 import {
   formatWasmSize,
   loadCodecManifest,
@@ -618,7 +619,11 @@ ${d2Rows.map(([n, sit, shown, cls, treat, label]) => `<tr>
 
   /* ---- /learn/codecs/ ---- */
   const measurements = loadMeasurements();
-  const allCodecNames = [fhirGeneric.name, cycleLog.name, ...extensions.map((e) => e.name)];
+  const allCodecNames: CodecName[] = [
+    fhirGeneric.name as CodecName,
+    cycleLog.name as CodecName,
+    ...extensions.map((e) => e.name as CodecName),
+  ];
   const totalCodecs = allCodecNames.length;
   const domainCount = totalCodecs - published.length;
   const extraDomainCount = extensions.length;

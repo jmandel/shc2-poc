@@ -4,7 +4,7 @@
  * (imports only the model), so a browser page can use it without generating the
  * sample personas. Re-exported by sample.ts.
  */
-import { MOOD, fromHundredths, normalize, toHundredths, type CycleLog, type TempEntry } from "./model.ts";
+import { MOOD, fromHundredths, normalize, toHundredths, type CycleLog, type TempEntry } from "./model-lib.ts";
 
 export interface CoarsenOptions {
   /** Sleep step in minutes; the model allows any whole minute, so every step rounds. */

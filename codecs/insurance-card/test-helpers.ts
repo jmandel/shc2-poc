@@ -1,5 +1,5 @@
 /**
- * model.ts — Reference FHIR R4 Bundle builder (`toBundle`, `toDecodedOutput`) and lossless
+ * test-helpers.ts — Reference FHIR R4 Bundle builder (`toBundle`, `toDecodedOutput`) and lossless
  * lifter (`fromBundle`) for `insurance-card`, matching `insurance-card.wasm` byte-for-byte.
  */
 

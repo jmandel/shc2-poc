@@ -2,47 +2,35 @@
 // loaders, feature checks and HTML escaping. Does NOT pull in persona lists or cycle-log-tools
 // unless explicitly requested (import/ only calls loadCodec()).
 
-import { hex, sha256 } from "../../src/host.ts";
+import { asBufferSource, hexToBytes } from "../../src/encoding.ts";
+import { fetchVerifiedWasm, WasmModuleCache, type VerifiedWasmSource } from "../../src/wasm-loader.ts";
 import { compile } from "./codec.ts";
 import { CODEC_SHA256_HEX, TOOLS_SHA256_HEX } from "./generated/codec-pin.ts";
+export { esc } from "./html.ts";
 
 export { CODEC_SHA256_HEX, TOOLS_SHA256_HEX };
-export const CODEC_SHA256: Uint8Array = Uint8Array.from(CODEC_SHA256_HEX.match(/../g)!, (h) => parseInt(h, 16));
+export const CODEC_SHA256: Uint8Array = hexToBytes(CODEC_SHA256_HEX);
 export const CYCLE_LOG_REF = { sha256: CODEC_SHA256 };
 
 /** Relative URLs from /codecs/cycle-log/{import,lab,explain}/ to the published WASM binaries. */
 export const CODEC_WASM_URL = `../../../codecs/sha256/${CODEC_SHA256_HEX}.wasm`;
 export const TOOLS_WASM_URL = "../../../codecs/cycle-log/cycle-log-tools.wasm";
 
-function isBrowserHttp(): boolean {
-  return typeof location !== "undefined" && /^https?:/.test(location.href);
-}
+const CODEC_SOURCE: VerifiedWasmSource = {
+  url: CODEC_WASM_URL,
+  sha256: CODEC_SHA256_HEX,
+  label: "cycle-log.wasm",
+  localPath: "codecs/cycle-log/cycle-log.wasm",
+  auditMode: "codec",
+};
 
-async function fetchVerifiedWasm(
-  relUrl: string,
-  expectedSha256Hex: string,
-  localRelPath: string,
-  label: string,
-  fetchFn?: typeof fetch,
-): Promise<Uint8Array> {
-  let bytes: Uint8Array;
-  if (fetchFn || isBrowserHttp()) {
-    const base = isBrowserHttp() ? location.href : "https://lab.smarthealth.cards/codecs/cycle-log/lab/";
-    const url = new URL(relUrl, base).href;
-    const res = await (fetchFn ?? fetch)(url, { method: "GET" });
-    if (!res.ok) throw new Error(`Could not load ${label} (${url}): HTTP ${res.status}`);
-    bytes = new Uint8Array(await res.arrayBuffer());
-  } else {
-    const bunRuntime = (globalThis as { Bun?: { file: (path: string) => { arrayBuffer: () => Promise<ArrayBuffer> } } }).Bun;
-    if (!bunRuntime) throw new Error(`Cannot load ${label} in this environment`);
-    bytes = new Uint8Array(await bunRuntime.file(localRelPath).arrayBuffer());
-  }
-  const actual = hex(await sha256(bytes));
-  if (actual !== expectedSha256Hex) {
-    throw new Error(`${label} failed SHA-256 verification (expected ${expectedSha256Hex.slice(0, 12)}…, got ${actual.slice(0, 12)}…)`);
-  }
-  return bytes;
-}
+const TOOLS_SOURCE: VerifiedWasmSource = {
+  url: TOOLS_WASM_URL,
+  sha256: TOOLS_SHA256_HEX,
+  label: "cycle-log-tools.wasm",
+  localPath: "codecs/cycle-log/cycle-log-tools.wasm",
+  auditMode: false,
+};
 
 export interface CodecModule {
   codec: WebAssembly.Module;
@@ -55,59 +43,39 @@ export interface ToolsModule {
 }
 export interface Modules extends CodecModule, ToolsModule {}
 
-let codecPromise: Promise<CodecModule> | null = null;
-let toolsPromise: Promise<ToolsModule> | null = null;
+const wasmCache = new WasmModuleCache();
 
-/** Clears cached WASM module promises (for tests). */
+/** Clears cached WASM modules (for tests). */
 export function clearRuntimeCache(): void {
-  codecPromise = null;
-  toolsPromise = null;
+  wasmCache.clear();
 }
 
 /** Lazily fetches, SHA-256 verifies, compiles and caches `cycle-log.wasm`. */
-export function loadCodec(fetchFn?: typeof fetch): Promise<CodecModule> {
-  const run = async (): Promise<CodecModule> => {
-    const cb = await fetchVerifiedWasm(
-      CODEC_WASM_URL,
-      CODEC_SHA256_HEX,
-      "codecs/cycle-log/cycle-log.wasm",
-      "cycle-log.wasm",
-      fetchFn,
-    );
+export async function loadCodec(fetchFn?: typeof fetch): Promise<CodecModule> {
+  if (fetchFn) {
+    const cb = await fetchVerifiedWasm(CODEC_SOURCE, fetchFn);
     const codec = await compile(cb);
     return { codec, codecBytes: cb.length, codecImports: WebAssembly.Module.imports(codec).length };
-  };
-  if (fetchFn) return run();
-  if (!codecPromise) {
-    codecPromise = run().catch((e) => {
-      codecPromise = null;
-      throw e;
-    });
   }
-  return codecPromise;
+  const [cb, codec] = await Promise.all([
+    wasmCache.getBytes(CODEC_SOURCE),
+    wasmCache.getModule(CODEC_SOURCE),
+  ]);
+  return { codec, codecBytes: cb.length, codecImports: WebAssembly.Module.imports(codec).length };
 }
 
 /** Lazily fetches, SHA-256 verifies, compiles and caches `cycle-log-tools.wasm` (for lab/ & explain/). */
-export function loadTools(fetchFn?: typeof fetch): Promise<ToolsModule> {
-  const run = async (): Promise<ToolsModule> => {
-    const tb = await fetchVerifiedWasm(
-      TOOLS_WASM_URL,
-      TOOLS_SHA256_HEX,
-      "codecs/cycle-log/cycle-log-tools.wasm",
-      "cycle-log-tools.wasm",
-      fetchFn,
-    );
+export async function loadTools(fetchFn?: typeof fetch): Promise<ToolsModule> {
+  if (fetchFn) {
+    const tb = await fetchVerifiedWasm(TOOLS_SOURCE, fetchFn);
     const tools = await compile(tb);
     return { tools, toolsBytes: tb.length };
-  };
-  if (fetchFn) return run();
-  if (!toolsPromise) {
-    toolsPromise = run().catch((e) => {
-      toolsPromise = null;
-      throw e;
-    });
   }
-  return toolsPromise;
+  const [tb, tools] = await Promise.all([
+    wasmCache.getBytes(TOOLS_SOURCE),
+    wasmCache.getModule(TOOLS_SOURCE),
+  ]);
+  return { tools, toolsBytes: tb.length };
 }
 
 /** Lazily fetches and compiles both `cycle-log.wasm` and `cycle-log-tools.wasm` in parallel. */
@@ -125,12 +93,11 @@ export function missingFeatures(): string | null {
   return missing.length ? `This page needs ${missing.join(", ")}, which this browser does not provide.` : null;
 }
 
-export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 export const num = new Intl.NumberFormat("en-US");
 
 /** Raw DEFLATE (no zlib or gzip header) with the browser's CompressionStream, default level. */
 export async function deflateRaw(bytes: Uint8Array): Promise<Uint8Array> {
-  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+  const stream = new Blob([asBufferSource(bytes)]).stream().pipeThrough(new CompressionStream("deflate-raw"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 

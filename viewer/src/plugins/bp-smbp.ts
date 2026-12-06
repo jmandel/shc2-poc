@@ -7,7 +7,7 @@
  * blood pressure panel Observations into a clinical-grade SMBP summary with safety alerts,
  * AM vs PM averages, an inline SVG trend chart with ACC/AHA stage bands, and a stacked log table.
  */
-import { esc } from "../render.ts";
+import { bundleResources, codingsOf, esc, fmtDate, pluginCssFor, profilesOf } from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 const intFmt = new Intl.NumberFormat("en-US");
@@ -88,30 +88,6 @@ interface BpModel {
 
 /* ---------- Pure FHIR scoring (zero codec coupling) ---------- */
 
-function bundleResources(bundle: any): any[] {
-  if (!bundle || typeof bundle !== "object" || !Array.isArray(bundle.entry)) return [];
-  const out: any[] = [];
-  for (const e of bundle.entry) {
-    if (e?.resource && typeof e.resource === "object") out.push(e.resource);
-  }
-  return out;
-}
-
-function codingsOf(cc: any): { system: string; code: string; display: string }[] {
-  if (!cc || typeof cc !== "object" || !Array.isArray(cc.coding)) return [];
-  return cc.coding
-    .filter((c: any) => c && typeof c === "object")
-    .map((c: any) => ({
-      system: typeof c.system === "string" ? c.system : "",
-      code: typeof c.code === "string" ? c.code : "",
-      display: typeof c.display === "string" ? c.display : "",
-    }));
-}
-
-function profilesOf(r: any): string[] {
-  return Array.isArray(r?.meta?.profile) ? r.meta.profile.filter((p: unknown) => typeof p === "string") : [];
-}
-
 /**
  * Pure FHIR Bundle scorer for Home Blood Pressure / SMBP logs.
  * - 100: explicit BP profile, `CodeSystem/bp-smbp`, or LOINC `96607-7` average BP panel.
@@ -176,12 +152,6 @@ function formatPersonName(patient: any): string {
   const given = Array.isArray(n.given) ? n.given.filter(Boolean).join(" ") : "";
   const family = n.family ? String(n.family) : "";
   return [given, family].filter(Boolean).join(" ");
-}
-
-function fmtDate(ymd?: string): string {
-  if (!ymd || !/^\d{4}-\d{2}-\d{2}/.test(ymd)) return ymd ?? "";
-  const m = MONTHS[Number(ymd.slice(5, 7)) - 1] ?? ymd.slice(5, 7);
-  return `${m} ${Number(ymd.slice(8, 10))}, ${ymd.slice(0, 4)}`;
 }
 
 function fmtShortDate(ymd?: string): string {
@@ -741,7 +711,7 @@ function buildTrendSvg(readings: BpReading[], goal: BpGoal | null, overall: BpAv
 
 /* ---------- Scoped Styles (.bp-*) ---------- */
 
-const STYLE = `<style>
+const CSS = `
 .bp-who { margin: 0 0 var(--space-2); font-size: var(--fs-base); color: var(--fg-2); display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; }
 .bp-who strong { color: var(--fg-1); }
 .bp-derived { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--fg-2); background: var(--bg-alt); border: 1px dashed var(--border-strong); border-radius: var(--radius-pill); padding: 1px 8px; }
@@ -785,7 +755,7 @@ const STYLE = `<style>
 .bp-badge { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 1px 6px; border-radius: var(--radius-sm); margin-left: 4px; vertical-align: middle; }
 .bp-irreg { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 1px 6px; border-radius: var(--radius-sm); background: #fee2e2; color: #7f1d1d; border: 1px solid #dc2626; }
 .bp-period-tag { display: inline-block; font-size: 0.7rem; font-weight: 700; padding: 0 5px; border-radius: 3px; background: var(--bg-alt); border: 1px solid var(--border); color: var(--fg-2); margin-left: 4px; }
-</style>`;
+`;
 
 /* ---------- Renderer ---------- */
 
@@ -1023,7 +993,7 @@ ${
 
   const factsHtml = `<section id="bp-provenance"><h2>Device &amp; Provenance</h2><dl class="facts">${facts.join("\n")}</dl></section>`;
 
-  const html = `${STYLE}\n${headerHtml}\n${alertsHtml}\n${kpiHtml}\n${amPmHtml}\n${chartHtml}\n${tableHtml}\n${unmappedHtml}\n${factsHtml}`;
+  const html = `${pluginCssFor({ id: "bp-smbp", css: CSS })}${headerHtml}\n${alertsHtml}\n${kpiHtml}\n${amPmHtml}\n${chartHtml}\n${tableHtml}\n${unmappedHtml}\n${factsHtml}`;
 
   return {
     html,
@@ -1041,4 +1011,5 @@ export const bpSmbpPlugin: ViewerPlugin = {
   label: "Home Blood Pressure (SMBP)",
   canRender: scoreBpSmbp,
   render: renderBpSmbp,
+  css: CSS,
 };

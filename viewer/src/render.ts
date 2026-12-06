@@ -10,7 +10,7 @@ import { recordEndDate, type DayRec, type Interval, type OtherSeries, type ViewM
 import { numericParts, partStats, partsText, readingsText } from "./vitals.ts";
 import { BP_SYSTOLIC, ENERGY_NAMES, MOOD_NAMES, MUCUS_ORDER, TEST_NAMES, unitLabel } from "./vocab.ts";
 
-export const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+export const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 /** "recorded", or on a reduced card "on this card": absence on a reduced card is never "not recorded". */
 const recWord = (vm: ViewModel) => (vm.reduced ? "on this card" : "recorded");
@@ -198,7 +198,8 @@ function snapshotBlock(vm: ViewModel, a: Analysis, ctx: RenderCtx): string {
   // Cycles / periods KPI when bleeding is present, else active categories
   const counted = a.cycles.filter((c) => c.length != null && c.used);
   const lens = counted.map((c) => c.length!);
-  const medLen = lens.length ? Math.round(median(lens)) : null;
+  const rawMedLen = median(lens);
+  const medLen = rawMedLen != null ? Math.round(rawMedLen) : null;
   const bleedDays = a.episodes.reduce((s, e) => s + e.bleedDays, 0);
   const cycleTile = a.episodes.length > 0
     ? `<div class="kpi">
@@ -595,7 +596,7 @@ function fertilitySvg(vm: ViewModel, c: Cycle, w: number, rootPx: number, wholeW
   // A temperature panel: one series, its own scale. Basal and skin temperature are never pooled.
   // the day's other readings of the series (the line and the 3-over-6 rule use one a day; the rest are hollow marks)
   const others = (key: "bbt" | "skinTemp") => (k: number) => (days[k]!.entries[key] ?? []).slice(1).map((e) => e.num!);
-  const panel = (vals: (number | null)[], title: string, u: string, opts: { cover?: number | null; shift?: number | null; signed?: boolean; more?: (k: number) => number[] }) => {
+  const panel = (vals: (number | null)[], title: string, u: string, opts: { cover?: number | null; shift?: number | null; signed?: boolean; more?: (k: number) => number[]; excl?: boolean[] }) => {
     const temps = [...vals.filter((v): v is number => v != null), ...vals.flatMap((_, k) => opts.more?.(k) ?? [])];
     if (!temps.length) return;
     const t = svgText(title, 0, y, fs, w, `fill="${INK}" font-weight="600"`);
@@ -844,7 +845,17 @@ function weeklyBarsSvg(vm: ViewModel, a: Analysis, series: { id: string; name: s
       vals.push(median(xs));
     }
     let lo = s.lo, hi = s.hi;
-    if (lo === hi) { const v = vals.filter((x): x is number => x != null); const span = Math.max(...v) - Math.min(...v) || 1; lo = Math.min(...v) - span * 0.15; hi = Math.max(...v); }
+    if (lo === hi) {
+      const v = vals.filter((x): x is number => x != null);
+      if (v.length) {
+        const span = Math.max(...v) - Math.min(...v) || 1;
+        lo = Math.min(...v) - span * 0.15;
+        hi = Math.max(...v);
+      } else {
+        lo = 0;
+        hi = 1;
+      }
+    }
     const t = svgText(s.name, 0, y, fs, w, `fill="${INK}" font-weight="600"`);
     out.push(t.svg); y += t.h + fs * 0.1;
     out.push(`<line x1="0" x2="${w}" y1="${y + rowH}" y2="${y + rowH}" stroke="#c9d0d7"/>`);
@@ -1069,7 +1080,7 @@ function niceStep(raw: number): number {
 function otherSection(vm: ViewModel, a: Analysis, charts: Chart[]): string {
   if (!vm.otherEntries.length && !vm.issues.length && !vm.otherSeries.some((s) => !s.vital)) return "";
   const blocks: string[] = [];
-  const quantities: { id: string; name: string; get: (d: DayRec, i: number) => number | null; lo: number; hi: number }[] = [];
+  const quantities: { id: string; name: string; get: (d: DayRec) => number[]; lo: number; hi: number }[] = [];
   const bleed = a.allWithdrawal ? "bleed" : "period";
   let heatShown = false;
   for (const s of vm.otherSeries.filter((x) => !x.vital)) {
@@ -1086,7 +1097,13 @@ function otherSection(vm: ViewModel, a: Analysis, charts: Chart[]): string {
       const xs = nums.map((v) => v.num!);
       const r3 = (v: number) => String(Math.round(v * 1000) / 1000);
       blocks.push(`<li>${head} · median ${esc(r3(median(xs)!))} ${esc(unit)}, range ${esc(r3(Math.min(...xs)))} to ${esc(r3(Math.max(...xs)))} ${esc(unit)}</li>`);
-      quantities.push({ id: s.key, name: s.label, get: (_d, i) => { const v = byIdx.get(i); return v ? v[0].num ?? null : null; }, lo: 0, hi: 0 });
+      quantities.push({
+        id: s.key,
+        name: s.label,
+        get: (d) => (byIdx.get(vm.index(d.date)) ?? []).map((v) => v.num).filter((n): n is number => n != null),
+        lo: 0,
+        hi: 0,
+      });
       continue;
     }
     if (s.values.every((v) => v.kind === "boolean")) {

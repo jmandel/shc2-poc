@@ -6,8 +6,12 @@
  * ECG graph paper SVG strips with a 1 mV × 0.2 s calibration pulse, adaptive
  * R-peak heart-rate estimation, clinical interpretation callout, and provenance.
  */
-import { esc } from "../render.ts";
-import type { CodecRenderer, RenderContext, RenderedView } from "../renderers.ts";
+import { bundleResources, esc, fmtDate, pluginCssFor } from "./shared.ts";
+import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
+
+export function scoreEcgStrip(bundle: any): number {
+  return bundleResources(bundle).some((r) => r.resourceType === "Observation" && r.valueSampledData != null) ? 85 : 0;
+}
 
 const numFmt = new Intl.NumberFormat("en-US");
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -62,18 +66,10 @@ interface HrEstimate {
   irregular: boolean;
 }
 
-function fmtIsoDate(iso?: string): string {
-  if (!iso) return "";
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  if (!m) return iso;
-  const mon = MONTHS[Number(m[2]) - 1] ?? m[2];
-  return `${mon} ${Number(m[3])}, ${m[1]}`;
-}
-
 function fmtDateTime(iso?: string): string {
   if (!iso) return "";
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(.*)$/.exec(iso);
-  if (!m) return fmtIsoDate(iso);
+  if (!m) return fmtDate(iso);
   const mon = MONTHS[Number(m[2]) - 1] ?? m[2];
   const tz = m[7] === "Z" ? " UTC" : m[7] ? ` ${m[7]}` : "";
   const sec = m[6] && m[6] !== "00" ? `:${m[6]}` : "";
@@ -453,7 +449,7 @@ function renderLeadSvg(lead: LeadStrip, leadIdx: number): string {
   return `<svg class="ecg-svg" viewBox="0 0 ${totalWidthMm} ${totalHeightMm}" role="img" aria-label="${esc(aria)}">${parts.join("")}</svg>`;
 }
 
-const STYLE = `<style>
+const CSS = `
 .ecg-who { margin: 0 0 var(--space-2); font-size: var(--fs-md); color: var(--fg-1); }
 .ecg-who span { color: var(--fg-2); font-size: var(--fs-sm); }
 .ecg-tag-rhythm { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
@@ -517,7 +513,7 @@ const STYLE = `<style>
 }
 .ecg-fidelity p { margin: 0; }
 .ecg-kpi-accent { border-top: 3px solid var(--brand); }
-</style>`;
+`;
 
 export const renderEcgStrip: CodecRenderer = (ctx: RenderContext): RenderedView => {
   const entries: any[] = Array.isArray(ctx.bundle?.entry) ? ctx.bundle.entry : [];
@@ -547,7 +543,7 @@ export const renderEcgStrip: CodecRenderer = (ctx: RenderContext): RenderedView 
   const whoBits: string[] = [];
   if (patient?.name) whoBits.push(`<b>${esc(patient.name)}</b>`);
   if (patient?.birthDate) {
-    whoBits.push(`<span>DOB ${esc(fmtIsoDate(patient.birthDate))}${age != null ? ` (age ${age})` : ""}</span>`);
+    whoBits.push(`<span>DOB ${esc(fmtDate(patient.birthDate))}${age != null ? ` (age ${age})` : ""}</span>`);
   }
   if (primary?.recordedAt) {
     whoBits.push(`<span>Recorded ${esc(fmtDateTime(primary.recordedAt))}</span>`);
@@ -709,7 +705,7 @@ ${cardsMarkup}
 ${factRows.length ? `<dl class="facts">${factRows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
 </section>`;
 
-  const html = `${STYLE}\n${headerHtml}\n${kpiHtml}\n${interpHtml}\n${stripsHtml}\n${provenanceHtml}`;
+  const html = `${pluginCssFor({ id: "ecg-strip", css: CSS })}${headerHtml}\n${kpiHtml}\n${interpHtml}\n${stripsHtml}\n${provenanceHtml}`;
   const slug = isSixLeadLimb
     ? "6lead-limb"
     : (primary?.leadName ?? "strip").toLowerCase().replace(/[^a-z0-9]+/g, "-");
@@ -728,4 +724,12 @@ ${factRows.length ? `<dl class="facts">${factRows.map(([k, v]) => `<div><dt>${es
     },
     downloadName: `ecg-strip-${slug}.fhir.json`,
   };
+};
+
+export const ecgStripPlugin: ViewerPlugin = {
+  id: "ecg-strip",
+  label: "ECG Rhythm Strip",
+  canRender: scoreEcgStrip,
+  render: renderEcgStrip,
+  css: CSS,
 };

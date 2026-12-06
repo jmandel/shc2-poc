@@ -14,33 +14,14 @@ export async function compile(wasm: Uint8Array): Promise<WebAssembly.Module> {
 }
 
 export async function call(mod: WebAssembly.Module, fn: string, input: Uint8Array): Promise<CallResult> {
-  if (fn === "shc_encode" || fn === "shc_decode") {
-    const r = await callCodecExport(mod, fn, input, { maxInputBytes: LIMITS.linkedInputBytes });
-    return {
-      status: r.status,
-      statusName: STATUS[r.status] ?? `status ${r.status}`,
-      bytes: r.bytes,
-      text: r.text,
-      ms: r.milliseconds,
-    };
-  }
-  // Tool-only exports such as `cy_trace` on cycle-log-tools.wasm.
-  const inst = await WebAssembly.instantiate(mod, {});
-  const ex = inst.exports as any;
-  const t0 = performance.now();
-  const ptr = ex.shc_alloc(input.length) >>> 0;
-  if (ptr === 0) throw new Error("shc_alloc failed");
-  new Uint8Array(ex.memory.buffer, ptr, input.length).set(input);
-  const rec = ex[fn](ptr, input.length) >>> 0;
-  const ms = performance.now() - t0;
-  const mem: ArrayBuffer = ex.memory.buffer;
-  if (rec === 0 || rec + 12 > mem.byteLength) throw new Error("bad result record");
-  const dv = new DataView(mem);
-  const status = dv.getInt32(rec, true), outPtr = dv.getUint32(rec + 4, true), outLen = dv.getUint32(rec + 8, true);
-  if (outPtr + outLen > mem.byteLength || outLen > LIMITS.outputBytes) throw new Error("output out of bounds");
-  const bytes = new Uint8Array(mem, outPtr, outLen).slice();
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  return { status, statusName: STATUS[status] ?? `status ${status}`, bytes, text, ms };
+  const r = await callCodecExport(mod, fn, input, { maxInputBytes: LIMITS.linkedInputBytes });
+  return {
+    status: r.status,
+    statusName: STATUS[r.status] ?? `status ${r.status}`,
+    bytes: r.bytes,
+    text: r.text,
+    ms: r.milliseconds,
+  };
 }
 
 const utf8 = new TextEncoder();

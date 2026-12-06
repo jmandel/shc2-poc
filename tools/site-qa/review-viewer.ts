@@ -9,22 +9,22 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CYCLE_LOG_CS } from "../../../codecs/cycle-log/vocab.ts";
+import { CYCLE_LOG_CS } from "../../codecs/cycle-log/vocab.ts";
 import type { Page } from "./cdp.ts";
-import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
-import { addDays, normalize } from "../../../codecs/cycle-log/model.ts";
-import { REPEAT_DAYS, repeatsModel } from "../repeats-record.ts";
-import { stringify, toBundle } from "../../../codecs/cycle-log/to-bundle.ts";
-import { pack } from "../../../src/card.ts";
-import { encodeCodec, runCodec, sha256 } from "../../../src/host.ts";
-import { bytesToDigits } from "../../../src/transport.ts";
+import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
+import { addDays, datedSpan, normalize } from "../../codecs/cycle-log/model-lib.ts";
+import { REPEAT_DAYS, repeatsModel } from "../../site/shared/repeats-record.ts";
+import { stringify, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
+import { pack } from "../../src/card.ts";
+import { encodeCodec, runCodec, sha256 } from "../../src/host.ts";
+import { bytesToDigits } from "../../src/transport.ts";
 
 type Check = (name: string, ok: boolean, detail?: string) => void;
 export interface Ctx { p: Page; base: string; check: Check; out: string; shots: boolean }
 
 const READY = "!!document.querySelector('#summary') && !!document.querySelector('#day .dp-body')";
 const CYC = CYCLE_LOG_CS;
-const CYCLE_LOG_WASM = new Uint8Array(readFileSync(join(import.meta.dir, "../../../codecs/cycle-log/cycle-log.wasm")));
+const CYCLE_LOG_WASM = new Uint8Array(readFileSync(join(import.meta.dir, "../../codecs/cycle-log/cycle-log.wasm")));
 const CYCLE_LOG_SHA256 = await sha256(CYCLE_LOG_WASM);
 
 /** A card of a model, as the viewer's samples are made (hash-addressed cycle-log codec). */
@@ -115,8 +115,9 @@ export async function run({ p, base, check, out, shots }: Ctx): Promise<void> {
     const code = (r: any) => r.code?.coding?.[0]?.code ?? (r.resourceType === "MedicationStatement" ? "med" : "");
     const LABEL: Record<string, string> = { "menstrual-bleeding": "Bleeding", "72514-3": "Pain, 0–10", symptom: "Symptoms", "8310-5": "Basal temperature", med: "Medications", "85354-9": "Blood pressure" };
     const bad: string[] = [];
+    const spanStart = datedSpan(m)!.start;
     for (const d of [REPEAT_DAYS.untimedDisagrees, REPEAT_DAYS.sameTime, REPEAT_DAYS.identical, REPEAT_DAYS.bbtTwice, REPEAT_DAYS.bbtDiffer]) {
-      const date = addDays(m.start, d);
+      const date = addDays(spanStart, d);
       const want = new Map<string, number>();
       for (const e of b.entry) { const r = e.resource; const k = code(r); if (LABEL[k] && String(r.effectiveDateTime ?? "").startsWith(date)) want.set(LABEL[k]!, (want.get(LABEL[k]!) ?? 0) + 1); }
       await p.ev(`(() => { const c = document.querySelector('.cal [data-i="${d}"]'); c.scrollIntoView({ block: 'center' }); c.click(); })()`);

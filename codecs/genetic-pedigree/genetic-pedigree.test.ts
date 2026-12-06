@@ -6,10 +6,10 @@ import { callCodecExport, CodecError, encodeCodec, hex, hexToBytes, readCodecInf
 import { cardBytesFromText, fromQrText, toQr, toQrText } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
-import { canonicalizePedigree, extractPedigreeFromDecoded } from "./model.ts";
+import { canonicalizePedigree, extractPedigreeFromDecoded } from "./test-helpers.ts";
 import type { GeneticPedigree, HereditaryCondition, PedigreeMember, RelationToProband } from "./model.d.ts";
 
-const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 };
 const WASM_BYTES = new Uint8Array(await Bun.file(new URL("./genetic-pedigree.wasm", import.meta.url)).arrayBuffer());
 const WASM_MOD = await WebAssembly.compile(WASM_BYTES);
 const WASM_HASH = await sha256(WASM_BYTES);
@@ -610,7 +610,7 @@ describe("genetic-pedigree checked test vectors (vectors/*.json)", () => {
           } catch (e) {
             threw = true;
             expect(e).toBeInstanceOf(CodecError);
-            expect((e as CodecError).status).toBe(expectedStatus);
+            expect((e as CodecError).status as string).toBe(expectedStatus);
           }
           expect(threw).toBe(true);
         }
@@ -695,7 +695,7 @@ describe("genetic-pedigree documentation & retired-terms compliance", () => {
       "FORMAT.md",
       "MAPPING.md",
       "model.d.ts",
-      "model.ts",
+      "test-helpers.ts",
       "codec.json",
     ];
     for (const f of files) {

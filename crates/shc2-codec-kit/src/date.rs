@@ -1,6 +1,5 @@
 //! Pure-integer Gregorian civil calendar math and compact FHIR partial date / timestamp helpers.
 
-use crate::bits::{BitReader, BitWriter};
 use crate::mem::*;
 
 pub const fn is_leap_year(y: i32) -> bool {
@@ -185,84 +184,5 @@ pub fn write_bundle_timestamp<M: Mem>(
             Ok(())
         }
         _ => out.s(m, b"2000-01-01T00:00:00Z"),
-    }
-}
-
-pub fn eq_date(pool: &Buf, a: CompactDate, b: CompactDate) -> bool {
-    if a.kind != b.kind {
-        return false;
-    }
-    match a.kind {
-        0 => true,
-        1 => a.year_off == b.year_off,
-        2 => a.year_off == b.year_off && a.month == b.month,
-        3 => a.year_off == b.year_off && a.month == b.month && a.day == b.day,
-        4 => pool.slice_ref(a.raw) == pool.slice_ref(b.raw),
-        _ => false,
-    }
-}
-
-/// Bit-pack a `CompactDate` (2-bit kind + minimal date fields).
-pub fn encode_compact_date(w: &mut BitWriter, pool: &Buf, d: CompactDate) -> R<()> {
-    match d.kind {
-        1 => {
-            w.write_bits(0, 2)?;
-            w.write_bits(d.year_off as u64, 8)
-        }
-        2 => {
-            w.write_bits(1, 2)?;
-            w.write_bits(d.year_off as u64, 8)?;
-            w.write_bits((d.month.saturating_sub(1)) as u64, 4)
-        }
-        3 => {
-            w.write_bits(2, 2)?;
-            w.write_bits(d.year_off as u64, 8)?;
-            w.write_bits((d.month.saturating_sub(1)) as u64, 4)?;
-            w.write_bits((d.day.saturating_sub(1)) as u64, 5)
-        }
-        4 => {
-            w.write_bits(3, 2)?;
-            w.write_bytes(pool.slice_ref(d.raw))
-        }
-        _ => Err(malformed("missing required date")),
-    }
-}
-
-/// Unpack a `CompactDate` from a `BitReader` with strict calendar validation.
-pub fn decode_compact_date<M: Mem>(
-    r: &mut BitReader,
-    m: &mut M,
-    pool: &mut Buf,
-) -> R<CompactDate> {
-    match r.read_bits(2)? {
-        0 => {
-            let y = r.read_bits(8)? as u8;
-            Ok(CompactDate { kind: 1, year_off: y, month: 0, day: 0, raw: StrRef::EMPTY })
-        }
-        1 => {
-            let y = r.read_bits(8)? as u8;
-            let mo = r.read_bits(4)? as u8 + 1;
-            if mo > 12 {
-                return Err(malformed("invalid date month"));
-            }
-            Ok(CompactDate { kind: 2, year_off: y, month: mo, day: 0, raw: StrRef::EMPTY })
-        }
-        2 => {
-            let y = r.read_bits(8)? as u8;
-            let mo = r.read_bits(4)? as u8 + 1;
-            let d = r.read_bits(5)? as u8 + 1;
-            if mo > 12 || d > days_in_month(1900 + y as u32, mo as u32) as u8 {
-                return Err(malformed("invalid calendar date"));
-            }
-            Ok(CompactDate { kind: 3, year_off: y, month: mo, day: d, raw: StrRef::EMPTY })
-        }
-        _ => {
-            let raw = r.read_str(m, pool, 64)?;
-            let s = pool.slice_ref(raw);
-            if s.len() < 4 || s.get(0..4).and_then(parse_u32_fixed).is_none() {
-                return Err(malformed("invalid raw date"));
-            }
-            Ok(CompactDate { kind: 4, year_off: 0, month: 0, day: 0, raw })
-        }
     }
 }

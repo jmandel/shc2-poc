@@ -1,6 +1,6 @@
 // bun test site/shared — the non-DOM logic behind the lab and the explainer.
 import { describe, expect, test } from "bun:test";
-import { addDays, ccToKey, collectDisplays, collectEscapeTexts, datedSpan, datePart, normalize, validate, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { addDays, ccToKey, collectDisplays, collectEscapeTexts, datedSpan, datePart, normalize, validate, type CycleLog } from "../../codecs/cycle-log/model-lib.ts";
 import { repeatsModel } from "./repeats-record.ts";
 import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
 import { stringify, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
@@ -348,7 +348,9 @@ describe("times of day and several entries a day in the lab's edits", () => {
     expect(found).toBeDefined();
     const [d, es] = found!;
     const order = ["no-bleeding", "flow-none", "bleeding", "spotting", "light", "moderate", "heavy"];
-    const heaviest = es.map((x) => x.value).sort((a, b) => order.indexOf(b) - order.indexOf(a))[0];
+    const heaviest = es
+      .map((x) => x.value)
+      .sort((a, b) => order.indexOf(typeof b === "string" ? b : "") - order.indexOf(typeof a === "string" ? a : ""))[0];
     const got = (e.bleeding ?? []).filter((x) => datePart(x.date) === d);
     expect(got.length).toBe(1);
     expect(got[0]!.value).toBe(heaviest);
@@ -404,6 +406,318 @@ describe("on-demand WASM and persona loaders (runtime.ts & personas.ts)", () => 
     expect(PERSONA_LIST.length).toBe(SAMPLES.length);
     const m = await personaModel("copper-iud", localFetch);
     expect(m).toEqual(normalize(sample("copper-iud")));
+  });
+});
+
+import { esc } from "./html.ts";
+import {
+  clearDemoStorage,
+  COMPOSE_HANDOFF_KEY,
+  countDemoStorage,
+  createDemoFetch,
+  DEMO_BUCKET_PREFIX,
+  DEMO_MAX_ITEMS,
+  DEMO_SHL_PREFIX,
+  DEMO_TTL_MS,
+  isDemoHost,
+  listDemoBucketHashes,
+  readComposeHandoff,
+  readDemoBucket,
+  readDemoShl,
+  saveDemoBucket,
+  saveDemoShl,
+  writeComposeHandoff,
+} from "./demo-store.ts";
+import { fetchVerifiedWasm, WasmModuleCache } from "../../src/wasm-loader.ts";
+import { hex } from "../../src/encoding.ts";
+import { checkSpecRetiredTerms } from "./terms.ts";
+
+function makeMemoryStorage(): Storage {
+  const map = new Map<string, string>();
+  return {
+    get length() {
+      return map.size;
+    },
+    clear() {
+      map.clear();
+    },
+    getItem(k: string) {
+      return map.has(k) ? map.get(k)! : null;
+    },
+    key(i: number) {
+      return Array.from(map.keys())[i] ?? null;
+    },
+    removeItem(k: string) {
+      map.delete(k);
+    },
+    setItem(k: string, v: string) {
+      map.set(k, String(v));
+    },
+  };
+}
+
+describe("html.ts and terms.ts updates", () => {
+  test("esc escapes &, <, >, \", and ' (&#39;) and coerces nullish/non-string values", () => {
+    expect(esc(`<a href="x" title='y'>&</a>`)).toBe("&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;&lt;/a&gt;");
+    expect(esc(null)).toBe("");
+    expect(esc(undefined)).toBe("");
+    expect(esc(42)).toBe("42");
+  });
+
+  test("terms.ts retired rule recommends hash-addressed cycle-log", () => {
+    const hits = checkSpecRetiredTerms("cycle-log uses registry id 1");
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits[0]!.use).toBe("hash-addressed cycle-log");
+  });
+});
+
+describe("demo-store.ts (TTL, LRU pruning, handoff, createDemoFetch origin safety)", () => {
+  test("isDemoHost matches demo issuer, localhost, 127.0.0.1, and *.ts.net only", () => {
+    expect(isDemoHost("lab.smarthealth.cards")).toBe(true);
+    expect(isDemoHost("LAB.SMARTHEALTH.CARDS")).toBe(true);
+    expect(isDemoHost("localhost")).toBe(true);
+    expect(isDemoHost("127.0.0.1")).toBe(true);
+    expect(isDemoHost("my-box.tail123.ts.net")).toBe(true);
+    expect(isDemoHost("evil.example.org")).toBe(false);
+    expect(isDemoHost("notlab.smarthealth.cards")).toBe(false);
+  });
+
+  test("bucket & SHL TTL enforcement, listDemoBucketHashes, and max-8 LRU pruning", () => {
+    const prevStorage = (globalThis as any).localStorage;
+    (globalThis as any).localStorage = makeMemoryStorage();
+    try {
+      const t0 = 1_700_000_000_000;
+      expect(saveDemoBucket("AB12", "jws-ab12", JSON.stringify({ jws: "jws-ab12" }), t0)).toBe(true);
+      expect(readDemoBucket("ab12", t0 + 1000)).toBe(JSON.stringify({ jws: "jws-ab12" }));
+      expect(listDemoBucketHashes(t0 + 1000)).toEqual(["ab12"]);
+
+      // Expired bucket MUST be rejected (fixes Viewer TTL drift bug!)
+      expect(readDemoBucket("ab12", t0 + DEMO_TTL_MS + 1)).toBeNull();
+      expect(localStorage.getItem(`${DEMO_BUCKET_PREFIX}ab12`)).toBeNull();
+
+      // Expired SHL MUST be rejected
+      expect(saveDemoShl("local-aaa", "jwe-aaa", t0)).toBe(true);
+      expect(readDemoShl("local-aaa", t0 + 1000)).toBe("jwe-aaa");
+      expect(readDemoShl("local-aaa", t0 + DEMO_TTL_MS + 1)).toBeNull();
+      expect(localStorage.getItem(`${DEMO_SHL_PREFIX}local-aaa`)).toBeNull();
+
+      // LRU pruning keeps at most DEMO_MAX_ITEMS (8) entries, evicting oldest savedAt first
+      for (let i = 0; i < DEMO_MAX_ITEMS + 3; i++) {
+        const prefix = i.toString(16).padStart(4, "0");
+        saveDemoBucket(prefix, `jws-${i}`, undefined, t0 + i * 1000);
+      }
+      const remaining = listDemoBucketHashes(t0 + 20_000);
+      expect(remaining).toHaveLength(DEMO_MAX_ITEMS);
+      // Oldest 3 (0000, 0001, 0002) evicted; newest 8 (0003..000a) kept
+      expect(remaining[0]).toBe("0003");
+      expect(remaining.at(-1)).toBe("000a");
+
+      saveDemoShl("local-live1", "jwe-live1", t0 + 20_000);
+      expect(countDemoStorage(t0 + 20_000)).toEqual({ buckets: DEMO_MAX_ITEMS, shls: 1, total: DEMO_MAX_ITEMS + 1 });
+      expect(clearDemoStorage()).toBe(DEMO_MAX_ITEMS + 1);
+      expect(countDemoStorage(t0 + 20_000)).toEqual({ buckets: 0, shls: 0, total: 0 });
+    } finally {
+      if (prevStorage === undefined) delete (globalThis as any).localStorage;
+      else (globalThis as any).localStorage = prevStorage;
+    }
+  });
+
+  test("writeComposeHandoff and readComposeHandoff round-trip and clear sessionStorage", () => {
+    const prevSession = (globalThis as any).sessionStorage;
+    (globalThis as any).sessionStorage = makeMemoryStorage();
+    try {
+      expect(readComposeHandoff()).toBeNull();
+      const payload = {
+        kind: "codec-preset" as const,
+        codec: "cycle-log",
+        sample: "copper-iud",
+        title: "Copper IUD",
+      };
+      expect(writeComposeHandoff(payload)).toBe(true);
+      expect(sessionStorage.getItem(COMPOSE_HANDOFF_KEY)).not.toBeNull();
+      // Consumes and clears on read
+      expect(readComposeHandoff()).toEqual(payload);
+      expect(sessionStorage.getItem(COMPOSE_HANDOFF_KEY)).toBeNull();
+      expect(readComposeHandoff()).toBeNull();
+    } finally {
+      if (prevSession === undefined) delete (globalThis as any).sessionStorage;
+      else (globalThis as any).sessionStorage = prevSession;
+    }
+  });
+
+  test("createDemoFetch enforces TTL on both buckets and SHLs and blocks double-slash origin escapes", async () => {
+    const prevLocation = (globalThis as any).location;
+    const prevStorage = (globalThis as any).localStorage;
+    const storage = makeMemoryStorage();
+    (globalThis as any).localStorage = storage;
+    (globalThis as any).location = { href: "http://localhost:8080/view/", origin: "http://localhost:8080" };
+    try {
+      const nowMs = 1_700_000_000_000;
+      saveDemoBucket("cafe", "jws-live", JSON.stringify({ jws: "jws-live" }), nowMs);
+      storage.setItem(
+        `${DEMO_BUCKET_PREFIX}dead`,
+        JSON.stringify({ jws: "jws-expired", expiresAt: nowMs - 1000 }),
+      );
+      saveDemoShl("local-ok1", "jwe-live", nowMs);
+      storage.setItem(
+        `${DEMO_SHL_PREFIX}local-exp1`,
+        JSON.stringify({ jwe: "jwe-expired", expiresAt: nowMs - 1000 }),
+      );
+
+      const seenUrls: string[] = [];
+      const baseFetch = (async (input: RequestInfo | URL) => {
+        const u = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        seenUrls.push(u);
+        return new Response("Not Found", { status: 404 });
+      }) as unknown as typeof fetch;
+
+      const demoJwks = { keys: [{ kty: "AKP", alg: "ML-DSA-65", pub: "AA", kid: "demo-k1" }] };
+      const df = createDemoFetch({
+        baseFetch,
+        demoJwks,
+        siteRootUrl: "http://localhost:8080/",
+        now: () => nowMs + 500,
+      });
+
+      // Live bucket -> 200 from localStorage (without hitting network)
+      const liveBucket = await df("https://lab.smarthealth.cards/.well-known/shc2-hashes/cafe.json");
+      expect(liveBucket.status).toBe(200);
+      expect(liveBucket.headers.get("X-SHC2-Demo-Bucket")).toBe("localStorage");
+      expect(JSON.parse(await liveBucket.text()).jws).toBe("jws-live");
+      expect(seenUrls).toHaveLength(0);
+
+      // Expired bucket -> NOT served from localStorage, falls through to baseFetch (404)
+      const expBucket = await df("https://lab.smarthealth.cards/.well-known/shc2-hashes/dead.json");
+      expect(expBucket.status).toBe(404);
+      expect(seenUrls.at(-1)).toBe("http://localhost:8080/.well-known/shc2-hashes/dead.json");
+
+      // Live SHL -> 200 from localStorage
+      const liveShl = await df("https://lab.smarthealth.cards/demo-shl/local-ok1.jwe?recipient=test");
+      expect(liveShl.status).toBe(200);
+      expect(liveShl.headers.get("X-SHC2-Demo-SHL")).toBe("localStorage");
+      expect(await liveShl.text()).toBe("jwe-live");
+
+      // Expired SHL -> NOT served from localStorage (404)
+      const expShl = await df("https://lab.smarthealth.cards/demo-shl/local-exp1.jwe");
+      expect(expShl.status).toBe(404);
+
+      // JWKS fallback to embedded demoJwks on 404
+      const jwksRes = await df("https://lab.smarthealth.cards/.well-known/jwks.json");
+      expect(jwksRes.status).toBe(200);
+      expect(jwksRes.headers.get("X-SHC2-Demo-Jwks")).toBe("embedded");
+      expect(await jwksRes.json()).toEqual(demoJwks);
+
+      // Double-slash / protocol-relative URL must NEVER be remapped to evil.example!
+      seenUrls.length = 0;
+      await df("https://lab.smarthealth.cards///evil.example/steal");
+      expect(seenUrls).toHaveLength(1);
+      expect(new URL(seenUrls[0]!).origin).not.toBe("https://evil.example");
+      expect(seenUrls[0]).toBe("https://lab.smarthealth.cards///evil.example/steal");
+
+      // Embedded URL scheme escape must NEVER be remapped to evil.example!
+      seenUrls.length = 0;
+      await df("https://lab.smarthealth.cards/https://evil.example/steal");
+      expect(seenUrls).toHaveLength(1);
+      expect(new URL(seenUrls[0]!).origin).not.toBe("https://evil.example");
+    } finally {
+      if (prevLocation === undefined) delete (globalThis as any).location;
+      else (globalThis as any).location = prevLocation;
+      if (prevStorage === undefined) delete (globalThis as any).localStorage;
+      else (globalThis as any).localStorage = prevStorage;
+    }
+  });
+});
+
+describe("wasm-loader.ts (in-flight dedupe, tamper rejection, audit mode)", () => {
+  test("WasmModuleCache deduplicates concurrent fetches for the same SHA-256 and caches bytes & module", async () => {
+    const cache = new WasmModuleCache();
+    let fetchCount = 0;
+    const delayedFetch = (async () => {
+      fetchCount++;
+      await new Promise((r) => setTimeout(r, 15));
+      return new Response(CYCLE_LOG_WASM, { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const src = {
+      url: `https://lab.smarthealth.cards/codecs/sha256/${CODEC_SHA256_HEX}.wasm`,
+      sha256: CODEC_SHA256_HEX,
+      label: "cycle-log.wasm",
+      auditMode: "codec" as const,
+    };
+
+    expect(cache.has(CODEC_SHA256_HEX)).toBe(false);
+    const [b1, b2, m1, m2] = await Promise.all([
+      cache.getBytes(src, delayedFetch),
+      cache.getBytes(src, delayedFetch),
+      cache.getModule(src, delayedFetch),
+      cache.getModule(src, delayedFetch),
+    ]);
+    expect(fetchCount).toBe(1);
+    expect(b1.length).toBe(CYCLE_LOG_WASM.length);
+    expect(b2).toBe(b1);
+    expect(m1).toBeInstanceOf(WebAssembly.Module);
+    expect(m2).toBe(m1);
+    expect(cache.has(CODEC_SHA256_HEX)).toBe(true);
+
+    // Subsequent call uses cache without fetching again
+    await cache.getModule(src, delayedFetch);
+    expect(fetchCount).toBe(1);
+
+    cache.clear();
+    expect(cache.has(CODEC_SHA256_HEX)).toBe(false);
+  });
+
+  test("rejects tampered WASM bytes and does not poison the cache", async () => {
+    const cache = new WasmModuleCache();
+    const tampered = CYCLE_LOG_WASM.slice();
+    tampered[tampered.length - 1]! ^= 0x01;
+    const badFetch = (async () => new Response(tampered, { status: 200 })) as unknown as typeof fetch;
+    const goodFetch = (async () => new Response(CYCLE_LOG_WASM, { status: 200 })) as unknown as typeof fetch;
+
+    const src = {
+      url: `https://lab.smarthealth.cards/codecs/sha256/${CODEC_SHA256_HEX}.wasm`,
+      sha256: CODEC_SHA256_HEX,
+      label: "cycle-log.wasm",
+      auditMode: "codec" as const,
+    };
+
+    await expect(cache.getBytes(src, badFetch)).rejects.toThrow(/failed SHA-256 verification/);
+    expect(cache.has(CODEC_SHA256_HEX)).toBe(false);
+
+    // Retry with valid bytes succeeds cleanly
+    const ok = await cache.getBytes(src, goodFetch);
+    expect(ok.length).toBe(CYCLE_LOG_WASM.length);
+    expect(cache.has(CODEC_SHA256_HEX)).toBe(true);
+  });
+
+  test("auditMode enforces auditWasm (rejects cycle-log-tools under codec mode, allows auditMode: false)", async () => {
+    const toolsHash = hex(await sha256(CYCLE_LOG_TOOLS_WASM));
+    const toolsFetch = (async () => new Response(CYCLE_LOG_TOOLS_WASM, { status: 200 })) as unknown as typeof fetch;
+
+    // cycle-log-tools exports cy_trace, which fails strict codec audit
+    await expect(
+      fetchVerifiedWasm(
+        {
+          url: "https://lab.smarthealth.cards/codecs/cycle-log/cycle-log-tools.wasm",
+          sha256: toolsHash,
+          label: "cycle-log-tools.wasm",
+          auditMode: "codec",
+        },
+        toolsFetch,
+      ),
+    ).rejects.toThrow(/failed static WASM audit/);
+
+    // With auditMode: false, loads and verifies SHA-256 cleanly
+    const bytes = await fetchVerifiedWasm(
+      {
+        url: "https://lab.smarthealth.cards/codecs/cycle-log/cycle-log-tools.wasm",
+        sha256: toolsHash,
+        label: "cycle-log-tools.wasm",
+        auditMode: false,
+      },
+      toolsFetch,
+    );
+    expect(bytes.length).toBe(CYCLE_LOG_TOOLS_WASM.length);
   });
 });
 

@@ -12,12 +12,12 @@ import {
   DEMO_JWKS,
   displayIssuer,
   ES384_VERIFIED_DETAIL,
-  lastCard,
   loadBundle,
   loadRecord,
   resolveAndVerifyShlink,
   SAMPLE_CARDS,
 } from "../src/load.ts";
+import { asBufferSource } from "../../src/encoding.ts";
 import { sha256Sync } from "../../src/sha256.ts";
 import { SAMPLES as CYCLE_LOG_SAMPLES } from "../../codecs/cycle-log/sample.ts";
 import { stringify, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
@@ -54,7 +54,7 @@ function makeLocalCodecFetch(fallback?: typeof fetch): typeof fetch {
     const m = /\/codecs\/sha256\/([0-9a-f]{64})\.wasm(?:\?|$)/.exec(url);
     if (m) {
       const bytes = byHash.get(m[1]!);
-      if (bytes) return new Response(bytes, { status: 200, headers: { "content-type": "application/wasm" } });
+      if (bytes) return new Response(asBufferSource(bytes), { status: 200, headers: { "content-type": "application/wasm" } });
       return new Response("Not Found", { status: 404 });
     }
     if (fallback) return fallback(input, init);
@@ -66,6 +66,7 @@ const localCodecFetch = makeLocalCodecFetch();
 const sampleBundle = (name: string) =>
   JSON.parse(stringify(toBundle(CYCLE_LOG_SAMPLES.find((s) => s.name === name)!.model)));
 const open = (digits: string) => loadBundle({ kind: "shc2", digits }, { fetchFn: localCodecFetch });
+const openRecord = (digits: string) => loadRecord({ kind: "shc2", digits }, { fetchFn: localCodecFetch });
 async function failure(digits: string): Promise<string> {
   try { await open(digits); } catch (e) {
     expect(e).toBeInstanceOf(CardError);
@@ -76,12 +77,14 @@ async function failure(digits: string): Promise<string> {
 
 describe("cards that open", () => {
   for (const s of SAMPLES) test(`${s.name}: the card gives the same view model as the sample Bundle`, async () => {
-    const fromCard = await open(SAMPLE_CARDS.get(s.name)!.digits);
+    const rec = await openRecord(SAMPLE_CARDS.get(s.name)!.digits);
+    const fromCard = rec.bundle;
     expect(fromCard).toEqual(sampleBundle(s.name));
     const a = transformBundle(fromCard), b = transformBundle(sampleBundle(s.name));
     expect(a.days).toEqual(b.days);
     expect(analyse(a).statements).toEqual(analyse(b).statements);
-    expect(lastCard).toMatchObject({ codecId: null, codecName: "cycle-log", codecSha256: CYCLE_LOG.sha256, cardBytes: SAMPLE_CARDS.get(s.name)!.cardBytes });
+    expect(rec.card).toMatchObject({ codecId: null, codecName: "cycle-log", codecSha256: CYCLE_LOG.sha256, cardBytes: SAMPLE_CARDS.get(s.name)!.cardBytes });
+    expect(rec.innerRawBody).toEqual(rec.envelope!.inner.rawBody);
   });
 
   test("?sample=<name> decodes the compact cycle-log card via cycle-log.wasm", async () => {
@@ -147,8 +150,9 @@ describe("the link form", () => {
     expect(cardBytesFromText(link)).toEqual(bytes);
     const body = link.slice(link.indexOf("shc2:/") + "shc2:/".length);
     expect(body.startsWith("b/")).toBe(true);
-    expect(await open(body)).toEqual(sampleBundle(name));
-    expect(lastCard!.bytes).toEqual(bytes);
+    const rec = await openRecord(body);
+    expect(rec.bundle).toEqual(sampleBundle(name));
+    expect(rec.card!.bytes).toEqual(bytes);
   });
   test("malformed link text gives a plain message", async () => {
     expect(await failure("b/")).toMatch(/nothing after "shc2:\/b\/"/);
@@ -165,7 +169,6 @@ describe("cards that do not open say why", () => {
   test("truncated by whole blocks: the check refuses it", async () => {
     const whole = Math.floor(digits.length / 17) * 17; // the full 7-byte blocks, before the shorter last group
     expect(await failure(digits.slice(0, whole - 17 * 20))).toBe(CHECK_FAILED);
-    expect(lastCard).toBeNull();
   });
   test("every proper prefix of a card, and a flipped bit, fail the check with the plain message", async () => {
     const card = digitsToBytes(digits);
@@ -188,16 +191,16 @@ describe("cards that do not open say why", () => {
     expect(await failure(bytesToDigits(pack({ codec: { id: 2 }, input })))).toBe(`This card needs codec number 2, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
   });
   test("a card naming a bundled or registered codec by its SHA-256 hash opens offline", async () => {
-    const bundle = await open(bytesToDigits(pack({ codec: { sha256: CYCLE_LOG_SHA256 }, input })));
-    expect(bundle).toEqual(sampleBundle("copper-iud"));
-    expect(lastCard).toMatchObject({ codecId: null, codecName: "cycle-log", codecSha256: CYCLE_LOG.sha256 });
+    const cycleRec = await openRecord(bytesToDigits(pack({ codec: { sha256: CYCLE_LOG_SHA256 }, input })));
+    expect(cycleRec.bundle).toEqual(sampleBundle("copper-iud"));
+    expect(cycleRec.card).toMatchObject({ codecId: null, codecName: "cycle-log", codecSha256: CYCLE_LOG.sha256 });
 
     const fhirDigest = Uint8Array.from(FHIR_GENERIC.sha256.match(/../g)!.map((h) => parseInt(h, 16)));
     const miniBundle = { resourceType: "Bundle", type: "collection", entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0" } }] };
     const encoded = await encodeCodec(FHIR_GENERIC_MOD, miniBundle);
-    const decoded = await open(bytesToDigits(pack({ codec: { sha256: fhirDigest }, input: encoded.bytes })));
-    expect(decoded).toEqual(miniBundle);
-    expect(lastCard).toMatchObject({ codecId: FHIR_GENERIC.id, codecName: "fhir-generic", codecSha256: FHIR_GENERIC.sha256 });
+    const fhirRec = await openRecord(bytesToDigits(pack({ codec: { sha256: fhirDigest }, input: encoded.bytes })));
+    expect(fhirRec.bundle).toEqual(miniBundle);
+    expect(fhirRec.card).toMatchObject({ codecId: FHIR_GENERIC.id, codecName: "fhir-generic", codecSha256: FHIR_GENERIC.sha256 });
   });
   test("a card naming an unregistered codec by hash", async () => {
     expect(await failure(bytesToDigits(pack({ codec: { sha256: new Uint8Array(32).fill(7) }, input })))).toMatch(/names its codec by a SHA-256 hash/);

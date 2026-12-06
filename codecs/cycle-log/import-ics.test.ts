@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { importIcs, defaultMatcher, TITLE_WORDS } from "./import-ics.ts";
-import { MAX_DAYS, datedSpan, errors, type CycleLog } from "./model.ts";
+import { MAX_DAYS, datedSpan, errors, type CycleLog } from "./model-lib.ts";
 import { fromBundle, stringify, toBundle } from "./to-bundle.ts";
 
 const fixture = (name: string) => Bun.file(`${import.meta.dir}/fixtures/ics/${name}.ics`).text();

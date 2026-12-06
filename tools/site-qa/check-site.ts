@@ -2,7 +2,7 @@
 /**
  * Checks the whole built site (bun site/build.ts first), served at origin root `/` (https://lab.smarthealth.cards/):
  *
- *   bun site/shared/scripts/check-site.ts <output dir> [sizes, default 390x16,320x24,1280x16] [--no-shots]
+ *   bun tools/site-qa/check-site.ts <output dir> [sizes, default 390x16,320x24,1280x16] [--no-shots]
  *
  * 1. Links: every internal href and src in every built HTML page resolves to a file, and every
  *    fragment to an id on that page (fragments on the viewer, lab, explainer and scan test are their
@@ -39,17 +39,17 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs
 import { join, posix } from "node:path";
 import { launch } from "./cdp.ts";
 import { serveSite, PREFIX } from "./serve.ts";
-import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
-import { datedSpan, normalize } from "../../../codecs/cycle-log/model.ts";
-import { pack } from "../../../src/card.ts";
-import { callCodecExport, encodeCodec, runCodec, sha256 } from "../../../src/host.ts";
-import { bytesToDigits, cardBytesFromText, digitsToBytes, toLinkText } from "../../../src/transport.ts";
-import { EXAMPLE_MODEL } from "../../build-page.ts";
+import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
+import { datedSpan, normalize } from "../../codecs/cycle-log/model-lib.ts";
+import { pack } from "../../src/card.ts";
+import { callCodecExport, encodeCodec, runCodec, sha256 } from "../../src/host.ts";
+import { bytesToDigits, cardBytesFromText, digitsToBytes, toLinkText } from "../../src/transport.ts";
+import { EXAMPLE_MODEL } from "../../site/build-page.ts";
 import { run as reviewViewer } from "./review-viewer.ts";
 import { run as reviewFitImport } from "./review-fit-import.ts";
 import { run as reviewSite } from "./review-site.ts";
 
-const CYCLE_LOG_WASM_PATH = join(import.meta.dir, "../../../codecs/cycle-log/cycle-log.wasm");
+const CYCLE_LOG_WASM_PATH = join(import.meta.dir, "../../codecs/cycle-log/cycle-log.wasm");
 
 const args = process.argv.slice(2);
 const out = args.find((a) => !a.startsWith("--") && !/^\d+x\d+/.test(a));
@@ -59,7 +59,7 @@ if (!out) { console.error("usage: check-site.ts <output dir> [sizes] [--no-shots
 await Bun.$`mkdir -p ${out}`;
 const overall = setTimeout(() => { console.error("OVERALL TIMEOUT"); process.exit(3); }, 60 * 60_000);
 
-const dist = join(import.meta.dir, "../../dist");
+const dist = join(import.meta.dir, "../../site/dist");
 if (!existsSync(join(dist, "index.html"))) { console.error("no site/dist: run bun site/build.ts first"); process.exit(2); }
 const results: { name: string; ok: boolean; detail?: string }[] = [];
 const check = (name: string, ok: boolean, detail?: string) => { results.push({ name, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail && !ok ? ` — ${detail}` : detail ? ` (${detail})` : ""}`); };
@@ -115,7 +115,7 @@ const registry = JSON.parse(readFileSync(join(dist, "registry.json"), "utf8"));
 const cycleLogWasm = new Uint8Array(readFileSync(CYCLE_LOG_WASM_PATH));
 const cycleLogSha256 = await sha256(cycleLogWasm);
 {
-  const schemaText = readFileSync(join(import.meta.dir, "../../../codecs/cycle-log/model.schema.json"), "utf8");
+  const schemaText = readFileSync(join(import.meta.dir, "../../codecs/cycle-log/model.schema.json"), "utf8");
   const id = JSON.parse(schemaText).$id as string;
   const served = join(dist, id.replace("https://lab.smarthealth.cards/", ""));
   let parses = false;
@@ -214,7 +214,7 @@ for (const [label, frag] of [["sample", "#sample=copper-iud"], ["card", `#shc2:/
 /* ---------------- 4. the viewer's QR scans to a link that opens the record ---------------- */
 // the record itself: everything in .rec but the card section, sample list and open form after it
 const recordText = async () => (await p.ev<string>("[...document.querySelector('.rec').children].filter((c) => !c.classList.contains('after')).map((c) => c.innerText).join('\\n')")).replace(/Source:.*\n/g, "").slice(0, 4000);
-for (const name of ["minimal", "copper-iud"]) {
+for (const name of ["minimal", "copper-iud"] as const) {
   await p.goto("about:blank");
   await p.goto(`${base}view/#sample=${name}`, "!!document.querySelector('#card .qr svg')", 30000);
   // the page's own SVG, rasterized here (a clipped screenshot of a part of a long page is not reliable)
@@ -320,8 +320,8 @@ await jsonActions("explainer, copper-iud", `${base}codecs/cycle-log/explain/#p=c
 
 /* ---------------- 7. the calendar import ---------------- */
 {
-  const { importIcs } = await import("../../../codecs/cycle-log/import-ics.ts");
-  const { CALENDAR_YEAR_ICS } = await import("../../../codecs/cycle-log/calendar-sample.ts");
+  const { importIcs } = await import("../../codecs/cycle-log/import-ics.ts");
+  const { CALENDAR_YEAR_ICS } = await import("../../codecs/cycle-log/calendar-sample.ts");
   const { model } = importIcs(CALENDAR_YEAR_ICS, { window: { start: "2026-01-01", days: 365 } });
   const e = await callCodecExport(codec, "shc_encode", JSON.stringify(model));
   const expected = e.status === 0 ? bytesToDigits(pack({ codec: { sha256: cycleLogSha256 }, input: e.bytes })) : `(refused: ${e.text})`;
@@ -372,7 +372,7 @@ await jsonActions("explainer, copper-iud", `${base}codecs/cycle-log/explain/#p=c
     await p.waitFor("document.querySelector('#copy-link [data-copy-status]').textContent.length > 0", 5000).catch(() => {});
     const copied = await p.ev<string>("navigator.clipboard.readText().catch(e => 'ERROR ' + e.message)");
     const shown = await p.ev<string>("document.querySelector('#copy-link [data-copy-text]').value");
-    let back = new Uint8Array();
+    let back: Uint8Array = new Uint8Array();
     try { back = cardBytesFromText(copied); } catch { /* reported below */ }
     check(`${label}: Copy link copies the card's link, which reads back to the same card`, copied === link && shown === link && back.length === bytes.length && back.every((b, i) => b === bytes[i]), copied.slice(0, 80));
   }
@@ -526,7 +526,7 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
   // the picture scans: as shared, after a JPEG round trip at quality 60, after a downscale to 1024 px
   const scan = (f: string) => Bun.spawnSync(["zbarimg", "-Sdisable", "-Sqrcode.enable", "--raw", "-q", f]).stdout.toString().trim();
   const survival: string[] = [];
-  for (const name of ["near-empty", "copper-iud", "wellness-diary", "power-tracker"]) {
+  for (const name of ["near-empty", "copper-iud", "wellness-diary", "power-tracker"] as const) {
     await open(`${base}view/#sample=${name}`);
     await p.ev("document.querySelector('#copy-link [data-share]').click()");
     await Bun.sleep(300);
@@ -612,7 +612,7 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
   await p.ev("document.querySelector('#copy-link [data-share]')?.click()"); await Bun.sleep(300);
   const imp = await lastShare();
   const impLink = await p.ev<string>("document.querySelector('#copy-link [data-copy-text]')?.value ?? ''");
-  let impBytes = new Uint8Array();
+  let impBytes: Uint8Array = new Uint8Array();
   try { impBytes = cardBytesFromText(impLink); } catch { /* reported below */ }
   const openHref = await p.ev<string>("document.getElementById('open')?.getAttribute('href') ?? ''");
   check("share: the import result offers the same block, and shares its picture and link", imp?.keys === "files,text" && imp.text === impLink && openHref === `../view/#shc2:/${bytesToDigits(impBytes)}`, JSON.stringify(imp)?.slice(0, 160));

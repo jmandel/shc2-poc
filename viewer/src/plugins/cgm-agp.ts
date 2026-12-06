@@ -6,8 +6,24 @@
  * 5-band Time-in-Range bar + targets, a 24-hour modal-day AGP percentile SVG chart
  * (5th/25th/50th/75th/95th), and a responsive daily glucose trace grid.
  */
-import { esc } from "../render.ts";
-import type { CodecRenderer, RenderContext, RenderedView } from "../renderers.ts";
+import { bundleResources, codingsOf, esc, fmtDate, pluginCssFor, profilesOf } from "./shared.ts";
+import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
+
+const CGM_LOINC_CODES = new Set(["99504-3", "97507-8", "97506-0"]);
+
+export function scoreCgmAgp(bundle: any): number {
+  let score = 0;
+  for (const r of bundleResources(bundle)) {
+    if (r.resourceType !== "Observation") continue;
+    if (profilesOf(r).some((p) => p.includes("hl7.org/uv/cgm"))) return 100;
+    for (const c of codingsOf(r.code)) {
+      if (CGM_LOINC_CODES.has(c.code) || c.system.includes("cgm-summary-codes-temporary")) {
+        score = Math.max(score, 85);
+      }
+    }
+  }
+  return score;
+}
 
 const numFmt = new Intl.NumberFormat("en-US");
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -38,12 +54,6 @@ interface CgmSummary {
   daysOfWear: number | null;
   sensorActivePct: number | null;
   tir: TirBands | null;
-}
-
-function fmtDate(ymd?: string): string {
-  if (!ymd || !/^\d{4}-\d{2}-\d{2}/.test(ymd)) return ymd ?? "";
-  const m = MONTHS[Number(ymd.slice(5, 7)) - 1] ?? ymd.slice(5, 7);
-  return `${m} ${Number(ymd.slice(8, 10))}, ${ymd.slice(0, 4)}`;
 }
 
 function fmtShortDate(ymd: string): string {
@@ -576,7 +586,7 @@ function renderDailyGrid(readings: GlucoseReading[]): string {
 </section>`;
 }
 
-const STYLE = `<style>
+const CSS = `
 .cgm-who { margin: 0 0 var(--space-2); font-size: var(--fs-md); color: var(--fg-1); }
 .cgm-who span { color: var(--fg-2); font-size: var(--fs-sm); }
 .cgm-tag-ok { background: #ecfdf5; border-color: #86efac; color: #166534; }
@@ -655,7 +665,7 @@ const STYLE = `<style>
   font-size: var(--fs-sm); color: var(--fg-1);
 }
 .cgm-fidelity p { margin: 0; }
-</style>`;
+`;
 
 export const renderCgmAgp: CodecRenderer = (ctx: RenderContext): RenderedView => {
   const entries: any[] = Array.isArray(ctx.bundle?.entry) ? ctx.bundle.entry : [];
@@ -838,7 +848,7 @@ ${ctx.cardBytes != null
 <dl class="facts">${factRows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
 </section>`;
 
-  const html = `${STYLE}\n${headerHtml}\n${kpiHtml}\n${tirHtml}\n${agpHtml}\n${dailyHtml}\n${footerHtml}`;
+  const html = `${pluginCssFor({ id: "cgm-agp", css: CSS })}${headerHtml}\n${kpiHtml}\n${tirHtml}\n${agpHtml}\n${dailyHtml}\n${footerHtml}`;
   const slug = summary.periodStart ? summary.periodStart.slice(0, 10) : "report";
 
   return {
@@ -850,4 +860,12 @@ ${ctx.cardBytes != null
     },
     downloadName: `cgm-agp-${slug}.fhir.json`,
   };
+};
+
+export const cgmAgpPlugin: ViewerPlugin = {
+  id: "cgm-agp",
+  label: "CGM / AGP",
+  canRender: scoreCgmAgp,
+  render: renderCgmAgp,
+  css: CSS,
 };

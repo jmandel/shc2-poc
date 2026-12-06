@@ -3,7 +3,10 @@
 // the network, storage, or the host.
 
 import { auditWasm } from "./wasm-audit.ts";
+import { asBufferSource, hex, hexToBytes } from "./encoding.ts";
 import { sha256Sync } from "./sha256.ts";
+
+export { hex, hexToBytes };
 
 // Default host safety policy (configurable per call via RunCodecOptions / WorkerCodecOptions):
 // - 16 MiB default module size policy (supports full terminology packs)
@@ -139,19 +142,7 @@ export function resolveHostLimits(opts?: RunCodecOptions): ResolvedHostLimits {
 }
 
 export const sha256 = async (bytes: Uint8Array): Promise<Uint8Array> =>
-  globalThis.crypto?.subtle ? new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)) : sha256Sync(bytes);
-export const hex = (bytes: Uint8Array) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
-export function hexToBytes(s: string): Uint8Array {
-  const clean = s.trim();
-  if (clean.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(clean)) {
-    throw new Error(`invalid hex string (length ${clean.length})`);
-  }
-  const out = new Uint8Array(clean.length / 2);
-  for (let i = 0; i < out.length; i++) {
-    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-  }
-  return out;
-}
+  globalThis.crypto?.subtle ? new Uint8Array(await crypto.subtle.digest("SHA-256", asBufferSource(bytes))) : sha256Sync(bytes);
 
 /** True when the module has a start section (id 8), which would run code before the host calls anything. */
 export function hasStartSection(wasm: Uint8Array): boolean {
@@ -336,7 +327,9 @@ export async function readCodecInfo(
   wasmOrModule: Uint8Array | WebAssembly.Module,
   opts?: { maxModuleBytes?: number; maxMemoryBytes?: number },
 ): Promise<CodecInfo | null> {
-  const refuse = (message: string): never => { throw new CodecError("HOST", message); };
+  function refuse(message: string): never {
+    throw new CodecError("HOST", message);
+  }
   const maxModuleBytes = opts?.maxModuleBytes ?? LIMITS.moduleBytes;
   const maxMemoryBytes = opts?.maxMemoryBytes ?? LIMITS.memoryBytes;
   let module: WebAssembly.Module;
@@ -401,7 +394,9 @@ async function prepareCodecModule(
   limits: ResolvedHostLimits,
   skipAudit?: boolean,
 ): Promise<WebAssembly.Module> {
-  const refuse = (message: string): never => { throw new CodecError("HOST", message); };
+  function refuse(message: string): never {
+    throw new CodecError("HOST", message);
+  }
   let module: WebAssembly.Module;
   if (wasm instanceof Uint8Array) {
     if (wasm.length > limits.maxModuleBytes) refuse("codec module is too large");
@@ -436,15 +431,18 @@ async function prepareCodecModule(
 
 /**
  * Low-level CODEC-ABI v0.2 export invocation returning raw status + output bytes
- * (useful for negative/fuzz tests that inspect non-zero codec status codes directly).
+ * (useful for negative/fuzz tests that inspect non-zero codec status codes directly,
+ * and for tool exports such as `cy_trace` that share the `(ptr, len) -> record_ptr` ABI).
  */
 export async function callCodecExport(
   wasm: Uint8Array | WebAssembly.Module,
-  exportName: "shc_decode" | "shc_encode",
+  exportName: string,
   input: Uint8Array | string,
   opts?: RunCodecOptions,
 ): Promise<RawCodecCallResult> {
-  const refuse = (message: string): never => { throw new CodecError("HOST", message); };
+  function refuse(message: string): never {
+    throw new CodecError("HOST", message);
+  }
   const limits = resolveHostLimits({
     ...opts,
     maxInputBytes:
@@ -494,16 +492,22 @@ export async function callCodecExport(
 
   const memoryBytes = memory.buffer.byteLength;
   if (memoryBytes > limits.maxMemoryBytes) refuse("codec exceeded the memory limit");
-  if (record + 12 > memoryBytes) refuse("codec returned a bad result record");
+  if (record === 0 || record + 12 > memoryBytes) refuse("codec returned a bad result record");
   const view = new DataView(memory.buffer);
   const status = view.getInt32(record, true);
   const outPtr = view.getUint32(record + 4, true);
   const outLen = view.getUint32(record + 8, true);
   if (outLen > limits.maxOutputBytes || outPtr + outLen > memoryBytes) refuse("codec returned a bad output range");
   const bytes = new Uint8Array(memory.buffer, outPtr, outLen).slice();
-  const text = status === 0 && exportName === "shc_encode" ? "" : new TextDecoder("utf-8", { fatal: exportName === "shc_decode" && status === 0 }).decode(bytes);
+  const text =
+    status === 0 && exportName === "shc_encode"
+      ? ""
+      : new TextDecoder("utf-8", { fatal: exportName !== "shc_encode" && status === 0 }).decode(bytes);
   return { status, bytes, text, outputBytes: outLen, memoryBytes, milliseconds };
 }
+
+/** Alias for `callCodecExport` when invoking non-standard ABI exports (e.g., `cy_trace`). */
+export const callAbiExport = callCodecExport;
 
 /**
  * Encodes a typed model, JSON string, or raw UTF-8 bytes through a CODEC-ABI v0.2 WASM module's

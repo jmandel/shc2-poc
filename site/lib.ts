@@ -1,13 +1,17 @@
 // shc2.js — the browser library published at lib/shc2.js (an ES module built from src/ by
 // site/build.ts). It has what an app needs around a codec: digits <-> bytes, the card's codec
-// reference, a codec host that follows CODEC-ABI.md, a QR encoder that draws SVG, and
-// sender-side QR budget fitting helpers (fitToBudget).
+// reference and authentication envelope, a codec host that follows CODEC-ABI.md, verified WASM
+// loading/auditing, a QR encoder that draws SVG, and sender-side QR budget fitting helpers.
 export { bytesToDigits, cardBytesFromText, digitCountForBytes, digitsToBytes, qrVersionForBytes, SCHEME, toLinkText } from "../src/transport.ts";
-export { pack, parse, type Card, type CodecRef } from "../src/card.ts";
-export { CodecError, encodeCodec, hex, hexToBytes, readCodecInfo, runCodec, LIMITS } from "../src/host.ts";
+export { b64uDecode, b64uEncode } from "../src/encoding.ts";
+export { pack, parse, parseEnvelope, type Card, type CodecRef, type ParsedEnvelope } from "../src/card.ts";
+export { CodecError, encodeCodec, hex, hexToBytes, readCodecInfo, runCodec, sha256, LIMITS } from "../src/host.ts";
+export { auditWasm, type AuditOptions, type AuditResult } from "../src/wasm-audit.ts";
+export { fetchVerifiedWasm, WasmModuleCache, type VerifiedWasmSource } from "../src/wasm-loader.ts";
 export { encodeQr, qrToSvg, type QrCode, type QrSegment } from "../src/qr.ts";
 export {
   fitToBudget,
+  applyBudgetSteps,
   evaluateBudgetSteps,
   measureCardQrVersion,
   BUDGET_LOSS_RANK,

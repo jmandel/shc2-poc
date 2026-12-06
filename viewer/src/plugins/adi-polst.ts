@@ -8,11 +8,10 @@
  * Hospital Transfer), personal care preferences & Goal ("What Matters Most"), signing
  * Practitioner, and Provenance attestation (signatures, witnesses, notarization).
  */
-import { esc } from "../render.ts";
+import { bundleResources, codingsOf, esc, fmtDate, pluginCssFor, profilesOf, type FhirCoding } from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 const intFmt = new Intl.NumberFormat("en-US");
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 interface ProxyRec {
   priority: number;
@@ -77,30 +76,6 @@ interface AdiModel {
 
 /* ---------- Pure FHIR scoring (zero codec coupling) ---------- */
 
-function bundleResources(bundle: any): any[] {
-  if (!bundle || typeof bundle !== "object" || !Array.isArray(bundle.entry)) return [];
-  const out: any[] = [];
-  for (const e of bundle.entry) {
-    if (e?.resource && typeof e.resource === "object") out.push(e.resource);
-  }
-  return out;
-}
-
-function codingsOf(cc: any): { system: string; code: string; display: string }[] {
-  if (!cc || typeof cc !== "object" || !Array.isArray(cc.coding)) return [];
-  return cc.coding
-    .filter((c: any) => c && typeof c === "object")
-    .map((c: any) => ({
-      system: typeof c.system === "string" ? c.system : "",
-      code: typeof c.code === "string" ? c.code : "",
-      display: typeof c.display === "string" ? c.display : "",
-    }));
-}
-
-function profilesOf(r: any): string[] {
-  return Array.isArray(r?.meta?.profile) ? r.meta.profile.filter((p: unknown) => typeof p === "string") : [];
-}
-
 /**
  * Pure FHIR Bundle scorer for Advance Directives & POLST.
  * - 100: PACIO ADI / POLST profile OR Composition.type LOINC `100821-8` / `42348-3`.
@@ -121,18 +96,18 @@ export function scoreAdiPolst(bundle: any): number {
       const tCodes = codingsOf(r.type).map((c) => c.code);
       if (tCodes.includes("100821-8") || tCodes.includes("42348-3")) return 100;
     } else if (r.resourceType === "ServiceRequest") {
-      const cats = Array.isArray(r.category) ? r.category.flatMap(codingsOf) : [];
+      const cats: FhirCoding[] = Array.isArray(r.category) ? r.category.flatMap(codingsOf) : [];
       if (cats.some((c) => c.code === "93037-0" || c.code === "75773-2" || c.code === "75774-0")) {
         score = Math.max(score, 85);
       }
     } else if (r.resourceType === "RelatedPerson") {
-      const rels = Array.isArray(r.relationship) ? r.relationship.flatMap(codingsOf) : [];
+      const rels: FhirCoding[] = Array.isArray(r.relationship) ? r.relationship.flatMap(codingsOf) : [];
       if (rels.some((c) => c.code === "HPOWATT")) {
         score = Math.max(score, 85);
       }
     } else if (r.resourceType === "Consent") {
       const hasAdrScope = codingsOf(r.scope).some((c) => c.code === "adr");
-      const cats = Array.isArray(r.category) ? r.category.flatMap(codingsOf) : [];
+      const cats: FhirCoding[] = Array.isArray(r.category) ? r.category.flatMap(codingsOf) : [];
       const hasAdiCat = cats.some((c) => c.code === "42348-3" || c.code === "100821-8");
       if (hasAdrScope && hasAdiCat) {
         score = Math.max(score, 85);
@@ -151,14 +126,6 @@ function formatPersonName(resource: any): string {
   const given = Array.isArray(n.given) ? n.given.filter(Boolean).join(" ") : "";
   const family = n.family ? String(n.family) : "";
   return [given, family].filter(Boolean).join(" ");
-}
-
-function fmtDate(ymd?: string): string {
-  if (!ymd) return "";
-  const s = ymd.slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return ymd;
-  const m = MONTHS[Number(s.slice(5, 7)) - 1] ?? s.slice(5, 7);
-  return `${m} ${Number(s.slice(8, 10))}, ${s.slice(0, 4)}`;
 }
 
 function computeAge(birthDate?: string, refDate?: string): number | null {
@@ -300,7 +267,7 @@ function parseBundle(bundle: any): AdiModel {
         email: email ? String(email.value) : "",
       });
     } else if (r.resourceType === "ServiceRequest") {
-      const cats = Array.isArray(r.category) ? r.category.flatMap(codingsOf) : [];
+      const cats: FhirCoding[] = Array.isArray(r.category) ? r.category.flatMap(codingsOf) : [];
       const codes = codingsOf(r.code);
       const text = String(r.code?.text || codes[0]?.display || "Medical order");
       const detail = String(r.orderDetail?.[0]?.text ?? "");
@@ -456,7 +423,7 @@ function parseBundle(bundle: any): AdiModel {
 
 /* ---------- Scoped Styles (.adi-*) ---------- */
 
-const STYLE = `<style>
+const CSS = `
 .adi-who { margin: 0 0 var(--space-2); font-size: var(--fs-base); color: var(--fg-2); display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; }
 .adi-who strong { color: var(--fg-1); }
 
@@ -501,7 +468,7 @@ const STYLE = `<style>
 
 .adi-quote { margin: var(--space-3) 0; padding: var(--space-4); border-left: 4px solid var(--brand); border-radius: 0 var(--radius-md) var(--radius-md) 0; background: var(--info-wash); font-family: var(--font-serif); font-size: var(--fs-md); line-height: 1.55; color: var(--fg-1); }
 .adi-quote-label { display: block; font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--brand-ink); margin-bottom: var(--space-1); }
-</style>`;
+`;
 
 /* ---------- Renderer ---------- */
 
@@ -726,7 +693,7 @@ ${
 <dl class="facts">${facts.join("\n")}</dl>
 </section>`;
 
-  const html = `${STYLE}\n${headerHtml}\n${bannerHtml}\n${kpiHtml}\n${proxiesHtml}\n${ordersHtml}\n${valuesHtml}\n${attestationHtml}`;
+  const html = `${pluginCssFor({ id: "adi-polst", css: CSS })}${headerHtml}\n${bannerHtml}\n${kpiHtml}\n${proxiesHtml}\n${ordersHtml}\n${valuesHtml}\n${attestationHtml}`;
 
   return {
     html,
@@ -744,4 +711,5 @@ export const adiPolstPlugin: ViewerPlugin = {
   label: "Advance Directives & POLST",
   canRender: scoreAdiPolst,
   render: renderAdiPolst,
+  css: CSS,
 };

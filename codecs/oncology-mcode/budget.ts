@@ -8,8 +8,8 @@ function cloneSummary(model: OncologySummary): OncologySummary {
   return structuredClone(model);
 }
 
-function isActiveOrOnHold(regimen: SystemicRegimen): boolean {
-  return regimen.status === "active" || regimen.status === "on-hold";
+function isActiveOrPlanned(regimen: SystemicRegimen): boolean {
+  return regimen.status === "active" || regimen.status === "on-hold" || regimen.status === "intended";
 }
 
 function regimenRecencyKey(regimen: SystemicRegimen): string {
@@ -19,8 +19,8 @@ function regimenRecencyKey(regimen: SystemicRegimen): string {
 export const BUDGET_STEPS: readonly BudgetStep<OncologySummary>[] = [
   {
     id: "drop-optional-notes",
-    label: "Drop optional regimen notes",
-    description: "Remove optional cumulativeCardiotoxicNote text on systemic therapy regimens while retaining drug names, dates, statuses, and immunotherapy alerts.",
+    label: "Drop optional regimen cycle counts",
+    description: "Remove optional non-safety regimen cycle-count metadata (cyclesCompleted/cyclesPlanned) while preserving drug names, dates, statuses, immunotherapy alerts, and lifetime cumulativeCardiotoxicNote safety alerts.",
     lossKind: "omission-only",
     clinicalRisk: "low",
     setsSubsetted: true,
@@ -28,25 +28,31 @@ export const BUDGET_STEPS: readonly BudgetStep<OncologySummary>[] = [
       const next = cloneSummary(model);
       let dropped = 0;
       for (const reg of next.regimens ?? []) {
-        if (reg.cumulativeCardiotoxicNote !== undefined) {
-          delete reg.cumulativeCardiotoxicNote;
-          dropped++;
+        let touched = false;
+        if (reg.cyclesCompleted !== undefined) {
+          delete reg.cyclesCompleted;
+          touched = true;
         }
+        if (reg.cyclesPlanned !== undefined) {
+          delete reg.cyclesPlanned;
+          touched = true;
+        }
+        if (touched) dropped++;
       }
       if (dropped === 0) {
-        return { model: next, changed: false, receipt: "No optional regimen notes present" };
+        return { model: next, changed: false, receipt: "No optional non-safety regimen cycle counts present" };
       }
       return {
         model: next,
         changed: true,
-        receipt: `Dropped ${dropped} optional regimen note(s)`,
+        receipt: `Dropped optional cycle-count notes on ${dropped} regimen(s) (cardiotoxic safety notes preserved)`,
       };
     },
   },
   {
     id: "keep-active-and-recent-regimens",
-    label: "Keep active and most recent prior regimen",
-    description: "When more than 3 systemic therapy regimens exist, retain all active/on-hold regimens plus the single most recent completed/stopped regimen.",
+    label: "Keep active, intended, and most recent prior regimen",
+    description: "When more than 3 systemic therapy regimens exist, retain all active, on-hold, and intended regimens plus the single most recent completed/stopped regimen.",
     lossKind: "omission-only",
     clinicalRisk: "moderate",
     setsSubsetted: true,
@@ -68,7 +74,7 @@ export const BUDGET_STEPS: readonly BudgetStep<OncologySummary>[] = [
 
       for (let i = 0; i < regimens.length; i++) {
         const r = regimens[i]!;
-        if (isActiveOrOnHold(r)) {
+        if (isActiveOrPlanned(r)) {
           keepIndices.add(i);
           continue;
         }
@@ -96,14 +102,14 @@ export const BUDGET_STEPS: readonly BudgetStep<OncologySummary>[] = [
         return {
           model: next,
           changed: false,
-          receipt: `All ${regimens.length} regimen(s) are already active/on-hold or the sole recent prior regimen`,
+          receipt: `All ${regimens.length} regimen(s) are already active/on-hold/intended or the sole recent prior regimen`,
         };
       }
       next.regimens = kept;
       return {
         model: next,
         changed: true,
-        receipt: `Retained ${kept.length} active/on-hold and most recent prior regimen(s) (dropped ${dropped} older regimen(s))`,
+        receipt: `Retained ${kept.length} active/on-hold/intended and most recent prior regimen(s) (dropped ${dropped} older regimen(s))`,
       };
     },
   },

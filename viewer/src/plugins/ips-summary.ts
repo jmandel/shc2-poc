@@ -7,8 +7,22 @@
  * into an emergency-ready Patient Banner + Safety Strip, KPI Strip, section jump bar, and
  * structured HL7 IPS clinical tables.
  */
-import { esc } from "../render.ts";
-import type { CodecRenderer, RenderContext, RenderedView } from "../renderers.ts";
+import { bundleResources, codingsOf, esc, pluginCssFor, profilesOf } from "./shared.ts";
+import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
+
+export function scoreIps(bundle: any): number {
+  if (profilesOf(bundle).some((p) => p.includes("hl7.org/fhir/uv/ips"))) return 100;
+  const resources = bundleResources(bundle);
+  let hasIpsComposition = false;
+  for (const r of resources) {
+    if (r.resourceType === "Composition") {
+      if (profilesOf(r).some((p) => p.includes("hl7.org/fhir/uv/ips"))) return 100;
+      if (codingsOf(r.type).some((c) => c.code === "60591-5")) hasIpsComposition = true;
+    }
+  }
+  if (bundle?.type === "document" && hasIpsComposition) return 85;
+  return 0;
+}
 
 interface CodedLabel {
   display: string;
@@ -791,7 +805,7 @@ function renderDevicesSection(m: IpsModel): string {
 </section>`;
 }
 
-const STYLE = `<style>
+const CSS = `
 .ips-banner { display: flex; flex-wrap: wrap; align-items: stretch; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--bg-alt); margin: var(--space-3) 0; }
 .ips-banner-id { flex: 1 1 20rem; min-width: 0; }
 .ips-id-grid { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--fs-sm); color: var(--fg-2); align-items: baseline; }
@@ -856,7 +870,7 @@ const STYLE = `<style>
 .ips-nowrap { white-space: nowrap; }
 #ips-allergies table, #ips-problems table, #ips-meds table, #ips-results table, #ips-imms table, #ips-procs table, #ips-devices table { width: 100%; }
 #ips-allergies td.mono, #ips-problems td.mono, #ips-meds td.mono, #ips-procs td.mono, #ips-devices td.mono { white-space: nowrap; }
-</style>`;
+`;
 
 export const renderIpsSummary: CodecRenderer = (ctx: RenderContext): RenderedView => {
   const m = parseBundle(ctx.bundle);
@@ -937,7 +951,7 @@ ${badge}
 <h1 tabindex="-1">${esc(heading)}</h1>
 <p class="meta">${esc(ctx.label)}</p>
 </header>
-${STYLE}
+${pluginCssFor({ id: "ips-summary", css: CSS })}
 ${renderSafetyStrip(m)}
 ${kpis}
 ${jumpNav}
@@ -961,4 +975,12 @@ ${renderDevicesSection(m)}`;
     },
     downloadName: `ips-summary-${slug || "patient"}.fhir.json`,
   };
+};
+
+export const ipsSummaryPlugin: ViewerPlugin = {
+  id: "ips-summary",
+  label: "Patient Summary (IPS)",
+  canRender: scoreIps,
+  render: renderIpsSummary,
+  css: CSS,
 };

@@ -14,7 +14,7 @@ import {
   type Bleeding, type CodeableConcept, type CustomComponentsSeries, type CycleLog, type Energy, type Interval,
   type MedEntry, type MedicationKind, type Mood, type Mucus, type ObservationEntry, type OvulationTest,
   type SymptomKind, type TempEntry, type TestResult,
-} from "./model.ts";
+} from "./model-lib.ts";
 
 /* ------------------------------------------------------------------ */
 /* Deterministic randomness                                            */

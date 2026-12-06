@@ -1,4 +1,4 @@
-//! Strict zero-float JSON reader, minified JSON writer, and reusable FHIR JSON emitters.
+//! Strict zero-float JSON reader and reusable FHIR JSON emitters.
 
 use crate::date::{write_compact_date, CompactDate};
 use crate::mem::*;
@@ -9,11 +9,12 @@ pub const MAX_JSON_DEPTH: usize = 32;
 pub struct JsonReader<'a> {
     pub s: &'a [u8],
     pub p: usize,
+    depth: usize,
 }
 
 impl<'a> JsonReader<'a> {
     pub fn new(s: &'a [u8]) -> Self {
-        Self { s, p: 0 }
+        Self { s, p: 0, depth: 0 }
     }
 
     pub fn skip_ws(&mut self) {
@@ -385,7 +386,21 @@ impl<'a> JsonReader<'a> {
     }
 
     /// Iterate over fields of a JSON object `{ ... }`, calling `cb(reader, key)`.
+    /// Enforces `MAX_JSON_DEPTH` across nested objects and arrays.
     pub fn read_object<F>(&mut self, mut cb: F) -> R<()>
+    where
+        F: FnMut(&mut Self, &[u8]) -> R<()>,
+    {
+        if self.depth >= MAX_JSON_DEPTH {
+            return Err(limit("JSON nesting depth exceeds limit"));
+        }
+        self.depth += 1;
+        let res = self.read_object_inner(&mut cb);
+        self.depth -= 1;
+        res
+    }
+
+    fn read_object_inner<F>(&mut self, cb: &mut F) -> R<()>
     where
         F: FnMut(&mut Self, &[u8]) -> R<()>,
     {
@@ -413,7 +428,21 @@ impl<'a> JsonReader<'a> {
     }
 
     /// Iterate over elements of a JSON array `[ ... ]`, calling `cb(reader)`.
+    /// Enforces `MAX_JSON_DEPTH` across nested objects and arrays.
     pub fn read_array<F>(&mut self, mut cb: F) -> R<()>
+    where
+        F: FnMut(&mut Self) -> R<()>,
+    {
+        if self.depth >= MAX_JSON_DEPTH {
+            return Err(limit("JSON nesting depth exceeds limit"));
+        }
+        self.depth += 1;
+        let res = self.read_array_inner(&mut cb);
+        self.depth -= 1;
+        res
+    }
+
+    fn read_array_inner<F>(&mut self, cb: &mut F) -> R<()>
     where
         F: FnMut(&mut Self) -> R<()>,
     {
@@ -435,60 +464,6 @@ impl<'a> JsonReader<'a> {
                 _ => return Err(malformed("expected ',' or ']' in JSON array")),
             }
         }
-    }
-}
-
-/// Minified deterministic JSON writer backed by `Buf`.
-pub struct JsonWriter {
-    pub out: Buf,
-}
-
-impl JsonWriter {
-    pub fn new<M: Mem>(m: &mut M, cap: usize) -> R<Self> {
-        Ok(Self { out: Buf::new(m, cap)? })
-    }
-
-    pub fn raw<M: Mem>(&mut self, m: &mut M, xs: &[u8]) {
-        self.out.ws(m, xs);
-    }
-
-    pub fn byte<M: Mem>(&mut self, m: &mut M, b: u8) {
-        self.out.wb(m, b);
-    }
-
-    pub fn str_val<M: Mem>(&mut self, m: &mut M, xs: &[u8]) {
-        self.out.wjstr(m, xs);
-    }
-
-    pub fn u64_val<M: Mem>(&mut self, m: &mut M, v: u64) {
-        self.out.wu(m, v);
-    }
-
-    pub fn field_str<M: Mem>(&mut self, m: &mut M, comma: bool, key: &[u8], val: &[u8]) {
-        if comma {
-            self.out.wb(m, b',');
-        }
-        self.out.wb(m, b'"');
-        self.out.ws(m, key);
-        self.out.ws(m, b"\":");
-        self.out.wjstr(m, val);
-    }
-
-    pub fn field_u64<M: Mem>(&mut self, m: &mut M, comma: bool, key: &[u8], val: u64) {
-        if comma {
-            self.out.wb(m, b',');
-        }
-        self.out.wb(m, b'"');
-        self.out.ws(m, key);
-        self.out.ws(m, b"\":");
-        self.out.wu(m, val);
-    }
-
-    pub fn finish(self) -> R<&'static [u8]> {
-        if self.out.oom {
-            return Err(limit("out of memory"));
-        }
-        Ok(self.out.into_slice())
     }
 }
 
@@ -618,4 +593,50 @@ pub fn emit_patient<M: Mem>(
         out.oom = true;
     }
     out.ws(m, b"\"}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::vec::Vec;
+
+    fn consume_nested(r: &mut JsonReader) -> R<()> {
+        match r.peek() {
+            Some(b'[') => r.read_array(consume_nested),
+            Some(b'{') => r.read_object(|r2, _k| consume_nested(r2)),
+            _ => {
+                let _ = r.parse_u64()?;
+                Ok(())
+            }
+        }
+    }
+
+    #[test]
+    fn json_reader_enforces_max_json_depth() {
+        // Exact MAX_JSON_DEPTH nested arrays succeeds
+        let mut ok_input = Vec::new();
+        for _ in 0..MAX_JSON_DEPTH {
+            ok_input.push(b'[');
+        }
+        ok_input.push(b'1');
+        for _ in 0..MAX_JSON_DEPTH {
+            ok_input.push(b']');
+        }
+        let mut jr_ok = JsonReader::new(&ok_input);
+        consume_nested(&mut jr_ok).expect("MAX_JSON_DEPTH should succeed");
+        jr_ok.ensure_eof().expect("should reach EOF");
+
+        // MAX_JSON_DEPTH + 1 nested arrays fails with St::Limit
+        let mut deep_input = Vec::new();
+        for _ in 0..=MAX_JSON_DEPTH {
+            deep_input.push(b'[');
+        }
+        deep_input.push(b'1');
+        for _ in 0..=MAX_JSON_DEPTH {
+            deep_input.push(b']');
+        }
+        let mut jr_deep = JsonReader::new(&deep_input);
+        let err = consume_nested(&mut jr_deep).err().expect("MAX_JSON_DEPTH + 1 should fail");
+        assert_eq!(err.st, St::Limit);
+    }
 }

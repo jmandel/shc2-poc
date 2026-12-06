@@ -42,10 +42,10 @@ describe("VERIFY-ABI v0.1 ml-dsa-65.wasm", () => {
   });
 
   test("cross-engine interop: Bun native ML-DSA-65 sign -> both WebCrypto and WASM verify", async () => {
-    const kp1 = await crypto.subtle.generateKey({ name: "ML-DSA-65" }, true, ["sign", "verify"]);
-    const kp2 = await crypto.subtle.generateKey({ name: "ML-DSA-65" }, true, ["sign", "verify"]);
-    const pk1 = new Uint8Array(await crypto.subtle.exportKey("raw-public" as KeyFormat, kp1.publicKey));
-    const pk2 = new Uint8Array(await crypto.subtle.exportKey("raw-public" as KeyFormat, kp2.publicKey));
+    const kp1 = (await crypto.subtle.generateKey({ name: "ML-DSA-65" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const kp2 = (await crypto.subtle.generateKey({ name: "ML-DSA-65" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const pk1 = new Uint8Array(await crypto.subtle.exportKey("raw-public" as "raw", kp1.publicKey));
+    const pk2 = new Uint8Array(await crypto.subtle.exportKey("raw-public" as "raw", kp2.publicKey));
     expect(pk1.length).toBe(ML_DSA_65_PK_BYTES);
 
     const messages = [

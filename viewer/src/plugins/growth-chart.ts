@@ -10,7 +10,7 @@
  * preterm gestational age & mid-parental height header strip, honest codec-derived BMI disclosure,
  * bone age comparison, and a stacked well-child visit table.
  */
-import { esc } from "../render.ts";
+import { bundleResources, codingsOf, esc, fmtDate, pluginCssFor } from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 /* ---------- Pure FHIR Bundle scorer (zero codec internals) ---------- */
@@ -18,26 +18,6 @@ import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from ".
 const HEIGHT_CODES = new Set(["8302-2", "8306-3"]);
 const WEIGHT_CODES = new Set(["29463-7"]);
 const PEDIATRIC_SPECIFIC_CODES = new Set(["8306-3", "9843-4", "85151-9", "76516-4"]);
-
-function bundleResources(bundle: any): any[] {
-  if (!bundle || typeof bundle !== "object" || !Array.isArray(bundle.entry)) return [];
-  const out: any[] = [];
-  for (const e of bundle.entry) {
-    if (e?.resource && typeof e.resource === "object") out.push(e.resource);
-  }
-  return out;
-}
-
-function codingsOf(cc: any): { system: string; code: string; display: string }[] {
-  if (!cc || typeof cc !== "object" || !Array.isArray(cc.coding)) return [];
-  return cc.coding
-    .filter((c: any) => c && typeof c === "object")
-    .map((c: any) => ({
-      system: typeof c.system === "string" ? c.system : "",
-      code: typeof c.code === "string" ? c.code : "",
-      display: typeof c.display === "string" ? c.display : "",
-    }));
-}
 
 /**
  * Pure FHIR Bundle scorer for pediatric growth charts.
@@ -199,7 +179,6 @@ function estimateCentileBand(tbl: PercentileTable, ageMo: number, val: number): 
 
 /* ---------- Helpers ---------- */
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const numFmt = new Intl.NumberFormat("en-US");
 
 function isFiniteNum(v: unknown): v is number {
@@ -210,12 +189,6 @@ function fmtNum(v: number, digits = 1): string {
   if (!Number.isFinite(v)) return "—";
   const clean = Object.is(v, -0) || Math.abs(v) < 1e-9 ? 0 : v;
   return clean.toFixed(digits);
-}
-
-function fmtDate(iso?: string): string {
-  if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return iso ?? "Not recorded";
-  const m = MONTHS[Number(iso.slice(5, 7)) - 1] ?? iso.slice(5, 7);
-  return `${m} ${Number(iso.slice(8, 10))}, ${iso.slice(0, 4)}`;
 }
 
 function daysBetween(birthDate: string, visitDate: string): number | null {
@@ -613,7 +586,7 @@ function buildGrowthCurveSvg(opts: {
 
 /* ---------- Scoped Styles (.grw-*) ---------- */
 
-const STYLE = `<style>
+const CSS = `
 .grw-ident { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-2); font-size: var(--fs-sm); color: var(--fg-2); }
 .grw-ident strong { color: var(--fg-1); }
 .grw-alert { margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border: 1.5px solid #B47B00; border-left: 6px double #B47B00; border-radius: var(--radius-md); background: #FFFBF0; color: var(--fg-1); font-size: var(--fs-sm); }
@@ -641,7 +614,7 @@ const STYLE = `<style>
 @media (max-width: 36rem) {
   .grw-chart { padding: var(--space-3) var(--space-2); }
 }
-</style>`;
+`;
 
 /* ---------- Main Renderer ---------- */
 
@@ -957,7 +930,7 @@ ${derivedNoteHtml}
       : "";
 
   return {
-    html: `${STYLE}\n${headerHtml}\n${calloutsHtml}\n${ctxStripHtml}\n${kpiHtml}\n${chartsHtml}\n${tableHtml}\n${extraHtml}\n${factsHtml}`,
+    html: `${pluginCssFor({ id: "growth-chart", css: CSS })}${headerHtml}\n${calloutsHtml}\n${ctxStripHtml}\n${kpiHtml}\n${chartsHtml}\n${tableHtml}\n${extraHtml}\n${factsHtml}`,
     hasDayPanel: false,
     shareCaption: {
       caption: `${title} (${m.visits.length} visit${m.visits.length === 1 ? "" : "s"})`,
@@ -972,4 +945,5 @@ export const growthChartPlugin: ViewerPlugin = {
   label: "Pediatric Growth Curve",
   canRender: scoreGrowthChart,
   render: renderGrowthChart,
+  css: CSS,
 };

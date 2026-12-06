@@ -9,6 +9,7 @@ import {
   encodeShlUri,
   encryptShlJwe,
   inflateRaw,
+  MAX_SHL_MANIFEST_FILES,
   resolveShl,
   type EmbeddedLink,
 } from "./shl.ts";
@@ -154,7 +155,7 @@ describe("resolveShl (U-flag direct GET and manifest POST)", () => {
           files: [{ contentType: "application/fhir+json", embedded: fhirJwe }],
         }),
         { status: 200, headers: { "content-type": "application/json" } },
-      )) as typeof fetch;
+      ));
 
     const res = await resolveShl(shl, { fetchFn: okFetch });
     expect(res.files.length).toBe(1);
@@ -168,7 +169,7 @@ describe("resolveShl (U-flag direct GET and manifest POST)", () => {
           files: [{ contentType: "application/shc2", embedded: zippedOctetJwe }],
         }),
         { status: 200, headers: { "content-type": "application/json" } },
-      )) as typeof fetch;
+      ));
     await expect(resolveShl(shl, { fetchFn: badFetch })).rejects.toThrow(
       /application\/shc2 JWE must not use zip compression/,
     );
@@ -183,7 +184,7 @@ describe("resolveShl (U-flag direct GET and manifest POST)", () => {
     const mockFetch = (async (input: RequestInfo | URL) => {
       requestedUrl = String(input);
       return new Response(jwe, { status: 200, headers: { "content-type": "application/jose" } });
-    }) as typeof fetch;
+    });
 
     const shl: EmbeddedLink = {
       url: "https://issuer.example.org/shl/direct-shc2.jwe",
@@ -191,7 +192,7 @@ describe("resolveShl (U-flag direct GET and manifest POST)", () => {
       flag: "U",
     };
     const resolved = await resolveShl(shl, { recipient: "SHC2 Viewer", fetchFn: mockFetch });
-    expect(requestedUrl).toBe("https://issuer.example.org/shl/direct-shc2.jwe?recipient=SHC2%20Viewer");
+    expect(requestedUrl).toBe("https://issuer.example.org/shl/direct-shc2.jwe?recipient=SHC2+Viewer");
     expect(resolved.files.length).toBe(1);
     expect(resolved.files[0]).toEqual({
       kind: "shc2",
@@ -219,7 +220,7 @@ describe("resolveShl (U-flag direct GET and manifest POST)", () => {
     const mockFetch = (async (input: RequestInfo | URL) => {
       requestedUrl = String(input);
       return new Response(jwe, { status: 200, headers: { "content-type": "application/jose" } });
-    }) as typeof fetch;
+    });
 
     const shl: EmbeddedLink = {
       url: "https://issuer.example.org/shl/direct-1",
@@ -227,7 +228,7 @@ describe("resolveShl (U-flag direct GET and manifest POST)", () => {
       flag: "U",
     };
     const resolved = await resolveShl(shl, { recipient: "Clinic Viewer", fetchFn: mockFetch });
-    expect(requestedUrl).toBe("https://issuer.example.org/shl/direct-1?recipient=Clinic%20Viewer");
+    expect(requestedUrl).toBe("https://issuer.example.org/shl/direct-1?recipient=Clinic+Viewer");
     expect(resolved.files.length).toBe(1);
     expect(resolved.files[0]?.kind).toBe("fhir");
     expect(resolved.files[0]?.jweHeader).toEqual({
@@ -280,7 +281,7 @@ describe("resolveShl (U-flag direct GET and manifest POST)", () => {
         return new Response(legacyFhirJwe, { status: 200 });
       }
       return new Response("not found", { status: 404 });
-    }) as typeof fetch;
+    });
 
     const shl: EmbeddedLink = {
       url: "https://issuer.example.org/shl/manifest-shc2",
@@ -359,7 +360,7 @@ describe("resolveShl (U-flag direct GET and manifest POST)", () => {
         return new Response(locationJwe, { status: 200 });
       }
       return new Response("not found", { status: 404 });
-    }) as typeof fetch;
+    });
 
     const shl: EmbeddedLink = {
       url: "https://issuer.example.org/shl/manifest-1",
@@ -455,7 +456,7 @@ describe("SHL security hardening (strict base64url & HTTPS URL enforcement)", ()
         );
       }
       return new Response("not found", { status: 404 });
-    }) as typeof fetch;
+    });
 
     // 1. Direct http:// shlink.url rejected before any fetch
     const httpDirectShl: EmbeddedLink = {
@@ -505,5 +506,170 @@ describe("SHL security hardening (strict base64url & HTTPS URL enforcement)", ()
       allowInsecureHttp: true,
     });
     expect(allowedManifest.fhirBundles).toEqual([bundle]);
+  });
+
+  test("rejects javascript:, data:, file: schemes and userinfo credentials on shlink.url and manifest entry.location", async () => {
+    const keyBytes = crypto.getRandomValues(new Uint8Array(32));
+    const key = b64uEncode(keyBytes);
+
+    let fetchCalls = 0;
+    const neverFetch = (async () => {
+      fetchCalls++;
+      return new Response("unexpected", { status: 500 });
+    });
+
+    for (const badSchemeUrl of [
+      "javascript:alert(1)",
+      "data:application/json,%7B%7D",
+      "file:///etc/passwd",
+    ]) {
+      await expect(
+        resolveShl({ url: badSchemeUrl, key, flag: "U" }, { fetchFn: neverFetch, allowInsecureHttp: true }),
+      ).rejects.toThrow(/must use https:/);
+    }
+    expect(fetchCalls).toBe(0);
+
+    for (const userinfoUrl of [
+      "https://user:pass@issuer.example.org/shl/x",
+      "https://user@issuer.example.org/shl/x",
+      "https://:pass@issuer.example.org/shl/x",
+    ]) {
+      await expect(
+        resolveShl({ url: userinfoUrl, key, flag: "U" }, { fetchFn: neverFetch }),
+      ).rejects.toThrow(/userinfo/);
+    }
+    expect(fetchCalls).toBe(0);
+
+    // Same rejections enforced on manifest entry.location URLs
+    const badLocations = [
+      { loc: "javascript:alert(1)", pattern: /must use https:/ },
+      { loc: "data:text/plain,payload", pattern: /must use https:/ },
+      { loc: "file:///etc/shadow", pattern: /must use https:/ },
+      { loc: "https://user:secret@cdn.example.org/file.jwe", pattern: /userinfo/ },
+    ];
+    for (const { loc, pattern } of badLocations) {
+      let fileFetchCalled = false;
+      const manifestFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          return new Response(
+            JSON.stringify({ files: [{ contentType: "application/fhir+json", location: loc }] }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        fileFetchCalled = true;
+        return new Response("unexpected", { status: 500 });
+      });
+
+      await expect(
+        resolveShl(
+          { url: "https://issuer.example.org/shl/manifest", key, flag: "L" },
+          { fetchFn: manifestFetch, allowInsecureHttp: true },
+        ),
+      ).rejects.toThrow(pattern);
+      expect(fileFetchCalled).toBe(false);
+    }
+  });
+
+  test('rejects mutually exclusive "U" and "P" flags together before any fetch', async () => {
+    const key = b64uEncode(crypto.getRandomValues(new Uint8Array(32)));
+    let fetchCalls = 0;
+    const mockFetch = (async () => {
+      fetchCalls++;
+      return new Response("unexpected", { status: 500 });
+    });
+
+    for (const flag of ["UP", "PU", "LUP"]) {
+      await expect(
+        resolveShl({ url: "https://issuer.example.org/shl/x", key, flag }, { fetchFn: mockFetch }),
+      ).rejects.toThrow(/mutually exclusive/);
+      await expect(
+        resolveShl(
+          { url: "https://issuer.example.org/shl/x", key, flag },
+          { passcode: "secret", fetchFn: mockFetch },
+        ),
+      ).rejects.toThrow(/mutually exclusive/);
+    }
+    expect(fetchCalls).toBe(0);
+  });
+
+  test("U-flag URL construction handles #fragment and existing query parameters cleanly via URL.searchParams", async () => {
+    const keyBytes = crypto.getRandomValues(new Uint8Array(32));
+    const bundle = { resourceType: "Bundle", type: "collection", entry: [] };
+    const jwe = await encryptShlJwe(
+      new TextEncoder().encode(JSON.stringify(bundle)),
+      keyBytes,
+      "application/fhir+json",
+    );
+
+    const requestedUrls: string[] = [];
+    const mockFetch = (async (input: RequestInfo | URL) => {
+      requestedUrls.push(String(input));
+      return new Response(jwe, { status: 200 });
+    });
+
+    await resolveShl(
+      { url: "https://issuer.example.org/shl/direct#section-1", key: b64uEncode(keyBytes), flag: "U" },
+      { recipient: "Clinic Viewer", fetchFn: mockFetch },
+    );
+    await resolveShl(
+      { url: "https://issuer.example.org/shl/direct?token=abc&recipient=old#frag", key: b64uEncode(keyBytes), flag: "U" },
+      { recipient: "New Viewer", fetchFn: mockFetch },
+    );
+
+    const u1 = new URL(requestedUrls[0]!);
+    expect(u1.pathname).toBe("/shl/direct");
+    expect(u1.searchParams.get("recipient")).toBe("Clinic Viewer");
+    expect(u1.hash).toBe("#section-1");
+    expect(requestedUrls[0]).toBe("https://issuer.example.org/shl/direct?recipient=Clinic+Viewer#section-1");
+
+    const u2 = new URL(requestedUrls[1]!);
+    expect(u2.searchParams.get("token")).toBe("abc");
+    expect(u2.searchParams.get("recipient")).toBe("New Viewer");
+    expect(u2.hash).toBe("#frag");
+  });
+
+  test("caps manifest.files length at MAX_SHL_MANIFEST_FILES (64)", async () => {
+    expect(MAX_SHL_MANIFEST_FILES).toBe(64);
+    const keyBytes = crypto.getRandomValues(new Uint8Array(32));
+    const bundle = { resourceType: "Bundle", type: "collection", entry: [] };
+    const jwe = await encryptShlJwe(
+      new TextEncoder().encode(JSON.stringify(bundle)),
+      keyBytes,
+      "application/fhir+json",
+    );
+    const shl: EmbeddedLink = {
+      url: "https://issuer.example.org/shl/many",
+      key: b64uEncode(keyBytes),
+      flag: "L",
+    };
+
+    // 65 files -> rejected immediately before fetching/decrypting any file
+    const overLimitFetch = (async () =>
+      new Response(
+        JSON.stringify({
+          files: Array.from({ length: MAX_SHL_MANIFEST_FILES + 1 }, () => ({
+            contentType: "application/fhir+json",
+            embedded: jwe,
+          })),
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ));
+
+    await expect(resolveShl(shl, { fetchFn: overLimitFetch })).rejects.toThrow(/too many files.*65.*max 64/i);
+
+    // Exactly 64 files -> allowed
+    const atLimitFetch = (async () =>
+      new Response(
+        JSON.stringify({
+          files: Array.from({ length: MAX_SHL_MANIFEST_FILES }, () => ({
+            contentType: "application/fhir+json",
+            embedded: jwe,
+          })),
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ));
+
+    const ok = await resolveShl(shl, { fetchFn: atLimitFetch });
+    expect(ok.files.length).toBe(MAX_SHL_MANIFEST_FILES);
   });
 });

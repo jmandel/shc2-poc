@@ -44,7 +44,7 @@ export const BUDGET_STEPS: readonly BudgetStep<GrowthChart>[] = [
     setsSubsetted: true,
     apply(model) {
       const next = cloneChart(model);
-      const visits = next.visits;
+      const visits = [...next.visits].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
       if (visits.length <= 12) {
         return {
           model: next,

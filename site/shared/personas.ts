@@ -2,7 +2,7 @@
 // Full persona models are published at /codecs/cycle-log/examples/<name>.model.json and fetched
 // on demand instead of being base64-inlined into app.js.
 
-import { normalize, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { normalize, type CycleLog } from "../../codecs/cycle-log/model-lib.ts";
 import { PERSONAS } from "./generated/personas.ts";
 
 export const PERSONA_LIST = PERSONAS;

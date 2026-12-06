@@ -13,7 +13,7 @@ import { esc, page } from "./layout.ts";
 import { codeBlock, enhanceCodeBlocks, highlightCode } from "./highlight.ts";
 import { tocHtml } from "./docs.ts";
 import { PAGE_NAMES } from "./shared/terms.ts";
-import { MAX_DAYS } from "../codecs/cycle-log/model.ts";
+import { MAX_DAYS } from "../codecs/cycle-log/model-lib.ts";
 import { SAMPLES } from "../codecs/cycle-log/sample.ts";
 import {
   BUILTIN_CONDITIONS,

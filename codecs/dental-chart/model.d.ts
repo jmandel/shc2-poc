@@ -494,7 +494,7 @@ export type BirthDate = string;
 
 /**
  * Whole-chart periodontal and caries summary metrics deterministically computed from
- * `DentalChart.teeth` on decode (and by the reference TypeScript helper in `model.ts`).
+ * `DentalChart.teeth` on decode (and by the reference TypeScript helper in `test-helpers.ts`).
  *
  * **Not accepted as codec input.** On decode, `dental-chart.wasm` emits 9 of these metrics
  * as components of the `perio-summary` `Observation` (`https://lab.smarthealth.cards/CodeSystem/dental-chart`)

@@ -23,8 +23,8 @@ import {
   type KeyRef,
   type ParsedEnvelope,
 } from "./card.ts";
-import { hex, sha256 } from "./host.ts";
-import { b64uDecode, b64uEncode } from "./shl.ts";
+import { asBufferSource, b64uDecode, b64uEncode, hex, type FetchLike } from "./encoding.ts";
+import { sha256 } from "./host.ts";
 import { ML_DSA_65_PK_BYTES, verifyMlDsa65 } from "../verify/verifier.ts";
 
 /** Exact JWS `typ` header value required on signed hash-list buckets. */
@@ -223,7 +223,7 @@ export async function verifyEs384(
       }
       key = await crypto.subtle.importKey(
         "raw",
-        publicKeyOrJwk,
+        asBufferSource(publicKeyOrJwk),
         { name: "ECDSA", namedCurve: "P-384" },
         false,
         ["verify"],
@@ -246,7 +246,12 @@ export async function verifyEs384(
     } else {
       return false;
     }
-    return await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-384" }, key, signature, message);
+    return await crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-384" },
+      key,
+      asBufferSource(signature),
+      asBufferSource(message),
+    );
   } catch {
     return false;
   }
@@ -262,7 +267,7 @@ export async function keyHint8(pubKeyBytes: Uint8Array): Promise<Uint8Array> {
   return (await sha256(pubKeyBytes)).slice(0, 8);
 }
 
-async function fetchJwksFromUrl(url: string, fetchFn: typeof fetch = fetch): Promise<Jwks> {
+async function fetchJwksFromUrl(url: string, fetchFn: FetchLike = fetch): Promise<Jwks> {
   const res = await fetchFn(url, { method: "GET" });
   if (!res.ok) {
     throw new Error(`failed to fetch JWKS from ${url}: HTTP ${res.status}`);
@@ -275,7 +280,7 @@ async function fetchJwksFromUrl(url: string, fetchFn: typeof fetch = fetch): Pro
 }
 
 /** Fetches `<iss>/.well-known/jwks.json` over HTTPS (`iss` must be a valid HTTPS issuer). */
-export async function fetchJwks(iss: string, fetchFn: typeof fetch = fetch): Promise<Jwks> {
+export async function fetchJwks(iss: string, fetchFn: FetchLike = fetch): Promise<Jwks> {
   return fetchJwksFromUrl(`${normalizeIssUrl(iss)}/.well-known/jwks.json`, fetchFn);
 }
 
@@ -407,9 +412,11 @@ export async function signCardInline(opts: SignCardInlineOptions): Promise<Uint8
   const sigInput = buildInlineSigInput(algId, opts.keyRef, rawBody, bindsSha256);
   let sig: Uint8Array;
   if (algId === AUTH_ALG.ML_DSA_65) {
-    sig = new Uint8Array(await crypto.subtle.sign({ name: "ML-DSA-65" }, opts.privateKey, sigInput));
+    sig = new Uint8Array(await crypto.subtle.sign({ name: "ML-DSA-65" }, opts.privateKey, asBufferSource(sigInput)));
   } else {
-    sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-384" }, opts.privateKey, sigInput));
+    sig = new Uint8Array(
+      await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-384" }, opts.privateKey, asBufferSource(sigInput)),
+    );
     if (sig.length !== ES384_SIG_BYTES) {
       throw new Error(`ECDSA P-384 signature must be ${ES384_SIG_BYTES} bytes, got ${sig.length}`);
     }
@@ -428,7 +435,7 @@ export interface VerifyCardInlineOptions {
   jwks?: Jwks;
   /** Authoritative issuer for `opts.jwks`; when provided with `iss-kid`, must match `keyRef.iss`. */
   jwksIssuer?: string;
-  fetchFn?: typeof fetch;
+  fetchFn?: FetchLike;
   wasmBytes?: Uint8Array;
   forceWasm?: boolean;
   /**
@@ -957,7 +964,7 @@ export async function verifyHashBucket(
 }
 
 export interface VerifyCardOnlineHashBucketOptions extends VerifyHashBucketOptions {
-  fetchFn?: typeof fetch;
+  fetchFn?: FetchLike;
   /** Number of hex chars in the bucket filename prefix (default: 4 => 65,536 static buckets). */
   prefixLen?: number;
   /**

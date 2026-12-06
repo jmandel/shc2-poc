@@ -11,19 +11,10 @@
  * slash=deceased, arrow=proband, brackets=adopted, twin V / MZ crossbar, double line=consanguinity),
  * condition color+shape legend, hereditary actionability alert, and structured relative/variant table.
  */
-import { esc } from "../render.ts";
+import { bundleResources, codingsOf, esc, pluginCssFor, profilesOf } from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 /* ---------- Pure FHIR Bundle scorer (zero codec internals) ---------- */
-
-function bundleResources(bundle: any): any[] {
-  if (!bundle || typeof bundle !== "object" || !Array.isArray(bundle.entry)) return [];
-  const out: any[] = [];
-  for (const e of bundle.entry) {
-    if (e?.resource && typeof e.resource === "object") out.push(e.resource);
-  }
-  return out;
-}
 
 function hasPedigreeExt(obj: any): boolean {
   const exts = Array.isArray(obj?.extension) ? obj.extension : [];
@@ -37,8 +28,7 @@ export function scoreGeneticPedigree(bundle: any): number {
   let hasPersonGroup = false;
 
   for (const r of resources) {
-    const profiles: string[] = Array.isArray(r?.meta?.profile) ? r.meta.profile : [];
-    if (profiles.some((p) => typeof p === "string" && p.includes("pedigree"))) return 100;
+    if (profilesOf(r).some((p) => p.includes("pedigree"))) return 100;
     if (hasPedigreeExt(r)) return 100;
 
     if (r.resourceType === "Group") {
@@ -68,17 +58,6 @@ const COND_COLORS = [
   "#B91C1C", // Crimson
   "#475569", // Slate
 ];
-
-function codingsOf(cc: any): { system: string; code: string; display: string }[] {
-  if (!cc || typeof cc !== "object" || !Array.isArray(cc.coding)) return [];
-  return cc.coding
-    .filter((c: any) => c && typeof c === "object")
-    .map((c: any) => ({
-      system: typeof c.system === "string" ? c.system : "",
-      code: typeof c.code === "string" ? c.code : "",
-      display: typeof c.display === "string" ? c.display : "",
-    }));
-}
 
 function getExt(obj: any, suffix: string): any {
   const exts = Array.isArray(obj?.extension) ? obj.extension : [];
@@ -1204,7 +1183,7 @@ function buildPedigreeSvg(model: PedModel): string {
 
 /* ---------- Scoped Styles (.ped-*) ---------- */
 
-const STYLE = `<style>
+const CSS = `
 .ped-ident { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-2); font-size: var(--fs-sm); color: var(--fg-2); }
 .ped-ident strong { color: var(--fg-1); }
 .ped-alert { margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border: 1.5px solid #B42318; border-left: 6px double #B42318; border-radius: var(--radius-md); background: #FEF2F2; color: var(--fg-1); font-size: var(--fs-sm); }
@@ -1227,7 +1206,7 @@ const STYLE = `<style>
 .ped-pill-proband { background: var(--brand-wash); border-color: var(--brand); color: var(--brand-ink); }
 .ped-cond-line { display: flex; align-items: baseline; gap: 6px; margin-bottom: 2px; }
 .ped-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1px solid #1F2933; flex: none; }
-</style>`;
+`;
 
 /* ---------- Main Renderer ---------- */
 
@@ -1430,7 +1409,7 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</s
       : "";
 
   return {
-    html: `${STYLE}\n${headerHtml}\n${alertHtml}\n${kpiHtml}\n<section id="ped-tree"><h2>NSGC Family Pedigree Diagram</h2>${svgHtml}${legendHtml}</section>\n${tableHtml}\n${factsHtml}`,
+    html: `${pluginCssFor({ id: "genetic-pedigree", css: CSS })}${headerHtml}\n${alertHtml}\n${kpiHtml}\n<section id="ped-tree"><h2>NSGC Family Pedigree Diagram</h2>${svgHtml}${legendHtml}</section>\n${tableHtml}\n${factsHtml}`,
     hasDayPanel: false,
     shareCaption: {
       caption: `${title} (${genCount} gen, ${m.members.length} members)`,
@@ -1445,4 +1424,5 @@ export const geneticPedigreePlugin: ViewerPlugin = {
   label: "Genetic Pedigree",
   canRender: scoreGeneticPedigree,
   render: renderGeneticPedigree,
+  css: CSS,
 };

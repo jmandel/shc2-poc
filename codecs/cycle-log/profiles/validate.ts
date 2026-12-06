@@ -16,7 +16,7 @@
 import { mkdir, rm } from "node:fs/promises";
 import { SAMPLES } from "../sample.ts";
 import { randomModel } from "../codec-fixtures.ts";
-import { OBS, addDays } from "../model.ts";
+import { OBS, addDays } from "../model-lib.ts";
 import { emit, profiles } from "./corpus.ts";
 import { checkBundle } from "./check.ts";
 import { generate } from "./make-profiles.ts";
@@ -49,10 +49,10 @@ const NEGATIVE: [string, string, (b: Json) => void][] = [
   ["copper-iud", "bleeding and its flow fact at different times", (b) => { const f = res(b, OBS.flow); f.effectiveDateTime = f.effectiveDateTime.slice(0, 10) + "T08:30:00+02:00"; }],
   ["copper-iud", "display on a SNOMED CT symptom", (b) => { res(b, OBS.symptom).valueCodeableConcept.coding[0].display = "Looked up"; }],
   ["copper-iud", "(now allowed) a duplicate bleeding fact", (b) => { b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: structuredClone(res(b, OBS.bleeding)) }); }],
-  ["copper-iud", "fact after the window", (b) => { const r = structuredClone(res(b, OBS.bleeding)); r.effectiveDateTime = addDays(res(b, OBS.window).effectivePeriod.end, 1); b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: r }); }],
+  ["copper-iud", "fact after max date 2099-12-31", (b) => { const r = structuredClone(res(b, OBS.bleeding)); r.effectiveDateTime = "2100-01-01"; b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: r }); }],
   ["copper-iud", "flow without bleeding", (b) => { const f = res(b, OBS.flow); b.entry = b.entry.filter((e: Json) => !(isCode(e.resource, OBS.bleeding) && e.resource.effectiveDateTime === f.effectiveDateTime)); }],
   ["copper-iud", "a Practitioner entry", (b) => { b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: { resourceType: "Practitioner", name: [{ family: "X" }] } }); }],
-  ["copper-iud", "window of 401 days", (b) => { const w = res(b, OBS.window).effectivePeriod; w.end = addDays(w.start, 400); }],
+  ["copper-iud", "facts spanning over 10,000 days", (b) => { const r = structuredClone(res(b, OBS.bleeding)); r.effectiveDateTime = addDays(r.effectiveDateTime.slice(0, 10), 10001); b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: r }); }],
   ["vitals-follow-up", "vital category removed", (b) => { delete b.entry.map((e: Json) => e.resource).find((r: Json) => r.category && !isCode(r, OBS.bbt)).category; }],
   ["near-empty", "(now allowed) Patient id 1", (b) => { b.entry[0].resource.id = "1"; }],
   ["near-empty", "Bundle timestamp", (b) => { b.timestamp = "2026-01-01T00:00:00Z"; }],

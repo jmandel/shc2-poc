@@ -7,8 +7,10 @@
  * That means any WASM card, resolved SMART Health Link, pasted FHIR Bundle, or multi-domain
  * composite Bundle dispatches automatically to the matching clinical viewer(s).
  */
-import { esc } from "./render.ts";
+import { bundleResources, codingsOf, esc, mountPluginCss, pluginCssFor } from "./plugins/shared.ts";
 import type { Source } from "./load.ts";
+
+export { mountPluginCss, pluginCssFor };
 
 export interface RenderContext {
   source: Source;
@@ -40,6 +42,8 @@ export interface ViewerPlugin {
   /** Pure FHIR Bundle inspection score: 0 = cannot render, 1 = generic fallback, 75..100 = domain match. */
   canRender: (bundle: any, codecNameHint?: string) => number;
   render: CodecRenderer;
+  /** Optional scoped CSS stylesheet for this plugin (mounted once into `<head>` when DOM is available). */
+  css?: string;
 }
 
 export interface ResolvedPlugin {
@@ -48,36 +52,12 @@ export interface ResolvedPlugin {
   priority: number;
   renderer: CodecRenderer;
   isGeneric: boolean;
+  css?: string;
 }
 
 const scoredPlugins = new Map<string, ViewerPlugin>();
 
 /* ---------- Pure FHIR Bundle inspection helpers ---------- */
-
-function bundleResources(bundle: any): any[] {
-  if (!bundle || typeof bundle !== "object" || !Array.isArray(bundle.entry)) return [];
-  const out: any[] = [];
-  for (const e of bundle.entry) {
-    if (e?.resource && typeof e.resource === "object") out.push(e.resource);
-  }
-  return out;
-}
-
-function profilesOf(obj: any): string[] {
-  return Array.isArray(obj?.meta?.profile) ? obj.meta.profile.filter((p: unknown) => typeof p === "string") : [];
-}
-
-function codingsOf(cc: any): { system: string; code: string }[] {
-  if (!cc || typeof cc !== "object") return [];
-  const list = Array.isArray(cc.coding) ? cc.coding : [];
-  const out: { system: string; code: string }[] = [];
-  for (const c of list) {
-    if (c && typeof c === "object") {
-      out.push({ system: typeof c.system === "string" ? c.system : "", code: typeof c.code === "string" ? c.code : "" });
-    }
-  }
-  return out;
-}
 
 function allResourceCodings(r: any): { system: string; code: string }[] {
   const out: { system: string; code: string }[] = [];
@@ -94,70 +74,6 @@ function allResourceCodings(r: any): { system: string; code: string }[] {
     }
   }
   return out;
-}
-
-/** Built-in pure FHIR Bundle scoring rules (zero codec internals). */
-export function scoreIps(bundle: any): number {
-  if (profilesOf(bundle).some((p) => p.includes("hl7.org/fhir/uv/ips"))) return 100;
-  const resources = bundleResources(bundle);
-  let hasIpsComposition = false;
-  for (const r of resources) {
-    if (r.resourceType === "Composition") {
-      if (profilesOf(r).some((p) => p.includes("hl7.org/fhir/uv/ips"))) return 100;
-      if (codingsOf(r.type).some((c) => c.code === "60591-5")) hasIpsComposition = true;
-    }
-  }
-  if (bundle?.type === "document" && hasIpsComposition) return 85;
-  return 0;
-}
-
-export function scoreVisionRx(bundle: any): number {
-  return bundleResources(bundle).some((r) => r.resourceType === "VisionPrescription") ? 85 : 0;
-}
-
-export function scoreEcgStrip(bundle: any): number {
-  return bundleResources(bundle).some((r) => r.resourceType === "Observation" && r.valueSampledData != null) ? 85 : 0;
-}
-
-const CGM_LOINC_CODES = new Set(["99504-3", "97507-8", "97506-0"]);
-export function scoreCgmAgp(bundle: any): number {
-  let score = 0;
-  for (const r of bundleResources(bundle)) {
-    if (r.resourceType !== "Observation") continue;
-    if (profilesOf(r).some((p) => p.includes("hl7.org/uv/cgm"))) return 100;
-    for (const c of codingsOf(r.code)) {
-      if (CGM_LOINC_CODES.has(c.code) || c.system.includes("cgm-summary-codes-temporary")) {
-        score = Math.max(score, 85);
-      }
-    }
-  }
-  return score;
-}
-
-const PGX_OBS_LOINC = new Set(["84413-4", "53040-2"]);
-export function scorePgxCpic(bundle: any): number {
-  let score = 0;
-  for (const r of bundleResources(bundle)) {
-    if (r.resourceType === "DiagnosticReport") {
-      if (profilesOf(r).some((p) => p.includes("genomics-reporting"))) return 100;
-      if (codingsOf(r.code).some((c) => c.code === "51969-4")) score = Math.max(score, 85);
-    } else if (r.resourceType === "Observation") {
-      if (codingsOf(r.code).some((c) => PGX_OBS_LOINC.has(c.code))) score = Math.max(score, 85);
-    }
-  }
-  return score;
-}
-
-export function scoreDentalChart(bundle: any): number {
-  let score = 0;
-  for (const r of bundleResources(bundle)) {
-    if (r.resourceType !== "Observation") continue;
-    if (codingsOf(r.code).some((c) => c.system.includes("CodeSystem/dental-chart"))) return 100;
-    if (codingsOf(r.bodySite).some((c) => c.system.includes("ada-universal-tooth-designation") || c.system.includes("urn:iso:std:iso:3950"))) {
-      score = Math.max(score, 85);
-    }
-  }
-  return score;
 }
 
 const CYCLE_MENSTRUAL_LOINC = new Set(["92656-8", "8665-2", "8659-5", "63895-7", "2106-3", "8332-9"]);
@@ -197,12 +113,19 @@ export function resolvePlugins(bundle: any, codecNameHint?: string): ResolvedPlu
   for (const plugin of scoredPlugins.values()) {
     const priority = plugin.canRender(bundle, codecNameHint);
     if (priority > 0) {
+      const renderer: CodecRenderer = plugin.css
+        ? (ctx) => {
+            mountPluginCss(plugin);
+            return plugin.render(ctx);
+          }
+        : plugin.render;
       matches.push({
         id: plugin.id,
         label: plugin.label,
         priority,
-        renderer: plugin.render,
+        renderer,
         isGeneric: plugin.id === "generic-fhir",
+        ...(plugin.css ? { css: plugin.css } : {}),
       });
       seen.add(plugin.id);
     }
@@ -337,7 +260,7 @@ ${ctx.bundle?.timestamp ? `<div class="kpi-tile"><span class="k">Timestamp</span
 
   const mixBlock = total > 0
     ? `<div style="margin:var(--space-3) 0 var(--space-4)">
-<div style="display:flex;height:10px;border-radius:4px;overflow:hidden;background:var(--border-subtle)" role="img" aria-label="Resource type breakdown: ${typeCounts.map(([rt, l]) => `${rt} ${l.length}`).join(", ")}">${mixSegments}</div>
+<div style="display:flex;height:10px;border-radius:4px;overflow:hidden;background:var(--border-subtle)" role="img" aria-label="${esc(`Resource type breakdown: ${typeCounts.map(([rt, l]) => `${rt} ${l.length}`).join(", ")}`)}">${mixSegments}</div>
 <div style="display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-4);margin-top:var(--space-2)">${mixLegend}</div>
 </div>`
     : "";

@@ -139,7 +139,7 @@ export function aes256GcmDecryptFallback(
   j0[15] = 1;
 
   // Verify GHASH authentication tag before returning plaintext
-  let s = new Uint8Array(16);
+  let s: Uint8Array = new Uint8Array(16);
   if (aad.length > 0) s = ghashUpdate(h, s, aad);
   if (ciphertext.length > 0) s = ghashUpdate(h, s, ciphertext);
   const lenBlk = new Uint8Array(16);

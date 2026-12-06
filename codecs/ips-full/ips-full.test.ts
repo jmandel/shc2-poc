@@ -10,7 +10,7 @@ import { toQr } from "../../src/transport.ts";
 import { IPS_FROM_BUNDLE } from "./from-bundle.ts";
 import type { IpsFullModel } from "./model.d.ts";
 
-const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 };
 const HERE = dirname(fileURLToPath(import.meta.url));
 const wasmBytes = new Uint8Array(readFileSync(join(HERE, "ips-full.wasm")));
 const wasmMod = await WebAssembly.compile(wasmBytes);

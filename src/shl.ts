@@ -3,14 +3,18 @@
 // so it runs identically in browsers and Bun.
 
 import type { EmbeddedLink } from "./host.ts";
+import { asBufferSource, b64uDecode, b64uEncode, type FetchLike } from "./encoding.ts";
 import { aes256GcmDecryptFallback } from "./aes-gcm.ts";
 
 export type { EmbeddedLink };
+export { b64uDecode, b64uEncode };
 
 /** Default host policy cap on raw DEFLATE inflation for SHL payloads (32 MiB; overridable via `maxInflateBytes`). */
 export const DEFAULT_MAX_INFLATE_BYTES = 32 * 1024 * 1024;
 /** Alias for `DEFAULT_MAX_INFLATE_BYTES`. */
 export const MAX_SHL_INFLATE_BYTES = DEFAULT_MAX_INFLATE_BYTES;
+/** Maximum number of file entries permitted in a single SHL manifest response. */
+export const MAX_SHL_MANIFEST_FILES = 64;
 
 export interface DecryptShlOptions {
   /** Host policy override: max inflated plaintext bytes for `zip: "DEF"` payloads (default: 32 MiB; pass Infinity to disable). */
@@ -84,7 +88,7 @@ export interface ShlResolution {
 export interface ResolveShlOptions {
   recipient?: string;
   passcode?: string;
-  fetchFn?: typeof fetch;
+  fetchFn?: FetchLike;
   /** Override current Unix timestamp in seconds (for expiry tests). */
   now?: number;
   /** Host policy override: max inflated plaintext bytes for `zip: "DEF"` payloads (default: 32 MiB; pass Infinity to disable). */
@@ -95,48 +99,6 @@ export interface ResolveShlOptions {
 
 const enc = new TextEncoder();
 const dec = new TextDecoder("utf-8", { fatal: true });
-
-export function b64uEncode(bytes: Uint8Array): string {
-  let bin = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function b64uSextet(code: number): number {
-  if (code >= 65 && code <= 90) return code - 65; // A-Z
-  if (code >= 97 && code <= 122) return code - 97 + 26; // a-z
-  if (code >= 48 && code <= 57) return code - 48 + 52; // 0-9
-  if (code === 45) return 62; // -
-  if (code === 95) return 63; // _
-  return -1;
-}
-
-export function b64uDecode(str: string): Uint8Array {
-  const rem = str.length % 4;
-  if (rem === 1 || !/^[A-Za-z0-9_-]*$/.test(str)) {
-    throw new Error("invalid base64url string");
-  }
-  if (rem === 2) {
-    const lastVal = b64uSextet(str.charCodeAt(str.length - 1));
-    if ((lastVal & 0x0f) !== 0) {
-      throw new Error("invalid base64url string: non-zero trailing padding bits");
-    }
-  } else if (rem === 3) {
-    const lastVal = b64uSextet(str.charCodeAt(str.length - 1));
-    if ((lastVal & 0x03) !== 0) {
-      throw new Error("invalid base64url string: non-zero trailing padding bits");
-    }
-  }
-  const padLen = (4 - rem) % 4;
-  const b64 = str.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat(padLen);
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
 
 function validateShlUrl(rawUrl: string, allowInsecureHttp: boolean, label: string): string {
   let parsed: URL;
@@ -159,7 +121,7 @@ function validateShlUrl(rawUrl: string, allowInsecureHttp: boolean, label: strin
 /** Raw DEFLATE compression (RFC 1951), browser and Bun compatible. */
 export async function deflateRaw(bytes: Uint8Array): Promise<Uint8Array> {
   const cs = new CompressionStream("deflate-raw");
-  const stream = new Blob([bytes]).stream().pipeThrough(cs);
+  const stream = new Blob([asBufferSource(bytes)]).stream().pipeThrough(cs);
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
@@ -173,7 +135,7 @@ export async function inflateRaw(
   maxBytes: number = DEFAULT_MAX_INFLATE_BYTES,
 ): Promise<Uint8Array> {
   const ds = new DecompressionStream("deflate-raw");
-  const stream = new Blob([bytes]).stream().pipeThrough(ds);
+  const stream = new Blob([asBufferSource(bytes)]).stream().pipeThrough(ds);
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -244,12 +206,12 @@ export async function encryptShlJwe(
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const payload = compress ? await deflateRaw(plaintext) : plaintext;
 
-  const aesKey = await crypto.subtle.importKey("raw", keyBytes, { name: "AES-GCM" }, false, ["encrypt"]);
+  const aesKey = await crypto.subtle.importKey("raw", asBufferSource(keyBytes), { name: "AES-GCM" }, false, ["encrypt"]);
   const sealed = new Uint8Array(
     await crypto.subtle.encrypt(
       { name: "AES-GCM", iv, additionalData: aad, tagLength: 128 },
       aesKey,
-      payload,
+      asBufferSource(payload),
     ),
   );
   // WebCrypto AES-GCM appends the 16-byte authentication tag to the ciphertext.
@@ -312,10 +274,10 @@ export async function decryptShlJwe(
       const combined = new Uint8Array(ct.length + tag.length);
       combined.set(ct, 0);
       combined.set(tag, ct.length);
-      const aesKey = await crypto.subtle.importKey("raw", keyBytes, { name: "AES-GCM" }, false, ["decrypt"]);
+      const aesKey = await crypto.subtle.importKey("raw", asBufferSource(keyBytes), { name: "AES-GCM" }, false, ["decrypt"]);
       raw = new Uint8Array(
         await crypto.subtle.decrypt(
-          { name: "AES-GCM", iv, additionalData: enc.encode(protectedB64u), tagLength: 128 },
+          { name: "AES-GCM", iv: asBufferSource(iv), additionalData: enc.encode(protectedB64u), tagLength: 128 },
           aesKey,
           combined,
         ),
@@ -410,12 +372,15 @@ export async function resolveShl(
     throw new Error(`SHL key must decode to 32 bytes, got ${keyBytes.length}`);
   }
   const flags = shl.flag ?? "";
+  if (flags.includes("U") && flags.includes("P")) {
+    throw new Error('SMART Health Link flags "U" and "P" are mutually exclusive');
+  }
   if (flags.includes("P") && !opts?.passcode) {
     throw new Error("SMART Health Link requires a passcode");
   }
 
   const allowInsecureHttp = opts?.allowInsecureHttp ?? false;
-  validateShlUrl(shl.url, allowInsecureHttp, "SHL");
+  const validatedUrl = validateShlUrl(shl.url, allowInsecureHttp, "SHL");
 
   const fetchImpl = opts?.fetchFn ?? fetch;
   const recipient = opts?.recipient ?? "SMART Health Cards Viewer";
@@ -424,15 +389,15 @@ export async function resolveShl(
   const out: ShlResolution = { files: [], shc2Cards: [], fhirBundles: [], shcJwses: [], rawFiles: [] };
 
   if (flags.includes("U")) {
-    const sep = shl.url.includes("?") ? "&" : "?";
-    const directUrl = `${shl.url}${sep}recipient=${encodeURIComponent(recipient)}`;
-    const res = await fetchImpl(directUrl, { method: "GET" });
+    const directUrl = new URL(validatedUrl);
+    directUrl.searchParams.set("recipient", recipient);
+    const res = await fetchImpl(directUrl.toString(), { method: "GET" });
     if (!res.ok) {
       throw new Error(`SHL direct fetch failed: HTTP ${res.status}`);
     }
     const jwe = await res.text();
     const decrypted = await decryptShlJwe(jwe, keyBytes, decryptOpts);
-    classifyFile(decrypted.contentType, decrypted.plaintext, decrypted.header, shl.url, out);
+    classifyFile(decrypted.contentType, decrypted.plaintext, decrypted.header, validatedUrl, out);
     return out;
   }
 
@@ -440,7 +405,7 @@ export async function resolveShl(
   const body: Record<string, string> = { recipient };
   if (opts?.passcode) body.passcode = opts.passcode;
 
-  const manifestRes = await fetchImpl(shl.url, {
+  const manifestRes = await fetchImpl(validatedUrl, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -452,8 +417,16 @@ export async function resolveShl(
   if (!manifest || !Array.isArray(manifest.files)) {
     throw new Error("SHL manifest missing files array");
   }
+  if (manifest.files.length > MAX_SHL_MANIFEST_FILES) {
+    throw new Error(
+      `SHL manifest contains too many files (${manifest.files.length}, max ${MAX_SHL_MANIFEST_FILES})`,
+    );
+  }
 
   for (const entry of manifest.files) {
+    if (!entry || typeof entry !== "object") {
+      throw new Error("SHL manifest entry must be an object");
+    }
     let jwe: string;
     let fileLocation: string | undefined;
     if (typeof entry.embedded === "string" && entry.embedded.length > 0) {
@@ -461,7 +434,7 @@ export async function resolveShl(
     } else if (typeof entry.location === "string" && entry.location.length > 0) {
       let resolved: string;
       try {
-        resolved = new URL(entry.location, shl.url).toString();
+        resolved = new URL(entry.location, validatedUrl).toString();
       } catch {
         throw new Error(`invalid SHL manifest entry location URL: ${entry.location}`);
       }

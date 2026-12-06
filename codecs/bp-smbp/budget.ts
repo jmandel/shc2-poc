@@ -44,6 +44,10 @@ function isSittingOrDefault(reading: BpReading, model: BpSmbpRecord): boolean {
   return effective === undefined || effective === "sitting";
 }
 
+function isCollapsibleSittingReading(reading: BpReading, model: BpSmbpRecord): boolean {
+  return isSittingOrDefault(reading, model) && reading.irregularPulse !== true;
+}
+
 function amPmBlockKey(time: string): string {
   const day = time.slice(0, 10);
   const hour = Number(time.slice(11, 13));
@@ -102,9 +106,9 @@ export const BUDGET_STEPS: readonly BudgetStep<BpSmbpRecord>[] = [
   {
     id: "keep-one-am-pm-per-day",
     label: "One sitting reading per AM/PM block",
-    description: "When a calendar day has duplicate sitting readings within AM (< 12:00) or PM (>= 12:00), keep the highest-systolic reading per AM/PM block (preserving non-sitting orthostatic readings).",
+    description: "When a calendar day has duplicate sitting readings within AM (< 12:00) or PM (>= 12:00), keep the highest-systolic reading per AM/PM block while preserving non-sitting orthostatic readings and any reading with irregularPulse: true. Note: selecting the maximum systolic reading introduces upward systolic selection bias relative to standard SMBP averaging.",
     lossKind: "coarsening",
-    clinicalRisk: "low",
+    clinicalRisk: "moderate",
     setsSubsetted: true,
     apply(model) {
       const next = cloneRecord(model);
@@ -112,7 +116,7 @@ export const BUDGET_STEPS: readonly BudgetStep<BpSmbpRecord>[] = [
 
       for (let i = 0; i < next.readings.length; i++) {
         const r = next.readings[i]!;
-        if (!isSittingOrDefault(r, next)) continue;
+        if (!isCollapsibleSittingReading(r, next)) continue;
         const key = amPmBlockKey(r.time);
         const prevIdx = bestIndexByBlock.get(key);
         if (prevIdx === undefined) {
@@ -130,7 +134,7 @@ export const BUDGET_STEPS: readonly BudgetStep<BpSmbpRecord>[] = [
 
       const winningIndices = new Set(bestIndexByBlock.values());
       const kept = next.readings.filter(
-        (r, i) => !isSittingOrDefault(r, next) || winningIndices.has(i),
+        (r, i) => !isCollapsibleSittingReading(r, next) || winningIndices.has(i),
       );
       const dropped = next.readings.length - kept.length;
       if (dropped === 0) {
@@ -144,7 +148,7 @@ export const BUDGET_STEPS: readonly BudgetStep<BpSmbpRecord>[] = [
       return {
         model: next,
         changed: true,
-        receipt: `Collapsed ${dropped} duplicate sitting reading(s) to highest-systolic per AM/PM block (${kept.length} kept)`,
+        receipt: `Collapsed ${dropped} duplicate sitting reading(s) to highest-systolic per AM/PM block (${kept.length} kept; irregularPulse and orthostatic readings preserved)`,
       };
     },
   },

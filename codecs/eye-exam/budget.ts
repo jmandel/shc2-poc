@@ -2,10 +2,18 @@
 // Pure, deterministic, and idempotent; never mutates input models.
 
 import type { BudgetStep } from "../../src/budget.ts";
-import type { EyeExamRecord, EyePrescription } from "./model.d.ts";
+import type { EyeExamRecord, EyeExamVisit, EyePrescription } from "./model.d.ts";
 
 function cloneRecord(model: EyeExamRecord): EyeExamRecord {
   return structuredClone(model);
+}
+
+function compareVisitsChronologically(a: EyeExamVisit, b: EyeExamVisit): number {
+  if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+  const aTime = a.timeHhMm ?? "";
+  const bTime = b.timeHhMm ?? "";
+  if (aTime !== bTime) return aTime < bTime ? -1 : 1;
+  return 0;
 }
 
 function latestPrescription(prescriptions: EyePrescription[]): EyePrescription {
@@ -74,7 +82,7 @@ export const BUDGET_STEPS: readonly BudgetStep<EyeExamRecord>[] = [
         };
       }
       const dropped = next.visits.length - 3;
-      next.visits = next.visits.slice(-3);
+      next.visits = [...next.visits].sort(compareVisitsChronologically).slice(-3);
       return {
         model: next,
         changed: true,
@@ -96,7 +104,7 @@ export const BUDGET_STEPS: readonly BudgetStep<EyeExamRecord>[] = [
 
       if (next.visits.length > 1) {
         droppedVisits = next.visits.length - 1;
-        next.visits = next.visits.slice(-1);
+        next.visits = [...next.visits].sort(compareVisitsChronologically).slice(-1);
       }
       if (next.prescriptions && next.prescriptions.length > 1) {
         droppedRx = next.prescriptions.length - 1;

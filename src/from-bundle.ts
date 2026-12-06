@@ -659,23 +659,213 @@ export function formatLocalTimestamp(
   return `${datePart}T${timePart}${formatUtcOffset(offsetMinutes)}`;
 }
 
-/** Picks the most common explicit UTC offset (in minutes) across parsed timestamps, defaulting to `0` (`+00:00`). */
-export function chooseDominantOffsetMinutes(timestamps: readonly ParsedFhirTimestamp[]): number {
+/** Analysis of explicit vs naive (no-offset) UTC offsets across a set of parsed FHIR timestamps. */
+export interface TimestampOffsetSummary {
+  dominantOffsetMinutes: number;
+  explicitCount: number;
+  naiveCount: number;
+  distinctExplicitOffsets: number[];
+  hasMixedNaiveAndExplicit: boolean;
+}
+
+/**
+ * Analyzes explicit vs naive (no-offset) timestamps and selects the dominant explicit UTC offset
+ * (defaulting to `0` / `+00:00` when no explicit offsets are present).
+ */
+export function analyzeTimestampOffsets(timestamps: readonly ParsedFhirTimestamp[]): TimestampOffsetSummary {
   const counts = new Map<number, number>();
+  let explicitCount = 0;
+  let naiveCount = 0;
   for (const ts of timestamps) {
-    if (!ts.hasExplicitOffset) continue;
+    if (!ts.hasExplicitOffset) {
+      naiveCount++;
+      continue;
+    }
+    explicitCount++;
     counts.set(ts.offsetMinutes, (counts.get(ts.offsetMinutes) ?? 0) + 1);
   }
-  if (counts.size === 0) return 0;
-  let bestOffset = 0;
+  let dominantOffsetMinutes = 0;
   let bestCount = -1;
   for (const [offset, count] of counts) {
     if (count > bestCount) {
       bestCount = count;
-      bestOffset = offset;
+      dominantOffsetMinutes = offset;
     }
   }
-  return bestOffset;
+  return {
+    dominantOffsetMinutes,
+    explicitCount,
+    naiveCount,
+    distinctExplicitOffsets: [...counts.keys()],
+    hasMixedNaiveAndExplicit: naiveCount > 0 && explicitCount > 0,
+  };
+}
+
+/** Picks the most common explicit UTC offset (in minutes) across parsed timestamps, defaulting to `0` (`+00:00`). */
+export function chooseDominantOffsetMinutes(timestamps: readonly ParsedFhirTimestamp[]): number {
+  return analyzeTimestampOffsets(timestamps).dominantOffsetMinutes;
+}
+
+/** Extracts and parses an Observation's point-in-time timestamp from `effectiveDateTime` or `effectiveInstant`. */
+export function extractObservationTimestamp(res: FhirResource): {
+  parsed?: ParsedFhirTimestamp;
+  path: "effectiveDateTime" | "effectiveInstant";
+} {
+  if (res.effectiveDateTime !== undefined) {
+    return { parsed: parseFhirTimestamp(res.effectiveDateTime), path: "effectiveDateTime" };
+  }
+  if (res.effectiveInstant !== undefined) {
+    return { parsed: parseFhirTimestamp(res.effectiveInstant), path: "effectiveInstant" };
+  }
+  return { parsed: undefined, path: "effectiveDateTime" };
+}
+
+/** Validated FHIR `Quantity` with finite numeric value and verified unit/comparator. */
+export interface ValidatedQuantityOk {
+  ok: true;
+  value: number;
+  unit: string;
+  normalizedUnit: string;
+  comparator?: string;
+}
+
+/** Rejection reason from `validateQuantity`. */
+export interface ValidatedQuantityErr {
+  ok: false;
+  kind: "missing" | "non-numeric" | "comparator" | "missing-unit" | "unsupported-unit";
+  reason: string;
+  comparator?: string;
+  unit?: string;
+}
+
+/** Result of validating a FHIR `Quantity` against unit and comparator constraints. */
+export type ValidatedQuantityResult = ValidatedQuantityOk | ValidatedQuantityErr;
+
+/**
+ * Validates a FHIR `Quantity` object for compact domain codecs:
+ * - requires finite numeric `value`
+ * - rejects any `comparator` (`<`, `<=`, `>`, `>=`) unless explicitly listed in `allowedComparators`
+ * - requires an explicit `code` or `unit` in `allowedUnits` (case-insensitive, whitespace-stripped)
+ * - optionally checks `unitFamilies` to reject contradictory `code` vs `unit` pairs
+ */
+export function validateQuantity(
+  raw: unknown,
+  opts: {
+    label: string;
+    allowedUnits: ReadonlySet<string>;
+    allowedComparators?: ReadonlySet<string>;
+    unitFamilies?: Readonly<Record<string, string>>;
+  },
+): ValidatedQuantityResult {
+  if (!isRecord(raw)) {
+    return { ok: false, kind: "missing", reason: `${opts.label} missing valueQuantity` };
+  }
+  const rawVal = raw.value;
+  if (typeof rawVal !== "number" || !Number.isFinite(rawVal)) {
+    return { ok: false, kind: "non-numeric", reason: `${opts.label} valueQuantity.value is not a finite number` };
+  }
+
+  const rawComp = typeof raw.comparator === "string" ? raw.comparator.trim() : "";
+  if (rawComp) {
+    if (!opts.allowedComparators || !opts.allowedComparators.has(rawComp)) {
+      return {
+        ok: false,
+        kind: "comparator",
+        comparator: rawComp,
+        reason: `${opts.label} carries comparator "${rawComp}" which cannot be represented faithfully without altering clinical meaning`,
+      };
+    }
+  }
+
+  const codeRaw = typeof raw.code === "string" ? raw.code.trim() : "";
+  const unitRaw = typeof raw.unit === "string" ? raw.unit.trim() : "";
+  const normCode = codeRaw.toLowerCase().replace(/\s+/g, "");
+  const normUnit = unitRaw.toLowerCase().replace(/\s+/g, "");
+
+  if (!codeRaw && !unitRaw) {
+    return {
+      ok: false,
+      kind: "missing-unit",
+      reason: `${opts.label} missing explicit unit (cannot safely assume a default unit)`,
+    };
+  }
+
+  if (codeRaw && !opts.allowedUnits.has(normCode)) {
+    return {
+      ok: false,
+      kind: "unsupported-unit",
+      unit: codeRaw,
+      reason: `${opts.label} has unsupported unit code "${codeRaw}"`,
+    };
+  }
+
+  if (codeRaw && unitRaw && opts.unitFamilies) {
+    const codeFam = opts.unitFamilies[normCode];
+    const unitFam = opts.unitFamilies[normUnit];
+    if (codeFam && unitFam && codeFam !== unitFam) {
+      return {
+        ok: false,
+        kind: "unsupported-unit",
+        unit: `${codeRaw} / ${unitRaw}`,
+        reason: `${opts.label} has contradictory code "${codeRaw}" and unit "${unitRaw}"`,
+      };
+    }
+  }
+
+  const chosenRaw = codeRaw || unitRaw;
+  const chosenNorm = codeRaw ? normCode : normUnit;
+  if (!opts.allowedUnits.has(chosenNorm)) {
+    return {
+      ok: false,
+      kind: "unsupported-unit",
+      unit: chosenRaw,
+      reason: `${opts.label} has unsupported unit "${chosenRaw}"`,
+    };
+  }
+
+  return {
+    ok: true,
+    value: rawVal,
+    unit: chosenRaw,
+    normalizedUnit: chosenNorm,
+    ...(rawComp ? { comparator: rawComp } : {}),
+  };
+}
+
+/**
+ * Logs clinically significant Patient lifecycle/mortality flags (`deceasedBoolean`, `deceasedDateTime`,
+ * `active: false`) that compact domain models cannot carry.
+ */
+export function checkPatientSafetyFields(
+  pRes: FhirResource,
+  entryIndex: number | undefined,
+  codecName: string,
+  clinicalUnmapped: FromBundleUnmappedItem[],
+): void {
+  if (pRes.deceasedBoolean === true) {
+    clinicalUnmapped.push({
+      ...(entryIndex !== undefined && entryIndex >= 0 ? { entryIndex } : {}),
+      resourceType: "Patient",
+      path: "deceasedBoolean",
+      reason: `Patient.deceasedBoolean is true (not carried by ${codecName} compact model)`,
+    });
+  } else if (typeof pRes.deceasedDateTime === "string" && pRes.deceasedDateTime.trim()) {
+    clinicalUnmapped.push({
+      ...(entryIndex !== undefined && entryIndex >= 0 ? { entryIndex } : {}),
+      resourceType: "Patient",
+      path: "deceasedDateTime",
+      reason: `Patient.deceasedDateTime not carried by ${codecName} compact model`,
+      summary: pRes.deceasedDateTime.trim(),
+    });
+  }
+  if (pRes.active === false) {
+    clinicalUnmapped.push({
+      ...(entryIndex !== undefined && entryIndex >= 0 ? { entryIndex } : {}),
+      resourceType: "Patient",
+      path: "active",
+      reason: `Patient.active is false (not carried by ${codecName} compact model)`,
+    });
+  }
 }
 
 /** Produces a concise human-readable summary string for an unmapped FHIR resource. */
@@ -895,6 +1085,7 @@ export function validateSinglePatientScope(
   const inspectClinicalResource = (
     res: FhirResource,
     label: string,
+    containerEntryIndex: number,
     containerResource?: FhirResource,
   ): string | undefined => {
     const { field, ref } = getSubjectRef(res);
@@ -910,10 +1101,18 @@ export function validateSinglePatientScope(
       if (resolved.resourceType !== "Patient") {
         return `${label}.${field} references non-Patient resource ${resolved.resourceType}; compact domain codecs only support Patient subjects`;
       }
-      if (effectivePrimaryPatient && resolved.entryIndex !== effectivePrimaryPatient.entryIndex) {
+      if (
+        effectivePrimaryPatient &&
+        (resolved.entryIndex !== effectivePrimaryPatient.entryIndex ||
+          resolved.resource !== effectivePrimaryPatient.resource)
+      ) {
         return `Multi-patient Bundle: ${label}.${field} references a different Patient than primary Patient`;
       }
-      observedKeys.add(resolved.entryIndex >= 0 ? `entry:${resolved.entryIndex}` : `contained:${resolved.id ?? ""}`);
+      observedKeys.add(
+        resolved.entryIndex >= 0
+          ? `entry:${resolved.entryIndex}`
+          : `contained:${containerEntryIndex}:${resolved.id ?? ""}`,
+      );
       return undefined;
     }
 
@@ -949,17 +1148,21 @@ export function validateSinglePatientScope(
 
   for (const e of refMap.entries) {
     if (CLINICAL_SUBJECT_RESOURCE_TYPES.has(e.resourceType) || (e.resourceType === "Device" && e.resource.patient !== undefined)) {
-      const err = inspectClinicalResource(e.resource, `${e.resourceType}[${e.entryIndex}]`);
+      const err = inspectClinicalResource(e.resource, `${e.resourceType}[${e.entryIndex}]`, e.entryIndex);
       if (err) return { ok: false, reason: err };
     }
     if (Array.isArray(e.resource.contained)) {
       for (let cIdx = 0; cIdx < e.resource.contained.length; cIdx++) {
         const contained = e.resource.contained[cIdx];
         if (!isRecord(contained) || typeof contained.resourceType !== "string") continue;
-        if (CLINICAL_SUBJECT_RESOURCE_TYPES.has(contained.resourceType)) {
+        if (
+          CLINICAL_SUBJECT_RESOURCE_TYPES.has(contained.resourceType) ||
+          (contained.resourceType === "Device" && contained.patient !== undefined)
+        ) {
           const err = inspectClinicalResource(
             contained,
             `${e.resourceType}[${e.entryIndex}].contained[${cIdx}](${contained.resourceType})`,
+            e.entryIndex,
             e.resource,
           );
           if (err) return { ok: false, reason: err };
@@ -979,7 +1182,9 @@ export function validateSinglePatientScope(
   const subjectKey = effectivePrimaryPatient
     ? effectivePrimaryPatient.entryIndex >= 0
       ? `entry:${effectivePrimaryPatient.entryIndex}`
-      : `contained:${effectivePrimaryPatient.id ?? ""}`
+      : observedKeys.size === 1
+        ? [...observedKeys][0]
+        : `contained:${effectivePrimaryPatient.id ?? ""}`
     : observedKeys.size === 1
       ? [...observedKeys][0]
       : undefined;
@@ -1037,7 +1242,11 @@ function evaluateResourceSubject(
         reason: `${field} resolves to non-Patient resource ${resolved.resourceType}; excluded`,
       };
     }
-    if (scope.primaryPatient && resolved.entryIndex !== scope.primaryPatient.entryIndex) {
+    if (
+      scope.primaryPatient &&
+      (resolved.entryIndex !== scope.primaryPatient.entryIndex ||
+        resolved.resource !== scope.primaryPatient.resource)
+    ) {
       return {
         ok: false,
         field,

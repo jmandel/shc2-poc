@@ -9,12 +9,18 @@ import type {
   MedicationStatus,
   ObservationEntry,
   ProblemClinicalStatus,
+  VerificationStatus,
 } from "./model.d.ts";
 
 const ACTIVE_PROBLEM_STATUSES: ReadonlySet<ProblemClinicalStatus> = new Set([
   "active",
   "recurrence",
   "relapse",
+]);
+
+const EXCLUDED_PROBLEM_VERIFICATION_STATUSES: ReadonlySet<VerificationStatus> = new Set([
+  "entered-in-error",
+  "refuted",
 ]);
 
 const ACTIVE_MEDICATION_STATUSES: ReadonlySet<MedicationStatus> = new Set([
@@ -181,7 +187,7 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
   {
     id: "keep-active-problems-only",
     label: "Keep active problems only",
-    description: "Retain problems with clinicalStatus omitted, active, recurrence, or relapse; omit resolved, inactive, and remission conditions.",
+    description: "Retain problems with clinicalStatus omitted, active, recurrence, or relapse (excluding verificationStatus entered-in-error or refuted); omit resolved, inactive, remission, refuted, and entered-in-error conditions.",
     lossKind: "omission-only",
     clinicalRisk: "moderate",
     setsSubsetted: true,
@@ -192,7 +198,9 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
       }
       const before = next.problems.length;
       const kept = next.problems.filter(
-        (p) => p.clinicalStatus === undefined || ACTIVE_PROBLEM_STATUSES.has(p.clinicalStatus),
+        (p) =>
+          !(p.verificationStatus !== undefined && EXCLUDED_PROBLEM_VERIFICATION_STATUSES.has(p.verificationStatus)) &&
+          (p.clinicalStatus === undefined || ACTIVE_PROBLEM_STATUSES.has(p.clinicalStatus)),
       );
       const dropped = before - kept.length;
       if (dropped === 0) {

@@ -18,7 +18,7 @@ import { HASH_BUCKET_JWS_TYP, type HashBucketPayload } from "../src/auth.ts";
 import { hex, sha256 } from "../src/host.ts";
 import { b64uDecode, b64uEncode } from "../src/shl.ts";
 import { auditWasm } from "../src/wasm-audit.ts";
-import { ML_DSA_65_SIG_BYTES } from "./verifier.ts";
+import { ML_DSA_65_SIG_BYTES, VERIFIER_MAX_MEMORY_PAGES } from "./verifier.ts";
 
 /** FIPS 204 ML-DSA-65 keygen seed (`xi`) length in bytes. */
 export const ML_DSA_65_SEED_BYTES = 32;
@@ -29,9 +29,18 @@ export const ML_DSA_65_RND_BYTES = 32;
 
 export { ML_DSA_65_SIG_BYTES };
 
-/** SHA-256 (lowercase hex) of `verify/ml-dsa-65-demo-signer.wasm`. */
+/** Pinned SHA-256 (lowercase hex) of `verify/ml-dsa-65-demo-signer.wasm`. */
 export const ML_DSA_65_DEMO_SIGNER_WASM_SHA256 =
-  "66972d856f1e8a623b2742153f3ec1e063d23992b903fbfbf6d130669a64f029";
+  "2461fdfa7466422255c6dfa101c26dd0c608ee4e6ed80f79cb22e23e5c935bee";
+
+export interface DemoSignerModuleOptions {
+  /** Override the pinned SHA-256 hex digest (defaults to ML_DSA_65_DEMO_SIGNER_WASM_SHA256). */
+  expectedSha256?: string;
+  /** Skip SHA-256 pin verification (not recommended outside tests). */
+  skipPinCheck?: boolean;
+  /** Skip static WASM audit (default: false). */
+  skipAudit?: boolean;
+}
 
 export interface AkpPrivateJwk {
   kty: "AKP";
@@ -74,23 +83,35 @@ export function decodeMlDsa65PrivateKey(privateKey: Uint8Array | AkpPrivateJwk):
   return bytes;
 }
 
-async function compileDemoSignerModule(wasmBytes: Uint8Array): Promise<WebAssembly.Module> {
+async function compileDemoSignerModule(
+  wasmBytes: Uint8Array,
+  opts?: DemoSignerModuleOptions,
+): Promise<WebAssembly.Module> {
   const digest = hex(await sha256(wasmBytes));
+  const expected = opts?.expectedSha256 ?? ML_DSA_65_DEMO_SIGNER_WASM_SHA256;
+  if (!opts?.skipPinCheck && digest !== expected) {
+    throw new Error(
+      `ML-DSA-65 demo signer WASM SHA-256 mismatch: expected ${expected}, got ${digest}`,
+    );
+  }
+
   let module = compiledCache.get(digest);
   if (module) return module;
 
-  const audit = auditWasm(wasmBytes, { mode: "any", maxMemoryPages: 256 });
-  const unexpectedViolations = audit.violations.filter(
-    (v) => v !== "unexpected export shc_sign_seed (kind 0)",
-  );
-  if (unexpectedViolations.length > 0) {
-    throw new Error(`ML-DSA-65 demo signer WASM failed audit: ${unexpectedViolations[0]}`);
-  }
-  if (audit.sections.includes(2)) {
-    throw new Error("ML-DSA-65 demo signer WASM must not contain an import section");
-  }
-  if (audit.sections.includes(8)) {
-    throw new Error("ML-DSA-65 demo signer WASM must not contain a start section");
+  if (!opts?.skipAudit) {
+    const audit = auditWasm(wasmBytes, {
+      mode: "signer",
+      maxMemoryPages: VERIFIER_MAX_MEMORY_PAGES,
+    });
+    if (audit.violations.length > 0) {
+      throw new Error(`ML-DSA-65 demo signer WASM failed audit: ${audit.violations[0]}`);
+    }
+    if (audit.sections.includes(2)) {
+      throw new Error("ML-DSA-65 demo signer WASM must not contain an import section");
+    }
+    if (audit.sections.includes(8)) {
+      throw new Error("ML-DSA-65 demo signer WASM must not contain a start section");
+    }
   }
 
   module = await WebAssembly.compile(wasmBytes);
@@ -114,6 +135,7 @@ export async function signMlDsa65Wasm(
   privKeyBytes: Uint8Array,
   message: Uint8Array,
   rnd32?: Uint8Array,
+  opts?: DemoSignerModuleOptions,
 ): Promise<Uint8Array> {
   if (
     privKeyBytes.length !== ML_DSA_65_SEED_BYTES &&
@@ -129,7 +151,7 @@ export async function signMlDsa65Wasm(
     throw new Error(`ML-DSA-65 rnd32 must be ${ML_DSA_65_RND_BYTES} bytes, got ${rnd.length}`);
   }
 
-  const module = await compileDemoSignerModule(wasmBytes);
+  const module = await compileDemoSignerModule(wasmBytes, opts);
   // Fresh instance per sign call: zero state shared or retained across calls.
   const { exports } = await WebAssembly.instantiate(module, {});
   const memory = exports.memory as WebAssembly.Memory;

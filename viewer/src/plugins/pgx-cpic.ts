@@ -6,8 +6,23 @@
  * CPIC DetectedIssue drug-gene alerts into a severity-grouped clinical decision support view
  * and pharmacogene matrix table.
  */
-import { esc } from "../render.ts";
-import type { CodecRenderer, RenderContext, RenderedView } from "../renderers.ts";
+import { bundleResources, codingsOf, esc, pluginCssFor, profilesOf } from "./shared.ts";
+import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
+
+const PGX_OBS_LOINC = new Set(["84413-4", "53040-2"]);
+
+export function scorePgxCpic(bundle: any): number {
+  let score = 0;
+  for (const r of bundleResources(bundle)) {
+    if (r.resourceType === "DiagnosticReport") {
+      if (profilesOf(r).some((p) => p.includes("genomics-reporting"))) return 100;
+      if (codingsOf(r.code).some((c) => c.code === "51969-4")) score = Math.max(score, 85);
+    } else if (r.resourceType === "Observation") {
+      if (codingsOf(r.code).some((c) => PGX_OBS_LOINC.has(c.code))) score = Math.max(score, 85);
+    }
+  }
+  return score;
+}
 
 type Severity = "high" | "moderate" | "low";
 
@@ -72,7 +87,16 @@ function findGeneComponent(obs: any): { gene: string; hgncId: string; hgncSymbol
 }
 
 function isSafeHttpUrl(url: string): boolean {
-  return /^https?:\/\/\S+$/i.test(url);
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+    if (u.username || u.password) return false;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function parseBundle(bundle: any): {
@@ -264,7 +288,7 @@ function parseBundle(bundle: any): {
       implication = implication.slice(colonIdx + 2).trim();
     }
 
-    const guidelineUrl = typeof r.reference === "string" && isSafeHttpUrl(r.reference) ? r.reference : "";
+    const guidelineUrl = typeof r.reference === "string" && isSafeHttpUrl(r.reference) ? r.reference.trim() : "";
 
     const alert: AlertItem = {
       id: String(r.id ?? `alert-${alerts.length + 1}`),
@@ -395,7 +419,7 @@ function renderGeneMatrix(genes: GeneRow[]): string {
 </section>`;
 }
 
-const STYLE = `<style>
+const CSS = `
 .pgx-meta-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-3); font-size: var(--fs-sm); color: var(--fg-2); }
 .pgx-meta-row strong { color: var(--fg-1); }
 .pgx-kpi-high { border-color: #b91c1c; background: #fef2f2; }
@@ -448,7 +472,7 @@ const STYLE = `<style>
 .pgx-dtag-high { background: #fef2f2; border: 1px solid #dc2626; color: #991b1b; }
 .pgx-dtag-mod { background: #fffbeb; border: 1px solid #d97706; color: #92400e; }
 .pgx-dtag-low { background: #eff6ff; border: 1px solid #2563eb; color: #1e40af; }
-</style>`;
+`;
 
 export const renderPgxCpic: CodecRenderer = (ctx: RenderContext): RenderedView => {
   const { patientName, patientBirthDate, labName, testDate, reportTitle, conclusion, genes, alerts } = parseBundle(ctx.bundle);
@@ -509,7 +533,7 @@ ${badge}
 ${metaRow}
 <p class="meta">${esc(ctx.label)}</p>
 </header>
-${STYLE}
+${pluginCssFor({ id: "pgx-cpic", css: CSS })}
 ${kpis}
 ${renderAlertsSection(alerts, genes.length)}
 ${renderGeneMatrix(genes)}
@@ -525,4 +549,12 @@ ${conclusionBlock}`;
     },
     downloadName: `pgx-cpic-${slug || "panel"}.fhir.json`,
   };
+};
+
+export const pgxCpicPlugin: ViewerPlugin = {
+  id: "pgx-cpic",
+  label: "Pharmacogenomics (CPIC)",
+  canRender: scorePgxCpic,
+  render: renderPgxCpic,
+  css: CSS,
 };

@@ -23,7 +23,7 @@ import {
   type Bbt, type Bleeding, type Code, type CodeableConcept, type ConceptKey, type CustomComponent,
   type CustomComponentsEntry, type CustomComponentValue, type CycleLog, type DateTime, type FhirDateTime,
   type Interval, type MedDose, type Procedure, type Question, type ShlInput, type SkinTemp, type TempEntry,
-} from "./model.ts";
+} from "./model-lib.ts";
 
 type Json = any;
 /** Every fact's subject: the Patient at resource:0 (toBundle writes a fresh copy into each fact). */
@@ -671,7 +671,7 @@ export function fromBundle(bundle: Json): CycleLog {
             k = { def };
             c.comps!.set(kc, k);
           }
-          if (k.def.valueType !== vt || (vt === "quantity" && (k.def.unit !== x.valueQuantity.code || !ucumOk(x.valueQuantity))) || seenK.has(kc))
+          if (k.def.valueType !== vt || (k.def.valueType === "quantity" && (k.def.unit !== x.valueQuantity.code || !ucumOk(x.valueQuantity))) || seenK.has(kc))
             throw new Error(`component ${kc} of ${code} mixes value types or units, or repeats`);
           seenK.add(kc);
           compVals.push({ code: kcCC, value: valueOf(x, vt) });

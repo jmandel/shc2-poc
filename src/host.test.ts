@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  callAbiExport,
   callCodecExport,
   CodecError,
   DEFAULT_LIMITS,
@@ -16,6 +17,8 @@ import {
   sha256,
   validateBundle,
 } from "./host.ts";
+import { b64uDecode, b64uEncode, concatBytes } from "./encoding.ts";
+import { validateRegistryEntry as validateRegistryEntryCore, verifyModuleSha256 } from "./registry-core.ts";
 import { loadRegistry, resolve, validateRegistryEntry } from "./registry.ts";
 import { bytesToDigits, digitCountForBytes, qrVersionForBytes, toQr, toViewerQr } from "./transport.ts";
 import { auditWasm } from "./wasm-audit.ts";
@@ -604,5 +607,32 @@ describe("Finding #9: registry.ts mandatory sha256 pins", () => {
     expect(bad.status).toBe(1);
     expect(bad.text.length).toBeGreaterThan(0);
     await expect(encodeCodec(compiled, "not-json")).rejects.toThrow(CodecError);
+
+    // Generalized callCodecExport / callAbiExport works on custom ABI exports (e.g., cy_trace)
+    const toolsWasm = new Uint8Array(readFileSync(join(repoRoot, "codecs/cycle-log/cycle-log-tools.wasm")));
+    const toolsMod = await WebAssembly.compile(toolsWasm);
+    const cycleWasm = new Uint8Array(readFileSync(join(repoRoot, "codecs/cycle-log/cycle-log.wasm")));
+    const cycleMod = await WebAssembly.compile(cycleWasm);
+    const minimalCycle = readFileSync(join(repoRoot, "codecs/cycle-log/examples/minimal.model.json"), "utf8");
+    const encodedCycle = await callCodecExport(cycleMod, "shc_encode", minimalCycle);
+    expect(encodedCycle.status).toBe(0);
+    const traced = await callAbiExport(toolsMod, "cy_trace", encodedCycle.bytes);
+    expect(traced.status).toBe(0);
+    expect(JSON.parse(traced.text)).toHaveProperty("symbols");
+  });
+
+  test("src/encoding.ts and src/registry-core.ts primitives work browser-safely", async () => {
+    const a = new Uint8Array([0, 1, 2]);
+    const b = new Uint8Array([253, 254, 255]);
+    const joined = concatBytes(a, new Uint8Array(0), b);
+    expect(joined).toEqual(new Uint8Array([0, 1, 2, 253, 254, 255]));
+    expect(b64uDecode(b64uEncode(joined))).toEqual(joined);
+    expect(() => b64uDecode("A")).toThrow(/invalid base64url/);
+    expect(() => b64uDecode("AB")).toThrow(/non-zero trailing padding bits/);
+    expect(() => b64uDecode("a$")).toThrow(/not base64url/);
+
+    const digest = hex(await sha256(joined));
+    expect(await verifyModuleSha256(joined, digest, "test-mod")).toBe(digest);
+    expect(validateRegistryEntryCore).toBe(validateRegistryEntry);
   });
 });

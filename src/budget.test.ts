@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+  applyBudgetSteps,
   BUDGET_LOSS_RANK,
   evaluateBudgetSteps,
   fitToBudget,
@@ -31,8 +32,7 @@ import type { EcgStrip, EcgStripInput } from "../codecs/ecg-strip/model.d.ts";
 import { BUDGET_STEPS as GROWTH_STEPS } from "../codecs/growth-chart/budget.ts";
 import type { GrowthChart } from "../codecs/growth-chart/model.d.ts";
 
-import { BUDGET_STEPS as PEDIGREE_STEPS } from "../codecs/genetic-pedigree/budget.ts";
-import type { GeneticPedigree } from "../codecs/genetic-pedigree/model.d.ts";
+import { BUDGET_STEPS as PEDIGREE_STEPS, type GeneticPedigree } from "../codecs/genetic-pedigree/budget.ts";
 
 import { BUDGET_STEPS as ONC_STEPS } from "../codecs/oncology-mcode/budget.ts";
 import type { OncologySummary } from "../codecs/oncology-mcode/model.d.ts";
@@ -265,6 +265,153 @@ describe("src/budget.ts core contract", () => {
     expect(evalRes.cumulative[0]!.measurement.subsetted).toBe(false);
     expect(evalRes.cumulative[1]!.measurement.subsetted).toBe(true);
   });
+
+  test("[M6] fitToBudget fallback compares effective total bytes (cardBytes + reserveShlinkBytes) so subsetted states never exceed original", async () => {
+    type ToyModel = { payload: number; stage: number };
+    const encodeToy = (m: ToyModel) => new Uint8Array(m.payload).fill(0x22);
+
+    const steps: BudgetStep<ToyModel>[] = [
+      {
+        id: "tiny-subset",
+        label: "Tiny subsetting save",
+        description: "Saves 30 bytes but triggers shlink reservation",
+        lossKind: "omission-only",
+        clinicalRisk: "low",
+        setsSubsetted: true,
+        apply(m) {
+          if (m.stage >= 1) return { model: { ...m }, changed: false, receipt: "Already applied" };
+          return {
+            model: { payload: m.payload - 30, stage: 1 },
+            changed: true,
+            receipt: "Saved 30 bytes",
+          };
+        },
+      },
+      {
+        id: "bigger-subset",
+        label: "Larger subsetting save",
+        description: "Saves 250 more bytes",
+        lossKind: "coarsening",
+        clinicalRisk: "moderate",
+        setsSubsetted: true,
+        apply(m) {
+          if (m.stage >= 2) return { model: { ...m }, changed: false, receipt: "Already applied" };
+          return {
+            model: { payload: m.payload - 250, stage: 2 },
+            changed: true,
+            receipt: "Saved 250 bytes",
+          };
+        },
+      },
+    ];
+
+    // Original: 1800 B (effective 1800 B). With maxLossKind="omission-only" and reserveShlinkBytes=150,
+    // tiny-subset is 1770 B + 150 B reserve = 1920 B (> 1800 B), so fallback MUST keep original!
+    const keepOriginal = await fitToBudget({ payload: 1800, stage: 0 }, steps, encodeToy, {
+      targetQrVersion: 22,
+      maxLossKind: "omission-only",
+      reserveShlinkBytes: 150,
+    });
+    expect(keepOriginal.fits).toBe(false);
+    expect(keepOriginal.appliedStepIds).toEqual([]);
+    expect(keepOriginal.subsetted).toBe(false);
+    expect(keepOriginal.cardBytes).toBe(1800);
+
+    // When bigger-subset is also permitted: 1520 B + 150 B reserve = 1670 B (< 1800 B), so fallback picks it!
+    const pickSmallerEffective = await fitToBudget({ payload: 1800, stage: 0 }, steps, encodeToy, {
+      targetQrVersion: 22,
+      maxLossKind: "coarsening",
+      reserveShlinkBytes: 150,
+    });
+    expect(pickSmallerEffective.fits).toBe(false);
+    expect(pickSmallerEffective.appliedStepIds).toEqual(["tiny-subset", "bigger-subset"]);
+    expect(pickSmallerEffective.subsetted).toBe(true);
+    expect(pickSmallerEffective.cardBytes).toBe(1520);
+  });
+
+  test("applyBudgetSteps applies selected steps in order, skips no-ops, encodes once, and measures reserveShlinkBytes", async () => {
+    type ToyModel = { payload: number; notes: boolean; history: boolean };
+    let encodeCalls = 0;
+    const encodeToy = (m: ToyModel) => {
+      encodeCalls++;
+      return new Uint8Array(m.payload).fill(0x33);
+    };
+
+    const steps: BudgetStep<ToyModel>[] = [
+      {
+        id: "lossless-noop",
+        label: "Lossless no-op",
+        description: "Does nothing",
+        lossKind: "lossless-semantic",
+        clinicalRisk: "none",
+        setsSubsetted: false,
+        apply(m) {
+          return { model: { ...m }, changed: false, receipt: "Already optimal" };
+        },
+      },
+      {
+        id: "drop-notes",
+        label: "Drop notes",
+        description: "Drops notes (200 B)",
+        lossKind: "omission-only",
+        clinicalRisk: "low",
+        setsSubsetted: true,
+        apply(m) {
+          if (!m.notes) return { model: { ...m }, changed: false, receipt: "No notes" };
+          return { model: { ...m, payload: m.payload - 200, notes: false }, changed: true, receipt: "Dropped notes" };
+        },
+      },
+      {
+        id: "trim-history",
+        label: "Trim history",
+        description: "Trims history (500 B)",
+        lossKind: "coarsening",
+        clinicalRisk: "moderate",
+        setsSubsetted: true,
+        apply(m) {
+          if (!m.history) return { model: { ...m }, changed: false, receipt: "No history" };
+          return { model: { ...m, payload: m.payload - 500, history: false }, changed: true, receipt: "Trimmed history" };
+        },
+      },
+    ];
+
+    const orig: ToyModel = { payload: 1400, notes: true, history: true };
+
+    // Empty selection encodes once without subsetting
+    encodeCalls = 0;
+    const none = await applyBudgetSteps(orig, [], encodeToy, { targetQrVersion: 25 });
+    expect(encodeCalls).toBe(1);
+    expect(none.cardBytes).toBe(1400);
+    expect(none.appliedStepIds).toEqual([]);
+    expect(none.receipts).toEqual([]);
+    expect(none.subsetted).toBe(false);
+    expect(none.shlinkRecommended).toBe(false);
+    expect(none.fits).toBe(false);
+
+    // Explicit subset with a no-op included: skips no-op, applies drop-notes + trim-history, encodes once
+    encodeCalls = 0;
+    const applied = await applyBudgetSteps(orig, steps, encodeToy, {
+      targetQrVersion: 25,
+      reserveShlinkBytes: 100,
+    });
+    expect(encodeCalls).toBe(1);
+    expect(applied.cardBytes).toBe(700);
+    expect(applied.appliedStepIds).toEqual(["drop-notes", "trim-history"]);
+    expect(applied.receipts).toEqual(["Dropped notes", "Trimmed history"]);
+    expect(applied.subsetted).toBe(true);
+    expect(applied.shlinkRecommended).toBe(true);
+    expect(applied.fits).toBe(true);
+    expect(applied.model).toEqual({ payload: 700, notes: false, history: false });
+
+    // Large reserveShlinkBytes pushes 700 + 800 = 1500 B over V25-L
+    const overWithReserve = await applyBudgetSteps(orig, [steps[1]!, steps[2]!], encodeToy, {
+      targetQrVersion: 25,
+      reserveShlinkBytes: 800,
+    });
+    expect(overWithReserve.cardBytes).toBe(700);
+    expect(overWithReserve.fits).toBe(false);
+    expect(overWithReserve.qrVersion).toBeGreaterThan(25);
+  });
 });
 
 describe("codecs/cgm-agp/budget.ts", () => {
@@ -295,18 +442,33 @@ describe("codecs/cgm-agp/budget.ts", () => {
     expect(fitted.cardBytes).toBeLessThan(evalRes.original.cardBytes);
   });
 
-  test("thin-15m-preserve-excursions keeps 100% of < 70 and > 250 readings; thin-tir-exact-step3 has 0 hypo error and 0.00% TIR drift", () => {
+  test("[H1] thin-tir-exact-step3 precedes uniform 15m cadence; 0.00% TIR drift for quantization and accurate unweighted AGP for uniform 15m", () => {
+    const tirIdx = CGM_STEPS.findIndex((s) => s.id === "thin-tir-exact-step3");
+    const cadenceIdx = CGM_STEPS.findIndex((s) => s.id === "thin-15m-uniform");
+    expect(tirIdx).toBeGreaterThanOrEqual(0);
+    expect(cadenceIdx).toBeGreaterThan(tirIdx);
+
     const t1d14 = loadExample<CgmRecord>("cgm-agp", "t1d-variable-14d.json");
-    const step15m = CGM_STEPS.find((s) => s.id === "thin-15m-preserve-excursions")!;
+    const step15m = CGM_STEPS[cadenceIdx]!;
     const res15m = step15m.apply(t1d14);
     expect(res15m.changed).toBe(true);
     expect(res15m.model.readings.length).toBeLessThan(t1d14.readings.length);
 
-    const origExcursions = t1d14.readings.filter((r) => r.mgdl < 70 || r.mgdl > 250);
-    const keptExcursions = res15m.model.readings.filter((r) => r.mgdl < 70 || r.mgdl > 250);
-    expect(keptExcursions).toEqual(origExcursions);
+    // Uniform 15m cadence keeps unweighted AGP TIR/TBR/TAR percentages accurate within 1 pp
+    const agpPcts = (readings: Array<{ mgdl: number }>) => {
+      const n = readings.length;
+      const tbr = (readings.filter((r) => r.mgdl < 70).length / n) * 100;
+      const tir = (readings.filter((r) => r.mgdl >= 70 && r.mgdl <= 180).length / n) * 100;
+      const tar = (readings.filter((r) => r.mgdl > 180).length / n) * 100;
+      return { tbr, tir, tar };
+    };
+    const origPct = agpPcts(t1d14.readings);
+    const unifPct = agpPcts(res15m.model.readings);
+    expect(Math.abs(unifPct.tbr - origPct.tbr)).toBeLessThan(1.0);
+    expect(Math.abs(unifPct.tir - origPct.tir)).toBeLessThan(1.0);
+    expect(Math.abs(unifPct.tar - origPct.tar)).toBeLessThan(1.0);
 
-    const stepTir = CGM_STEPS.find((s) => s.id === "thin-tir-exact-step3")!;
+    const stepTir = CGM_STEPS[tirIdx]!;
     const resTir = stepTir.apply(t1d14);
     expect(resTir.changed).toBe(true);
 
@@ -392,6 +554,40 @@ describe("codecs/ips-full/budget.ts", () => {
     expect(next.problems![0]!.code.text).toBeUndefined();
     expect(next.problems![1]!.code.text).toBe("Uncontrolled essential hypertension");
   });
+
+  test("[H7] keep-active-problems-only excludes entered-in-error and refuted problems even when clinicalStatus is omitted", async () => {
+    const base = loadExample<IpsClinicalModel>("ips-full", "hybrid-ips-with-shlink.model.json");
+    const augmented: IpsClinicalModel = structuredClone(base);
+    augmented.problems = [
+      {
+        code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] },
+        clinicalStatus: "active",
+        verificationStatus: "confirmed",
+      },
+      {
+        // Per FHIR con-3, entered-in-error omits clinicalStatus
+        code: { coding: [{ system: "http://snomed.info/sct", code: "38341003" }] },
+        verificationStatus: "entered-in-error",
+      },
+      {
+        // Refuted diagnosis with omitted clinicalStatus
+        code: { coding: [{ system: "http://snomed.info/sct", code: "195967001" }] },
+        verificationStatus: "refuted",
+      },
+      {
+        // Confirmed problem with omitted clinicalStatus -> retained
+        code: { coding: [{ system: "http://snomed.info/sct", code: "73211009" }] },
+        verificationStatus: "confirmed",
+      },
+    ];
+    await assertUniversalStepInvariants("ips-full-ver-status", IPS_STEPS, augmented, encodeIps);
+
+    const step = IPS_STEPS.find((s) => s.id === "keep-active-problems-only")!;
+    const res = step.apply(augmented);
+    expect(res.changed).toBe(true);
+    const next = res.model as IpsClinicalModel;
+    expect(next.problems!.map((p) => p.code.coding![0]!.code)).toEqual(["44054006", "73211009"]);
+  });
 });
 
 describe("codecs/bp-smbp/budget.ts", () => {
@@ -420,9 +616,32 @@ describe("codecs/bp-smbp/budget.ts", () => {
     };
     await assertUniversalStepInvariants("bp-smbp-dup", BP_STEPS, dupLog, encodeBp);
     const collapseStep = BP_STEPS.find((s) => s.id === "keep-one-am-pm-per-day")!;
+    expect(collapseStep.clinicalRisk).toBe("moderate");
+    expect(collapseStep.description.toLowerCase()).toContain("bias");
     const collapsed = collapseStep.apply(dupLog);
     expect(collapsed.changed).toBe(true);
     expect(collapsed.model.readings.map((r) => r.systolicMmHg)).toEqual([141, 120, 138]);
+  });
+
+  test("[M2] keep-one-am-pm-per-day never discards readings with irregularPulse: true", async () => {
+    const dupWithAfib: BpSmbpRecord = {
+      ...structuredClone(loadExample<BpSmbpRecord>("bp-smbp", "minimal-7d.json")),
+      defaultPosture: "sitting",
+      readings: [
+        { time: "2026-04-01T07:10-05:00", systolicMmHg: 126, diastolicMmHg: 78, irregularPulse: true },
+        { time: "2026-04-01T07:15-05:00", systolicMmHg: 142, diastolicMmHg: 86 },
+        { time: "2026-04-01T07:20-05:00", systolicMmHg: 134, diastolicMmHg: 82 },
+        { time: "2026-04-01T19:00-05:00", systolicMmHg: 148, diastolicMmHg: 88, irregularPulse: true },
+        { time: "2026-04-01T19:05-05:00", systolicMmHg: 136, diastolicMmHg: 84 },
+      ],
+    };
+    await assertUniversalStepInvariants("bp-smbp-afib", BP_STEPS, dupWithAfib, encodeBp);
+    const collapseStep = BP_STEPS.find((s) => s.id === "keep-one-am-pm-per-day")!;
+    const collapsed = collapseStep.apply(dupWithAfib);
+    expect(collapsed.changed).toBe(true);
+    // 134 (lower non-irregular AM reading) dropped; both irregularPulse readings preserved!
+    expect(collapsed.model.readings.map((r) => r.systolicMmHg)).toEqual([126, 142, 148, 136]);
+    expect(collapsed.model.readings.filter((r) => r.irregularPulse === true)).toHaveLength(2);
   });
 });
 
@@ -445,6 +664,29 @@ describe("codecs/eye-exam/budget.ts", () => {
     expect(rxLatest.model.prescriptions).toHaveLength(1);
     expect((await encodeEye(rxLatest.model)).length).toBeGreaterThan(0);
   });
+
+  test("[L3] unsorted eye-exam draft visits are sorted chronologically before slicing last 3 or latest", () => {
+    const poag = loadExample<EyeExamRecord>("eye-exam", "poag-glaucoma-3yr.json");
+    const unsorted: EyeExamRecord = {
+      ...structuredClone(poag),
+      visits: [...structuredClone(poag.visits)].reverse(),
+    };
+    const expectedChron = [...poag.visits]
+      .map((v: { date: string; timeHhMm?: string }) => `${v.date}|${v.timeHhMm ?? ""}`)
+      .sort();
+
+    const last3 = EYE_STEPS.find((s) => s.id === "keep-last-3-visits")!.apply(unsorted);
+    expect(last3.changed).toBe(true);
+    expect(
+      last3.model.visits.map((v: { date: string; timeHhMm?: string }) => `${v.date}|${v.timeHhMm ?? ""}`),
+    ).toEqual(expectedChron.slice(-3));
+
+    const latest = EYE_STEPS.find((s) => s.id === "keep-latest-visit-and-rx")!.apply(unsorted);
+    expect(latest.changed).toBe(true);
+    expect(
+      latest.model.visits.map((v: { date: string; timeHhMm?: string }) => `${v.date}|${v.timeHhMm ?? ""}`),
+    ).toEqual(expectedChron.slice(-1));
+  });
 });
 
 describe("codecs/ecg-strip/budget.ts", () => {
@@ -456,16 +698,65 @@ describe("codecs/ecg-strip/budget.ts", () => {
     await assertUniversalStepInvariants("ecg-strip", ECG_STEPS, afib, encodeEcg);
     await assertUniversalStepInvariants("ecg-strip", ECG_STEPS, nsr, encodeEcg);
 
-    // Verify 500 Hz strip is also strictly idempotent under downsample-half-rate
+    // Verify 500 Hz strip splits cleanly into 500 -> 250 Hz and 250 -> 125 Hz 2x anti-aliased steps
     const strip500: EcgStrip = {
       ...structuredClone(afib),
       sampleRateHz: 500,
       leads: [{ lead: "MLII", samples: afib.leads[0]!.samples.slice(0, 1000) }],
     };
     await assertUniversalStepInvariants("ecg-strip-500hz", ECG_STEPS, strip500, encodeEcg);
-    const ds500 = ECG_STEPS.find((s) => s.id === "downsample-half-rate")!.apply(strip500);
-    expect(ds500.changed).toBe(true);
-    expect((ds500.model as EcgStrip).sampleRateHz).toBe(125);
+    const ds250 = ECG_STEPS.find((s) => s.id === "downsample-to-250hz")!.apply(strip500);
+    expect(ds250.changed).toBe(true);
+    expect((ds250.model as EcgStrip).sampleRateHz).toBe(250);
+
+    const ds125 = ECG_STEPS.find((s) => s.id === "downsample-half-rate")!.apply(ds250.model);
+    expect(ds125.changed).toBe(true);
+    expect((ds125.model as EcgStrip).sampleRateHz).toBe(125);
+  });
+
+  test("[H3] ECG anti-aliasing filter attenuates Nyquist noise, preserves DC, and guards odd sample rates", async () => {
+    const nsr = loadExample<EcgStrip>("ecg-strip", "nsr.json");
+
+    // Nyquist oscillation (+100, -100, ...) would alias to constant +100 under naive point-dropping,
+    // but [1, 2, 1]/4 triangular pre-filter attenuates interior samples to 0!
+    const nyquistStrip: EcgStrip = {
+      ...structuredClone(nsr),
+      sampleRateHz: 500,
+      leads: [
+        {
+          lead: "MLII",
+          samples: Array.from({ length: 20 }, (_, i) => (i % 2 === 0 ? 100 : -100)),
+        },
+      ],
+    };
+    const filtered = ECG_STEPS.find((s) => s.id === "downsample-to-250hz")!.apply(nyquistStrip);
+    expect(filtered.changed).toBe(true);
+    const outSamples = (filtered.model as EcgStrip).leads[0]!.samples;
+    // Interior samples (indices 1..end-1) are exactly 0 instead of aliased +100
+    expect(outSamples.slice(1, -1)).toEqual(Array(outSamples.length - 2).fill(0));
+
+    // DC signal is preserved exactly
+    const dcStrip: EcgStrip = {
+      ...structuredClone(nsr),
+      sampleRateHz: 500,
+      leads: [{ lead: "MLII", samples: Array(20).fill(42) }],
+    };
+    const dcOut = ECG_STEPS.find((s) => s.id === "downsample-to-250hz")!.apply(dcStrip);
+    expect((dcOut.model as EcgStrip).leads[0]!.samples).toEqual(Array(10).fill(42));
+
+    // Odd sample rate (333 Hz) is strictly guarded so timing/QTc never suffers rounding drift
+    const oddStrip: EcgStrip = {
+      ...structuredClone(nsr),
+      sampleRateHz: 333,
+      leads: [{ lead: "MLII", samples: nsr.leads[0]!.samples.slice(0, 333) }],
+    };
+    await assertUniversalStepInvariants("ecg-strip-odd333", ECG_STEPS, oddStrip, encodeEcg);
+    const oddStep1 = ECG_STEPS.find((s) => s.id === "downsample-to-250hz")!.apply(oddStrip);
+    const oddStep2 = ECG_STEPS.find((s) => s.id === "downsample-half-rate")!.apply(oddStrip);
+    expect(oddStep1.changed).toBe(false);
+    expect(oddStep2.changed).toBe(false);
+    expect((oddStep1.model as EcgStrip).sampleRateHz).toBe(333);
+    expect((oddStep2.model as EcgStrip).sampleRateHz).toBe(333);
   });
 
   test("afib (360 Hz / 5 µV, V33-L) fits <= V25-L via fitToBudget", async () => {
@@ -505,6 +796,20 @@ describe("codecs/growth-chart/budget.ts", () => {
 
     const evalPre = await evaluateBudgetSteps(preterm, GROWTH_STEPS, encodeGrowth);
     expect(evalPre.individual[0]!.savedBytes).toBeGreaterThan(0);
+  });
+
+  test("[L3] unsorted growth-chart draft visits are sorted chronologically before keeping key checkpoints", () => {
+    const full18 = loadExample<GrowthChart>("growth-chart", "full-childhood-0-to-18y.json");
+    const unsorted: GrowthChart = {
+      ...structuredClone(full18),
+      visits: [...structuredClone(full18.visits)].reverse(),
+    };
+    const res = GROWTH_STEPS.find((s) => s.id === "keep-key-age-checkpoints")!.apply(unsorted);
+    expect(res.changed).toBe(true);
+    expect(res.model.visits[0]!.date).toBe(full18.visits[0]!.date);
+    expect(res.model.visits.slice(-6).map((v) => v.date)).toEqual(
+      full18.visits.slice(-6).map((v) => v.date),
+    );
   });
 });
 
@@ -572,9 +877,14 @@ describe("codecs/genetic-pedigree/budget.ts", () => {
 
     const afterNotes = PEDIGREE_STEPS[0]!.apply(synth);
     expect(afterNotes.changed).toBe(true);
-    // Required customLabel for condition === "other" is preserved; optional customLabel on breast-cancer dropped
+    expect(afterNotes.model.ancestryNotes).toBeUndefined();
+    // [H7] customLabel preserved for BOTH condition === "other" AND built-in conditions (clinical subtype!)
     expect(afterNotes.model.members[0]!.conditions![0]!.customLabel).toBe("Rare connective tissue disorder");
-    expect(afterNotes.model.members[3]!.conditions![0]!.customLabel).toBeUndefined();
+    expect(afterNotes.model.members[3]!.conditions![0]!.customLabel).toBe("ER+ invasive ductal");
+
+    // [H7] drop-unaffected-leaf-relatives is classified moderate risk with Bayesian/Mendelian impact warning
+    expect(PEDIGREE_STEPS[1]!.clinicalRisk).toBe("moderate");
+    expect(PEDIGREE_STEPS[1]!.description.toLowerCase()).toMatch(/mendelian|bayesian/);
 
     const afterPrune = PEDIGREE_STEPS[1]!.apply(afterNotes.model);
     expect(afterPrune.changed).toBe(true);
@@ -596,6 +906,12 @@ describe("codecs/oncology-mcode/budget.ts", () => {
     const evalBreast = await evaluateBudgetSteps(breast, ONC_STEPS, encodeOnc);
     expect(evalBreast.individual[0]!.savedBytes).toBeGreaterThan(0);
 
+    // [H2] drop-optional-notes MUST preserve lifetime cumulativeCardiotoxicNote safety alert
+    const afterDropNotes = ONC_STEPS[0]!.apply(breast);
+    expect(afterDropNotes.changed).toBe(true);
+    expect(afterDropNotes.model.regimens![0]!.cumulativeCardiotoxicNote).toBe("Doxorubicin 240 mg/m2");
+    expect(afterDropNotes.model.regimens![0]!.cyclesCompleted).toBeUndefined();
+
     const multiRegimen: OncologySummary = {
       ...structuredClone(breast),
       regimens: [
@@ -604,12 +920,19 @@ describe("codecs/oncology-mcode/budget.ts", () => {
         { name: "Regimen 3", intent: "palliative", status: "completed", startDate: "2022-01-01", endDate: "2023-08-01" },
         { name: "Regimen 4", intent: "maintenance", status: "active", startDate: "2024-01-01" },
         { name: "Regimen 5", intent: "palliative", status: "on-hold", startDate: "2025-02-01" },
+        { name: "Regimen 6", intent: "adjuvant", status: "intended", startDate: "2026-06-01" },
       ],
     };
     await assertUniversalStepInvariants("oncology-mcode-multi", ONC_STEPS, multiRegimen, encodeOnc);
     const narrowed = ONC_STEPS[1]!.apply(multiRegimen);
     expect(narrowed.changed).toBe(true);
-    expect(narrowed.model.regimens!.map((r) => r.name)).toEqual(["Regimen 3", "Regimen 4", "Regimen 5"]);
+    // [H2] intended regimen preserved alongside active, on-hold, and single most recent completed/stopped
+    expect(narrowed.model.regimens!.map((r) => r.name)).toEqual([
+      "Regimen 3",
+      "Regimen 4",
+      "Regimen 5",
+      "Regimen 6",
+    ]);
   });
 });
 

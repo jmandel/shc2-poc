@@ -8,7 +8,7 @@
  * for terminology, the network), not a test.
  */
 import { beforeAll, describe, expect, test } from "bun:test";
-import { BBT_RANGE, FLOW_VALUE, OBS, QUESTIONS, QUESTION_NAMES, SKIN_TEMP_RANGE, emptyModel, normalize, type CycleLog } from "../model.ts";
+import { BBT_RANGE, FLOW_VALUE, OBS, QUESTIONS, QUESTION_NAMES, SKIN_TEMP_RANGE, emptyModel, normalize, type CycleLog } from "../model-lib.ts";
 import { KEY_ORDER, PROFILE_URL, fromBundle, profileNameOf, toBundle } from "../to-bundle.ts";
 import { emit, profiles, sources } from "./corpus.ts";
 import { checkBundle, type Profiles } from "./check.ts";

@@ -6,10 +6,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SAMPLES } from "../codecs/cycle-log/sample.ts";
-import { normalize } from "../codecs/cycle-log/model.ts";
+import { normalize } from "../codecs/cycle-log/model-lib.ts";
 import { stringify, toBundle } from "../codecs/cycle-log/to-bundle.ts";
-import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
-import type { FhirGenericInput } from "../codecs/fhir-generic/model.d.ts";
 import { CHECK_BYTES, ES384_SIG_BYTES, pack } from "../src/card.ts";
 import { encodeCodec, hex, runCodec, sha256 } from "../src/host.ts";
 import { qrToSvg } from "../src/qr.ts";
@@ -20,9 +18,14 @@ import { OUT_OF_VOCABULARY } from "./shared/build-page.ts";
 import { esc, num, page } from "./layout.ts";
 import { REPO } from "./nav.ts";
 import { PAGE_NAMES, qrVersionText, sampleTitle, TERMS } from "./shared/terms.ts";
-import type { MeasuredExtensionCodec } from "./extensions.ts";
 import type { DemoIssuerBundle } from "./demo-issuer.ts";
-import { FHIR_GENERIC_EXAMPLES } from "./catalog.ts";
+import {
+  getMeasuredSamples,
+  loadMeasurements,
+  measureFhirGenericSamples,
+  type MeasuredExtensionCodec,
+  type MeasurementsFile,
+} from "../tools/codec-catalog.ts";
 
 const repo = join(import.meta.dir, "..");
 const utf8 = new TextEncoder();
@@ -213,66 +216,29 @@ interface ShowcaseTile {
   viewHref: string;
 }
 
-interface MeasurementsSnapshot {
-  codecs: Record<
-    string,
-    {
-      samples: {
-        name: string;
-        cardBytes: number;
-        qrL: number | null;
-        fhirBytes: number;
-        origJsonBytes?: number;
-        entries: number;
-        deflateBytes?: number;
-        rawDeflateBytes?: number;
-        deflateQrL?: number | null;
-        ratio: number;
-      }[];
-    }
-  >;
-  demoCards?: {
-    id: string;
-    cardBytes: number;
-    qrL: number | null;
-    shlPath?: string | null;
-    shlJweBytes?: number | null;
-  }[];
-}
-
-function readMeasurementsSnapshot(): MeasurementsSnapshot | null {
+function readMeasurementsSnapshot(): MeasurementsFile | null {
   const p = join(repo, "measurements/codecs.json");
   if (!existsSync(p)) return null;
-  return JSON.parse(readFileSync(p, "utf8")) as MeasurementsSnapshot;
+  return loadMeasurements();
 }
 
 async function measureGenericChildhoodVaccines(fhirGenericId: number): Promise<ShowcaseTile> {
-  const childhoodSpec = FHIR_GENERIC_EXAMPLES.find((e) => e.name === "childhood-immunizations-2020")!;
-  const rawText = readFileSync(join(repo, childhoodSpec.file), "utf8");
-  const input = JSON.parse(rawText) as FhirGenericInput;
-  const minified = JSON.stringify(input);
-  const origBytes = utf8.encode(minified).length;
-  const fhirGenericWasm = new Uint8Array(readFileSync(join(repo, "codecs/fhir-generic/fhir-generic.wasm")));
-  const prepared = prepareBundle(input, { preserveIds: false });
-  const enc = await encodeCodec(fhirGenericWasm, prepared.bundle);
-  const card = pack({ codec: { id: fhirGenericId }, input: enc.bytes });
-  const deflateBytes = Bun.deflateSync(utf8.encode(minified), { level: 9 }).length;
-  const entries = Array.isArray((input as { entry?: unknown[] }).entry)
-    ? (input as { entry: unknown[] }).entry.length
-    : 43;
+  const measured = await measureFhirGenericSamples(fhirGenericId);
+  const s = measured.samples.find((e) => e.name === "childhood-immunizations-2020")!;
+  const entries = s.entries || 43;
   return {
     codec: "fhir-generic",
     domain: "Childhood Vaccines (Born 2020)",
     detail: `${entries - 1} doses incl. COVID-19 · any R4–R6 Bundle`,
     addressing: "universal",
     addressBadge: `id ${fhirGenericId} · universal`,
-    cardBytes: card.length,
-    fhirBytes: origBytes,
-    deflateBytes,
-    deflateQr: versionFor(deflateBytes, "viewer"),
-    qrL: qrVersionForBytes(card.length, { ecLevel: "L" }),
-    ratio: Math.round(origBytes / card.length),
-    viewHref: `view/${toLinkText(card, "#")}`,
+    cardBytes: s.zstdDefaultCardBytes,
+    fhirBytes: s.origJsonBytes,
+    deflateBytes: s.deflateOrigBytes,
+    deflateQr: s.deflateQrL,
+    qrL: s.qrL,
+    ratio: Math.round(s.origJsonBytes / s.zstdDefaultCardBytes),
+    viewHref: `view/${s.linkHash}`,
   };
 }
 
@@ -348,7 +314,7 @@ async function buildShowcaseTiles(opts: {
   fhirGenericId: number;
   hero: PersonaRow;
   extensions: MeasuredExtensionCodec[];
-  measurements: MeasurementsSnapshot | null;
+  measurements: MeasurementsFile | null;
 }): Promise<ShowcaseTile[]> {
   const { fhirGenericId, hero, extensions, measurements } = opts;
   const extByName = new Map(extensions.map((e) => [e.name, e]));
@@ -375,8 +341,8 @@ async function buildShowcaseTiles(opts: {
         viewHref: `view/${toLinkText(s.cardRaw, "#")}`,
       };
     }
-    const ms = measurements?.codecs[codecName]?.samples;
-    const s = ms?.find((x) => x.name === meta.sample) ?? ms?.[0];
+    const ms = measurements ? getMeasuredSamples(measurements, codecName) : [];
+    const s = ms.find((x) => x.name === meta.sample) ?? ms[0];
     if (!s) return null;
     return {
       codec: codecName,
@@ -386,7 +352,7 @@ async function buildShowcaseTiles(opts: {
       addressBadge: "sha256",
       cardBytes: s.cardBytes,
       fhirBytes: s.fhirBytes,
-      deflateBytes: s.deflateBytes ?? s.rawDeflateBytes ?? s.cardBytes,
+      deflateBytes: "deflateBytes" in s ? s.deflateBytes : s.rawDeflateBytes,
       deflateQr: s.deflateQrL ?? null,
       qrL: s.qrL,
       ratio: Math.round(s.ratio),

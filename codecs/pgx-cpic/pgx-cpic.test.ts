@@ -7,9 +7,9 @@ import { fromQrText, toQr, toQrText } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
 import type { PgxPanel } from "./model.d.ts";
-import { canonicalizePanel, CPIC_PROVENANCE_TAG, CPIC_SNAPSHOT_LABEL, extractPanelFromBundle, GENE_SPECS } from "./model.ts";
+import { canonicalizePanel, CPIC_PROVENANCE_TAG, CPIC_SNAPSHOT_LABEL, extractPanelFromBundle, GENE_SPECS } from "./test-helpers.ts";
 
-const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 };
 const WASM_BYTES = new Uint8Array(await Bun.file(new URL("./pgx-cpic.wasm", import.meta.url)).arrayBuffer());
 const WASM_MOD = await WebAssembly.compile(WASM_BYTES);
 const WASM_HASH = await sha256(WASM_BYTES);

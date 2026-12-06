@@ -18,9 +18,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+      - name: Install dev dependencies
+        run: bun install --frozen-lockfile
       - name: Check docs, manifests, vectors, and schemas
         run: bun run docs:check
       - name: Build static site
         run: bun site/build.ts
+      - name: Typecheck repository
+        run: bun run typecheck
       - name: Run unit and integration tests
-        run: bun test src/ verify/ tools/ viewer/ site/ compose/
+        run: >-
+          bun test --parallel --timeout 30000
+          src/ verify/ tools/ viewer/ site/ compose/ import/
+          codecs/adi-polst/ codecs/bp-smbp/ codecs/cgm-agp/ codecs/cied-implant/
+          codecs/cycle-log/import-ics.test.ts codecs/cycle-log/model-schema.test.ts codecs/cycle-log/profiles/
+          codecs/dental-chart/ codecs/ecg-strip/ codecs/eye-exam/ codecs/fhir-generic/
+          codecs/genetic-pedigree/ codecs/growth-chart/ codecs/insurance-card/ codecs/ips-full/
+          codecs/oncology-mcode/ codecs/pgx-cpic/

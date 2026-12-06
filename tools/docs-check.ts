@@ -36,12 +36,11 @@ import { lintCodecEnums } from "./enum-lint.ts";
 import { runGenSchemas } from "./gen-schema.ts";
 import {
   ALL_CODECS,
-  loadRegistryEntries,
   REPO_ROOT,
-  runGenDocs,
   type CodecManifest,
   type CodecName,
-} from "./gen-docs.ts";
+} from "./codec-catalog.ts";
+import { loadRegistryEntries, runGenDocs } from "./gen-docs.ts";
 
 function walkFiles(rootPath: string, exts: RegExp, skipDirs = new Set(["node_modules", "dist", "target", "generated"])): string[] {
   if (!existsSync(rootPath)) return [];
@@ -264,7 +263,7 @@ const SMOKE_SHLINK = {
 function loadFirstClinicalExample(root: string, codecName: string): Record<string, unknown> | null {
   const exDir = join(root, "codecs", codecName, "examples");
   if (!existsSync(exDir)) return null;
-  for (const file of readdirSync(exDir).filter((f) => f.endsWith(".json")).sort()) {
+  for (const file of readdirSync(exDir).filter((f: string) => f.endsWith(".json")).sort()) {
     try {
       const parsed = JSON.parse(readFileSync(join(exDir, file), "utf8"));
       if (

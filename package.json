@@ -3,9 +3,17 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "bun site/build.ts",
+    "test": "bun test",
+    "typecheck": "bunx tsc --noEmit",
+    "serve": "bun tools/site-qa/serve.ts",
     "docs:gen": "bun tools/gen-docs.ts --write",
     "docs:check": "bun tools/docs-check.ts",
     "schemas:gen": "bun tools/gen-schema.ts --write",
     "schemas:check": "bun tools/gen-schema.ts --check"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
   }
 }

@@ -2,7 +2,9 @@
 // Pure, deterministic, and idempotent; never mutates input models.
 
 import type { BudgetStep } from "../../src/budget.ts";
-import type { GeneticPedigree, PedigreeMember } from "./model.d.ts";
+import type { GeneticPedigree, PedigreeCondition, PedigreeMember } from "./model.d.ts";
+
+export type { GeneticPedigree, PedigreeCondition, PedigreeMember };
 
 function clonePedigree(model: GeneticPedigree): GeneticPedigree {
   return structuredClone(model);
@@ -15,52 +17,30 @@ function hasClinicalFindings(member: PedigreeMember): boolean {
 export const BUDGET_STEPS: readonly BudgetStep<GeneticPedigree>[] = [
   {
     id: "drop-member-notes",
-    label: "Drop pedigree and condition notes",
-    description: "Remove optional family ancestryNotes and optional condition subtype customLabel notes (preserving required customLabel when condition === 'other').",
+    label: "Drop family ancestry notes",
+    description: "Remove optional family ancestryNotes while preserving all member conditions, clinical subtype customLabel text (e.g., 'Triple-negative breast cancer'), and genetic variants.",
     lossKind: "omission-only",
     clinicalRisk: "low",
     setsSubsetted: true,
     apply(model) {
       const next = clonePedigree(model);
-      let droppedAncestry = 0;
-      let droppedConditionNotes = 0;
-
-      if (next.ancestryNotes !== undefined) {
-        delete next.ancestryNotes;
-        droppedAncestry = 1;
+      if (next.ancestryNotes === undefined) {
+        return { model: next, changed: false, receipt: "No optional pedigree ancestry notes present" };
       }
-      for (const m of next.members) {
-        for (const c of m.conditions ?? []) {
-          if (
-            c.customLabel !== undefined &&
-            typeof c.condition === "string" &&
-            c.condition !== "other"
-          ) {
-            delete c.customLabel;
-            droppedConditionNotes++;
-          }
-        }
-      }
-
-      if (droppedAncestry + droppedConditionNotes === 0) {
-        return { model: next, changed: false, receipt: "No optional pedigree or condition notes present" };
-      }
-      const parts: string[] = [];
-      if (droppedAncestry > 0) parts.push("ancestryNotes");
-      if (droppedConditionNotes > 0) parts.push(`${droppedConditionNotes} condition subtype note(s)`);
+      delete next.ancestryNotes;
       return {
         model: next,
         changed: true,
-        receipt: `Dropped ${parts.join(" and ")}`,
+        receipt: "Dropped ancestryNotes (condition customLabel descriptions preserved)",
       };
     },
   },
   {
     id: "drop-unaffected-leaf-relatives",
     label: "Drop unaffected leaf relatives",
-    description: "Prune unaffected non-proband leaf relatives with no conditions, no genetic variants, and no children in the pedigree graph, safely re-indexing parent, twin, and consanguinity references.",
+    description: "Prune unaffected non-proband leaf relatives with no conditions, no genetic variants, and no children in the pedigree graph, safely re-indexing parent, twin, and consanguinity references. Clinical caution: omitting unaffected relatives can distort Mendelian/Bayesian carrier-risk models (e.g., Tyrer-Cuzick, BOADICEA, BRCAPRO) that depend on unaffected family counts and ages.",
     lossKind: "omission-only",
-    clinicalRisk: "low",
+    clinicalRisk: "moderate",
     setsSubsetted: true,
     apply(model) {
       const next = clonePedigree(model);

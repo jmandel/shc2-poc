@@ -5,7 +5,7 @@
 import {
   addDays, ccToKey, compareTime, datedSpan, datePart, dayDiff, isCodeableConcept, MEDICATION_KEY_BY_KIND, normalize, PER_DAY_SERIES, perDaySeries, SYMPTOM_KEY_BY_KIND, timePart,
   type CodeableConcept, type CycleLog,
-} from "../../codecs/cycle-log/model.ts";
+} from "../../codecs/cycle-log/model-lib.ts";
 import { BLEEDING, CODED_SERIES } from "../../codecs/cycle-log/vocab.ts";
 import { TERMS } from "./terms.ts";
 
@@ -141,7 +141,14 @@ export function lastDays(m: CycleLog, days: number): CycleLog {
       ?.filter((x) => x.end >= cutStart)
       .map((x) => ({ ...x, start: x.start < cutStart ? cutStart : x.start })),
     procedures: m.procedures?.map((x) => ({ ...x })),
-    custom: m.custom?.map((c) => ({ ...c, entries: cutArr(c.entries) ?? [] }) as typeof c),
+    custom: m.custom?.map((c) => {
+      switch (c.valueType) {
+        case "boolean": return { ...c, entries: cutArr(c.entries) ?? [] };
+        case "coded": return { ...c, entries: cutArr(c.entries) ?? [] };
+        case "quantity": return { ...c, entries: cutArr(c.entries) ?? [] };
+        case "components": return { ...c, entries: cutArr(c.entries) ?? [] };
+      }
+    }),
   };
   return normalize(pruneTimes(out));
 }

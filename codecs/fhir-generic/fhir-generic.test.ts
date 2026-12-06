@@ -194,13 +194,14 @@ describe("deep resource:# reference rewrite engine (prepareBundle)", () => {
         },
       ],
     };
-    const res = prepareBundle(deep);
-    expect(res.bundle.entry[1].resource.subject.reference).toBe("resource:0");
-    expect(res.bundle.entry[1].resource.hasMember[0].reference).toBe("resource:2");
-    expect(res.bundle.entry[1].resource.extension[0].valueReference.reference).toBe("resource:2");
-    expect(res.bundle.entry[2].resource.subject.reference).toBe("resource:0");
-    expect(res.bundle.entry[3].resource.target[0].reference).toBe("resource:1");
-    expect(res.bundle.entry[3].resource.target[1].reference).toBe("resource:2");
+    const res = prepareBundle<Record<string, any>>(deep);
+    const entries = res.bundle.entry;
+    expect(entries[1].resource.subject.reference).toBe("resource:0");
+    expect(entries[1].resource.hasMember[0].reference).toBe("resource:2");
+    expect(entries[1].resource.extension[0].valueReference.reference).toBe("resource:2");
+    expect(entries[2].resource.subject.reference).toBe("resource:0");
+    expect(entries[3].resource.target[0].reference).toBe("resource:1");
+    expect(entries[3].resource.target[1].reference).toBe("resource:2");
     expect(res.stats.rewrittenRefs).toBe(6);
   });
 

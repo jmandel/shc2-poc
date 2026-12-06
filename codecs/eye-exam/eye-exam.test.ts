@@ -8,10 +8,10 @@ import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
 import { qrVersionViewer } from "../../tools/gen-docs.ts";
 import { prepareBundle } from "../fhir-generic/prepare.ts";
-import { fromDecodedOutput, snellenFromLogMarHundredths, toDecodedOutput } from "./model.ts";
+import { fromDecodedOutput, snellenFromLogMarHundredths, toDecodedOutput } from "./test-helpers.ts";
 import type { EyeExamRecord } from "./model.d.ts";
 
-const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 };
 const wasm = new Uint8Array(await Bun.file(new URL("./eye-exam.wasm", import.meta.url)).arrayBuffer());
 const mod = await WebAssembly.compile(wasm);
 const hash = await sha256(wasm);

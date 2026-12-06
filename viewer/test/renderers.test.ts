@@ -19,38 +19,55 @@ import {
   DEMO_ISSUER_URL,
   EXTENSIONS,
   GENERIC_CARDS,
-  lastCard,
-  lastText,
   loadRecord,
   loadVerifierWasm,
   resolveAndVerifyShlink,
 } from "../src/load.ts";
 import {
+  mountPluginCss,
+  pluginCssFor,
   registerPlugin,
   renderGenericBundle,
   resolvePlugins,
-  scoreCgmAgp,
   scoreCycleLog,
-  scoreDentalChart,
-  scoreEcgStrip,
-  scoreIps,
-  scorePgxCpic,
-  scoreVisionRx,
 } from "../src/renderers.ts";
+import {
+  ALL_DOMAIN_PLUGINS,
+  adiPolstPlugin,
+  bpSmbpPlugin,
+  cgmAgpPlugin,
+  ciedImplantPlugin,
+  dentalChartPlugin,
+  ecgStripPlugin,
+  eyeExamPlugin,
+  geneticPedigreePlugin,
+  growthChartPlugin,
+  insuranceCardPlugin,
+  ipsSummaryPlugin,
+  oncologyMcodePlugin,
+  pgxCpicPlugin,
+  registerAllDomainPlugins,
+  visionRxPlugin,
+} from "../src/plugins/index.ts";
+import {
+  bundleResources,
+  ccLabel,
+  codingsOf,
+  esc as sharedEsc,
+  fmtDate as sharedFmtDate,
+  hasCode,
+  profilesOf,
+} from "../src/plugins/shared.ts";
 import { renderEcgStrip } from "../src/plugins/ecg-strip.ts";
 import { renderCgmAgp } from "../src/plugins/cgm-agp.ts";
 import { renderVisionRx } from "../src/plugins/vision-rx.ts";
 import { renderDentalChart } from "../src/plugins/dental-chart.ts";
 import { renderPgxCpic } from "../src/plugins/pgx-cpic.ts";
 import { renderIpsSummary } from "../src/plugins/ips-summary.ts";
-import { bpSmbpPlugin } from "../src/plugins/bp-smbp.ts";
-import { ciedImplantPlugin } from "../src/plugins/cied-implant.ts";
-import { adiPolstPlugin } from "../src/plugins/adi-polst.ts";
-import { insuranceCardPlugin } from "../src/plugins/insurance-card.ts";
-import { eyeExamPlugin } from "../src/plugins/eye-exam.ts";
-import { oncologyMcodePlugin } from "../src/plugins/oncology-mcode.ts";
-import { growthChartPlugin } from "../src/plugins/growth-chart.ts";
-import { geneticPedigreePlugin } from "../src/plugins/genetic-pedigree.ts";
+import { esc, renderRecord } from "../src/render.ts";
+import { transformBundle } from "../src/transform.ts";
+import { analyse } from "../src/derive.ts";
+import { dayBody, rowsFor } from "../src/daypanel.ts";
 import { buildDemoIssuer } from "../../site/demo-issuer.ts";
 import { sha256Sync } from "../../src/sha256.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toLinkText } from "../../src/transport.ts";
@@ -74,27 +91,14 @@ const FHIR_GENERIC_MOD = await WebAssembly.compile(
   new Uint8Array(readFileSync(join(import.meta.dir, "../../codecs/fhir-generic/fhir-generic.wasm"))),
 );
 
-// Register all 15 clinical plugins using FHIR-native scoring
-registerPlugin({ id: "ecg-strip", label: "ECG Rhythm Strip", canRender: scoreEcgStrip, render: renderEcgStrip });
-registerPlugin({ id: "cgm-agp", label: "CGM / AGP", canRender: scoreCgmAgp, render: renderCgmAgp });
-registerPlugin({ id: "vision-rx", label: "Vision Prescription", canRender: scoreVisionRx, render: renderVisionRx });
-registerPlugin({ id: "dental-chart", label: "Dental & Periodontal Chart", canRender: scoreDentalChart, render: renderDentalChart });
-registerPlugin({ id: "pgx-cpic", label: "Pharmacogenomics (CPIC)", canRender: scorePgxCpic, render: renderPgxCpic });
-registerPlugin({ id: "ips-summary", label: "Patient Summary (IPS)", canRender: scoreIps, render: renderIpsSummary });
+// Register all 15 clinical plugins using FHIR-native scoring (14 domain plugins via barrel + cycle-log)
+registerAllDomainPlugins();
 registerPlugin({
   id: "cycle-log",
   label: "Cycle & Symptom Log",
   canRender: scoreCycleLog,
   render: () => ({ html: "<header class=\"top\"><h1>Cycle Log</h1></header>", downloadName: "cycle-log.fhir.json" }),
 });
-registerPlugin(bpSmbpPlugin);
-registerPlugin(ciedImplantPlugin);
-registerPlugin(adiPolstPlugin);
-registerPlugin(insuranceCardPlugin);
-registerPlugin(eyeExamPlugin);
-registerPlugin(oncologyMcodePlugin);
-registerPlugin(growthChartPlugin);
-registerPlugin(geneticPedigreePlugin);
 
 const CLINICAL_CHECKS: Record<string, (html: string) => void> = {
   "ecg-strip": (html) => {
@@ -535,23 +539,23 @@ describe("Hash-addressed codecs (all 13 additional domains) and FHIR-native clin
           const source = { kind: "shc2" as const, digits: sample.card };
           const rec = await loadRecord(source);
 
-          expect(lastCard).not.toBeNull();
-          expect(lastCard!.codecId).toBeNull();
-          expect(lastCard!.codecName).toBe(ext.name);
-          expect(lastCard!.codecSha256).toBe(ext.sha256);
-          expect(lastCard!.cardBytes).toBe(sample.cardBytes);
-          expect(lastCard!.bundleBytes).toBe(sample.bundleBytes);
-          expect(lastText.length).toBeGreaterThan(0);
+          expect(rec.card).not.toBeNull();
+          expect(rec.card!.codecId).toBeNull();
+          expect(rec.card!.codecName).toBe(ext.name);
+          expect(rec.card!.codecSha256).toBe(ext.sha256);
+          expect(rec.card!.cardBytes).toBe(sample.cardBytes);
+          expect(rec.card!.bundleBytes).toBe(sample.bundleBytes);
+          expect(rec.text.length).toBeGreaterThan(0);
 
-          expect(lastCard!.codecInfo?.name).toBe(ext.name);
-          expect(lastCard!.codecInfo?.abi).toBe("0.2");
+          expect(rec.card!.codecInfo?.name).toBe(ext.name);
+          expect(rec.card!.codecInfo?.abi).toBe("0.2");
 
           if (sample.name === "shlink-only-compact") {
             expect(rec.bundle).toBeNull();
             expect(rec.shlink).toBeDefined();
             expect(rec.shlink!.url).toMatch(/^https?:\/\//);
             expect(rec.shlink!.key.length).toBeGreaterThan(20);
-            expect(lastCard!.shlinkOnly).toBe(true);
+            expect(rec.card!.shlinkOnly).toBe(true);
             return;
           }
 
@@ -590,14 +594,14 @@ describe("Hash-addressed codecs (all 13 additional domains) and FHIR-native clin
           const view = matches[0]!.renderer({
             source,
             bundle,
-            text: lastText,
+            text: rec.text,
             codecId: undefined,
             codecName: ext.name,
             codecSha256: ext.sha256,
-            label: `Card of ${lastCard!.cardBytes} bytes, decoded on this device by hash-addressed codec ${ext.name} (${ext.sha256.slice(0, 12)}…) in ${Math.max(1, Math.round(lastCard!.milliseconds))} ms`,
+            label: `Card of ${rec.card!.cardBytes} bytes, decoded on this device by hash-addressed codec ${ext.name} (${ext.sha256.slice(0, 12)}…) in ${Math.max(1, Math.round(rec.card!.milliseconds))} ms`,
             hasCard: true,
-            cardBytes: lastCard!.cardBytes,
-            bundleBytes: lastCard!.bundleBytes,
+            cardBytes: rec.card!.cardBytes,
+            bundleBytes: rec.card!.bundleBytes,
             qrVersion: sample.qrL,
           });
 
@@ -1252,4 +1256,703 @@ describe("Registered fhir-generic offline showcase cards", () => {
       expect(view.html).toContain("</header>");
     });
   }
+});
+
+describe("Browser XSS, DOM/URL hardening & live chart regression tests", () => {
+  const XSS_IMG = '"><img src=x onerror=alert(1)>';
+  const XSS_SVG = '"><svg onload=alert(1)>';
+  const XSS_SQ = "' onclick='alert(1)";
+  const JS_URL = "javascript:alert(1)";
+
+  function assertNoXss(html: string, opts?: { allowSafeChartSvg?: boolean }) {
+    expect(html).not.toMatch(/<img\b/i);
+    expect(html).not.toMatch(/<script\b/i);
+    expect(html).not.toMatch(/href\s*=\s*["']\s*javascript:/i);
+    expect(html).not.toMatch(/href\s*=\s*["']\s*data:/i);
+    if (!opts?.allowSafeChartSvg) {
+      expect(html).not.toMatch(/<svg\b/i);
+    }
+    // Parse every HTML/SVG tag and strip quoted attribute values so inert escaped text
+    // inside title="..." / aria-label="..." does not mask or false-positive on real attributes.
+    for (const m of html.matchAll(/<([a-zA-Z][a-zA-Z0-9:-]*)(\s[^>]*)?>/g)) {
+      const tagName = m[1]!.toLowerCase();
+      const rawAttrs = m[2] ?? "";
+      expect(tagName).not.toBe("img");
+      expect(tagName).not.toBe("script");
+      if (!opts?.allowSafeChartSvg) {
+        expect(tagName).not.toBe("svg");
+      }
+      // Remove properly quoted attribute values to inspect only attribute names / unquoted tokens
+      const attrSkeleton = rawAttrs.replace(/"[^"]*"|'[^']*'/g, '""');
+      expect(attrSkeleton).not.toMatch(/\bon[a-z]+\s*=/i);
+    }
+  }
+
+  test("esc() escapes single quotes as &#39; alongside &, <, >, and double quotes", () => {
+    expect(esc(`a'b"c<d>&`)).toBe("a&#39;b&quot;c&lt;d&gt;&amp;");
+  });
+
+  test("renderGenericBundle escapes untrusted resourceType (aria-label C1), Patient.name, Observation.code.text, Bundle.link.url, and metadata", () => {
+    const bundle = {
+      resourceType: "Bundle",
+      type: `collection${XSS_IMG}`,
+      timestamp: `2026-04-01T12:00:00Z${XSS_SVG}`,
+      link: [{ relation: "self", url: JS_URL }],
+      entry: [
+        {
+          resource: {
+            resourceType: `Patient${XSS_IMG}`,
+            id: `pat-${XSS_SQ}`,
+            name: [{ text: `Alice ${XSS_SVG} ${XSS_SQ}` }],
+            birthDate: `1990-01-01${XSS_IMG}`,
+            gender: `female${XSS_SVG}`,
+          },
+        },
+        {
+          resource: {
+            resourceType: `Observation${XSS_SVG}`,
+            id: `obs-${XSS_IMG}`,
+            code: { text: `Lab ${XSS_IMG} ${JS_URL}` },
+            effectiveDateTime: `2026-04-01${XSS_SQ}`,
+            valueString: `${XSS_SVG} ${XSS_IMG}`,
+          },
+        },
+      ],
+    };
+    const text = JSON.stringify(bundle);
+    const view = renderGenericBundle({
+      source: { kind: "json", text },
+      bundle,
+      text,
+      codecName: `evil-codec${XSS_IMG}`,
+      label: `label ${XSS_SVG} ${XSS_SQ}`,
+      hasCard: false,
+      bundleBytes: text.length,
+      qrVersion: null,
+    });
+
+    assertNoXss(view.html, { allowSafeChartSvg: false });
+    // Verify C1 aria-label attribute is properly escaped instead of breaking out of the attribute
+    expect(view.html).toContain('aria-label="Resource type breakdown: ');
+    expect(view.html).toContain("&quot;&gt;&lt;img src=x onerror=alert(1)&gt;");
+    expect(view.html).toContain("&#39;");
+  });
+
+  test("pgx-cpic plugin escapes XSS payloads and rejects unsafe/userinfo guideline URLs via URL parser", () => {
+    const bundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      link: [{ relation: "self", url: JS_URL }],
+      entry: [
+        {
+          resource: {
+            resourceType: "Patient",
+            id: "p1",
+            name: [{ text: `Jane ${XSS_IMG}` }],
+            birthDate: `1985-01-01${XSS_SVG}`,
+          },
+        },
+        {
+          resource: {
+            resourceType: "Organization",
+            id: "o1",
+            name: `Genomics Lab ${XSS_SVG} ${XSS_SQ}`,
+          },
+        },
+        {
+          resource: {
+            resourceType: "DiagnosticReport",
+            id: "dr1",
+            meta: { profile: ["http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genomics-report"] },
+            code: { text: `PGx Report ${XSS_IMG}` },
+            conclusion: `Summary ${XSS_SVG}`,
+          },
+        },
+        {
+          resource: {
+            resourceType: "Observation",
+            id: "geno-1",
+            code: { coding: [{ system: "http://loinc.org", code: "84413-4" }], text: `Genotype ${XSS_IMG}` },
+            valueCodeableConcept: { text: `*2/*2 ${XSS_SVG}` },
+            component: [
+              {
+                code: { coding: [{ system: "http://loinc.org", code: "48018-6" }] },
+                valueCodeableConcept: { text: `CYP2C19${XSS_IMG}` },
+              },
+            ],
+          },
+        },
+        {
+          resource: {
+            resourceType: "DetectedIssue",
+            id: "di-js",
+            severity: "high",
+            detail: `Avoid clopidogrel ${XSS_IMG}. Recommendation: Use prasugrel ${XSS_SVG}`,
+            reference: JS_URL,
+            implicated: [{ display: `Clopidogrel ${XSS_IMG}` }],
+          },
+        },
+        {
+          resource: {
+            resourceType: "DetectedIssue",
+            id: "di-userinfo",
+            severity: "moderate",
+            detail: "Userinfo link must be dropped",
+            reference: "https://user:pass@cpicpgx.org/guidelines/clopidogrel",
+            implicated: [{ display: "Voriconazole" }],
+          },
+        },
+        {
+          resource: {
+            resourceType: "DetectedIssue",
+            id: "di-safe-http",
+            severity: "low",
+            detail: "Safe HTTP and HTTPS guideline links remain clickable",
+            reference: "https://cpicpgx.org/guidelines/guideline-for-clopidogrel/",
+            implicated: [{ display: "Omeprazole" }],
+          },
+        },
+      ],
+    };
+    const text = JSON.stringify(bundle);
+    const view = renderPgxCpic({
+      source: { kind: "json", text },
+      bundle,
+      text,
+      label: `pgx ${XSS_SVG}`,
+      hasCard: false,
+      bundleBytes: text.length,
+      qrVersion: null,
+    });
+
+    assertNoXss(view.html, { allowSafeChartSvg: false });
+    expect(view.html).not.toContain("user:pass@cpicpgx.org");
+    expect(view.html).toContain('href="https://cpicpgx.org/guidelines/guideline-for-clopidogrel/"');
+  });
+
+  test("insurance-card plugin escapes XSS payloads and requires https: without userinfo for portal links", () => {
+    const bundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      link: [{ relation: "self", url: JS_URL }],
+      entry: [
+        {
+          resource: {
+            resourceType: "Patient",
+            id: "p1",
+            name: [{ text: `Pat ${XSS_IMG} ${XSS_SQ}` }],
+            identifier: [{ value: `MEM-${XSS_SVG}` }],
+          },
+        },
+        {
+          resource: {
+            resourceType: "Organization",
+            id: "org1",
+            name: `Acme Health ${XSS_IMG}`,
+            telecom: [
+              { system: "url", value: JS_URL },
+              { system: "url", value: "http://insecure.payer.example/portal" },
+              { system: "url", value: "https://user:secret@payer.example/portal" },
+              { system: "url", value: "https://portal.payer.example/members" },
+              { system: "phone", value: `800-555-0100${XSS_IMG}` },
+            ],
+            address: [{ text: `123 Main St ${XSS_SVG}` }],
+          },
+        },
+        {
+          resource: {
+            resourceType: "Coverage",
+            id: "cov1",
+            status: "active",
+            type: { text: `PPO ${XSS_SVG}` },
+            subscriberId: `SUB-${XSS_IMG}`,
+            class: [
+              { type: { coding: [{ code: "plan" }] }, value: `Gold Plan ${XSS_IMG}` },
+              { type: { coding: [{ code: "group" }] }, value: `GRP-${XSS_SVG}` },
+            ],
+            costToBeneficiary: [
+              {
+                type: { text: `Deductible ${XSS_IMG}` },
+                valueMoney: { value: 1500, currency: "USD" },
+              },
+            ],
+          },
+        },
+      ],
+    };
+    const text = JSON.stringify(bundle);
+    const view = insuranceCardPlugin.render({
+      source: { kind: "json", text },
+      bundle,
+      text,
+      label: `ins ${XSS_IMG}`,
+      hasCard: false,
+      bundleBytes: text.length,
+      qrVersion: null,
+    });
+
+    assertNoXss(view.html, { allowSafeChartSvg: true });
+    // http:// and userinfo https:// URLs must NOT be turned into clickable <a href=...> links
+    expect(view.html).not.toContain('href="http://insecure.payer.example/portal"');
+    expect(view.html).not.toContain('href="https://user:secret@payer.example/portal"');
+    // Valid https:// URL without userinfo IS rendered as a link
+    expect(view.html).toContain('href="https://portal.payer.example/members"');
+  });
+
+  test("additional clinical plugins (ips-summary, vision-rx, ecg-strip, cgm-agp, dental-chart, bp-smbp, cied-implant, adi-polst, eye-exam, oncology-mcode, growth-chart, genetic-pedigree) neutralize XSS payloads", () => {
+    const xssPatient = {
+      resourceType: "Patient",
+      id: "p1",
+      name: [{ text: `Patient ${XSS_IMG} ${XSS_SVG} ${XSS_SQ}` }],
+      birthDate: "1990-01-01",
+      gender: "female",
+    };
+    const makeCtx = (bundle: any) => {
+      const text = JSON.stringify(bundle);
+      return {
+        source: { kind: "json" as const, text },
+        bundle,
+        text,
+        label: `test ${XSS_IMG}`,
+        hasCard: false,
+        bundleBytes: text.length,
+        qrVersion: null,
+      };
+    };
+
+    const cases: { name: string; allowSafeChartSvg: boolean; render: () => { html: string } }[] = [
+      {
+        name: "ips-summary",
+        allowSafeChartSvg: false,
+        render: () =>
+          renderIpsSummary(
+            makeCtx({
+              resourceType: "Bundle",
+              type: "document",
+              link: [{ relation: "self", url: JS_URL }],
+              entry: [
+                { resource: { resourceType: "Composition", title: `IPS ${XSS_IMG}`, type: { coding: [{ system: "http://loinc.org", code: "60591-5" }] } } },
+                { resource: xssPatient },
+                { resource: { resourceType: "AllergyIntolerance", code: { text: `Penicillin ${XSS_SVG}` } } },
+                { resource: { resourceType: "Observation", code: { text: `Obs ${XSS_IMG}` }, valueString: XSS_SVG } },
+              ],
+            }),
+          ),
+      },
+      {
+        name: "vision-rx",
+        allowSafeChartSvg: true,
+        render: () =>
+          renderVisionRx(
+            makeCtx({
+              resourceType: "Bundle",
+              type: "collection",
+              entry: [
+                { resource: xssPatient },
+                {
+                  resource: {
+                    resourceType: "VisionPrescription",
+                    status: "active",
+                    dateWritten: "2026-03-01",
+                    lensSpecification: [
+                      { product: { coding: [{ code: "lens" }], text: `Lens ${XSS_IMG}` }, eye: "right", sphere: -2.0, note: [{ text: XSS_SVG }] },
+                    ],
+                  },
+                },
+              ],
+            }),
+          ),
+      },
+      {
+        name: "ecg-strip",
+        allowSafeChartSvg: true,
+        render: () =>
+          renderEcgStrip(
+            makeCtx({
+              resourceType: "Bundle",
+              type: "collection",
+              entry: [
+                { resource: xssPatient },
+                {
+                  resource: {
+                    resourceType: "Observation",
+                    code: { text: `Lead II ${XSS_IMG}` },
+                    valueSampledData: { origin: { value: 0, unit: "uV" }, period: 4, factor: 1, dimensions: 1, data: "0 10 20 10 0" },
+                  },
+                },
+              ],
+            }),
+          ),
+      },
+      {
+        name: "cgm-agp",
+        allowSafeChartSvg: true,
+        render: () =>
+          renderCgmAgp(
+            makeCtx({
+              resourceType: "Bundle",
+              type: "collection",
+              entry: [
+                { resource: xssPatient },
+                {
+                  resource: {
+                    resourceType: "Observation",
+                    code: { coding: [{ system: "http://loinc.org", code: "99504-3" }], text: `CGM ${XSS_IMG}` },
+                    valueQuantity: { value: 118, unit: "mg/dL" },
+                  },
+                },
+              ],
+            }),
+          ),
+      },
+      {
+        name: "dental-chart",
+        allowSafeChartSvg: true,
+        render: () =>
+          renderDentalChart(
+            makeCtx({
+              resourceType: "Bundle",
+              type: "collection",
+              entry: [
+                { resource: xssPatient },
+                {
+                  resource: {
+                    resourceType: "Observation",
+                    code: { coding: [{ system: "https://lab.smarthealth.cards/CodeSystem/dental-chart", code: "tooth-status" }], text: `Tooth ${XSS_IMG}` },
+                    bodySite: { coding: [{ system: "http://example.org/CodeSystem/ada-universal-tooth-designation", code: "14" }] },
+                    valueString: XSS_SVG,
+                  },
+                },
+              ],
+            }),
+          ),
+      },
+      {
+        name: "bp-smbp",
+        allowSafeChartSvg: true,
+        render: () =>
+          bpSmbpPlugin.render(
+            makeCtx({
+              resourceType: "Bundle",
+              type: "collection",
+              entry: [
+                { resource: xssPatient },
+                {
+                  resource: {
+                    resourceType: "Observation",
+                    effectiveDateTime: "2026-04-01T08:00:00Z",
+                    code: { coding: [{ system: "http://loinc.org", code: "85354-9" }], text: `BP ${XSS_IMG}` },
+                    component: [
+                      { code: { coding: [{ system: "http://loinc.org", code: "8480-6" }] }, valueQuantity: { value: 120, unit: "mmHg" } },
+                      { code: { coding: [{ system: "http://loinc.org", code: "8462-4" }] }, valueQuantity: { value: 78, unit: "mmHg" } },
+                    ],
+                  },
+                },
+              ],
+            }),
+          ),
+      },
+      {
+        name: "cied-implant",
+        allowSafeChartSvg: true,
+        render: () =>
+          ciedImplantPlugin.render(
+            makeCtx({
+              resourceType: "Bundle",
+              type: "collection",
+              entry: [
+                { resource: xssPatient },
+                { resource: { resourceType: "Device", manufacturer: `Med ${XSS_IMG}`, modelNumber: XSS_SVG, type: { coding: [{ system: "http://snomed.info/sct", code: "14106009" }] } } },
+                { resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "75529-8" }], text: XSS_IMG }, valueString: XSS_SVG } },
+              ],
+            }),
+          ),
+      },
+      {
+        name: "adi-polst",
+        allowSafeChartSvg: false,
+        render: () =>
+          adiPolstPlugin.render(
+            makeCtx({
+              resourceType: "Bundle",
+              type: "document",
+              entry: [
+                { resource: { resourceType: "Composition", title: `POLST ${XSS_IMG}`, type: { coding: [{ system: "http://loinc.org", code: "100821-8" }] } } },
+                { resource: xssPatient },
+                { resource: { resourceType: "Observation", code: { text: `CPR ${XSS_SVG}` }, valueString: XSS_IMG } },
+              ],
+            }),
+          ),
+      },
+      {
+        name: "eye-exam",
+        allowSafeChartSvg: true,
+        render: () =>
+          eyeExamPlugin.render(
+            makeCtx({
+              resourceType: "Bundle",
+              type: "collection",
+              entry: [
+                { resource: xssPatient },
+                { resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "79892-6" }], text: `IOP ${XSS_IMG}` }, valueQuantity: { value: 15, unit: "mmHg" } } },
+              ],
+            }),
+          ),
+      },
+      {
+        name: "oncology-mcode",
+        allowSafeChartSvg: true,
+        render: () =>
+          oncologyMcodePlugin.render(
+            makeCtx({
+              resourceType: "Bundle",
+              type: "collection",
+              entry: [
+                { resource: xssPatient },
+                { resource: { resourceType: "Condition", code: { text: `Tumor ${XSS_IMG}` } } },
+                { resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "21908-9" }], text: `Stage ${XSS_SVG}` }, valueCodeableConcept: { text: `Stage II ${XSS_IMG}` } } },
+              ],
+            }),
+          ),
+      },
+      {
+        name: "growth-chart",
+        allowSafeChartSvg: true,
+        render: () =>
+          growthChartPlugin.render(
+            makeCtx({
+              resourceType: "Bundle",
+              type: "collection",
+              entry: [
+                { resource: xssPatient },
+                { resource: { resourceType: "Observation", effectiveDateTime: "2025-01-15", code: { coding: [{ system: "http://loinc.org", code: "29463-7" }], text: `Weight ${XSS_IMG}` }, valueQuantity: { value: 12.5, unit: "kg" } } },
+              ],
+            }),
+          ),
+      },
+      {
+        name: "genetic-pedigree",
+        allowSafeChartSvg: true,
+        render: () =>
+          geneticPedigreePlugin.render(
+            makeCtx({
+              resourceType: "Bundle",
+              type: "collection",
+              entry: [
+                { resource: xssPatient },
+                {
+                  resource: {
+                    resourceType: "FamilyMemberHistory",
+                    status: "completed",
+                    name: `Mother ${XSS_IMG}`,
+                    relationship: { text: `Mother ${XSS_SVG}` },
+                    condition: [{ code: { text: `BRCA1 ${XSS_IMG}` } }],
+                  },
+                },
+              ],
+            }),
+          ),
+      },
+    ];
+
+    for (const tc of cases) {
+      const { html } = tc.render();
+      assertNoXss(html, { allowSafeChartSvg: tc.allowSafeChartSvg });
+    }
+  });
+
+  test("renderRecord: custom numeric quantities series in otherSection renders real bar heights in weeklyBarsSvg and escapes XSS", () => {
+    const bundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        {
+          resource: {
+            resourceType: "Patient",
+            id: "p1",
+            name: [{ given: ["Anne"], family: `O'Malley ${XSS_IMG}` }],
+          },
+        },
+        {
+          resource: {
+            resourceType: "Observation",
+            id: "q1",
+            status: "final",
+            effectiveDateTime: "2026-01-01",
+            code: { coding: [{ system: "https://example.org/custom", code: "steps", display: `Daily Steps ${XSS_IMG}` }] },
+            valueQuantity: { value: 2000, unit: "steps" },
+          },
+        },
+        {
+          resource: {
+            resourceType: "Observation",
+            id: "q2",
+            status: "final",
+            effectiveDateTime: "2026-01-08",
+            code: { coding: [{ system: "https://example.org/custom", code: "steps", display: `Daily Steps ${XSS_IMG}` }] },
+            valueQuantity: { value: 6000, unit: "steps" },
+          },
+        },
+        {
+          resource: {
+            resourceType: "Observation",
+            id: "q3",
+            status: "final",
+            effectiveDateTime: "2026-01-15",
+            code: { coding: [{ system: "https://example.org/custom", code: "steps", display: `Daily Steps ${XSS_IMG}` }] },
+            valueQuantity: { value: 10000, unit: "steps" },
+          },
+        },
+      ],
+    };
+
+    const vm = transformBundle(bundle);
+    const a = analyse(vm);
+    const { html, charts } = renderRecord(vm, a, `custom ${XSS_SVG}`);
+
+    assertNoXss(html, { allowSafeChartSvg: true });
+    expect(html).toContain("O&#39;Malley");
+
+    const dayHtml = dayBody(vm, a, rowsFor(vm, a), 0);
+    assertNoXss(dayHtml, { allowSafeChartSvg: false });
+
+    const otherChart = charts.find((c) => c.id === "other-q");
+    expect(otherChart).toBeDefined();
+    const svg = otherChart!.draw(600, 16);
+    assertNoXss(svg, { allowSafeChartSvg: true });
+
+    // Extract bar heights from weeklyBarsSvg <rect ... height="..." fill="#5b7088" .../>
+    const heights = [...svg.matchAll(/height="([^"]+)" fill="#5b7088"/g)].map((m) => Number(m[1]));
+    expect(heights.length).toBe(3);
+    expect(heights.every((h) => Number.isFinite(h) && h > 0)).toBe(true);
+    // Monotonically increasing for 2000 < 6000 < 10000 (previously all were silently null/empty!)
+    expect(heights[0]!).toBeLessThan(heights[1]!);
+    expect(heights[1]!).toBeLessThan(heights[2]!);
+  });
+});
+
+describe("Unified ViewerPlugin contract, shared helpers & head CSS mounting", () => {
+  test("ALL_DOMAIN_PLUGINS exports all 14 unified plugins with id, label, canRender, render, and scoped css", () => {
+    expect(ALL_DOMAIN_PLUGINS.length).toBe(14);
+    const ids = new Set<string>();
+    for (const p of ALL_DOMAIN_PLUGINS) {
+      expect(typeof p.id).toBe("string");
+      expect(p.id.length).toBeGreaterThan(0);
+      expect(ids.has(p.id)).toBe(false);
+      ids.add(p.id);
+      expect(typeof p.label).toBe("string");
+      expect(typeof p.canRender).toBe("function");
+      expect(typeof p.render).toBe("function");
+      expect(typeof p.css).toBe("string");
+      expect(p.css!.trim().length).toBeGreaterThan(20);
+      expect(p.css).not.toContain("<style");
+      expect(p.css).not.toContain("</style>");
+    }
+    // Verify the 6 newly unified plugins are all present alongside the existing 8
+    for (const p of [ipsSummaryPlugin, visionRxPlugin, ecgStripPlugin, cgmAgpPlugin, pgxCpicPlugin, dentalChartPlugin]) {
+      expect(ALL_DOMAIN_PLUGINS).toContain(p);
+    }
+  });
+
+  test("shared FHIR plugin helpers handle escaping, extraction, codings, profiles, labels, and dates cleanly", () => {
+    expect(sharedEsc(`<a title="x" data-k='y'>&`)).toBe("&lt;a title=&quot;x&quot; data-k=&#39;y&#39;&gt;&amp;");
+
+    const bundle = {
+      resourceType: "Bundle",
+      meta: { profile: ["http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips", 42] },
+      entry: [
+        { resource: { resourceType: "Patient", id: "p1" } },
+        { resource: null },
+        { resource: { resourceType: "Observation", id: "o1" } },
+      ],
+    };
+    expect(bundleResources(bundle).length).toBe(2);
+    expect(bundleResources(bundle, "Observation").map((r) => r.id)).toEqual(["o1"]);
+    expect(bundleResources(null)).toEqual([]);
+    expect(profilesOf(bundle)).toEqual(["http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips"]);
+
+    const cc = {
+      coding: [{ system: "http://loinc.org", code: "60591-5", display: "Patient summary Document" }],
+    };
+    expect(codingsOf(cc)).toEqual([{ system: "http://loinc.org", code: "60591-5", display: "Patient summary Document" }]);
+    expect(hasCode(cc, "60591-5")).toBe(true);
+    expect(hasCode(cc, "60591-5", "loinc.org")).toBe(true);
+    expect(hasCode(cc, "60591-5", "snomed.info")).toBe(false);
+    expect(ccLabel(cc)).toBe("Patient summary Document");
+    expect(ccLabel({ text: "Custom Label", coding: cc.coding })).toBe("Custom Label");
+    expect(ccLabel(null, "None")).toBe("None");
+
+    expect(sharedFmtDate("2026-04-07")).toBe("Apr 7, 2026");
+    expect(sharedFmtDate("2026-12-06T17:22:28Z")).toBe("Dec 6, 2026");
+    expect(sharedFmtDate(undefined)).toBe("");
+    expect(sharedFmtDate(undefined, "Not recorded")).toBe("Not recorded");
+  });
+
+  test("mountPluginCss & pluginCssFor preserve SSR inline style and mount once into document.head when DOM exists", () => {
+    // 1. SSR / Bun test mode (document is undefined): pluginCssFor returns inline <style data-plugin-id="...">
+    expect(typeof (globalThis as any).document).toBe("undefined");
+    expect(mountPluginCss(visionRxPlugin)).toBe(false);
+    const ssrTag = pluginCssFor(visionRxPlugin);
+    expect(ssrTag).toContain('<style data-plugin-id="vision-rx">');
+    expect(ssrTag).toContain(".vrx-who");
+
+    // 2. Simulated browser DOM: mounts once into document.head and omits <style> from rendered HTML
+    const headChildren: Array<{ attrs: Record<string, string>; textContent: string | null }> = [];
+    const fakeDocument = {
+      head: {
+        querySelector(sel: string) {
+          const m = /^style\[data-plugin-id="([^"]+)"\]$/.exec(sel);
+          if (!m) return null;
+          return headChildren.find((el) => el.attrs["data-plugin-id"] === m[1]) ?? null;
+        },
+        appendChild(el: { attrs: Record<string, string>; textContent: string | null }) {
+          headChildren.push(el);
+          return el;
+        },
+      },
+      createElement(_tag: string) {
+        const el = {
+          attrs: {} as Record<string, string>,
+          textContent: "" as string | null,
+          setAttribute(k: string, v: string) {
+            this.attrs[k] = v;
+          },
+        };
+        return el;
+      },
+    };
+
+    const prevDoc = (globalThis as any).document;
+    (globalThis as any).document = fakeDocument;
+    try {
+      const rxBundle = {
+        resourceType: "Bundle",
+        type: "collection",
+        entry: [{ resource: { resourceType: "VisionPrescription", status: "active", lensSpecification: [] } }],
+      };
+      const matches = resolvePlugins(rxBundle);
+      expect(matches[0]!.id).toBe("vision-rx");
+
+      const ctx = {
+        source: { kind: "json" as const, text: "{}" },
+        bundle: rxBundle,
+        text: "{}",
+        label: "DOM mount test",
+        hasCard: false,
+        bundleBytes: 2,
+        qrVersion: null,
+      };
+      const first = matches[0]!.renderer(ctx);
+      const second = matches[0]!.renderer(ctx);
+
+      expect(headChildren.length).toBe(1);
+      expect(headChildren[0]!.attrs["data-plugin-id"]).toBe("vision-rx");
+      expect(headChildren[0]!.textContent).toContain(".vrx-who");
+      expect(first.html).not.toContain("<style");
+      expect(second.html).not.toContain("<style");
+    } finally {
+      if (prevDoc === undefined) delete (globalThis as any).document;
+      else (globalThis as any).document = prevDoc;
+    }
+  });
 });

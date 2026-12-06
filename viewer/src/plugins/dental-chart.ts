@@ -6,8 +6,20 @@
  * restoration Observations into an anatomical 32-tooth odontogram SVG, 6-site probing depth
  * ribbons, KPI summary strip, and stacked clinical findings table.
  */
-import { esc } from "../render.ts";
-import type { CodecRenderer, RenderContext, RenderedView } from "../renderers.ts";
+import { bundleResources, codingsOf, esc, pluginCssFor } from "./shared.ts";
+import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
+
+export function scoreDentalChart(bundle: any): number {
+  let score = 0;
+  for (const r of bundleResources(bundle)) {
+    if (r.resourceType !== "Observation") continue;
+    if (codingsOf(r.code).some((c) => c.system.includes("CodeSystem/dental-chart"))) return 100;
+    if (codingsOf(r.bodySite).some((c) => c.system.includes("ada-universal-tooth-designation") || c.system.includes("urn:iso:std:iso:3950"))) {
+      score = Math.max(score, 85);
+    }
+  }
+  return score;
+}
 
 type ToothStatus = "present" | "missing" | "implant" | "unerupted" | "root-tip" | "uncharted";
 type Surface = "M" | "O" | "D" | "B" | "L";
@@ -681,7 +693,7 @@ function renderFindingsTable(teeth: Map<number, ToothData>): string {
 </section>`;
 }
 
-const STYLE = `<style>
+const CSS = `
 .dc-meta-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-3); font-size: var(--fs-sm); color: var(--fg-2); }
 .dc-meta-row strong { color: var(--fg-1); }
 .dc-kpi-alert { border-color: #dc2626; background: #fef2f2; }
@@ -725,7 +737,7 @@ const STYLE = `<style>
 .dc-mf-pill { display: inline-block; padding: 1px 7px; border-radius: var(--radius-sm); background: #fffbeb; border: 1px solid #d97706; color: #92400e; font-size: var(--fs-xs); font-weight: 700; }
 .dc-caries-pill { display: inline-block; padding: 1px 7px; border-radius: var(--radius-sm); background: #fef2f2; border: 1.5px solid #dc2626; color: #991b1b; font-size: var(--fs-xs); font-weight: 700; margin: 1px 2px 1px 0; }
 .dc-rest-pill { display: inline-block; padding: 1px 7px; border-radius: var(--radius-sm); background: var(--bg-alt); border: 1px solid var(--border-strong); color: var(--fg-1); font-size: var(--fs-xs); font-weight: 500; margin: 1px 2px 1px 0; }
-</style>`;
+`;
 
 export const renderDentalChart: CodecRenderer = (ctx: RenderContext): RenderedView => {
   const { patientName, patientBirthDate, providerName, summary, teeth } = parseBundle(ctx.bundle);
@@ -813,7 +825,7 @@ ${badge}
 ${metaRow}
 <p class="meta">${esc(ctx.label)}</p>
 </header>
-${STYLE}
+${pluginCssFor({ id: "dental-chart", css: CSS })}
 ${kpis}
 ${clinicalNote}
 ${chartSection}
@@ -829,4 +841,12 @@ ${renderFindingsTable(teeth)}`;
     },
     downloadName: `dental-chart-${slug || "record"}.fhir.json`,
   };
+};
+
+export const dentalChartPlugin: ViewerPlugin = {
+  id: "dental-chart",
+  label: "Dental & Periodontal Chart",
+  canRender: scoreDentalChart,
+  render: renderDentalChart,
+  css: CSS,
 };

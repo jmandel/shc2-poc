@@ -22,32 +22,29 @@ use shc2_codec_kit::strpool_tables::{CLINICAL_DICT_8K_DEFLATED, CLINICAL_DICT_8K
 use shc2_codec_kit::strpool_tables::{CLINICAL_DICT_32K_DEFLATED, CLINICAL_DICT_32K_LEN};
 
 struct TestArena {
-    buf: Vec<u8>,
+    used: usize,
+    cap: usize,
 }
 
 impl TestArena {
     fn new(cap: usize) -> Self {
-        Self { buf: Vec::with_capacity(cap) }
+        Self { used: 0, cap }
     }
 }
 
 impl Mem for TestArena {
     fn take<T: Pod>(&mut self, n: usize) -> Option<&'static mut [T]> {
-        let align = core::mem::align_of::<T>().max(8);
-        let pad = (align - (self.buf.len() % align)) % align;
         let bytes = n.checked_mul(core::mem::size_of::<T>())?;
-        let start = self.buf.len().checked_add(pad)?;
-        let end = start.checked_add(bytes)?;
-        if end > self.buf.capacity() {
+        let next = self.used.checked_add(bytes)?;
+        if next > self.cap {
             return None;
         }
-        self.buf.resize(end, 0);
-        let ptr = self.buf.as_mut_ptr().wrapping_add(start) as *mut T;
-        // SAFETY: TestArena lives for the duration of the test and never reallocates (checked capacity).
-        Some(unsafe { core::slice::from_raw_parts_mut(ptr, n) })
+        let slice = Box::leak(vec![T::default(); n].into_boxed_slice());
+        self.used = next;
+        Some(slice)
     }
     fn used(&self) -> usize {
-        self.buf.len()
+        self.used
     }
 }
 

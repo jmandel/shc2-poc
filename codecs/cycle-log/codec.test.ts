@@ -12,10 +12,11 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { errors, normalize, emptyModel, validateJson, addDays, fromHundredths, keyToCC, BUILTIN_SYMPTOMS, SYMPTOM_KIND, MAX_DAYS, SYS, type CodeableConcept, type CycleLog } from "./model.ts";
+import { errors, normalize, emptyModel, validateJson, addDays, fromHundredths, keyToCC, BUILTIN_SYMPTOMS, SYMPTOM_KIND, MAX_DAYS, SYS, type CodeableConcept, type CycleLog } from "./model-lib.ts";
 import { fromBundle, stringify, toBundle } from "./to-bundle.ts";
 import { SAMPLES, coarsen, rng, type CoarsenOptions } from "./sample.ts";
 import { alternating, badCases, copiesMatchSource, corrupt, maxCustom, randomModel, uniformNoise } from "./codec-fixtures.ts";
+import { asBufferSource } from "../../src/encoding.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { callCodecExport, LIMITS, readCodecInfo } from "../../src/host.ts";
 import { instrument } from "./wasm-count.ts";
@@ -265,7 +266,7 @@ describe("the encoder refuses exactly what validate() rejects", () => {
       if (errs.length) {
         expect(r.status).toBe(ST.MALFORMED);
         if (!names(r.text, errs)) throw new Error(`${r.text} names no field of ${JSON.stringify(errs.map((x) => x.path))}`);
-      } else expect([ST.OK, ST.LIMIT]).toContain(r.status);
+      } else expect([ST.OK, ST.LIMIT] as number[]).toContain(r.status);
     }
   }, 600000);
   test("unknown fields are refused at the paths validate reports", async () => {
@@ -743,7 +744,11 @@ describe("the encoder refuses exactly what validate() rejects", () => {
     expect(d.text).toBe(stringify(toBundle(m)));
     expect(fromBundle(JSON.parse(d.text))).toEqual(normalize(m));
     // the component recorded on no day is dropped; the others are in canonical order
-    expect(normalize(m).custom!.find((c: any) => c.code.coding?.[0]?.code === "check")!.components.map((k: any) => k.code.coding[0].code)).toEqual(["how", "n", "ok"]);
+    const checkSeries = normalize(m).custom!.find((c) => "coding" in c.code && c.code.coding[0].code === "check");
+    expect(checkSeries?.valueType).toBe("components");
+    if (checkSeries?.valueType === "components") {
+      expect(checkSeries.components.map((k) => ("coding" in k.code ? k.code.coding[0].code : ""))).toEqual(["how", "n", "ok"]);
+    }
     // vital signs carry the category, the app's reading does not
     const b = JSON.parse(d.text);
     for (const x of b.entry.map((y: any) => y.resource).filter((r: any) => r.resourceType === "Observation" && r.code.coding[0].system === L && ["85354-9", "8867-4", "40443-4"].includes(r.code.coding[0].code)))
@@ -806,7 +811,7 @@ describe("worst-case bounds", () => {
     }
   });
   test("worst cases under the model's limits terminate; instruction counts reported, cost report flags them", async () => {
-    const imod = new WebAssembly.Module(instrument(new Uint8Array(await Bun.file(MODULE).arrayBuffer())));
+    const imod = new WebAssembly.Module(asBufferSource(instrument(new Uint8Array(await Bun.file(MODULE).arrayBuffer()))));
     const count = (card: Uint8Array) => {
       const ex = new WebAssembly.Instance(imod, {}).exports as any;
       const ptr = ex.shc_alloc(card.length); new Uint8Array(ex.memory.buffer, ptr, card.length).set(card);
@@ -925,7 +930,7 @@ describe("encoder fuzzing", () => {
     let maxMs = 0, maxMem = 0;
     for (const s of inputs) {
       const res = await encodeModel(mod, s);
-      expect([ST.OK, ST.MALFORMED, ST.LIMIT]).toContain(res.status);
+      expect([ST.OK, ST.MALFORMED, ST.LIMIT] as number[]).toContain(res.status);
       maxMs = Math.max(maxMs, res.milliseconds); maxMem = Math.max(maxMem, res.memoryBytes);
       if (res.milliseconds > CALL_MS) throw new Error(`encode took ${res.milliseconds} ms`);
       if (res.status === ST.OK) expect((await decodeCard(mod, res.bytes)).status).toBe(ST.OK);

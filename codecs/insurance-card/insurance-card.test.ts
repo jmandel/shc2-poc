@@ -6,7 +6,7 @@ import { callCodecExport, CodecError, encodeCodec, hex, hexToBytes, readCodecInf
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
-import { fromBundle, toDecodedOutput } from "./model.ts";
+import { fromBundle, toDecodedOutput } from "./test-helpers.ts";
 import type {
   CodeableConcept,
   CoverageStatus,
@@ -15,7 +15,7 @@ import type {
   SubscriberRelationship,
 } from "./model.d.ts";
 
-const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 };
 const wasm = new Uint8Array(await Bun.file(new URL("./insurance-card.wasm", import.meta.url)).arrayBuffer());
 const mod = await WebAssembly.compile(wasm);
 const hash = await sha256(wasm);
