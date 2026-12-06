@@ -494,7 +494,7 @@ export const renderEcgStrip: CodecRenderer = (ctx: RenderContext): RenderedView 
   }
   const whoHtml = whoBits.length ? `<p class="ecg-who">${whoBits.join(" · ")}</p>` : "";
 
-  const codecTag = ctx.codecName ? `SHA-256 extension · ${ctx.codecName}` : "SHA-256 extension · ecg-strip";
+  const codecTag = ctx.codecName ? `Codec · ${ctx.codecName}` : "Codec · ecg-strip";
   const headerHtml = `<header class="top">
 <p class="codec-head-tags"><span class="tag">${esc(codecTag)}</span><span class="tag ecg-tag-rhythm">${esc(pillLabel)}</span>${primary ? `<span class="tag">${esc(leads.map((l) => `Lead ${l.leadName}`).join(", "))}</span>` : ""}</p>
 <h1 tabindex="-1">${esc(patientTitle)}</h1>

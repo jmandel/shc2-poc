@@ -85,7 +85,7 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
 
 <section id="roles">
 <h2>Choose your role</h2>
-<div class="card-grid">
+<div class="card-grid card-grid-2">
 <article class="card-tile">
 <h3><a href="read/">Read a card</a> <span class="tag">Reader</span></h3>
 <p>Parse QR text or link text, verify the 2-byte check and authentication wrapper before decode (D1), run codecs in a Web Worker sandbox, resolve linked records, and render D2 trust states.</p>

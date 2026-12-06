@@ -365,7 +365,8 @@ export function createDemoFetch(baseFetch: typeof fetch = fetch): typeof fetch {
         if (matchedPrefix) {
           const relPathWithQuery = urlStr.slice(matchedPrefix.length);
           const relPath = relPathWithQuery.split("?")[0]!;
-          // Browser-minted local demo SHL files live in localStorage — serve directly to avoid a noisy 404.
+          // Browser-minted local demo SHL files and demo hash buckets live in localStorage —
+          // serve directly before network fetch to avoid noisy 404 console errors.
           if (method === "GET" && typeof localStorage !== "undefined") {
             const shlMatch = DEMO_LOCAL_SHL_RE.exec(relPath);
             if (shlMatch) {
@@ -376,6 +377,20 @@ export function createDemoFetch(baseFetch: typeof fetch = fetch): typeof fetch {
                   headers: {
                     "Content-Type": "application/jose",
                     "X-SHC2-Demo-SHL": "localStorage",
+                  },
+                });
+              }
+            }
+            const bucketMatch = DEMO_HASH_BUCKET_RE.exec(relPath);
+            if (bucketMatch) {
+              const bucketPrefix = bucketMatch[1]!.toLowerCase();
+              const stored = localStorage.getItem(`shc2-demo-bucket:${bucketPrefix}`);
+              if (stored) {
+                return new Response(stored, {
+                  status: 200,
+                  headers: {
+                    "Content-Type": "application/json",
+                    "X-SHC2-Demo-Bucket": "localStorage",
                   },
                 });
               }

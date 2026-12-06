@@ -677,7 +677,7 @@ export const renderCgmAgp: CodecRenderer = (ctx: RenderContext): RenderedView =>
   if (rangeText) whoBits.push(`<span>${esc(rangeText)}</span>`);
   const whoHtml = whoBits.length ? `<p class="cgm-who">${whoBits.join(" · ")}</p>` : "";
 
-  const codecTag = ctx.codecName ? `SHA-256 extension · ${ctx.codecName}` : "SHA-256 extension · cgm-agp";
+  const codecTag = ctx.codecName ? `Codec · ${ctx.codecName}` : "Codec · cgm-agp";
   const headerHtml = `<header class="top">
 <p class="codec-head-tags"><span class="tag">${esc(codecTag)}</span><span class="tag ${tirTagClass}">${esc(tirTagText)}</span>${summary.daysOfWear != null ? `<span class="tag">${summary.daysOfWear}-day CGM</span>` : ""}</p>
 <h1 tabindex="-1">${esc(heading)}</h1>

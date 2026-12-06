@@ -115,7 +115,7 @@ function showResult(digits: string) {
   bindResults(() => showResult(digits));
 }
 
-let version = 22, level: Level = "L", scale = 100;
+let version = 22, level: Level = "L", scale = window.innerWidth >= 720 ? 45 : 100;
 function showCodes() {
   app.innerHTML = `<div class="pagehead"><h1>QR scan test</h1>
 <p class="lede">Find out which QR versions a phone's camera reads.</p>

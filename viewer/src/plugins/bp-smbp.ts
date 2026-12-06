@@ -917,10 +917,13 @@ ${whoBits.length ? `<p class="bp-who">${whoBits.join(" · ")}</p>` : ""}
       }
       const cls = classifyAccAha(w.sys, w.dia);
       const badge = w.derived ? `<span class="bp-derived">codec-derived</span>` : w.viewerEstimated ? `<span class="bp-derived">viewer est.</span>` : "";
+      const cleanNote = w.note
+        ? w.note.replace(/\s*\(\d{2}:\d{2}\s*[–-]\s*\d{2}:\d{2}\)/g, "").replace(/\s{2,}/g, " ").trim()
+        : "";
       return `<div class="bp-ampm-card">
   <div class="bp-ampm-head"><span class="bp-ampm-k">${esc(title)}</span>${badge}</div>
   <div class="bp-ampm-v">${w.sys}/${w.dia} <small style="font-size:var(--fs-sm);font-weight:500;color:var(--fg-2)">mmHg</small> <span class="bp-stage-pill bp-stage-${cls.sev}">${esc(cls.short)}</span></div>
-  <p class="bp-ampm-meta">${esc(windowDesc)}${w.hr != null ? ` · Mean HR ${w.hr}/min` : ""}${w.note ? ` · ${esc(w.note)}` : ""}</p>
+  <p class="bp-ampm-meta">${esc(windowDesc)}${w.hr != null ? ` · Mean HR ${w.hr}/min` : ""}${cleanNote ? ` · ${esc(cleanNote)}` : ""}</p>
 </div>`;
     };
     amPmCards.push(renderWindow(m.amAvg, "Morning (AM) Average", "04:00–11:59 local"));

@@ -217,6 +217,11 @@ function cryptoPreBlock(title: string, obj: unknown, badgeHtml = ""): string {
 </div>`;
 }
 
+function stripPostureSuffix(label: string, algName?: string): string {
+  if (!algName) return label;
+  return label.replace(new RegExp(`\\s*\\(${algName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*·\\s*[^)]+\\)\\s*$`), "");
+}
+
 function algPostureBadgeHtml(algName: string, postQuantum: boolean): string {
   return postQuantum
     ? `<span class="crypto-badge crypto-badge-pq">${esc(algName)} · post-quantum</span>`
@@ -494,6 +499,7 @@ function cardAuthBannerHtml(
   if (auth.kind === "signed-ok") {
     const posture = auth.postQuantum ? "post-quantum" : "classical transitional";
     const postureBadge = algPostureBadgeHtml(auth.algName, auth.postQuantum);
+    const cleanTitle = stripPostureSuffix(auth.label, auth.algName);
     const bits = [
       `Algorithm: <code>${esc(auth.algName)}</code> (<code>alg_id ${auth.algId}</code> · ${posture} · ${count.format(auth.sigBytes)} B)`,
       ...(auth.kid ? [`kid <code>${esc(auth.kid.slice(0, 16))}…</code>`] : []),
@@ -504,7 +510,7 @@ function cardAuthBannerHtml(
 <div class="trust-main">
   <span class="trust-icon" aria-hidden="true">✓</span>
   <div class="trust-text">
-    <p class="trust-title">${esc(auth.label)} ${postureBadge}</p>
+    <p class="trust-title">${esc(cleanTitle)} ${postureBadge}</p>
     <p class="trust-meta">${bits.join(" · ")}</p>
     ${auth.detail ? `<p class="trust-note">${esc(auth.detail)}</p>` : ""}
   </div>
@@ -713,11 +719,12 @@ ${inspectHtml}
       file.trust.kind === "linked-signed-bound"
         ? `<p class="trust-note">The linked <code>application/shc2</code> card's signature commits to this card's exact bytes via <code>binds_sha256</code>.${file.trust.detail && file.trust.postQuantum === false ? ` ${esc(file.trust.detail)}` : ""}</p>`
         : "";
+    const cleanTitle = stripPostureSuffix(file.trust.label, file.trust.algName);
     return `<div class="trust-banner trust-verified" role="status" id="trust-banner">
 <div class="trust-main">
   <span class="trust-icon" aria-hidden="true">✓</span>
   <div class="trust-text">
-    <p class="trust-title">${esc(file.trust.label)}${postureBadge}</p>
+    <p class="trust-title">${esc(cleanTitle)}${postureBadge}</p>
     ${bits.length ? `<p class="trust-meta">${bits.join(" · ")}</p>` : ""}
     ${boundNote}
   </div>
@@ -760,6 +767,24 @@ function trustBannerHtml(state: ActiveRecordState): string {
   }
 
   return cardAuthBannerHtml(auth, shlink, offlineBundle, source.kind);
+}
+
+const LIVE_DEMO_SHL_PATHS = new Set(
+  DEMO_CARDS.map((d) => d.shlPath).filter((p): p is string => typeof p === "string" && p.length > 0),
+);
+
+function isSyntheticPlaceholderShlink(urlStr: string): boolean {
+  try {
+    const u = new URL(urlStr);
+    if (/(^|\.)(example\.(com|net|org)|invalid|test)$/i.test(u.hostname)) return true;
+    const rel = u.pathname.replace(/^\/+/, "");
+    if (rel.startsWith("demo-shl/") && !rel.startsWith("demo-shl/local-") && !LIVE_DEMO_SHL_PATHS.has(rel)) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 /* ---------- Embedded SMART Health Link Panel & Multi-File Toggle Bar ---------- */
@@ -836,6 +861,29 @@ ${switcherHtml}
   const modeLabel = flags.includes("U") ? "Direct GET (flag U)" : "Manifest POST";
   const expStr = fmtExpDate(shlink.exp);
   const cardFailed = auth.loud;
+  const isSyntheticLink = isSyntheticPlaceholderShlink(shlink.url);
+
+  if (isSyntheticLink) {
+    return `<section class="shl-panel shl-panel-synthetic" id="shl-panel" aria-labelledby="shl-panel-h">
+<div class="shl-panel-head">
+  <div>
+    <p class="shl-kicker">Embedded SMART Health Link</p>
+    <h2 id="shl-panel-h">${esc(shlink.label ?? "Linked Full Health Record")}</h2>
+  </div>
+  <div class="shl-badges">
+    <span class="tag shl-enc-tag">AES-256-GCM</span>
+    <span class="tag">${esc(modeLabel)}</span>
+    ${expStr ? `<span class="tag">Expires ${esc(expStr)}</span>` : ""}
+    <span class="tag">Synthetic placeholder URL</span>
+  </div>
+</div>
+<p class="shl-url"><code>${esc(shlink.url)}</code></p>
+<p class="shl-desc">This sample carries a synthetic placeholder URL to demonstrate embedded <code>shlink</code> wire framing alongside the offline record below. To test live AES-256-GCM fetch, decryption, and <code>binds_sha256</code> verification, try the <a href="#pq-demos" onclick="location.hash='';return false;">Authentication &amp; Embedded Link Demos</a> or attach a live demo link in Card Composer.</p>
+<div class="shl-actions">
+  <button type="button" class="small" data-pivot-compose>Attach a live link in Compose →</button>
+</div>
+</section>`;
+  }
 
   const fetchButtonLabel = shlLoading
     ? "Fetching & decrypting AES-256-GCM JWE…"
@@ -866,7 +914,7 @@ ${warnedNotice}
 ${offlineBundle
   ? `<p class="shl-desc">This summary with link already opened its offline summary below. Fetch the embedded SMART Health Link to decrypt the linked record, check its signature and binding (if signed) or hash list (if hash-listed), and view the full FHIR record.</p>`
   : `<p class="shl-desc">This link-only card carries no inline health data. Click below to fetch the encrypted JWE, decrypt the linked record locally with the embedded 256-bit key, and check any issuer signature or hash list.</p>`}
-${needsPasscode ? `<p class="shl-passcode"><label for="shl-passcode">Passcode: </label><input id="shl-passcode" type="password" autocomplete="off" placeholder="Enter SMART Health Link passcode"></p>` : ""}
+${needsPasscode ? `<p class="shl-passcode"><label for="shl-passcode">Passcode: </label><input id="shl-passcode" type="password" autocomplete="off" placeholder="Enter passcode"></p>` : ""}
 <div class="shl-actions">
   <button type="button" class="${cardFailed ? "btn-warn-fetch" : "primary"}" id="shl-fetch"${shlLoading ? " disabled" : ""}>${esc(fetchButtonLabel)}</button>
 </div>
@@ -881,7 +929,8 @@ function pluginTabsHtml(matches: ResolvedPlugin[], activeId: string): string {
   if (domainMatches.length <= 1) return "";
   const buttons = matches.map((m) => {
     const active = m.id === activeId;
-    return `<button type="button" role="tab" aria-selected="${active ? "true" : "false"}" class="plugin-tab${active ? " is-active" : ""}" data-plugin-tab="${esc(m.id)}">${esc(m.label)}${!m.isGeneric ? ` <span class="tab-score">${m.priority}</span>` : ""}</button>`;
+    const scoreTitle = !m.isGeneric ? ` title="FHIR plugin match priority: ${m.priority}"` : "";
+    return `<button type="button" role="tab" aria-selected="${active ? "true" : "false"}" class="plugin-tab${active ? " is-active" : ""}" data-plugin-tab="${esc(m.id)}"${scoreTitle}>${esc(m.label)}</button>`;
   }).join("");
   return `<div class="plugin-tabs" role="tablist" aria-label="Matching clinical views for this FHIR Bundle"><span class="plugin-tabs-label">Multi-domain FHIR Bundle:</span>${buttons}</div>`;
 }
@@ -1588,7 +1637,7 @@ document.addEventListener("click", (ev) => {
     }
     return;
   }
-  if (t.closest("#pivot-compose")) {
+  if (t.closest("#pivot-compose, [data-pivot-compose]")) {
     handlePivotToCompose();
     return;
   }

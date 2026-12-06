@@ -519,14 +519,15 @@ function buildGrowthCurveSvg(opts: {
          <text x="${(xOf(24) + 4).toFixed(1)}" y="${pad.t + 12}" font-size="9" fill="#5B6675" font-family="var(--font-sans)">24m WHO→CDC</text>`
       : "";
 
-  // Optional Mid-Parental Target Height marker on right axis
+  // Optional Mid-Parental Target Height marker on right axis (label placed on left to avoid latest-point overlap)
   let mphSvg = "";
   if (midParentalCm != null && midParentalCm >= yMin && midParentalCm <= yMax) {
     const my = yOf(midParentalCm);
     const rx = W - pad.r;
+    const labelY = Math.max(pad.t + 11, my - 5);
     mphSvg = `<line x1="${pad.l}" y1="${my.toFixed(1)}" x2="${rx}" y2="${my.toFixed(1)}" stroke="#6E4FA2" stroke-width="1.3" stroke-dasharray="4 4" opacity="0.8"/>
       <polygon points="${(rx - 2).toFixed(1)},${my.toFixed(1)} ${(rx - 9).toFixed(1)},${(my - 4).toFixed(1)} ${(rx - 9).toFixed(1)},${(my + 4).toFixed(1)}" fill="#6E4FA2"/>
-      <text x="${(rx - 12).toFixed(1)}" y="${(my - 5).toFixed(1)}" text-anchor="end" font-size="9.5" font-weight="700" fill="#6E4FA2" font-family="var(--font-sans)">Mid-parental target ${fmtNum(midParentalCm, 1)} cm</text>`;
+      <text x="${(pad.l + 6).toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="start" font-size="9.5" font-weight="700" fill="#6E4FA2" font-family="var(--font-sans)">Mid-parental target ${fmtNum(midParentalCm, 1)} cm</text>`;
   }
 
   // Optional corrected-age preterm dashed trajectory (for visits < 24 mo when preterm)
