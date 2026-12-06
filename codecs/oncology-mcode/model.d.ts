@@ -27,10 +27,16 @@
  *   For `primaryCancer`, omitted `icd10Code` and `snomedCode` hydrate from the site's built-in terminology table
  *   (except `site: "other"`, which hydrates SNOMED `363346000` and omits ICD-10-CM when `icd10Code` is omitted).
  *   For `regimens[].immunotherapyAlert`, omission defaults to `false`.
- * - Built-in tables vs escapes: `primaryCancer.site` (`"other"`), `metastaticSites[]` (9 built-in slugs +
- *   custom escape), and `biomarkers[].geneOrMarker` (20 built-in genes/markers + custom escape) pack built-in
- *   values into 4–5 bits and store custom strings in the string pool. Custom strings MUST NOT duplicate a
- *   built-in slug/name on the wire.
+ * - Built-in tables vs escapes: `primaryCancer.site` (`CancerSite | CodeableConcept`), `primaryCancer.bodySite`
+ *   (`CodeableConcept`), `primaryCancer.laterality` (`Laterality | CodeableConcept`), `staging.stageGroup`
+ *   (`StageGroup | CodeableConcept`), `biomarkers[].status` (`BiomarkerStatus | CodeableConcept`),
+ *   `regimens[].intent` (`TherapyIntent | CodeableConcept`), `regimens[].statusReason`
+ *   (`TherapyStopReason | CodeableConcept`), `radiation[].modality` (`RadiationModality | CodeableConcept`),
+ *   and `surgeries[].margins` (`SurgicalMargins | CodeableConcept`) pack built-in enums into compact bit
+ *   fields and accept any FHIR R4 `CodeableConcept` (`{ coding?: Coding[]; text?: string }`) as a lossless
+ *   escape hatch (no synthetic URIs for text-only `{ text }` concepts). `metastaticSites[]` (9 built-in slugs
+ *   + custom escape) and `biomarkers[].geneOrMarker` (20 built-in genes/markers + custom escape) store custom
+ *   strings in the string pool and MUST NOT duplicate a built-in slug/name on the wire.
  * - Ordering & uniqueness: `metastaticSites` entries MUST be unique. Array order is preserved for `given`,
  *   `metastaticSites`, `biomarkers`, `regimens`, `radiation`, and `surgeries`. Empty optional arrays `[]`
  *   encode identically to omitting the field (except `patient.given`, which requires `1..=6` items).
@@ -229,14 +235,24 @@ export interface OncologistContact {
  */
 export interface PrimaryCancer {
   /**
-   * Primary cancer site category (`5`-bit built-in enum of 23 major cancer sites + `"other"` escape).
-   * Supplies default SNOMED CT, ICD-10-CM, and body-site codings when custom overrides are omitted.
+   * Primary cancer site category (`5`-bit built-in enum of 23 major cancer sites + `"other"` escape)
+   * or a full FHIR R4 `CodeableConcept` escape (`Condition.code`) for malignancies outside the built-in
+   * table (e.g., carrying SNOMED CT, ICD-10-CM, and ICD-O-3 codings or text-only `{ text }`).
+   * Built-in slugs supply default SNOMED CT, ICD-10-CM, and body-site codings when custom overrides are omitted.
    */
-  site: CancerSite;
+  site: CancerSite | CodeableConcept;
+  /**
+   * Optional explicit anatomic body site (`Condition.bodySite[0]`) as a FHIR R4 `CodeableConcept`
+   * (e.g., SNOMED CT or ICD-O-3 topography coding and/or plain text).
+   * When present, replaces the built-in site's default `Condition.bodySite[0]` coding/text while
+   * preserving any `laterality` qualifier extension. Omitted: hydrates built-in site body structure when available.
+   */
+  bodySite?: CodeableConcept;
   /**
    * Optional specific ICD-10-CM diagnosis code (`Condition.code.coding[icd10].code`), `1..=16` UTF-8 bytes.
-   * Overrides the site's built-in ICD-10-CM code (e.g., `"C34.11"` instead of default `"C34.90"`).
-   * Omitted: hydrates the site's built-in ICD-10-CM code (or omits ICD-10-CM when `site` is `"other"`).
+   * Overrides the site's built-in ICD-10-CM code (e.g., `"C34.11"` instead of default `"C34.90"`), or appends
+   * an ICD-10-CM coding when `site` is a `CodeableConcept`.
+   * Omitted: hydrates the site's built-in ICD-10-CM code (or omits ICD-10-CM when `site` is `"other"` or a `CodeableConcept`).
    * @maxLength 16
    * @example "C34.11"
    * @example "C50.412"
@@ -244,30 +260,33 @@ export interface PrimaryCancer {
   icd10Code?: string;
   /**
    * Optional specific SNOMED CT disorder code (`Condition.code.coding[snomed].code`), `1..=20` ASCII digits.
-   * Overrides the site's built-in SNOMED CT code. Omitted: hydrates the site's built-in SNOMED CT code.
+   * Overrides the site's built-in SNOMED CT code, or appends a SNOMED CT coding when `site` is a `CodeableConcept`.
+   * Omitted: hydrates the site's built-in SNOMED CT code.
    * @maxLength 20
    * @example "254637007"
    */
   snomedCode?: SnomedCode;
   /**
    * Optional histology / morphology description (`Condition.code.text`), `1..=160` UTF-8 bytes.
-   * Omitted: `Condition.code.text` uses the site's built-in clinical display name.
+   * Omitted: `Condition.code.text` uses the site's built-in clinical display name (or `site.text` when `site` is a `CodeableConcept`).
    * @maxLength 160
    * @example "Lung adenocarcinoma"
    * @example "Invasive ductal carcinoma, Grade 2"
    */
   histology?: string;
   /**
-   * Optional anatomic laterality (`Condition.bodySite[0]` `mcode-laterality-qualifier` extension).
+   * Optional anatomic laterality (`Condition.bodySite[0]` `mcode-laterality-qualifier` extension):
+   * built-in `Laterality` slug or any FHIR R4 `CodeableConcept` escape.
    * Omitted: not recorded.
    */
-  laterality?: Laterality;
+  laterality?: Laterality | CodeableConcept;
   /**
    * Date of initial cancer diagnosis (`Condition.onsetDateTime`).
    */
   diagnosisDate: OncologyDate;
   /**
-   * Current clinical status of the primary malignancy (`Condition.clinicalStatus`).
+   * Current clinical status of the primary malignancy (`Condition.clinicalStatus`, full FHIR R4
+   * `condition-clinical` ValueSet).
    */
   clinicalStatus: CancerClinicalStatus;
   /**
@@ -291,13 +310,15 @@ export interface PrimaryCancer {
 }
 
 /**
- * AJCC TNM clinical or pathologic cancer staging mapped to `Observation` (`mcode-tnm-stage-group`).
+ * AJCC TNM or other cancer staging mapped to `Observation` (`mcode-tnm-stage-group`).
  */
 export interface CancerStaging {
   /**
-   * Overall AJCC stage group (`Observation.valueCodeableConcept`, hydrated with SNOMED CT stage coding).
+   * Overall stage group (`Observation.valueCodeableConcept`): built-in AJCC `StageGroup` slug
+   * (hydrated with SNOMED CT coding) or a FHIR R4 `CodeableConcept` escape (e.g., `IA1`/`IA2`/`IA3`,
+   * Ann Arbor/Lugano, R-ISS, FIGO, SCLC Limited/Extensive, or `{ text }`).
    */
-  stageGroup: StageGroup;
+  stageGroup: StageGroup | CodeableConcept;
   /**
    * Optional T (primary tumor) category (`Observation.component`, `LOINC#21905-5` clinical or
    * `LOINC#21899-0` pathologic), `1..=16` UTF-8 bytes. Omitted: not recorded.
@@ -350,9 +371,10 @@ export interface BiomarkerResult {
    */
   geneOrMarker: BuiltinBiomarker | (string & {});
   /**
-   * Qualitative status or interpretation (`Observation.valueCodeableConcept`).
+   * Qualitative status or interpretation (`Observation.valueCodeableConcept`): built-in `BiomarkerStatus`
+   * slug or any FHIR R4 `CodeableConcept` escape.
    */
-  status: BiomarkerStatus;
+  status: BiomarkerStatus | CodeableConcept;
   /**
    * Optional specific variant nomenclature (e.g., pHGVS) or quantitative/semi-quantitative readout
    * (`Observation.component` with `LOINC#48005-3`, `valueString`), `1..=80` UTF-8 bytes.
@@ -382,14 +404,20 @@ export interface SystemicRegimen {
    */
   name: string;
   /**
-   * Clinical intent of systemic therapy (`mcode-procedure-intent` extension, SNOMED CT).
+   * Clinical intent of systemic therapy (`mcode-procedure-intent` extension): built-in `TherapyIntent`
+   * slug or any FHIR R4 `CodeableConcept` escape.
    */
-  intent: TherapyIntent;
+  intent: TherapyIntent | CodeableConcept;
   /**
-   * Current regimen status (`MedicationStatement.status`, plus `statusReason` for toxicity or
-   * disease progression discontinuation).
+   * Current regimen status (`MedicationStatement.status`, full FHIR R4 `medication-statement-status` ValueSet).
    */
   status: TherapyStatus;
+  /**
+   * Optional reason for stopping, holding, or not taking therapy (`MedicationStatement.statusReason[0]`):
+   * built-in `TherapyStopReason` slug or any FHIR R4 `CodeableConcept` escape.
+   * Omitted: `statusReason` is omitted.
+   */
+  statusReason?: TherapyStopReason | CodeableConcept;
   /**
    * Regimen start date (`MedicationStatement.effectivePeriod.start`).
    */
@@ -441,9 +469,10 @@ export interface RadiationCourse {
    */
   targetSite: string;
   /**
-   * Radiation delivery modality (`mcode-radiotherapy-modality-and-technique` extension, SNOMED CT).
+   * Radiation delivery modality (`mcode-radiotherapy-modality-and-technique` extension): built-in
+   * `RadiationModality` slug or any FHIR R4 `CodeableConcept` escape.
    */
-  modality: RadiationModality;
+  modality: RadiationModality | CodeableConcept;
   /**
    * Total delivered radiation dose as an exact integer in centigray (`cGy`, `1..=50000`, where
    * `5000` = `50 Gy` and `5040` = `50.4 Gy`).
@@ -488,9 +517,64 @@ export interface CancerSurgery {
    */
   date: OncologyDate;
   /**
-   * Optional pathologic surgical margin status (`Procedure.outcome`, SNOMED CT). Omitted: not recorded.
+   * Optional pathologic surgical margin status (`Procedure.outcome`): built-in `SurgicalMargins`
+   * slug or any FHIR R4 `CodeableConcept` escape. Omitted: not recorded.
    */
-  margins?: SurgicalMargins;
+  margins?: SurgicalMargins | CodeableConcept;
+}
+
+/* ── FHIR CodeableConcept escape hatch ── */
+
+/**
+ * A FHIR R4 `Coding` inside a `CodeableConcept` escape object.
+ * Requires `system` and `code` (no synthetic URIs; for uncoded text use `{ text }` without `coding`).
+ */
+export interface Coding {
+  /**
+   * Canonical URI of the terminology code system (`1..=128` UTF-8 bytes, no ASCII control characters
+   * or spaces). Common systems (`SNOMED CT`, `LOINC`, `ICD-10-CM`, `ICD-O-3`, `NCIt`, `RxNorm`, `CPT`)
+   * pack into 3 bits on the wire; any other URI is stored verbatim in the string pool.
+   * @maxLength 128
+   * @example "http://snomed.info/sct"
+   * @example "http://hl7.org/fhir/sid/icd-o-3"
+   */
+  system: string;
+  /**
+   * Code symbol within the code system (`1..=64` UTF-8 bytes, no ASCII control characters).
+   * @maxLength 64
+   * @example "1222749003"
+   */
+  code: string;
+  /**
+   * Optional human-readable display string (`1..=160` UTF-8 bytes, no ASCII control characters).
+   * Preserved losslessly for offline rendering. Omitted: not recorded.
+   * @maxLength 160
+   * @example "Stage IA1"
+   */
+  display?: string;
+}
+
+/**
+ * Standard FHIR R4 `CodeableConcept` escape hatch for concepts outside a built-in enum table.
+ * Accepts `{ coding?: Coding[]; text?: string }`: when `coding` is provided it MUST contain `1..=4`
+ * `Coding` entries, and at least one of `coding` or `text` MUST be provided.
+ * Text-only concepts (`{ text }`) emit no synthetic URI or empty `coding` array.
+ */
+export interface CodeableConcept {
+  /**
+   * Optional array of `1..=4` terminology `Coding` entries.
+   * Omitted when encoding a text-only concept (`{ text }`).
+   * @minItems 1
+   * @maxItems 4
+   */
+  coding?: Coding[];
+  /**
+   * Optional plain-text representation (`1..=160` UTF-8 bytes, no ASCII control characters).
+   * Omitted: not recorded.
+   * @maxLength 160
+   * @example "Lugano Stage IIE"
+   */
+  text?: string;
 }
 
 /* ── Coded concepts, enumerations & escapes ── */
@@ -572,14 +656,21 @@ export type Laterality =
   /** Midline / central structure. @code http://snomed.info/sct|260528009 */
   | "midline";
 
-/** Primary cancer clinical status (`http://terminology.hl7.org/CodeSystem/condition-clinical`). */
+/**
+ * Primary cancer clinical status (`http://terminology.hl7.org/CodeSystem/condition-clinical`,
+ * complete FHIR R4 `required` ValueSet).
+ */
 export type CancerClinicalStatus =
   /** Active malignancy. @code http://terminology.hl7.org/CodeSystem/condition-clinical|active */
   | "active"
-  /** Disease in remission. @code http://terminology.hl7.org/CodeSystem/condition-clinical|remission */
-  | "remission"
   /** Recurrent disease. @code http://terminology.hl7.org/CodeSystem/condition-clinical|recurrence */
   | "recurrence"
+  /** Relapsed disease. @code http://terminology.hl7.org/CodeSystem/condition-clinical|relapse */
+  | "relapse"
+  /** Inactive disease. @code http://terminology.hl7.org/CodeSystem/condition-clinical|inactive */
+  | "inactive"
+  /** Disease in remission. @code http://terminology.hl7.org/CodeSystem/condition-clinical|remission */
+  | "remission"
   /** Resolved / cured disease. @code http://terminology.hl7.org/CodeSystem/condition-clinical|resolved */
   | "resolved";
 
@@ -755,7 +846,19 @@ export type BiomarkerStatus =
   /** Equivocal / indeterminate result. @code http://loinc.org|LA11884-6 */
   | "equivocal"
   /** Variant or alteration not detected. @code http://loinc.org|LA9634-2 */
-  | "not-detected";
+  | "not-detected"
+  /** Wild-type / non-mutated reference sequence. @code http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl|C62195 */
+  | "wild-type"
+  /** Promoter / gene methylation detected (e.g., MGMT methylated). @code http://loinc.org|LA6576-8 */
+  | "methylated"
+  /** Promoter / gene unmethylated (e.g., MGMT unmethylated). @code http://loinc.org|LA6577-6 */
+  | "unmethylated"
+  /** Microsatellite stable (MSS). @code http://loinc.org|LA14122-8 */
+  | "mss"
+  /** Deficient DNA mismatch repair (dMMR). @code http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl|C136712 */
+  | "dmmr"
+  /** Proficient DNA mismatch repair (pMMR). @code http://snomed.info/sct|17621005 */
+  | "pmmr";
 
 /** Systemic therapy procedure intent (`http://snomed.info/sct`, mCODE `mcode-procedure-intent`). */
 export type TherapyIntent =
@@ -770,16 +873,43 @@ export type TherapyIntent =
   /** Maintenance therapy intent. @code http://snomed.info/sct|399707004 */
   | "maintenance";
 
-/** Systemic therapy regimen status (`MedicationStatement.status` + `statusReason`). */
+/**
+ * Systemic therapy regimen status (`http://hl7.org/fhir/CodeSystem/medication-statement-status`,
+ * complete FHIR R4 `required` ValueSet for `MedicationStatement.status`).
+ */
 export type TherapyStatus =
-  /** Currently receiving therapy (`MedicationStatement.status = "active"`). @code http://hl7.org/fhir/CodeSystem/medication-statement-status|active */
+  /** Currently receiving therapy. @code http://hl7.org/fhir/CodeSystem/medication-statement-status|active */
   | "active"
-  /** Completed planned course (`MedicationStatement.status = "completed"`). @code http://hl7.org/fhir/CodeSystem/medication-statement-status|completed */
+  /** Completed planned course. @code http://hl7.org/fhir/CodeSystem/medication-statement-status|completed */
   | "completed"
-  /** Discontinued due to adverse reaction / toxicity (`status = "stopped"`, `SNOMED#281647001`). @code http://snomed.info/sct|281647001 */
-  | "stopped-toxicity"
-  /** Discontinued due to disease progression (`status = "stopped"`, `SNOMED#271299001`). @code http://snomed.info/sct|271299001 */
-  | "stopped-progression";
+  /** Record entered in error. @code http://hl7.org/fhir/CodeSystem/medication-statement-status|entered-in-error */
+  | "entered-in-error"
+  /** Intended / planned therapy not yet started. @code http://hl7.org/fhir/CodeSystem/medication-statement-status|intended */
+  | "intended"
+  /** Therapy stopped prior to planned completion. @code http://hl7.org/fhir/CodeSystem/medication-statement-status|stopped */
+  | "stopped"
+  /** Therapy temporarily held / paused. @code http://hl7.org/fhir/CodeSystem/medication-statement-status|on-hold */
+  | "on-hold"
+  /** Status unknown. @code http://hl7.org/fhir/CodeSystem/medication-statement-status|unknown */
+  | "unknown"
+  /** Therapy not taken. @code http://hl7.org/fhir/CodeSystem/medication-statement-status|not-taken */
+  | "not-taken";
+
+/**
+ * Built-in systemic therapy stop / hold reason (`MedicationStatement.statusReason[0]`, SNOMED CT).
+ * Pair with `statusReason: TherapyStopReason | CodeableConcept` for custom or coded reasons.
+ */
+export type TherapyStopReason =
+  /** Discontinued or held due to adverse reaction / toxicity. @code http://snomed.info/sct|281647001 */
+  | "toxicity"
+  /** Discontinued due to disease progression / clinical worsening. @code http://snomed.info/sct|271299001 */
+  | "progression"
+  /** Discontinued or declined by patient preference. @code http://snomed.info/sct|182895007 */
+  | "patient-preference"
+  /** Completed planned treatment protocol. @code http://snomed.info/sct|182992009 */
+  | "completed-protocol"
+  /** Temporarily held / paused for surgery or procedure. @code http://snomed.info/sct|385655000 */
+  | "surgical-pause";
 
 /** Radiation delivery modality (`http://snomed.info/sct`, CodeX RT `mcode-radiotherapy-modality`). */
 export type RadiationModality =

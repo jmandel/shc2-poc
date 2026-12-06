@@ -51,7 +51,7 @@ Every entry in `Bundle.entry[]` receives a sequential absolute `fullUrl` of `"re
 | Next `problems.length` | `Condition` | `Condition-uv-ips` |
 | Next `immunizations.length` | `Immunization` | `Immunization-uv-ips` |
 | Next `procedures.length` | `Procedure` | `Procedure-uv-ips` |
-| Next `results.length` | `Observation` | `Observation-results-laboratory-pathology-uv-ips` or `Observation-results-radiology-uv-ips` |
+| Next `results.length` | `Observation` | `Observation-results-laboratory-pathology-uv-ips`, `Observation-results-radiology-uv-ips`, or `Observation-results-uv-ips` |
 | Next `vitalSigns.length` | `Observation` | *(none)* |
 | Next `2 * devices.length` | Pairs of (`Device`, `DeviceUseStatement`) | `Device-uv-ips`, `DeviceUseStatement-uv-ips` |
 | Next `socialHistory.length` | `Observation` | *(none)* |
@@ -104,22 +104,23 @@ Sections are emitted in fixed order. The first three sections are mandatory; whe
 - **`MedicationStatement`:**
   - If `doseForm` is present: embeds a contained `Medication` (`id: "med"`, profile `Medication-uv-ips`, `code`, `form: doseForm`) and sets `medicationReference: {"reference":"#med"}`.
   - Otherwise: sets `medicationCodeableConcept: code`.
-  - Always emits `status` (`"active"` when omitted in input), `subject: resource:1`; optional `effectivePeriod.start`, `note: [{"text": note}]`, and `dosage: [{ text?: frequency, route?, doseAndRate?: [{ doseQuantity: dose }] }]`.
-- **`Condition`:** optional `clinicalStatus` (`condition-clinical`), optional `verificationStatus` (`condition-ver-status`), fixed `category` (LOINC `75326-9` *"Problem"*), optional `severity` (SNOMED `255604002` Mild / `6736007` Moderate / `24484000` Severe), `code`, `subject: resource:1`, optional `onsetDateTime`.
-- **`Immunization`:** `status` (`"completed"` default or `"not-done"`), `vaccineCode`, `patient: resource:1`, `occurrenceDateTime`, optional `lotNumber`.
-- **`Procedure`:** `status` (`"completed"` default or `"in-progress"`), `code`, `subject: resource:1`, `performedDateTime`.
+  - Always emits `status` (full FHIR R4 `medication-statement-status`: `"active"` default, `"completed"`, `"entered-in-error"`, `"intended"`, `"stopped"`, `"on-hold"`, `"unknown"`, `"not-taken"`), `subject: resource:1`; optional `effectivePeriod.start`, `note: [{"text": note}]`, and `dosage: [{ text?: frequency, route?, doseAndRate?: [{ doseQuantity: dose }] }]`.
+- **`Condition`:** optional `clinicalStatus` (full FHIR R4 `condition-clinical`: `"active"`, `"recurrence"`, `"relapse"`, `"inactive"`, `"remission"`, `"resolved"`), optional `verificationStatus` (full FHIR R4 `condition-ver-status`: `"unconfirmed"`, `"provisional"`, `"differential"`, `"confirmed"`, `"refuted"`, `"entered-in-error"`), fixed `category` (LOINC `75326-9` *"Problem"*), optional `severity` (fast-path `"mild"`/`"moderate"`/`"severe"` hydrated to SNOMED `255604002` Mild / `6736007` Moderate / `24484000` Severe, or arbitrary `CodeableConcept` emitted verbatim), `code`, `subject: resource:1`, optional `onsetDateTime`.
+- **`Immunization`:** `status` (full FHIR R4 `immunization-status`: `"completed"` default, `"entered-in-error"`, `"not-done"`), `vaccineCode`, `patient: resource:1`, `occurrenceDateTime`, optional `lotNumber`.
+- **`Procedure`:** `status` (full FHIR R4 `event-status`: `"completed"` default, `"preparation"`, `"in-progress"`, `"not-done"`, `"on-hold"`, `"stopped"`, `"entered-in-error"`, `"unknown"`), `code`, `subject: resource:1`, `performedDateTime`.
 - **`Observation` (`results`, `vitalSigns`, `socialHistory`, `pregnancy`):**
   - `status`: `"final"`, `subject: resource:1`, `effectiveDateTime: date`, `code`.
-  - `category` (`observation-category`):
-    - `results` with `category: "imaging"` → `imaging` (*"Imaging"*), profile `Observation-results-radiology-uv-ips`.
-    - `results` otherwise → `laboratory` (*"Laboratory"*), profile `Observation-results-laboratory-pathology-uv-ips`.
-    - `vitalSigns` → `vital-signs` (*"Vital Signs"*).
-    - `socialHistory` → `social-history` (*"Social History"*).
-    - `pregnancy` → `exam` (*"Exam"*).
+  - `category`:
+    - `results` with `category: "imaging"` → `observation-category` `imaging` (*"Imaging"*), profile `Observation-results-radiology-uv-ips`.
+    - `results` with `category` as a custom `CodeableConcept` → emitted verbatim as `category: [<CodeableConcept>]`, profile `Observation-results-uv-ips`.
+    - `results` with `category: "laboratory"` or omitted → `observation-category` `laboratory` (*"Laboratory"*), profile `Observation-results-laboratory-pathology-uv-ips`.
+    - `vitalSigns` → `observation-category` `vital-signs` (*"Vital Signs"*).
+    - `socialHistory` → `observation-category` `social-history` (*"Social History"*).
+    - `pregnancy` → `observation-category` `exam` (*"Exam"*).
   - Value: one of `valueQuantity`, `valueCodeableConcept`, `valueString`, or none.
-  - Optional `interpretation` (`v3-ObservationInterpretation`): `N` Normal, `H` High, `L` Low, `HH` Critical high, `LL` Critical low, `A` Abnormal.
+  - Optional `interpretation`: fast-path `v3-ObservationInterpretation` keywords (`N` Normal, `H` High, `L` Low, `HH` Critical high, `LL` Critical low, `A` Abnormal) or arbitrary `CodeableConcept` emitted verbatim as `interpretation: [<CodeableConcept>]`.
 - **`Device` + `DeviceUseStatement`:**
   - `Device` (`resource:<did>`): `type: code`, `patient: resource:1`.
-  - `DeviceUseStatement` (`resource:<did+1>`): `status` (`"active"` default or `"completed"`), `subject: resource:1`, optional `timingPeriod.start`, `device: {"reference":"resource:<did>"}`.
-- **`Consent` (`advanceDirectives`):** `status` (`"active"` default or `"inactive"`), `scope` (`consentscope` / `adr` *"Advanced Care Directive"*), `category: [code]`, `patient: resource:1`, optional `dateTime`, optional `policyRule: {"text": note}`.
-- **`Flag` (`alerts`):** `status` (`"active"` default or `"inactive"`), `code`, `subject: resource:1`, optional `period.start`.
+  - `DeviceUseStatement` (`resource:<did+1>`): `status` (full FHIR R4 `device-statement-status`: `"active"` default, `"completed"`, `"entered-in-error"`, `"intended"`, `"stopped"`, `"on-hold"`), `subject: resource:1`, optional `timingPeriod.start`, `device: {"reference":"resource:<did>"}`.
+- **`Consent` (`advanceDirectives`):** `status` (full FHIR R4 `consent-state-codes`: `"active"` default, `"draft"`, `"proposed"`, `"rejected"`, `"inactive"`, `"entered-in-error"`), `scope` (`consentscope` / `adr` *"Advanced Care Directive"*), `category: [code]`, `patient: resource:1`, optional `dateTime`, optional `policyRule: {"text": note}`.
+- **`Flag` (`alerts`):** `status` (full FHIR R4 `flag-status`: `"active"` default, `"inactive"`, `"entered-in-error"`), `code`, `subject: resource:1`, optional `period.start`.

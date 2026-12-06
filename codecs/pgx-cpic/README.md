@@ -20,8 +20,8 @@
 | Name | `pgx-cpic` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/pgx-cpic/pgx-cpic.wasm` |
-| SHA-256 | `0b08267e2554bac004110196a5e1da3d38877c183bd5216f33058d6a877aef22` |
-| Module size | `76,724` B (`32,063` B brotli) |
+| SHA-256 | `c907033bc1dd851e9cf8dd1addc47b6ff66aab59418181192418e6763d720708` |
+| Module size | `85,235` B (`35,067` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `256` pages (`16` MiB) |
 | Canonical | `true` |

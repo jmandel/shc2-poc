@@ -4,7 +4,9 @@
  */
 import type {
   AdministrativeSex,
+  CodeableConcept,
   EmbeddedLink,
+  FamilyHistoryStatus,
   FhirBundle,
   GeneticPedigree,
   GeneticVariant,
@@ -17,6 +19,19 @@ import type {
 } from "./model.d.ts";
 
 const EXT_BASE = "https://lab.smarthealth.cards/StructureDefinition/";
+const ROLE_SYSTEM = "http://terminology.hl7.org/CodeSystem/v3-RoleCode";
+const SNOMED_SYSTEM = "http://snomed.info/sct";
+
+const BUILTIN_VARIANT_STATUSES = new Set<string>([
+  "pathogenic",
+  "likely-pathogenic",
+  "vus",
+  "obligate-carrier",
+  "negative-tested",
+  "benign",
+  "likely-benign",
+  "carrier",
+]);
 
 const ROLE_TO_RELATION: Record<string, RelationToProband> = {
   ONESELF: "self",
@@ -83,11 +98,28 @@ function findExts(exts: any[] | undefined, suffix: string): any[] {
 }
 
 function extractCondition(codeObj: any, onsetAge: any, contributedToDeath?: boolean): PedigreeCondition {
-  const snomed = codeObj?.coding?.[0]?.code as string | undefined;
-  const condition: HereditaryCondition = snomed ? (SNOMED_TO_CONDITION[snomed] ?? "other") : "other";
+  const codings = Array.isArray(codeObj?.coding) ? codeObj.coding : [];
+  let condition: HereditaryCondition | CodeableConcept;
+  let customLabel: string | undefined;
+  if (
+    codings.length === 1 &&
+    codings[0]?.system === SNOMED_SYSTEM &&
+    typeof codings[0]?.code === "string" &&
+    SNOMED_TO_CONDITION[codings[0].code]
+  ) {
+    condition = SNOMED_TO_CONDITION[codings[0].code]!;
+    if (typeof codeObj?.text === "string" && codeObj.text.length > 0) {
+      customLabel = codeObj.text;
+    }
+  } else if (codings.length === 0 && typeof codeObj?.text === "string" && codeObj.text.length > 0) {
+    condition = "other";
+    customLabel = codeObj.text;
+  } else {
+    condition = codeObj as CodeableConcept;
+  }
   const out: PedigreeCondition = { condition };
-  if (typeof codeObj?.text === "string" && codeObj.text.length > 0) {
-    out.customLabel = codeObj.text;
+  if (customLabel !== undefined) {
+    out.customLabel = customLabel;
   }
   if (typeof onsetAge?.value === "number") {
     out.onsetAgeYears = onsetAge.value;
@@ -117,6 +149,7 @@ export function canonicalizePedigree(ped: GeneticPedigree): GeneticPedigree {
         mm.name = nm;
       }
       if (m.birthYear !== undefined) mm.birthYear = m.birthYear;
+      if (m.status !== undefined && m.status !== "completed") mm.status = m.status;
       if (m.ageYears !== undefined) mm.ageYears = m.ageYears;
       if (m.deceasedYear !== undefined) mm.deceasedYear = m.deceasedYear;
       if (m.motherIndex !== undefined) mm.motherIndex = m.motherIndex;
@@ -248,9 +281,17 @@ export function extractPedigreeFromDecoded(
       const geneComp = comps.find((c) => c.code?.coding?.[0]?.code === "48018-6");
       const sigComp = comps.find((c) => c.code?.coding?.[0]?.code === "53037-8");
       const varComp = comps.find((c) => c.code?.coding?.[0]?.code === "81252-9");
+      const sigVcc = sigComp?.valueCodeableConcept;
+      const isBuiltinStatus =
+        obs.valueCodeableConcept !== undefined &&
+        typeof sigVcc?.text === "string" &&
+        BUILTIN_VARIANT_STATUSES.has(sigVcc.text);
+      const status: VariantStatus | CodeableConcept = isBuiltinStatus
+        ? (sigVcc.text as VariantStatus)
+        : (sigVcc as CodeableConcept);
       const v: GeneticVariant = {
         gene: geneComp?.valueCodeableConcept?.text as string,
-        status: sigComp?.valueCodeableConcept?.text as VariantStatus,
+        status,
       };
       if (varComp?.valueCodeableConcept?.text) {
         v.variant = varComp.valueCodeableConcept.text;
@@ -262,9 +303,19 @@ export function extractPedigreeFromDecoded(
 
   // Reconstruct relatives (members[1..])
   for (const fmh of fmhs) {
-    const roleCode = fmh.relationship?.coding?.[0]?.code as string;
-    const relationToProband = ROLE_TO_RELATION[roleCode];
-    if (!relationToProband) throw new Error(`Unknown v3-RoleCode: ${roleCode}`);
+    const relCodings = Array.isArray(fmh.relationship?.coding) ? fmh.relationship.coding : [];
+    let relationToProband: RelationToProband | CodeableConcept;
+    if (
+      relCodings.length === 1 &&
+      relCodings[0]?.system === ROLE_SYSTEM &&
+      !fmh.relationship?.text &&
+      typeof relCodings[0]?.code === "string" &&
+      ROLE_TO_RELATION[relCodings[0].code]
+    ) {
+      relationToProband = ROLE_TO_RELATION[relCodings[0].code]!;
+    } else {
+      relationToProband = fmh.relationship as CodeableConcept;
+    }
 
     let vitalStatus: VitalStatus = "unknown";
     let ageYears: number | undefined;
@@ -293,6 +344,9 @@ export function extractPedigreeFromDecoded(
       vitalStatus,
       relationToProband,
     };
+    if (typeof fmh.status === "string" && fmh.status !== "completed") {
+      mem.status = fmh.status as FamilyHistoryStatus;
+    }
     const mid = findExt(fmh.extension, "pedigree-member-id")?.valueString;
     if (mid) mem.id = mid;
     const dlabel = findExt(fmh.extension, "pedigree-display-label")?.valueString;
@@ -336,7 +390,10 @@ export function extractPedigreeFromDecoded(
         const sub = (ve.extension ?? []) as any[];
         const gene = sub.find((s) => s.url === "gene")?.valueString as string;
         const variant = sub.find((s) => s.url === "variant")?.valueString as string | undefined;
-        const status = sub.find((s) => s.url === "status")?.valueCode as VariantStatus;
+        const statusExt = sub.find((s) => s.url === "status");
+        const status: VariantStatus | CodeableConcept = statusExt?.valueCodeableConcept
+          ? (statusExt.valueCodeableConcept as CodeableConcept)
+          : (statusExt?.valueCode as VariantStatus);
         const v: GeneticVariant = { gene, status };
         if (variant !== undefined) v.variant = variant;
         return v;

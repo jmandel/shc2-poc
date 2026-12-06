@@ -39,6 +39,86 @@ fn mark_seen(seen: &mut u32, bit: u8) -> R<()> {
     Ok(())
 }
 
+fn parse_coding<M: Mem>(jr: &mut JsonReader, m: &mut M, text: &mut Buf) -> R<Coding> {
+    let mut c = Coding::default();
+    let mut seen = 0u32;
+    jr.read_object(|r, key| {
+        if key == b"system" {
+            mark_seen(&mut seen, 0)?;
+            let s = r.parse_str(m, text, MAX_CC_SYSTEM_LEN)?;
+            validate_text(text.slice_ref(s), MAX_CC_SYSTEM_LEN)?;
+            c.has_system = true;
+            c.system = s;
+        } else if key == b"code" {
+            mark_seen(&mut seen, 1)?;
+            let s = r.parse_str(m, text, MAX_CC_CODE_LEN)?;
+            validate_text(text.slice_ref(s), MAX_CC_CODE_LEN)?;
+            c.has_code = true;
+            c.code = s;
+        } else if key == b"display" {
+            mark_seen(&mut seen, 2)?;
+            let s = r.parse_str(m, text, MAX_CC_DISPLAY_LEN)?;
+            validate_text(text.slice_ref(s), MAX_CC_DISPLAY_LEN)?;
+            c.has_display = true;
+            c.display = s;
+        } else {
+            return Err(malformed("unknown field in Coding"));
+        }
+        Ok(())
+    })?;
+    if !c.has_system && !c.has_code && !c.has_display {
+        return Err(malformed("Coding requires at least one of system, code, or display"));
+    }
+    Ok(c)
+}
+
+#[inline(never)]
+fn parse_cc<M: Mem>(
+    jr: &mut JsonReader,
+    m: &mut M,
+    text: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<CustomCc> {
+    let mut cc = CustomCc::default();
+    let mut seen = 0u32;
+    jr.read_object(|r, key| {
+        if key == b"coding" {
+            mark_seen(&mut seen, 0)?;
+            if codings.n > u16::MAX as usize {
+                return Err(limit("too many codings in card"));
+            }
+            cc.coding_start = codings.n as u16;
+            let mut count = 0usize;
+            r.read_array(|ar| {
+                if count >= MAX_CC_CODINGS {
+                    return Err(limit("CodeableConcept.coding exceeds 4 entries"));
+                }
+                let c = parse_coding(ar, m, text)?;
+                codings.push(m, c)?;
+                count += 1;
+                Ok(())
+            })?;
+            if count == 0 {
+                return Err(malformed("CodeableConcept.coding must not be empty"));
+            }
+            cc.coding_len = count as u8;
+        } else if key == b"text" {
+            mark_seen(&mut seen, 1)?;
+            let s = r.parse_str(m, text, MAX_CC_TEXT_LEN)?;
+            validate_text(text.slice_ref(s), MAX_CC_TEXT_LEN)?;
+            cc.has_text = true;
+            cc.text = s;
+        } else {
+            return Err(malformed("unknown field in CodeableConcept"));
+        }
+        Ok(())
+    })?;
+    if cc.coding_len == 0 && !cc.has_text {
+        return Err(malformed("CodeableConcept requires non-empty coding or text"));
+    }
+    Ok(cc)
+}
+
 fn parse_person_name<M: Mem>(
     jr: &mut JsonReader,
     m: &mut M,
@@ -85,6 +165,7 @@ fn parse_condition<M: Mem>(
     jr: &mut JsonReader,
     m: &mut M,
     text: &mut Buf,
+    codings: &mut Av<Coding>,
 ) -> R<PedigreeCondition> {
     let mut cond = PedigreeCondition::default();
     let mut seen = 0u32;
@@ -92,9 +173,19 @@ fn parse_condition<M: Mem>(
     jr.read_object(|r, key| {
         if key == b"condition" {
             mark_seen(&mut seen, 0)?;
-            let s = r.parse_str(m, text, 64)?;
-            let code = lookup_condition(text.slice_ref(s)).ok_or(malformed("unknown condition code"))?;
-            cond.condition = code;
+            match r.peek() {
+                Some(b'{') => {
+                    cond.condition = COND_CUSTOM;
+                    cond.condition_cc = parse_cc(r, m, text, codings)?;
+                }
+                Some(b'"') => {
+                    let s = r.parse_str(m, text, 64)?;
+                    let code = lookup_condition(text.slice_ref(s))
+                        .ok_or(malformed("unknown condition code"))?;
+                    cond.condition = code;
+                }
+                _ => return Err(malformed("unknown condition code")),
+            }
             has_cond = true;
         } else if key == b"customLabel" {
             mark_seen(&mut seen, 1)?;
@@ -128,6 +219,7 @@ fn parse_variant<M: Mem>(
     jr: &mut JsonReader,
     m: &mut M,
     text: &mut Buf,
+    codings: &mut Av<Coding>,
 ) -> R<GeneticVariant> {
     let mut var = GeneticVariant::default();
     let mut seen = 0u32;
@@ -154,10 +246,19 @@ fn parse_variant<M: Mem>(
             var.variant = s;
         } else if key == b"status" {
             mark_seen(&mut seen, 2)?;
-            let s = r.parse_str(m, text, 32)?;
-            let code = lookup_variant_status(text.slice_ref(s))
-                .ok_or(malformed("unknown variant status"))?;
-            var.status = code;
+            match r.peek() {
+                Some(b'{') => {
+                    var.status = STATUS_CUSTOM;
+                    var.status_cc = parse_cc(r, m, text, codings)?;
+                }
+                Some(b'"') => {
+                    let s = r.parse_str(m, text, 32)?;
+                    let code = lookup_variant_status(text.slice_ref(s))
+                        .ok_or(malformed("unknown variant status"))?;
+                    var.status = code;
+                }
+                _ => return Err(malformed("unknown variant status")),
+            }
             has_status = true;
         } else {
             return Err(malformed("unknown field in variant"));
@@ -177,6 +278,7 @@ fn parse_member<M: Mem>(
     jr: &mut JsonReader,
     m: &mut M,
     text: &mut Buf,
+    codings: &mut Av<Coding>,
 ) -> R<PedigreeMember> {
     let mut mem = PedigreeMember::default();
     let mut seen = 0u32;
@@ -220,6 +322,11 @@ fn parse_member<M: Mem>(
             mem.vital_status =
                 lookup_vital(text.slice_ref(s)).ok_or(malformed("unknown vitalStatus value"))?;
             has_vital = true;
+        } else if key == b"status" {
+            mark_seen(&mut seen, 17)?;
+            let s = r.parse_str(m, text, 24)?;
+            mem.fmh_status = lookup_fmh_status(text.slice_ref(s))
+                .ok_or(malformed("unknown family history status value"))?;
         } else if key == b"ageYears" {
             mark_seen(&mut seen, 6)?;
             let v = r.parse_u64()?;
@@ -238,9 +345,18 @@ fn parse_member<M: Mem>(
             mem.deceased_year = v as u16;
         } else if key == b"relationToProband" {
             mark_seen(&mut seen, 8)?;
-            let s = r.parse_str(m, text, 32)?;
-            mem.relation = lookup_relation(text.slice_ref(s))
-                .ok_or(malformed("unknown relationToProband value"))?;
+            match r.peek() {
+                Some(b'{') => {
+                    mem.relation = REL_CUSTOM;
+                    mem.relation_cc = parse_cc(r, m, text, codings)?;
+                }
+                Some(b'"') => {
+                    let s = r.parse_str(m, text, 32)?;
+                    mem.relation = lookup_relation(text.slice_ref(s))
+                        .ok_or(malformed("unknown relationToProband value"))?;
+                }
+                _ => return Err(malformed("unknown relationToProband value")),
+            }
             has_rel = true;
         } else if key == b"motherIndex" {
             mark_seen(&mut seen, 9)?;
@@ -287,7 +403,7 @@ fn parse_member<M: Mem>(
                 if count >= MAX_CONDITIONS {
                     return Err(limit("member.conditions exceeds maximum of 8"));
                 }
-                let c = parse_condition(ar, m, text)?;
+                let c = parse_condition(ar, m, text, codings)?;
                 put(&mut mem.conds, count, c);
                 count += 1;
                 Ok(())
@@ -300,7 +416,7 @@ fn parse_member<M: Mem>(
                 if count >= MAX_VARIANTS {
                     return Err(limit("member.variants exceeds maximum of 4"));
                 }
-                let v = parse_variant(ar, m, text)?;
+                let v = parse_variant(ar, m, text, codings)?;
                 put(&mut mem.vars, count, v);
                 count += 1;
                 Ok(())
@@ -373,7 +489,7 @@ pub fn parse_pedigree_json<M: Mem>(m: &mut M, input: &[u8]) -> R<Pedigree> {
                 if ped.members.n >= MAX_MEMBERS {
                     return Err(limit("members array exceeds maximum of 48"));
                 }
-                let mem = parse_member(ar, m, &mut ped.text)?;
+                let mem = parse_member(ar, m, &mut ped.text, &mut ped.codings)?;
                 ped.members.push(m, mem)
             })?;
             has_members = true;

@@ -16,7 +16,13 @@ import {
   ST,
 } from "./codec-host.ts";
 import { fromBundle, toDecodedOutput } from "./model.ts";
-import type { InsuranceCard, PlanType } from "./model.d.ts";
+import type {
+  CodeableConcept,
+  CoverageStatus,
+  InsuranceCard,
+  PlanType,
+  SubscriberRelationship,
+} from "./model.d.ts";
 import { SAMPLES } from "./samples.ts";
 
 const { wasm, module: mod, hash, hashHex } = await loadCodec();
@@ -292,6 +298,170 @@ describe("canonical determinism, boundaries, and FHIR mapping edge cases", () =>
     const lifted = fromBundle(JSON.parse(dec.text));
     expect(lifted.member.given[0]).toBe("Kénji 🩺");
   });
+
+  test("all 4 FHIR R4 fm-status codes (active, cancelled, draft, entered-in-error) round-trip with valid InsurancePlan.status", async () => {
+    const expectedPlanStatus: Record<CoverageStatus, string> = {
+      active: "active",
+      cancelled: "retired",
+      draft: "draft",
+      "entered-in-error": "retired",
+    };
+    const statuses: CoverageStatus[] = ["active", "cancelled", "draft", "entered-in-error"];
+    for (const status of statuses) {
+      const m: InsuranceCard = {
+        ...SAMPLES[3]!.model,
+        status,
+        costSharing: [
+          { benefit: "deductible-ind", network: "in-network", kind: "amount-dollars", value: 500 },
+        ],
+      };
+      const rt = await roundTripCard(wasm, mod, m);
+      const rawDecode = decodeWire(mod, rt.wireBytes);
+      expect(rawDecode.status).toBe(ST.OK);
+      expect(rawDecode.text).toBe(JSON.stringify(toDecodedOutput(m)));
+      expect(rt.decoded.bundle.entry[2].resource.status).toBe(status);
+      expect(rt.decoded.bundle.entry[3].resource.status).toBe(expectedPlanStatus[status]);
+      expect(fromBundle(rt.decoded.bundle)).toEqual(m);
+    }
+  });
+
+  test("all 7 HL7 subscriber-relationship codes round-trip losslessly", async () => {
+    const rels: SubscriberRelationship[] = [
+      "self",
+      "spouse",
+      "child",
+      "parent",
+      "common",
+      "injured",
+      "other",
+    ];
+    for (const relationship of rels) {
+      const m: InsuranceCard = {
+        ...SAMPLES[3]!.model,
+        member: { ...SAMPLES[3]!.model.member, relationship },
+      };
+      const rt = await roundTripCard(wasm, mod, m);
+      const rawDecode = decodeWire(mod, rt.wireBytes);
+      expect(rawDecode.text).toBe(JSON.stringify(toDecodedOutput(m)));
+      expect(rt.decoded.bundle.entry[2].resource.relationship.coding[0].code).toBe(relationship);
+      expect(fromBundle(rt.decoded.bundle)).toEqual(m);
+    }
+  });
+
+  test("network tier 'other' (all 3 applicability codes) emits InsurancePlan and round-trips losslessly", async () => {
+    const m: InsuranceCard = {
+      ...SAMPLES[3]!.model,
+      costSharing: [
+        { benefit: "pcp", network: "in-network", kind: "copay-cents", value: 2000 },
+        { benefit: "pcp", network: "out-of-network", kind: "coinsurance-pct", value: 40 },
+        { benefit: "pcp", network: "other", kind: "copay-cents", value: 3500, note: "Tier 2 preferred" },
+        { benefit: "deductible-ind", network: "other", kind: "amount-dollars", value: 2500 },
+      ],
+    };
+    const rt = await roundTripCard(wasm, mod, m);
+    const rawDecode = decodeWire(mod, rt.wireBytes);
+    expect(rawDecode.status).toBe(ST.OK);
+    expect(rawDecode.text).toBe(JSON.stringify(toDecodedOutput(m)));
+    expect(rt.decoded.bundle.entry.length).toBe(4);
+    const specCost = rt.decoded.bundle.entry[3].resource.plan[0].specificCost[0].benefit[0].cost;
+    expect(specCost.map((c: any) => c.applicability.coding[0].code)).toEqual([
+      "in-network",
+      "out-of-network",
+      "other",
+    ]);
+    expect(fromBundle(rt.decoded.bundle)).toEqual(m);
+  });
+
+  test("CodeableConcept escapes (coded and text-only, zero fake URIs) on relationship, planType, and costSharing.benefit", async () => {
+    const relCoded: CodeableConcept = {
+      coding: [
+        {
+          system: "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+          code: "DOMPART",
+          display: "domestic partner",
+        },
+      ],
+      text: "Domestic Partner",
+    };
+    const planCoded: CodeableConcept = {
+      coding: [
+        {
+          system: "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+          code: "PUBLICPOL",
+          display: "public healthcare",
+        },
+      ],
+      text: "Original Medicare (Part A & B)",
+    };
+    const labsCoded: CodeableConcept = {
+      coding: [
+        {
+          system: "http://terminology.hl7.org/CodeSystem/ex-benefitcategory",
+          code: "5",
+          display: "Diagnostic Lab",
+        },
+      ],
+      text: "Outpatient Diagnostic Labs",
+    };
+    const telehealthText: CodeableConcept = { text: "Telehealth Visit" };
+    const tier3RxText: CodeableConcept = { text: "Tier 3 Non-Preferred Brand Rx" };
+
+    const cardCoded: InsuranceCard = {
+      ...SAMPLES[3]!.model,
+      member: { ...SAMPLES[3]!.model.member, relationship: relCoded },
+      planType: planCoded,
+      costSharing: [
+        { benefit: telehealthText, network: "out-of-network", kind: "coinsurance-pct", value: 30 },
+        { benefit: labsCoded, network: "in-network", kind: "no-charge", value: 0 },
+        { benefit: telehealthText, network: "in-network", kind: "copay-cents", value: 1500 },
+        { benefit: tier3RxText, network: "other", kind: "copay-cents", value: 7500, note: "30-day supply" },
+        { benefit: "pcp", network: "in-network", kind: "copay-cents", value: 2500 },
+      ],
+    };
+
+    const rt1 = await roundTripCard(wasm, mod, cardCoded);
+    const raw1 = decodeWire(mod, rt1.wireBytes);
+    expect(raw1.status).toBe(ST.OK);
+    expect(raw1.text).toBe(JSON.stringify(toDecodedOutput(cardCoded)));
+    // Verify canonical sorting matches reversed input byte-for-byte
+    const reversed: InsuranceCard = {
+      ...cardCoded,
+      costSharing: [...cardCoded.costSharing!].reverse(),
+    };
+    expect(encodeModel(mod, reversed).bytes).toEqual(rt1.wireBytes);
+    // Verify emitted FHIR CodeableConcepts contain exact user objects with zero synthetic URIs
+    const cov1 = rt1.decoded.bundle.entry[2].resource;
+    expect(cov1.relationship).toEqual(relCoded);
+    expect(cov1.type).toEqual(planCoded);
+    // Verify InsurancePlan emitted with "other" category grouping adjacent telehealth entries
+    const insPlan1 = rt1.decoded.bundle.entry[3].resource;
+    expect(insPlan1.type).toEqual([planCoded]);
+    const otherCat = insPlan1.plan[0].specificCost.find(
+      (sc: any) => sc.category.coding[0].code === "other",
+    );
+    expect(otherCat).toBeDefined();
+    expect(otherCat.benefit.length).toBe(3); // telehealth (2 networks), tier3Rx (1), labs (1)
+    const lifted1 = fromBundle(rt1.decoded.bundle);
+    expect(encodeModel(mod, lifted1).bytes).toEqual(rt1.wireBytes);
+
+    // Pure text-only escapes on relationship & planType (zero coding array, zero fake URIs)
+    const cardTextOnly: InsuranceCard = {
+      ...SAMPLES[3]!.model,
+      member: { ...SAMPLES[3]!.model.member, relationship: { text: "Court-Ordered Dependent" } },
+      planType: { text: "Medigap Plan G" },
+      costSharing: [
+        { benefit: { text: "Ambulance Transport" }, network: "in-network", kind: "copay-cents", value: 15000 },
+      ],
+    };
+    const rt2 = await roundTripCard(wasm, mod, cardTextOnly);
+    const raw2 = decodeWire(mod, rt2.wireBytes);
+    expect(raw2.text).toBe(JSON.stringify(toDecodedOutput(cardTextOnly)));
+    expect(rt2.decoded.bundle.entry[2].resource.relationship).toEqual({
+      text: "Court-Ordered Dependent",
+    });
+    expect(rt2.decoded.bundle.entry[2].resource.type).toEqual({ text: "Medigap Plan G" });
+    expect(fromBundle(rt2.decoded.bundle)).toEqual(cardTextOnly);
+  });
 });
 
 describe("malformed / corrupted / truncated / fuzz wire inputs: 0 WASM traps", () => {
@@ -403,10 +573,54 @@ describe("shc_encode strict validation (never silently drops or approximates)", 
     ["invalid gender", JSON.stringify({ ...base, member: { ...base.member, gender: "x" } })],
     [
       "invalid relationship",
-      JSON.stringify({ ...base, member: { ...base.member, relationship: "parent" } }),
+      JSON.stringify({ ...base, member: { ...base.member, relationship: "cousin" } }),
     ],
     ["invalid planType", JSON.stringify({ ...base, planType: "bronze" })],
-    ["invalid status", JSON.stringify({ ...base, status: "draft" })],
+    ["invalid status", JSON.stringify({ ...base, status: "expired" })],
+    [
+      "invalid network tier",
+      JSON.stringify({
+        ...base,
+        costSharing: [{ benefit: "pcp", network: "tier-3", kind: "copay-cents", value: 1000 }],
+      }),
+    ],
+    [
+      "empty CodeableConcept on planType",
+      JSON.stringify({ ...base, planType: {} }),
+    ],
+    [
+      "empty coding array on CodeableConcept",
+      JSON.stringify({ ...base, planType: { coding: [], text: "Medigap" } }),
+    ],
+    [
+      "empty Coding object in CodeableConcept",
+      JSON.stringify({ ...base, member: { ...base.member, relationship: { coding: [{}] } } }),
+    ],
+    [
+      "5 codings in CodeableConcept",
+      JSON.stringify({
+        ...base,
+        planType: {
+          coding: [
+            { code: "A" },
+            { code: "B" },
+            { code: "C" },
+            { code: "D" },
+            { code: "E" },
+          ],
+        },
+      }),
+    ],
+    [
+      "duplicate custom (benefit, network) in costSharing",
+      JSON.stringify({
+        ...base,
+        costSharing: [
+          { benefit: { text: "Telehealth" }, network: "in-network", kind: "copay-cents", value: 1000 },
+          { benefit: { text: "Telehealth" }, network: "in-network", kind: "copay-cents", value: 2000 },
+        ],
+      }),
+    ],
     ["invalid leap birthDate", JSON.stringify({ ...base, member: { ...base.member, birthDate: "2025-02-29" } })],
     ["effectiveEnd before effectiveStart", JSON.stringify({ ...base, effectiveEnd: "2025-12-31" })],
     ["5-digit rxBin", JSON.stringify({ ...base, pharmacy: { ...base.pharmacy!, rxBin: "12345" } })],

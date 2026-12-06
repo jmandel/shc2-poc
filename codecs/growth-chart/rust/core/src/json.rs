@@ -60,14 +60,7 @@ fn parse_patient<M: Mem>(jr: &mut JsonReader, m: &mut M, text: &mut Buf) -> R<Pa
         } else if key == b"sex" {
             check_dup(&mut seen, 1 << 3)?;
             let sref = r.parse_str(m, text, 16)?;
-            let s = text.slice_ref(sref);
-            if s == b"male" {
-                p.sex = SEX_MALE;
-            } else if s == b"female" {
-                p.sex = SEX_FEMALE;
-            } else {
-                return Err(malformed("patient.sex must be \"male\" or \"female\""));
-            }
+            p.sex = parse_sex(text.slice_ref(sref))?;
         } else if key == b"gestationalAgeWeeks" {
             check_dup(&mut seen, 1 << 4)?;
             let v = r.parse_u64()?;

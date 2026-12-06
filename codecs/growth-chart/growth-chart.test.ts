@@ -12,7 +12,7 @@ import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr, toViewerQr } fro
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
 import { decodeInput, encodeModel, loadModule, loadWasmBytes, readCodecInfo, ST } from "./codec-host.ts";
-import type { GrowthChart } from "./model.d.ts";
+import type { AdministrativeGender, GrowthChart } from "./model.d.ts";
 
 const wasmBytes = await loadWasmBytes();
 const wasmMod = await loadModule();
@@ -353,6 +353,30 @@ describe("canonicality, determinism, BMI boundary & clinical edge cases", () => 
     expect(findById(run.bundle, "v-127-height").effectiveDateTime).toBe("2120-12-31");
   });
 
+  test("all 4 FHIR R4 administrative-gender codes (male, female, other, unknown) encode and decode cleanly", async () => {
+    const genders: AdministrativeGender[] = ["male", "female", "other", "unknown"];
+    const wires = new Set<string>();
+    for (const sex of genders) {
+      const model: GrowthChart = {
+        patient: { family: "Chen", given: ["Rowan"], birthDate: "2022-01-01", sex },
+        visits: [
+          { date: "2022-01-01", heightMm: 500, weightDecagrams: 340, headCircumferenceMm: 345 },
+          { date: "2024-06-01", heightMm: 910, weightDecagrams: 1320 },
+        ],
+      };
+      const enc = encodeModel(wasmMod, JSON.stringify(model));
+      expect(enc.status).toBe(ST.OK);
+      wires.add(hex(enc.bytes));
+      const run = await runCodec(wasmBytes, enc.bytes);
+      expect(run.bundle.entry[0].resource.gender).toBe(sex);
+      // Derived BMI works identically for "other" and "unknown"
+      const bmi1 = findById(run.bundle, "v-1-bmi");
+      expect(bmi1).toBeDefined();
+      expect(bmi1.valueQuantity.value).toBe(computeBmiTenths(1320, 910) / 10);
+    }
+    expect(wires.size).toBe(4);
+  });
+
   test("non-canonical wire mutations (trailing byte, bad padding bits, redundant header flag) are rejected as MALFORMED", () => {
     const base = loadExample("minimal-newborn-6m");
     const enc = encodeModel(wasmMod, JSON.stringify(base));
@@ -384,7 +408,7 @@ describe("strict JSON validation (negative encode tests)", () => {
     ["empty input", "", ST.MALFORMED],
     ["missing patient", JSON.stringify({ visits: [{ date: "2024-01-01", heightMm: 500 }] }), ST.MALFORMED],
     ["missing sex", JSON.stringify({ patient: { birthDate: "2024-01-01" }, visits: [{ date: "2024-01-01", heightMm: 500 }] }), ST.MALFORMED],
-    ["invalid sex", JSON.stringify({ patient: { birthDate: "2024-01-01", sex: "other" }, visits: [{ date: "2024-01-01", heightMm: 500 }] }), ST.MALFORMED],
+    ["invalid sex", JSON.stringify({ patient: { birthDate: "2024-01-01", sex: "nonbinary" }, visits: [{ date: "2024-01-01", heightMm: 500 }] }), ST.MALFORMED],
     ["invalid calendar date", JSON.stringify({ patient: { birthDate: "2024-02-30", sex: "male" }, visits: [{ date: "2024-03-01", heightMm: 500 }] }), ST.MALFORMED],
     ["birthDate before 1900", JSON.stringify({ patient: { birthDate: "1899-12-31", sex: "male" }, visits: [{ date: "1900-01-01", heightMm: 500 }] }), ST.MALFORMED],
     ["gaDays without gaWeeks", JSON.stringify({ patient: { birthDate: "2024-01-01", sex: "male", gestationalAgeDays: 3 }, visits: [{ date: "2024-01-01", heightMm: 500 }] }), ST.MALFORMED],

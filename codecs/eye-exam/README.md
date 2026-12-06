@@ -18,8 +18,8 @@
 | Name | `eye-exam` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/eye-exam/eye-exam.wasm` |
-| SHA-256 | `4ceaf10ab134e740db128fc5f06b2edfb2730569ca72e40549be83848939db3b` |
-| Module size | `109,847` B (`41,593` B brotli) |
+| SHA-256 | `eb1ab83f65674ec4d0d3588acc6e492bcd865948434db50f7bfdd4e562fc46f8` |
+| Module size | `118,270` B (`44,451` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `256` pages (`16` MiB) |
 | Canonical | `true` |
@@ -51,7 +51,7 @@ Five sample records live in [`examples/`](./examples/):
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
 | `poag-glaucoma-3yr` | 111 | 81,663 | 3,881 | > Version 40 | 560 | 595 | 137.2× | Version 17-L / Version 20-M |
-| `normal-tension-glaucoma` | 68 | 47,432 | 2,831 | Version 40-L | 362 | 397 | 119.5× | Version 14-L / Version 16-M |
+| `normal-tension-glaucoma` | 68 | 47,432 | 2,831 | Version 40-L | 363 | 398 | 119.2× | Version 14-L / Version 16-M |
 | `post-cataract-va-recovery` | 28 | 19,923 | 1,776 | Version 31-L | 320 | 355 | 56.1× | Version 13-L / Version 15-M |
 | `glasses-and-contacts-rx` | 6 | 3,502 | 988 | Version 23-L | 196 | 231 | 15.2× | Version 11-L / Version 12-M |
 | `minimal-screening` | 5 | 3,329 | 649 | Version 18-L | 27 | 62 | 53.7× | Version 5-L / Version 6-M |

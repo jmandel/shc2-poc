@@ -2,6 +2,16 @@
 
 use crate::model::*;
 use crate::util::*;
+use shc2_codec_kit::mem::{E as KitE, St as KitSt};
+
+fn kit_err(e: KitE) -> E {
+    let st = match e.st {
+        KitSt::Ok | KitSt::Malformed => St::Malformed,
+        KitSt::Unsupported => St::Unsupported,
+        KitSt::Limit => St::Limit,
+    };
+    E { st, msg: e.msg }
+}
 
 struct Parser<'a> {
     s: &'a [u8],
@@ -306,9 +316,102 @@ impl<'a> Parser<'a> {
         Ok(it)
     }
 
+    fn parse_codeable_concept<M: Mem>(&mut self, mem: &mut M) -> R<CodeableConcept> {
+        self.expect(b'{')?;
+        let mut cc = CodeableConcept::empty();
+        let mut seen = 0u8;
+        if self.peek() != Some(b'}') {
+            loop {
+                let k = self.parse_str(mem, 32)?;
+                self.expect(b':')?;
+                if k == b"coding" {
+                    if (seen & 1) != 0 {
+                        return Err(malformed("duplicate CodeableConcept.coding"));
+                    }
+                    seen |= 1;
+                    self.expect(b'[')?;
+                    if self.peek() == Some(b']') {
+                        return Err(malformed("CodeableConcept.coding must not be empty"));
+                    }
+                    loop {
+                        if cc.ncodings >= MAX_CC_CODINGS {
+                            return Err(malformed("CodeableConcept.coding exceeds 4 entries"));
+                        }
+                        self.expect(b'{')?;
+                        let mut c = Coding::empty();
+                        let mut cseen = 0u8;
+                        if self.peek() != Some(b'}') {
+                            loop {
+                                let ck = self.parse_str(mem, 32)?;
+                                self.expect(b':')?;
+                                if ck == b"system" {
+                                    if (cseen & 1) != 0 {
+                                        return Err(malformed("duplicate Coding.system"));
+                                    }
+                                    cseen |= 1;
+                                    c.system = Some(self.parse_str(mem, MAX_STR_MED)?);
+                                } else if ck == b"code" {
+                                    if (cseen & 2) != 0 {
+                                        return Err(malformed("duplicate Coding.code"));
+                                    }
+                                    cseen |= 2;
+                                    c.code = Some(self.parse_str(mem, MAX_STR_SHORT)?);
+                                } else if ck == b"display" {
+                                    if (cseen & 4) != 0 {
+                                        return Err(malformed("duplicate Coding.display"));
+                                    }
+                                    cseen |= 4;
+                                    c.display = Some(self.parse_str(mem, MAX_STR_MED)?);
+                                } else {
+                                    return Err(malformed("unknown field in Coding"));
+                                }
+                                if self.peek() == Some(b',') {
+                                    self.p += 1;
+                                } else {
+                                    break;
+                                }
+                            }
+                        }
+                        self.expect(b'}')?;
+                        if c.is_empty() {
+                            return Err(malformed("Coding must not be empty"));
+                        }
+                        if let Some(slot) = cc.codings.get_mut(cc.ncodings) {
+                            *slot = c;
+                        }
+                        cc.ncodings += 1;
+                        if self.peek() == Some(b',') {
+                            self.p += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    self.expect(b']')?;
+                } else if k == b"text" {
+                    if (seen & 2) != 0 {
+                        return Err(malformed("duplicate CodeableConcept.text"));
+                    }
+                    seen |= 2;
+                    cc.text = Some(self.parse_str(mem, MAX_STR_LONG)?);
+                } else {
+                    return Err(malformed("unknown field in CodeableConcept"));
+                }
+                if self.peek() == Some(b',') {
+                    self.p += 1;
+                } else {
+                    break;
+                }
+            }
+        }
+        self.expect(b'}')?;
+        cc.validate()?;
+        Ok(cc)
+    }
+
     fn parse_lead<M: Mem>(&mut self, mem: &mut M) -> R<LeadSeries> {
         self.expect(b'{')?;
         let mut lead_id: Option<u8> = None;
+        let mut custom_code: Option<CodeableConcept> = None;
         let mut samples: Option<&'static [i16]> = None;
         let mut seen = 0u8;
         if self.peek() != Some(b'}') {
@@ -320,11 +423,21 @@ impl<'a> Parser<'a> {
                         return Err(malformed("duplicate lead.lead"));
                     }
                     seen |= 1;
-                    let name = self.parse_str(mem, 16)?;
-                    let Some(id) = lead_id_from_name(name) else {
-                        return Err(malformed("unsupported ECG lead name"));
-                    };
-                    lead_id = Some(id);
+                    match self.peek() {
+                        Some(b'"') => {
+                            let name = self.parse_str(mem, 16)?;
+                            let Some(id) = lead_id_from_name(name) else {
+                                return Err(malformed("unsupported ECG lead name"));
+                            };
+                            lead_id = Some(id);
+                        }
+                        Some(b'{') => {
+                            let cc = self.parse_codeable_concept(mem)?;
+                            lead_id = Some(LEAD_CUSTOM);
+                            custom_code = Some(cc);
+                        }
+                        _ => return Err(malformed("invalid lead.lead value")),
+                    }
                 } else if k == b"samples" {
                     if (seen & 2) != 0 {
                         return Err(malformed("duplicate lead.samples"));
@@ -382,11 +495,15 @@ impl<'a> Parser<'a> {
         let Some(smp) = samples else {
             return Err(malformed("lead.samples is required"));
         };
-        Ok(LeadSeries { lead_id: lid, samples: smp })
+        Ok(LeadSeries { lead_id: lid, custom_code, samples: smp })
     }
 }
 
-pub fn parse_strip<M: Mem>(mem: &mut M, input: &[u8]) -> R<EcgStrip> {
+pub fn parse_strip<M: Mem + shc2_codec_kit::Mem>(
+    mem: &mut M,
+    input: &[u8],
+    kit_text: &mut shc2_codec_kit::Buf,
+) -> R<EcgStrip> {
     if !is_valid_utf8(input) {
         return Err(malformed("input is not valid UTF-8"));
     }
@@ -402,6 +519,7 @@ pub fn parse_strip<M: Mem>(mem: &mut M, input: &[u8]) -> R<EcgStrip> {
     let mut note: Option<&'static [u8]> = None;
     let mut leads = [LeadSeries::empty(); MAX_LEADS];
     let mut leads_len = 0usize;
+    let mut shlink = shc2_codec_kit::ShlInput::default();
     let mut seen = 0u16;
 
     if p.peek() != Some(b'}') {
@@ -463,6 +581,13 @@ pub fn parse_strip<M: Mem>(mem: &mut M, input: &[u8]) -> R<EcgStrip> {
                     }
                 }
                 p.expect(b']')?;
+            } else if k == b"shlink" {
+                if (seen & (1 << 8)) != 0 { return Err(malformed("duplicate shlink")); }
+                seen |= 1 << 8;
+                p.ws();
+                let mut jr = shc2_codec_kit::JsonReader::new(p.s.get(p.p..).unwrap_or(&[]));
+                shlink = shc2_codec_kit::parse_shlink_json(&mut jr, mem, kit_text).map_err(kit_err)?;
+                p.p += jr.p;
             } else {
                 return Err(malformed("unknown top-level field in EcgStrip"));
             }
@@ -480,6 +605,13 @@ pub fn parse_strip<M: Mem>(mem: &mut M, input: &[u8]) -> R<EcgStrip> {
         return Err(malformed("trailing characters after JSON object"));
     }
 
+    let any_clinical = (seen & 0xff) != 0;
+    if !any_clinical && shlink.present {
+        let strip = EcgStrip::shlink_only(shlink);
+        strip.validate(kit_text)?;
+        return Ok(strip);
+    }
+
     let Some(rec_at) = recorded_at else {
         return Err(malformed("recordedAt is required"));
     };
@@ -495,6 +627,7 @@ pub fn parse_strip<M: Mem>(mem: &mut M, input: &[u8]) -> R<EcgStrip> {
     let num_samples = leads.first().map(|l| l.samples.len()).unwrap_or(0);
 
     let strip = EcgStrip {
+        has_clinical: true,
         patient,
         source,
         recorded_at: rec_at,
@@ -505,7 +638,8 @@ pub fn parse_strip<M: Mem>(mem: &mut M, input: &[u8]) -> R<EcgStrip> {
         leads,
         leads_len,
         num_samples,
+        shlink,
     };
-    strip.validate()?;
+    strip.validate(kit_text)?;
     Ok(strip)
 }

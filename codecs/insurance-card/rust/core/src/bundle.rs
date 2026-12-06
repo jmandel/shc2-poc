@@ -63,7 +63,65 @@ fn emit_cents_decimal<M: Mem>(m: &mut M, b: &mut Buf, cents_total: u32) {
 }
 
 #[inline(never)]
-fn emit_plan_type_cc<M: Mem>(m: &mut M, b: &mut Buf, plan_type: u8) {
+fn emit_custom_cc<M: Mem>(m: &mut M, b: &mut Buf, text_buf: &Buf, cc: &CustomCC) {
+    b.wb(m, b'{');
+    let mut comma = false;
+    if cc.ncoding > 0 {
+        b.ws(m, b"\"coding\":[");
+        for i in 0..cc.ncoding as usize {
+            if i > 0 {
+                b.wb(m, b',');
+            }
+            let c = at_coding(&cc.codings, i);
+            b.wb(m, b'{');
+            let mut cf = false;
+            if !c.system.is_empty() {
+                b.ws(m, b"\"system\":");
+                b.wjstr(m, text_buf.slice_ref(c.system));
+                cf = true;
+            }
+            if !c.code.is_empty() {
+                if cf {
+                    b.wb(m, b',');
+                }
+                b.ws(m, b"\"code\":");
+                b.wjstr(m, text_buf.slice_ref(c.code));
+                cf = true;
+            }
+            if !c.display.is_empty() {
+                if cf {
+                    b.wb(m, b',');
+                }
+                b.ws(m, b"\"display\":");
+                b.wjstr(m, text_buf.slice_ref(c.display));
+            }
+            b.wb(m, b'}');
+        }
+        b.wb(m, b']');
+        comma = true;
+    }
+    if !cc.text.is_empty() {
+        if comma {
+            b.wb(m, b',');
+        }
+        b.ws(m, b"\"text\":");
+        b.wjstr(m, text_buf.slice_ref(cc.text));
+    }
+    b.wb(m, b'}');
+}
+
+#[inline(never)]
+fn emit_plan_type_cc<M: Mem>(
+    m: &mut M,
+    b: &mut Buf,
+    text_buf: &Buf,
+    plan_type: u8,
+    plan_type_cc: &CustomCC,
+) {
+    if plan_type == PLAN_TYPE_CUSTOM {
+        emit_custom_cc(m, b, text_buf, plan_type_cc);
+        return;
+    }
     let (slug, disp, act_code, act_disp) = plan_type_meta(plan_type);
     b.ws(m, b"{\"coding\":[{\"system\":\"");
     b.ws(m, CS_V3_ACT);
@@ -167,25 +225,28 @@ fn emit_cost_value_quantity<M: Mem>(m: &mut M, b: &mut Buf, e: &CostSharingEntry
     }
 }
 
+fn benefit_in_specific_cat(benefit: u8, cat_kind: u8) -> bool {
+    match cat_kind {
+        0 => benefit <= 4 || benefit == 8 || benefit == 9, // medical
+        1 => (5..=7).contains(&benefit),                   // pharmacy
+        _ => benefit == BENEFIT_CUSTOM,                    // other (custom CodeableConcept)
+    }
+}
+
 #[inline(never)]
 fn emit_specific_cost_category<M: Mem>(
     m: &mut M,
     b: &mut Buf,
     text_buf: &Buf,
     card: &InsuranceCard,
-    is_pharmacy: bool,
+    cat_kind: u8,
     first_cat: &mut bool,
 ) {
     // Check if any entry belongs to this category
     let mut has_any = false;
     for i in 0..card.ncost as usize {
         let e = at_cost(&card.cost_sharing, i);
-        let in_cat = if is_pharmacy {
-            e.benefit >= 5 && e.benefit <= 7
-        } else {
-            e.benefit <= 4 || e.benefit == 8 || e.benefit == 9
-        };
-        if in_cat {
+        if benefit_in_specific_cat(e.benefit, cat_kind) {
             has_any = true;
             break;
         }
@@ -199,10 +260,10 @@ fn emit_specific_cost_category<M: Mem>(
     }
     *first_cat = false;
 
-    let (cat_code, cat_disp) = if is_pharmacy {
-        (b"pharmacy" as &[u8], b"Pharmacy" as &[u8])
-    } else {
-        (b"medical" as &[u8], b"Medical" as &[u8])
+    let (cat_code, cat_disp) = match cat_kind {
+        0 => (b"medical" as &[u8], b"Medical" as &[u8]),
+        1 => (b"pharmacy" as &[u8], b"Pharmacy" as &[u8]),
+        _ => (b"other" as &[u8], b"Other" as &[u8]),
     };
     b.ws(m, b"{\"category\":{\"coding\":[{\"system\":\"");
     b.ws(m, CS_BENEFIT_CAT);
@@ -215,36 +276,39 @@ fn emit_specific_cost_category<M: Mem>(
     b.ws(m, b"\"},\"benefit\":[");
 
     let mut first_ben = true;
-    // Entries are sorted by (benefit, network), so identical benefits are adjacent!
+    // Entries are sorted by (benefit, benefit_cc, network), so identical benefits are adjacent!
     let mut i = 0usize;
     while i < card.ncost as usize {
         let e = at_cost(&card.cost_sharing, i);
-        let in_cat = if is_pharmacy {
-            e.benefit >= 5 && e.benefit <= 7
-        } else {
-            e.benefit <= 4 || e.benefit == 8 || e.benefit == 9
-        };
-        if !in_cat {
+        if !benefit_in_specific_cat(e.benefit, cat_kind) {
             i += 1;
             continue;
         }
-        let ben = e.benefit;
-        let (b_slug, b_disp, _, _) = benefit_meta(ben);
         if !first_ben {
             b.wb(m, b',');
         }
         first_ben = false;
-        b.ws(m, b"{\"type\":{\"coding\":[{\"system\":\"");
-        b.ws(m, CS_BENEFIT_TYPE);
-        b.ws(m, b"\",\"code\":\"");
-        b.ws(m, b_slug);
-        b.ws(m, b"\",\"display\":\"");
-        b.ws(m, b_disp);
-        b.ws(m, b"\"}]},\"cost\":[");
+        b.ws(m, b"{\"type\":");
+        if e.benefit == BENEFIT_CUSTOM {
+            emit_custom_cc(m, b, text_buf, &e.benefit_cc);
+        } else {
+            let (b_slug, b_disp, _, _) = benefit_meta(e.benefit);
+            b.ws(m, b"{\"coding\":[{\"system\":\"");
+            b.ws(m, CS_BENEFIT_TYPE);
+            b.ws(m, b"\",\"code\":\"");
+            b.ws(m, b_slug);
+            b.ws(m, b"\",\"display\":\"");
+            b.ws(m, b_disp);
+            b.ws(m, b"\"}]}");
+        }
+        b.ws(m, b",\"cost\":[");
 
         let mut first_cost = true;
-        while i < card.ncost as usize && at_cost(&card.cost_sharing, i).benefit == ben {
+        while i < card.ncost as usize {
             let ce = at_cost(&card.cost_sharing, i);
+            if !same_cost_benefit(text_buf, &e, &ce) {
+                break;
+            }
             if !first_cost {
                 b.wb(m, b',');
             }
@@ -495,19 +559,25 @@ pub fn render_bundle<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) ->
     }
 
     b.ws(m, b",\"status\":\"");
-    b.ws(m, if card.status == STATUS_ACTIVE { b"active" } else { b"cancelled" });
+    b.ws(m, status_str(card.status));
     b.ws(m, b"\",\"type\":");
-    emit_plan_type_cc(m, &mut b, card.plan_type);
+    emit_plan_type_cc(m, &mut b, text_buf, card.plan_type, &card.plan_type_cc);
     b.ws(m, b",\"subscriberId\":");
     b.wjstr(m, text_buf.slice_ref(card.member.subscriber_id));
-    b.ws(m, b",\"beneficiary\":{\"reference\":\"resource:0\"},\"relationship\":{\"coding\":[{\"system\":\"");
-    b.ws(m, CS_SUB_REL);
-    let (rel_c, rel_d) = relationship_code_display(card.member.relationship);
-    b.ws(m, b"\",\"code\":\"");
-    b.ws(m, rel_c);
-    b.ws(m, b"\",\"display\":\"");
-    b.ws(m, rel_d);
-    b.ws(m, b"\"}]},\"period\":{\"start\":\"");
+    b.ws(m, b",\"beneficiary\":{\"reference\":\"resource:0\"},\"relationship\":");
+    if card.member.relationship == REL_CUSTOM {
+        emit_custom_cc(m, &mut b, text_buf, &card.member.relationship_cc);
+    } else {
+        b.ws(m, b"{\"coding\":[{\"system\":\"");
+        b.ws(m, CS_SUB_REL);
+        let (rel_c, rel_d) = relationship_code_display(card.member.relationship);
+        b.ws(m, b"\",\"code\":\"");
+        b.ws(m, rel_c);
+        b.ws(m, b"\",\"display\":\"");
+        b.ws(m, rel_d);
+        b.ws(m, b"\"}]}");
+    }
+    b.ws(m, b",\"period\":{\"start\":\"");
     b.ws(m, &start_db);
     b.wb(m, b'"');
     if card.has_effective_end {
@@ -583,7 +653,6 @@ pub fn render_bundle<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) ->
                 b.wb(m, b',');
             }
             let e = at_cost(&card.cost_sharing, i);
-            let (b_slug, b_disp, std_code, std_disp) = benefit_meta(e.benefit);
             let (n_code, _) = network_code_display(e.network);
             let (k_code, _) = cost_kind_code_display(e.kind);
 
@@ -603,25 +672,31 @@ pub fn render_bundle<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) ->
                 b.wjstr(m, text_buf.slice_ref(e.note));
                 b.wb(m, b'}');
             }
-            b.ws(m, b"],\"type\":{\"coding\":[");
-            if !std_code.is_empty() {
+            b.ws(m, b"],\"type\":");
+            if e.benefit == BENEFIT_CUSTOM {
+                emit_custom_cc(m, &mut b, text_buf, &e.benefit_cc);
+            } else {
+                let (b_slug, b_disp, std_code, std_disp) = benefit_meta(e.benefit);
+                b.ws(m, b"{\"coding\":[");
+                if !std_code.is_empty() {
+                    b.ws(m, b"{\"system\":\"");
+                    b.ws(m, CS_COPAY_TYPE);
+                    b.ws(m, b"\",\"code\":\"");
+                    b.ws(m, std_code);
+                    b.ws(m, b"\",\"display\":\"");
+                    b.ws(m, std_disp);
+                    b.ws(m, b"\"},");
+                }
                 b.ws(m, b"{\"system\":\"");
-                b.ws(m, CS_COPAY_TYPE);
+                b.ws(m, CS_BENEFIT_TYPE);
                 b.ws(m, b"\",\"code\":\"");
-                b.ws(m, std_code);
+                b.ws(m, b_slug);
                 b.ws(m, b"\",\"display\":\"");
-                b.ws(m, std_disp);
-                b.ws(m, b"\"},");
+                b.ws(m, b_disp);
+                b.ws(m, b"\"}],\"text\":\"");
+                b.ws(m, b_disp);
+                b.ws(m, b"\"}");
             }
-            b.ws(m, b"{\"system\":\"");
-            b.ws(m, CS_BENEFIT_TYPE);
-            b.ws(m, b"\",\"code\":\"");
-            b.ws(m, b_slug);
-            b.ws(m, b"\",\"display\":\"");
-            b.ws(m, b_disp);
-            b.ws(m, b"\"}],\"text\":\"");
-            b.ws(m, b_disp);
-            b.ws(m, b"\"}");
 
             match e.kind {
                 KIND_COPAY_CENTS => {
@@ -656,9 +731,9 @@ pub fn render_bundle<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) ->
     // -------------------------------------------------------------------------
     if card.emits_insurance_plan() {
         b.ws(m, b",{\"fullUrl\":\"resource:3\",\"resource\":{\"resourceType\":\"InsurancePlan\",\"id\":\"3\",\"status\":\"");
-        b.ws(m, if card.status == STATUS_ACTIVE { b"active" } else { b"retired" });
+        b.ws(m, insurance_plan_status_str(card.status));
         b.ws(m, b"\",\"type\":[");
-        emit_plan_type_cc(m, &mut b, card.plan_type);
+        emit_plan_type_cc(m, &mut b, text_buf, card.plan_type, &card.plan_type_cc);
         b.ws(m, b"],\"name\":");
         b.wjstr(m, text_buf.slice_ref(card.plan_name));
         b.ws(m, b",\"period\":{\"start\":\"");
@@ -672,12 +747,13 @@ pub fn render_bundle<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) ->
         b.ws(m, b"},\"ownedBy\":{\"reference\":\"resource:1\"},\"plan\":[{\"identifier\":[{\"value\":");
         b.wjstr(m, text_buf.slice_ref(card.group_number));
         b.ws(m, b"}],\"type\":");
-        emit_plan_type_cc(m, &mut b, card.plan_type);
+        emit_plan_type_cc(m, &mut b, text_buf, card.plan_type, &card.plan_type_cc);
 
         // generalCost: deductible-ind(10), deductible-fam(11), oop-max-ind(12), oop-max-fam(13)
         let mut has_general = false;
         for i in 0..card.ncost as usize {
-            if at_cost(&card.cost_sharing, i).benefit >= 10 {
+            let ben = at_cost(&card.cost_sharing, i).benefit;
+            if ben >= 10 && ben < BENEFIT_CUSTOM {
                 has_general = true;
                 break;
             }
@@ -687,7 +763,7 @@ pub fn render_bundle<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) ->
             let mut first_g = true;
             for i in 0..card.ncost as usize {
                 let e = at_cost(&card.cost_sharing, i);
-                if e.benefit < 10 {
+                if e.benefit < 10 || e.benefit >= BENEFIT_CUSTOM {
                     continue;
                 }
                 if !first_g {
@@ -732,10 +808,11 @@ pub fn render_bundle<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) ->
             b.wb(m, b']');
         }
 
-        // specificCost: medical (0..=4, 8, 9) and pharmacy (5..=7)
+        // specificCost: medical (0..=4, 8, 9), pharmacy (5..=7), and other (custom CodeableConcept)
         let mut has_specific = false;
         for i in 0..card.ncost as usize {
-            if at_cost(&card.cost_sharing, i).benefit < 10 {
+            let ben = at_cost(&card.cost_sharing, i).benefit;
+            if ben < 10 || ben == BENEFIT_CUSTOM {
                 has_specific = true;
                 break;
             }
@@ -743,8 +820,9 @@ pub fn render_bundle<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) ->
         if has_specific {
             b.ws(m, b",\"specificCost\":[");
             let mut first_cat = true;
-            emit_specific_cost_category(m, &mut b, text_buf, card, false, &mut first_cat);
-            emit_specific_cost_category(m, &mut b, text_buf, card, true, &mut first_cat);
+            emit_specific_cost_category(m, &mut b, text_buf, card, 0, &mut first_cat);
+            emit_specific_cost_category(m, &mut b, text_buf, card, 1, &mut first_cat);
+            emit_specific_cost_category(m, &mut b, text_buf, card, 2, &mut first_cat);
             b.wb(m, b']');
         }
 

@@ -16,8 +16,121 @@ pub const MAX_STR_LONG: usize = 240;
 
 pub const SYS_SNOMED: &[u8] = b"http://snomed.info/sct";
 pub const SYS_LOINC: &[u8] = b"http://loinc.org";
+pub const SYS_MDC: &[u8] = b"urn:iso:std:iso:11073:10101";
 
 pub const NUM_LEAD_KINDS: usize = 14;
+pub const LEAD_CUSTOM: u8 = 15;
+pub const MAX_CC_CODINGS: usize = 4;
+
+pub fn validate_no_ctrl_text(s: &[u8], max_len: usize) -> R<()> {
+    if s.is_empty() || s.len() > max_len || !is_valid_utf8(s) {
+        return Err(malformed("text length or UTF-8 out of bounds"));
+    }
+    for &b in s {
+        if b < 0x20 || b == 0x7f {
+            return Err(malformed("control character in text"));
+        }
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+pub struct Coding {
+    pub system: Option<&'static [u8]>,
+    pub code: Option<&'static [u8]>,
+    pub display: Option<&'static [u8]>,
+}
+
+impl Coding {
+    pub const fn empty() -> Self {
+        Self { system: None, code: None, display: None }
+    }
+    pub fn is_empty(&self) -> bool {
+        self.system.is_none() && self.code.is_none() && self.display.is_none()
+    }
+    pub fn eq_coding(&self, other: &Self) -> bool {
+        self.system == other.system && self.code == other.code && self.display == other.display
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct CodeableConcept {
+    pub codings: [Coding; MAX_CC_CODINGS],
+    pub ncodings: usize,
+    pub text: Option<&'static [u8]>,
+}
+
+impl CodeableConcept {
+    pub const fn empty() -> Self {
+        Self { codings: [Coding::empty(); MAX_CC_CODINGS], ncodings: 0, text: None }
+    }
+    pub fn eq_cc(&self, other: &Self) -> bool {
+        if self.ncodings != other.ncodings || self.text != other.text {
+            return false;
+        }
+        let mut i = 0;
+        while i < self.ncodings {
+            let a = self.codings.get(i).copied().unwrap_or(Coding::empty());
+            let b = other.codings.get(i).copied().unwrap_or(Coding::empty());
+            if !a.eq_coding(&b) {
+                return false;
+            }
+            i += 1;
+        }
+        true
+    }
+    pub fn validate(&self) -> R<()> {
+        if self.ncodings > MAX_CC_CODINGS || (self.ncodings == 0 && self.text.is_none()) {
+            return Err(malformed("CodeableConcept requires coding or text"));
+        }
+        for i in 0..self.ncodings {
+            let c = self.codings.get(i).copied().unwrap_or(Coding::empty());
+            if c.is_empty() {
+                return Err(malformed("Coding must not be empty"));
+            }
+            if let Some(sys) = c.system {
+                validate_no_ctrl_text(sys, MAX_STR_MED)?;
+            }
+            if let Some(code) = c.code {
+                validate_no_ctrl_text(code, MAX_STR_SHORT)?;
+            }
+            if let Some(disp) = c.display {
+                validate_no_ctrl_text(disp, MAX_STR_MED)?;
+            }
+        }
+        if let Some(txt) = self.text {
+            validate_no_ctrl_text(txt, MAX_STR_LONG)?;
+        }
+        Ok(())
+    }
+}
+
+/// Returns `true` if `cc` canonically duplicates one of the 14 built-in leads' emitted `Observation.code`.
+pub fn is_canonical_builtin_lead_cc(cc: &CodeableConcept) -> bool {
+    if cc.ncodings != 1 {
+        return false;
+    }
+    let c0 = cc.codings.first().copied().unwrap_or(Coding::empty());
+    if c0.system != Some(SYS_MDC) {
+        return false;
+    }
+    let Some(code) = c0.code else { return false };
+    let Some(txt) = cc.text else { return false };
+    let Some(rest) = txt.strip_prefix(b"ECG Lead ") else { return false };
+    let mut i = 0;
+    while i < NUM_LEAD_KINDS {
+        if let Some(m) = LEADS.get(i) {
+            if m.name == rest
+                && m.mdc_code == code
+                && (c0.display.is_none() || c0.display == Some(m.mdc_display))
+            {
+                return true;
+            }
+        }
+        i += 1;
+    }
+    false
+}
 
 pub struct LeadMeta {
     pub name: &'static [u8],
@@ -102,16 +215,18 @@ impl Interpretation {
 #[derive(Clone, Copy)]
 pub struct LeadSeries {
     pub lead_id: u8,
+    pub custom_code: Option<CodeableConcept>,
     pub samples: &'static [i16],
 }
 
 impl LeadSeries {
     pub const fn empty() -> Self {
-        Self { lead_id: 0, samples: &[] }
+        Self { lead_id: 0, custom_code: None, samples: &[] }
     }
 }
 
 pub struct EcgStrip {
+    pub has_clinical: bool,
     pub patient: Option<Patient>,
     pub source: Option<Source>,
     pub recorded_at: &'static [u8],
@@ -122,10 +237,52 @@ pub struct EcgStrip {
     pub leads: [LeadSeries; MAX_LEADS],
     pub leads_len: usize,
     pub num_samples: usize,
+    pub shlink: shc2_codec_kit::ShlInput,
 }
 
 impl EcgStrip {
-    pub fn validate(&self) -> R<()> {
+    pub fn shlink_only(shlink: shc2_codec_kit::ShlInput) -> Self {
+        Self {
+            has_clinical: false,
+            patient: None,
+            source: None,
+            recorded_at: &[],
+            sample_rate_hz: 0,
+            uv_per_unit: 0,
+            interpretation: None,
+            note: None,
+            leads: [LeadSeries::empty(); MAX_LEADS],
+            leads_len: 0,
+            num_samples: 0,
+            shlink,
+        }
+    }
+
+    pub fn validate(&self, kit_text: &shc2_codec_kit::Buf) -> R<()> {
+        if self.shlink.present {
+            validate_no_ctrl_text(
+                kit_text.slice_ref(self.shlink.url),
+                shc2_codec_kit::shlink::MAX_SHL_URL_LEN,
+            )?;
+            if self.shlink.has_flag {
+                validate_no_ctrl_text(
+                    kit_text.slice_ref(self.shlink.flag),
+                    shc2_codec_kit::shlink::MAX_SHL_FLAG_LEN,
+                )?;
+            }
+            if self.shlink.has_label {
+                validate_no_ctrl_text(
+                    kit_text.slice_ref(self.shlink.label),
+                    shc2_codec_kit::shlink::MAX_SHL_LABEL_LEN,
+                )?;
+            }
+        }
+        if !self.has_clinical {
+            if !self.shlink.present {
+                return Err(malformed("record must contain clinical ECG strip or shlink"));
+            }
+            return Ok(());
+        }
         if !(MIN_SAMPLE_RATE_HZ..=MAX_SAMPLE_RATE_HZ).contains(&self.sample_rate_hz) {
             return Err(malformed("sampleRateHz out of range 50..1000"));
         }
@@ -149,14 +306,37 @@ impl EcgStrip {
             let Some(ls) = self.leads.get(i) else {
                 return Err(malformed("invalid lead index"));
             };
-            if (ls.lead_id as usize) >= NUM_LEAD_KINDS {
+            if ls.lead_id == LEAD_CUSTOM {
+                let Some(cc) = &ls.custom_code else {
+                    return Err(malformed("custom lead missing CodeableConcept"));
+                };
+                cc.validate()?;
+                if is_canonical_builtin_lead_cc(cc) {
+                    return Err(malformed("use built-in lead name instead of CodeableConcept escape"));
+                }
+                for prev_idx in 0..i {
+                    if let Some(prev_ls) = self.leads.get(prev_idx) {
+                        if prev_ls.lead_id == LEAD_CUSTOM {
+                            if let Some(prev_cc) = &prev_ls.custom_code {
+                                if cc.eq_cc(prev_cc) {
+                                    return Err(malformed("duplicate custom lead in strip"));
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (ls.lead_id as usize) < NUM_LEAD_KINDS {
+                if ls.custom_code.is_some() {
+                    return Err(malformed("built-in lead must not carry custom CodeableConcept"));
+                }
+                let bit = 1u32 << ls.lead_id;
+                if (seen_mask & bit) != 0 {
+                    return Err(malformed("duplicate lead in strip"));
+                }
+                seen_mask |= bit;
+            } else {
                 return Err(malformed("unknown lead id"));
             }
-            let bit = 1u32 << ls.lead_id;
-            if (seen_mask & bit) != 0 {
-                return Err(malformed("duplicate lead in strip"));
-            }
-            seen_mask |= bit;
             if ls.samples.len() != self.num_samples {
                 return Err(malformed("all leads must have the same sample count"));
             }

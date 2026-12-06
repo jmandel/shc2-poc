@@ -5,6 +5,8 @@
 
 import type {
   AdministrativeGender,
+  CodeableConcept,
+  Coding,
   DurationUnit,
   EyeExamClinician,
   EyeExamPatient,
@@ -28,6 +30,8 @@ import type {
 
 export type {
   AdministrativeGender,
+  CodeableConcept,
+  Coding,
   DurationUnit,
   EyeExamClinician,
   EyeExamPatient,
@@ -253,6 +257,79 @@ const DX_TO_FHIR: Record<
   },
 };
 
+function ccToFhir(cc: CodeableConcept): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (cc.coding && cc.coding.length > 0) {
+    out.coding = cc.coding.map((c) => {
+      const cObj: Record<string, unknown> = {};
+      if (c.system !== undefined) cObj.system = c.system;
+      if (c.code !== undefined) cObj.code = c.code;
+      if (c.display !== undefined) cObj.display = c.display;
+      return cObj;
+    });
+  }
+  if (cc.text !== undefined) out.text = cc.text;
+  return out;
+}
+
+function ccFromFhir(raw: any): CodeableConcept {
+  const out: CodeableConcept = {};
+  if (Array.isArray(raw?.coding) && raw.coding.length > 0) {
+    out.coding = raw.coding.map((c: any) => {
+      const co: Coding = {};
+      if (c.system !== undefined) co.system = c.system;
+      if (c.code !== undefined) co.code = c.code;
+      if (c.display !== undefined) co.display = c.display;
+      return co;
+    });
+  }
+  if (raw?.text !== undefined) out.text = raw.text;
+  return out;
+}
+
+function dxFromFhir(cond: any): GlaucomaDiagnosis | CodeableConcept | undefined {
+  const codeObj = cond?.code;
+  if (!codeObj) return undefined;
+  const verCode = cond?.verificationStatus?.coding?.[0]?.code;
+  const codings = codeObj.coding;
+  if (Array.isArray(codings) && codings.length === 1) {
+    const c0 = codings[0];
+    if (c0?.system === "http://snomed.info/sct" && c0.code in SNOMED_TO_DX) {
+      const candidate = SNOMED_TO_DX[c0.code]!;
+      const expected = DX_TO_FHIR[candidate];
+      if (
+        verCode === expected.verCode &&
+        JSON.stringify(codeObj) === JSON.stringify(expected.code)
+      ) {
+        return candidate;
+      }
+    }
+  }
+  return ccFromFhir(codeObj);
+}
+
+function productToFhir(p: LensProduct | CodeableConcept): Record<string, unknown> {
+  if (p === "lens") {
+    return { coding: [{ system: PRODUCT_SYSTEM, code: "lens", display: "Lens" }] };
+  }
+  if (p === "contact") {
+    return { coding: [{ system: PRODUCT_SYSTEM, code: "contact", display: "Contact Lens" }] };
+  }
+  return ccToFhir(p);
+}
+
+function productFromFhir(raw: any): LensProduct | CodeableConcept {
+  const codings = raw?.coding;
+  if (Array.isArray(codings) && codings.length === 1 && raw?.text === undefined) {
+    const c0 = codings[0];
+    if (c0?.system === PRODUCT_SYSTEM) {
+      if (c0.code === "lens" && c0.display === "Lens") return "lens";
+      if (c0.code === "contact" && c0.display === "Contact Lens") return "contact";
+    }
+  }
+  return ccFromFhir(raw);
+}
+
 const SNOMED_TO_DX: Record<string, GlaucomaDiagnosis> = {
   "23986001": "none",
   "373413006": "suspect",
@@ -321,7 +398,15 @@ export function toBundle(rec: EyeExamRecord): Record<string, any> {
 
   // 3. Condition (glaucomaDiagnosis)
   if (rec.glaucomaDiagnosis) {
-    const d = DX_TO_FHIR[rec.glaucomaDiagnosis];
+    const isCustom = typeof rec.glaucomaDiagnosis !== "string";
+    const d = isCustom
+      ? {
+          clinical: true,
+          verCode: "confirmed",
+          verDisplay: "Confirmed",
+          code: ccToFhir(rec.glaucomaDiagnosis as CodeableConcept),
+        }
+      : DX_TO_FHIR[rec.glaucomaDiagnosis as GlaucomaDiagnosis];
     const cond: Record<string, any> = { resourceType: "Condition", id: String(entry.length) };
     if (d.clinical) {
       cond.clinicalStatus = {
@@ -697,13 +782,7 @@ export function toBundle(rec: EyeExamRecord): Record<string, any> {
     }
     vp.lensSpecification = rx.lensSpecifications.map((s) => {
       const ls: Record<string, any> = {
-        product: {
-          coding: [
-            s.product === "lens"
-              ? { system: PRODUCT_SYSTEM, code: "lens", display: "Lens" }
-              : { system: PRODUCT_SYSTEM, code: "contact", display: "Contact Lens" },
-          ],
-        },
+        product: productToFhir(s.product),
         eye: s.eye,
       };
       if (s.sphere !== undefined) ls.sphere = normDec(s.sphere, 2);
@@ -799,7 +878,7 @@ export function fromDecodedOutput(bundle: Record<string, any>, shlink?: EyeExamS
   let targetIopOsMmHg: number | undefined;
   let pachymetryOdUm: number | undefined;
   let pachymetryOsUm: number | undefined;
-  let glaucomaDiagnosis: GlaucomaDiagnosis | undefined;
+  let glaucomaDiagnosis: GlaucomaDiagnosis | CodeableConcept | undefined;
   let dropRegimen: string | undefined;
 
   // Map every Practitioner by fullUrl and classify whether resource:1 is the top-level clinician.
@@ -861,8 +940,7 @@ export function fromDecodedOutput(bundle: Record<string, any>, shlink?: EyeExamS
       if (r.name) clinician.clinicName = r.name;
       if (r.telecom?.[0]?.value) clinician.phone = r.telecom[0].value;
     } else if (r.resourceType === "Condition") {
-      const c = r.code?.coding?.[0]?.code;
-      if (c && c in SNOMED_TO_DX) glaucomaDiagnosis = SNOMED_TO_DX[c];
+      glaucomaDiagnosis = dxFromFhir(r);
     } else if (r.resourceType === "MedicationStatement") {
       if (r.medicationCodeableConcept?.text) dropRegimen = r.medicationCodeableConcept.text;
     } else if (r.resourceType === "Goal") {
@@ -873,7 +951,7 @@ export function fromDecodedOutput(bundle: Record<string, any>, shlink?: EyeExamS
     } else if (r.resourceType === "VisionPrescription") {
       const lensSpecifications: LensSpec[] = (r.lensSpecification ?? []).map((ls: any) => {
         const spec: LensSpec = {
-          product: ls.product?.coding?.[0]?.code as LensProduct,
+          product: productFromFhir(ls.product),
           eye: ls.eye as EyeSide,
         };
         if (ls.sphere !== undefined) spec.sphere = ls.sphere;

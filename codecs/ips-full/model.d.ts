@@ -153,9 +153,10 @@ export interface IpsClinicalModel {
    */
   procedures?: Procedure[];
   /**
-   * Diagnostic laboratory, pathology, and imaging results (`Observation`, profiles
-   * `Observation-results-laboratory-pathology-uv-ips` or `Observation-results-radiology-uv-ips`,
-   * optional Composition section LOINC `30954-2`). Omitted or empty: section omitted.
+   * Diagnostic laboratory, pathology, imaging, and other diagnostic results (`Observation`, profiles
+   * `Observation-results-laboratory-pathology-uv-ips`, `Observation-results-radiology-uv-ips`, or
+   * `Observation-results-uv-ips` for custom categories; optional Composition section LOINC `30954-2`).
+   * Omitted or empty: section omitted.
    * @maxItems 128
    */
   results?: ObservationEntry[];
@@ -272,10 +273,12 @@ export interface Problem {
    */
   verificationStatus?: VerificationStatus;
   /**
-   * Condition severity (`Condition.severity`), hydrated to SNOMED CT (`255604002` Mild,
-   * `6736007` Moderate, `24484000` Severe). Omitted: `severity` not emitted.
+   * Condition severity (`Condition.severity`). Fast-path keywords (`"mild"`, `"moderate"`, `"severe"`)
+   * hydrate to SNOMED CT (`255604002` Mild, `6736007` Moderate, `24484000` Severe); any other
+   * SNOMED severity concept or free-text representation may be supplied as a `CodeableConcept`.
+   * Omitted: `severity` not emitted.
    */
-  severity?: Severity;
+  severity?: Severity | CodeableConcept;
   /** Optional onset date or dateTime (`Condition.onsetDateTime`). Omitted: not recorded. */
   onset?: FhirDate;
 }
@@ -416,19 +419,23 @@ export interface ObservationEntry {
    */
   valueString?: string;
   /**
-   * Optional clinical interpretation (`Observation.interpretation[0]`,
-   * `http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation`). Omitted: not recorded.
+   * Optional clinical interpretation (`Observation.interpretation[0]`). Fast-path keywords
+   * (`"N"`, `"H"`, `"L"`, `"HH"`, `"LL"`, `"A"`) hydrate to `v3-ObservationInterpretation`;
+   * any other interpretation coding (e.g. `POS`, `NEG`, `IND`, `DET`, `ND`, `R`, `S`, `I`) or
+   * free-text `{ text }` may be supplied as a `CodeableConcept`. Omitted: not recorded.
    */
-  interpretation?: ObservationInterpretation;
+  interpretation?: ObservationInterpretation | CodeableConcept;
   /**
    * Diagnostic result sub-category (applies to the `results` section only):
    * - `"laboratory"` or omitted: emits `observation-category` = `laboratory` and profile
    *   `Observation-results-laboratory-pathology-uv-ips`.
    * - `"imaging"`: emits `observation-category` = `imaging` and profile
    *   `Observation-results-radiology-uv-ips`.
+   * - Custom `CodeableConcept`: emits the provided `Observation.category[0]` verbatim (e.g. `procedure`,
+   *   `exam`, `survey`, pathology, or `{ text }`) with base profile `Observation-results-uv-ips`.
    * Ignored in `vitalSigns`, `socialHistory`, and `pregnancy`, which emit fixed categories.
    */
-  category?: ResultCategory;
+  category?: ResultCategory | CodeableConcept;
 }
 
 /**
@@ -454,10 +461,10 @@ export interface AdvanceDirective {
   /** Advance directive category/type (`Consent.category[0]`), e.g. SNOMED CT or LOINC. */
   code: CodeableConcept;
   /**
-   * Directive status (`Consent.status`).
+   * Directive status (`Consent.status`, `http://hl7.org/fhir/consent-state-codes`).
    * Omitted: defaults to `"active"` on encode/decode.
    */
-  status?: ActiveInactiveStatus;
+  status?: ConsentStatus;
   /** Optional date the directive was executed (`Consent.dateTime`). Omitted: not recorded. */
   date?: FhirDate;
   /**
@@ -475,10 +482,10 @@ export interface Alert {
   /** Alert concept (`Flag.code`), e.g. SNOMED CT or ICD-10-CM. */
   code: CodeableConcept;
   /**
-   * Flag status (`Flag.status`).
+   * Flag status (`Flag.status`, `http://hl7.org/fhir/flag-status`).
    * Omitted: defaults to `"active"` on encode/decode.
    */
-  status?: ActiveInactiveStatus;
+  status?: FlagStatus;
   /** Optional start date of the alert period (`Flag.period.start`). Omitted: not recorded. */
   start?: FhirDate;
 }
@@ -576,25 +583,35 @@ export type AdministrativeGender =
   /** Unknown. @code http://hl7.org/fhir/administrative-gender|unknown */
   | "unknown";
 
-/** Condition clinical status (`http://terminology.hl7.org/CodeSystem/condition-clinical`). */
+/** Condition clinical status (`http://terminology.hl7.org/CodeSystem/condition-clinical`, full FHIR R4 required ValueSet). */
 export type ProblemClinicalStatus =
   /** Active condition. @code http://terminology.hl7.org/CodeSystem/condition-clinical|active */
   | "active"
-  /** Resolved condition. @code http://terminology.hl7.org/CodeSystem/condition-clinical|resolved */
-  | "resolved"
+  /** Recurrence of a previously resolved condition. @code http://terminology.hl7.org/CodeSystem/condition-clinical|recurrence */
+  | "recurrence"
+  /** Relapse of a condition previously in remission. @code http://terminology.hl7.org/CodeSystem/condition-clinical|relapse */
+  | "relapse"
   /** Inactive condition. @code http://terminology.hl7.org/CodeSystem/condition-clinical|inactive */
   | "inactive"
   /** Condition in remission. @code http://terminology.hl7.org/CodeSystem/condition-clinical|remission */
-  | "remission";
+  | "remission"
+  /** Resolved condition. @code http://terminology.hl7.org/CodeSystem/condition-clinical|resolved */
+  | "resolved";
 
-/** Condition verification status (`http://terminology.hl7.org/CodeSystem/condition-ver-status`). */
+/** Condition verification status (`http://terminology.hl7.org/CodeSystem/condition-ver-status`, full FHIR R4 required ValueSet). */
 export type VerificationStatus =
-  /** Confirmed diagnosis. @code http://terminology.hl7.org/CodeSystem/condition-ver-status|confirmed */
-  | "confirmed"
+  /** Unconfirmed diagnosis. @code http://terminology.hl7.org/CodeSystem/condition-ver-status|unconfirmed */
+  | "unconfirmed"
   /** Provisional diagnosis. @code http://terminology.hl7.org/CodeSystem/condition-ver-status|provisional */
   | "provisional"
+  /** Differential diagnosis. @code http://terminology.hl7.org/CodeSystem/condition-ver-status|differential */
+  | "differential"
+  /** Confirmed diagnosis. @code http://terminology.hl7.org/CodeSystem/condition-ver-status|confirmed */
+  | "confirmed"
   /** Refuted diagnosis. @code http://terminology.hl7.org/CodeSystem/condition-ver-status|refuted */
-  | "refuted";
+  | "refuted"
+  /** Entered in error. @code http://terminology.hl7.org/CodeSystem/condition-ver-status|entered-in-error */
+  | "entered-in-error";
 
 /**
  * Three-level clinical severity used by `Problem.severity` (hydrated to SNOMED CT) and
@@ -637,32 +654,54 @@ export type AllergyCriticality =
   /** Unable to assess criticality. @code http://hl7.org/fhir/allergy-intolerance-criticality|unable-to-assess */
   | "unable-to-assess";
 
-/** MedicationStatement status (`http://hl7.org/fhir/CodeSystem/medication-statement-status`). */
+/** MedicationStatement status (`http://hl7.org/fhir/CodeSystem/medication-statement-status`, full FHIR R4 required ValueSet). */
 export type MedicationStatus =
   /** Currently taking (default when omitted). @code http://hl7.org/fhir/CodeSystem/medication-statement-status|active */
   | "active"
   /** Course completed. @code http://hl7.org/fhir/CodeSystem/medication-statement-status|completed */
   | "completed"
+  /** Statement entered in error. @code http://hl7.org/fhir/CodeSystem/medication-statement-status|entered-in-error */
+  | "entered-in-error"
+  /** Intended to be taken. @code http://hl7.org/fhir/CodeSystem/medication-statement-status|intended */
+  | "intended"
   /** Medication discontinued. @code http://hl7.org/fhir/CodeSystem/medication-statement-status|stopped */
   | "stopped"
-  /** Intended to be taken. @code http://hl7.org/fhir/CodeSystem/medication-statement-status|intended */
-  | "intended";
+  /** Temporarily held. @code http://hl7.org/fhir/CodeSystem/medication-statement-status|on-hold */
+  | "on-hold"
+  /** Status unknown. @code http://hl7.org/fhir/CodeSystem/medication-statement-status|unknown */
+  | "unknown"
+  /** Medication not taken. @code http://hl7.org/fhir/CodeSystem/medication-statement-status|not-taken */
+  | "not-taken";
 
-/** Immunization status (`http://hl7.org/fhir/event-status`). */
+/** Immunization status (`http://hl7.org/fhir/event-status`, full FHIR R4 `immunization-status` required ValueSet). */
 export type ImmunizationStatus =
   /** Vaccine administered (default when omitted). @code http://hl7.org/fhir/event-status|completed */
   | "completed"
+  /** Record entered in error. @code http://hl7.org/fhir/event-status|entered-in-error */
+  | "entered-in-error"
   /** Vaccine not administered. @code http://hl7.org/fhir/event-status|not-done */
   | "not-done";
 
-/** Procedure status (`http://hl7.org/fhir/event-status`). */
+/** Procedure status (`http://hl7.org/fhir/event-status`, full FHIR R4 `event-status` required ValueSet). */
 export type ProcedureStatus =
+  /** Preparation prior to procedure. @code http://hl7.org/fhir/event-status|preparation */
+  | "preparation"
+  /** Procedure currently in progress. @code http://hl7.org/fhir/event-status|in-progress */
+  | "in-progress"
+  /** Procedure not performed. @code http://hl7.org/fhir/event-status|not-done */
+  | "not-done"
+  /** Procedure temporarily suspended. @code http://hl7.org/fhir/event-status|on-hold */
+  | "on-hold"
+  /** Procedure terminated before completion. @code http://hl7.org/fhir/event-status|stopped */
+  | "stopped"
   /** Procedure completed (default when omitted). @code http://hl7.org/fhir/event-status|completed */
   | "completed"
-  /** Procedure currently in progress. @code http://hl7.org/fhir/event-status|in-progress */
-  | "in-progress";
+  /** Record entered in error. @code http://hl7.org/fhir/event-status|entered-in-error */
+  | "entered-in-error"
+  /** Status unknown. @code http://hl7.org/fhir/event-status|unknown */
+  | "unknown";
 
-/** Observation interpretation code (`http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation`). */
+/** Fast-path observation interpretation keywords (`http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation`). */
 export type ObservationInterpretation =
   /** Normal. @code http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation|N */
   | "N"
@@ -677,26 +716,51 @@ export type ObservationInterpretation =
   /** Abnormal. @code http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation|A */
   | "A";
 
-/** Diagnostic result observation category (`http://terminology.hl7.org/CodeSystem/observation-category`). */
+/** Fast-path diagnostic result observation category keywords (`http://terminology.hl7.org/CodeSystem/observation-category`). */
 export type ResultCategory =
   /** Laboratory or pathology result (default when omitted in `results`). @code http://terminology.hl7.org/CodeSystem/observation-category|laboratory */
   | "laboratory"
   /** Radiology or imaging result. @code http://terminology.hl7.org/CodeSystem/observation-category|imaging */
   | "imaging";
 
-/** DeviceUseStatement status (`http://hl7.org/fhir/device-statement-status`). */
+/** DeviceUseStatement status (`http://hl7.org/fhir/device-statement-status`, full FHIR R4 required ValueSet). */
 export type DeviceStatus =
   /** Device currently in use / implanted (default when omitted). @code http://hl7.org/fhir/device-statement-status|active */
   | "active"
   /** Device use completed / explanted. @code http://hl7.org/fhir/device-statement-status|completed */
-  | "completed";
+  | "completed"
+  /** Record entered in error. @code http://hl7.org/fhir/device-statement-status|entered-in-error */
+  | "entered-in-error"
+  /** Intended for future use. @code http://hl7.org/fhir/device-statement-status|intended */
+  | "intended"
+  /** Device use stopped. @code http://hl7.org/fhir/device-statement-status|stopped */
+  | "stopped"
+  /** Device use temporarily on hold. @code http://hl7.org/fhir/device-statement-status|on-hold */
+  | "on-hold";
 
-/** Active / inactive status used by `AdvanceDirective.status` (`Consent.status`) and `Alert.status` (`Flag.status`). */
-export type ActiveInactiveStatus =
-  /** Currently active (default when omitted). */
+/** Consent status (`http://hl7.org/fhir/consent-state-codes`, full FHIR R4 required ValueSet) used by `AdvanceDirective.status`. */
+export type ConsentStatus =
+  /** Draft directive awaiting finalization. @code http://hl7.org/fhir/consent-state-codes|draft */
+  | "draft"
+  /** Proposed directive not yet active. @code http://hl7.org/fhir/consent-state-codes|proposed */
+  | "proposed"
+  /** Currently active (default when omitted). @code http://hl7.org/fhir/consent-state-codes|active */
   | "active"
-  /** Inactive / superseded. */
-  | "inactive";
+  /** Rejected directive. @code http://hl7.org/fhir/consent-state-codes|rejected */
+  | "rejected"
+  /** Inactive / superseded directive. @code http://hl7.org/fhir/consent-state-codes|inactive */
+  | "inactive"
+  /** Record entered in error. @code http://hl7.org/fhir/consent-state-codes|entered-in-error */
+  | "entered-in-error";
+
+/** Flag status (`http://hl7.org/fhir/flag-status`, full FHIR R4 required ValueSet) used by `Alert.status`. */
+export type FlagStatus =
+  /** Currently active alert (default when omitted). @code http://hl7.org/fhir/flag-status|active */
+  | "active"
+  /** Inactive / resolved alert. @code http://hl7.org/fhir/flag-status|inactive */
+  | "inactive"
+  /** Record entered in error. @code http://hl7.org/fhir/flag-status|entered-in-error */
+  | "entered-in-error";
 
 /* ── Embedded SMART Health Link ── */
 

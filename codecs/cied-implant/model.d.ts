@@ -477,6 +477,63 @@ export interface LeadMeasurement {
 
 /* ── Coded concepts, enumerations & escapes ── */
 
+/**
+ * Standard FHIR R4 `Coding` carried inside a `CodeableConcept` escape hatch.
+ *
+ * Cross-field rule: At least one of `system`, `code`, or `display` MUST be present.
+ * Never invent fake code-system URIs; use `{ text }` on `CodeableConcept` when no real
+ * terminology system applies, and include offline-readable `display` whenever available.
+ */
+export interface Coding {
+  /**
+   * Code system URI (e.g., `"http://snomed.info/sct"`, `"urn:iso:std:iso:11073:10101"`,
+   * `"http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl"`), `1..=128` UTF-8 bytes.
+   * @maxLength 128
+   * @example "http://snomed.info/sct"
+   */
+  system?: string;
+  /**
+   * Code symbol within `system`, `1..=64` UTF-8 bytes.
+   * @maxLength 64
+   * @example "72506001"
+   */
+  code?: string;
+  /**
+   * Human-readable offline display label, `1..=128` UTF-8 bytes.
+   * @maxLength 128
+   * @example "Extravascular ICD (EV-ICD)"
+   */
+  display?: string;
+}
+
+/**
+ * Standard FHIR R4 `CodeableConcept` escape hatch accepted on all 10 clinical CIED coded fields
+ * when a device class, site, lead attribute, pacing mode, or telemetry status falls outside the
+ * codec's compact built-in keyword table.
+ *
+ * Wire encoding: signalled by the field's highest sentinel code point (`2^k - 1`), followed by
+ * `ncodings` (`3` bits, `0..=4`), `has_text` (`1` bit), per-coding `(has_system, has_code, has_display)`
+ * flags, and pooled UTF-8 strings. Built-in keywords pay zero `CodeableConcept` wire overhead.
+ *
+ * Cross-field rule: At least one of non-empty `coding` (`1..=4` entries) or non-empty `text`
+ * MUST be present. When `coding` is present, it MUST contain at least 1 entry.
+ */
+export interface CodeableConcept {
+  /**
+   * Optional coded representations (`1..=4` entries when present; omit when absent).
+   * @minItems 1
+   * @maxItems 4
+   */
+  coding?: Coding[];
+  /**
+   * Optional human-readable text preserved offline (`1..=240` UTF-8 bytes, no ASCII control
+   * characters).
+   * @maxLength 240
+   * @example "Extravascular ICD (EV-ICD)"
+   */
+  text?: string;
+}
+
 /** HL7 FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`). */
 export type AdministrativeGender =
   /** Male. @code http://hl7.org/fhir/administrative-gender|male */
@@ -488,7 +545,11 @@ export type AdministrativeGender =
   /** Unknown. @code http://hl7.org/fhir/administrative-gender|unknown */
   | "unknown";
 
-/** CIED pulse generator / monitor type mapped to SNOMED CT (`http://snomed.info/sct`). */
+/**
+ * CIED pulse generator / monitor type mapped to SNOMED CT (`http://snomed.info/sct`).
+ * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., EV-ICD, CCM,
+ * dual-chamber leadless pacemaker, wearable cardioverter-defibrillator).
+ */
 export type CiedDeviceType =
   /** Transvenous cardiac pacemaker. @code http://snomed.info/sct|14106009 */
   | "pacemaker"
@@ -503,7 +564,9 @@ export type CiedDeviceType =
   /** Subcutaneous implantable cardioverter-defibrillator. @code http://snomed.info/sct|72506001 */
   | "s-icd"
   /** Insertable cardiac monitor / implantable loop recorder. @code http://snomed.info/sct|468875000 */
-  | "ilr";
+  | "ilr"
+  /** Custom coded or free-text CIED device type (emitted verbatim as generator `Device.type`). */
+  | CodeableConcept;
 
 /**
  * Five major CIED manufacturers encoded in 3 bits on the wire.
@@ -528,7 +591,11 @@ export type KnownCiedManufacturer =
  */
 export type CiedManufacturer = KnownCiedManufacturer | (string & {});
 
-/** Anatomical pocket or intracardiac generator site mapped to SNOMED CT body structure. */
+/**
+ * Anatomical pocket or intracardiac generator site mapped to SNOMED CT body structure.
+ * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., intracardiac RA,
+ * substernal, epicardial, submuscular pocket).
+ */
 export type ImplantSite =
   /** Left pectoral / prepectoral pocket. @code http://snomed.info/sct|78904004 */
   | "left-pectoral"
@@ -539,11 +606,15 @@ export type ImplantSite =
   /** Left midaxillary subcutaneous pocket (typical for S-ICD). @code http://snomed.info/sct|78904004 */
   | "left-midaxillary"
   /** Intracardiac right ventricular implant (leadless pacemaker). @code http://snomed.info/sct|53085002 */
-  | "intracardiac-rv";
+  | "intracardiac-rv"
+  /** Custom coded or free-text anatomical implant site (emitted verbatim in generator `Device.property`). */
+  | CodeableConcept;
 
 /**
  * MRI safety classification mapped to FDA GUDID / NCI Thesaurus
  * (`http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl`).
+ * Accepts all 4 FDA GUDID built-in classes (`"conditional"`, `"unsafe"`, `"unknown"`, `"mr-safe"`)
+ * or a `CodeableConcept` escape.
  */
 export type MriSafetyStatus =
   /** MR Conditional — safe under documented field, SAR, and programming conditions. @code http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl|C106046 */
@@ -551,9 +622,17 @@ export type MriSafetyStatus =
   /** MR Unsafe — MRI contraindicated (e.g., abandoned leads or non-conditional system). @code http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl|C106047 */
   | "unsafe"
   /** MRI safety status unknown or unverified. @code http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl|C113844 */
-  | "unknown";
+  | "unknown"
+  /** MR Safe — poses no known hazards in any MRI environment. @code http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl|C106045 */
+  | "mr-safe"
+  /** Custom coded or free-text MRI safety classification (emitted verbatim on generator property and MRI `Observation`). */
+  | CodeableConcept;
 
-/** Cardiac lead anatomical chamber or conduction-system location (`MDC_IDC_LEAD_LOCATION`). */
+/**
+ * Cardiac lead anatomical chamber or conduction-system location (`MDC_IDC_LEAD_LOCATION`).
+ * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., epicardial LV/RV/RA,
+ * substernal, SVC/azygos defibrillation coil).
+ */
 export type LeadChamber =
   /** Right atrium. */
   | "ra"
@@ -566,18 +645,30 @@ export type LeadChamber =
   /** Left bundle branch area pacing (LBBAP). */
   | "lbbap"
   /** Extrathoracic / parasternal subcutaneous lead (S-ICD). */
-  | "subcutaneous";
+  | "subcutaneous"
+  /** Custom coded or free-text lead location (emitted in lead `Device.property` and measurement `Observation.bodySite`). */
+  | CodeableConcept;
 
-/** Primary electrical lead function mapped to SNOMED CT (`http://snomed.info/sct`). */
+/**
+ * Primary electrical lead function mapped to SNOMED CT (`http://snomed.info/sct`).
+ * Accepts a compact built-in keyword or a `CodeableConcept` escape.
+ */
 export type LeadFunction =
   /** Bradycardia pacing and intrinsic sensing lead. @code http://snomed.info/sct|360129009 */
   | "pacing-sensing"
   /** High-voltage defibrillation / cardioversion lead (with pace/sense). @code http://snomed.info/sct|467060005 */
   | "defibrillation"
   /** Sensing-only lead. @code http://snomed.info/sct|360129009 */
-  | "sensing-only";
+  | "sensing-only"
+  /** Custom coded or free-text lead function (emitted verbatim as lead `Device.type`). */
+  | CodeableConcept;
 
-/** Clinical lead lifecycle status (`MDC_IDC_LEAD_STATUS`). */
+/**
+ * Clinical lead lifecycle status (`MDC_IDC_LEAD_STATUS`).
+ * `"active"` sets `Device.status = "active"` and links `Device.parent = resource:1`;
+ * `"abandoned"`, `"capped"`, and `"extracted"` set `Device.status = "inactive"` without `parent`;
+ * `"unknown"` and custom `CodeableConcept` escapes (e.g., fractured, recalled) set `Device.status = "unknown"` without `parent`.
+ */
 export type LeadStatus =
   /** Connected to active generator and in clinical use (`Device.status = "active"`). */
   | "active"
@@ -586,18 +677,33 @@ export type LeadStatus =
   /** Disconnected lead with terminal pin capped (`Device.status = "inactive"`). */
   | "capped"
   /** Previously implanted lead surgically extracted (`Device.status = "inactive"`). */
-  | "extracted";
+  | "extracted"
+  /** Lead lifecycle status unknown (`Device.status = "unknown"`). */
+  | "unknown"
+  /** Custom coded or free-text lead status (e.g., fractured, recalled; `Device.status = "unknown"`, emitted verbatim in `MDC_IDC_LEAD_STATUS`). */
+  | CodeableConcept;
 
-/** Lead electrode polarity configuration (`MDC_IDC_LEAD_POLARITY_TYPE`). */
+/**
+ * Lead electrode polarity configuration (`MDC_IDC_LEAD_POLARITY_TYPE`).
+ * Accepts built-in keywords including `"quadripolar"` or a `CodeableConcept` escape.
+ */
 export type LeadPolarity =
   /** True bipolar (tip-to-ring). */
   | "bipolar"
   /** Unipolar (tip-to-can). */
   | "unipolar"
   /** Integrated bipolar (tip-to-RV defibrillation coil). */
-  | "integrated-bipolar";
+  | "integrated-bipolar"
+  /** Quadripolar multi-vector electrode (common on CRT LV coronary sinus leads). */
+  | "quadripolar"
+  /** Custom coded or free-text polarity configuration (emitted verbatim in `MDC_IDC_LEAD_POLARITY_TYPE`). */
+  | CodeableConcept;
 
-/** NASPE/BPEG programmed bradycardia and CRT pacing modes (`MDC_IDC_SET_BRADY_MODE`). */
+/**
+ * NASPE/BPEG programmed bradycardia and CRT pacing modes (`MDC_IDC_SET_BRADY_MODE`).
+ * Accepts built-in pacing modes or a `CodeableConcept` escape (e.g., `DDIR`, `VDD`, `VDDR`,
+ * `AOO`, `OFF`, `CRT-VVI`).
+ */
 export type PacingMode =
   /** Dual-chamber pacing, dual sensing, dual response. */
   | "DDD"
@@ -622,25 +728,41 @@ export type PacingMode =
   /** Biventricular cardiac resynchronization DDD mode. */
   | "CRT-DDD"
   /** Biventricular cardiac resynchronization rate-responsive DDDR mode. */
-  | "CRT-DDDR";
+  | "CRT-DDDR"
+  /** Custom coded or free-text pacing mode (emitted verbatim as `Observation.valueCodeableConcept`). */
+  | CodeableConcept;
 
-/** Expected device behavior when a clinical magnet is placed over the pulse generator (`MDC_IDC_SET_MAGNET_RESPONSE`). */
+/**
+ * Expected device behavior when a clinical magnet is placed over the pulse generator
+ * (`MDC_IDC_SET_MAGNET_RESPONSE`).
+ * Accepts built-in keywords including `"off"` or a `CodeableConcept` escape.
+ */
 export type MagnetResponse =
   /** Reverts to fixed-rate asynchronous pacing (typical pacemaker behavior). */
   | "async-pacing"
   /** Suspends tachycardia therapies/shocks without altering bradycardia pacing (typical ICD behavior). */
   | "tachy-inhibit"
   /** Monitor/telemetry response only without altering therapy. */
-  | "monitor-only";
+  | "monitor-only"
+  /** Magnet response programmed off / disabled. */
+  | "off"
+  /** Custom coded or free-text magnet behavior (emitted verbatim in `MDC_IDC_SET_MAGNET_RESPONSE`). */
+  | CodeableConcept;
 
-/** Pulse generator battery service status (`MDC_IDC_STAT_BATT_STATUS`). */
+/**
+ * Pulse generator battery service status (`MDC_IDC_STAT_BATT_STATUS`).
+ * Accepts built-in keywords (`"ok"`, `"eri"`, `"eol"`) or a `CodeableConcept` escape
+ * (e.g., `MOS`, `RRT`, `unknown`).
+ */
 export type BatteryStatus =
   /** Normal battery capacity / Beginning of Service (`BOS`). @code urn:iso:std:iso:11073:10101|BOS */
   | "ok"
   /** Elective Replacement Indicator — generator replacement recommended (`ERI`). @code urn:iso:std:iso:11073:10101|ERI */
   | "eri"
   /** End of Life — urgent generator replacement required (`EOL`). @code urn:iso:std:iso:11073:10101|EOL */
-  | "eol";
+  | "eol"
+  /** Custom coded or free-text battery service status (emitted verbatim as `Observation.valueCodeableConcept`). */
+  | CodeableConcept;
 
 /* ── Embedded SMART Health Link ── */
 

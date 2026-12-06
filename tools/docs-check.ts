@@ -18,6 +18,9 @@
 //      and migrated/all codecs/*/{README,FORMAT,MAPPING}.md.
 //   6. Every *.json test vector in spec/vectors/ and codecs/*/vectors/ decodes and verifies
 //      against the real implementation and WASM codecs.
+//   7. Automated AST enum, escape-hatch & `shlink` lint gate (tools/enum-lint.ts) passes with
+//      0 violations across all codecs' model.d.ts files.
+//   8. Live WASM `shlink` smoke check passes for every codec exporting `shc_encode`.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { verifyCardInline } from "../src/auth.ts";
@@ -27,6 +30,7 @@ import { verifyModuleSha256 } from "../src/registry.ts";
 import { cardBytesFromText } from "../src/transport.ts";
 import { auditWasm } from "../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../site/shared/terms.ts";
+import { lintCodecEnums } from "./enum-lint.ts";
 import {
   ALL_CODECS,
   loadRegistryEntries,
@@ -258,6 +262,121 @@ async function checkVectors(
   return { fileCount: vectorFiles.length, vectorCount, errors };
 }
 
+const SMOKE_SHLINK = {
+  url: "https://shl.example/test",
+  key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  flag: "U",
+} as const;
+
+function callShcEncode(
+  wasm: Uint8Array,
+  inputJsonBytes: Uint8Array,
+): { status: number; bytes: Uint8Array } {
+  const mod = new WebAssembly.Module(wasm);
+  const inst = new WebAssembly.Instance(mod, {});
+  const ex = inst.exports as {
+    memory: WebAssembly.Memory;
+    shc_alloc: (n: number) => number;
+    shc_encode?: (p: number, n: number) => number;
+  };
+  if (typeof ex.shc_encode !== "function") {
+    throw new Error("missing export shc_encode");
+  }
+  const ptr = ex.shc_alloc(Math.max(inputJsonBytes.length, 1)) >>> 0;
+  if (inputJsonBytes.length > 0) {
+    new Uint8Array(ex.memory.buffer, ptr, inputJsonBytes.length).set(inputJsonBytes);
+  }
+  const rec = ex.shc_encode(ptr, inputJsonBytes.length) >>> 0;
+  const dv = new DataView(ex.memory.buffer);
+  const status = dv.getInt32(rec, true);
+  const outPtr = dv.getUint32(rec + 4, true);
+  const outLen = dv.getUint32(rec + 8, true);
+  const bytes = new Uint8Array(ex.memory.buffer, outPtr, outLen).slice();
+  return { status, bytes };
+}
+
+function loadFirstClinicalExample(root: string, codecName: string): Record<string, unknown> | null {
+  const exDir = join(root, "codecs", codecName, "examples");
+  if (!existsSync(exDir)) return null;
+  for (const file of readdirSync(exDir).filter((f) => f.endsWith(".json")).sort()) {
+    try {
+      const parsed = JSON.parse(readFileSync(join(exDir, file), "utf8"));
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        !Array.isArray(parsed) &&
+        parsed.resourceType !== "Bundle"
+      ) {
+        const keys = Object.keys(parsed);
+        if (keys.length === 1 && keys[0] === "shlink") continue;
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      // ignore non-model JSON files
+    }
+  }
+  return null;
+}
+
+async function checkShlinkSmoke(
+  root: string,
+  manifests: Map<CodecName, CodecManifest>,
+): Promise<{ checkedCount: number; errors: string[] }> {
+  const te = new TextEncoder();
+  const td = new TextDecoder();
+  const shlinkOnlyBytes = te.encode(JSON.stringify({ shlink: SMOKE_SHLINK }));
+  const errors: string[] = [];
+  let checkedCount = 0;
+
+  for (const name of ALL_CODECS) {
+    const manifest = manifests.get(name);
+    if (!manifest || !manifest.hasEncode) continue;
+    const wasmPath = join(root, manifest.module);
+    if (!existsSync(wasmPath)) continue;
+
+    checkedCount++;
+    const wasm = new Uint8Array(readFileSync(wasmPath));
+
+    try {
+      // 1. Try shlink-only first (`{ shlink }`)
+      let enc = callShcEncode(wasm, shlinkOnlyBytes);
+      let mode = "shlink-only";
+
+      // 2. If clinical fields are required alongside shlink, test clinical example + `shlink`
+      if (enc.status !== 0) {
+        const sample = loadFirstClinicalExample(root, name);
+        if (!sample) {
+          errors.push(
+            `${name}: shlink smoke encode failed (${enc.status}: ${td.decode(enc.bytes)}) and no clinical example JSON found`,
+          );
+          continue;
+        }
+        mode = "clinical+shlink";
+        const combinedBytes = te.encode(JSON.stringify({ ...sample, shlink: SMOKE_SHLINK }));
+        enc = callShcEncode(wasm, combinedBytes);
+      }
+
+      if (enc.status !== 0) {
+        errors.push(
+          `${name}: shlink smoke encode (${mode}) failed (${enc.status}): ${td.decode(enc.bytes)}`,
+        );
+        continue;
+      }
+
+      const decoded = await runCodec(wasm, enc.bytes, { skipAudit: true, readInfo: false });
+      if (!decoded.shlink || decoded.shlink.url !== SMOKE_SHLINK.url) {
+        errors.push(
+          `${name}: shlink smoke decode (${mode}) expected shlink.url === ${JSON.stringify(SMOKE_SHLINK.url)}, got ${JSON.stringify(decoded.shlink?.url)}`,
+        );
+      }
+    } catch (e) {
+      errors.push(`${name}: shlink smoke check threw: ${(e as Error).message}`);
+    }
+  }
+
+  return { checkedCount, errors };
+}
+
 async function main() {
   const args = new Set(Bun.argv.slice(2));
   const strictDocs = args.has("--strict-docs");
@@ -400,6 +519,22 @@ async function main() {
     failures.push(`vector: ${err}`);
   }
 
+  // -------------------------------------------------------------------------
+  // 7. Automated AST enum, escape-hatch & `shlink` lint gate
+  // -------------------------------------------------------------------------
+  const enumLint = lintCodecEnums(REPO_ROOT);
+  for (const v of enumLint.violations) {
+    failures.push(`enum-lint: ${v}`);
+  }
+
+  // -------------------------------------------------------------------------
+  // 8. Live WASM `shlink` smoke check (every codec with hasEncode)
+  // -------------------------------------------------------------------------
+  const shlinkSmoke = await checkShlinkSmoke(REPO_ROOT, genCheck.manifests);
+  for (const err of shlinkSmoke.errors) {
+    failures.push(`shlink-smoke: ${err}`);
+  }
+
   const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
   if (failures.length > 0) {
     console.error(`docs:check FAILED (${failures.length} issue(s)) in ${elapsed}s:`);
@@ -419,6 +554,10 @@ async function main() {
       (skippedLegacyCodecDocs > 0 ? ` (${skippedLegacyCodecDocs} pre-Milestone-B codec doc(s) awaiting migration)` : ""),
   );
   console.log(`  - test vectors: ${vecRes.vectorCount} vector(s) across ${vecRes.fileCount} file(s) verified`);
+  console.log(
+    `  - enum-lint: 0 violations across ${enumLint.checkedCodecs} codec(s) (${enumLint.checkedEnums} enum(s))`,
+  );
+  console.log(`  - shlink smoke: ${shlinkSmoke.checkedCount} encodable codec(s) verified live`);
 }
 
 if (import.meta.main) {

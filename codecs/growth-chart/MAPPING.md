@@ -32,7 +32,7 @@ Resources are emitted in exact deterministic order:
 
 - `resourceType`: `"Patient"`, `id`: `"0"`
 - `name` *(when `family` or `given` is present)*: `[{"family": ..., "given": [...]}]`
-- `gender`: `"male"` or `"female"` (from `patient.sex`)
+- `gender`: `"male"`, `"female"`, `"other"`, or `"unknown"` (from `patient.sex`, all 4 FHIR R4 `http://hl7.org/fhir/administrative-gender` codes)
 - `birthDate`: `"YYYY-MM-DD"` (from `patient.birthDate`)
 
 ### 3.2 Optional `Practitioner` and `Organization`

@@ -74,8 +74,8 @@ Immediately following the string pool section:
 
 ### 4.1 Chart Header
 
-1. **Header flags (`14` bits total):**
-   - `is_female` (`1` bit): `0` = `"male"`, `1` = `"female"`.
+1. **Header flags (`15` bits total):**
+   - `sex` (`2` bits): `0` = `"male"`, `1` = `"female"`, `2` = `"other"`, `3` = `"unknown"`.
    - `has_family` (`1` bit): `patient.family` present in string pool.
    - `ngiven` (`3` bits): count of `patient.given[]` (`0..=4`; `5..=7` rejected as `MALFORMED`).
    - `has_ga_weeks` (`1` bit): `patient.gestationalAgeWeeks` present.

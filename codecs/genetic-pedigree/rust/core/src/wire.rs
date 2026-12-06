@@ -8,7 +8,7 @@ use shc2_codec_kit::bits::{BitReader, BitWriter, MAX_CARD_BYTES};
 use shc2_codec_kit::mem::*;
 use shc2_codec_kit::shlink::{decode_shlink_pooled, encode_shlink_pooled};
 use shc2_codec_kit::strpool::{
-    read_pool_section, write_versioned_pooled_into, PoolProfile, StrPoolWriter,
+    read_pool_section, write_versioned_pooled_into, PoolProfile, StrPoolReader, StrPoolWriter,
 };
 
 pub const WIRE_VERSION: u8 = 0;
@@ -20,6 +20,113 @@ const HDR_COUNSELOR: u8 = 0x08;
 const HDR_CLINIC: u8 = 0x04;
 const HDR_INDICATION: u8 = 0x02;
 const HDR_ANCESTRY: u8 = 0x01;
+
+#[inline(never)]
+fn write_cc(
+    w: &mut BitWriter,
+    str_pool: &mut StrPoolWriter,
+    text: &Buf,
+    codings: &Av<Coding>,
+    cc: CustomCc,
+) -> R<()> {
+    let n = cc.coding_len as usize;
+    if n > MAX_CC_CODINGS || (n == 0 && !cc.has_text) {
+        return Err(malformed("invalid CodeableConcept"));
+    }
+    w.write_bits(n as u64, 3)?;
+    w.write_bit(cc.has_text)?;
+    let start = cc.coding_start as usize;
+    let mut i = 0usize;
+    while i < n {
+        let c = codings.get(start + i);
+        if !c.has_system && !c.has_code && !c.has_display {
+            return Err(malformed("empty Coding"));
+        }
+        w.write_bit(c.has_system)?;
+        w.write_bit(c.has_code)?;
+        w.write_bit(c.has_display)?;
+        if c.has_system {
+            str_pool.push(text.slice_ref(c.system))?;
+        }
+        if c.has_code {
+            str_pool.push(text.slice_ref(c.code))?;
+        }
+        if c.has_display {
+            str_pool.push(text.slice_ref(c.display))?;
+        }
+        i += 1;
+    }
+    if cc.has_text {
+        str_pool.push(text.slice_ref(cc.text))?;
+    }
+    Ok(())
+}
+
+#[inline(never)]
+fn read_cc<M: Mem>(
+    m: &mut M,
+    r: &mut BitReader<'_>,
+    str_pool: &mut StrPoolReader<'_>,
+    text: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<CustomCc> {
+    let n = r.read_bits(3)? as usize;
+    let has_text = r.read_bit()?;
+    if n > MAX_CC_CODINGS || (n == 0 && !has_text) {
+        return Err(malformed("invalid CodeableConcept"));
+    }
+    if codings.n > u16::MAX as usize {
+        return Err(limit("too many codings in card"));
+    }
+    let coding_start = codings.n as u16;
+    let mut i = 0usize;
+    while i < n {
+        let has_system = r.read_bit()?;
+        let has_code = r.read_bit()?;
+        let has_display = r.read_bit()?;
+        if !has_system && !has_code && !has_display {
+            return Err(malformed("empty Coding"));
+        }
+        let system = if has_system {
+            str_pool.next_ref(m, text, MAX_CC_SYSTEM_LEN)?
+        } else {
+            StrRef::EMPTY
+        };
+        let code = if has_code {
+            str_pool.next_ref(m, text, MAX_CC_CODE_LEN)?
+        } else {
+            StrRef::EMPTY
+        };
+        let display = if has_display {
+            str_pool.next_ref(m, text, MAX_CC_DISPLAY_LEN)?
+        } else {
+            StrRef::EMPTY
+        };
+        codings.push(
+            m,
+            Coding {
+                has_system,
+                system,
+                has_code,
+                code,
+                has_display,
+                display,
+            },
+        )?;
+        i += 1;
+    }
+    let cc_text = if has_text {
+        str_pool.next_ref(m, text, MAX_CC_TEXT_LEN)?
+    } else {
+        StrRef::EMPTY
+    };
+    Ok(CustomCc {
+        coding_start,
+        coding_len: n as u8,
+        has_text,
+        text: cc_text,
+    })
+}
 
 pub fn encode_wire<M: Mem>(m: &mut M, ped: &Pedigree) -> R<&'static [u8]> {
     ped.validate()?;
@@ -75,6 +182,9 @@ pub fn encode_wire<M: Mem>(m: &mut M, ped: &Pedigree) -> R<&'static [u8]> {
         w.write_bits(mem.sex as u64, 2)?;
         w.write_bits(mem.vital_status as u64, 2)?;
         w.write_bits(mem.relation as u64, 5)?;
+        if mem.relation == REL_CUSTOM {
+            write_cc(&mut w, &mut str_pool, &ped.text, &ped.codings, mem.relation_cc)?;
+        }
 
         // 13 presence/count bits
         w.write_bit(mem.has_id)?;
@@ -128,6 +238,7 @@ pub fn encode_wire<M: Mem>(m: &mut M, ped: &Pedigree) -> R<&'static [u8]> {
             if mem.has_consang {
                 w.write_bits(mem.consang_partner_index as u64, 6)?;
             }
+            w.write_bits(mem.fmh_status as u64, 2)?;
         }
 
         // Conditions
@@ -140,6 +251,9 @@ pub fn encode_wire<M: Mem>(m: &mut M, ped: &Pedigree) -> R<&'static [u8]> {
             while c < mem.cond_len as usize {
                 let cond = mem.conds.get(c).ok_or(malformed("condition index out of bounds"))?;
                 w.write_bits(cond.condition as u64, 5)?;
+                if cond.condition == COND_CUSTOM {
+                    write_cc(&mut w, &mut str_pool, &ped.text, &ped.codings, cond.condition_cc)?;
+                }
                 w.write_bit(cond.has_custom_label)?;
                 w.write_bit(cond.has_onset_age)?;
                 w.write_bit(cond.contributed_to_death)?;
@@ -163,7 +277,10 @@ pub fn encode_wire<M: Mem>(m: &mut M, ped: &Pedigree) -> R<&'static [u8]> {
             while v < mem.var_len as usize {
                 let var = mem.vars.get(v).ok_or(malformed("variant index out of bounds"))?;
                 w.write_bits(var.gene_code as u64, 5)?;
-                w.write_bits(var.status as u64, 3)?;
+                w.write_bits(var.status as u64, 4)?;
+                if var.status == STATUS_CUSTOM {
+                    write_cc(&mut w, &mut str_pool, &ped.text, &ped.codings, var.status_cc)?;
+                }
                 w.write_bit(var.has_variant)?;
                 if var.gene_code == GENE_ESCAPE {
                     str_pool.push(ped.text.slice_ref(var.custom_gene))?;
@@ -263,13 +380,15 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<Pedigree> {
             return Err(malformed("invalid vitalStatus code"));
         }
         mem.relation = r.read_bits(5)? as u8;
-        if mem.relation as usize >= REL_COUNT {
+        if mem.relation == REL_CUSTOM {
+            mem.relation_cc = read_cc(m, &mut r, &mut str_pool, &mut ped.text, &mut ped.codings)?;
+        } else if mem.relation as usize >= REL_COUNT {
             return Err(malformed("invalid relationToProband code"));
         }
 
         mem.has_id = r.read_bit()?;
         let label_mode = r.read_bits(2)?;
-        if label_mode == 3 {
+        if label_mode == 3 || (label_mode == 1 && mem.relation == REL_CUSTOM) {
             return Err(malformed("invalid displayLabel mode"));
         }
         mem.has_display_label = label_mode != 0;
@@ -344,6 +463,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<Pedigree> {
             if mem.has_consang {
                 mem.consang_partner_index = r.read_bits(6)? as u8;
             }
+            mem.fmh_status = r.read_bits(2)? as u8;
             if !mem.has_extra_graph() {
                 return Err(malformed("non-canonical empty extra-graph block"));
             }
@@ -358,7 +478,10 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<Pedigree> {
             while c < clen {
                 let mut cond = PedigreeCondition::default();
                 cond.condition = r.read_bits(5)? as u8;
-                if cond.condition as usize >= COND_COUNT {
+                if cond.condition == COND_CUSTOM {
+                    cond.condition_cc =
+                        read_cc(m, &mut r, &mut str_pool, &mut ped.text, &mut ped.codings)?;
+                } else if cond.condition as usize >= COND_COUNT {
                     return Err(malformed("invalid condition code"));
                 }
                 cond.has_custom_label = r.read_bit()?;
@@ -389,8 +512,11 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<Pedigree> {
             while v < vlen {
                 let mut var = GeneticVariant::default();
                 var.gene_code = r.read_bits(5)? as u8;
-                var.status = r.read_bits(3)? as u8;
-                if var.status as usize >= STATUS_COUNT {
+                var.status = r.read_bits(4)? as u8;
+                if var.status == STATUS_CUSTOM {
+                    var.status_cc =
+                        read_cc(m, &mut r, &mut str_pool, &mut ped.text, &mut ped.codings)?;
+                } else if var.status as usize >= STATUS_COUNT {
                     return Err(malformed("invalid variant status code"));
                 }
                 var.has_variant = r.read_bit()?;

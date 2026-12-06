@@ -70,7 +70,7 @@ const WORD = { contraception: "contraception", pregnancy: "pregnancy", lactation
 const cap1 = (s: string) => s[0].toUpperCase() + s.slice(1);
 const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 export const VALUE_SETS: ValueSetSpec[] = [
-  { name: "flow", title: "Menstrual flow categories", description: "The flow values the model's bleeding states write (FLOW_VALUE).", concepts: Object.values(FLOW_VALUE) },
+  { name: "flow", title: "Menstrual flow categories", description: "The built-in flow values the model's bleeding states write (FLOW_VALUE; preferred — any CodeableConcept is allowed as a bleeding escape).", concepts: Object.values(FLOW_VALUE) },
   { name: "exclude-reasons", title: "Temperature exclusion reasons", description: "Built-in disturbance/exclusion reasons for BBT and skin temperature readings (preferred; any concept is allowed).", concepts: Object.values(EXCLUDE_REASON_KEY) },
   { name: "temperature-unit", title: "Temperature units", description: "The UCUM units of BBT and skin temperature (the units of BBT_RANGE).", concepts: Object.keys(BBT_RANGE).map((u) => conceptKey(SYS.ucum, u)) },
   { name: "medication-status", title: "Medication statement statuses", description: "taken and not-taken, as MedicationStatement.status.", concepts: Object.values(RESTATED.medicationStatus).map((c) => conceptKey("http://hl7.org/fhir/CodeSystem/medication-statement-status", c)) },
@@ -189,7 +189,7 @@ const tempExcludeComp: Rules = {
 type PerDay = { key: keyof typeof OBS; title: string; model: string; value: Rules; invariants?: string[]; category?: "fixed"; component?: Rules; dateRule?: string };
 const PER_DAY: PerDay[] = [
   { key: "bleeding", title: "Menstrual bleeding", model: "bleeding (yes/no)", value: valueBool },
-  { key: "flow", title: "Menstrual flow", model: "bleeding (flow states)", value: valueCC(vs("flow", "required"), false) },
+  { key: "flow", title: "Menstrual flow", model: "bleeding (flow states and escapes)", value: valueCC(vs("flow")) },
   { key: "volume", title: "Measured menstrual fluid volume", model: "volume", value: qty("Observation.value[x]", { unit: RESTATED.volumeUnit, minValue: 0, maxValue: VOLUME_MAX_ML }), invariants: ["cy-integer"] },
   { key: "pain", title: "Pain score", model: "pain", value: qty("Observation.value[x]", { unit: RESTATED.painUnit, minValue: 0, maxValue: 10 }), invariants: ["cy-integer"] },
   { key: "symptom", title: "Symptom", model: "symptoms", value: valueCC(vs("symptoms")) },
@@ -277,7 +277,7 @@ add({
 });
 add({
   name: "condition", title: "Reported condition", type: "Condition", model: "conditions",
-  description: "A condition the person reports, with an optional stated status (active, resolved) and onset.",
+  description: "A condition the person reports, with an optional stated status (active, recurrence, relapse, inactive, remission, resolved) and onset.",
   rules: {
     ...cc("Condition.clinicalStatus", { min: 0, binding: vs("condition-status", "required") }),
     "Condition.clinicalStatus.coding.system": fix(SYS.conditionClinical),

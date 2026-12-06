@@ -1,14 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import {
-  BLEEDING, BUILTIN_CONDITIONS, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CONDITION_KIND, ENERGY, INTERVAL_KIND, LIMITS, MAX_DAYS, MED_STATUS,
+  BLEEDING, BUILTIN_CONDITIONS, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CONDITION_KIND, CONDITION_STATUS, ENERGY, INTERVAL_KIND, LIMITS, MAX_DAYS, MED_STATUS,
   MEDICATION_KIND, MOOD, MUCUS, OBS, OVULATION_TEST, PILL_LOG, PROCEDURE, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, SEX, SYMPTOM_KEY_BY_KIND,
   SYMPTOM_KIND, SYS, TEST_RESULT, addDays, answerNames, ccToKey, conceptKey, datePart, datedSpan, emptyModel, errors, fromDecimalParts, fromHundredths,
   isCodedQuestion, isConceptId, isDate, keyToCoding, normalize, parseConcept, perDaySeries, toHundredths, validate, validateJson,
   type CodeableConcept, type ConditionKind, type CustomSeries, type CycleLog, type MedEntry, type MedicationKind, type ObservationEntry,
-  type SymptomKind, type TempEntry,
+  type ShlInput, type SymptomKind, type TempEntry,
 } from "./model.ts";
-import { SUBJECT, SUBSETTED, KEY_ORDER, PROFILE_URL, fromBundle, profileNameOf, stringify, toBundle } from "./to-bundle.ts";
+import { SUBJECT, SUBSETTED, KEY_ORDER, PROFILE_URL, fromBundle, profileNameOf, stringify, stringifyCardContents, toBundle, toCardContents } from "./to-bundle.ts";
+import { MODULE, ST, decodeCard, encodeModel, load } from "./codec-host.ts";
 import { SAMPLES, coarsen, generate, rng, PERSONAS } from "./sample.ts";
 import { CALENDAR_YEAR_ICS } from "./calendar-sample.ts";
 import { goldenNow } from "./golden.ts";
@@ -126,7 +127,7 @@ function randomModel(seed: number, atLimits = false): CycleLog {
   const medications: MedEntry[] = [];
   for (let i = 0; i < days; i++) {
     const date = dt(i);
-    if (r.chance(d.b)) bleeding.push({ date, value: r.pick(BLEEDING) });
+    if (r.chance(d.b)) bleeding.push({ date, value: r.chance(0.92) ? r.pick(BLEEDING) : anyConcept() });
     if (r.chance(d.p)) pain.push({ date, value: r.int(0, 10) });
     if (r.chance(d.s)) {
       for (const value of uniqueConcepts(atLimits ? 64 : r.int(1, 5), () => (r.chance(0.7) ? r.pick(SYMPTOM_KIND) : anyConcept())))
@@ -220,7 +221,7 @@ function randomModel(seed: number, atLimits = false): CycleLog {
   if (atLimits || r.chance(0.3)) m.source = { name: atLimits ? ("App " + weird).padEnd(64, "x") : "App", ...(atLimits || r.chance(0.5) ? { version: atLimits ? "v".repeat(32) : "1.0" } : {}) };
   const conds: (ConditionKind | CodeableConcept)[] = [];
   for (let k = atLimits ? 18 : r.int(0, 4); k > 0; k--) conds.push(r.chance(0.7) ? r.pick(CONDITION_KIND) : r.pick([...ESC_SCT, appConcept(4000 + k)]));
-  if (conds.length) m.conditions = conds.map((code) => ({ code, ...(r.chance(0.6) ? { status: r.pick(["active", "resolved"] as const) } : {}), ...(r.chance(0.5) ? { onset: r.pick(["1999", "1990-04", "1985-12-31"]) } : {}) }));
+  if (conds.length) m.conditions = conds.map((code) => ({ code, ...(r.chance(0.6) ? { status: r.pick(CONDITION_STATUS) } : {}), ...(r.chance(0.5) ? { onset: r.pick(["1999", "1990-04", "1985-12-31"]) } : {}) }));
   const answers: any[] = [];
   for (let k = atLimits ? 30 : r.int(0, 3); k > 0; k--) {
     const question = r.pick(QUESTION_NAMES), date = dt(r.int(0, days - 1));
@@ -439,7 +440,7 @@ describe("model validation", () => {
     ["volume over 500 mL", (m) => { m.volume = [{ date: "2026-01-01", value: 501 }]; }, "volume[0].value", /0\.\.500/],
     ["skin temperature outside range", (m) => { m.skinTemp = { kind: "deviation", unit: "Cel", entries: [{ date: "2026-01-01", value: 6 }] }; }, "skinTemp.entries[0].value", /-5\.\.5/],
     ["skin temperature kind", (m) => { m.skinTemp = { kind: "relative", unit: "Cel", entries: [{ date: "2026-01-01", value: 0.1 }] }; }, "skinTemp.kind", /deviation or absolute/],
-    ["condition status", (m) => { m.conditions = [{ code: "uterine-fibroids", status: "confirmed" }]; }, "conditions[0].status", /active or resolved/],
+    ["condition status", (m) => { m.conditions = [{ code: "uterine-fibroids", status: "confirmed" }]; }, "conditions[0].status", /active, recurrence, relapse, inactive, remission, resolved/],
     ["answer value out of range", (m) => { m.answers = [{ date: "2026-01-01", question: "missed-periods-3-months", value: 4 }]; }, "answers[0].value", /0\.\.3/],
     ["answer to an unknown question", (m) => { m.answers = [{ date: "2026-01-01", question: "favourite-colour", value: 1 }]; }, "answers[0].question", /not one of/],
     ["coded answer not an answer", (m) => { m.answers = [{ date: "2026-01-01", question: "period-in-last-year", value: "maybe" }]; }, "answers[0].value", /neither an answer/],
@@ -1084,4 +1085,144 @@ describe("JSON Schema (model.schema.json) accepts everything validate accepts", 
     expect(accepted).toBeGreaterThan(50);
     expect(rejectedByBoth).toBeGreaterThan(rejectedByValidateOnly);
   }, 120000);
+});
+
+describe("ConditionStatus (all 6 FHIR R4 condition-clinical codes), Bleeding escapes, and embedded shlink", async () => {
+  const mod = await load(MODULE);
+  const SAMPLE_KEY = "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA";
+
+  test("all 6 ConditionStatus codes validate, pass JSON Schema, round-trip toBundle/fromBundle, and round-trip cycle-log.wasm", () => {
+    const m: CycleLog = {
+      conditions: CONDITION_STATUS.map((status, i) => ({
+        code: i % 2 === 0 ? "pcos" : { text: `Condition ${status}` },
+        status,
+        onset: `${2020 + i}`,
+      })),
+    };
+    expect(errors(m)).toEqual([]);
+    expect(schemaCheck(viaJson(m))).toEqual([]);
+    const bdl = toBundle(m);
+    const conds = bdl.entry.filter((e: any) => e.resource.resourceType === "Condition").map((e: any) => e.resource);
+    expect(conds.map((c: any) => c.clinicalStatus.coding[0].code).sort()).toEqual([...CONDITION_STATUS].sort());
+    expect(fromBundle(JSON.parse(stringify(bdl)))).toEqual(normalize(m));
+
+    const encRes = encodeModel(mod, JSON.stringify(m));
+    expect(encRes.status).toBe(ST.OK);
+    const decRes = decodeCard(mod, encRes.bytes);
+    expect(decRes.status).toBe(ST.OK);
+    expect(decRes.text).toBe(stringify(bdl));
+  });
+
+  test("Bleeding | CodeableConcept escape emits verbatim menstrual-flow valueCodeableConcept, folds built-in flow codes, and round-trips WASM", () => {
+    const m: CycleLog = {
+      bleeding: [
+        { date: "2026-02-01", value: "light" },
+        { date: "2026-02-01T14:30-05:00", value: { coding: [{ system: "https://app.example/flow", code: "breakthrough", display: "Breakthrough bleeding" }], text: "Mid-cycle breakthrough" } },
+        { date: "2026-02-02", value: { text: "Brown spotting after exercise" } },
+        // Built-in flow code without text folds canonically back to keyword "heavy"
+        { date: "2026-02-03", value: { coding: [{ system: SYS.proposed, code: "flow-heavy" }] } },
+        { date: "2026-02-04", value: "no-bleeding" },
+      ],
+    };
+    expect(errors(m)).toEqual([]);
+    expect(schemaCheck(viaJson(m))).toEqual([]);
+    const norm = normalize(m);
+    expect(norm.bleeding![3]!.value).toBe("heavy");
+
+    const bdl = toBundle(m);
+    const flowObs = bdl.entry.map((e: any) => e.resource).filter((r: any) => r.code?.coding?.[0]?.code === "menstrual-flow");
+    expect(flowObs.length).toBe(4); // light, breakthrough escape, text-only escape, heavy
+    const escCoded = flowObs.find((r: any) => r.valueCodeableConcept?.coding?.[0]?.code === "breakthrough");
+    expect(escCoded.valueCodeableConcept).toEqual({
+      coding: [{ system: "https://app.example/flow", code: "breakthrough", display: "Breakthrough bleeding" }],
+      text: "Mid-cycle breakthrough",
+    });
+    const escText = flowObs.find((r: any) => r.valueCodeableConcept?.text === "Brown spotting after exercise");
+    expect(escText.valueCodeableConcept).toEqual({ text: "Brown spotting after exercise" });
+    expect(fromBundle(JSON.parse(stringify(bdl)))).toEqual(norm);
+
+    const encRes = encodeModel(mod, JSON.stringify(m));
+    expect(encRes.status).toBe(ST.OK);
+    const decRes = decodeCard(mod, encRes.bytes);
+    expect(decRes.status).toBe(ST.OK);
+    expect(decRes.text).toBe(stringify(bdl));
+  });
+
+  test("embedded shlink: clinical-only -> bare Bundle, clinical+shlink -> {bundle, shlink}, shlink-only -> {shlink}", () => {
+    const shl: ShlInput = {
+      url: "https://shl.example.org/m/k9x2v4p8q1r7n5m3",
+      key: SAMPLE_KEY,
+      exp: 1798761600,
+      flag: "LP",
+      label: "Full OB-GYN Cycle Chart",
+    };
+
+    // 1. Clinical-only (0 extra bytes: lead byte top 2 bits != 3)
+    const clinicalOnly: CycleLog = { bleeding: [{ date: "2026-03-01", value: "moderate" }], conditions: [{ code: "pcos", status: "remission" }] };
+    const eClin = encodeModel(mod, JSON.stringify(clinicalOnly));
+    expect(eClin.status).toBe(ST.OK);
+    expect(eClin.bytes[0]! >> 6).not.toBe(3);
+    const dClin = decodeCard(mod, eClin.bytes);
+    expect(dClin.status).toBe(ST.OK);
+    expect(dClin.text).toBe(stringifyCardContents(clinicalOnly));
+    expect(JSON.parse(dClin.text).resourceType).toBe("Bundle");
+
+    // 2. Clinical + shlink (0xC1 header -> { bundle, shlink })
+    const both: CycleLog = { ...clinicalOnly, shlink: shl };
+    expect(errors(both)).toEqual([]);
+    expect(schemaCheck(viaJson(both))).toEqual([]);
+    const eBoth = encodeModel(mod, JSON.stringify(both));
+    expect(eBoth.status).toBe(ST.OK);
+    expect(eBoth.bytes[0]).toBe(0xc1);
+    const dBoth = decodeCard(mod, eBoth.bytes);
+    expect(dBoth.status).toBe(ST.OK);
+    expect(dBoth.text).toBe(stringifyCardContents(both));
+    expect(JSON.parse(dBoth.text)).toEqual(toCardContents(both));
+
+    // 3. { shlink } only (0xC0 header -> { shlink })
+    const linkOnly: CycleLog = { shlink: shl };
+    expect(errors(linkOnly)).toEqual([]);
+    expect(schemaCheck(viaJson(linkOnly))).toEqual([]);
+    const eLink = encodeModel(mod, JSON.stringify(linkOnly));
+    expect(eLink.status).toBe(ST.OK);
+    expect(eLink.bytes[0]).toBe(0xc0);
+    const dLink = decodeCard(mod, eLink.bytes);
+    expect(dLink.status).toBe(ST.OK);
+    expect(dLink.text).toBe(stringifyCardContents(linkOnly));
+    expect(JSON.parse(dLink.text)).toEqual({ shlink: shl });
+
+    // Non-HTTPS URL + custom flag + minimal optional fields
+    const linkCustom: CycleLog = { shlink: { url: "http://local.example/shl/1", key: SAMPLE_KEY, flag: "X" } };
+    expect(errors(linkCustom)).toEqual([]);
+    expect(schemaCheck(viaJson(linkCustom))).toEqual([]);
+    const eCustom = encodeModel(mod, JSON.stringify(linkCustom));
+    expect(eCustom.status).toBe(ST.OK);
+    expect(eCustom.bytes[0]).toBe(0xc0);
+    const dCustom = decodeCard(mod, eCustom.bytes);
+    expect(dCustom.status).toBe(ST.OK);
+    expect(dCustom.text).toBe(stringifyCardContents(linkCustom));
+
+    // Empty clinical fields alongside shlink normalize to link-only (0xC0)
+    const emptyPlusLink: CycleLog = { bleeding: [], reduced: false, patient: {}, shlink: shl };
+    const eEmptyLink = encodeModel(mod, JSON.stringify(emptyPlusLink));
+    expect(eEmptyLink.status).toBe(ST.OK);
+    expect(Buffer.from(eEmptyLink.bytes).equals(Buffer.from(eLink.bytes))).toBe(true);
+
+    // Unsupported header 0xC2 rejected with UNSUPPORTED
+    expect(decodeCard(mod, new Uint8Array([0xc2, 0x00])).status).toBe(ST.UNSUPPORTED);
+
+    // Invalid shlink inputs rejected by both validate() and WASM
+    const badShlinks: any[] = [
+      { shlink: { url: "https://", key: SAMPLE_KEY } },
+      { shlink: { url: "https://shl.example/1", key: "short" } },
+      { shlink: { url: "https://shl.example/1", key: SAMPLE_KEY.slice(0, 42) + "B" } }, // non-zero trailing pad bits
+      { shlink: { url: "https://shl.example/1", key: SAMPLE_KEY, exp: -1 } },
+      { shlink: { url: "https://shl.example/1", key: SAMPLE_KEY, flag: "" } },
+      { shlink: { url: "https://shl.example/1", key: SAMPLE_KEY, label: "" } },
+    ];
+    for (const bad of badShlinks) {
+      expect(errors(bad).length).toBeGreaterThan(0);
+      expect(encodeModel(mod, JSON.stringify(bad)).status).not.toBe(ST.OK);
+    }
+  });
 });

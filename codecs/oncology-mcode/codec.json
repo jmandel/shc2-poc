@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/oncology-mcode/oncology-mcode.wasm",
-  "sha256": "283c6fbfd4f1f6094ed69a97ecf564328c52d3511d78822d76213b129bbb149a",
-  "wasmBytes": 96552,
-  "brotliBytes": 38907,
+  "sha256": "a250c9b4b37240f222d9d6beee4fce49b98a56f4d88b38a9ce52d445551544af",
+  "wasmBytes": 111367,
+  "brotliBytes": 44328,
   "exports": [
     "memory",
     "shc_alloc",

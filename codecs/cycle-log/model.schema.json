@@ -51,7 +51,7 @@
     },
     "conditions": {
       "title": "Conditions the person reports having (background context such as PCOS or fibroids)",
-      "description": "Conditions the person reports having (background context such as PCOS or fibroids). Not recorded: [] or absent. Explicit negative: status \"resolved\". A condition stated more than once (even differently) is carried as stated.",
+      "description": "Conditions the person reports having (background context such as PCOS or fibroids). Not recorded: [] or absent. Explicit negative: status \"resolved\" or \"inactive\". A condition stated more than once (even differently) is carried as stated.",
       "type": [
         "array",
         "null"
@@ -61,8 +61,8 @@
       }
     },
     "bleeding": {
-      "title": "Menstrual bleeding entries",
-      "description": "Menstrual bleeding entries. Omitted dates: not recorded. Explicit negative: \"no-bleeding\" (or \"flow-none\").",
+      "title": "Menstrual bleeding entries: a built-in keyword (`Bleeding`) or any FHIR `CodeableConcept` as an escape (emitted verbatim on `menstrual-flow` `Observation.valueCodeableConcept`)",
+      "description": "Menstrual bleeding entries: a built-in keyword (`Bleeding`) or any FHIR `CodeableConcept` as an escape (emitted verbatim on `menstrual-flow` `Observation.valueCodeableConcept`). Omitted dates: not recorded. Explicit negative: \"no-bleeding\" (or \"flow-none\").",
       "type": [
         "array",
         "null"
@@ -85,7 +85,14 @@
           "value": {
             "title": "The recorded value",
             "description": "The recorded value.",
-            "$ref": "#/$defs/Bleeding"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Bleeding"
+              },
+              {
+                "$ref": "#/$defs/CodeableConcept"
+              }
+            ]
           }
         }
       }
@@ -613,6 +620,18 @@
           }
         ]
       }
+    },
+    "shlink": {
+      "title": "Optional embedded SMART Health Link (`shlink`) carried alongside or in place of clinical tracking data",
+      "description": "Optional embedded SMART Health Link (`shlink`) carried alongside or in place of clinical tracking data. Clinical-only models decode to a bare FHIR R4 `Bundle`; clinical + `shlink` models decode to `{ bundle, shlink }`; a link-only model (`{ shlink }` with no clinical fields) decodes to `{ shlink }`.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ShlInput"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [],
@@ -763,6 +782,17 @@
         "value"
       ],
       "additionalProperties": false
+    },
+    "Base64UrlKey": {
+      "title": "Exact 43-character unpadded base64url encoding (`[A-Za-z0-9_-]{43}`) of a 32-byte (256-bit) AES-256-GCM key with zero trailing padding bits",
+      "description": "Exact 43-character unpadded base64url encoding (`[A-Za-z0-9_-]{43}`) of a 32-byte (256-bit) AES-256-GCM key with zero trailing padding bits.",
+      "examples": [
+        "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA"
+      ],
+      "type": "string",
+      "minLength": 43,
+      "maxLength": 43,
+      "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
     },
     "Bbt": {
       "title": "Basal body temperature readings (0.01 °C / 0.01 °F precision, distinct from LOINC 8310-5 general body temperature)",
@@ -1191,17 +1221,39 @@
       ]
     },
     "ConditionStatus": {
-      "title": "A reported condition's status, as the person states it",
-      "description": "A reported condition's status, as the person states it.",
+      "title": "A reported condition's clinical status (`Condition.clinicalStatus`, all 6 FHIR R4 `condition-clinical` codes)",
+      "description": "A reported condition's clinical status (`Condition.clinicalStatus`, all 6 FHIR R4 `condition-clinical` codes).",
       "type": "string",
       "oneOf": [
         {
           "const": "active",
-          "description": "The person has it now."
+          "description": "The person is currently experiencing the condition.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-clinical|active"
+        },
+        {
+          "const": "recurrence",
+          "description": "Re-occurrence of a previously resolved condition.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-clinical|recurrence"
+        },
+        {
+          "const": "relapse",
+          "description": "Return of a condition after a period of improvement or remission.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-clinical|relapse"
+        },
+        {
+          "const": "inactive",
+          "description": "No longer experiencing the condition with no appreciable ongoing risk.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-clinical|inactive"
+        },
+        {
+          "const": "remission",
+          "description": "Not presently experiencing the condition, with reasonable expectation it may recur.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-clinical|remission"
         },
         {
           "const": "resolved",
-          "description": "The person had it and it is over (explicit negative for now)."
+          "description": "The person had it and it is over (explicit negative for now).",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-clinical|resolved"
         }
       ]
     },
@@ -1967,17 +2019,17 @@
       "additionalProperties": false
     },
     "MedStatus": {
-      "title": "Whether a medication was taken on a day",
-      "description": "Whether a medication was taken on a day.",
+      "title": "Whether a medication dose was taken on a day, constrained by the closed `cycle-log-medication` daily-adherence FHIR profile (`MedicationStatement.status` maps `\"taken\"` to `\"completed\"` and `\"not-taken\"` to `\"not-taken\"`)",
+      "description": "Whether a medication dose was taken on a day, constrained by the closed `cycle-log-medication` daily-adherence FHIR profile (`MedicationStatement.status` maps `\"taken\"` to `\"completed\"` and `\"not-taken\"` to `\"not-taken\"`).",
       "type": "string",
       "oneOf": [
         {
           "const": "taken",
-          "description": "Taken."
+          "description": "Taken (`MedicationStatement.status = \"completed\"`)."
         },
         {
           "const": "not-taken",
-          "description": "Explicitly not taken (a missed dose)."
+          "description": "Explicitly not taken, i.e. a missed dose (`MedicationStatement.status = \"not-taken\"`)."
         }
       ]
     },
@@ -2156,8 +2208,8 @@
       "additionalProperties": false
     },
     "PeriodsStopped": {
-      "title": "Answers to \"periods-stopped\"",
-      "description": "Answers to \"periods-stopped\".",
+      "title": "Built-in answers to \"periods-stopped\" (`Answer.value` also accepts any `CodeableConcept` escape)",
+      "description": "Built-in answers to \"periods-stopped\" (`Answer.value` also accepts any `CodeableConcept` escape).",
       "type": "string",
       "oneOf": [
         {
@@ -2183,8 +2235,8 @@
       ]
     },
     "PillLog": {
-      "title": "Contraceptive pill log for one day",
-      "description": "Contraceptive pill log for one day.",
+      "title": "Contraceptive pill log for one day (`Observation.valueBoolean` on `contraceptive-pill-taken`)",
+      "description": "Contraceptive pill log for one day (`Observation.valueBoolean` on `contraceptive-pill-taken`).",
       "type": "string",
       "oneOf": [
         {
@@ -2585,6 +2637,77 @@
           "description": "Intercourse, protection not recorded."
         }
       ]
+    },
+    "ShlInput": {
+      "title": "Embedded SMART Health Link (`shlink`) payload encoded with `shc2_codec_kit::shlink`",
+      "description": "Embedded SMART Health Link (`shlink`) payload encoded with `shc2_codec_kit::shlink`. Carried alongside clinical tracking data (`{ bundle, shlink }`) or standalone (`{ shlink }`).",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Manifest URL (`1..=512` UTF-8 bytes, no NUL bytes)",
+          "description": "Manifest URL (`1..=512` UTF-8 bytes, no NUL bytes). Leading `\"https://\"` followed by at least one byte is elided into a 1-bit wire flag; bare `\"https://\"` is rejected.",
+          "examples": [
+            "https://shl.example.org/m/k9x2v4p8q1r7n5m3"
+          ],
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^(?!https://$)[^\\x00]+$"
+        },
+        "key": {
+          "title": "Exact 43-character unpadded base64url encoding of the 32-byte AES-256-GCM key (trailing 2 unused bits of character 42 must be zero)",
+          "description": "Exact 43-character unpadded base64url encoding of the 32-byte AES-256-GCM key (trailing 2 unused bits of character 42 must be zero).",
+          "$ref": "#/$defs/Base64UrlKey"
+        },
+        "exp": {
+          "title": "Optional expiration timestamp in whole UNIX epoch seconds",
+          "description": "Optional expiration timestamp in whole UNIX epoch seconds. Omitted: no expiration.",
+          "examples": [
+            1798761600
+          ],
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixEpochSeconds"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "flag": {
+          "title": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes, no NUL bytes; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 bits without using the string pool)",
+          "description": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes, no NUL bytes; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 bits without using the string pool). Omitted: not emitted.",
+          "examples": [
+            "LP"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^[^\\x00]+$"
+        },
+        "label": {
+          "title": "Optional human-readable label (`1..=128` UTF-8 bytes, no NUL bytes)",
+          "description": "Optional human-readable label (`1..=128` UTF-8 bytes, no NUL bytes). Omitted: not emitted.",
+          "examples": [
+            "Full OB-GYN Cycle Chart"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[^\\x00]+$"
+        }
+      },
+      "required": [
+        "url",
+        "key"
+      ],
+      "additionalProperties": false
     },
     "SkinTemp": {
       "title": "Wearable nightly temperature from one device",
@@ -3020,9 +3143,18 @@
         }
       ]
     },
+    "UnixEpochSeconds": {
+      "title": "Non-negative integer UNIX epoch timestamp in whole seconds",
+      "description": "Non-negative integer UNIX epoch timestamp in whole seconds.",
+      "examples": [
+        1798761600
+      ],
+      "type": "integer",
+      "minimum": 0
+    },
     "UsualCycleLength": {
-      "title": "Answers to \"usual-cycle-length\"",
-      "description": "Answers to \"usual-cycle-length\".",
+      "title": "Built-in answers to \"usual-cycle-length\" (`Answer.value` also accepts any `CodeableConcept` escape)",
+      "description": "Built-in answers to \"usual-cycle-length\" (`Answer.value` also accepts any `CodeableConcept` escape).",
       "type": "string",
       "oneOf": [
         {
@@ -3068,8 +3200,8 @@
       ]
     },
     "YesNo": {
-      "title": "Answers to \"period-in-last-year\"",
-      "description": "Answers to \"period-in-last-year\".",
+      "title": "Built-in answers to \"period-in-last-year\" (`Answer.value` also accepts any `CodeableConcept` escape)",
+      "description": "Built-in answers to \"period-in-last-year\" (`Answer.value` also accepts any `CodeableConcept` escape).",
       "type": "string",
       "oneOf": [
         {

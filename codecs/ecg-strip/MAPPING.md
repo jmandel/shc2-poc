@@ -6,7 +6,13 @@ This document specifies the deterministic FHIR R4 `Bundle` emitted by `ecg-strip
 
 ## 1. Output Contract
 
-`shc_decode` emits a bare, minified UTF-8 JSON FHIR R4 `Bundle` (`resourceType: "Bundle"`, `type: "collection"`) with fixed key order and zero floating-point formatting. Every entry uses sequential `fullUrl: "resource:N"` (`N = 0, 1, ...`), and every internal reference uses `"resource:N"`.
+`shc_decode` emits minified UTF-8 JSON with fixed key order and zero floating-point formatting:
+
+- **Clinical strip only (no `shlink`):** a bare FHIR R4 `Bundle` (`{"resourceType":"Bundle","type":"collection","entry":[...]}`).
+- **Clinical strip + `shlink`:** card contents `{"bundle":<Bundle>,"shlink":<ShlInput>}`.
+- **`{ shlink }` only:** card contents `{"shlink":<ShlInput>}` (no `Bundle`).
+
+Every `Bundle.entry[]` uses sequential `fullUrl: "resource:N"` (`N = 0, 1, ...`), and every internal reference uses `"resource:N"`.
 
 ## 2. Bundle Entries
 
@@ -37,8 +43,8 @@ For each lead `i` in `leads[]` (`oid = (hasDevice ? 2 : 1) + i`):
 - `resourceType`: `"Observation"`, `id`: `"<oid>"`, `status`: `"final"`
 - `category`: `[{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/observation-category","code":"procedure","display":"Procedure"}]}]`
 - `code`:
-  - `coding`: `[{"system":"urn:iso:std:iso:11073:10101","code":"<mdc_code>","display":"<mdc_display>"}]`
-  - `text`: `"ECG Lead <lead>"`
+  - For built-in leads (`0..=13`): `coding`: `[{"system":"urn:iso:std:iso:11073:10101","code":"<mdc_code>","display":"<mdc_display>"}]`, `text`: `"ECG Lead <lead>"`.
+  - For custom `CodeableConcept` leads (`lead_id == 15`): emits the caller-supplied `CodeableConcept` verbatim (`coding[]` and/or `text`, zero synthetic URIs).
 - `subject`: `{"reference":"resource:0"}`
 - `effectiveDateTime`: `recordedAt`
 - `valueSampledData`:

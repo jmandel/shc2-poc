@@ -27,7 +27,21 @@ Unless stated otherwise:
 
 ### 1.1 Payload sections
 
-A `cycle-log` codec input consists of two byte-aligned sections in order, starting at codec-input byte `0`:
+A `cycle-log` codec input begins with byte `0` (`hdr`), selecting one of three canonical wire layouts:
+
+- **Clinical-only (`hdr >> 6 != 3`, zero extra header bytes):** starts directly at the string pool section (`0x00` or `mode ∈ {0, 1, 2}`), followed by the range-coder stream. Decodes to a bare FHIR R4 `Bundle`.
+- **Link-only (`hdr == 0xC0`, `{ shlink }` with no clinical fields):**
+  1. Lead byte `0xC0`.
+  2. **String pool** (`shc2-codec-kit::strpool`, `PoolProfile::Deflate32k`) containing `shlink`'s text fields (`url` suffix/body, custom `flag` if any, `label` if any).
+  3. **Bit-packed `shlink`** written by `shc2-codec-kit::shlink::encode_shlink_pooled` (`is_https` 1 bit, raw 32-byte key, `has_exp`/`has_flag`/`has_label` bits, optional canonical ULEB128 `exp`, optional 2-bit common `flag` selector, zero-padded to byte boundary). Decodes to `{"shlink":...}`.
+- **Clinical + embedded link (`hdr == 0xC1`, at least one clinical field after normalization plus `shlink`):**
+  1. Lead byte `0xC1` (rejected as `MALFORMED` if the decoded clinical model is empty).
+  2. **Shared string pool** (`PoolProfile::Deflate32k`) containing `shlink`'s text strings first, followed by the clinical walk's strings in walk order.
+  3. **Bit-packed `shlink` section:** 1-byte length `shl_len` (`33..=64`), followed immediately by `shl_len` bytes produced by `encode_shlink_pooled`.
+  4. **Range-coder stream** for the clinical model. Decodes to `{"bundle":...,"shlink":...}`.
+- **Reserved (`0xC2..=0xFF`):** rejected with `UNSUPPORTED`.
+
+The two byte-aligned sections inside every clinical payload are:
 
 1. **String pool (`shc2-codec-kit::strpool`, `PoolProfile::Deflate32k`):**
    - `0x00`: empty pool (`0` strings, `0` payload bytes follow).
@@ -35,13 +49,13 @@ A `cycle-log` codec input consists of two byte-aligned sections in order, starti
      - `mode = 0` (`0b00`): **Raw** UTF-8 (`\0`-terminated sequential strings).
      - `mode = 1` (`0b01`): **Huffman** — static order-0 canonical Huffman (`257` symbols: `0..=255` + `EOF = 256`, MSB-first canonical codes, zero-padded to a byte boundary).
      - `mode = 2` (`0b10`): **DEFLATE** — RFC 1951 raw DEFLATE with the 32 KiB clinical preset dictionary.
-     - `mode = 3` (`0b11`): reserved — rejected with `UNSUPPORTED`.
+     - `mode = 3` (`0b11`): reserved inside the pool section — rejected with `UNSUPPORTED`.
      - `low6 < 63`: encoded pool byte length is `low6` (`low6 == 0` with `mode != 0` is `MALFORMED`).
      - `low6 == 63`: followed immediately by canonical ULEB128 `extra`; encoded pool byte length is `63 + extra`.
    - Followed immediately by `len` encoded pool bytes.
    - The encoder selects the strictly smallest encoded section (tie-breaking: Raw < Huffman < DEFLATE).
    - The decoder inflates the pool up front (cap `512 KiB` for DEFLATE), streams `\0`-terminated strings in walk order (`PoolState::code` / `StrPoolReader::next_with_max`), validates each string against its field rules, and requires zero unconsumed trailing bytes after the walk (`StrPoolReader::finish`).
-2. **Range-coder stream:** starts immediately after the string pool section.
+2. **Range-coder stream:** starts immediately after the string pool section (or after `shl_len || shl_bits` when `hdr == 0xC1`).
    - The first coded decision is the **coding mode** flag at `p0 = 32768`: `0` = modelled, `1` = plain (§5.2).
    - Immediately followed by the **walk** (§4), a fixed sequence of binary decisions describing the normalized model.
 
@@ -322,7 +336,7 @@ The encoder selects the first applicable choice in the order: `table`, `seen`, `
 
 ### 4.6 Conditions, intervals, procedures, and answers
 
-- **Conditions:** `count(0, 15, n)` (≤ 20,000). Per condition: `concept(7, cond_tab)`, `status` (`3` symbols, root-only: `0` none, `1` active, `2` resolved), optional `pdate` (`int_im` ctx `7`, `end_year`).
+- **Conditions:** `count(0, 15, n)` (≤ 20,000). Per condition: `concept(7, cond_tab)`, `status` (`7` symbols, root-only: `0` none, `1` active, `2` recurrence, `3` relapse, `4` inactive, `5` remission, `6` resolved), optional `pdate` (`int_im` ctx `7`, `end_year`).
 - **Intervals (if `has_dated`):** `count(2, 9, n)` (≤ 256). Per interval (starting `prev_s = 0`, `prev_k = 16`):
   - `start = prev_s + uint(int_im, 11, 14, start - prev_s)` (must be `< days`);
   - `kind`: `16` symbols in `k_ch` (context `prev_k`; `0..14` built-in, `15` custom followed by `concept(5, &[])` for code and `concept(5, &[])` for value);
@@ -337,7 +351,7 @@ The encoder selects the first applicable choice in the order: `table`, `seen`, `
 
 Each built-in series begins with `present(used)` (if `0`, the series is skipped). Only the **first** entry per day (for sets/medications: each unique concept's first occurrence on that day, in canonical concept order) is coded here; repeats are coded in §4.13.
 
-1. **`bleeding`** — 7-symbol categorical (§4.8; no escape): `0` `no-bleeding`, `1` `flow-none`, `2` `bleeding`, `3` `spotting`, `4` `light`, `5` `moderate`, `6` `heavy`. After coding `bleeding`, `bleed_act[d]` is set to `0` (unrecorded), `1` (`no-bleeding` or `flow-none`), or `2` (bleeding/flow).
+1. **`bleeding`** — 8-symbol categorical with escape (§4.8; `allow_esc = true`): `0` `no-bleeding`, `1` `flow-none`, `2` `bleeding`, `3` `spotting`, `4` `light`, `5` `moderate`, `6` `heavy`, `7` escape `CodeableConcept` (emitted on `menstrual-flow` `Observation.valueCodeableConcept`; built-in `flow-*` codings without `text` fold canonically to symbols `1`/`3`/`4`/`5`/`6`). After coding `bleeding`, `bleed_act[d]` is set to `0` (unrecorded), `1` (`no-bleeding` or `flow-none`), or `2` (bleeding/flow/escape).
 2. **`volume`** — ranged numeric `0..500` (§4.9), using `bleed_act[d]` as its presence activity context.
 3. **`pain`** — 11-symbol categorical `0..10` (§4.8; no escape).
 4. **`symptoms`** — set series (§4.11; `sym_tab`, slot kind `0`).
@@ -541,6 +555,7 @@ All normative wire examples are committed as machine-verified test vectors in `v
 
 | Vector | Pool mode | Payload (B) | Card (B) | Entries | What it exercises |
 |---|---|---:|---:|---:|---|
-| [vectors/minimal.json](vectors/minimal.json) | empty (`0x00`, 1 B) | 32 | 35 | 61 | Bleeding-only log, modelled stream, exact `expectedBundle` parity |
-| [vectors/copper-iud.json](vectors/copper-iud.json) | static Huffman (9 B) | 318 | 321 | 694 | Patient identity, BBT, flow, symptoms, intervals, procedure |
-| [vectors/offline-displays.json](vectors/offline-displays.json) | 32 KiB preset-dict DEFLATE (191 B) | 720 | 723 | 1,037 | SNOMED CT / RxNorm escapes with inline `display` and `text` |
+| [vectors/minimal.json](vectors/minimal.json) | empty (`0x00`, 1 B) | 32 | 67 | 61 | Bleeding-only log, modelled stream, exact `expectedBundle` parity |
+| [vectors/copper-iud.json](vectors/copper-iud.json) | static Huffman (9 B) | 319 | 354 | 694 | Patient identity, BBT, flow, symptoms, intervals, procedure |
+| [vectors/offline-displays.json](vectors/offline-displays.json) | 32 KiB preset-dict DEFLATE (191 B) | 721 | 756 | 1,037 | SNOMED CT / RxNorm escapes with inline `display` and `text` |
+| [vectors/shlink-only.json](vectors/shlink-only.json) | Deflate32k string pool (`0xC0`) | 83 | 118 | — | Standalone embedded SMART Health Link (`{ shlink }`) |

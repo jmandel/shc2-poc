@@ -20,8 +20,8 @@
 | Name | `bp-smbp` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/bp-smbp/bp-smbp.wasm` |
-| SHA-256 | `e3c900c2f81fd13eed3764e22e83afdfbefbe53d60802fdb9e8d262c37d3b815` |
-| Module size | `79,997` B (`32,714` B brotli) |
+| SHA-256 | `67fb0351d36c992cdfa36d1bab404699d965642eecbf4e2a74fdd483ae47b522` |
+| Module size | `91,133` B (`36,450` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `512` pages (`32` MiB) |
 | Canonical | `true` |

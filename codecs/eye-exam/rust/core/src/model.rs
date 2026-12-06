@@ -38,6 +38,12 @@ pub const MAX_METHOD_CODE_LEN: usize = 64;
 pub const MAX_METHOD_DISPLAY_LEN: usize = 80;
 pub const MAX_METHOD_TEXT_LEN: usize = 80;
 
+pub const MAX_CC_CODINGS: usize = 4;
+pub const MAX_CC_SYSTEM_LEN: usize = 128;
+pub const MAX_CC_CODE_LEN: usize = 64;
+pub const MAX_CC_DISPLAY_LEN: usize = 128;
+pub const MAX_CC_TEXT_LEN: usize = 160;
+
 // Exam measurement inclusive bounds
 pub const TARGET_IOP_MIN: u8 = 5;
 pub const TARGET_IOP_MAX: u8 = 40;
@@ -97,7 +103,7 @@ pub const GENDER_FEMALE: u8 = 2;
 pub const GENDER_OTHER: u8 = 3;
 pub const GENDER_UNKNOWN: u8 = 4;
 
-// Glaucoma diagnosis codes (when has_dx == true: 0..=6)
+// Glaucoma diagnosis codes (when has_dx == true: 0..=7; 7 = CodeableConcept escape)
 pub const DX_NONE: u8 = 0;
 pub const DX_SUSPECT: u8 = 1;
 pub const DX_POAG: u8 = 2;
@@ -105,7 +111,8 @@ pub const DX_PACG: u8 = 3;
 pub const DX_NTG: u8 = 4;
 pub const DX_SECONDARY: u8 = 5;
 pub const DX_OHT: u8 = 6;
-pub const DX_MAX: u8 = 6;
+pub const DX_CUSTOM: u8 = 7;
+pub const DX_MAX: u8 = 7;
 
 // Tonometry method codes (when has_method == true: 0..=7)
 pub const TONO_GOLDMANN: u8 = 0;
@@ -118,9 +125,10 @@ pub const TONO_OTHER: u8 = 6;
 pub const TONO_CUSTOM: u8 = 7;
 pub const TONO_MAX: u8 = 7;
 
-// VisionPrescription enum codes
+// VisionPrescription enum codes (2 bits: 0=lens, 1=contact, 2=reserved, 3=CodeableConcept escape)
 pub const PROD_LENS: u8 = 0;
 pub const PROD_CONTACT: u8 = 1;
+pub const PROD_CUSTOM: u8 = 3;
 
 pub const EYE_RIGHT: u8 = 0;
 pub const EYE_LEFT: u8 = 1;
@@ -146,6 +154,62 @@ pub const EYE_HAS_VF_PSD: u8 = 0x02;
 pub const EYE_HAS_RNFL: u8 = 0x01;
 
 pub const OTHER_TONOMETRY_TEXT: &[u8] = b"Other tonometry method";
+
+pub const PRODUCT_SYSTEM: &[u8] =
+    b"http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct";
+
+#[derive(Clone, Copy, Default)]
+pub struct Coding {
+    pub system: StrRef,
+    pub code: StrRef,
+    pub display: StrRef,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct CodeableConcept {
+    pub ncodings: u8,
+    pub codings: [Coding; MAX_CC_CODINGS],
+    pub text: StrRef,
+}
+
+/// Returns `true` if `cc` duplicates one of the 7 built-in SNOMED CT glaucomaDiagnosis keywords.
+pub fn is_canonical_builtin_dx_cc(cc: &CodeableConcept, text: &Buf) -> bool {
+    if cc.ncodings != 1 {
+        return false;
+    }
+    let c0 = at(&cc.codings, 0);
+    if text.slice_ref(c0.system) != b"http://snomed.info/sct" {
+        return false;
+    }
+    let code = text.slice_ref(c0.code);
+    let disp = text.slice_ref(c0.display);
+    let txt = text.slice_ref(cc.text);
+    match code {
+        b"23986001" => (disp.is_empty() || disp == b"Glaucoma") && (txt.is_empty() || txt == b"No glaucoma"),
+        b"373413006" => txt.is_empty() && (disp.is_empty() || disp == b"Glaucoma suspect"),
+        b"77075001" => txt.is_empty() && (disp.is_empty() || disp == b"Primary open angle glaucoma"),
+        b"392289008" => txt.is_empty() && (disp.is_empty() || disp == b"Primary angle-closure glaucoma"),
+        b"50485007" => txt.is_empty() && (disp.is_empty() || disp == b"Low tension glaucoma"),
+        b"95717004" => txt.is_empty() && (disp.is_empty() || disp == b"Secondary glaucoma"),
+        b"4210003" => txt.is_empty() && (disp.is_empty() || disp == b"Ocular hypertension"),
+        _ => false,
+    }
+}
+
+/// Returns `true` if `cc` duplicates one of the 2 built-in `ex-visionprescriptionproduct` keywords.
+pub fn is_canonical_builtin_product_cc(cc: &CodeableConcept, text: &Buf) -> bool {
+    if cc.ncodings != 1 || !cc.text.is_empty() {
+        return false;
+    }
+    let c0 = at(&cc.codings, 0);
+    if text.slice_ref(c0.system) != PRODUCT_SYSTEM {
+        return false;
+    }
+    let code = text.slice_ref(c0.code);
+    let disp = text.slice_ref(c0.display);
+    (code == b"lens" && (disp.is_empty() || disp == b"Lens"))
+        || (code == b"contact" && (disp.is_empty() || disp == b"Contact Lens"))
+}
 
 /// Returns `true` if `(system, code)` matches one of the 6 built-in SNOMED CT tonometry methods.
 pub fn is_builtin_tonometry_coding(system: &[u8], code: &[u8]) -> bool {
@@ -205,6 +269,7 @@ pub struct Baseline {
     pub pachy_os: u16,
     pub has_dx: bool,
     pub dx: u8,
+    pub dx_cc: CodeableConcept,
     pub drop_regimen: StrRef,
 }
 
@@ -284,8 +349,9 @@ pub struct LensDuration {
 
 #[derive(Clone, Copy, Default)]
 pub struct LensSpec {
-    /// `0="lens"`, `1="contact"`
+    /// `0="lens"`, `1="contact"`, `3=custom CodeableConcept`
     pub product: u8,
+    pub product_cc: CodeableConcept,
     /// `0="right"`, `1="left"`
     pub eye: u8,
     pub has_sphere: bool,

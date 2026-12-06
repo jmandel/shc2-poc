@@ -3,10 +3,101 @@
 //! when an embedded SMART Health Link is present (CODEC-ABI v0.2).
 
 use crate::model::*;
-use shc2_codec_kit::{at, emit_shlink_json, limit, Buf, Mem, R};
+use shc2_codec_kit::{at, emit_shlink_json, limit, Av, Buf, Mem, R};
 
 const US_CORE_DEVICE_PROFILE: &[u8] =
     b"http://hl7.org/fhir/us/core/StructureDefinition/us-core-implantable-device";
+
+fn write_jstr_inner<M: Mem>(m: &mut M, out: &mut Buf, xs: &[u8]) {
+    for &c in xs {
+        match c {
+            b'"' => out.ws(m, b"\\\""),
+            b'\\' => out.ws(m, b"\\\\"),
+            0x08 => out.ws(m, b"\\b"),
+            0x0c => out.ws(m, b"\\f"),
+            b'\n' => out.ws(m, b"\\n"),
+            b'\r' => out.ws(m, b"\\r"),
+            b'\t' => out.ws(m, b"\\t"),
+            0..=0x1f => {}
+            _ => out.wb(m, c),
+        }
+    }
+}
+
+fn cc_summary<'a>(buf: &'a Buf, codings: &Av<Coding>, cc: CustomCc) -> &'a [u8] {
+    if cc.has_text {
+        return buf.slice_ref(cc.text);
+    }
+    if cc.coding_len > 0 {
+        let c = codings.get(cc.coding_start as usize);
+        if c.has_display {
+            return buf.slice_ref(c.display);
+        }
+        if c.has_code {
+            return buf.slice_ref(c.code);
+        }
+        if c.has_system {
+            return buf.slice_ref(c.system);
+        }
+    }
+    b"Custom"
+}
+
+#[inline(never)]
+fn write_custom_cc<M: Mem>(
+    m: &mut M,
+    out: &mut Buf,
+    buf: &Buf,
+    codings: &Av<Coding>,
+    cc: CustomCc,
+) {
+    out.wb(m, b'{');
+    let mut comma = false;
+    let n = cc.coding_len as usize;
+    if n > 0 {
+        out.ws(m, b"\"coding\":[");
+        let start = cc.coding_start as usize;
+        for i in 0..n {
+            if i > 0 {
+                out.wb(m, b',');
+            }
+            let c = codings.get(start + i);
+            out.wb(m, b'{');
+            let mut cf = false;
+            if c.has_system {
+                out.ws(m, b"\"system\":");
+                out.wjstr(m, buf.slice_ref(c.system));
+                cf = true;
+            }
+            if c.has_code {
+                if cf {
+                    out.wb(m, b',');
+                }
+                out.ws(m, b"\"code\":");
+                out.wjstr(m, buf.slice_ref(c.code));
+                cf = true;
+            }
+            if c.has_display {
+                if cf {
+                    out.wb(m, b',');
+                }
+                out.ws(m, b"\"display\":");
+                out.wjstr(m, buf.slice_ref(c.display));
+            }
+            out.wb(m, b'}');
+        }
+        out.wb(m, b']');
+        comma = true;
+    }
+    if cc.has_text {
+        if comma {
+            out.wb(m, b',');
+        }
+        out.ws(m, b"\"text\":");
+        out.wjstr(m, buf.slice_ref(cc.text));
+    }
+    out.wb(m, b'}');
+}
 
 fn device_type_snomed(dt: u8) -> (&'static [u8], &'static [u8], &'static [u8]) {
     // (snomed_code, snomed_display, text)
@@ -55,8 +146,9 @@ fn implant_site_snomed(site: u8) -> (&'static [u8], &'static [u8], &'static [u8]
 fn mri_status_nci(st: u8) -> (&'static [u8], &'static [u8], &'static [u8]) {
     // (ncit_code, ncit_display, canonical_label)
     match st {
-        0 => (b"C106046", b"MR Conditional", b"conditional"),
-        1 => (b"C106047", b"MR Unsafe", b"unsafe"),
+        MRI_CONDITIONAL => (b"C106046", b"MR Conditional", b"conditional"),
+        MRI_UNSAFE => (b"C106047", b"MR Unsafe", b"unsafe"),
+        MRI_MR_SAFE => (b"C106045", b"MR Safe", b"mr-safe"),
         _ => (b"C113844", b"MRI Safety Information Unknown", b"unknown"),
     }
 }
@@ -82,18 +174,20 @@ fn lead_func_snomed(f: u8) -> (&'static [u8], &'static [u8], &'static [u8]) {
 
 fn lead_status_str(st: u8) -> &'static [u8] {
     match st {
-        0 => b"active",
-        1 => b"abandoned",
-        2 => b"capped",
-        _ => b"extracted",
+        LEAD_STATUS_ACTIVE => b"active",
+        LEAD_STATUS_ABANDONED => b"abandoned",
+        LEAD_STATUS_CAPPED => b"capped",
+        LEAD_STATUS_EXTRACTED => b"extracted",
+        _ => b"unknown",
     }
 }
 
 fn polarity_str(p: u8) -> &'static [u8] {
     match p {
-        1 => b"bipolar",
-        2 => b"unipolar",
-        _ => b"integrated-bipolar",
+        POLARITY_BIPOLAR => b"bipolar",
+        POLARITY_UNIPOLAR => b"unipolar",
+        POLARITY_INTEGRATED_BIPOLAR => b"integrated-bipolar",
+        _ => b"quadripolar",
     }
 }
 
@@ -116,9 +210,10 @@ fn pacing_mode_str(mode: u8) -> &'static [u8] {
 
 fn magnet_response_str(mr: u8) -> &'static [u8] {
     match mr {
-        1 => b"async-pacing",
-        2 => b"tachy-inhibit",
-        _ => b"monitor-only",
+        MAGNET_ASYNC_PACING => b"async-pacing",
+        MAGNET_TACHY_INHIBIT => b"tachy-inhibit",
+        MAGNET_MONITOR_ONLY => b"monitor-only",
+        _ => b"off",
     }
 }
 
@@ -292,22 +387,26 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &CiedModel) {
     out.ws(m, b",\"modelNumber\":");
     out.wjstr(m, model.text.slice_ref(g.model));
 
-    let (dt_code, dt_disp, dt_text) = device_type_snomed(g.device_type);
-    out.ws(m, b",\"type\":{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"");
-    out.ws(m, dt_code);
-    out.ws(m, b"\",\"display\":\"");
-    out.ws(m, dt_disp);
-    out.ws(m, b"\"}],\"text\":\"");
-    out.ws(m, dt_text);
-    out.ws(m, b"\"},\"patient\":{\"reference\":\"resource:0\"}");
+    out.ws(m, b",\"type\":");
+    if g.device_type == DEVICE_TYPE_CUSTOM {
+        write_custom_cc(m, out, &model.text, &model.codings, g.device_type_cc);
+    } else {
+        let (dt_code, dt_disp, dt_text) = device_type_snomed(g.device_type);
+        out.ws(m, b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"");
+        out.ws(m, dt_code);
+        out.ws(m, b"\",\"display\":\"");
+        out.ws(m, dt_disp);
+        out.ws(m, b"\"}],\"text\":\"");
+        out.ws(m, dt_text);
+        out.ws(m, b"\"}");
+    }
+    out.ws(m, b",\"patient\":{\"reference\":\"resource:0\"}");
     if let Some(oidx) = org_idx {
         out.ws(m, b",\"owner\":{\"reference\":\"resource:");
         out.wu(m, oidx as u64);
         out.ws(m, b"\"}");
     }
     // Generator properties: implant date, implant site, MRI safety status
-    let (site_code, site_disp, site_text) = implant_site_snomed(g.implant_site);
-    let (mri_code, mri_disp, mri_text) = mri_status_nci(model.mri_safety.status);
     out.ws(
         m,
         b",\"property\":[{\"type\":{\"coding\":[{\"system\":\"urn:iso:std:iso:11073:10101\",\"code\":\"737568\",\"display\":\"MDC_IDC_PG_IMPLANT_DT\"}],\"text\":\"Implant date\"},\"valueCode\":[{\"text\":\"",
@@ -315,23 +414,37 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &CiedModel) {
     write_iso_date_days(m, out, g.implant_days);
     out.ws(
         m,
-        b"\"}]},{\"type\":{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"363698007\",\"display\":\"Finding site\"}],\"text\":\"Implant site\"},\"valueCode\":[{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"",
+        b"\"}]},{\"type\":{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"363698007\",\"display\":\"Finding site\"}],\"text\":\"Implant site\"},\"valueCode\":[",
     );
-    out.ws(m, site_code);
-    out.ws(m, b"\",\"display\":\"");
-    out.ws(m, site_disp);
-    out.ws(m, b"\"}],\"text\":\"");
-    out.ws(m, site_text);
+    if g.implant_site == IMPLANT_SITE_CUSTOM {
+        write_custom_cc(m, out, &model.text, &model.codings, g.implant_site_cc);
+    } else {
+        let (site_code, site_disp, site_text) = implant_site_snomed(g.implant_site);
+        out.ws(m, b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"");
+        out.ws(m, site_code);
+        out.ws(m, b"\",\"display\":\"");
+        out.ws(m, site_disp);
+        out.ws(m, b"\"}],\"text\":\"");
+        out.ws(m, site_text);
+        out.ws(m, b"\"}");
+    }
     out.ws(
         m,
-        b"\"}]},{\"type\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"75529-8\",\"display\":\"MRI safety status\"}],\"text\":\"MRI safety status\"},\"valueCode\":[{\"coding\":[{\"system\":\"http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl\",\"code\":\"",
+        b"]},{\"type\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"75529-8\",\"display\":\"MRI safety status\"}],\"text\":\"MRI safety status\"},\"valueCode\":[",
     );
-    out.ws(m, mri_code);
-    out.ws(m, b"\",\"display\":\"");
-    out.ws(m, mri_disp);
-    out.ws(m, b"\"}],\"text\":\"");
-    out.ws(m, mri_text);
-    out.ws(m, b"\"}]}]}}");
+    if model.mri_safety.status == MRI_CUSTOM {
+        write_custom_cc(m, out, &model.text, &model.codings, model.mri_safety.status_cc);
+    } else {
+        let (mri_code, mri_disp, mri_text) = mri_status_nci(model.mri_safety.status);
+        out.ws(m, b"{\"coding\":[{\"system\":\"http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl\",\"code\":\"");
+        out.ws(m, mri_code);
+        out.ws(m, b"\",\"display\":\"");
+        out.ws(m, mri_disp);
+        out.ws(m, b"\"}],\"text\":\"");
+        out.ws(m, mri_text);
+        out.ws(m, b"\"}");
+    }
+    out.ws(m, b"]}]}}");
 
     // 2..2+nleads: Lead Devices
     let mut idx = 2u32;
@@ -341,10 +454,12 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &CiedModel) {
             out.ws(m, b",\"meta\":{\"profile\":[\"");
             out.ws(m, US_CORE_DEVICE_PROFILE);
             out.ws(m, b"\"]},\"status\":\"");
-            if l.status == 0 {
-                out.ws(m, b"active");
-            } else {
-                out.ws(m, b"inactive");
+            match l.status {
+                LEAD_STATUS_ACTIVE => out.ws(m, b"active"),
+                LEAD_STATUS_ABANDONED | LEAD_STATUS_CAPPED | LEAD_STATUS_EXTRACTED => {
+                    out.ws(m, b"inactive")
+                }
+                _ => out.ws(m, b"unknown"),
             }
             out.ws(m, b"\",\"manufacturer\":");
             out.wjstr(m, model.mfr_slice(l.mfr_code, l.mfr_custom));
@@ -352,43 +467,67 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &CiedModel) {
             out.wjstr(m, model.text.slice_ref(l.serial_number));
             out.ws(m, b",\"modelNumber\":");
             out.wjstr(m, model.text.slice_ref(l.model));
-            let (lf_code, lf_disp, lf_text) = lead_func_snomed(l.function);
-            out.ws(m, b",\"type\":{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"");
-            out.ws(m, lf_code);
-            out.ws(m, b"\",\"display\":\"");
-            out.ws(m, lf_disp);
-            out.ws(m, b"\"}],\"text\":\"");
-            out.ws(m, lf_text);
-            out.ws(m, b"\"},\"patient\":{\"reference\":\"resource:0\"}");
-            if l.status == 0 {
+            out.ws(m, b",\"type\":");
+            if l.function == LEAD_FUNC_CUSTOM {
+                write_custom_cc(m, out, &model.text, &model.codings, l.function_cc);
+            } else {
+                let (lf_code, lf_disp, lf_text) = lead_func_snomed(l.function);
+                out.ws(m, b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"");
+                out.ws(m, lf_code);
+                out.ws(m, b"\",\"display\":\"");
+                out.ws(m, lf_disp);
+                out.ws(m, b"\"}],\"text\":\"");
+                out.ws(m, lf_text);
+                out.ws(m, b"\"}");
+            }
+            out.ws(m, b",\"patient\":{\"reference\":\"resource:0\"}");
+            if l.status == LEAD_STATUS_ACTIVE {
                 out.ws(m, b",\"parent\":{\"reference\":\"resource:1\"}");
             }
-            let (ch_code, ch_disp) = chamber_info(l.chamber);
             out.ws(
                 m,
-                b",\"property\":[{\"type\":{\"coding\":[{\"system\":\"urn:iso:std:iso:11073:10101\",\"code\":\"737776\",\"display\":\"MDC_IDC_LEAD_LOCATION\"}],\"text\":\"Chamber\"},\"valueCode\":[{\"text\":\"",
+                b",\"property\":[{\"type\":{\"coding\":[{\"system\":\"urn:iso:std:iso:11073:10101\",\"code\":\"737776\",\"display\":\"MDC_IDC_LEAD_LOCATION\"}],\"text\":\"Chamber\"},\"valueCode\":[",
             );
-            out.ws(m, ch_code);
-            out.ws(m, b" (");
-            out.ws(m, ch_disp);
+            if l.chamber == CHAMBER_CUSTOM {
+                write_custom_cc(m, out, &model.text, &model.codings, l.chamber_cc);
+            } else {
+                let (ch_code, ch_disp) = chamber_info(l.chamber);
+                out.ws(m, b"{\"text\":\"");
+                out.ws(m, ch_code);
+                out.ws(m, b" (");
+                out.ws(m, ch_disp);
+                out.ws(m, b")\"}");
+            }
             out.ws(
                 m,
-                b")\"}]},{\"type\":{\"coding\":[{\"system\":\"urn:iso:std:iso:11073:10101\",\"code\":\"737792\",\"display\":\"MDC_IDC_LEAD_STATUS\"}],\"text\":\"Lead status\"},\"valueCode\":[{\"text\":\"",
+                b"]},{\"type\":{\"coding\":[{\"system\":\"urn:iso:std:iso:11073:10101\",\"code\":\"737792\",\"display\":\"MDC_IDC_LEAD_STATUS\"}],\"text\":\"Lead status\"},\"valueCode\":[",
             );
-            out.ws(m, lead_status_str(l.status));
+            if l.status == LEAD_STATUS_CUSTOM {
+                write_custom_cc(m, out, &model.text, &model.codings, l.status_cc);
+            } else {
+                out.ws(m, b"{\"text\":\"");
+                out.ws(m, lead_status_str(l.status));
+                out.ws(m, b"\"}");
+            }
             out.ws(
                 m,
-                b"\"}]},{\"type\":{\"coding\":[{\"system\":\"urn:iso:std:iso:11073:10101\",\"code\":\"737744\",\"display\":\"MDC_IDC_LEAD_IMPLANT_DT\"}],\"text\":\"Implant date\"},\"valueCode\":[{\"text\":\"",
+                b"]},{\"type\":{\"coding\":[{\"system\":\"urn:iso:std:iso:11073:10101\",\"code\":\"737744\",\"display\":\"MDC_IDC_LEAD_IMPLANT_DT\"}],\"text\":\"Implant date\"},\"valueCode\":[{\"text\":\"",
             );
             write_iso_date_days(m, out, l.implant_days);
             out.ws(m, b"\"}]}");
-            if l.polarity != 0 {
+            if l.polarity != POLARITY_NONE {
                 out.ws(
                     m,
-                    b",{\"type\":{\"coding\":[{\"system\":\"urn:iso:std:iso:11073:10101\",\"code\":\"737808\",\"display\":\"MDC_IDC_LEAD_POLARITY_TYPE\"}],\"text\":\"Polarity\"},\"valueCode\":[{\"text\":\"",
+                    b",{\"type\":{\"coding\":[{\"system\":\"urn:iso:std:iso:11073:10101\",\"code\":\"737808\",\"display\":\"MDC_IDC_LEAD_POLARITY_TYPE\"}],\"text\":\"Polarity\"},\"valueCode\":[",
                 );
-                out.ws(m, polarity_str(l.polarity));
-                out.ws(m, b"\"}]}");
+                if l.polarity == POLARITY_CUSTOM {
+                    write_custom_cc(m, out, &model.text, &model.codings, l.polarity_cc);
+                } else {
+                    out.ws(m, b"{\"text\":\"");
+                    out.ws(m, polarity_str(l.polarity));
+                    out.ws(m, b"\"}");
+                }
+                out.ws(m, b"]}");
             }
             out.ws(m, b"]}}");
             idx += 1;
@@ -441,16 +580,22 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &CiedModel) {
         1,
         prac_idx,
     );
-    out.ws(
-        m,
-        b",\"valueCodeableConcept\":{\"coding\":[{\"system\":\"http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl\",\"code\":\"",
-    );
-    out.ws(m, mri_code);
-    out.ws(m, b"\",\"display\":\"");
-    out.ws(m, mri_disp);
-    out.ws(m, b"\"}],\"text\":\"");
-    out.ws(m, mri_text);
-    out.ws(m, b"\"}");
+    out.ws(m, b",\"valueCodeableConcept\":");
+    if ms.status == MRI_CUSTOM {
+        write_custom_cc(m, out, &model.text, &model.codings, ms.status_cc);
+    } else {
+        let (mri_code, mri_disp, mri_text) = mri_status_nci(ms.status);
+        out.ws(
+            m,
+            b"{\"coding\":[{\"system\":\"http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl\",\"code\":\"",
+        );
+        out.ws(m, mri_code);
+        out.ws(m, b"\",\"display\":\"");
+        out.ws(m, mri_disp);
+        out.ws(m, b"\"}],\"text\":\"");
+        out.ws(m, mri_text);
+        out.ws(m, b"\"}");
+    }
     if ms.has_note {
         out.ws(m, b",\"note\":[{\"text\":");
         out.wjstr(m, model.text.slice_ref(ms.conditions_note));
@@ -542,9 +687,15 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &CiedModel) {
             1,
             prac_idx,
         );
-        out.ws(m, b",\"valueCodeableConcept\":{\"text\":\"");
-        out.ws(m, pacing_mode_str(s.pacing_mode));
-        out.ws(m, b"\"},\"component\":[");
+        out.ws(m, b",\"valueCodeableConcept\":");
+        if s.pacing_mode == PACING_MODE_CUSTOM {
+            write_custom_cc(m, out, &model.text, &model.codings, s.pacing_mode_cc);
+        } else {
+            out.ws(m, b"{\"text\":\"");
+            out.ws(m, pacing_mode_str(s.pacing_mode));
+            out.ws(m, b"\"}");
+        }
+        out.ws(m, b",\"component\":[");
         let mut comma = false;
         emit_mdc_qty_component(
             m,
@@ -614,16 +765,22 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &CiedModel) {
                 b"/min",
             );
         }
-        if s.magnet_response != 0 {
+        if s.magnet_response != MAGNET_NONE {
             if comma {
                 out.wb(m, b',');
             }
             out.ws(
                 m,
-                b"{\"code\":{\"coding\":[{\"system\":\"urn:iso:std:iso:11073:10101\",\"code\":\"739712\",\"display\":\"MDC_IDC_SET_MAGNET_RESPONSE\"}],\"text\":\"Magnet response\"},\"valueCodeableConcept\":{\"text\":\"",
+                b"{\"code\":{\"coding\":[{\"system\":\"urn:iso:std:iso:11073:10101\",\"code\":\"739712\",\"display\":\"MDC_IDC_SET_MAGNET_RESPONSE\"}],\"text\":\"Magnet response\"},\"valueCodeableConcept\":",
             );
-            out.ws(m, magnet_response_str(s.magnet_response));
-            out.ws(m, b"\"}}");
+            if s.magnet_response == MAGNET_CUSTOM {
+                write_custom_cc(m, out, &model.text, &model.codings, s.magnet_response_cc);
+            } else {
+                out.ws(m, b"{\"text\":\"");
+                out.ws(m, magnet_response_str(s.magnet_response));
+                out.ws(m, b"\"}");
+            }
+            out.wb(m, b'}');
         }
         out.ws(m, b"]}}");
         idx += 1;
@@ -654,7 +811,6 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &CiedModel) {
     // Latest Interrogation: Battery & Arrhythmia Status Observation + Lead Measurement Observations
     if model.interrogation.present {
         let ig = &model.interrogation;
-        let (bs_code, bs_disp, bs_text) = battery_status_info(ig.battery_status);
         emit_obs_head(
             m,
             out,
@@ -669,16 +825,22 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &CiedModel) {
             1,
             prac_idx,
         );
-        out.ws(
-            m,
-            b",\"valueCodeableConcept\":{\"coding\":[{\"system\":\"urn:iso:std:iso:11073:10101\",\"code\":\"",
-        );
-        out.ws(m, bs_code);
-        out.ws(m, b"\",\"display\":\"");
-        out.ws(m, bs_disp);
-        out.ws(m, b"\"}],\"text\":\"");
-        out.ws(m, bs_text);
-        out.ws(m, b"\"}");
+        out.ws(m, b",\"valueCodeableConcept\":");
+        if ig.battery_status == BATTERY_CUSTOM {
+            write_custom_cc(m, out, &model.text, &model.codings, ig.battery_status_cc);
+        } else {
+            let (bs_code, bs_disp, bs_text) = battery_status_info(ig.battery_status);
+            out.ws(
+                m,
+                b"{\"coding\":[{\"system\":\"urn:iso:std:iso:11073:10101\",\"code\":\"",
+            );
+            out.ws(m, bs_code);
+            out.ws(m, b"\",\"display\":\"");
+            out.ws(m, bs_disp);
+            out.ws(m, b"\"}],\"text\":\"");
+            out.ws(m, bs_text);
+            out.ws(m, b"\"}");
+        }
 
         let has_ig_comp = ig.has_battery_pct
             || ig.has_battery_yr
@@ -755,19 +917,32 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &CiedModel) {
                 let mut dev_idx = 1u32;
                 for j in 0..model.nleads as usize {
                     if let Some(l) = model.leads.get(j) {
-                        if l.status == 0 && l.chamber == lm.chamber {
+                        if l.status == LEAD_STATUS_ACTIVE
+                            && chambers_equal(
+                                &model.text,
+                                &model.codings,
+                                l.chamber,
+                                l.chamber_cc,
+                                lm.chamber,
+                                lm.chamber_cc,
+                            )
+                        {
                             dev_idx = 2 + j as u32;
                             break;
                         }
                     }
                 }
-                let (ch_code, _) = chamber_info(lm.chamber);
                 emit_entry_start(m, out, idx, b"Observation");
                 out.ws(
                     m,
                     b",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"procedure\",\"display\":\"Procedure\"}]}],\"code\":{\"coding\":[{\"system\":\"urn:iso:std:iso:11073:10101\",\"code\":\"738512\",\"display\":\"MDC_IDC_MSMT_LEADCHNL\"}],\"text\":\"Lead measurements (",
                 );
-                out.ws(m, ch_code);
+                if lm.chamber == CHAMBER_CUSTOM {
+                    write_jstr_inner(m, out, cc_summary(&model.text, &model.codings, lm.chamber_cc));
+                } else {
+                    let (ch_code, _) = chamber_info(lm.chamber);
+                    out.ws(m, ch_code);
+                }
                 out.ws(m, b")\"},\"subject\":{\"reference\":\"resource:0\"},\"effectiveDateTime\":\"");
                 write_iso_date_days(m, out, ig.date_days);
                 out.wb(m, b'"');
@@ -775,6 +950,10 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &CiedModel) {
                     out.ws(m, b",\"performer\":[{\"reference\":\"resource:");
                     out.wu(m, pidx as u64);
                     out.ws(m, b"\"}]");
+                }
+                if lm.chamber == CHAMBER_CUSTOM {
+                    out.ws(m, b",\"bodySite\":");
+                    write_custom_cc(m, out, &model.text, &model.codings, lm.chamber_cc);
                 }
                 out.ws(m, b",\"device\":{\"reference\":\"resource:");
                 out.wu(m, dev_idx as u64);

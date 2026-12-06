@@ -489,6 +489,82 @@ fn pull_text<M: Mem>(
     text.push_str(m, s)
 }
 
+fn encode_codeable_concept(
+    w: &mut BitWriter,
+    str_pool: &mut StrPoolWriter,
+    text: &Buf,
+    cc: &CodeableConcept,
+) -> R<()> {
+    let has_text = !cc.text.is_empty();
+    if (cc.ncodings as usize) > MAX_CC_CODINGS || (cc.ncodings == 0 && !has_text) {
+        return Err(malformed("invalid CodeableConcept"));
+    }
+    w.write_bits(cc.ncodings as u64, 3)?;
+    w.write_bit(has_text)?;
+    for i in 0..cc.ncodings as usize {
+        let c = at(&cc.codings, i);
+        let hs = !c.system.is_empty();
+        let hc = !c.code.is_empty();
+        let hd = !c.display.is_empty();
+        if !hs && !hc && !hd {
+            return Err(malformed("empty Coding"));
+        }
+        w.write_bit(hs)?;
+        w.write_bit(hc)?;
+        w.write_bit(hd)?;
+        if hs {
+            str_pool.push(text.slice_ref(c.system))?;
+        }
+        if hc {
+            str_pool.push(text.slice_ref(c.code))?;
+        }
+        if hd {
+            str_pool.push(text.slice_ref(c.display))?;
+        }
+    }
+    if has_text {
+        str_pool.push(text.slice_ref(cc.text))?;
+    }
+    Ok(())
+}
+
+fn decode_codeable_concept<M: Mem>(
+    r: &mut BitReader,
+    str_pool: &mut StrPoolReader<'_>,
+    m: &mut M,
+    text: &mut Buf,
+) -> R<CodeableConcept> {
+    let ncodings = r.read_bits(3)? as u8;
+    let has_text = r.read_bit()?;
+    if (ncodings as usize) > MAX_CC_CODINGS || (ncodings == 0 && !has_text) {
+        return Err(malformed("invalid CodeableConcept header"));
+    }
+    let mut cc = CodeableConcept { ncodings, ..CodeableConcept::default() };
+    for i in 0..ncodings as usize {
+        let hs = r.read_bit()?;
+        let hc = r.read_bit()?;
+        let hd = r.read_bit()?;
+        if !hs && !hc && !hd {
+            return Err(malformed("empty Coding"));
+        }
+        let mut c = Coding::default();
+        if hs {
+            c.system = pull_text(str_pool, m, text, MAX_CC_SYSTEM_LEN)?;
+        }
+        if hc {
+            c.code = pull_text(str_pool, m, text, MAX_CC_CODE_LEN)?;
+        }
+        if hd {
+            c.display = pull_text(str_pool, m, text, MAX_CC_DISPLAY_LEN)?;
+        }
+        put(&mut cc.codings, i, c);
+    }
+    if has_text {
+        cc.text = pull_text(str_pool, m, text, MAX_CC_TEXT_LEN)?;
+    }
+    Ok(cc)
+}
+
 fn push_dedup_str(
     w: &mut BitWriter,
     str_pool: &mut StrPoolWriter,
@@ -583,7 +659,7 @@ fn encode_prescription(
         let s = at(&rx.specs, j);
         let prev = if j > 0 { Some(at(&rx.specs, j - 1)) } else { None };
 
-        w.write_bits(s.product as u64, 1)?;
+        w.write_bits(s.product as u64, 2)?;
         w.write_bits(s.eye as u64, 1)?;
         w.write_bit(s.has_sphere)?;
         w.write_bit(s.has_cylinder)?;
@@ -597,6 +673,10 @@ fn encode_prescription(
         w.write_bit(!s.color.is_empty())?;
         w.write_bit(!s.brand.is_empty())?;
         w.write_bit(!s.note.is_empty())?;
+
+        if s.product == PROD_CUSTOM {
+            encode_codeable_concept(w, str_pool, text, &s.product_cc)?;
+        }
 
         if s.has_sphere {
             w.write_bits((s.sphere_q - SPHERE_Q_MIN) as u64, 8)?;
@@ -729,7 +809,11 @@ fn decode_prescription<M: Mem>(
     for j in 0..nspecs as usize {
         let prev = if j > 0 { Some(at(&rx.specs, j - 1)) } else { None };
         let mut s = LensSpec::default();
-        s.product = r.read_bits(1)? as u8;
+        let prod = r.read_bits(2)? as u8;
+        if prod != PROD_LENS && prod != PROD_CONTACT && prod != PROD_CUSTOM {
+            return Err(malformed("lensSpecification.product out of range"));
+        }
+        s.product = prod;
         s.eye = r.read_bits(1)? as u8;
         s.has_sphere = r.read_bit()?;
         s.has_cylinder = r.read_bit()?;
@@ -747,6 +831,14 @@ fn decode_prescription<M: Mem>(
         let has_color = r.read_bit()?;
         let has_brand = r.read_bit()?;
         let has_note = r.read_bit()?;
+
+        if s.product == PROD_CUSTOM {
+            let cc = decode_codeable_concept(r, str_pool, m, text)?;
+            if is_canonical_builtin_product_cc(&cc, text) {
+                return Err(malformed("non-canonical custom lensSpecification.product"));
+            }
+            s.product_cc = cc;
+        }
 
         if s.has_sphere {
             let v = r.read_bits(8)? as i16;
@@ -919,6 +1011,9 @@ pub fn encode_wire<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'st
         }
         if b.has_dx {
             w.write_bits(b.dx as u64, 3)?;
+            if b.dx == DX_CUSTOM {
+                encode_codeable_concept(&mut w, &mut str_pool, text, &b.dx_cc)?;
+            }
         }
         if !b.drop_regimen.is_empty() {
             str_pool.push(text.slice_ref(b.drop_regimen))?;
@@ -1146,6 +1241,13 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8], text: &mut Buf) -> R<EyeExam
             }
             rec.baseline.has_dx = true;
             rec.baseline.dx = v;
+            if v == DX_CUSTOM {
+                let cc = decode_codeable_concept(&mut r, &mut str_pool, m, text)?;
+                if is_canonical_builtin_dx_cc(&cc, text) {
+                    return Err(malformed("non-canonical custom glaucomaDiagnosis"));
+                }
+                rec.baseline.dx_cc = cc;
+            }
         }
         if has_reg {
             rec.baseline.drop_regimen = pull_text(&mut str_pool, m, text, MAX_DROP_REGIMEN_LEN)?;

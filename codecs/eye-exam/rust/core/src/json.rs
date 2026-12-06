@@ -348,6 +348,63 @@ fn parse_tonometry_method_escape<M: Mem>(
     Ok(())
 }
 
+fn parse_codeable_concept<M: Mem>(
+    jr: &mut JsonReader,
+    m: &mut M,
+    text: &mut Buf,
+) -> R<CodeableConcept> {
+    let mut cc = CodeableConcept::default();
+    let mut seen = 0u32;
+    jr.read_object(|r, key| {
+        if key == b"coding" {
+            mark_seen(&mut seen, 0)?;
+            let mut count = 0usize;
+            r.read_array(|ar| {
+                if count >= MAX_CC_CODINGS {
+                    return Err(malformed("CodeableConcept.coding exceeds 4 entries"));
+                }
+                let mut c = Coding::default();
+                let mut cseen = 0u32;
+                ar.read_object(|cr, ckey| {
+                    if ckey == b"system" {
+                        mark_seen(&mut cseen, 0)?;
+                        c.system = parse_text_str(cr, m, text, MAX_CC_SYSTEM_LEN)?;
+                    } else if ckey == b"code" {
+                        mark_seen(&mut cseen, 1)?;
+                        c.code = parse_text_str(cr, m, text, MAX_CC_CODE_LEN)?;
+                    } else if ckey == b"display" {
+                        mark_seen(&mut cseen, 2)?;
+                        c.display = parse_text_str(cr, m, text, MAX_CC_DISPLAY_LEN)?;
+                    } else {
+                        return Err(malformed("unknown key in Coding"));
+                    }
+                    Ok(())
+                })?;
+                if c.system.is_empty() && c.code.is_empty() && c.display.is_empty() {
+                    return Err(malformed("Coding must not be empty"));
+                }
+                put(&mut cc.codings, count, c);
+                count += 1;
+                Ok(())
+            })?;
+            if count == 0 {
+                return Err(malformed("CodeableConcept.coding must not be empty"));
+            }
+            cc.ncodings = count as u8;
+        } else if key == b"text" {
+            mark_seen(&mut seen, 1)?;
+            cc.text = parse_text_str(r, m, text, MAX_CC_TEXT_LEN)?;
+        } else {
+            return Err(malformed("unknown key in CodeableConcept"));
+        }
+        Ok(())
+    })?;
+    if cc.ncodings == 0 && cc.text.is_empty() {
+        return Err(malformed("CodeableConcept requires coding or text"));
+    }
+    Ok(cc)
+}
+
 fn parse_diagnosis(s: &[u8]) -> R<u8> {
     match s {
         b"none" => Ok(DX_NONE),
@@ -528,12 +585,27 @@ fn parse_lens_spec<M: Mem>(jr: &mut JsonReader, m: &mut M, text: &mut Buf) -> R<
     jr.read_object(|r, key| {
         if key == b"product" {
             mark_seen(&mut seen, 0)?;
-            let v = r.parse_str(m, text, 16)?;
-            s.product = match text.slice_ref(v) {
-                b"lens" => PROD_LENS,
-                b"contact" => PROD_CONTACT,
+            match r.peek() {
+                Some(b'"') => {
+                    let v = r.parse_str(m, text, 16)?;
+                    s.product = match text.slice_ref(v) {
+                        b"lens" => PROD_LENS,
+                        b"contact" => PROD_CONTACT,
+                        _ => return Err(malformed("invalid lensSpecification.product")),
+                    };
+                }
+                Some(b'{') => {
+                    let cc = parse_codeable_concept(r, m, text)?;
+                    if is_canonical_builtin_product_cc(&cc, text) {
+                        return Err(malformed(
+                            "use built-in lensSpecification.product keyword instead of escape",
+                        ));
+                    }
+                    s.product = PROD_CUSTOM;
+                    s.product_cc = cc;
+                }
                 _ => return Err(malformed("invalid lensSpecification.product")),
-            };
+            }
         } else if key == b"eye" {
             mark_seen(&mut seen, 1)?;
             let v = r.parse_str(m, text, 16)?;
@@ -730,8 +802,23 @@ pub fn parse_model_json<M: Mem>(m: &mut M, input: &[u8], text: &mut Buf) -> R<Ey
             rec.baseline.has_pachy_os = true;
         } else if key == b"glaucomaDiagnosis" {
             mark_seen(&mut seen, 6)?;
-            let s = r.parse_str(m, text, 32)?;
-            rec.baseline.dx = parse_diagnosis(text.slice_ref(s))?;
+            match r.peek() {
+                Some(b'"') => {
+                    let s = r.parse_str(m, text, 32)?;
+                    rec.baseline.dx = parse_diagnosis(text.slice_ref(s))?;
+                }
+                Some(b'{') => {
+                    let cc = parse_codeable_concept(r, m, text)?;
+                    if is_canonical_builtin_dx_cc(&cc, text) {
+                        return Err(malformed(
+                            "use built-in glaucomaDiagnosis keyword instead of escape",
+                        ));
+                    }
+                    rec.baseline.dx = DX_CUSTOM;
+                    rec.baseline.dx_cc = cc;
+                }
+                _ => return Err(malformed("invalid glaucomaDiagnosis")),
+            }
             rec.baseline.has_dx = true;
         } else if key == b"dropRegimen" {
             mark_seen(&mut seen, 7)?;

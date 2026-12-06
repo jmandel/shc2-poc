@@ -3,7 +3,11 @@
 
 use crate::cpic::{find_diplotype, find_gene, GENES};
 use crate::util::*;
-use crate::wire::{GeneCall, Panel, ShLink, MAX_SHL_FLAG, MAX_SHL_KEY, MAX_SHL_LABEL, MAX_SHL_URL};
+use crate::wire::{
+    is_canonical_builtin_gene_cc, CodeableConcept, Coding, CustomGeneCall, GeneCall, Panel, ShLink,
+    MAX_CC_CODE, MAX_CC_CODINGS, MAX_CC_DISPLAY, MAX_CC_SYSTEM, MAX_CC_TEXT, MAX_CUSTOM_GENES,
+    MAX_SHL_FLAG, MAX_SHL_KEY, MAX_SHL_LABEL, MAX_SHL_URL,
+};
 
 struct J<'a> {
     s: &'a [u8],
@@ -261,7 +265,7 @@ pub fn parse_panel<M: Mem>(m: &mut M, input: &[u8]) -> R<Panel> {
     if !seen_date {
         return Err(malformed("missing required field: testDate"));
     }
-    if !seen_res || panel.gene_mask == 0 {
+    if !seen_res || ((panel.gene_mask & 0x3fff) == 0 && panel.custom_len == 0) {
         return Err(malformed("results must contain at least one gene"));
     }
     Ok(panel)
@@ -365,6 +369,111 @@ fn parse_lab<M: Mem>(m: &mut M, j: &mut J<'_>, panel: &mut Panel) -> R<()> {
     Ok(())
 }
 
+fn parse_codeable_concept<M: Mem>(m: &mut M, j: &mut J<'_>) -> R<CodeableConcept> {
+    j.expect(b'{')?;
+    let mut cc = CodeableConcept::empty();
+    let mut seen_coding = false;
+    let mut seen_text = false;
+    if !j.eat(b'}') {
+        loop {
+            let key = j.string(m, 32)?;
+            j.expect(b':')?;
+            match key {
+                b"coding" => {
+                    if seen_coding {
+                        return Err(malformed("duplicate key: CodeableConcept.coding"));
+                    }
+                    seen_coding = true;
+                    j.expect(b'[')?;
+                    if j.eat(b']') {
+                        return Err(malformed("CodeableConcept.coding must not be empty"));
+                    }
+                    loop {
+                        if cc.ncodings >= MAX_CC_CODINGS {
+                            return Err(malformed("CodeableConcept.coding exceeds max 4 entries"));
+                        }
+                        j.expect(b'{')?;
+                        let mut c = Coding::empty();
+                        let mut seen_sys = false;
+                        let mut seen_code = false;
+                        let mut seen_disp = false;
+                        if !j.eat(b'}') {
+                            loop {
+                                let ck = j.string(m, 32)?;
+                                j.expect(b':')?;
+                                match ck {
+                                    b"system" => {
+                                        if seen_sys {
+                                            return Err(malformed("duplicate key: Coding.system"));
+                                        }
+                                        seen_sys = true;
+                                        let s = j.string(m, MAX_CC_SYSTEM)?;
+                                        validate_text(s, MAX_CC_SYSTEM)?;
+                                        c.system = Some(s);
+                                    }
+                                    b"code" => {
+                                        if seen_code {
+                                            return Err(malformed("duplicate key: Coding.code"));
+                                        }
+                                        seen_code = true;
+                                        let s = j.string(m, MAX_CC_CODE)?;
+                                        validate_text(s, MAX_CC_CODE)?;
+                                        c.code = Some(s);
+                                    }
+                                    b"display" => {
+                                        if seen_disp {
+                                            return Err(malformed("duplicate key: Coding.display"));
+                                        }
+                                        seen_disp = true;
+                                        let s = j.string(m, MAX_CC_DISPLAY)?;
+                                        validate_text(s, MAX_CC_DISPLAY)?;
+                                        c.display = Some(s);
+                                    }
+                                    _ => return Err(malformed("unknown field in Coding")),
+                                }
+                                if j.eat(b',') {
+                                    continue;
+                                }
+                                j.expect(b'}')?;
+                                break;
+                            }
+                        }
+                        if c.is_empty() {
+                            return Err(malformed("Coding must not be empty"));
+                        }
+                        if let Some(slot) = cc.codings.get_mut(cc.ncodings) {
+                            *slot = c;
+                        }
+                        cc.ncodings += 1;
+                        if j.eat(b',') {
+                            continue;
+                        }
+                        j.expect(b']')?;
+                        break;
+                    }
+                }
+                b"text" => {
+                    if seen_text {
+                        return Err(malformed("duplicate key: CodeableConcept.text"));
+                    }
+                    seen_text = true;
+                    let s = j.string(m, MAX_CC_TEXT)?;
+                    validate_text(s, MAX_CC_TEXT)?;
+                    cc.text = Some(s);
+                }
+                _ => return Err(malformed("unknown field in CodeableConcept")),
+            }
+            if j.eat(b',') {
+                continue;
+            }
+            j.expect(b'}')?;
+            break;
+        }
+    }
+    cc.validate()?;
+    Ok(cc)
+}
+
 fn parse_results<M: Mem>(m: &mut M, j: &mut J<'_>, panel: &mut Panel) -> R<()> {
     j.expect(b'[')?;
     if j.eat(b']') {
@@ -373,6 +482,7 @@ fn parse_results<M: Mem>(m: &mut M, j: &mut J<'_>, panel: &mut Panel) -> R<()> {
     loop {
         j.expect(b'{')?;
         let mut gene_opt: Option<&'static [u8]> = None;
+        let mut gene_cc_opt: Option<CodeableConcept> = None;
         let mut dip_opt: Option<&'static [u8]> = None;
         if !j.eat(b'}') {
             loop {
@@ -380,10 +490,18 @@ fn parse_results<M: Mem>(m: &mut M, j: &mut J<'_>, panel: &mut Panel) -> R<()> {
                 j.expect(b':')?;
                 match key {
                     b"gene" => {
-                        if gene_opt.is_some() {
+                        if gene_opt.is_some() || gene_cc_opt.is_some() {
                             return Err(malformed("duplicate key: results[].gene"));
                         }
-                        gene_opt = Some(j.string(m, 32)?);
+                        match j.peek() {
+                            Some(b'"') => {
+                                gene_opt = Some(j.string(m, 32)?);
+                            }
+                            Some(b'{') => {
+                                gene_cc_opt = Some(parse_codeable_concept(m, j)?);
+                            }
+                            _ => return Err(malformed("invalid results[].gene")),
+                        }
                     }
                     b"diplotype" => {
                         if dip_opt.is_some() {
@@ -400,22 +518,45 @@ fn parse_results<M: Mem>(m: &mut M, j: &mut J<'_>, panel: &mut Panel) -> R<()> {
                 break;
             }
         }
-        let gene_bytes = gene_opt.ok_or(malformed("results item missing gene"))?;
         let dip_bytes = dip_opt.ok_or(malformed("results item missing diplotype"))?;
         validate_text(dip_bytes, 64)?;
 
-        let gi = find_gene(gene_bytes).ok_or(malformed("unknown pharmacogene"))?;
-        if ((panel.gene_mask >> gi) & 1) != 0 {
-            return Err(malformed("duplicate gene in results"));
-        }
-        let g = GENES.get(gi).ok_or(malformed("gene index"))?;
-        let call = match find_diplotype(gi, dip_bytes) {
-            Some(code) => GeneCall { code, escape: b"" },
-            None => GeneCall { code: g.escape_code, escape: dip_bytes },
-        };
-        panel.gene_mask |= 1u16 << gi;
-        if let Some(slot) = panel.calls.get_mut(gi) {
-            *slot = Some(call);
+        if let Some(gene_bytes) = gene_opt {
+            let gi = find_gene(gene_bytes).ok_or(malformed("unknown pharmacogene"))?;
+            if ((panel.gene_mask >> gi) & 1) != 0 {
+                return Err(malformed("duplicate gene in results"));
+            }
+            let g = GENES.get(gi).ok_or(malformed("gene index"))?;
+            let call = match find_diplotype(gi, dip_bytes) {
+                Some(code) => GeneCall { code, escape: b"" },
+                None => GeneCall { code: g.escape_code, escape: dip_bytes },
+            };
+            panel.gene_mask |= 1u16 << gi;
+            if let Some(slot) = panel.calls.get_mut(gi) {
+                *slot = Some(call);
+            }
+        } else if let Some(cc) = gene_cc_opt {
+            if is_canonical_builtin_gene_cc(&cc) {
+                return Err(malformed("use built-in pharmacogene name instead of escape"));
+            }
+            if panel.custom_len >= MAX_CUSTOM_GENES {
+                return Err(malformed("too many custom genes in results"));
+            }
+            let mut prev = 0;
+            while prev < panel.custom_len {
+                if let Some(pcg) = panel.custom_calls.get(prev) {
+                    if pcg.gene.eq_cc(&cc) {
+                        return Err(malformed("duplicate custom gene in results"));
+                    }
+                }
+                prev += 1;
+            }
+            if let Some(slot) = panel.custom_calls.get_mut(panel.custom_len) {
+                *slot = CustomGeneCall { gene: cc, diplotype: dip_bytes };
+            }
+            panel.custom_len += 1;
+        } else {
+            return Err(malformed("results item missing gene"));
         }
 
         if j.eat(b',') {

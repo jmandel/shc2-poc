@@ -38,7 +38,8 @@ export function coverageModel(): CycleLog {
   const m = emptyModel();
   m.source = { name: "Coverage app" };
   m.exportedAt = "2025-03-11T12:00-05:00";
-  m.bleeding = [{ date: "2025-03-01", value: "light" }, { date: "2025-03-02", value: "no-bleeding" }];
+  m.bleeding = [{ date: "2025-03-01", value: "light" }, { date: "2025-03-02", value: "no-bleeding" }, { date: "2025-03-03", value: c("flow-x") }];
+  m.conditions = [{ code: "pcos", status: "remission" }];
   m.bbt = { unit: "Cel", entries: [{ date: "2025-03-01", value: 36.5, excluded: true, excludeReason: c("bbt-dist") }] };
   m.intervals = [
     { code: c("state-x"), value: c("on"), start: "2025-03-01", end: "2025-03-04" },

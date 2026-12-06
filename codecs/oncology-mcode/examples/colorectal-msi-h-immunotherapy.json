@@ -66,7 +66,8 @@
     {
       "name": "FOLFOX (Oxaliplatin + Leucovorin + 5-FU)",
       "intent": "adjuvant",
-      "status": "stopped-toxicity",
+      "status": "stopped",
+      "statusReason": "toxicity",
       "startDate": "2025-08-25",
       "endDate": "2025-09-29",
       "cyclesCompleted": 3,

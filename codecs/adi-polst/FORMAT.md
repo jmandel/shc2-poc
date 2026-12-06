@@ -31,20 +31,18 @@ Immediately after Byte 0 is a byte-aligned `shc2-codec-kit::strpool` section usi
 - `0x00`: empty pool (`0` strings; invalid for `adi-polst` because patient name strings are always present).
 - Non-empty lead byte `(mode << 6) | low6`: `mode = 0` (raw `\0`-terminated UTF-8), `mode = 1` (static order-0 canonical Huffman, 257 symbols, MSB-first), `mode = 2` (RFC 1951 raw DEFLATE + 8 KiB clinical dict), `mode = 3` (`UNSUPPORTED`). `low6 == 0` with `mode != 0` returns `MALFORMED`; `low6 == 63` is followed by canonical ULEB128 `extra` (`len = 63 + extra`).
 
-Every clinical text string must be non-empty valid UTF-8 with no ASCII control bytes (`< 0x20` or `0x7F`). Strings are pushed and pulled sequentially in exact canonical order:
+Every clinical text string must be non-empty valid UTF-8 with no ASCII control bytes (`< 0x20` or `0x7F`). Strings are pushed and pulled sequentially in exact canonical order as fields (and any inline `CodeableConcept` escapes) are visited:
 
-1. `jurisdiction` — when `has_jurisdiction == 1` (`1..=16` B).
-2. `patient.family` (`1..=64` B).
-3. `patient.given[0..ngiven]` (`1..=4` strings, each `1..=64` B).
-4. `patient.addressCityState` — when `has_address == 1` (`1..=80` B).
-5. `orders.additionalOrderText` — when `has_orders == 1` and `has_additional_text == 1` (`1..=240` B).
-6. For each proxy `i = 0..nproxies - 1`, in order: `name` (`1..=96` B), `phone` (`1..=32` B), optional `alternatePhone` (`1..=32` B), optional `email` (`1..=96` B).
-7. `preferences.religiousOrCulturalNote` — when `has_preferences == 1` and `has_religious_note == 1` (`1..=240` B).
-8. `preferences.whatMattersMost` — when `has_preferences == 1` and `has_what_matters == 1` (`1..=280` B).
-9. `attestation.clinicianName` — when `has_attestation == 1` and `has_clinician_name == 1` (`1..=96` B).
-10. `attestation.clinicianPhone` — when `has_attestation == 1` and `has_clinician_phone == 1` (`1..=32` B).
-11. `attestation.witnesses[0..nwitnesses]` — when `has_attestation == 1` (`0..=2` strings, each `1..=96` B).
-12. Embedded link strings — when `has_shlink == 1`, via `shc2-codec-kit::shlink::encode_shlink_pooled`: `url` body (`https://` stripped when `is_https == 1`, total URL `1..=512` B), custom `flag` (`1..=16` B when `flag_kind == 3`), optional `label` (`1..=128` B).
+1. `documentType` `CodeableConcept` strings — when `document_type == 3`.
+2. `jurisdiction` — when `has_jurisdiction == 1` (`1..=16` B).
+3. `patient.family` (`1..=64` B).
+4. `patient.given[0..ngiven]` (`1..=4` strings, each `1..=64` B).
+5. `patient.addressCityState` — when `has_address == 1` (`1..=80` B).
+6. When `has_orders == 1`: inline `CodeableConcept` strings (in order) for any escaped `cpr`, `medicalInterventions`, `intubation`, `artificialNutrition`, `ivFluids`, `antibiotics`, `hospitalTransfer`, followed by `orders.additionalOrderText` when `has_additional_text == 1` (`1..=240` B).
+7. For each proxy `i = 0..nproxies - 1`, in order: inline `CodeableConcept` strings for escaped `relationship` (`== 15`) and escaped `scope` (`== 3`), then `name` (`1..=96` B), `phone` (`1..=32` B), optional `alternatePhone` (`1..=32` B), optional `email` (`1..=96` B).
+8. When `has_preferences == 1`: inline `CodeableConcept` strings (in order) for escaped `organDonation` (`== 7`), `autopsy` (`== 3`), `preferredPlaceOfCare` (`== 7`), followed by optional `religiousOrCulturalNote` (`1..=240` B) and optional `whatMattersMost` (`1..=280` B).
+9. When `has_attestation == 1`: inline `CodeableConcept` strings for escaped `clinicianRole` (`== 7`), followed by optional `clinicianName` (`1..=96` B), optional `clinicianPhone` (`1..=32` B), and `witnesses[0..nwitnesses]` (`0..=2` strings, each `1..=96` B).
+10. Embedded link strings — when `has_shlink == 1`, via `shc2-codec-kit::shlink::encode_shlink_pooled`: `url` body (`https://` stripped when `is_https == 1`, total URL `1..=512` B), custom `flag` (`1..=16` B when `flag_kind == 3`), optional `label` (`1..=128` B).
 
 After finishing the structured bitstream, `str_pool.finish()` rejects any unconsumed bytes as `MALFORMED`.
 
@@ -52,11 +50,22 @@ After finishing the structured bitstream, `str_pool.finish()` rejects any uncons
 
 All dates are 17-bit integer day offsets since `1900-01-01`, valid range `0..=93501` (`1900-01-01..=2155-12-31`).
 
+### 4.0 Inline `CodeableConcept` Escape Encoding
+
+Whenever a coded enum field carries its highest sentinel value (`2^k - 1`), an inline `CodeableConcept` payload immediately follows in the bitstream and string pool:
+
+| Field | Bits | Valid Value / Notes |
+|---|---:|---|
+| `ncodings` | `3` | `0..=4` (`5..=7` return `MALFORMED`) |
+| `has_text` | `1` | Must be `1` when `ncodings == 0` (empty `CodeableConcept` returns `MALFORMED`) |
+| Per coding `0..ncodings`: `has_system`, `has_code`, `has_display` | `1 + 1 + 1` | At least one must be `1`; pulls present `system` (`1..=128` B), `code` (`1..=64` B), `display` (`1..=128` B) from pool in that order |
+| `text` *(if `has_text == 1`)* | pooled | Pulls `text` (`1..=240` B) from pool after all codings |
+
 ### 4.1 Document Metadata
 
 | Field | Bits | Valid Value |
 |---|---:|---|
-| `document_type` | `2` | `0 = "polst"`, `1 = "advance-directive"`, `2 = "combined"` (`3` returns `MALFORMED`) |
+| `document_type` | `2` | `0 = "polst"`, `1 = "advance-directive"`, `2 = "combined"`, `3 = CodeableConcept` escape |
 | `effective_days` | `17` | `0..=93501` |
 | `has_review_date` | `1` | `1` iff `reviewDate` is present |
 | `review_days` *(if `has_review_date`)* | `17` | `effective_days..=93501` |
@@ -75,13 +84,13 @@ All dates are 17-bit integer day offsets since `1900-01-01`, valid range `0..=93
 
 | Field | Bits | Valid Value |
 |---|---:|---|
-| `cpr` | `1` | `0 = "attempt-cpr"`, `1 = "dnr"` |
-| `medical_interventions` | `2` | `0 = "full-treatment"`, `1 = "selective-treatment"`, `2 = "comfort-focused"` (`3` returns `MALFORMED`) |
-| `intubation` | `2` | `0` = omitted, `1 = "allowed"`, `2 = "trial-only"`, `3 = "do-not-intubate"` |
-| `artificial_nutrition` | `2` | `0` = omitted, `1 = "long-term"`, `2 = "trial-only"`, `3 = "none"` |
-| `iv_fluids` | `2` | `0` = omitted, `1 = "allowed"`, `2 = "comfort-only"`, `3 = "none"` |
-| `antibiotics` | `2` | `0` = omitted, `1 = "full"`, `2 = "comfort-only"`, `3 = "none"` |
-| `hospital_transfer` | `2` | `0` = omitted, `1 = "transfer-if-needed"`, `2 = "comfort-only-transfer"`, `3 = "do-not-transfer"` |
+| `cpr` | `2` | `0 = "attempt-cpr"`, `1 = "dnr"`, `3 = CodeableConcept` escape (`2` returns `MALFORMED`) |
+| `medical_interventions` | `2` | `0 = "full-treatment"`, `1 = "selective-treatment"`, `2 = "comfort-focused"`, `3 = CodeableConcept` escape |
+| `intubation` | `3` | `0` = omitted, `1 = "allowed"`, `2 = "trial-only"`, `3 = "do-not-intubate"`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
+| `artificial_nutrition` | `3` | `0` = omitted, `1 = "long-term"`, `2 = "trial-only"`, `3 = "none"`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
+| `iv_fluids` | `3` | `0` = omitted, `1 = "allowed"`, `2 = "comfort-only"`, `3 = "none"`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
+| `antibiotics` | `3` | `0` = omitted, `1 = "full"`, `2 = "comfort-only"`, `3 = "none"`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
+| `hospital_transfer` | `3` | `0` = omitted, `1 = "transfer-if-needed"`, `2 = "comfort-only-transfer"`, `3 = "do-not-transfer"`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
 | `has_additional_text` | `1` | Pulls `additionalOrderText` from pool if `1` |
 
 ### 4.4 Healthcare Agents / Proxies
@@ -92,8 +101,8 @@ For each proxy `i = 0..nproxies - 1`:
 
 | Field | Bits | Valid Value |
 |---|---:|---|
-| `relationship` | `4` | `0 = "spouse"`, `1 = "child"`, `2 = "parent"`, `3 = "sibling"`, `4 = "domestic-partner"`, `5 = "friend"`, `6 = "attorney"`, `7 = "guardian"`, `8 = "other"` (`9..=15` return `MALFORMED`) |
-| `scope` | `2` | `0 = "full-healthcare"`, `1 = "end-of-life-only"`, `2 = "mental-health-included"` (`3` returns `MALFORMED`) |
+| `relationship` | `4` | `0 = "spouse"`, `1 = "child"`, `2 = "parent"`, `3 = "sibling"`, `4 = "domestic-partner"`, `5 = "friend"`, `6 = "attorney"`, `7 = "guardian"`, `8 = "other"`, `15 = CodeableConcept` escape (`9..=14` return `MALFORMED`) |
+| `scope` | `2` | `0 = "full-healthcare"`, `1 = "end-of-life-only"`, `2 = "mental-health-included"`, `3 = CodeableConcept` escape |
 | `has_alt_phone` | `1` | Pulls `alternatePhone` from pool if `1` |
 | `has_email` | `1` | Pulls `email` from pool if `1` |
 
@@ -101,9 +110,9 @@ For each proxy `i = 0..nproxies - 1`:
 
 | Field | Bits | Valid Value |
 |---|---:|---|
-| `organ_donation` | `2` | `0 = "unspecified"`, `1 = "yes-any"`, `2 = "yes-specified"`, `3 = "no"` |
-| `autopsy` | `2` | `0 = "unspecified"`, `1 = "allowed"`, `2 = "not-wanted"` (`3` returns `MALFORMED`) |
-| `preferred_place` | `2` | `0 = "no-preference"`, `1 = "home"`, `2 = "hospice"`, `3 = "hospital"` |
+| `organ_donation` | `3` | `0 = "unspecified"`, `1 = "yes-any"`, `2 = "yes-specified"`, `3 = "no"`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
+| `autopsy` | `2` | `0 = "unspecified"`, `1 = "allowed"`, `2 = "not-wanted"`, `3 = CodeableConcept` escape |
+| `preferred_place` | `3` | `0 = "no-preference"`, `1 = "home"`, `2 = "hospice"`, `3 = "hospital"`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
 | `has_religious_note` | `1` | Pulls `religiousOrCulturalNote` from pool if `1` |
 | `has_what_matters` | `1` | Pulls `whatMattersMost` from pool if `1` |
 
@@ -111,18 +120,19 @@ Canonical rule: at least one of the five fields must be non-zero / `1`; otherwis
 
 ### 4.6 Attestation / Signers *(if `has_attestation == 1`)*
 
-10-bit header followed by conditional dates/NPI:
+11-bit header followed by conditional `CodeableConcept` escape and dates/NPI:
 
 | Field | Bits | Valid Value |
 |---|---:|---|
 | `has_patient_signed` | `1` | `1` iff `patientSignedDate` is present |
 | `has_clinician_name` | `1` | Pulls `clinicianName` from pool if `1` |
-| `clinician_role` | `2` | `0` = omitted, `1 = "md-do"`, `2 = "np"`, `3 = "pa"` |
+| `clinician_role` | `3` | `0` = omitted, `1 = "md-do"`, `2 = "np"`, `3 = "pa"`, `7 = CodeableConcept` escape (`4..=6` return `MALFORMED`) |
 | `has_clinician_npi` | `1` | `1` iff `clinicianNpi` is present |
 | `has_clinician_phone` | `1` | Pulls `clinicianPhone` from pool if `1` |
 | `has_clinician_signed` | `1` | `1` iff `clinicianSignedDate` is present |
 | `nwitnesses` | `2` | `0..=2` (`3` returns `MALFORMED`) |
 | `notarized` | `1` | `1` iff document is notarized |
+| `clinician_role_cc` *(if `clinician_role == 7`)* | escape | Inline `CodeableConcept` (Section 4.0) |
 | `patient_signed_days` *(if `has_patient_signed`)* | `17` | `0..=93501` |
 | `clinician_npi` *(if `has_clinician_npi`)* | `34` | `0..=9_999_999_999` (10-digit US NPI) |
 | `clinician_signed_days` *(if `has_clinician_signed`)* | `17` | `0..=93501` |

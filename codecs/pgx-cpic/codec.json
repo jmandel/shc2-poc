@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/pgx-cpic/pgx-cpic.wasm",
-  "sha256": "0b08267e2554bac004110196a5e1da3d38877c183bd5216f33058d6a877aef22",
-  "wasmBytes": 76724,
-  "brotliBytes": 32063,
+  "sha256": "c907033bc1dd851e9cf8dd1addc47b6ff66aab59418181192418e6763d720708",
+  "wasmBytes": 85235,
+  "brotliBytes": 35067,
   "exports": [
     "memory",
     "shc_alloc",

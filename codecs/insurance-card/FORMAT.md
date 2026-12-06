@@ -38,18 +38,20 @@ Every pooled string MUST be non-empty valid UTF-8 with no ASCII control bytes (`
 3. `member.memberId` (`1..=48` B)
 4. `member.subscriberId` — only when `sub_same == 0` (`1..=48` B; equality with `memberId` returns `MALFORMED`)
 5. `member.subscriberName` — only when `has_sub_name == 1` (`1..=80` B)
-6. `payerName` (`1..=80` B)
-7. `payerId` — only when `has_payer_id == 1` (`1..=32` B)
-8. `planName` (`1..=96` B)
-9. `groupNumber` (`1..=48` B)
-10. `groupName` — only when `has_group_name == 1` (`1..=80` B)
-11. `pcpName` — only when `has_pcp_name == 1` (`1..=80` B)
-12. `pcpPhone` — only when `has_pcp_phone == 1` (`1..=32` B)
-13. `cardNote` — only when `has_card_note == 1` (`1..=200` B)
-14. If `has_pharmacy`: `pharmacy.rxPcn` (`1..=32` B), `pharmacy.rxGroup` (`1..=32` B), optional `pharmacy.rxId` (`1..=48` B), optional `pharmacy.pbmName` (`1..=64` B)
-15. If `has_contacts`: present fields in `contact_mask` bit order `0..=6` (`memberServicesPhone` `1..=32` B, `providerServicesPhone` `1..=32` B, `pharmacyHelpPhone` `1..=32` B, `behavioralHealthPhone` `1..=32` B, `nurseLinePhone` `1..=32` B, `claimsAddress` `1..=160` B, `payerWebsite` `1..=160` B)
-16. If `has_cost_sharing`: for each entry `0..ncost-1` in ascending `(benefit, network)` order, optional `note` (`1..=96` B) when `has_note == 1`
-17. If `has_shlink`: pooled fields pushed by `shc2_codec_kit::encode_shlink_pooled` (`url` body without `https://` when `is_https == 1`, custom `flag` when `flag_kind == 3`, optional `label`)
+6. `member.relationship` custom `CodeableConcept` strings — only when `relationship == 7` (see §4.7)
+7. `payerName` (`1..=80` B)
+8. `payerId` — only when `has_payer_id == 1` (`1..=32` B)
+9. `planName` (`1..=96` B)
+10. `groupNumber` (`1..=48` B)
+11. `groupName` — only when `has_group_name == 1` (`1..=80` B)
+12. `pcpName` — only when `has_pcp_name == 1` (`1..=80` B)
+13. `pcpPhone` — only when `has_pcp_phone == 1` (`1..=32` B)
+14. `cardNote` — only when `has_card_note == 1` (`1..=200` B)
+15. `planType` custom `CodeableConcept` strings — only when `plan_type == 15` (see §4.7)
+16. If `has_pharmacy`: `pharmacy.rxPcn` (`1..=32` B), `pharmacy.rxGroup` (`1..=32` B), optional `pharmacy.rxId` (`1..=48` B), optional `pharmacy.pbmName` (`1..=64` B)
+17. If `has_contacts`: present fields in `contact_mask` bit order `0..=6` (`memberServicesPhone` `1..=32` B, `providerServicesPhone` `1..=32` B, `pharmacyHelpPhone` `1..=32` B, `behavioralHealthPhone` `1..=32` B, `nurseLinePhone` `1..=32` B, `claimsAddress` `1..=160` B, `payerWebsite` `1..=160` B)
+18. If `has_cost_sharing`: for each entry `0..ncost-1` in ascending `(benefit, network)` order, optional `note` (`1..=96` B) when `has_note == 1`, followed by custom `CodeableConcept` strings when `benefit == 15` (see §4.7)
+19. If `has_shlink`: pooled fields pushed by `shc2_codec_kit::encode_shlink_pooled` (`url` body without `https://` when `is_https == 1`, custom `flag` when `flag_kind == 3`, optional `label`)
 
 After finishing the structured bitstream, `str_pool.finish()` rejects any unconsumed bytes as `MALFORMED`.
 
@@ -63,17 +65,18 @@ All dates are integer days since `1900-01-01`, valid range `0..=93501` (`1900-01
 |---|---:|---|
 | `ngiven - 1` | `2` | `0..=3` → `1..=4` given names |
 | `gender` | `3` | `0` = omitted, `1` = `"male"`, `2` = `"female"`, `3` = `"other"`, `4` = `"unknown"`; `5..=7` `MALFORMED` |
-| `relationship` | `2` | `0` = `"self"`, `1` = `"spouse"`, `2` = `"child"`, `3` = `"other"` |
+| `relationship` | `3` | `0=self, 1=spouse, 2=child, 3=parent, 4=common, 5=injured, 6=other`; `7` = custom `CodeableConcept` escape |
 | `sub_same` | `1` | `1` iff `subscriberId == memberId` (omits `subscriberId` from string pool) |
 | `has_sub_name` | `1` | `1` iff `member.subscriberName` is present |
 | `birth_days` | `17` | `0..=93501` (`1900-01-01..=2155-12-31`) |
+| `relationship_cc` *(if `relationship == 7`)* | variable | Custom `CodeableConcept` escape (see §4.7) |
 
 ### 4.2 Payer & Plan Block (always present)
 
 | Field | Bits | Valid Values / Notes |
 |---|---:|---|
-| `plan_type` | `4` | `0=ppo, 1=hmo, 2=epo, 3=pos, 4=hdhp, 5=medicare-advantage, 6=medicaid, 7=tricare, 8=dental, 9=vision`; `10..=15` `MALFORMED` |
-| `status` | `1` | `0` = `"active"`, `1` = `"cancelled"` |
+| `plan_type` | `4` | `0=ppo, 1=hmo, 2=epo, 3=pos, 4=hdhp, 5=medicare-advantage, 6=medicaid, 7=tricare, 8=dental, 9=vision`; `10..=14` `MALFORMED`; `15` = custom `CodeableConcept` escape |
+| `status` | `2` | `0` = `"active"`, `1` = `"cancelled"`, `2` = `"draft"`, `3` = `"entered-in-error"` |
 | `has_payer_id` | `1` | Pulls `payerId` if `1` |
 | `has_group_name` | `1` | Pulls `groupName` if `1` |
 | `has_effective_end` | `1` | Reads `effective_end_days` if `1` |
@@ -82,6 +85,7 @@ All dates are integer days since `1900-01-01`, valid range `0..=93501` (`1900-01
 | `has_card_note` | `1` | Pulls `cardNote` if `1` |
 | `effective_start_days` | `17` | `0..=93501` |
 | `effective_end_days` *(if `has_effective_end`)* | `17` | `effective_start_days..=93501` |
+| `plan_type_cc` *(if `plan_type == 15`)* | variable | Custom `CodeableConcept` escape (see §4.7) |
 
 ### 4.3 Pharmacy Routing Block *(if `has_pharmacy == 1`)*
 
@@ -99,15 +103,16 @@ All dates are integer days since `1900-01-01`, valid range `0..=93501` (`1900-01
 
 ### 4.5 Cost-Sharing Summary Block *(if `has_cost_sharing == 1`)*
 
-First write/read `ncost - 1` (`4` bits → `1..=16` entries). Entries MUST appear in strictly ascending order of `(benefit << 1) | network` (duplicate or out-of-order entries return `MALFORMED`). For each entry:
+First write/read `ncost - 1` (`4` bits → `1..=16` entries). Entries MUST appear in strictly ascending canonical order of `(benefit, benefit_cc, network)` — comparing `benefit` (`0..=13` before `15`), then lexicographical UTF-8 byte order on `benefit_cc` (`coding[]` elementwise `(system, code, display)` then `coding.length` then `text`, absent < present) when both are custom (`15`), then `network` (`0 < 1 < 2`). Duplicate or out-of-order entries return `MALFORMED`. For each entry:
 
 | Field | Bits | Valid Values / Notes |
 |---|---:|---|
-| `benefit` | `4` | `0=pcp, 1=specialist, 2=urgent-care, 3=er, 4=inpatient, 5=generic-rx, 6=preferred-rx, 7=specialty-rx, 8=preventive, 9=mental-health, 10=deductible-ind, 11=deductible-fam, 12=oop-max-ind, 13=oop-max-fam`; `14..=15` `MALFORMED` |
-| `network` | `1` | `0` = `"in-network"`, `1` = `"out-of-network"` |
+| `benefit` | `4` | `0=pcp, 1=specialist, 2=urgent-care, 3=er, 4=inpatient, 5=generic-rx, 6=preferred-rx, 7=specialty-rx, 8=preventive, 9=mental-health, 10=deductible-ind, 11=deductible-fam, 12=oop-max-ind, 13=oop-max-fam`; `14` `MALFORMED`; `15` = custom `CodeableConcept` escape |
+| `network` | `2` | `0` = `"in-network"`, `1` = `"out-of-network"`, `2` = `"other"`; `3` `MALFORMED` |
 | `kind` | `3` | `0=copay-cents, 1=coinsurance-pct, 2=amount-dollars, 3=no-charge, 4=deductible-then-coinsurance`; `5..=7` `MALFORMED` |
 | `has_note` | `1` | Pulls `note` from pool if `1` |
 | `value` | variable | `kind == 3`: `0` bits (implicit `0`); `kind == 1 \| 4`: `7` bits (`0..=100`); `kind == 0`: canonical ULEB128 (`0..=10_000_000`); `kind == 2`: canonical ULEB128 (`0..=1_000_000`) |
+| `benefit_cc` *(if `benefit == 15`)* | variable | Custom `CodeableConcept` escape (see §4.7) |
 
 ### 4.6 Embedded SMART Health Link Block *(if `has_shlink == 1`)*
 
@@ -120,6 +125,17 @@ Packed by `shc2_codec_kit::encode_shlink_pooled` / `decode_shlink_pooled`:
 | `has_exp`, `has_flag`, `has_label` | `1 + 1 + 1` | Presence flags |
 | `exp` *(if `has_exp`)* | ULEB128 | UNIX epoch seconds |
 | `flag_kind` *(if `has_flag`)* | `2` | `0="L", 1="P", 2="LP", 3=custom string in pool` |
+
+### 4.7 Custom `CodeableConcept` Escape Encoding
+
+Used when `relationship == 7`, `plan_type == 15`, or `benefit == 15`:
+
+| Field | Bits | Valid Values / Notes |
+|---|---:|---|
+| `ncoding` | `3` | `0..=4` codings (`5..=7` `MALFORMED`) |
+| `has_text` | `1` | `1` iff `text` is present (`ncoding == 0 && has_text == 0` returns `MALFORMED`) |
+| For each coding `0..ncoding-1`: `coding_mask` | `3` | Bit `0`: `has_system` (`1..=160` B), bit `1`: `has_code` (`1..=64` B), bit `2`: `has_display` (`1..=128` B); `0` returns `MALFORMED`. Present strings are pushed/pulled from `strpool` in `system`, `code`, `display` order. |
+| `text` *(if `has_text == 1`)* | pooled | `1..=128` B in `strpool` after all coding strings |
 
 ## 5. Canonicality
 

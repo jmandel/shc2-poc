@@ -450,6 +450,84 @@ fn read_org<M: Mem>(
     Ok(Organization { present: true, name, has_country, country })
 }
 
+fn try_fold_interpretation(model: &Model, cc: CodeableConcept) -> Option<u8> {
+    if cc.has_text || cc.coding_len != 1 {
+        return None;
+    }
+    let c = model.codings.get(cc.coding_start as usize);
+    if !c.has_system || !c.has_code {
+        return None;
+    }
+    if model.pool.slice_ref(c.system)
+        != b"http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"
+    {
+        return None;
+    }
+    let (tag, official): (u8, &[u8]) = match model.pool.slice_ref(c.code) {
+        b"N" => (1, b"Normal"),
+        b"H" => (2, b"High"),
+        b"L" => (3, b"Low"),
+        b"HH" => (4, b"Critical high"),
+        b"LL" => (5, b"Critical low"),
+        b"A" => (6, b"Abnormal"),
+        _ => return None,
+    };
+    if !c.has_display || model.pool.slice_ref(c.display) == official {
+        Some(tag)
+    } else {
+        None
+    }
+}
+
+fn try_fold_result_category(model: &Model, cc: CodeableConcept) -> Option<u8> {
+    if cc.has_text || cc.coding_len != 1 {
+        return None;
+    }
+    let c = model.codings.get(cc.coding_start as usize);
+    if !c.has_system || !c.has_code {
+        return None;
+    }
+    if model.pool.slice_ref(c.system)
+        != b"http://terminology.hl7.org/CodeSystem/observation-category"
+    {
+        return None;
+    }
+    let (tag, official): (u8, &[u8]) = match model.pool.slice_ref(c.code) {
+        b"laboratory" => (0, b"Laboratory"),
+        b"imaging" => (1, b"Imaging"),
+        _ => return None,
+    };
+    if !c.has_display || model.pool.slice_ref(c.display) == official {
+        Some(tag)
+    } else {
+        None
+    }
+}
+
+fn try_fold_problem_severity(model: &Model, cc: CodeableConcept) -> Option<u8> {
+    if cc.has_text || cc.coding_len != 1 {
+        return None;
+    }
+    let c = model.codings.get(cc.coding_start as usize);
+    if !c.has_system || !c.has_code {
+        return None;
+    }
+    if model.pool.slice_ref(c.system) != b"http://snomed.info/sct" {
+        return None;
+    }
+    let (tag, official): (u8, &[u8]) = match model.pool.slice_ref(c.code) {
+        b"255604002" => (1, b"Mild"),
+        b"6736007" => (2, b"Moderate"),
+        b"24484000" => (3, b"Severe"),
+        _ => return None,
+    };
+    if !c.has_display || model.pool.slice_ref(c.display) == official {
+        Some(tag)
+    } else {
+        None
+    }
+}
+
 fn write_obs(
     w: &mut BitWriter,
     tp: &TermPack,
@@ -457,6 +535,7 @@ fn write_obs(
     obs: ResultObs,
     scratch: &mut [u8],
     str_pool: &mut StrPoolWriter,
+    with_category: bool,
 ) -> R<()> {
     write_cc(w, tp, model, obs.code, scratch, str_pool)?;
     write_compact_date(w, &model.pool, obs.date, str_pool)?;
@@ -467,8 +546,26 @@ fn write_obs(
         3 => str_pool.push(model.pool.slice_ref(obs.val_str))?,
         _ => {}
     }
-    w.write_bits(obs.interpretation as u64, 3)?;
-    w.write_bit(obs.category != 0)?;
+    let effective_interp = if obs.interpretation == 7 {
+        try_fold_interpretation(model, obs.interpretation_cc).unwrap_or(7)
+    } else {
+        obs.interpretation
+    };
+    w.write_bits(effective_interp as u64, 3)?;
+    if effective_interp == 7 {
+        write_cc(w, tp, model, obs.interpretation_cc, scratch, str_pool)?;
+    }
+    if with_category {
+        let effective_cat = if obs.category == 2 {
+            try_fold_result_category(model, obs.category_cc).unwrap_or(2)
+        } else {
+            obs.category
+        };
+        w.write_bits(effective_cat as u64, 2)?;
+        if effective_cat == 2 {
+            write_cc(w, tp, model, obs.category_cc, scratch, str_pool)?;
+        }
+    }
     Ok(())
 }
 
@@ -480,6 +577,7 @@ fn read_obs<M: Mem>(
     codings: &mut Av<Coding>,
     scratch: &mut [u8],
     str_pool: &mut StrPoolReader,
+    with_category: bool,
 ) -> R<ResultObs> {
     let code = read_cc(r, m, tp, pool, codings, scratch, str_pool)?;
     let date = read_compact_date(r, m, pool, str_pool)?;
@@ -499,11 +597,37 @@ fn read_obs<M: Mem>(
         _ => {}
     }
     let interpretation = r.read_bits(3)? as u8;
-    if interpretation > 6 {
-        return Err(malformed("invalid interpretation"));
-    }
-    let category = if r.read_bit()? { 1 } else { 0 };
-    Ok(ResultObs { code, date, val_kind, val_qty, val_cc, val_str, interpretation, category })
+    let interpretation_cc = if interpretation == 7 {
+        read_cc(r, m, tp, pool, codings, scratch, str_pool)?
+    } else {
+        CodeableConcept::default()
+    };
+    let (category, category_cc) = if with_category {
+        let cat = r.read_bits(2)? as u8;
+        if cat > 2 {
+            return Err(malformed("invalid observation category"));
+        }
+        let cat_cc = if cat == 2 {
+            read_cc(r, m, tp, pool, codings, scratch, str_pool)?
+        } else {
+            CodeableConcept::default()
+        };
+        (cat, cat_cc)
+    } else {
+        (0, CodeableConcept::default())
+    };
+    Ok(ResultObs {
+        code,
+        date,
+        val_kind,
+        val_qty,
+        val_cc,
+        val_str,
+        interpretation,
+        interpretation_cc,
+        category,
+        category_cc,
+    })
 }
 
 pub fn encode_model<M: Mem>(m: &mut M, tp: &TermPack, model: &Model) -> R<&'static [u8]> {
@@ -566,8 +690,16 @@ pub fn encode_model<M: Mem>(m: &mut M, tp: &TermPack, model: &Model) -> R<&'stat
                 let p = model.problems.get(i);
                 write_cc(&mut w, tp, model, p.code, scratch, &mut str_pool)?;
                 w.write_bits(p.clinical_status as u64, 3)?;
-                w.write_bits(p.verification_status as u64, 2)?;
-                w.write_bits(p.severity as u64, 2)?;
+                w.write_bits(p.verification_status as u64, 3)?;
+                let effective_sev = if p.severity == 4 {
+                    try_fold_problem_severity(model, p.severity_cc).unwrap_or(4)
+                } else {
+                    p.severity
+                };
+                w.write_bits(effective_sev as u64, 3)?;
+                if effective_sev == 4 {
+                    write_cc(&mut w, tp, model, p.severity_cc, scratch, &mut str_pool)?;
+                }
                 write_opt_date(&mut w, &model.pool, p.onset, &mut str_pool)?;
             }
         }
@@ -592,7 +724,7 @@ pub fn encode_model<M: Mem>(m: &mut M, tp: &TermPack, model: &Model) -> R<&'stat
             for i in 0..model.medications.n {
                 let med = model.medications.get(i);
                 write_cc(&mut w, tp, model, med.code, scratch, &mut str_pool)?;
-                w.write_bits(med.status as u64, 2)?;
+                w.write_bits(med.status as u64, 3)?;
                 w.write_bit(med.dose.present)?;
                 if med.dose.present {
                     write_quantity(&mut w, tp, &model.pool, med.dose, scratch, &mut str_pool)?;
@@ -622,7 +754,7 @@ pub fn encode_model<M: Mem>(m: &mut M, tp: &TermPack, model: &Model) -> R<&'stat
                 let im = model.immunizations.get(i);
                 write_cc(&mut w, tp, model, im.vaccine, scratch, &mut str_pool)?;
                 write_compact_date(&mut w, &model.pool, im.date, &mut str_pool)?;
-                w.write_bit(im.status != 0)?;
+                w.write_bits(im.status as u64, 2)?;
                 w.write_bit(im.has_lot)?;
                 if im.has_lot {
                     str_pool.push(model.pool.slice_ref(im.lot_number))?;
@@ -635,19 +767,27 @@ pub fn encode_model<M: Mem>(m: &mut M, tp: &TermPack, model: &Model) -> R<&'stat
                 let pr = model.procedures.get(i);
                 write_cc(&mut w, tp, model, pr.code, scratch, &mut str_pool)?;
                 write_compact_date(&mut w, &model.pool, pr.date, &mut str_pool)?;
-                w.write_bit(pr.status != 0)?;
+                w.write_bits(pr.status as u64, 3)?;
             }
         }
         if model.results.n > 0 {
             w.write_small_len(model.results.n)?;
             for i in 0..model.results.n {
-                write_obs(&mut w, tp, model, model.results.get(i), scratch, &mut str_pool)?;
+                write_obs(&mut w, tp, model, model.results.get(i), scratch, &mut str_pool, true)?;
             }
         }
         if model.vital_signs.n > 0 {
             w.write_small_len(model.vital_signs.n)?;
             for i in 0..model.vital_signs.n {
-                write_obs(&mut w, tp, model, model.vital_signs.get(i), scratch, &mut str_pool)?;
+                write_obs(
+                    &mut w,
+                    tp,
+                    model,
+                    model.vital_signs.get(i),
+                    scratch,
+                    &mut str_pool,
+                    false,
+                )?;
             }
         }
         if model.devices.n > 0 {
@@ -655,20 +795,36 @@ pub fn encode_model<M: Mem>(m: &mut M, tp: &TermPack, model: &Model) -> R<&'stat
             for i in 0..model.devices.n {
                 let d = model.devices.get(i);
                 write_cc(&mut w, tp, model, d.code, scratch, &mut str_pool)?;
-                w.write_bit(d.status != 0)?;
+                w.write_bits(d.status as u64, 3)?;
                 write_opt_date(&mut w, &model.pool, d.start, &mut str_pool)?;
             }
         }
         if model.social_history.n > 0 {
             w.write_small_len(model.social_history.n)?;
             for i in 0..model.social_history.n {
-                write_obs(&mut w, tp, model, model.social_history.get(i), scratch, &mut str_pool)?;
+                write_obs(
+                    &mut w,
+                    tp,
+                    model,
+                    model.social_history.get(i),
+                    scratch,
+                    &mut str_pool,
+                    false,
+                )?;
             }
         }
         if model.pregnancy.n > 0 {
             w.write_small_len(model.pregnancy.n)?;
             for i in 0..model.pregnancy.n {
-                write_obs(&mut w, tp, model, model.pregnancy.get(i), scratch, &mut str_pool)?;
+                write_obs(
+                    &mut w,
+                    tp,
+                    model,
+                    model.pregnancy.get(i),
+                    scratch,
+                    &mut str_pool,
+                    false,
+                )?;
             }
         }
         if model.advance_directives.n > 0 {
@@ -676,7 +832,7 @@ pub fn encode_model<M: Mem>(m: &mut M, tp: &TermPack, model: &Model) -> R<&'stat
             for i in 0..model.advance_directives.n {
                 let ad = model.advance_directives.get(i);
                 write_cc(&mut w, tp, model, ad.code, scratch, &mut str_pool)?;
-                w.write_bit(ad.status != 0)?;
+                w.write_bits(ad.status as u64, 3)?;
                 write_opt_date(&mut w, &model.pool, ad.date, &mut str_pool)?;
                 w.write_bit(ad.has_note)?;
                 if ad.has_note {
@@ -689,7 +845,7 @@ pub fn encode_model<M: Mem>(m: &mut M, tp: &TermPack, model: &Model) -> R<&'stat
             for i in 0..model.alerts.n {
                 let al = model.alerts.get(i);
                 write_cc(&mut w, tp, model, al.code, scratch, &mut str_pool)?;
-                w.write_bit(al.status != 0)?;
+                w.write_bits(al.status as u64, 2)?;
                 write_opt_date(&mut w, &model.pool, al.start, &mut str_pool)?;
             }
         }
@@ -815,15 +971,33 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
             for _ in 0..n {
                 let code = read_cc(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?;
                 let clinical_status = r.read_bits(3)? as u8;
-                if clinical_status > 4 {
+                if clinical_status > 6 {
                     return Err(malformed("invalid problem.clinicalStatus"));
                 }
-                let verification_status = r.read_bits(2)? as u8;
-                let severity = r.read_bits(2)? as u8;
+                let verification_status = r.read_bits(3)? as u8;
+                if verification_status > 6 {
+                    return Err(malformed("invalid problem.verificationStatus"));
+                }
+                let severity = r.read_bits(3)? as u8;
+                if severity > 4 {
+                    return Err(malformed("invalid problem.severity"));
+                }
+                let severity_cc = if severity == 4 {
+                    read_cc(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?
+                } else {
+                    CodeableConcept::default()
+                };
                 let onset = read_opt_date(&mut r, m, &mut pool, &mut str_pool)?;
                 problems.push(
                     m,
-                    Problem { code, clinical_status, verification_status, severity, onset },
+                    Problem {
+                        code,
+                        clinical_status,
+                        verification_status,
+                        severity,
+                        severity_cc,
+                        onset,
+                    },
                 )?;
             }
         }
@@ -870,7 +1044,7 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
             }
             for _ in 0..n {
                 let code = read_cc(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?;
-                let status = r.read_bits(2)? as u8;
+                let status = r.read_bits(3)? as u8;
                 let dose = if r.read_bit()? {
                     read_quantity(&mut r, m, tp, &mut pool, scratch, &mut str_pool)?
                 } else {
@@ -937,7 +1111,10 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                 let vaccine =
                     read_cc(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?;
                 let d = read_compact_date(&mut r, m, &mut pool, &mut str_pool)?;
-                let status = if r.read_bit()? { 1 } else { 0 };
+                let status = r.read_bits(2)? as u8;
+                if status > 2 {
+                    return Err(malformed("invalid immunization.status"));
+                }
                 let has_lot = r.read_bit()?;
                 let lot_number = if has_lot {
                     let s = str_pool.next_ref(m, &mut pool, 64)?;
@@ -962,7 +1139,7 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
             for _ in 0..n {
                 let code = read_cc(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?;
                 let d = read_compact_date(&mut r, m, &mut pool, &mut str_pool)?;
-                let status = if r.read_bit()? { 1 } else { 0 };
+                let status = r.read_bits(3)? as u8;
                 procedures.push(m, Procedure { code, date: d, status })?;
             }
         }
@@ -972,7 +1149,8 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                 return Err(malformed("empty results section with flag set"));
             }
             for _ in 0..n {
-                let obs = read_obs(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?;
+                let obs =
+                    read_obs(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool, true)?;
                 results.push(m, obs)?;
             }
         }
@@ -982,7 +1160,16 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                 return Err(malformed("empty vitalSigns section with flag set"));
             }
             for _ in 0..n {
-                let obs = read_obs(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?;
+                let obs = read_obs(
+                    &mut r,
+                    m,
+                    tp,
+                    &mut pool,
+                    &mut codings,
+                    scratch,
+                    &mut str_pool,
+                    false,
+                )?;
                 vital_signs.push(m, obs)?;
             }
         }
@@ -993,7 +1180,10 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
             }
             for _ in 0..n {
                 let code = read_cc(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?;
-                let status = if r.read_bit()? { 1 } else { 0 };
+                let status = r.read_bits(3)? as u8;
+                if status > 5 {
+                    return Err(malformed("invalid device.status"));
+                }
                 let start = read_opt_date(&mut r, m, &mut pool, &mut str_pool)?;
                 devices.push(m, MedicalDevice { code, status, start })?;
             }
@@ -1004,7 +1194,16 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                 return Err(malformed("empty socialHistory section with flag set"));
             }
             for _ in 0..n {
-                let obs = read_obs(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?;
+                let obs = read_obs(
+                    &mut r,
+                    m,
+                    tp,
+                    &mut pool,
+                    &mut codings,
+                    scratch,
+                    &mut str_pool,
+                    false,
+                )?;
                 social_history.push(m, obs)?;
             }
         }
@@ -1014,7 +1213,16 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                 return Err(malformed("empty pregnancy section with flag set"));
             }
             for _ in 0..n {
-                let obs = read_obs(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?;
+                let obs = read_obs(
+                    &mut r,
+                    m,
+                    tp,
+                    &mut pool,
+                    &mut codings,
+                    scratch,
+                    &mut str_pool,
+                    false,
+                )?;
                 pregnancy.push(m, obs)?;
             }
         }
@@ -1025,7 +1233,10 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
             }
             for _ in 0..n {
                 let code = read_cc(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?;
-                let status = if r.read_bit()? { 1 } else { 0 };
+                let status = r.read_bits(3)? as u8;
+                if status > 5 {
+                    return Err(malformed("invalid advanceDirective.status"));
+                }
                 let d = read_opt_date(&mut r, m, &mut pool, &mut str_pool)?;
                 let has_note = r.read_bit()?;
                 let note = if has_note {
@@ -1050,7 +1261,10 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
             }
             for _ in 0..n {
                 let code = read_cc(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?;
-                let status = if r.read_bit()? { 1 } else { 0 };
+                let status = r.read_bits(2)? as u8;
+                if status > 2 {
+                    return Err(malformed("invalid alert.status"));
+                }
                 let start = read_opt_date(&mut r, m, &mut pool, &mut str_pool)?;
                 alerts.push(m, Alert { code, status, start })?;
             }

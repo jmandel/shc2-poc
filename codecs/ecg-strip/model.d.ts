@@ -11,14 +11,15 @@
  * - Canonicality & exports: strictly canonical (`canonical: true`; `shc_decode` re-encodes
  *   and rejects non-canonical wire bytes); both `shc_encode` and `shc_decode` exported (`hasEncode: true`)
  * - Wire & precision: 1-byte version/presence header + `shc2_codec_kit::strpool` (`Deflate8k`,
- *   max 2,048 B uncompressed pool) + structured metadata + per-lead waveforms compressed with
- *   best-of-4 integer predictors (1st-order delta, 2nd-order linear, damped AR(2), 3-tap Q10
- *   delta-LMS) and a 6-context activity-adaptive 32-bit range coder (`MAX_CARD_BYTES = 4,096`).
+ *   max 4,096 B uncompressed pool) + structured metadata + optional pooled SMART Health Link
+ *   (`shc2_codec_kit::shlink`) + per-lead waveforms compressed with best-of-4 integer predictors
+ *   (1st-order delta, 2nd-order linear, damped AR(2), 3-tap Q10 delta-LMS) and a 6-context
+ *   activity-adaptive 32-bit range coder (`MAX_CARD_BYTES = 4,096`).
  *   100% bit-exact lossless round trip of signed 16-bit integer ADC samples (`-32768..=32767`).
  * - Derived artifacts: none (emits only direct waveform and metadata resources; no `codec-derived` tags).
- * - Entry type: `EcgStrip`. Decoded output (`shc_decode`): bare FHIR R4 `Bundle` (`type: "collection"`)
- *   containing `Patient` (`resource:0`), optional `Device` (`resource:1`), and one `Observation` per
- *   lead using `valueSampledData` (no embedded SMART Health Link).
+ * - Entry type: `EcgStripInput` (`EcgStrip` or `{ shlink: ShlInput }`). Decoded output (`shc_decode`):
+ *   bare FHIR R4 `Bundle` (`type: "collection"`) when clinical-only; `{ bundle, shlink }` when
+ *   clinical + `shlink`; or `{ shlink }` when `{ shlink }`-only.
  * - Specifications: [`FORMAT.md`](./FORMAT.md) (wire layout) and [`MAPPING.md`](./MAPPING.md) (FHIR mapping)
  *
  * Conventions
@@ -123,14 +124,38 @@ export interface EcgStrip {
   /**
    * Simultaneous ECG leads (`1..=12` entries, emitted in input order).
    * Cross-field rules:
-   * - `lead` names MUST be unique within the strip.
+   * - `lead` identifiers (built-in `LeadName` or custom `CodeableConcept`) MUST be unique within the strip.
    * - Every lead MUST have the exact same sample count (`1..=12000`).
    * - Total samples across all leads (`leads.length * samples.length`) MUST be `<= 24000`.
    * @minItems 1
    * @maxItems 12
    */
   leads: EcgLead[];
+  /**
+   * Optional embedded SMART Health Link (`shc2-codec-kit::shlink`) pointing to supplemental
+   * high-resolution 12-lead ECG PDFs, full Holter recordings, or external clinical records.
+   * Omitted: `shc_decode` emits a bare FHIR R4 `Bundle`.
+   * Present: `shc_decode` emits card contents `{"bundle": <Bundle>, "shlink": <ShlInput>}`.
+   */
+  shlink?: ShlInput;
 }
+
+/**
+ * Link-only input accepted by `ecg-strip` when no clinical waveform is embedded.
+ * `shc_decode` emits `{"shlink": <ShlInput>}` without a FHIR `Bundle`.
+ */
+export interface EcgShlinkOnly {
+  /** Embedded SMART Health Link payload (`shc2-codec-kit::shlink`). */
+  shlink: ShlInput;
+}
+
+/**
+ * Union of all valid top-level JSON inputs accepted by `ecg-strip.wasm`:
+ * - clinical ECG strip only -> bare FHIR R4 `Bundle`
+ * - clinical ECG strip + `shlink` -> `{"bundle": <Bundle>, "shlink": <ShlInput>}`
+ * - `{ shlink }` only -> `{"shlink": <ShlInput>}`
+ */
+export type EcgStripInput = EcgStrip | EcgShlinkOnly;
 
 /* ── Patient & header metadata ── */
 
@@ -189,8 +214,13 @@ export interface EcgSource {
  * `valueSampledData` with `dimensions: 1` and `origin = 0 mV`).
  */
 export interface EcgLead {
-  /** Standard ECG lead name; maps to `Observation.code` (ISO/IEEE 11073-10101 MDC) and `code.text = "ECG Lead <lead>"`. */
-  lead: LeadName;
+  /**
+   * ECG lead identifier mapped to `Observation.code`.
+   * Accepts a compact built-in `LeadName` (ISO/IEEE 11073-10101 MDC fast path, 0 extra bits)
+   * or a FHIR R4 `CodeableConcept` escape (e.g., right-sided precordial `V3R`/`V4R`, posterior
+   * `V7`–`V9`, `MCL1`, Frank `X`/`Y`/`Z`, wearable single-lead, or `{ text }`).
+   */
+  lead: LeadName | CodeableConcept;
   /**
    * Exact signed 16-bit integer ADC samples (`-32768..=32767`; floating-point values rejected).
    * Round-trips 100% losslessly into space-separated base-10 integers in `Observation.valueSampledData.data`.
@@ -246,6 +276,60 @@ export interface EcgInterpretation {
 /* ── Coded concepts, enumerations & escapes ── */
 
 /**
+ * Standard FHIR R4 `Coding` carried inside a `CodeableConcept` escape hatch on `EcgLead.lead`.
+ *
+ * Cross-field rule: At least one of `system`, `code`, or `display` MUST be present.
+ * Never invent fake code-system URIs; use `{ text }` on `CodeableConcept` when no real
+ * terminology system applies, and include offline-readable `display` whenever available.
+ */
+export interface Coding {
+  /**
+   * CodeSystem URI (e.g., `"urn:iso:std:iso:11073:10101"`, `"http://snomed.info/sct"`),
+   * `1..=160` UTF-8 bytes, no ASCII control characters.
+   * @maxLength 160
+   * @example "urn:iso:std:iso:11073:10101"
+   */
+  system?: string;
+  /**
+   * Concept code within `system`, `1..=80` UTF-8 bytes, no ASCII control characters.
+   * @maxLength 80
+   * @example "131341"
+   */
+  code?: string;
+  /**
+   * Human-readable offline display label, `1..=160` UTF-8 bytes, no ASCII control characters.
+   * @maxLength 160
+   * @example "MDC_ECG_ELEC_POTL_V4R"
+   */
+  display?: string;
+}
+
+/**
+ * Standard FHIR R4 `CodeableConcept` escape hatch accepted on `EcgLead.lead` (wire sentinel `15`)
+ * for leads outside the 14 built-in standard/Holter leads (e.g., right-sided precordial `V3R`/`V4R`,
+ * posterior `V7`–`V9`, `MCL1`, Frank `X`/`Y`/`Z`, or wearable single-lead labels).
+ *
+ * Cross-field rules:
+ * - At least one of non-empty `coding` (`1..=4` entries) or non-empty `text` MUST be supplied.
+ * - MUST NOT canonically duplicate one of the 14 built-in leads' emitted `Observation.code`.
+ */
+export interface CodeableConcept {
+  /**
+   * Optional coded representations (`1..=4` entries when present; omit when absent).
+   * @minItems 1
+   * @maxItems 4
+   */
+  coding?: Coding[];
+  /**
+   * Optional human-readable lead label preserved offline (`1..=240` UTF-8 bytes, no ASCII control
+   * characters).
+   * @maxLength 240
+   * @example "ECG Lead V4R"
+   */
+  text?: string;
+}
+
+/**
  * Supported ECG lead names mapped to ISO/IEEE 11073-10101 MDC (`urn:iso:std:iso:11073:10101`)
  * on decode: standard 12-lead limb and precordial leads (`I`–`V6`) plus modified limb Holter
  * leads (`MLII`, `MLIII`).
@@ -279,6 +363,55 @@ export type LeadName =
   | "MLII"
   /** Modified limb Holter lead III (`MDC_ECG_ELEC_POTL_III`). @code urn:iso:std:iso:11073:10101|131389 */
   | "MLIII";
+
+/* ── Embedded SMART Health Link ── */
+
+/**
+ * Embedded SMART Health Link payload (`shc2-codec-kit::shlink`) carried either alongside an
+ * `EcgStrip` (`{ bundle, shlink }`) or standalone (`{ shlink }`).
+ */
+export interface ShlInput {
+  /**
+   * Manifest URL (`1..=512` UTF-8 bytes, no ASCII control characters).
+   * Leading `https://` is elided to 1 bit on the wire; the remaining body is pooled in `strpool`.
+   * @maxLength 512
+   * @example "https://cardiology.example.org/shl/holter-2026"
+   */
+  url: string;
+  /**
+   * 32-byte symmetric decryption key encoded as an exact 43-character unpadded base64url string
+   * with canonical zero trailing padding bits (stored as 32 raw bytes in the bitstream).
+   * @maxLength 43
+   * @example "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA"
+   */
+  key: string;
+  /**
+   * Optional link expiration timestamp in UNIX epoch seconds (unsigned integer, ULEB128 on wire).
+   * Omitted: no expiration encoded.
+   * @minimum 0
+   * @example 1802000000
+   */
+  exp?: number;
+  /**
+   * Optional SMART Health Link flags (`1..=16` UTF-8 bytes, no ASCII control characters;
+   * `"L"`, `"P"`, and `"LP"` pack into 2 bits without using the string pool).
+   * Omitted: no flags encoded.
+   * @maxLength 16
+   * @example "L"
+   */
+  flag?: string;
+  /**
+   * Optional short human-readable label (`1..=128` UTF-8 bytes, no ASCII control characters).
+   * Omitted: no label encoded.
+   * @maxLength 128
+   * @example "Full 12-Lead ECG & Holter Report PDF"
+   */
+  label?: string;
+  /**
+   * Optional SMART Health Link payload version (`1` or `null`, ignored on wire).
+   */
+  v?: 1 | null;
+}
 
 /* ── Shared scalar, date & code aliases ── */
 

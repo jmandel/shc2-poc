@@ -93,10 +93,10 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
         let co = m.conds.get(i);
         start_entry!();
         b.s(mem, b"{\"resourceType\":\"Condition\"")?;
-        if co.status == 1 {
-            b.s(mem, b",\"clinicalStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-clinical\",\"code\":\"active\"}]}")?;
-        } else if co.status == 2 {
-            b.s(mem, b",\"clinicalStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-clinical\",\"code\":\"resolved\"}]}")?;
+        if co.status >= 1 && co.status <= 6 {
+            b.s(mem, b",\"clinicalStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-clinical\",\"code\":\"")?;
+            b.s(mem, at(&COND_STATUS_NAMES, (co.status - 1) as usize).as_bytes())?;
+            b.s(mem, b"\"}]}")?;
         }
         b.s(mem, b",\"code\":")?;
         emit_cc(mem, &mut b, cs, co.code)?;
@@ -186,6 +186,19 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
         for i in 0..m.bleeding.n {
             let it = m.bleeding.get(i);
             if it.day != d { continue; }
+            if it.val < 0 {
+                start_entry!();
+                b.s(mem, b"{\"resourceType\":\"Observation\",\"status\":\"final\",\"code\":")?;
+                emit_obs_code(mem, &mut b, 1)?;
+                b.s(mem, b",\"subject\":{\"reference\":\"resource:0\"}")?;
+                emit_eff(mem, &mut b, &dstr, it.tm)?;
+                b.s(mem, b",\"valueCodeableConcept\":")?;
+                emit_cc(mem, &mut b, cs, (-it.val - 1) as u32)?;
+                if has_dev { b.s(mem, b",\"device\":{\"reference\":\"resource:1\"}")?; }
+                b.byte(mem, b'}')?;
+                end_entry!();
+                continue;
+            }
             let is_bleed = it.val != 0 && it.val != 1;
             start_entry!();
             b.s(mem, b"{\"resourceType\":\"Observation\",\"status\":\"final\",\"code\":")?;
@@ -436,6 +449,39 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
     b.s(mem, b"]}")?;
     let n = b.n;
     Ok(b.b.get(..n).unwrap_or(&[]))
+}
+
+pub fn render_card_contents<M: Mem + shc2_codec_kit::Mem>(
+    mem: &mut M,
+    m: &Model,
+    cs: &Concepts,
+) -> R<&'static [u8]> {
+    if !m.shlink.present {
+        return render_bundle(mem, m, cs);
+    }
+    let mut sb = shc2_codec_kit::Buf::new(mem, 256).map_err(map_kit_err)?;
+    shc2_codec_kit::emit_shlink_json(mem, &mut sb, &m.shl_buf, &m.shlink);
+    if sb.oom {
+        return Err(limit("out of memory"));
+    }
+    let shl_json = sb.as_slice();
+    if !m.has_clinical() {
+        let mut out = Buf::new(mem, shl_json.len().saturating_add(16))?;
+        out.s(mem, b"{\"shlink\":")?;
+        out.s(mem, shl_json)?;
+        out.byte(mem, b'}')?;
+        let n = out.n;
+        return Ok(out.b.get(..n).unwrap_or(&[]));
+    }
+    let bdl = render_bundle(mem, m, cs)?;
+    let mut out = Buf::new(mem, bdl.len().saturating_add(shl_json.len()).saturating_add(32))?;
+    out.s(mem, b"{\"bundle\":")?;
+    out.s(mem, bdl)?;
+    out.s(mem, b",\"shlink\":")?;
+    out.s(mem, shl_json)?;
+    out.byte(mem, b'}')?;
+    let n = out.n;
+    Ok(out.b.get(..n).unwrap_or(&[]))
 }
 
 fn emit_obs_code<M: Mem>(mem: &mut M, b: &mut Buf, idx: usize) -> R<()> {

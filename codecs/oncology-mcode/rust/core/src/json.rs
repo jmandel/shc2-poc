@@ -31,6 +31,106 @@ fn parse_date_field<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R
     parse_onc_date(pool.slice_ref(s))
 }
 
+fn parse_coding<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<Coding> {
+    let mut c = Coding::default();
+    let mut seen = 0u32;
+    let mut has_system = false;
+    jr.read_object(|r, key| {
+        if key == b"system" {
+            mark_seen(&mut seen, 0)?;
+            let s = r.parse_str(m, pool, MAX_CODING_SYSTEM_LEN)?;
+            let slice = pool.slice_ref(s);
+            validate_uri(slice, MAX_CODING_SYSTEM_LEN)?;
+            match lookup_builtin_system(slice) {
+                Some(kind) => {
+                    c.system_kind = kind;
+                    c.system = StrRef::EMPTY;
+                }
+                None => {
+                    c.system_kind = 0;
+                    c.system = s;
+                }
+            }
+            has_system = true;
+        } else if key == b"code" {
+            mark_seen(&mut seen, 1)?;
+            c.code = parse_text(r, m, pool, MAX_CODING_CODE_LEN)?;
+        } else if key == b"display" {
+            mark_seen(&mut seen, 2)?;
+            c.display = parse_text(r, m, pool, MAX_CODING_DISPLAY_LEN)?;
+        } else {
+            return Err(malformed("unknown field in Coding"));
+        }
+        Ok(())
+    })?;
+    if !has_system {
+        return Err(malformed("Coding.system is required"));
+    }
+    if c.code.is_empty() {
+        return Err(malformed("Coding.code is required"));
+    }
+    Ok(c)
+}
+
+fn parse_codeable_concept<M: Mem>(
+    jr: &mut JsonReader,
+    m: &mut M,
+    pool: &mut Buf,
+) -> R<CodeableConcept> {
+    let mut cc = CodeableConcept::default();
+    let mut seen = 0u32;
+    jr.read_object(|r, key| {
+        if key == b"coding" {
+            mark_seen(&mut seen, 0)?;
+            r.read_array(|ar| {
+                if cc.coding_len as usize >= MAX_CC_CODINGS {
+                    return Err(limit("CodeableConcept.coding exceeds 4 entries"));
+                }
+                let coding = parse_coding(ar, m, pool)?;
+                put(&mut cc.codings, cc.coding_len as usize, coding);
+                cc.coding_len += 1;
+                Ok(())
+            })?;
+            if cc.coding_len == 0 {
+                return Err(malformed("CodeableConcept.coding must not be empty"));
+            }
+        } else if key == b"text" {
+            mark_seen(&mut seen, 1)?;
+            cc.text = parse_text(r, m, pool, MAX_CC_TEXT_LEN)?;
+        } else {
+            return Err(malformed("unknown field in CodeableConcept"));
+        }
+        Ok(())
+    })?;
+    if !cc.is_present() {
+        return Err(malformed("CodeableConcept must specify coding or text"));
+    }
+    Ok(cc)
+}
+
+fn parse_enum_or_cc<M: Mem>(
+    jr: &mut JsonReader,
+    m: &mut M,
+    pool: &mut Buf,
+    max_slug: usize,
+    lookup: fn(&[u8]) -> Option<u8>,
+    cc_sentinel: u8,
+    err_msg: &'static str,
+) -> R<(u8, CodeableConcept)> {
+    match jr.peek() {
+        Some(b'"') => {
+            let s = jr.parse_str(m, pool, max_slug)?;
+            let code = lookup(pool.slice_ref(s)).ok_or(malformed(err_msg))?;
+            Ok((code, CodeableConcept::default()))
+        }
+        Some(b'{') => {
+            let cc = parse_codeable_concept(jr, m, pool)?;
+            Ok((cc_sentinel, cc))
+        }
+        _ => Err(malformed(err_msg)),
+    }
+}
+
 fn parse_patient<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<Patient> {
     let mut p = Patient::default();
     let mut seen = 0u32;
@@ -111,9 +211,17 @@ fn parse_staging<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<St
     jr.read_object(|r, key| {
         if key == b"stageGroup" {
             mark_seen(&mut seen, 0)?;
-            let s = r.parse_str(m, pool, 16)?;
-            st.stage_group = lookup_stage_group(pool.slice_ref(s))
-                .ok_or(malformed("invalid staging.stageGroup"))?;
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                m,
+                pool,
+                16,
+                lookup_stage_group,
+                STAGE_GROUP_CC_CODE,
+                "invalid staging.stageGroup",
+            )?;
+            st.stage_group = code;
+            st.stage_group_cc = cc;
             has_stage_group = true;
         } else if key == b"tCategory" {
             mark_seen(&mut seen, 1)?;
@@ -154,18 +262,31 @@ fn parse_primary_cancer<M: Mem>(
     jr: &mut JsonReader,
     m: &mut M,
     pool: &mut Buf,
-) -> R<PrimaryCancer> {
-    let mut pc = PrimaryCancer::default();
+    pc: &mut PrimaryCancer,
+) -> R<()> {
+    *pc = PrimaryCancer::default();
     let mut seen = 0u32;
     let mut has_site = false;
     let mut has_status = false;
     jr.read_object(|r, key| {
         if key == b"site" {
             mark_seen(&mut seen, 0)?;
-            let s = r.parse_str(m, pool, 32)?;
-            pc.site = lookup_cancer_site(pool.slice_ref(s))
-                .ok_or(malformed("invalid primaryCancer.site"))?;
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                m,
+                pool,
+                32,
+                lookup_cancer_site,
+                SITE_CC_CODE,
+                "invalid primaryCancer.site",
+            )?;
+            pc.site = code;
+            pc.site_cc = cc;
             has_site = true;
+        } else if key == b"bodySite" {
+            mark_seen(&mut seen, 9)?;
+            pc.body_site_cc = parse_codeable_concept(r, m, pool)?;
+            pc.has_body_site = true;
         } else if key == b"icd10Code" {
             mark_seen(&mut seen, 1)?;
             pc.icd10 = parse_text(r, m, pool, MAX_ICD10_LEN)?;
@@ -179,9 +300,17 @@ fn parse_primary_cancer<M: Mem>(
             pc.histology = parse_text(r, m, pool, MAX_HISTOLOGY_LEN)?;
         } else if key == b"laterality" {
             mark_seen(&mut seen, 4)?;
-            let s = r.parse_str(m, pool, 16)?;
-            pc.laterality = lookup_laterality(pool.slice_ref(s))
-                .ok_or(malformed("invalid primaryCancer.laterality"))?;
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                m,
+                pool,
+                16,
+                lookup_laterality,
+                LATERALITY_CC_CODE,
+                "invalid primaryCancer.laterality",
+            )?;
+            pc.laterality = code;
+            pc.laterality_cc = cc;
         } else if key == b"diagnosisDate" {
             mark_seen(&mut seen, 5)?;
             pc.diagnosis_date = parse_date_field(r, m, pool)?;
@@ -240,7 +369,7 @@ fn parse_primary_cancer<M: Mem>(
     if !has_status {
         return Err(malformed("primaryCancer.clinicalStatus is required"));
     }
-    Ok(pc)
+    Ok(())
 }
 
 fn parse_biomarker<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<Biomarker> {
@@ -265,9 +394,17 @@ fn parse_biomarker<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<
             has_gene = true;
         } else if key == b"status" {
             mark_seen(&mut seen, 1)?;
-            let s = r.parse_str(m, pool, 24)?;
-            b.status = lookup_biomarker_status(pool.slice_ref(s))
-                .ok_or(malformed("invalid biomarker.status"))?;
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                m,
+                pool,
+                24,
+                lookup_biomarker_status,
+                BIOMARKER_STATUS_CC_CODE,
+                "invalid biomarker.status",
+            )?;
+            b.status = code;
+            b.status_cc = cc;
             has_status = true;
         } else if key == b"variantOrValue" {
             mark_seen(&mut seen, 2)?;
@@ -300,9 +437,17 @@ fn parse_regimen<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<Re
             reg.name = parse_text(r, m, pool, MAX_REGIMEN_NAME_LEN)?;
         } else if key == b"intent" {
             mark_seen(&mut seen, 1)?;
-            let s = r.parse_str(m, pool, 24)?;
-            reg.intent = lookup_therapy_intent(pool.slice_ref(s))
-                .ok_or(malformed("invalid regimen.intent"))?;
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                m,
+                pool,
+                24,
+                lookup_therapy_intent,
+                THERAPY_INTENT_CC_CODE,
+                "invalid regimen.intent",
+            )?;
+            reg.intent = code;
+            reg.intent_cc = cc;
             has_intent = true;
         } else if key == b"status" {
             mark_seen(&mut seen, 2)?;
@@ -310,6 +455,20 @@ fn parse_regimen<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<Re
             reg.status = lookup_therapy_status(pool.slice_ref(s))
                 .ok_or(malformed("invalid regimen.status"))?;
             has_status = true;
+        } else if key == b"statusReason" {
+            mark_seen(&mut seen, 9)?;
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                m,
+                pool,
+                32,
+                lookup_therapy_stop_reason,
+                STATUS_REASON_CC_CODE,
+                "invalid regimen.statusReason",
+            )?;
+            reg.has_status_reason = true;
+            reg.status_reason = code;
+            reg.status_reason_cc = cc;
         } else if key == b"startDate" {
             mark_seen(&mut seen, 3)?;
             reg.start_date = parse_date_field(r, m, pool)?;
@@ -370,9 +529,17 @@ fn parse_radiation<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<
             rad.target_site = parse_text(r, m, pool, MAX_TARGET_SITE_LEN)?;
         } else if key == b"modality" {
             mark_seen(&mut seen, 1)?;
-            let s = r.parse_str(m, pool, 32)?;
-            rad.modality = lookup_radiation_modality(pool.slice_ref(s))
-                .ok_or(malformed("invalid radiation.modality"))?;
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                m,
+                pool,
+                32,
+                lookup_radiation_modality,
+                RADIATION_MODALITY_CC_CODE,
+                "invalid radiation.modality",
+            )?;
+            rad.modality = code;
+            rad.modality_cc = cc;
             has_modality = true;
         } else if key == b"totalDoseCgy" {
             mark_seen(&mut seen, 2)?;
@@ -431,9 +598,17 @@ fn parse_surgery<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<Su
             surg.date = parse_date_field(r, m, pool)?;
         } else if key == b"margins" {
             mark_seen(&mut seen, 2)?;
-            let s = r.parse_str(m, pool, 24)?;
-            surg.margins = lookup_surgery_margins(pool.slice_ref(s))
-                .ok_or(malformed("invalid surgery.margins"))?;
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                m,
+                pool,
+                24,
+                lookup_surgery_margins,
+                SURGERY_MARGINS_CC_CODE,
+                "invalid surgery.margins",
+            )?;
+            surg.margins = code;
+            surg.margins_cc = cc;
         } else {
             return Err(malformed("unknown field in surgery"));
         }
@@ -452,7 +627,8 @@ pub fn parse_model_json<M: Mem>(
     m: &mut M,
     input: &[u8],
     pool: &mut Buf,
-) -> R<OncologySummary> {
+    sum: &mut OncologySummary,
+) -> R<()> {
     if input.is_empty() {
         return Err(malformed("empty JSON input"));
     }
@@ -460,7 +636,7 @@ pub fn parse_model_json<M: Mem>(
         return Err(limit("JSON input exceeds 64 KiB"));
     }
     let mut jr = JsonReader::new(input);
-    let mut sum = OncologySummary::default();
+    *sum = OncologySummary::default();
     let mut seen = 0u32;
     let mut has_patient = false;
     let mut has_primary = false;
@@ -475,7 +651,7 @@ pub fn parse_model_json<M: Mem>(
             sum.oncologist = parse_oncologist(r, m, pool)?;
         } else if key == b"primaryCancer" {
             mark_seen(&mut seen, 2)?;
-            sum.primary_cancer = parse_primary_cancer(r, m, pool)?;
+            parse_primary_cancer(r, m, pool, &mut sum.primary_cancer)?;
             has_primary = true;
         } else if key == b"ecog" {
             mark_seen(&mut seen, 3)?;
@@ -571,5 +747,5 @@ pub fn parse_model_json<M: Mem>(
     if sum.ecog_date.is_present() && !sum.has_ecog && !sum.has_karnofsky {
         return Err(malformed("ecogDate requires ecog or karnofsky"));
     }
-    Ok(sum)
+    Ok(())
 }

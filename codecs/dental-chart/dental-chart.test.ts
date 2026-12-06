@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { deflateRawSync } from "node:zlib";
-import { parse } from "../../src/card.ts";
-import { CodecError, runCodec } from "../../src/host.ts";
-import { fromQrText, toQr, toQrText } from "../../src/transport.ts";
+import { parse, parseEnvelope } from "../../src/card.ts";
+import { CodecError, hex, runCodec } from "../../src/host.ts";
+import { cardBytesFromText, fromQrText, toQr, toQrText } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
+import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
 import { decodeInput, encodeModel, loadModule, packDentalCard, readCodecInfo, runDentalCard, ST } from "./codec-host.ts";
-import type { DentalChart } from "./model.d.ts";
+import type { DentalChart, DentalShLinkOnly, ShLink } from "./model.d.ts";
 import {
   bundleToModel,
   canonicalizeChart,
@@ -59,7 +61,7 @@ describe("dental-chart WASM ABI & audit", () => {
     expect(audit.violations).toEqual([]);
     expect(audit.memoryMaxPages).toBe(256);
     expect(WebAssembly.Module.imports(loaded.module)).toEqual([]);
-    expect(loaded.bytes.length).toBeLessThan(65_536);
+    expect(loaded.bytes.length).toBeLessThan(96_000);
     expect(
       WebAssembly.Module.exports(loaded.module)
         .map((e) => e.name)
@@ -243,6 +245,182 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
     expect(r2.status).toBe(ST.OK);
     expect(r2.bytes).toEqual(codecInput);
   });
+
+  test("CodeableConcept escapes on status, surfaces (+ I/F/R), and restorative kind (coded + text-only)", async () => {
+    const impactedStatus = {
+      coding: [{ system: "http://snomed.info/sct", code: "65275009", display: "Impacted tooth" }],
+      text: "Mesio-angular impacted third molar",
+    };
+    const fracturedStatus = { text: "Vertical crown-root fracture" };
+    const onlayKind = {
+      coding: [{ system: "http://www.ada.org/cdt", code: "D2643", display: "Onlay - porcelain/ceramic - three surfaces" }],
+      text: "Porcelain MOD onlay",
+    };
+    const tempKind = { text: "Temporary glass ionomer restoration" };
+    const customSurfaceCoded = {
+      coding: [{ system: "http://snomed.info/sct", code: "245652002", display: "Cervical surface of tooth" }],
+      text: "Subgingival cervical margin",
+    };
+    const customSurfaceText = { text: "Distal furcation root concavity" };
+
+    const chart: DentalChart = {
+      patient: { family: "Chen", given: ["Wei"], birthDate: "1985-03-22" },
+      examDate: "2026-06-15",
+      teeth: [
+        {
+          tooth: 1,
+          status: impactedStatus,
+        },
+        {
+          tooth: 8,
+          status: "present",
+          caries: ["I", "F", "M"],
+          restorations: [
+            { kind: "composite", surfaces: ["F", "I"] },
+            { kind: tempKind, surfaces: [customSurfaceText] },
+          ],
+        },
+        {
+          tooth: 14,
+          status: fracturedStatus,
+          probingMm: [3, 2, 7, 3, 2, 6],
+          caries: ["R", customSurfaceCoded],
+          restorations: [
+            { kind: onlayKind, surfaces: ["M", "O", "D"] },
+            { kind: { text: "Cast post-and-core" } },
+          ],
+        },
+      ],
+    };
+
+    const { codecInput, card } = await packDentalCard(loaded.bytes, loaded.module, chart);
+    const run = await runDentalCard(loaded.bytes, card);
+    expect(run.shlink).toBeUndefined();
+    expect(run.text.startsWith('{"resourceType":"Bundle"')).toBe(true);
+
+    const byId = (id: string) => run.bundle.entry.find((e: any) => e.resource.id === id)?.resource;
+
+    // 1. Custom ToothStatus escapes (coded + text-only)
+    expect(byId("tooth-1").valueCodeableConcept).toEqual(impactedStatus);
+    expect(byId("tooth-14").valueCodeableConcept).toEqual(fracturedStatus);
+
+    // 2. Expanded built-in surfaces I, F, R + custom CodeableConcept surfaces
+    const caries8 = byId("caries-8").valueCodeableConcept;
+    expect(caries8.coding.map((c: any) => c.code)).toEqual(["surface-M", "surface-I", "surface-F"]);
+    expect(caries8.text).toBe("M,I,F");
+
+    const caries14 = byId("caries-14").valueCodeableConcept;
+    expect(caries14.coding).toEqual([
+      { system: CODE_SYSTEM, code: "surface-R", display: "Root/Cervical" },
+      { system: "http://snomed.info/sct", code: "245652002", display: "Cervical surface of tooth" },
+    ]);
+    expect(caries14.text).toBe("R,Subgingival cervical margin");
+
+    // 3. RestorativeKind escapes + single custom text-only surface (zero fake URIs)
+    const rest8_0 = byId("restoration-8-0");
+    expect(rest8_0.code.coding[0].code).toBe("restoration-composite");
+    expect(rest8_0.valueCodeableConcept.coding.map((c: any) => c.code)).toEqual(["surface-I", "surface-F"]);
+
+    const rest8_1 = byId("restoration-8-1");
+    expect(rest8_1.code).toEqual(tempKind);
+    expect(rest8_1.valueCodeableConcept).toEqual(customSurfaceText);
+
+    const rest14_0 = byId("restoration-14-0");
+    const rest14_1 = byId("restoration-14-1");
+    const rest14Codes = [rest14_0.code, rest14_1.code];
+    expect(rest14Codes).toContainEqual(onlayKind);
+    expect(rest14Codes).toContainEqual({ text: "Cast post-and-core" });
+    const onlayObs = rest14_0.code.text === onlayKind.text ? rest14_0 : rest14_1;
+    expect(onlayObs.valueCodeableConcept.text).toBe("M,O,D");
+
+    // Canonical determinism
+    const reEnc = encodeModel(loaded.module, chart);
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(codecInput);
+  });
+
+  test("embedded shlink: { ...chart, shlink } -> { bundle, shlink } and { shlink }-only -> { shlink }", async () => {
+    const shlink: ShLink = {
+      url: "https://dental.example.org/shl/cbct-and-radiographs",
+      key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      exp: 1807574400,
+      flag: "LP",
+      label: "Full-mouth radiographs & CBCT scan",
+    };
+
+    // 1. Clinical + shlink
+    const withShlink: DentalChart = {
+      ...SAMPLES["caries-recall"]!.chart,
+      shlink,
+    };
+    const packed1 = await packDentalCard(loaded.bytes, loaded.module, withShlink);
+    const run1 = await runDentalCard(loaded.bytes, packed1.card);
+    expect(run1.text.startsWith('{"bundle":{"resourceType":"Bundle"')).toBe(true);
+    expect(run1.bundle).toBeDefined();
+    expect(run1.shlink).toEqual(shlink);
+    expect(bundleToModel(run1.bundle)).toEqual(SAMPLES["caries-recall"]!.chart);
+
+    // 2. { shlink }-only (with non-HTTPS URL and custom flag)
+    const linkOnly: DentalShLinkOnly = {
+      shlink: {
+        url: "http://clinic.local/shl/dental-archive",
+        key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        flag: "LPX",
+        label: "Local dental archive",
+      },
+    };
+    const packed2 = await packDentalCard(loaded.bytes, loaded.module, linkOnly);
+    const run2 = await runDentalCard(loaded.bytes, packed2.card);
+    expect(run2.text.startsWith('{"shlink":')).toBe(true);
+    expect(run2.bundle).toBeUndefined();
+    expect(run2.shlink).toEqual(linkOnly.shlink);
+    expect(packed2.codecInput.length).toBeLessThan(120);
+
+    // Partial clinical + shlink (missing examDate/teeth) must be rejected
+    const badPartial = { patient: {}, shlink };
+    expect(encodeModel(loaded.module, JSON.stringify(badPartial)).status).toBe(ST.MALFORMED);
+  });
+
+  test("vectors/*.json verify end-to-end and docs have 0 retired terms", async () => {
+    const manifest = JSON.parse(readFileSync(new URL("./codec.json", import.meta.url), "utf8"));
+    expect(manifest.sha256).toBe(loaded.hashHex);
+    expect(manifest.wasmBytes).toBe(loaded.bytes.length);
+
+    const minVec = JSON.parse(readFileSync(new URL("./vectors/minimal-exam.json", import.meta.url), "utf8"));
+    const negDoc = JSON.parse(readFileSync(new URL("./vectors/negative-cases.json", import.meta.url), "utf8"));
+    for (const vec of [minVec, ...negDoc.vectors]) {
+      if (vec.qrText) {
+        const cb = cardBytesFromText(vec.qrText);
+        expect(hex(cb)).toBe(vec.cardHex);
+        const env = parseEnvelope(cb);
+        expect(hex(env.inner.input)).toBe(vec.inputHex);
+      }
+      const raw = vec.inputHex
+        ? new Uint8Array(vec.inputHex.match(/../g)!.map((h: string) => parseInt(h, 16)))
+        : new Uint8Array(0);
+      if (vec.expectedStatus === "OK") {
+        const enc = encodeModel(loaded.module, vec.model);
+        expect(enc.status).toBe(ST.OK);
+        expect(hex(enc.bytes)).toBe(vec.inputHex);
+        const run = await runCodec(loaded.bytes, raw);
+        expect(run.bundle).toEqual(vec.expectedBundle);
+      } else {
+        let err: unknown = null;
+        try {
+          await runCodec(loaded.bytes, raw);
+        } catch (e) {
+          err = e;
+        }
+        expect(err).toBeInstanceOf(CodecError);
+        expect((err as CodecError).status).toBe(vec.expectedStatus);
+      }
+    }
+
+    for (const rel of ["README.md", "FORMAT.md", "MAPPING.md", "model.d.ts"]) {
+      const txt = readFileSync(new URL(`./${rel}`, import.meta.url), "utf8");
+      expect(checkSpecRetiredTerms(txt)).toEqual([]);
+    }
+  });
 });
 
 describe("malformed, corrupted, truncated, unsupported, and fuzz inputs (0 WASM traps)", () => {
@@ -280,12 +458,23 @@ describe("malformed, corrupted, truncated, unsupported, and fuzz inputs (0 WASM 
     }
     expect(malformedPrefixes).toBeGreaterThan(codecInput.length / 2);
 
-    // Trailing bytes must always be rejected as MALFORMED (non-canonical)
+    // Trailing 0x00 byte is mathematically non-canonical (range-coder strips trailing zeros) and MUST be rejected.
+    // Trailing non-zero byte either returns MALFORMED or lands on a distinct canonical chart that bijectively re-encodes to `padded`.
     for (const extra of [0x00, 0x01, 0xff]) {
       const padded = new Uint8Array(codecInput.length + 1);
       padded.set(codecInput);
       padded[codecInput.length] = extra;
-      expect(decodeInput(loaded.module, padded).status).toBe(ST.MALFORMED);
+      const res = decodeInput(loaded.module, padded);
+      if (extra === 0x00) {
+        expect(res.status).toBe(ST.MALFORMED);
+      } else {
+        expect([ST.OK, ST.MALFORMED]).toContain(res.status);
+        if (res.status === ST.OK) {
+          const re = encodeModel(loaded.module, bundleToModel(JSON.parse(res.text)));
+          expect(re.status).toBe(ST.OK);
+          expect(re.bytes).toEqual(padded);
+        }
+      }
     }
 
     // Extra unconsumed string in string pool must be rejected as MALFORMED

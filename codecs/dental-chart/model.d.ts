@@ -12,10 +12,13 @@
  * - Canonicality: canonical (`canonical: true`; one wire encoding per dataset; non-canonical wire payloads rejected)
  * - Wire & precision: 2D spatial arch-walk delta range coding across 192 periodontal sites,
  *   exact whole-millimeter probing (`0..=15`) and gingival margin (`-10..=+10`) integers,
- *   `shc2-codec-kit::strpool` (`PoolProfile::Deflate8k`, `<= 512` uncompressed bytes), max `4096` wire bytes
+ *   `shc2-codec-kit::strpool` (`PoolProfile::Deflate8k`, `<= 4096` uncompressed bytes), max `4096` wire bytes
  * - Derived artifacts: deterministic `perio-summary` `Observation` (9 whole-chart periodontal/caries
  *   components) computed in pure integer arithmetic on decode (emitted without a `meta.tag` entry)
- * - Entry type: `DentalChart` (`shc_decode` emits a bare FHIR R4 `Bundle`)
+ * - Entry type: `DentalChartInput` (`DentalChart` with optional `shlink`, or `{ shlink }` only).
+ *   Decoded output (`shc_decode`): bare FHIR R4 `Bundle` when `shlink` is omitted,
+ *   `{"bundle": <Bundle>, "shlink": <ShLink>}` when both clinical data and `shlink` are present,
+ *   or `{"shlink": <ShLink>}` for shlink-only cards.
  * - Specifications: [`FORMAT.md`](./FORMAT.md) (wire layout) and [`MAPPING.md`](./MAPPING.md) (FHIR mapping)
  *
  * Conventions
@@ -25,12 +28,13 @@
  *   mean "not charted" and emit no per-tooth Observations. Omitted optional fields mean "not recorded"
  *   (never `0` or `false`); grade `0` for `mobility`/`furcation` and `false` in `bop` are explicit findings.
  *   If `patient` is `{}` (all fields omitted), `Patient` at `resource:0` emits `"active": true`.
- * - Numeric grammar: All numeric inputs (`tooth`, `probingMm`, `marginMm`, `mobility`, `furcation`) MUST
+ * - Numeric grammar: All numeric inputs (`tooth`, `probingMm`, `marginMm`, `mobility`, `furcation`, `shlink.exp`) MUST
  *   be exact JSON integers (no decimal point or scientific notation).
  * - Ordering & uniqueness: Input order of `teeth`, `caries`, `restorations`, and `restorations[].surfaces`
- *   is free. On encode, teeth canonicalize ascending by Universal number `1..=32`, surfaces canonicalize
- *   to `M, O, D, B, L`, and restorations canonicalize ascending by `(kind, surfaces_mask)`. Duplicate
- *   tooth numbers, duplicate surfaces within a list, and duplicate object keys are rejected.
+ *   is free. On encode, teeth canonicalize ascending by Universal number `1..=32`, built-in surfaces canonicalize
+ *   to `M, O, D, B, L, I, F, R` (followed by custom `CodeableConcept` surfaces in input order), and restorations
+ *   canonicalize ascending by `(kind, kind_cc, surfaces)`. Duplicate tooth numbers, duplicate built-in surfaces
+ *   within a list, and duplicate object keys are rejected.
  * - Text encoding: Every free-text string MUST be non-empty valid UTF-8 with no NUL or ASCII control
  *   characters `< 0x20` other than `\t`, `\n`, and `\r`.
  * - Unknown properties: Objects accept only the fields listed here; extra keys are rejected.
@@ -101,7 +105,29 @@ export interface DentalChart {
    * @example "Localized Stage II periodontitis; recall in 4 months."
    */
   note?: string;
+  /**
+   * Optional embedded SMART Health Link pointing to full radiographs, CBCT imaging, or longitudinal
+   * dental records.
+   * - Omitted: `shc_decode` emits a bare FHIR R4 `Bundle`.
+   * - Present alongside clinical fields: `shc_decode` emits `{"bundle": <Bundle>, "shlink": <ShLink>}`.
+   */
+  shlink?: ShLink;
 }
+
+/**
+ * Link-only card input carrying only an embedded SMART Health Link without inline clinical findings.
+ * Decodes to `{"shlink": <ShLink>}`.
+ */
+export interface DentalShLinkOnly {
+  /** Embedded SMART Health Link payload. */
+  shlink: ShLink;
+}
+
+/**
+ * Top-level input accepted by `dental-chart.wasm` `shc_encode`: either a full `DentalChart`
+ * (optionally carrying `shlink`) or a link-only `{ shlink }` object.
+ */
+export type DentalChartInput = DentalChart | DentalShLinkOnly;
 
 /* ── Patient & header metadata ── */
 
@@ -168,15 +194,18 @@ export interface ToothFinding {
   /**
    * Structural presence state of the tooth; emits `Observation` (`id: "tooth-<N>"`,
    * `code: https://lab.smarthealth.cards/CodeSystem/dental-chart|tooth-status`).
+   * Accepts a compact built-in `ToothStatus` keyword or a standard FHIR R4 `CodeableConcept`
+   * escape (e.g., impacted vs unerupted, partially erupted, retained primary, fractured,
+   * supernumerary, or `{ text }`).
    * Controls which periodontal, caries, and restorative fields are permitted on this tooth.
    */
-  status: ToothStatus;
+  status: ToothStatus | CodeableConcept;
   /**
    * 6-site periodontal pocket probing depths in whole millimeters `[MB, B, DB, ML, L, DL]`
    * (mesio-buccal, mid-buccal, disto-buccal, mesio-lingual, mid-lingual, disto-lingual),
    * each integer in `0..=15` mm. Maps to `perio-<N>` `Observation.component` codes
    * `probing-MB`..`probing-DL` (UCUM `mm`).
-   * Cross-field rule: ONLY allowed when `status` is `"present"` or `"implant"`.
+   * Cross-field rule: ONLY allowed when `status` is `"present"`, `"implant"`, or a custom `CodeableConcept`.
    * Omitted: not probed.
    */
   probingMm?: SixSiteProbingMm;
@@ -185,7 +214,7 @@ export interface ToothFinding {
    * `[MB, B, DB, ML, L, DL]`, each integer in `-10..=+10` mm (negative = gingival recession,
    * `0` = at CEJ, positive = gingival overgrowth/hyperplasia). Maps to `perio-<N>`
    * `Observation.component` codes `margin-MB`..`margin-DL` (UCUM `mm`).
-   * Cross-field rule: ONLY allowed when `status` is `"present"` or `"implant"`.
+   * Cross-field rule: ONLY allowed when `status` is `"present"`, `"implant"`, or a custom `CodeableConcept`.
    * Omitted: not recorded.
    */
   marginMm?: SixSiteMarginMm;
@@ -193,7 +222,7 @@ export interface ToothFinding {
    * 6-site bleeding on probing (BOP) indicators `[MB, B, DB, ML, L, DL]`.
    * Maps to `perio-<N>` `Observation.component` codes `bop-MB`..`bop-DL` (`valueBoolean`)
    * and feeds the derived `bop-percent` summary component.
-   * Cross-field rule: ONLY allowed when `status` is `"present"` or `"implant"`.
+   * Cross-field rule: ONLY allowed when `status` is `"present"`, `"implant"`, or a custom `CodeableConcept`.
    * Omitted: BOP not evaluated on this tooth.
    */
   bop?: SixSiteBop;
@@ -201,7 +230,7 @@ export interface ToothFinding {
    * Miller tooth mobility grade (`0` = physiologic/none, `1` = slight `<= 1 mm` horizontal,
    * `2` = moderate `> 1 mm` horizontal, `3` = severe horizontal + vertical depressibility).
    * Maps to `perio-<N>` `Observation.component` code `mobility` (`valueInteger`).
-   * Cross-field rule: ONLY allowed when `status` is `"present"` or `"implant"`.
+   * Cross-field rule: ONLY allowed when `status` is `"present"`, `"implant"`, or a custom `CodeableConcept`.
    * Omitted: not recorded (never defaults to `0`).
    * @minimum 0
    * @maximum 3
@@ -211,29 +240,29 @@ export interface ToothFinding {
    * Furcation involvement grade (`0` = none, `1` = incipient/Class I, `2` = cul-de-sac/Class II,
    * `3` = through-and-through/Class III) on multi-rooted teeth.
    * Maps to `perio-<N>` `Observation.component` code `furcation` (`valueInteger`).
-   * Cross-field rule: ONLY allowed when `status` is `"present"` or `"implant"`.
+   * Cross-field rule: ONLY allowed when `status` is `"present"`, `"implant"`, or a custom `CodeableConcept`.
    * Omitted: not recorded (never defaults to `0`).
    * @minimum 0
    * @maximum 3
    */
   furcation?: PeriodontalGrade;
   /**
-   * Surfaces with active dental caries (`1..=5` unique elements of `M, O, D, B, L`; empty array `[]`
-   * is rejected). Emits `Observation` (`id: "caries-<N>"`, `code: http://snomed.info/sct|80967001`)
-   * with surfaces emitted in canonical order `M, O, D, B, L`.
-   * Cross-field rule: ONLY allowed when `status` is `"present"` or `"root-tip"`.
+   * Surfaces with active dental caries (non-empty list of unique built-in `Surface` codes
+   * `M, O, D, B, L, I, F, R` and/or `1..=4` custom `CodeableConcept` surface escapes; empty
+   * array `[]` is rejected). Emits `Observation` (`id: "caries-<N>"`,
+   * `code: http://snomed.info/sct|80967001`).
+   * Cross-field rule: ONLY allowed when `status` is `"present"`, `"root-tip"`, or a custom `CodeableConcept`.
    * Omitted: no active caries recorded.
    * @minItems 1
-   * @maxItems 5
+   * @maxItems 12
    */
-  caries?: Surface[];
+  caries?: Array<Surface | CodeableConcept>;
   /**
    * Existing dental restorations, prostheses, or endodontic treatments on this tooth
    * (`1..=6` entries; empty array `[]` is rejected). Each entry emits one `Observation`
-   * (`id: "restoration-<N>-<idx>"`). Input order is free; sorted canonically on encode by
-   * `(kind, surfaces_mask)`.
+   * (`id: "restoration-<N>-<idx>"`). Input order is free; sorted canonically on encode.
    * Cross-field rule: forbidden when `status` is `"unerupted"` (allowed on `"present"`,
-   * `"implant"`, `"missing"` e.g. bridge pontic, and `"root-tip"`).
+   * `"implant"`, `"missing"`, `"root-tip"`, and custom `CodeableConcept` statuses).
    * Omitted: no restorations recorded.
    * @minItems 1
    * @maxItems 6
@@ -243,26 +272,85 @@ export interface ToothFinding {
 
 /**
  * One existing restoration, prosthesis, or endodontic treatment on a tooth.
- * Maps to a FHIR R4 `Observation` (`id: "restoration-<N>-<idx>"`,
- * `code: https://lab.smarthealth.cards/CodeSystem/dental-chart|restoration-<kind>`).
+ * Maps to a FHIR R4 `Observation` (`id: "restoration-<N>-<idx>"`).
  */
 export interface ToothRestoration {
-  /** Restoration or treatment type. */
-  kind: RestorativeKind;
   /**
-   * Optional non-empty subset of involved tooth surfaces (`1..=5` unique elements; empty array `[]`
-   * is rejected). Input order is free; canonicalized to `M, O, D, B, L`.
+   * Restoration or treatment type: a built-in `RestorativeKind` keyword or a standard FHIR R4
+   * `CodeableConcept` escape (e.g., inlay/onlay, glass ionomer, post-and-core, abutment,
+   * implant crown, temporary restoration, or `{ text }`).
+   */
+  kind: RestorativeKind | CodeableConcept;
+  /**
+   * Optional non-empty list of involved tooth surfaces (unique built-in `Surface` codes
+   * `M, O, D, B, L, I, F, R` and/or `1..=4` custom `CodeableConcept` escapes; empty array `[]`
+   * is rejected). Input order is free for built-ins; canonicalized to `M, O, D, B, L, I, F, R`.
    * Omitted: decoded `valueCodeableConcept` emits `full-tooth` (*Whole tooth / unspecified surfaces*).
    * @minItems 1
-   * @maxItems 5
+   * @maxItems 12
    */
-  surfaces?: Surface[];
+  surfaces?: Array<Surface | CodeableConcept>;
 }
 
 /* ── Coded concepts, enumerations & escapes ── */
 
 /**
+ * Standard FHIR R4 `Coding` entry carried inside a `CodeableConcept` escape hatch.
+ *
+ * Cross-field rule: At least one of `system`, `code`, or `display` MUST be present.
+ * All present strings MUST be non-empty valid UTF-8 with no ASCII control characters
+ * (`< 0x20` or `0x7F`). Zero synthetic or placeholder URIs are fabricated by the codec.
+ */
+export interface Coding {
+  /**
+   * Code system URI (e.g., `"http://snomed.info/sct"`, `"http://www.ada.org/cdt"`),
+   * `1..=128` UTF-8 bytes.
+   * @maxLength 128
+   * @example "http://snomed.info/sct"
+   */
+  system?: string;
+  /**
+   * Code symbol within `system`, `1..=64` UTF-8 bytes.
+   * @maxLength 64
+   * @example "65275009"
+   */
+  code?: string;
+  /**
+   * Human-readable offline display label, `1..=128` UTF-8 bytes.
+   * @maxLength 128
+   * @example "Impacted tooth"
+   */
+  display?: string;
+}
+
+/**
+ * Standard FHIR R4 `CodeableConcept` escape hatch accepted on all 3 clinical dental enums
+ * (`status`, `caries[]`/`restorations[].surfaces[]`, and `restorations[].kind`) when a
+ * tooth status, surface, or restorative procedure falls outside the compact built-in keyword tables.
+ *
+ * Cross-field rule: At least one of non-empty `coding` (`1..=4` entries) or non-empty `text`
+ * MUST be present. When `coding` is present, it MUST contain at least 1 entry.
+ */
+export interface CodeableConcept {
+  /**
+   * Optional coded representations (`1..=4` entries when present; omit when absent).
+   * @minItems 1
+   * @maxItems 4
+   */
+  coding?: Coding[];
+  /**
+   * Optional human-readable text preserved offline (`1..=240` UTF-8 bytes, no ASCII control
+   * characters).
+   * @maxLength 240
+   * @example "Mesio-angular impacted third molar"
+   */
+  text?: string;
+}
+
+/**
  * Tooth structural status codes (`https://lab.smarthealth.cards/CodeSystem/dental-chart`).
+ * Fields accepting `ToothStatus` also accept a `CodeableConcept` escape (e.g., impacted,
+ * partially erupted, retained primary, fractured, supernumerary, or free-text).
  */
 export type ToothStatus =
   /** Natural erupted tooth present in the arch. @code https://lab.smarthealth.cards/CodeSystem/dental-chart|present */
@@ -271,30 +359,39 @@ export type ToothStatus =
   | "missing"
   /** Osseointegrated dental implant; periodontal charting allowed, caries forbidden. @code https://lab.smarthealth.cards/CodeSystem/dental-chart|implant */
   | "implant"
-  /** Unerupted or impacted tooth; periodontal, caries, and restoration fields all forbidden. @code https://lab.smarthealth.cards/CodeSystem/dental-chart|unerupted */
+  /** Unerupted tooth; periodontal, caries, and restoration fields all forbidden. @code https://lab.smarthealth.cards/CodeSystem/dental-chart|unerupted */
   | "unerupted"
   /** Retained root tip; periodontal fields forbidden, caries and restorations allowed. @code https://lab.smarthealth.cards/CodeSystem/dental-chart|root-tip */
   | "root-tip";
 
 /**
- * Standard 5-surface dental notation (`https://lab.smarthealth.cards/CodeSystem/dental-chart`,
- * encoded as `surface-<S>` in canonical order `M, O, D, B, L`).
+ * Standard 8-surface dental notation (`https://lab.smarthealth.cards/CodeSystem/dental-chart`,
+ * encoded as `surface-<S>` in canonical order `M, O, D, B, L, I, F, R`).
+ * Surface arrays also accept `CodeableConcept` escapes (`1..=4` entries).
  */
 export type Surface =
   /** Mesial surface (toward dental midline). @code https://lab.smarthealth.cards/CodeSystem/dental-chart|surface-M */
   | "M"
-  /** Occlusal (posterior) or incisal (anterior) biting surface. @code https://lab.smarthealth.cards/CodeSystem/dental-chart|surface-O */
+  /** Occlusal biting surface (posterior teeth). @code https://lab.smarthealth.cards/CodeSystem/dental-chart|surface-O */
   | "O"
   /** Distal surface (away from dental midline). @code https://lab.smarthealth.cards/CodeSystem/dental-chart|surface-D */
   | "D"
-  /** Buccal (posterior) or facial/labial (anterior) outer surface. @code https://lab.smarthealth.cards/CodeSystem/dental-chart|surface-B */
+  /** Buccal outer surface (posterior teeth). @code https://lab.smarthealth.cards/CodeSystem/dental-chart|surface-B */
   | "B"
   /** Lingual (mandibular) or palatal (maxillary) inner surface. @code https://lab.smarthealth.cards/CodeSystem/dental-chart|surface-L */
-  | "L";
+  | "L"
+  /** Incisal biting edge (anterior teeth). @code https://lab.smarthealth.cards/CodeSystem/dental-chart|surface-I */
+  | "I"
+  /** Facial / labial outer surface (anterior teeth). @code https://lab.smarthealth.cards/CodeSystem/dental-chart|surface-F */
+  | "F"
+  /** Root / cervical surface. @code https://lab.smarthealth.cards/CodeSystem/dental-chart|surface-R */
+  | "R";
 
 /**
  * Restorative, prosthetic, and endodontic treatment kinds
  * (`https://lab.smarthealth.cards/CodeSystem/dental-chart`, mapped to `restoration-<kind>`).
+ * Fields accepting `RestorativeKind` also accept a `CodeableConcept` escape (e.g., inlay/onlay,
+ * glass ionomer, post-and-core, abutment, implant crown, temporary restoration, or free-text).
  */
 export type RestorativeKind =
   /** Silver amalgam filling. @code https://lab.smarthealth.cards/CodeSystem/dental-chart|restoration-amalgam */
@@ -311,6 +408,46 @@ export type RestorativeKind =
   | "root-canal"
   /** Preventive pit-and-fissure dental sealant. @code https://lab.smarthealth.cards/CodeSystem/dental-chart|restoration-sealant */
   | "sealant";
+
+/* ── Embedded SMART Health Link ── */
+
+/**
+ * Embedded SMART Health Link payload carried either alongside the dental chart
+ * (`{"bundle": <Bundle>, "shlink": <ShLink>}`) or standalone (`{"shlink": <ShLink>}`).
+ */
+export interface ShLink {
+  /**
+   * Manifest URL for the SMART Health Link (`1..=512` UTF-8 bytes, no ASCII control characters).
+   * @maxLength 512
+   * @example "https://dental.example.org/shl/full-radiographs"
+   */
+  url: string;
+  /**
+   * Canonical 43-character unpadded base64url encoding of the 32-byte AES-256-GCM decryption key.
+   * @maxLength 43
+   */
+  key: string;
+  /**
+   * Optional Unix epoch expiration timestamp in whole seconds (`0..=9007199254740991`).
+   * @minimum 0
+   * @maximum 9007199254740991
+   */
+  exp?: number;
+  /**
+   * Optional SMART Health Link flags (`1..=16` UTF-8 bytes; `"L"`, `"P"`, `"LP"` pack in 2 bits).
+   * @maxLength 16
+   */
+  flag?: string;
+  /**
+   * Optional human-readable link label (`1..=128` UTF-8 bytes).
+   * @maxLength 128
+   */
+  label?: string;
+  /**
+   * Optional SHLink protocol version (must be `1` when present; omitted in decoded output).
+   */
+  v?: 1;
+}
 
 /* ── Shared scalar, date & code aliases ── */
 

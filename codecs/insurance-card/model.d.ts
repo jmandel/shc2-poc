@@ -111,10 +111,10 @@ export interface InsuranceCard {
    */
   planName: string;
   /**
-   * Coverage product / network type mapped to `Coverage.type` (`v3-ActCode` + `insurance-plan-type`)
-   * and `InsurancePlan.type`.
+   * Coverage product / network type mapped to `Coverage.type` (`v3-ActCode` + `insurance-plan-type`
+   * for built-in slugs, or a custom FHIR `CodeableConcept` verbatim) and `InsurancePlan.type`.
    */
-  planType: PlanType;
+  planType: PlanType | CodeableConcept;
   /**
    * Employer or policy group number (`Coverage.class[group].value` and `InsurancePlan.plan[0].identifier[0].value`),
    * `1..=48` UTF-8 bytes, no ASCII control characters.
@@ -142,8 +142,9 @@ export interface InsuranceCard {
    */
   effectiveEnd?: InsuranceDate;
   /**
-   * Coverage status mapped directly to `Coverage.status` (`"active"` | `"cancelled"`) and
-   * `InsurancePlan.status` (`"active"` | `"retired"`).
+   * Coverage status mapped directly to `Coverage.status` (`"active"` | `"cancelled"` | `"draft"` |
+   * `"entered-in-error"`) and `InsurancePlan.status` (`"active"` -> `"active"`, `"draft"` ->
+   * `"draft"`, `"cancelled"` / `"entered-in-error"` -> `"retired"`).
    */
   status: CoverageStatus;
   /**
@@ -161,8 +162,8 @@ export interface InsuranceCard {
   contacts?: PayerContacts;
   /**
    * Optional benefit cost-sharing summary (`0..=16` entries) mapped to `Coverage.costToBeneficiary[]`
-   * and (when deductible, OOP-max, tiered Rx, inpatient, preventive, mental-health, or out-of-network
-   * entries are present) `InsurancePlan` at `resource:3`.
+   * and (when deductible, OOP-max, tiered Rx, inpatient, preventive, mental-health, custom
+   * `CodeableConcept` benefit, or non-in-network entries are present) `InsurancePlan` at `resource:3`.
    * Cross-field rules:
    * - Each `(benefit, network)` pair MUST be unique within `costSharing`.
    * - Input order is free; canonicalized on encode into ascending `(benefit, network)` order.
@@ -250,9 +251,10 @@ export interface InsuranceMember {
   subscriberId: string;
   /**
    * Member's relationship to the policy subscriber (`Coverage.relationship`,
-   * `http://terminology.hl7.org/CodeSystem/subscriber-relationship`).
+   * `http://terminology.hl7.org/CodeSystem/subscriber-relationship` for built-in slugs,
+   * or a custom FHIR `CodeableConcept` escape).
    */
-  relationship: SubscriberRelationship;
+  relationship: SubscriberRelationship | CodeableConcept;
   /**
    * Optional policy subscriber full name (typically recorded for dependents when
    * `relationship !== "self"`), emitted as extension
@@ -366,12 +368,14 @@ export interface PayerContacts {
  */
 export interface CostSharingEntry {
   /**
-   * Benefit service category or accumulator (deductible / out-of-pocket maximum).
+   * Benefit service category or accumulator (deductible / out-of-pocket maximum), or a custom
+   * FHIR `CodeableConcept` escape (e.g., labs, imaging, outpatient surgery, telehealth, dental,
+   * vision, Tier 3/4 Rx, ambulance, DME, or `{ text }`).
    * Combined with `network`, MUST be unique within `costSharing[]`.
    */
-  benefit: BenefitType;
+  benefit: BenefitType | CodeableConcept;
   /**
-   * Provider network tier (`"in-network"` or `"out-of-network"`).
+   * Provider network tier (`"in-network"`, `"out-of-network"`, or `"other"`).
    */
   network: NetworkTier;
   /**
@@ -418,7 +422,56 @@ export type AdministrativeGender =
   | "unknown";
 
 /**
- * Member relationship to the policy subscriber
+ * FHIR R4 `Coding` used inside custom `CodeableConcept` escapes (`member.relationship`,
+ * `planType`, and `costSharing[].benefit`).
+ *
+ * Cross-field rule: at least one of `system`, `code`, or `display` MUST be present.
+ */
+export interface Coding {
+  /**
+   * Optional CodeSystem URI (`1..=160` UTF-8 bytes, no ASCII control characters).
+   * @maxLength 160
+   * @example "http://terminology.hl7.org/CodeSystem/v3-ActCode"
+   */
+  system?: string;
+  /**
+   * Optional code symbol within `system` (`1..=64` UTF-8 bytes, no ASCII control characters).
+   * @maxLength 64
+   * @example "PUBLICPOL"
+   */
+  code?: string;
+  /**
+   * Optional human-readable display string (`1..=128` UTF-8 bytes, no ASCII control characters).
+   * @maxLength 128
+   * @example "public healthcare"
+   */
+  display?: string;
+}
+
+/**
+ * FHIR R4 `CodeableConcept` escape hatch for `member.relationship`, `planType`, and
+ * `costSharing[].benefit` (supports `0..=4` codings and/or free-text `text`, with zero
+ * synthetic URIs).
+ *
+ * Cross-field rule: at least one of non-empty `coding` or non-empty `text` MUST be present.
+ */
+export interface CodeableConcept {
+  /**
+   * Optional coded representations (`1..=4` entries; empty array `[]` is rejected).
+   * @minItems 1
+   * @maxItems 4
+   */
+  coding?: Coding[];
+  /**
+   * Optional plain-text representation (`1..=128` UTF-8 bytes, no ASCII control characters).
+   * @maxLength 128
+   * @example "Original Medicare (Part A & B)"
+   */
+  text?: string;
+}
+
+/**
+ * Member relationship to the policy subscriber — all 7 HL7 R4 codes
  * (`http://terminology.hl7.org/CodeSystem/subscriber-relationship`).
  */
 export type SubscriberRelationship =
@@ -428,17 +481,27 @@ export type SubscriberRelationship =
   | "spouse"
   /** Dependent child of subscriber. @code http://terminology.hl7.org/CodeSystem/subscriber-relationship|child */
   | "child"
+  /** Parent of subscriber. @code http://terminology.hl7.org/CodeSystem/subscriber-relationship|parent */
+  | "parent"
+  /** Common law spouse of subscriber. @code http://terminology.hl7.org/CodeSystem/subscriber-relationship|common */
+  | "common"
+  /** Injured party. @code http://terminology.hl7.org/CodeSystem/subscriber-relationship|injured */
+  | "injured"
   /** Other covered dependent relationship. @code http://terminology.hl7.org/CodeSystem/subscriber-relationship|other */
   | "other";
 
 /**
- * Coverage status (`http://hl7.org/fhir/fm-status`).
+ * Coverage status — all 4 FHIR R4 `required` `fm-status` codes (`http://hl7.org/fhir/fm-status`).
  */
 export type CoverageStatus =
   /** Coverage is active (`InsurancePlan.status = "active"`). @code http://hl7.org/fhir/fm-status|active */
   | "active"
   /** Coverage has been cancelled (`InsurancePlan.status = "retired"`). @code http://hl7.org/fhir/fm-status|cancelled */
-  | "cancelled";
+  | "cancelled"
+  /** Coverage is in draft (`InsurancePlan.status = "draft"`). @code http://hl7.org/fhir/fm-status|draft */
+  | "draft"
+  /** Coverage was entered in error (`InsurancePlan.status = "retired"`). @code http://hl7.org/fhir/fm-status|entered-in-error */
+  | "entered-in-error";
 
 /**
  * Health insurance plan product type (`https://lab.smarthealth.cards/CodeSystem/insurance-plan-type`,
@@ -501,13 +564,16 @@ export type BenefitType =
   | "oop-max-fam";
 
 /**
- * Provider network tier (`http://terminology.hl7.org/CodeSystem/applicability`).
+ * Provider network tier — all 3 FHIR R4 `required` `insuranceplan-applicability` codes
+ * (`http://terminology.hl7.org/CodeSystem/applicability`).
  */
 export type NetworkTier =
   /** In-network participating provider. @code http://terminology.hl7.org/CodeSystem/applicability|in-network */
   | "in-network"
   /** Out-of-network non-participating provider. @code http://terminology.hl7.org/CodeSystem/applicability|out-of-network */
-  | "out-of-network";
+  | "out-of-network"
+  /** Other network tier / applicability. @code http://terminology.hl7.org/CodeSystem/applicability|other */
+  | "other";
 
 /**
  * Cost-sharing valuation mode (`https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind`).

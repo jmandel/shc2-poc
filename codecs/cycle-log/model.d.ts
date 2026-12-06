@@ -17,11 +17,12 @@
  *   Absence never means "no". Canonical form omits absent and empty optional fields.
  * - An EXPLICIT NEGATIVE is always its own value ("no-bleeding", pain 0,
  *   sex "none", a medication "not-taken", a boolean `false`, ...).
- * - Concepts use readable built-in keywords in built-in slots (`SymptomKind`,
- *   `MedicationKind`, `ConditionKind`, `Mucus`, `Sex`, `Mood`, `Energy`,
- *   `ProcedureKind`, `IntervalKind`, `ExcludeReason`, coded `Answer` values), and
- *   standard FHIR R4 `CodeableConcept` objects (`{ coding: [Coding]; text?: string }`
- *   or text-only `{ text: string }`) everywhere else and as escapes.
+ * - Concepts use readable built-in keywords in built-in slots (`Bleeding`,
+ *   `SymptomKind`, `MedicationKind`, `ConditionKind`, `Mucus`, `Sex`, `Mood`,
+ *   `Energy`, `ProcedureKind`, `IntervalKind`, `ExcludeReason`, coded `Answer`
+ *   values), and standard FHIR R4 `CodeableConcept` objects
+ *   (`{ coding: [Coding]; text?: string }` or text-only `{ text: string }`)
+ *   everywhere else and as escapes.
  *   For built-in concepts, `coding[0].display` is optional on input and stripped in
  *   canonical form, and `text` is not allowed. For any non-built-in escape coding
  *   (whether SNOMED CT, LOINC, RxNorm, ICD-10-CM, ATC, NDC, or an app URI), both
@@ -71,15 +72,17 @@ export interface CycleLog {
   reduced?: boolean;
   /**
    * Conditions the person reports having (background context such as PCOS or
-   * fibroids). Not recorded: [] or absent. Explicit negative: status "resolved".
+   * fibroids). Not recorded: [] or absent. Explicit negative: status "resolved" or "inactive".
    * A condition stated more than once (even differently) is carried as stated.
    */
   conditions?: ConditionEntry[];
   /**
-   * Menstrual bleeding entries. Omitted dates: not recorded. Explicit negative:
-   * "no-bleeding" (or "flow-none").
+   * Menstrual bleeding entries: a built-in keyword (`Bleeding`) or any FHIR
+   * `CodeableConcept` as an escape (emitted verbatim on `menstrual-flow`
+   * `Observation.valueCodeableConcept`). Omitted dates: not recorded. Explicit
+   * negative: "no-bleeding" (or "flow-none").
    */
-  bleeding?: ObservationEntry<Bleeding>[];
+  bleeding?: ObservationEntry<Bleeding | CodeableConcept>[];
   /**
    * Collected menstrual fluid entries, whole mL (a smart or graduated cup). Fluid,
    * not blood: the blood fraction varies widely between people, so a fluid volume
@@ -174,6 +177,13 @@ export interface CycleLog {
    * @maxItems 32
    */
   custom?: CustomSeries[];
+  /**
+   * Optional embedded SMART Health Link (`shlink`) carried alongside or in place
+   * of clinical tracking data. Clinical-only models decode to a bare FHIR R4
+   * `Bundle`; clinical + `shlink` models decode to `{ bundle, shlink }`; a
+   * link-only model (`{ shlink }` with no clinical fields) decodes to `{ shlink }`.
+   */
+  shlink?: ShlInput;
 }
 
 /* ======================================================================== */
@@ -702,18 +712,26 @@ export type Energy =
   /** 4 of 4. */
   | "energized";
 
-/** Contraceptive pill log for one day. */
+/**
+ * Contraceptive pill log for one day (`Observation.valueBoolean` on `contraceptive-pill-taken`).
+ * @profile-fixed cycle-log-pill fixes `Observation.valueBoolean` to true (taken) or false (missed).
+ */
 export type PillLog =
   /** The pill was taken. */
   | "taken"
   /** The pill was missed (explicit negative). */
   | "missed";
 
-/** Whether a medication was taken on a day. */
+/**
+ * Whether a medication dose was taken on a day, constrained by the closed
+ * `cycle-log-medication` daily-adherence FHIR profile (`MedicationStatement.status`
+ * maps `"taken"` to `"completed"` and `"not-taken"` to `"not-taken"`).
+ * @profile-fixed cycle-log-medication fixes daily per-dose adherence to taken (`completed`) vs missed (`not-taken`).
+ */
 export type MedStatus =
-  /** Taken. */
+  /** Taken (`MedicationStatement.status = "completed"`). */
   | "taken"
-  /** Explicitly not taken (a missed dose). */
+  /** Explicitly not taken, i.e. a missed dose (`MedicationStatement.status = "not-taken"`). */
   | "not-taken";
 
 /** Temperature unit (UCUM). */
@@ -792,12 +810,78 @@ export type ProcedureKind =
   /** Uterine artery embolization. @code 312138002 */
   | "uterine-artery-embolization";
 
-/** A reported condition's status, as the person states it. */
+/** A reported condition's clinical status (`Condition.clinicalStatus`, all 6 FHIR R4 `condition-clinical` codes). */
 export type ConditionStatus =
-  /** The person has it now. */
+  /** The person is currently experiencing the condition. @code http://terminology.hl7.org/CodeSystem/condition-clinical|active */
   | "active"
-  /** The person had it and it is over (explicit negative for now). */
+  /** Re-occurrence of a previously resolved condition. @code http://terminology.hl7.org/CodeSystem/condition-clinical|recurrence */
+  | "recurrence"
+  /** Return of a condition after a period of improvement or remission. @code http://terminology.hl7.org/CodeSystem/condition-clinical|relapse */
+  | "relapse"
+  /** No longer experiencing the condition with no appreciable ongoing risk. @code http://terminology.hl7.org/CodeSystem/condition-clinical|inactive */
+  | "inactive"
+  /** Not presently experiencing the condition, with reasonable expectation it may recur. @code http://terminology.hl7.org/CodeSystem/condition-clinical|remission */
+  | "remission"
+  /** The person had it and it is over (explicit negative for now). @code http://terminology.hl7.org/CodeSystem/condition-clinical|resolved */
   | "resolved";
+
+/* ======================================================================== */
+/* Embedded SMART Health Link                                                */
+/* ======================================================================== */
+
+/**
+ * Exact 43-character unpadded base64url encoding (`[A-Za-z0-9_-]{43}`) of a
+ * 32-byte (256-bit) AES-256-GCM key with zero trailing padding bits.
+ * @maxLength 43
+ * @example "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA"
+ */
+export type Base64UrlKey = string;
+
+/**
+ * Non-negative integer UNIX epoch timestamp in whole seconds.
+ * @minimum 0
+ * @example 1798761600
+ */
+export type UnixEpochSeconds = number;
+
+/**
+ * Embedded SMART Health Link (`shlink`) payload encoded with `shc2_codec_kit::shlink`.
+ * Carried alongside clinical tracking data (`{ bundle, shlink }`) or standalone (`{ shlink }`).
+ */
+export interface ShlInput {
+  /**
+   * Manifest URL (`1..=512` UTF-8 bytes, no NUL bytes). Leading `"https://"` followed
+   * by at least one byte is elided into a 1-bit wire flag; bare `"https://"` is rejected.
+   * @maxLength 512
+   * @example "https://shl.example.org/m/k9x2v4p8q1r7n5m3"
+   */
+  url: string;
+  /**
+   * Exact 43-character unpadded base64url encoding of the 32-byte AES-256-GCM key
+   * (trailing 2 unused bits of character 42 must be zero).
+   * @maxLength 43
+   */
+  key: Base64UrlKey;
+  /**
+   * Optional expiration timestamp in whole UNIX epoch seconds. Omitted: no expiration.
+   * @minimum 0
+   * @example 1798761600
+   */
+  exp?: UnixEpochSeconds;
+  /**
+   * Optional SMART Health Link flags (`1..=16` UTF-8 bytes, no NUL bytes; `"L"`, `"P"`,
+   * and `"LP"` pack into 2 bits without using the string pool). Omitted: not emitted.
+   * @maxLength 16
+   * @example "LP"
+   */
+  flag?: string;
+  /**
+   * Optional human-readable label (`1..=128` UTF-8 bytes, no NUL bytes). Omitted: not emitted.
+   * @maxLength 128
+   * @example "Full OB-GYN Cycle Chart"
+   */
+  label?: string;
+}
 
 /* ======================================================================== */
 /* Screening questions                                                       */
@@ -806,6 +890,7 @@ export type ConditionStatus =
 /**
  * Screening questions (LOINC). A coded question's `value` is one of its answer
  * names (or any `CodeableConcept` as an escape); a numeric question's `value` is an integer.
+ * @profile-fixed Fixed set of 7 LOINC screening-question shortcuts; any other question uses `custom[]`.
  */
 export type Question =
   /** Usual cycle length over the last year. Answer: `UsualCycleLength`. @code http://loinc.org|64700-8 */
@@ -823,7 +908,10 @@ export type Question =
   /** Age in years at the first period. Answer: integer 0-100. @code http://loinc.org|63888-2 @minimum 0 @maximum 100 */
   | "age-at-menarche";
 
-/** Answers to "usual-cycle-length". */
+/**
+ * Built-in answers to "usual-cycle-length" (`Answer.value` also accepts any `CodeableConcept` escape).
+ * @profile-fixed Built-in shortcut enum for `Answer.value` (which accepts `CodeableConcept` escapes).
+ */
 export type UsualCycleLength =
   /** Less than 21 days. @code http://loinc.org|LA14649-0 */
   | "<21"
@@ -842,14 +930,20 @@ export type UsualCycleLength =
   /** Don't know. @code http://loinc.org|LA12688-0 */
   | "dont-know";
 
-/** Answers to "period-in-last-year". */
+/**
+ * Built-in answers to "period-in-last-year" (`Answer.value` also accepts any `CodeableConcept` escape).
+ * @profile-fixed Built-in shortcut enum for `Answer.value` (which accepts `CodeableConcept` escapes).
+ */
 export type YesNo =
   /** Yes. @code http://loinc.org|LA33-6 */
   | "yes"
   /** No (explicit negative). @code http://loinc.org|LA32-8 */
   | "no";
 
-/** Answers to "periods-stopped". */
+/**
+ * Built-in answers to "periods-stopped" (`Answer.value` also accepts any `CodeableConcept` escape).
+ * @profile-fixed Built-in shortcut enum for `Answer.value` (which accepts `CodeableConcept` escapes).
+ */
 export type PeriodsStopped =
   /** Yes, no menstrual periods. @code http://loinc.org|LA14656-5 */
   | "yes-no-periods"

@@ -2,8 +2,8 @@
  * pgx-cpic model specification, canonical bit-packed wire encoder/decoder,
  * and FHIR R4 Bundle -> PgxPanel lossless round-trip extractor.
  */
-import type { GeneSpec, PgxGene, PgxGeneResult, PgxPanel, ShLink } from "./model.d.ts";
-export type { ShLink } from "./model.d.ts";
+import type { CodeableConcept, Coding, GeneSpec, PgxGene, PgxGeneResult, PgxPanel, ShLink } from "./model.d.ts";
+export type { CodeableConcept, Coding, PgxGene, PgxGeneResult, PgxPanel, ShLink } from "./model.d.ts";
 
 export const CODEC_PROVENANCE_SYSTEM = "https://lab.smarthealth.cards/CodeSystem/codec-provenance";
 export const CPIC_PROVENANCE_TAG = {
@@ -477,6 +477,9 @@ export function encodePanel(panel: PgxPanel): Uint8Array {
   const byIdx = new Map<number, string>();
   let geneMask = 0;
   for (const r of panel.results) {
+    if (typeof r.gene !== "string") {
+      throw new Error("TS reference encodePanel supports built-in genes only; use WASM shc_encode for custom CodeableConcept genes");
+    }
     const spec = GENE_BY_NAME.get(r.gene);
     if (!spec) throw new Error(`unknown gene: ${r.gene}`);
     if (byIdx.has(spec.index)) throw new Error(`duplicate gene: ${r.gene}`);
@@ -656,9 +659,9 @@ export function decodeWire(bytes: Uint8Array): PgxPanel {
   for (const rIdx of escapeIndices) {
     const r = results[rIdx]!;
     const s = readStr(64);
-    const spec = GENE_BY_NAME.get(r.gene)!;
+    const spec = GENE_BY_NAME.get(r.gene as PgxGene)!;
     if (spec.diplotypes.some((d) => d.diplotype === s)) {
-      throw new Error(`non-canonical escape for built-in diplotype ${r.gene} ${s}`);
+      throw new Error(`non-canonical escape for built-in diplotype ${String(r.gene)} ${s}`);
     }
     r.diplotype = s;
   }
@@ -730,7 +733,7 @@ export function decodeWire(bytes: Uint8Array): PgxPanel {
 }
 
 /**
- * Extracts a PgxPanel back out of a decoded FHIR R4 Bundle OR 1A `{ bundle, shlink }` envelope
+ * Extracts a PgxPanel back out of a decoded FHIR R4 Bundle OR `{ bundle, shlink }` card contents
  * to verify 100% lossless round-trip of patient, lab, testDate, every gene/diplotype, and shlink.
  */
 export function extractPanelFromBundle(output: any): PgxPanel {
@@ -759,10 +762,27 @@ export function extractPanelFromBundle(output: any): PgxPanel {
     const geneComp = r.component?.find((c: any) =>
       c.code?.coding?.some((k: any) => k.system === "http://loinc.org" && k.code === "48018-6"),
     );
-    const gene = geneComp?.valueCodeableConcept?.text as PgxGene | undefined;
+    const vcc = geneComp?.valueCodeableConcept;
     const diplotype = r.valueCodeableConcept?.text as string | undefined;
-    if (!gene || !diplotype) throw new Error("genotype observation missing gene or diplotype");
-    results.push({ gene, diplotype });
+    if (!vcc || !diplotype) throw new Error("genotype observation missing gene or diplotype");
+    if (typeof r.id === "string" && r.id.startsWith("geno-custom-")) {
+      const cc: CodeableConcept = {};
+      if (Array.isArray(vcc.coding) && vcc.coding.length > 0) {
+        cc.coding = vcc.coding.map((c: any) => {
+          const co: Coding = {};
+          if (c.system !== undefined) co.system = c.system;
+          if (c.code !== undefined) co.code = c.code;
+          if (c.display !== undefined) co.display = c.display;
+          return co;
+        });
+      }
+      if (vcc.text !== undefined) cc.text = vcc.text;
+      results.push({ gene: cc, diplotype });
+    } else {
+      const gene = vcc.text as PgxGene | undefined;
+      if (!gene) throw new Error("built-in genotype observation missing gene text");
+      results.push({ gene, diplotype });
+    }
   }
 
   const panel: PgxPanel = { patient, testDate: report.effectiveDateTime, results };
@@ -779,10 +799,14 @@ export function extractPanelFromBundle(output: any): PgxPanel {
   return panel;
 }
 
-/** Canonicalizes a PgxPanel by sorting results into canonical PGX_GENES order. */
+/** Canonicalizes a PgxPanel by sorting built-in results into canonical PGX_GENES order followed by custom genes in input order. */
 export function canonicalizePanel(panel: PgxPanel): PgxPanel {
   const order = new Map<string, number>(PGX_GENES.map((g, i) => [g, i]));
-  const sorted = [...panel.results].sort((a, b) => (order.get(a.gene) ?? 99) - (order.get(b.gene) ?? 99));
+  const builtins = panel.results
+    .filter((r) => typeof r.gene === "string")
+    .sort((a, b) => (order.get(a.gene as string) ?? 99) - (order.get(b.gene as string) ?? 99));
+  const customs = panel.results.filter((r) => typeof r.gene !== "string");
+  const sorted = [...builtins, ...customs];
   const out: PgxPanel = {
     patient: {
       ...(panel.patient.family !== undefined ? { family: panel.patient.family } : {}),

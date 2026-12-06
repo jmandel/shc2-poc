@@ -1,4 +1,5 @@
 import type {
+  CodeableConcept,
   DentalChart,
   PeriodontalSummary,
   RestorativeKind,
@@ -22,7 +23,7 @@ export const TOOTH_STATUSES: readonly ToothStatus[] = [
   "root-tip",
 ] as const;
 
-export const SURFACES: readonly Surface[] = ["M", "O", "D", "B", "L"] as const;
+export const SURFACES: readonly Surface[] = ["M", "O", "D", "B", "L", "I", "F", "R"] as const;
 
 export const RESTORATIVE_KINDS: readonly RestorativeKind[] = [
   "amalgam",
@@ -99,16 +100,30 @@ function isValidIsoDate(s: string, minYear: number, maxYear: number): boolean {
   return d >= 1 && d <= dim;
 }
 
-function canonicalSurfaces(arr: Surface[], label: string): Surface[] {
-  if (!Array.isArray(arr) || arr.length === 0) throw new Error(`${label} must be a non-empty Surface[]`);
+function isCodeableConcept(v: unknown): v is CodeableConcept {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const cc = v as CodeableConcept;
+  return (Array.isArray(cc.coding) && cc.coding.length > 0) || (typeof cc.text === "string" && cc.text.length > 0);
+}
+
+function canonicalSurfaces(arr: Array<Surface | CodeableConcept>, label: string): Array<Surface | CodeableConcept> {
+  if (!Array.isArray(arr) || arr.length === 0) throw new Error(`${label} must be a non-empty surface array`);
   let mask = 0;
+  const custom: CodeableConcept[] = [];
   for (const s of arr) {
-    const idx = SURFACES.indexOf(s);
-    if (idx < 0) throw new Error(`${label} contains invalid surface: ${String(s)}`);
-    if (mask & (1 << idx)) throw new Error(`${label} contains duplicate surface: ${s}`);
-    mask |= 1 << idx;
+    if (typeof s === "string") {
+      const idx = SURFACES.indexOf(s);
+      if (idx < 0) throw new Error(`${label} contains invalid surface: ${String(s)}`);
+      if (mask & (1 << idx)) throw new Error(`${label} contains duplicate surface: ${s}`);
+      mask |= 1 << idx;
+    } else if (isCodeableConcept(s)) {
+      custom.push(s);
+    } else {
+      throw new Error(`${label} contains invalid surface`);
+    }
   }
-  return SURFACES.filter((_, i) => (mask & (1 << i)) !== 0);
+  const builtIns: Array<Surface | CodeableConcept> = SURFACES.filter((_, i) => (mask & (1 << i)) !== 0);
+  return [...builtIns, ...custom];
 }
 
 /** Validates and returns a canonically ordered copy of a DentalChart. */
@@ -170,9 +185,12 @@ export function canonicalizeChart(chart: DentalChart): DentalChart {
     }
     if (seen.has(t.tooth)) throw new Error(`duplicate tooth #${t.tooth}`);
     seen.add(t.tooth);
-    if (!TOOTH_STATUSES.includes(t.status)) throw new Error(`invalid status on tooth #${t.tooth}: ${t.status}`);
+    const isCustomStatus = isCodeableConcept(t.status);
+    if (!isCustomStatus && !TOOTH_STATUSES.includes(t.status as ToothStatus)) {
+      throw new Error(`invalid status on tooth #${t.tooth}: ${String(t.status)}`);
+    }
 
-    const canProbe = t.status === "present" || t.status === "implant";
+    const canProbe = t.status === "present" || t.status === "implant" || isCustomStatus;
     const out: ToothFinding = { tooth: t.tooth, status: t.status };
 
     if (t.probingMm !== undefined) {
@@ -211,8 +229,8 @@ export function canonicalizeChart(chart: DentalChart): DentalChart {
       out.furcation = t.furcation;
     }
     if (t.caries !== undefined) {
-      if (t.status !== "present" && t.status !== "root-tip") {
-        throw new Error(`caries not allowed on ${t.status} tooth #${t.tooth}`);
+      if (t.status !== "present" && t.status !== "root-tip" && !isCustomStatus) {
+        throw new Error(`caries not allowed on ${String(t.status)} tooth #${t.tooth}`);
       }
       out.caries = canonicalSurfaces(t.caries, `tooth #${t.tooth} caries`);
     }
@@ -224,8 +242,8 @@ export function canonicalizeChart(chart: DentalChart): DentalChart {
         throw new Error(`restorations not allowed on unerupted tooth #${t.tooth}`);
       }
       const rests: ToothRestoration[] = t.restorations.map((r, i) => {
-        if (!RESTORATIVE_KINDS.includes(r.kind)) {
-          throw new Error(`invalid restoration kind on tooth #${t.tooth}[${i}]: ${r.kind}`);
+        if (!isCodeableConcept(r.kind) && !RESTORATIVE_KINDS.includes(r.kind as RestorativeKind)) {
+          throw new Error(`invalid restoration kind on tooth #${t.tooth}[${i}]: ${String(r.kind)}`);
         }
         const ro: ToothRestoration = { kind: r.kind };
         if (r.surfaces !== undefined) {
@@ -234,11 +252,17 @@ export function canonicalizeChart(chart: DentalChart): DentalChart {
         return ro;
       });
       rests.sort((a, b) => {
-        const ka = RESTORATIVE_KINDS.indexOf(a.kind);
-        const kb = RESTORATIVE_KINDS.indexOf(b.kind);
+        const ka = typeof a.kind === "string" ? RESTORATIVE_KINDS.indexOf(a.kind) : 7;
+        const kb = typeof b.kind === "string" ? RESTORATIVE_KINDS.indexOf(b.kind) : 7;
         if (ka !== kb) return ka - kb;
-        const ma = (a.surfaces ?? []).reduce((acc, s) => acc | (1 << SURFACES.indexOf(s)), 0);
-        const mb = (b.surfaces ?? []).reduce((acc, s) => acc | (1 << SURFACES.indexOf(s)), 0);
+        const ma = (a.surfaces ?? []).reduce(
+          (acc, s) => (typeof s === "string" ? acc | (1 << SURFACES.indexOf(s)) : acc),
+          0,
+        );
+        const mb = (b.surfaces ?? []).reduce(
+          (acc, s) => (typeof s === "string" ? acc | (1 << SURFACES.indexOf(s)) : acc),
+          0,
+        );
         return ma - mb;
       });
       out.restorations = rests;
@@ -345,7 +369,10 @@ export function bundleToModel(bundle: any): DentalChart {
     const id: string = r.id;
     if (id.startsWith("tooth-")) {
       const n = getToothNum(r);
-      const status = r.valueCodeableConcept?.coding?.find((c: any) => c.system === CODE_SYSTEM)?.code as ToothStatus;
+      const builtin = r.valueCodeableConcept?.coding?.find(
+        (c: any) => c.system === CODE_SYSTEM && TOOTH_STATUSES.includes(c.code),
+      )?.code as ToothStatus | undefined;
+      const status: ToothStatus | CodeableConcept = builtin ?? r.valueCodeableConcept;
       toothMap.set(n, { tooth: n, status });
     }
   }
@@ -384,16 +411,38 @@ export function bundleToModel(bundle: any): DentalChart {
       const n = getToothNum(r);
       const tf = toothMap.get(n);
       if (!tf) throw new Error(`caries-${n} without tooth-${n}`);
-      tf.caries = (r.valueCodeableConcept?.coding ?? []).map((c: any) => c.code.replace("surface-", "") as Surface);
+      const surfCodings = (r.valueCodeableConcept?.coding ?? []).filter(
+        (c: any) => c.system === CODE_SYSTEM && typeof c.code === "string" && c.code.startsWith("surface-"),
+      );
+      if (surfCodings.length > 0 && surfCodings.length === (r.valueCodeableConcept?.coding?.length ?? 0)) {
+        tf.caries = surfCodings.map((c: any) => c.code.replace("surface-", "") as Surface);
+      } else {
+        tf.caries = [r.valueCodeableConcept];
+      }
     } else if (id.startsWith("restoration-")) {
       const n = getToothNum(r);
       const tf = toothMap.get(n);
       if (!tf) throw new Error(`restoration-${n} without tooth-${n}`);
-      const kind = (r.code?.coding?.[0]?.code ?? "").replace("restoration-", "") as RestorativeKind;
-      const surfCodings = (r.valueCodeableConcept?.coding ?? []).filter((c: any) => c.code.startsWith("surface-"));
+      const builtinKind = r.code?.coding?.find(
+        (c: any) => c.system === CODE_SYSTEM && typeof c.code === "string" && c.code.startsWith("restoration-"),
+      )?.code;
+      const kind: RestorativeKind | CodeableConcept = builtinKind
+        ? (builtinKind.replace("restoration-", "") as RestorativeKind)
+        : r.code;
+      const isFullTooth =
+        r.valueCodeableConcept?.coding?.length === 1 &&
+        r.valueCodeableConcept.coding[0].system === CODE_SYSTEM &&
+        r.valueCodeableConcept.coding[0].code === "full-tooth";
       const rest: ToothRestoration = { kind };
-      if (surfCodings.length > 0) {
-        rest.surfaces = surfCodings.map((c: any) => c.code.replace("surface-", "") as Surface);
+      if (!isFullTooth) {
+        const surfCodings = (r.valueCodeableConcept?.coding ?? []).filter(
+          (c: any) => c.system === CODE_SYSTEM && typeof c.code === "string" && c.code.startsWith("surface-"),
+        );
+        if (surfCodings.length > 0 && surfCodings.length === (r.valueCodeableConcept?.coding?.length ?? 0)) {
+          rest.surfaces = surfCodings.map((c: any) => c.code.replace("surface-", "") as Surface);
+        } else {
+          rest.surfaces = [r.valueCodeableConcept];
+        }
       }
       tf.restorations ??= [];
       tf.restorations.push(rest);

@@ -203,6 +203,14 @@ export interface PedigreeMember {
    */
   vitalStatus: VitalStatus;
   /**
+   * Optional FHIR R4 `FamilyMemberHistory.status` (`http://hl7.org/fhir/history-status`, required)
+   * for non-proband family members (`members[1..]`).
+   * Omitted or `"completed"`: emits `"status": "completed"` (default, 0 extra wire bits).
+   * Cross-field rule: non-completed values (`"partial"`, `"entered-in-error"`, `"health-unknown"`)
+   * are ONLY allowed on non-proband members (`members[1..]`).
+   */
+  status?: FamilyHistoryStatus;
+  /**
    * Optional age in whole years (`0..=120`): current age when `vitalStatus === "living"`,
    * age at death when `vitalStatus === "deceased"`, or last known age when `"unknown"`.
    * Maps to `Patient.extension[pedigree-age-years]` (proband) or `FamilyMemberHistory.ageAge` /
@@ -226,11 +234,13 @@ export interface PedigreeMember {
    */
   deceasedYear?: number;
   /**
-   * Relationship to the proband (`http://terminology.hl7.org/CodeSystem/v3-RoleCode`).
+   * Relationship to the proband (`http://terminology.hl7.org/CodeSystem/v3-RoleCode`) or a
+   * standard FHIR R4 `CodeableConcept` escape (e.g., exact `v3-RoleCode` codes like `GRNDDAU`,
+   * `GRNDSON`, `STPMTH`, or `{ text }`).
    * MUST be `"self"` for `members[0]` and MUST NOT be `"self"` for `members[1..]`.
    * Maps to `FamilyMemberHistory.relationship` for relatives.
    */
-  relationToProband: RelationToProband;
+  relationToProband: RelationToProband | CodeableConcept;
   /**
    * Optional zero-based index into `members[]` referencing this individual's biological/pedigree mother.
    * Cross-field rules: MUST satisfy `0 <= motherIndex < members.length`, `motherIndex !== index`,
@@ -319,10 +329,12 @@ export interface PersonName {
  */
 export interface PedigreeCondition {
   /**
-   * Built-in hereditary/chronic condition slug (mapped to SNOMED CT `http://snomed.info/sct` on decode)
-   * or `"other"` for a custom free-text condition.
+   * Built-in hereditary/chronic condition slug (mapped to SNOMED CT `http://snomed.info/sct` on decode),
+   * `"other"` for a legacy free-text condition with `customLabel`, or a standard FHIR R4
+   * `CodeableConcept` escape carrying structured SNOMED/ICD-10/MONDO/OMIM `coding[]` and/or `text`.
+   * Cross-field rule: `customLabel` MUST NOT be combined with a `CodeableConcept` escape (use `text` instead).
    */
-  condition: HereditaryCondition;
+  condition: HereditaryCondition | CodeableConcept;
   /**
    * Optional free-text subtype or custom condition label (`1..=96` UTF-8 bytes).
    * Cross-field rule: REQUIRED when `condition === "other"`; optional subtype/detail
@@ -378,14 +390,85 @@ export interface GeneticVariant {
    */
   variant?: string;
   /**
-   * Clinical interpretation / segregation status of the variant for this individual.
-   * Maps to LOINC `53037-8` clinical significance component and `valueCodeableConcept`
-   * (`LA9633-4` Present vs `LA9634-2` Absent).
+   * Clinical interpretation / segregation status of the variant for this individual: a built-in
+   * `VariantStatus` keyword or a standard FHIR R4 `CodeableConcept` escape.
+   * Maps to LOINC `53037-8` clinical significance component (and `valueCodeableConcept`
+   * `LA9633-4` Present vs `LA9634-2` Absent for built-in statuses).
    */
-  status: VariantStatus;
+  status: VariantStatus | CodeableConcept;
 }
 
 /* ── Coded concepts, enumerations & escapes ── */
+
+/**
+ * Standard FHIR R4 `Coding` entry carried inside a `CodeableConcept` escape hatch.
+ *
+ * Cross-field rule: At least one of `system`, `code`, or `display` MUST be present.
+ * All present strings MUST be non-empty valid UTF-8 with no ASCII control characters
+ * (`< 0x20` or `0x7F`). Zero synthetic or placeholder URIs are fabricated by the codec.
+ */
+export interface Coding {
+  /**
+   * Code system URI (e.g., `"http://terminology.hl7.org/CodeSystem/v3-RoleCode"`,
+   * `"http://snomed.info/sct"`, `"http://hl7.org/fhir/sid/icd-10-cm"`, `"http://purl.obolibrary.org/obo/mondo.owl"`,
+   * `"https://www.omim.org"`, `"http://loinc.org"`), `1..=128` UTF-8 bytes.
+   * @maxLength 128
+   * @example "http://terminology.hl7.org/CodeSystem/v3-RoleCode"
+   */
+  system?: string;
+  /**
+   * Code symbol within `system`, `1..=64` UTF-8 bytes.
+   * @maxLength 64
+   * @example "GRNDDAU"
+   */
+  code?: string;
+  /**
+   * Human-readable offline display label, `1..=128` UTF-8 bytes.
+   * @maxLength 128
+   * @example "granddaughter"
+   */
+  display?: string;
+}
+
+/**
+ * Standard FHIR R4 `CodeableConcept` escape hatch accepted on all 3 clinical pedigree coded enums
+ * (`relationToProband`, `conditions[].condition`, and `variants[].status`).
+ *
+ * Wire encoding: signalled by the field's highest bitfield sentinel (`2^k - 1`), followed by
+ * `ncodings` (`3` bits, `0..=4`), `has_text` (`1` bit), per-coding `(has_system, has_code, has_display)`
+ * flags, and pooled UTF-8 strings.
+ *
+ * Cross-field rule: At least one of non-empty `coding` (`1..=4` entries) or non-empty `text`
+ * MUST be present. When `coding` is present, it MUST contain at least 1 entry.
+ */
+export interface CodeableConcept {
+  /**
+   * Optional coded representations (`1..=4` entries when present; omit when absent).
+   * @minItems 1
+   * @maxItems 4
+   */
+  coding?: Coding[];
+  /**
+   * Optional human-readable text preserved offline (`1..=240` UTF-8 bytes, no ASCII control
+   * characters).
+   * @maxLength 240
+   * @example "Maternal granddaughter"
+   */
+  text?: string;
+}
+
+/**
+ * FHIR R4 required `FamilyMemberHistory.status` (`http://hl7.org/fhir/history-status`).
+ */
+export type FamilyHistoryStatus =
+  /** Some health information is known and captured, but not complete. @code http://hl7.org/fhir/history-status|partial */
+  | "partial"
+  /** All available related health information is captured (default when omitted). @code http://hl7.org/fhir/history-status|completed */
+  | "completed"
+  /** This instance should not have been part of this patient's medical record. @code http://hl7.org/fhir/history-status|entered-in-error */
+  | "entered-in-error"
+  /** Health information for this family member is unavailable/unknown. @code http://hl7.org/fhir/history-status|health-unknown */
+  | "health-unknown";
 
 /** Administrative sex (`http://hl7.org/fhir/administrative-gender`). */
 export type AdministrativeSex =
@@ -398,7 +481,10 @@ export type AdministrativeSex =
   /** Unknown. @code http://hl7.org/fhir/administrative-gender|unknown */
   | "unknown";
 
-/** Vital status of a pedigree individual. */
+/**
+ * Vital status of a pedigree individual (maps directly to FHIR R4 `deceasedBoolean`: `false`, `true`, or omitted).
+ * @profile-fixed Closed FHIR R4 boolean tri-state (`deceased[x]` is `boolean` / `Age` / `date`, not a `CodeableConcept`).
+ */
 export type VitalStatus =
   /** Alive at the time the pedigree was recorded (`deceasedBoolean: false`). */
   | "living"
@@ -590,7 +676,10 @@ export type BuiltInGene =
   /** Serine/threonine kinase 11. @code http://www.genenames.org/geneId|HGNC:11389 */
   | "STK11";
 
-/** Clinical classification / familial segregation status of a genetic variant finding. */
+/**
+ * Clinical classification / familial segregation status of a genetic variant finding.
+ * Fields accepting `VariantStatus` also accept a `CodeableConcept` escape.
+ */
 export type VariantStatus =
   /** Pathogenic variant present. @code http://loinc.org|LA6668-3 */
   | "pathogenic"
@@ -601,7 +690,13 @@ export type VariantStatus =
   /** Obligate carrier inferred from pedigree segregation. @code https://lab.smarthealth.cards/CodeSystem/pedigree-variant-status|obligate-carrier */
   | "obligate-carrier"
   /** Tested negative for the known familial variant (absent). @code https://lab.smarthealth.cards/CodeSystem/pedigree-variant-status|negative-tested */
-  | "negative-tested";
+  | "negative-tested"
+  /** Benign variant present. @code http://loinc.org|LA6675-8 */
+  | "benign"
+  /** Likely benign variant present. @code http://loinc.org|LA26334-5 */
+  | "likely-benign"
+  /** Confirmed carrier (e.g., heterozygous autosomal recessive or X-linked carrier). @code https://lab.smarthealth.cards/CodeSystem/pedigree-variant-status|carrier */
+  | "carrier";
 
 /* ── Embedded SMART Health Link ── */
 

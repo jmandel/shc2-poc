@@ -5,7 +5,7 @@
 import { pack, parse } from "../../src/card.ts";
 import { hex, readCodecInfo, runCodec, sha256, type CodecInfo, type CodecRun } from "../../src/host.ts";
 export { readCodecInfo, type CodecInfo };
-import type { DentalChart } from "./model.d.ts";
+import type { DentalChartInput } from "./model.d.ts";
 
 export const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
 export const MODULE_URL = new URL("./dental-chart.wasm", import.meta.url);
@@ -69,7 +69,7 @@ export function call(mod: WebAssembly.Module, fn: "shc_encode" | "shc_decode", i
 
 const enc = new TextEncoder();
 
-export function encodeModel(mod: WebAssembly.Module, chart: DentalChart | string): RawResult {
+export function encodeModel(mod: WebAssembly.Module, chart: DentalChartInput | string): RawResult {
   const json = typeof chart === "string" ? chart : JSON.stringify(chart);
   return call(mod, "shc_encode", enc.encode(json));
 }
@@ -78,11 +78,11 @@ export function decodeInput(mod: WebAssembly.Module, codecInput: Uint8Array): Ra
   return call(mod, "shc_decode", codecInput);
 }
 
-/** Encodes a DentalChart and frames it as a SHA-256 extension card (`0x00 || sha256(wasm) || payload || check2`). */
+/** Encodes a DentalChart (or link-only { shlink }) and frames it as a SHA-256 extension card (`0x00 || sha256(wasm) || payload || check2`). */
 export async function packDentalCard(
   wasmBytes: Uint8Array,
   mod: WebAssembly.Module,
-  chart: DentalChart,
+  chart: DentalChartInput,
 ): Promise<{ codecInput: Uint8Array; card: Uint8Array; hash: Uint8Array }> {
   const res = encodeModel(mod, chart);
   if (res.status !== ST.OK) {

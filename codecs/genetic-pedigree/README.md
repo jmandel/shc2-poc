@@ -20,8 +20,8 @@
 | Name | `genetic-pedigree` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/genetic-pedigree/genetic-pedigree.wasm` |
-| SHA-256 | `f384b5b2c5da7dc0507a45784a7513de4bbc65b57631dd918ff8f5f0ffc854ef` |
-| Module size | `79,664` B (`33,503` B brotli) |
+| SHA-256 | `c31f9f1804476ba529eb37283614d53a20da19f2707d455dcc00adb32ee49300` |
+| Module size | `88,970` B (`37,005` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `256` pages (`16` MiB) |
 | Canonical | `true` |
@@ -51,9 +51,9 @@ Four sample records live in [`examples/`](./examples/):
 <!-- gen:sizes:genetic-pedigree -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `brca1-hboc-3gen` | 24 | 33,548 | 3,002 | > Version 40 | 538 | 573 | 58.5× | Version 17-L / Version 19-M |
-| `lynch-syndrome-4gen` | 28 | 38,121 | 2,992 | > Version 40 | 503 | 538 | 70.9× | Version 16-L / Version 19-M |
-| `hcm-cardiomyopathy-family` | 19 | 25,642 | 2,488 | Version 37-L | 406 | 441 | 58.1× | Version 15-L / Version 17-M |
+| `brca1-hboc-3gen` | 24 | 33,548 | 3,002 | > Version 40 | 540 | 575 | 58.3× | Version 17-L / Version 19-M |
+| `lynch-syndrome-4gen` | 28 | 38,121 | 2,992 | > Version 40 | 505 | 540 | 70.6× | Version 16-L / Version 19-M |
+| `hcm-cardiomyopathy-family` | 19 | 25,642 | 2,488 | Version 37-L | 408 | 443 | 57.9× | Version 15-L / Version 17-M |
 | `minimal-nuclear-trio` | 4 | 4,128 | 826 | Version 21-L | 64 | 99 | 41.7× | Version 7-L / Version 8-M |
 <!-- /gen -->
 

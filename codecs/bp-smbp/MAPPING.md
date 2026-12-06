@@ -81,14 +81,14 @@ For each reading `i` in `readings[]`:
 - `subject`: `{"reference":"resource:0"}`
 - `effectiveDateTime`: local ISO minute timestamp `YYYY-MM-DDTHH:MM±HH:MM`
 - `note` *(when `reading.note` present)*: `[{"text": <note>}]`
-- `bodySite` *(when effective `arm` present — reading override or `defaultArm`)*: SNOMED CT `368208006` (*Left upper arm structure*) or `368209003` (*Right upper arm structure*)
+- `bodySite` *(when effective `arm` present — reading override or `defaultArm`)*: SNOMED CT `368208006` (*Left upper arm structure*) or `368209003` (*Right upper arm structure*), or the lossless custom `CodeableConcept` (`{ coding?, text? }`) when escaped (e.g., wrist, forearm, thigh, ankle, or free-text)
 - `device` *(when `device` present)*: `{"reference":"resource:1"}`
 - `component[]` (in exact order):
   1. `LOINC#8480-6` (*Systolic blood pressure*): exact integer `systolicMmHg` in `mm[Hg]`
   2. `LOINC#8462-4` (*Diastolic blood pressure*): exact integer `diastolicMmHg` in `mm[Hg]`
   3. *(optional)* `LOINC#8867-4` (*Heart rate*): exact integer `heartRateBpm` in `/min`
-  4. *(optional)* `LOINC#8361-8` (*Bdy position with respect to gravity*): `valueCodeableConcept` SNOMED CT `33586001` (*Sitting position*), `10904000` (*Orthostatic body position*), or `40199007` (*Supine body position*)
-  5. *(optional)* `LOINC#8358-4` (*Blood pressure device Cuff size*): `valueCodeableConcept` in `https://lab.smarthealth.cards/CodeSystem/bp-smbp` (`cuff-pediatric`, `cuff-small`, `cuff-standard`, `cuff-large`, `cuff-xl`)
+  4. *(optional)* `LOINC#8361-8` (*Bdy position with respect to gravity*): `valueCodeableConcept` SNOMED CT `33586001` (*Sitting position*), `10904000` (*Orthostatic body position*), or `40199007` (*Supine body position*), or the lossless custom `CodeableConcept` when escaped (e.g., left-lateral recumbent, semi-recumbent, Fowler's, or free-text)
+  5. *(optional)* `LOINC#8358-4` (*Blood pressure device Cuff size*): `valueCodeableConcept` in `https://lab.smarthealth.cards/CodeSystem/bp-smbp` (`cuff-pediatric`, `cuff-small`, `cuff-standard`, `cuff-large`, `cuff-xl`), or the lossless custom `CodeableConcept` when escaped (e.g., neonatal, thigh, wrist cuff, arm-circumference cm band, or free-text)
   6. *(optional)* `https://lab.smarthealth.cards/CodeSystem/bp-smbp#irregular-pulse` (*Irregular pulse detected*): `valueBoolean: true` (emitted iff `irregularPulse === true`)
 
 ## 3. Derived-Artifact Provenance

@@ -19,7 +19,7 @@ import {
   BBT_RANGE, BLEEDING, BUILTIN_CONDITIONS, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CONDITION_KEY_BY_KIND, CONDITION_KIND,
   CONDITION_STATUS, ENERGY, EXCLUDE_REASON, INTERVAL_CODE, INTERVAL_KIND, LIMITS, MAX_DATE, MAX_DAYS, MAX_FACTS,
   MED_STATUS, MEDICATION_KEY_BY_KIND, MEDICATION_KIND, MIN_DATE, MOOD, MUCUS, OBS, OVULATION_TEST, PILL_LOG, PROCEDURE,
-  PROCEDURE_CODE, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SEX, SKIN_TEMP_KIND,
+  PROCEDURE_CODE, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SEX, SHL_LIMITS, SKIN_TEMP_KIND,
   SKIN_TEMP_RANGE, SLEEP_MAX_MIN, SOURCE_NAME_MAX, SOURCE_VERSION_MAX, SYMPTOM_KEY_BY_KIND, SYMPTOM_KIND, TEST_RESULT,
   VOLUME_MAX_ML, answerKey, answerNames, conceptKey, isCodedQuestion, normalize, parseConcept, type CycleLog,
 } from "./model.ts";
@@ -245,6 +245,15 @@ export function buildSchema(typesSrc?: string): S {
   defs.FhirDate = { ...annotate(decl("FhirDate").doc), type: "string", pattern: `^${HIST_YEAR}(-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?)?$` };
   defs.FhirDateTime = { ...annotate(decl("FhirDateTime").doc), type: "string", pattern: `^${HIST_YEAR}(-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01])(T${TIME_TZ})?)?)?$` };
   defs.FhirInstant = { ...annotate(decl("FhirInstant").doc), type: "string", pattern: `^${CAL_DATE}T${TIME_TZ}$` };
+  defs.Base64UrlKey = { ...annotate(decl("Base64UrlKey").doc), type: "string", minLength: 43, maxLength: 43, pattern: "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$" };
+  defs.UnixEpochSeconds = { ...annotate(decl("UnixEpochSeconds").doc), type: "integer", minimum: 0 };
+  defs.ShlInput = obj("ShlInput", {
+    url: { type: "string", minLength: 1, maxLength: SHL_LIMITS.urlMaxBytes, pattern: "^(?!https://$)[^\\x00]+$" },
+    key: ref("Base64UrlKey"),
+    exp: ref("UnixEpochSeconds"),
+    flag: { type: "string", minLength: 1, maxLength: SHL_LIMITS.flagMaxBytes, pattern: "^[^\\x00]+$" },
+    label: { type: "string", minLength: 1, maxLength: SHL_LIMITS.labelMaxBytes, pattern: "^[^\\x00]+$" },
+  }, defs);
 
   const obsDecl = decl("ObservationEntry");
   const obsFieldDoc = (n: string) => annotate(obsDecl.fields!.find((f) => f.name === n)!.doc);
@@ -424,7 +433,7 @@ export function buildSchema(typesSrc?: string): S {
     exportedAt: ref("FhirInstant"),
     reduced: { type: "boolean" },
     conditions: { type: "array", items: ref("ConditionEntry") },
-    bleeding: obsSeries(ref("Bleeding")),
+    bleeding: codedSeries("Bleeding"),
     volume: obsSeries(int(0, VOLUME_MAX_ML)),
     pain: obsSeries(int(0, 10)),
     symptoms: codedSeries("SymptomKind"),
@@ -444,6 +453,7 @@ export function buildSchema(typesSrc?: string): S {
     procedures: { type: "array", maxItems: LIMITS.maxProcedures, items: ref("Procedure") },
     answers: { type: "array", items: ref("Answer") },
     custom: { type: "array", maxItems: LIMITS.maxCustomSeries, items: { oneOf: [ref("CustomBooleanSeries"), ref("CustomCodedSeries"), ref("CustomQuantitySeries"), ref("CustomComponentsSeries")] } },
+    shlink: ref("ShlInput"),
   }, defs);
 
   const description = [

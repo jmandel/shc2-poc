@@ -1,12 +1,98 @@
-//! Deterministic minified FHIR R4 Bundle renderer for `EcgStrip` (zero floats, fixed key order).
+//! Deterministic minified FHIR R4 Bundle (and optional embedded SMART Health Link) renderer
+//! for `EcgStrip` (zero floats, fixed key order).
 
 use crate::model::*;
 use crate::util::*;
+use shc2_codec_kit::mem::{E as KitE, St as KitSt};
 
-pub fn render_bundle<M: Mem>(mem: &mut M, strip: &EcgStrip) -> R<&'static [u8]> {
+fn kit_err(e: KitE) -> E {
+    let st = match e.st {
+        KitSt::Ok | KitSt::Malformed => St::Malformed,
+        KitSt::Unsupported => St::Unsupported,
+        KitSt::Limit => St::Limit,
+    };
+    E { st, msg: e.msg }
+}
+
+fn emit_codeable_concept<M: Mem>(mem: &mut M, b: &mut Buf, cc: &CodeableConcept) -> R<()> {
+    b.byte(mem, b'{')?;
+    let has_coding = cc.ncodings > 0;
+    if has_coding {
+        b.s(mem, b"\"coding\":[")?;
+        for i in 0..cc.ncodings {
+            if i > 0 {
+                b.byte(mem, b',')?;
+            }
+            let c = cc.codings.get(i).copied().unwrap_or(Coding::empty());
+            b.byte(mem, b'{')?;
+            let mut need_comma = false;
+            if let Some(sys) = c.system {
+                b.s(mem, b"\"system\":")?;
+                b.jstr(mem, sys)?;
+                need_comma = true;
+            }
+            if let Some(code) = c.code {
+                if need_comma {
+                    b.byte(mem, b',')?;
+                }
+                b.s(mem, b"\"code\":")?;
+                b.jstr(mem, code)?;
+                need_comma = true;
+            }
+            if let Some(disp) = c.display {
+                if need_comma {
+                    b.byte(mem, b',')?;
+                }
+                b.s(mem, b"\"display\":")?;
+                b.jstr(mem, disp)?;
+            }
+            b.byte(mem, b'}')?;
+        }
+        b.byte(mem, b']')?;
+    }
+    if let Some(txt) = cc.text {
+        if has_coding {
+            b.byte(mem, b',')?;
+        }
+        b.s(mem, b"\"text\":")?;
+        b.jstr(mem, txt)?;
+    }
+    b.byte(mem, b'}')
+}
+
+fn emit_shlink_into<M: Mem + shc2_codec_kit::Mem>(
+    mem: &mut M,
+    b: &mut Buf,
+    kit_text: &shc2_codec_kit::Buf,
+    shl: &shc2_codec_kit::ShlInput,
+) -> R<()> {
+    let mut sb = shc2_codec_kit::Buf::new(mem, 256).map_err(kit_err)?;
+    shc2_codec_kit::emit_shlink_json(mem, &mut sb, kit_text, shl);
+    if sb.oom {
+        return Err(limit("shlink output buffer exceeded memory limit"));
+    }
+    b.s(mem, sb.into_slice())
+}
+
+pub fn render_bundle<M: Mem + shc2_codec_kit::Mem>(
+    mem: &mut M,
+    strip: &EcgStrip,
+    kit_text: &shc2_codec_kit::Buf,
+) -> R<&'static [u8]> {
+    if !strip.has_clinical {
+        let mut b = Buf::new(mem, 256)?;
+        b.s(mem, b"{\"shlink\":")?;
+        emit_shlink_into(mem, &mut b, kit_text, &strip.shlink)?;
+        b.byte(mem, b'}')?;
+        return Ok(b.into_slice());
+    }
+
     let est = 512 + strip.leads_len.saturating_mul(strip.num_samples.saturating_mul(6).saturating_add(512));
     let mut b = Buf::new(mem, est)?;
 
+    if strip.shlink.present {
+        b.s(mem, b"{\"bundle\":")?;
+    }
     b.s(mem, b"{\"resourceType\":\"Bundle\",\"type\":\"collection\",\"entry\":[")?;
 
     // Entry 0: Patient (resource:0)
@@ -69,22 +155,31 @@ pub fn render_bundle<M: Mem>(mem: &mut M, strip: &EcgStrip) -> R<&'static [u8]> 
         let Some(ls) = strip.leads.get(k) else {
             return Err(malformed("lead index error"));
         };
-        let Some(meta) = lead_meta(ls.lead_id) else {
-            return Err(malformed("unknown lead id"));
-        };
         let oid = next_id + k as u64;
 
         b.s(mem, b",{\"fullUrl\":\"resource:")?;
         b.u(mem, oid)?;
         b.s(mem, b"\",\"resource\":{\"resourceType\":\"Observation\",\"id\":\"")?;
         b.u(mem, oid)?;
-        b.s(mem, b"\",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"procedure\",\"display\":\"Procedure\"}]}],\"code\":{\"coding\":[{\"system\":\"urn:iso:std:iso:11073:10101\",\"code\":\"")?;
-        b.s(mem, meta.mdc_code)?;
-        b.s(mem, b"\",\"display\":\"")?;
-        b.s(mem, meta.mdc_display)?;
-        b.s(mem, b"\"}],\"text\":\"ECG Lead ")?;
-        b.s(mem, meta.name)?;
-        b.s(mem, b"\"},\"subject\":{\"reference\":\"resource:0\"},\"effectiveDateTime\":")?;
+        b.s(mem, b"\",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"procedure\",\"display\":\"Procedure\"}]}],\"code\":")?;
+        if ls.lead_id == LEAD_CUSTOM {
+            let Some(cc) = &ls.custom_code else {
+                return Err(malformed("custom lead missing CodeableConcept"));
+            };
+            emit_codeable_concept(mem, &mut b, cc)?;
+        } else {
+            let Some(meta) = lead_meta(ls.lead_id) else {
+                return Err(malformed("unknown lead id"));
+            };
+            b.s(mem, b"{\"coding\":[{\"system\":\"urn:iso:std:iso:11073:10101\",\"code\":\"")?;
+            b.s(mem, meta.mdc_code)?;
+            b.s(mem, b"\",\"display\":\"")?;
+            b.s(mem, meta.mdc_display)?;
+            b.s(mem, b"\"}],\"text\":\"ECG Lead ")?;
+            b.s(mem, meta.name)?;
+            b.s(mem, b"\"}")?;
+        }
+        b.s(mem, b",\"subject\":{\"reference\":\"resource:0\"},\"effectiveDateTime\":")?;
         b.jstr(mem, strip.recorded_at)?;
 
         // valueSampledData
@@ -156,5 +251,10 @@ pub fn render_bundle<M: Mem>(mem: &mut M, strip: &EcgStrip) -> R<&'static [u8]> 
     }
 
     b.s(mem, b"]}")?;
+    if strip.shlink.present {
+        b.s(mem, b",\"shlink\":")?;
+        emit_shlink_into(mem, &mut b, kit_text, &strip.shlink)?;
+        b.byte(mem, b'}')?;
+    }
     Ok(b.into_slice())
 }

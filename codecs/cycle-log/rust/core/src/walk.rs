@@ -789,12 +789,12 @@ impl<'a, 'p, M: Mem, I: Io> Walk<'a, 'p, M, I> {
         if n_cond > MAX_FACTS { return Err(malformed("too many conditions")); }
         if n_cond > 0 {
             let cond_tab = self.cs.cond_tab;
-            let mut st_ch = Chain::new(self.mem, self.c.plain, 0, tree_nodes(3))?;
+            let mut st_ch = Chain::new(self.mem, self.c.plain, 0, tree_nodes(7))?;
             let mut on_ch = Chain::new(self.mem, self.c.plain, 0, tree_nodes(4))?;
             for i in 0..n_cond {
                 let cur = if I::ENC { self.m.conds.get(i) } else { Cond::default() };
                 let code = self.concept(7, &cond_tab, cur.code)?;
-                let st = self.c.sym(&mut st_ch, 0, 3, cur.status as usize)? as u8;
+                let st = self.c.sym(&mut st_ch, 0, 7, cur.status as usize)? as u8;
                 let onset = self.pdate(&mut on_ch, 7, end_year, true, cur.onset)?;
                 if !I::ENC { self.m.conds.push(self.mem, Cond { code, status: st, onset })?; }
             }
@@ -918,7 +918,7 @@ impl<'a, 'p, M: Mem, I: Io> Walk<'a, 'p, M, I> {
 
             // ---- 8..17 Built-in per-day series ----
             let bleed_act: &'static mut [u8] = alloc(self.mem, days)?;
-            self.walk_cat_builtin(0, 7, days, 7, false)?;
+            self.walk_cat_builtin(0, 7, days, 8, true)?;
             for i in 0..self.m.bleeding.n {
                 let it = self.m.bleeding.get(i);
                 let d = it.day as usize;
@@ -1134,7 +1134,13 @@ impl<'a, 'p, M: Mem, I: Io> Walk<'a, 'p, M, I> {
                 tb.byte(self.mem, b' ')?;
                 tb.s(self.mem, cat_name(cat).as_bytes())?;
                 tb.s(self.mem, b": ")?;
-                if sid == 0 { tb.s(self.mem, at(&BLEEDING_NAMES, sym.min(6)).as_bytes())?; }
+                if sid == 0 {
+                    if sym < 7 {
+                        tb.s(self.mem, at(&BLEEDING_NAMES, sym).as_bytes())?;
+                    } else {
+                        tb.s(self.mem, self.cs.trace_bytes((-out_v - 1) as u32))?;
+                    }
+                }
                 else if sid == 14 { tb.s(self.mem, at(&PILL_NAMES, sym.min(1)).as_bytes())?; }
                 else { tb.i(self.mem, sym as i64)?; }
                 self.c.tr_end(self.mem, tb.as_slice(), false)?;
@@ -1646,7 +1652,7 @@ impl<'a, 'p, M: Mem, I: Io> Walk<'a, 'p, M, I> {
                 let mut cnt = 0usize;
 
                 if is_cat {
-                    let allow_esc = (6..=12).contains(&sid);
+                    let allow_esc = sid == 0 || (6..=12).contains(&sid);
                     let k_syms = st.hi as usize;
                     let mut day_es = Av::<ScalarItem>::empty();
                     if I::ENC {

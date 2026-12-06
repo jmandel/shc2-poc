@@ -56,6 +56,18 @@ impl Mem for Arena {
     }
 }
 
+impl ecg_strip_core::shc2_codec_kit::Mem for Arena {
+    fn take<T: ecg_strip_core::shc2_codec_kit::Pod>(&mut self, n: usize) -> Option<&'static mut [T]> {
+        let bytes = n.checked_mul(core::mem::size_of::<T>())?;
+        let p = bump(bytes)?;
+        // SAFETY: bump returned an 8-byte aligned, non-overlapping, zero-filled region inside linear memory.
+        Some(unsafe { core::slice::from_raw_parts_mut(p as *mut T, n) })
+    }
+    fn used(&self) -> usize {
+        NEXT.load(Relaxed).saturating_sub(HEAP0.load(Relaxed))
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn shc_alloc(len: i32) -> i32 {
     if len < 0 {

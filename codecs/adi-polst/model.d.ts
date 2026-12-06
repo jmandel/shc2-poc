@@ -407,14 +407,76 @@ export interface AdiAttestation {
 
 /* ── Coded concepts, enumerations & escapes ── */
 
-/** Document classification (`Composition.type` LOINC binding). */
+/**
+ * Standard FHIR R4 `Coding` carried inside a `CodeableConcept` escape hatch.
+ *
+ * Cross-field rule: At least one of `system`, `code`, or `display` MUST be present.
+ * Never invent fake code-system URIs; use `{ text }` on `CodeableConcept` when no real
+ * terminology system applies, and include offline-readable `display` whenever available.
+ */
+export interface Coding {
+  /**
+   * Code system URI (e.g., `"http://loinc.org"`, `"http://snomed.info/sct"`,
+   * `"http://terminology.hl7.org/CodeSystem/v3-RoleCode"`), `1..=128` UTF-8 bytes.
+   * @maxLength 128
+   * @example "http://terminology.hl7.org/CodeSystem/v3-RoleCode"
+   */
+  system?: string;
+  /**
+   * Code symbol within `system`, `1..=64` UTF-8 bytes.
+   * @maxLength 64
+   * @example "GRNDCHILD"
+   */
+  code?: string;
+  /**
+   * Human-readable offline display label, `1..=128` UTF-8 bytes.
+   * @maxLength 128
+   * @example "grandchild"
+   */
+  display?: string;
+}
+
+/**
+ * Standard FHIR R4 `CodeableConcept` escape hatch accepted on every clinical/legal coded field
+ * when a real-world concept falls outside the codec's compact built-in keyword table.
+ *
+ * Wire encoding: signalled by the field's highest sentinel code point (`2^k - 1`), followed by
+ * `ncodings` (`3` bits, `0..=4`), `has_text` (`1` bit), per-coding `(has_system, has_code, has_display)`
+ * flags, and pooled UTF-8 strings. Built-in keywords pay zero `CodeableConcept` wire overhead.
+ *
+ * Cross-field rule: At least one of non-empty `coding` (`1..=4` entries) or non-empty `text`
+ * MUST be present. When `coding` is present, it MUST contain at least 1 entry.
+ */
+export interface CodeableConcept {
+  /**
+   * Optional coded representations (`1..=4` entries when present; omit when absent).
+   * @minItems 1
+   * @maxItems 4
+   */
+  coding?: Coding[];
+  /**
+   * Optional human-readable text preserved offline (`1..=240` UTF-8 bytes, no ASCII control
+   * characters).
+   * @maxLength 240
+   * @example "Corneas and kidneys only"
+   */
+  text?: string;
+}
+
+/**
+ * Document classification (`Composition.type` LOINC binding & `Consent.category`).
+ * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., MOLST, MOST, Living Will,
+ * Psychiatric / Mental Health Advance Directive, Pediatric POLST, or `{ text }`).
+ */
 export type AdiDocumentType =
   /** Portable Medical Orders / National POLST form. @code http://loinc.org|100821-8 */
   | "polst"
   /** Advance healthcare directive / living will / healthcare proxy. @code http://loinc.org|42348-3 */
   | "advance-directive"
   /** Combined advance healthcare directive and POLST orders. @code http://loinc.org|100821-8 */
-  | "combined";
+  | "combined"
+  /** Custom coded or free-text document classification (emitted directly as `Composition.type` and in `Consent.category`). */
+  | CodeableConcept;
 
 /** FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`). */
 export type AdministrativeGender =
@@ -427,68 +489,108 @@ export type AdministrativeGender =
   /** Unknown. @code http://hl7.org/fhir/administrative-gender|unknown */
   | "unknown";
 
-/** POLST Section A cardiopulmonary resuscitation order (LOINC `75773-2`). */
+/**
+ * POLST Section A cardiopulmonary resuscitation order (LOINC `75773-2`).
+ * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., chemical-only CPR,
+ * jurisdiction-specific resuscitation clauses).
+ */
 export type CprOrder =
   /** Attempt resuscitation / CPR (Full Code; `doNotPerform: false`). @code http://snomed.info/sct|304252001 */
   | "attempt-cpr"
   /** Do Not Attempt Resuscitation / Allow Natural Death (`doNotPerform: true`). @code http://snomed.info/sct|304253006 */
-  | "dnr";
+  | "dnr"
+  /** Custom coded or free-text CPR directive (emitted as `ServiceRequest.code`; `doNotPerform` omitted). */
+  | CodeableConcept;
 
-/** POLST Section B medical interventions level (LOINC `75774-0`). */
+/**
+ * POLST Section B medical interventions level (LOINC `75774-0`).
+ * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., state-specific MOLST tiers).
+ */
 export type MedicalInterventionsLevel =
   /** Full treatment including ICU, intubation, and life-prolonging interventions. @code http://loinc.org|LA22460-2 */
   | "full-treatment"
   /** Selective treatment (medical therapies, IV fluids, antibiotics; avoid invasive ICU measures). @code http://loinc.org|LA22461-0 */
   | "selective-treatment"
   /** Comfort-focused treatment prioritizing symptom relief and dignity (`SNOMED 133918004`). @code http://snomed.info/sct|133918004 */
-  | "comfort-focused";
+  | "comfort-focused"
+  /** Custom coded or free-text medical interventions level (emitted as `ServiceRequest.code`). */
+  | CodeableConcept;
 
-/** Endotracheal intubation / invasive mechanical ventilation directive (`SNOMED 112798008`). */
+/**
+ * Endotracheal intubation / invasive mechanical ventilation directive (`SNOMED 112798008`).
+ * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., noninvasive BiPAP/CPAP-only).
+ */
 export type IntubationOrder =
   /** Intubation and mechanical ventilation allowed (`doNotPerform: false`). @code http://snomed.info/sct|112798008 */
   | "allowed"
   /** Time-limited trial of intubation/ventilation only (`doNotPerform: false`). @code http://snomed.info/sct|112798008 */
   | "trial-only"
   /** Do Not Intubate (DNI; `doNotPerform: true`). @code http://snomed.info/sct|112798008 */
-  | "do-not-intubate";
+  | "do-not-intubate"
+  /** Custom coded or free-text airway/ventilation order detail (emitted in `ServiceRequest.orderDetail[0]`). */
+  | CodeableConcept;
 
-/** Artificially administered nutrition directive (LOINC `75775-7`, `SNOMED 61420007`). */
+/**
+ * Artificially administered nutrition directive (LOINC `75775-7`, `SNOMED 61420007`).
+ * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., PEG-only, NG-prohibited).
+ */
 export type ArtificialNutritionOrder =
   /** Long-term artificial nutrition allowed (`doNotPerform: false`). @code http://snomed.info/sct|61420007 */
   | "long-term"
   /** Defined trial period of artificial nutrition only (`doNotPerform: false`). @code http://snomed.info/sct|61420007 */
   | "trial-only"
   /** No artificially administered nutrition (`doNotPerform: true`). @code http://snomed.info/sct|61420007 */
-  | "none";
+  | "none"
+  /** Custom coded or free-text artificial nutrition order detail (emitted in `ServiceRequest.orderDetail[0]`). */
+  | CodeableConcept;
 
-/** Intravenous fluid therapy directive (`SNOMED 430894005`). */
+/**
+ * Intravenous fluid therapy directive (`SNOMED 430894005`).
+ * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., subcutaneous hypodermoclysis only).
+ */
 export type IvFluidsOrder =
   /** IV fluids allowed as clinically indicated (`doNotPerform: false`). @code http://snomed.info/sct|430894005 */
   | "allowed"
   /** IV fluids only if needed for comfort (`doNotPerform: false`). @code http://snomed.info/sct|430894005 */
   | "comfort-only"
   /** No IV fluids (`doNotPerform: true`). @code http://snomed.info/sct|430894005 */
-  | "none";
+  | "none"
+  /** Custom coded or free-text hydration order detail (emitted in `ServiceRequest.orderDetail[0]`). */
+  | CodeableConcept;
 
-/** Antibiotic therapy directive (`SNOMED 281789004`). */
+/**
+ * Antibiotic therapy directive (`SNOMED 281789004`).
+ * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., oral antibiotics only).
+ */
 export type AntibioticsOrder =
   /** Full antibiotic treatment as indicated (`doNotPerform: false`). @code http://snomed.info/sct|281789004 */
   | "full"
   /** Antibiotics only if needed to promote comfort (`doNotPerform: false`). @code http://snomed.info/sct|281789004 */
   | "comfort-only"
   /** No antibiotics (`doNotPerform: true`). @code http://snomed.info/sct|281789004 */
-  | "none";
+  | "none"
+  /** Custom coded or free-text antimicrobial order detail (emitted in `ServiceRequest.orderDetail[0]`). */
+  | CodeableConcept;
 
-/** Hospital transfer directive (`SNOMED 19712007`). */
+/**
+ * Hospital transfer directive (`SNOMED 19712007`).
+ * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., transfer only for hip fracture).
+ */
 export type HospitalTransferOrder =
   /** Transfer to hospital if clinically indicated (`doNotPerform: false`). @code http://snomed.info/sct|19712007 */
   | "transfer-if-needed"
   /** Transfer to hospital only if comfort needs cannot be met locally (`doNotPerform: false`). @code http://snomed.info/sct|19712007 */
   | "comfort-only-transfer"
   /** Do not transfer to hospital (`doNotPerform: true`). @code http://snomed.info/sct|19712007 */
-  | "do-not-transfer";
+  | "do-not-transfer"
+  /** Custom coded or free-text transfer order detail (emitted in `ServiceRequest.orderDetail[0]`). */
+  | CodeableConcept;
 
-/** Personal or legal relationship of a healthcare proxy (`v3-RoleCode` / `v3-NullFlavor`). */
+/**
+ * Personal or legal relationship of a healthcare proxy (`v3-RoleCode` / `v3-NullFlavor`).
+ * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., exact `v3-RoleCode`
+ * `GRNDCHILD`, `NIECE`, `NBOR`, or `{ text: "Pastor" }` instead of lossy bare `"other"`).
+ */
 export type ProxyRelationship =
   /** Spouse. @code http://terminology.hl7.org/CodeSystem/v3-RoleCode|SPS */
   | "spouse"
@@ -507,38 +609,63 @@ export type ProxyRelationship =
   /** Court-appointed or legal guardian. @code http://terminology.hl7.org/CodeSystem/v3-RoleCode|GUARD */
   | "guardian"
   /** Other relationship. @code http://terminology.hl7.org/CodeSystem/v3-NullFlavor|OTH */
-  | "other";
+  | "other"
+  /** Custom coded or free-text relationship (emitted directly as `RelatedPerson.relationship[1]`). */
+  | CodeableConcept;
 
-/** Authority scope granted to a healthcare proxy (`v3-RoleCode|HPOWATT`). */
+/**
+ * Authority scope granted to a healthcare proxy (`v3-RoleCode|HPOWATT`).
+ * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., psychiatric-only proxy,
+ * co-agents acting jointly, or pediatric surrogate scope).
+ */
 export type ProxyScope =
   /** Full healthcare decision-making authority when patient lacks capacity. @code http://terminology.hl7.org/CodeSystem/v3-RoleCode|HPOWATT */
   | "full-healthcare"
   /** End-of-life and life-sustaining treatment decisions only. @code http://terminology.hl7.org/CodeSystem/v3-RoleCode|HPOWATT */
   | "end-of-life-only"
   /** Full healthcare authority explicitly including mental health treatment decisions. @code http://terminology.hl7.org/CodeSystem/v3-RoleCode|HPOWATT */
-  | "mental-health-included";
+  | "mental-health-included"
+  /** Custom coded or free-text authority scope (emitted in `Consent.provision.actor[].role` and `RelatedPerson.relationship[0].text`). */
+  | CodeableConcept;
 
-/** Organ and tissue donation preference (LOINC `75781-5`). */
+/**
+ * Organ and tissue donation preference (LOINC `75781-5`).
+ *
+ * To specify exact organs or tissues (e.g., corneas and kidneys only, or research/whole-body donation),
+ * pass a `CodeableConcept` such as `{ coding: [{ system: "http://snomed.info/sct", code: "105461009", display: "Organ donor" }], text: "Corneas and kidneys only" }`
+ * or `{ text: "Corneas and kidneys only" }` rather than bare `"yes-specified"`.
+ */
 export type OrganDonationPreference =
   /** Donate any needed organs or tissues. @code http://snomed.info/sct|105461009 */
   | "yes-any"
-  /** Donate specified organs or tissues only. @code http://snomed.info/sct|105461009 */
+  /** Donate specified organs or tissues only (use `CodeableConcept` when naming specific organs/tissues). @code http://snomed.info/sct|105461009 */
   | "yes-specified"
   /** Refuses organ or tissue donation. @code http://snomed.info/sct|160654005 */
   | "no"
   /** Not specified (canonically equivalent to omitting `organDonation`). */
-  | "unspecified";
+  | "unspecified"
+  /** Custom coded or free-text organ/tissue donation specification (emitted as `Observation.valueCodeableConcept`). */
+  | CodeableConcept;
 
-/** Post-mortem autopsy preference (LOINC `75782-3`). */
+/**
+ * Post-mortem autopsy preference (LOINC `75782-3`).
+ * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., brain-only autopsy for research).
+ */
 export type AutopsyPreference =
   /** Autopsy permitted if requested by family or clinicians. */
   | "allowed"
   /** Autopsy not wanted unless legally mandated. */
   | "not-wanted"
   /** Not specified (canonically equivalent to omitting `autopsy`). */
-  | "unspecified";
+  | "unspecified"
+  /** Custom coded or free-text autopsy preference (emitted as `Observation.valueCodeableConcept`). */
+  | CodeableConcept;
 
-/** Preferred location of care (LOINC `81365-9`). */
+/**
+ * Preferred location of care (LOINC `81365-9`).
+ * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., skilled nursing facility,
+ * assisted living, or family member's home).
+ */
 export type PreferredPlaceOfCare =
   /** Home. */
   | "home"
@@ -547,16 +674,24 @@ export type PreferredPlaceOfCare =
   /** Acute hospital setting. */
   | "hospital"
   /** No stated preference (canonically equivalent to omitting `preferredPlaceOfCare`). */
-  | "no-preference";
+  | "no-preference"
+  /** Custom coded or free-text preferred care setting (emitted as `Observation.valueCodeableConcept`). */
+  | CodeableConcept;
 
-/** Signing clinician credential (`http://terminology.hl7.org/CodeSystem/v2-0360`). */
+/**
+ * Signing clinician credential (`http://terminology.hl7.org/CodeSystem/v2-0360`).
+ * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., `DO`, `RN`, `APRN`,
+ * `CNS`, `CNM`, `MBBS`, `LCSW`).
+ */
 export type ClinicianRole =
   /** Physician (MD or DO). @code http://terminology.hl7.org/CodeSystem/v2-0360|MD */
   | "md-do"
   /** Nurse Practitioner (NP). @code http://terminology.hl7.org/CodeSystem/v2-0360|NP */
   | "np"
   /** Physician Assistant (PA). @code http://terminology.hl7.org/CodeSystem/v2-0360|PA */
-  | "pa";
+  | "pa"
+  /** Custom coded or free-text clinician credential (emitted directly as `Practitioner.qualification[0].code`). */
+  | CodeableConcept;
 
 /* ── Embedded SMART Health Link ── */
 

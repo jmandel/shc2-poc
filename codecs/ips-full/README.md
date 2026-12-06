@@ -12,14 +12,14 @@
 | Name | `ips-full` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/ips-full/ips-full.wasm` |
-| SHA-256 | `f863ef0411ef4fe4320437338317c60f42023bb1ec7932cc9d028bb7820da134` |
-| Module size | `6,996,932` B (`6,790,455` B brotli) |
+| SHA-256 | `20be57c54922e1c267039db2811547ff11e29104a9e1e23b54025ccdea3db1a8` |
+| Module size | `7,004,901` B (`6,793,127` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `512` pages (`32` MiB) |
 | Canonical | `true` |
 | FHIR version / Bundle type | `4.0.1` / `document` |
 | ABI | `0.2` (codec version `1.0.0`) |
-| Samples | `5` |
+| Samples | `6` |
 <!-- /gen -->
 
 ## Scope & Design
@@ -46,10 +46,11 @@
 <!-- gen:sizes:ips-full -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `us-polypharmacy-ips` | 35 | 27,180 | 3,612 | > Version 40 | 377 | 412 | 66.0× | Version 14-L / Version 17-M |
-| `ed-trauma-transfer` | 28 | 21,156 | 2,985 | > Version 40 | 297 | 332 | 63.7× | Version 13-L / Version 15-M |
-| `oncology-traveler` | 19 | 15,493 | 2,419 | Version 37-L | 261 | 296 | 52.3× | Version 12-L / Version 14-M |
-| `hybrid-ips-with-shlink` | 12 | 8,652 | 1,889 | Version 32-L | 210 | 245 | 35.3× | Version 11-L / Version 12-M |
+| `us-polypharmacy-ips` | 35 | 27,180 | 3,612 | > Version 40 | 381 | 416 | 65.3× | Version 15-L / Version 17-M |
+| `epatient-dave` | 54 | 31,568 | 3,305 | > Version 40 | 936 | 971 | 32.5× | Version 23-L / Version 26-M |
+| `ed-trauma-transfer` | 28 | 21,156 | 2,985 | > Version 40 | 300 | 335 | 63.2× | Version 13-L / Version 15-M |
+| `oncology-traveler` | 19 | 15,493 | 2,419 | Version 37-L | 263 | 298 | 52.0× | Version 12-L / Version 14-M |
+| `hybrid-ips-with-shlink` | 12 | 8,652 | 1,889 | Version 32-L | 211 | 246 | 35.2× | Version 11-L / Version 13-M |
 | `shlink-only-compact` | 0 | 175 | 159 | Version 9-L | 74 | 109 | 1.6× | Version 7-L / Version 8-M |
 <!-- /gen -->
 

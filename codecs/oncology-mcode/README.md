@@ -20,8 +20,8 @@
 | Name | `oncology-mcode` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/oncology-mcode/oncology-mcode.wasm` |
-| SHA-256 | `283c6fbfd4f1f6094ed69a97ecf564328c52d3511d78822d76213b129bbb149a` |
-| Module size | `96,552` B (`38,907` B brotli) |
+| SHA-256 | `a250c9b4b37240f222d9d6beee4fce49b98a56f4d88b38a9ce52d445551544af` |
+| Module size | `111,367` B (`44,328` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `256` pages (`16` MiB) |
 | Canonical | `true` |
@@ -34,7 +34,8 @@ The Rust core (`oncology_mcode_core`) is `#![no_std]` and `#![forbid(unsafe_code
 
 ## Embedded Clinical Tables
 
-- **24 Primary Cancer Sites** (`5`-bit code): 23 major solid and hematologic malignancies (`breast`, `lung-nsclc`, `lung-sclc`, `colorectal`, `prostate`, `melanoma`, `pancreatic`, `ovarian`, `endometrial`, `bladder`, `renal`, `thyroid`, `lymphoma-dlbcl`, `lymphoma-hodgkin`, `leukemia-aml`, `leukemia-cll`, `myeloma`, `glioblastoma`, `head-neck`, `gastric`, `esophageal`, `hepatocellular`, `sarcoma`) plus `"other"` escape, hydrating default SNOMED CT, ICD-10-CM, and body-structure codes automatically unless overridden by `snomedCode` or `icd10Code`.
+- **24 Primary Cancer Sites + `CodeableConcept` Escape** (`5`-bit code): 23 major solid and hematologic malignancies (`breast`, `lung-nsclc`, `lung-sclc`, `colorectal`, `prostate`, `melanoma`, `pancreatic`, `ovarian`, `endometrial`, `bladder`, `renal`, `thyroid`, `lymphoma-dlbcl`, `lymphoma-hodgkin`, `leukemia-aml`, `leukemia-cll`, `myeloma`, `glioblastoma`, `head-neck`, `gastric`, `esophageal`, `hepatocellular`, `sarcoma`), `"other"`, or a lossless FHIR R4 `CodeableConcept` escape (`site` + optional `bodySite`), hydrating default SNOMED CT, ICD-10-CM, and body-structure codes automatically unless overridden.
+- **Complete FHIR R4 Required ValueSets & `CodeableConcept` Escapes:** Covers all 6 `condition-clinical` statuses (`active`, `recurrence`, `relapse`, `inactive`, `remission`, `resolved`), all 8 `medication-statement-status` codes (`active`, `completed`, `entered-in-error`, `intended`, `stopped`, `on-hold`, `unknown`, `not-taken`) paired with `statusReason`, 15 biomarker statuses (including `wild-type`, `methylated`, `unmethylated`, `mss`, `dmmr`, `pmmr`), and lossless `CodeableConcept` escapes (`{ coding?, text? }`) on `site`, `bodySite`, `laterality`, `stageGroup`, `biomarkers[].status`, `regimens[].intent`, `regimens[].statusReason`, `radiation[].modality`, and `surgeries[].margins`.
 - **20 Somatic & Molecular Biomarkers** (`5`-bit code + custom escape): `EGFR`, `ALK`, `KRAS`, `BRAF`, `BRCA1`, `BRCA2`, `ERBB2/HER2`, `ER`, `PR`, `PD-L1`, `MSI`, `TMB`, `NTRK`, `ROS1`, `RET`, `MET`, `PIK3CA`, `TP53`, `IDH1`, and `MGMT`, hydrating HGNC gene identifiers and biomarker-specific LOINC codes (`69548-6`, `85337-4`, `85339-0`, `48676-1`, `85147-7`, `81695-9`, `94076-7`).
 - **9 Built-in Metastatic Sites** (`4`-bit code + custom escape): `bone`, `liver`, `brain`, `lung`, `adrenal`, `lymph-node`, `pleura`, `peritoneum`, and `skin`, hydrating secondary neoplasm ICD-10-CM and SNOMED CT body-site codings.
 - **Exact Integer Radiation Dosimetry:** Radiation total doses are stored as exact integer centigray (`1..=50000` cGy) and formatted deterministically into `Gy` without floating-point arithmetic.
@@ -51,9 +52,9 @@ Four showcase sample records live in [`examples/`](./examples/):
 <!-- gen:sizes:oncology-mcode -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `nsclc-egfr-targeted` | 18 | 16,437 | 2,941 | > Version 40 | 370 | 405 | 40.6× | Version 14-L / Version 16-M |
-| `breast-cancer-survivorship` | 15 | 13,425 | 2,481 | Version 37-L | 355 | 390 | 34.4× | Version 14-L / Version 16-M |
-| `colorectal-msi-h-immunotherapy` | 14 | 11,234 | 2,354 | Version 36-L | 283 | 318 | 35.3× | Version 12-L / Version 14-M |
+| `nsclc-egfr-targeted` | 18 | 16,429 | 2,940 | > Version 40 | 371 | 406 | 40.5× | Version 14-L / Version 16-M |
+| `breast-cancer-survivorship` | 15 | 13,425 | 2,481 | Version 37-L | 356 | 391 | 34.3× | Version 14-L / Version 16-M |
+| `colorectal-msi-h-immunotherapy` | 14 | 11,226 | 2,352 | Version 36-L | 284 | 319 | 35.2× | Version 12-L / Version 14-M |
 | `minimal-early-prostate` | 4 | 3,474 | 983 | Version 23-L | 76 | 111 | 31.3× | Version 7-L / Version 8-M |
 <!-- /gen -->
 

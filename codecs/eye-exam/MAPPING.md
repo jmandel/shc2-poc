@@ -38,6 +38,7 @@ Entries are emitted in strict sequential order:
      - `"ntg"`: `clinicalStatus = active`, `verificationStatus = confirmed`, `SNOMED#50485007` (*Low tension glaucoma*)
      - `"secondary"`: `clinicalStatus = active`, `verificationStatus = confirmed`, `SNOMED#95717004` (*Secondary glaucoma*)
      - `"ocular-hypertension"`: `clinicalStatus = active`, `verificationStatus = confirmed`, `SNOMED#4210003` (*Ocular hypertension*)
+     - `CodeableConcept` escape: `clinicalStatus = active`, `verificationStatus = confirmed`, `code` emits the caller-supplied `CodeableConcept` verbatim (`coding[]` and/or `text`, zero synthetic URIs)
 5. **`MedicationStatement` (optional):** Emitted when `dropRegimen` is present.
    - `status: "active"`, `medicationCodeableConcept: {"text": dropRegimen}`, `subject: {"reference":"resource:0"}`, `dosage: [{"route":{"coding":[{"system":"http://snomed.info/sct","code":"54485002","display":"Ophthalmic route"}]}}]`
 6. **Target IOP `Goal`(s) (optional, OD then OS):** Emitted for `targetIopOdMmHg` and/or `targetIopOsMmHg`.
@@ -64,7 +65,7 @@ Entries are emitted in strict sequential order:
      - `status: "active"`, `created: "<dateWritten>"`, `patient: {"reference":"resource:0"}`, `dateWritten: "<dateWritten>"`
      - Optional `prescriber`: `{"reference":"resource:<rxPrescriberIdx>"}`
      - `lensSpecification[]` (in exact input order):
-       - `product`: `{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct","code":"lens","display":"Lens"}]}` or `code: "contact", display: "Contact Lens"`
+       - `product`: `{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct","code":"lens","display":"Lens"}]}` (`"lens"`), `code: "contact", display: "Contact Lens"` (`"contact"`), or the caller-supplied `CodeableConcept` escape verbatim
        - `eye`: `"right"` or `"left"`
        - Optional fixed-point decimals (exact integer formatting with minimal trailing fractional zeros): `sphere`, `cylinder`, `add`, `power` (quarter-diopters), `axis` (integer `1..180`), `prism[]` (`amount` quarter-diopters + `base: "up"|"down"|"in"|"out"`), `backCurve` (hundredths of mm), `diameter` (tenths of mm)
        - Optional `duration`: `{"value": <1..365>, "unit": "<d|wk|mo|a>", "system": "http://unitsofmeasure.org", "code": "<d|wk|mo|a>"}`

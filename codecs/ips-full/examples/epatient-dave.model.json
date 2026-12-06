@@ -1,0 +1,640 @@
+{
+  "patient": {
+    "family": "deBronkart",
+    "given": [
+      "Dave"
+    ],
+    "birthDate": "1951-01-20",
+    "gender": "male",
+    "identifier": "1234567"
+  },
+  "author": {
+    "name": "eHealthLab - University of Cyprus",
+    "country": "CY"
+  },
+  "date": "2023-09-10",
+  "problems": [
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "398909004"
+          }
+        ],
+        "text": "Unspec. disorder of eye and adneyesa-Rosacea OD & OS"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "37231002"
+          }
+        ],
+        "text": "Retina-Macular Edema (Post operative) OS"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "4210003"
+          }
+        ],
+        "text": "Ocular Hypertension, Bilateral OD & OS"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "95217000",
+            "display": "Pseudophakia"
+          }
+        ],
+        "text": "Lens-Pseudophakia OD & OS"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "348681000119101"
+          }
+        ],
+        "text": "Hypotropia of left eye"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "345261000119102"
+          }
+        ],
+        "text": "Drusen Of Macula Of Both Eyes"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "194131002"
+          }
+        ],
+        "text": "Convergence insufficiency"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "46152009"
+          }
+        ],
+        "text": "Cornea-Dry Eye Syndrome OD & OS"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "41446000"
+          }
+        ],
+        "text": "Blepharitis"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "60862001"
+          }
+        ],
+        "text": "TINNITUS"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "61582004"
+          }
+        ],
+        "text": "Allergic rhinitis"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "43982006"
+          }
+        ],
+        "text": "Solar elastosis"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "403863000"
+          }
+        ],
+        "text": "Seborrheic keratoses"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "72100002"
+          }
+        ],
+        "text": "Lentigines"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "429024007"
+          }
+        ],
+        "text": "History of squamous cell carcinoma"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "254701007"
+          }
+        ],
+        "text": "Basal cell carcinoma (BCC) of skin"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "95320005"
+          }
+        ],
+        "text": "AK (actinic keratosis)"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "201101007"
+          }
+        ],
+        "text": "AK (actinic keratosis)"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "266261006"
+          }
+        ],
+        "text": "RAYNAUD'S PHENOMENON"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "95655001"
+          }
+        ],
+        "text": "Migraine-Ophthalmic Migraine"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "161481007"
+          }
+        ],
+        "text": "HISTORY OF MIGRAINES"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "38341003"
+          }
+        ],
+        "text": "HYPERTENSION"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "37231002"
+          }
+        ],
+        "text": "Retina-Macular Edema (Post operative) OS"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "371405004"
+          }
+        ],
+        "text": "Unspec. disorder of eye and adneyesa-Rosacea OD & OS"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "200933006"
+          }
+        ],
+        "text": "Unspec. disorder of eye and adneyesa-Rosacea OD & OS"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "92065004"
+          }
+        ],
+        "text": "COLONIC ADENOMA"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "92065004"
+          }
+        ],
+        "text": "Colon Polyp"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "429430001"
+          }
+        ],
+        "text": "Diverticulosis of colon"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "90560007"
+          }
+        ],
+        "text": "GOUT?"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "55822004"
+          }
+        ]
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "609558009"
+          }
+        ]
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "275903009"
+          }
+        ],
+        "text": "HISTORY OF RENAL CELL CARCINOMA"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "35253001"
+          }
+        ]
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "161469008"
+          }
+        ]
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "106136008"
+          }
+        ],
+        "text": "Memory Disorder"
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "38341003"
+          }
+        ]
+      },
+      "clinicalStatus": "active"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "714628002"
+          }
+        ],
+        "text": "HISTORY OF PRE-DIABETES"
+      },
+      "clinicalStatus": "inactive"
+    }
+  ],
+  "allergies": [
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://hl7.org/fhir/uv/ips/CodeSystem/absent-unknown-uv-ips",
+            "code": "no-allergy-info"
+          }
+        ]
+      },
+      "clinicalStatus": "active"
+    }
+  ],
+  "medications": [
+    {
+      "code": {
+        "text": "Vitamin D gummies"
+      },
+      "status": "active",
+      "start": "2023-06",
+      "note": "Indication: Post-COVID Inflammation"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://www.whocc.no/atc",
+            "code": "C10AX06"
+          }
+        ],
+        "text": "Omega-3"
+      },
+      "status": "active",
+      "start": "2023-06",
+      "note": "Indication: Post-COVID Inflammation"
+    },
+    {
+      "code": {
+        "text": "Co-Q10"
+      },
+      "status": "active",
+      "start": "2023-06",
+      "note": "Indication: statin pain"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://www.whocc.no/atc",
+            "code": "N02BE01"
+          }
+        ],
+        "text": "acetaminophen"
+      },
+      "status": "active",
+      "frequency": "as needed",
+      "start": "2023-06",
+      "note": "Indication: pain"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://www.whocc.no/atc",
+            "code": "M01AE02"
+          }
+        ],
+        "text": "naproxen"
+      },
+      "status": "active",
+      "frequency": "as needed",
+      "start": "2023-06",
+      "note": "Indication: pain"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://www.whocc.no/atc",
+            "code": "R06AA02"
+          }
+        ],
+        "text": "Benadryl"
+      },
+      "status": "active",
+      "frequency": "as needed",
+      "start": "2023-06",
+      "note": "Indication: Itching"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://www.whocc.no/atc",
+            "code": "S01EE01"
+          }
+        ],
+        "text": "latanoprost"
+      },
+      "status": "active",
+      "start": "2023-06",
+      "note": "Indication: Glaucoma"
+    },
+    {
+      "code": {
+        "text": "Cosopt (dorzolamide / timolol)"
+      },
+      "status": "active",
+      "start": "2023-06",
+      "note": "Indication: Glaucoma"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://www.whocc.no/atc",
+            "code": "C07AA05"
+          }
+        ],
+        "text": "propranolol"
+      },
+      "status": "on-hold",
+      "start": "2022-08",
+      "note": "Indication: Tremor"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://www.whocc.no/atc",
+            "code": "C10AA05"
+          }
+        ],
+        "text": "atorvastatin"
+      },
+      "status": "active",
+      "start": "2023-06",
+      "note": "Indication: Hypercholesterolemia"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://www.whocc.no/atc",
+            "code": "C03BA04"
+          }
+        ],
+        "text": "chlorthalidone"
+      },
+      "status": "active",
+      "start": "2023-06",
+      "note": "Indication: Hypertension"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://www.whocc.no/atc",
+            "code": "C08CA02"
+          }
+        ],
+        "text": "felodipine"
+      },
+      "status": "on-hold",
+      "start": "2023-06",
+      "note": "Indication: Capillaries"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://www.whocc.no/atc",
+            "code": "C08CA01"
+          }
+        ],
+        "text": "amlodipine"
+      },
+      "status": "on-hold",
+      "start": "2023-06",
+      "note": "Indication: Capillaries"
+    }
+  ]
+}

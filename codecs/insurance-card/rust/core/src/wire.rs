@@ -32,6 +32,87 @@ fn pull_str<M: Mem>(
 }
 
 #[inline(never)]
+fn encode_custom_cc(
+    w: &mut BitWriter,
+    pool: &mut StrPoolWriter,
+    text_buf: &Buf,
+    cc: &CustomCC,
+) -> R<()> {
+    if cc.ncoding as usize > MAX_CC_CODINGS {
+        return Err(malformed("CodeableConcept coding count exceeds 4"));
+    }
+    let has_text = !cc.text.is_empty();
+    if cc.ncoding == 0 && !has_text {
+        return Err(malformed("CodeableConcept must have coding or text"));
+    }
+    w.write_bits(cc.ncoding as u64, 3)?;
+    w.write_bit(has_text)?;
+    for i in 0..cc.ncoding as usize {
+        let c = at_coding(&cc.codings, i);
+        let has_sys = !c.system.is_empty();
+        let has_code = !c.code.is_empty();
+        let has_disp = !c.display.is_empty();
+        let mask = (has_sys as u8) | ((has_code as u8) << 1) | ((has_disp as u8) << 2);
+        if mask == 0 {
+            return Err(malformed("Coding must have system, code, or display"));
+        }
+        w.write_bits(mask as u64, 3)?;
+        if has_sys {
+            push_str(pool, text_buf, c.system, MAX_CODING_SYSTEM_LEN)?;
+        }
+        if has_code {
+            push_str(pool, text_buf, c.code, MAX_CODING_CODE_LEN)?;
+        }
+        if has_disp {
+            push_str(pool, text_buf, c.display, MAX_CODING_DISPLAY_LEN)?;
+        }
+    }
+    if has_text {
+        push_str(pool, text_buf, cc.text, MAX_CC_TEXT_LEN)?;
+    }
+    Ok(())
+}
+
+#[inline(never)]
+fn decode_custom_cc<M: Mem>(
+    m: &mut M,
+    r: &mut BitReader<'_>,
+    pool: &mut StrPoolReader<'_>,
+    text_buf: &mut Buf,
+) -> R<CustomCC> {
+    let ncoding = r.read_bits(3)? as u8;
+    if ncoding as usize > MAX_CC_CODINGS {
+        return Err(malformed("CodeableConcept coding count out of range"));
+    }
+    let has_text = r.read_bit()?;
+    if ncoding == 0 && !has_text {
+        return Err(malformed("empty CodeableConcept"));
+    }
+    let mut cc = CustomCC { ncoding, ..CustomCC::default() };
+    for i in 0..ncoding as usize {
+        let mask = r.read_bits(3)? as u8;
+        if mask == 0 {
+            return Err(malformed("empty Coding"));
+        }
+        let mut c = CustomCoding::default();
+        if (mask & 1) != 0 {
+            c.system = pull_str(m, pool, text_buf, MAX_CODING_SYSTEM_LEN)?;
+        }
+        if (mask & 2) != 0 {
+            c.code = pull_str(m, pool, text_buf, MAX_CODING_CODE_LEN)?;
+        }
+        if (mask & 4) != 0 {
+            c.display = pull_str(m, pool, text_buf, MAX_CODING_DISPLAY_LEN)?;
+        }
+        put(&mut cc.codings, i, c);
+    }
+    if has_text {
+        cc.text = pull_str(m, pool, text_buf, MAX_CC_TEXT_LEN)?;
+    }
+    Ok(cc)
+}
+
+#[inline(never)]
 pub fn encode_wire<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) -> R<&'static [u8]> {
     let has_pharmacy = card.pharmacy.present;
     let has_contacts = !card.contacts.is_empty();
@@ -56,7 +137,7 @@ pub fn encode_wire<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) -> R
     if mem.gender > GENDER_UNKNOWN {
         return Err(malformed("invalid member.gender"));
     }
-    if mem.relationship > REL_OTHER {
+    if mem.relationship > REL_CUSTOM {
         return Err(malformed("invalid member.relationship"));
     }
     if mem.birth_days > MAX_DATE_DAYS {
@@ -69,7 +150,7 @@ pub fn encode_wire<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) -> R
 
     w.write_bits((mem.ngiven - 1) as u64, 2)?;
     w.write_bits(mem.gender as u64, 3)?;
-    w.write_bits(mem.relationship as u64, 2)?;
+    w.write_bits(mem.relationship as u64, 3)?;
     w.write_bit(sub_same)?;
     w.write_bit(has_sub_name)?;
     w.write_bits(mem.birth_days as u64, 17)?;
@@ -85,12 +166,15 @@ pub fn encode_wire<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) -> R
     if has_sub_name {
         push_str(&mut str_pool, text_buf, mem.subscriber_name, MAX_SUBSCRIBER_NAME_LEN)?;
     }
+    if mem.relationship == REL_CUSTOM {
+        encode_custom_cc(&mut w, &mut str_pool, text_buf, &mem.relationship_cc)?;
+    }
 
     // 2. Payer & Plan block
-    if card.plan_type >= PLAN_TYPE_COUNT {
+    if card.plan_type >= PLAN_TYPE_COUNT && card.plan_type != PLAN_TYPE_CUSTOM {
         return Err(malformed("invalid planType"));
     }
-    if card.status > STATUS_CANCELLED {
+    if card.status > STATUS_ENTERED_IN_ERROR {
         return Err(malformed("invalid status"));
     }
     if card.effective_start_days > MAX_DATE_DAYS {
@@ -109,7 +193,7 @@ pub fn encode_wire<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) -> R
     let has_card_note = !card.card_note.is_empty();
 
     w.write_bits(card.plan_type as u64, 4)?;
-    w.write_bit(card.status != 0)?;
+    w.write_bits(card.status as u64, 2)?;
     w.write_bit(has_payer_id)?;
     w.write_bit(has_group_name)?;
     w.write_bit(card.has_effective_end)?;
@@ -138,6 +222,9 @@ pub fn encode_wire<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) -> R
     }
     if has_card_note {
         push_str(&mut str_pool, text_buf, card.card_note, MAX_CARD_NOTE_LEN)?;
+    }
+    if card.plan_type == PLAN_TYPE_CUSTOM {
+        encode_custom_cc(&mut w, &mut str_pool, text_buf, &card.plan_type_cc)?;
     }
 
     // 3. Optional Pharmacy Routing block
@@ -195,22 +282,25 @@ pub fn encode_wire<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) -> R
             return Err(malformed("costSharing count out of range"));
         }
         w.write_bits((card.ncost - 1) as u64, 4)?;
-        let mut prev_key: i16 = -1;
         for i in 0..card.ncost as usize {
             let e = at_cost(&card.cost_sharing, i);
-            if e.benefit >= BENEFIT_COUNT || e.network > NET_OUT || e.kind >= COST_KIND_COUNT {
+            if (e.benefit >= BENEFIT_COUNT && e.benefit != BENEFIT_CUSTOM)
+                || e.network > NET_OTHER
+                || e.kind >= COST_KIND_COUNT
+            {
                 return Err(malformed("invalid costSharing enum"));
             }
-            let sk = e.sort_key() as i16;
-            if sk <= prev_key {
-                return Err(malformed("non-canonical costSharing ordering"));
+            if i > 0 {
+                let prev = at_cost(&card.cost_sharing, i - 1);
+                if cmp_cost_entry(text_buf, &prev, &e) != core::cmp::Ordering::Less {
+                    return Err(malformed("non-canonical costSharing ordering"));
+                }
             }
-            prev_key = sk;
             let _ = validate_cost_value(e.kind, e.value as u64)?;
             let has_note = !e.note.is_empty();
 
             w.write_bits(e.benefit as u64, 4)?;
-            w.write_bit(e.network != 0)?;
+            w.write_bits(e.network as u64, 2)?;
             w.write_bits(e.kind as u64, 3)?;
             w.write_bit(has_note)?;
             match e.kind {
@@ -225,6 +315,9 @@ pub fn encode_wire<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) -> R
             }
             if has_note {
                 push_str(&mut str_pool, text_buf, e.note, MAX_COST_NOTE_LEN)?;
+            }
+            if e.benefit == BENEFIT_CUSTOM {
+                encode_custom_cc(&mut w, &mut str_pool, text_buf, &e.benefit_cc)?;
             }
         }
     }
@@ -303,7 +396,7 @@ pub fn decode_wire<M: Mem>(
     if gender > GENDER_UNKNOWN {
         return Err(malformed("invalid gender enum"));
     }
-    let relationship = r.read_bits(2)? as u8;
+    let relationship = r.read_bits(3)? as u8;
     let sub_same = r.read_bit()?;
     let has_sub_name = r.read_bit()?;
     let birth_days = r.read_bits(17)? as u32;
@@ -334,13 +427,16 @@ pub fn decode_wire<M: Mem>(
         card.member.subscriber_name =
             pull_str(m, &mut str_pool, text_buf, MAX_SUBSCRIBER_NAME_LEN)?;
     }
+    if relationship == REL_CUSTOM {
+        card.member.relationship_cc = decode_custom_cc(m, &mut r, &mut str_pool, text_buf)?;
+    }
 
     // 2. Payer & Plan block
     let plan_type = r.read_bits(4)? as u8;
-    if plan_type >= PLAN_TYPE_COUNT {
+    if plan_type >= PLAN_TYPE_COUNT && plan_type != PLAN_TYPE_CUSTOM {
         return Err(malformed("invalid planType enum"));
     }
-    let status = r.read_bit()? as u8;
+    let status = r.read_bits(2)? as u8;
     let has_payer_id = r.read_bit()?;
     let has_group_name = r.read_bit()?;
     let has_effective_end = r.read_bit()?;
@@ -383,6 +479,9 @@ pub fn decode_wire<M: Mem>(
     }
     if has_card_note {
         card.card_note = pull_str(m, &mut str_pool, text_buf, MAX_CARD_NOTE_LEN)?;
+    }
+    if plan_type == PLAN_TYPE_CUSTOM {
+        card.plan_type_cc = decode_custom_cc(m, &mut r, &mut str_pool, text_buf)?;
     }
 
     // 3. Optional Pharmacy Routing block
@@ -442,13 +541,15 @@ pub fn decode_wire<M: Mem>(
     if has_cost_sharing {
         let ncost = (r.read_bits(4)? as u8) + 1;
         card.ncost = ncost;
-        let mut prev_key: i16 = -1;
         for i in 0..ncost as usize {
             let benefit = r.read_bits(4)? as u8;
-            if benefit >= BENEFIT_COUNT {
+            if benefit >= BENEFIT_COUNT && benefit != BENEFIT_CUSTOM {
                 return Err(malformed("invalid benefit enum"));
             }
-            let network = r.read_bit()? as u8;
+            let network = r.read_bits(2)? as u8;
+            if network > NET_OTHER {
+                return Err(malformed("invalid network enum"));
+            }
             let kind = r.read_bits(3)? as u8;
             if kind >= COST_KIND_COUNT {
                 return Err(malformed("invalid cost kind enum"));
@@ -466,12 +567,18 @@ pub fn decode_wire<M: Mem>(
             } else {
                 StrRef::EMPTY
             };
-            let entry = CostSharingEntry { benefit, network, kind, value, note };
-            let sk = entry.sort_key() as i16;
-            if sk <= prev_key {
-                return Err(malformed("non-canonical costSharing order or duplicate"));
+            let benefit_cc = if benefit == BENEFIT_CUSTOM {
+                decode_custom_cc(m, &mut r, &mut str_pool, text_buf)?
+            } else {
+                CustomCC::default()
+            };
+            let entry = CostSharingEntry { benefit, benefit_cc, network, kind, value, note };
+            if i > 0 {
+                let prev = at_cost(&card.cost_sharing, i - 1);
+                if cmp_cost_entry(text_buf, &prev, &entry) != core::cmp::Ordering::Less {
+                    return Err(malformed("non-canonical costSharing order or duplicate"));
+                }
             }
-            prev_key = sk;
             put(&mut card.cost_sharing, i, entry);
         }
     }

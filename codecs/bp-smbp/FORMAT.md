@@ -53,17 +53,25 @@ Immediately after Byte 0 is a byte-aligned `shc2-codec-kit::strpool` section usi
 
 Strings are pushed and pulled sequentially in exact canonical order (every text string must be non-empty valid UTF-8 with no ASCII control characters `< 0x20` or `0x7F`):
 
-1. `patient.family` — when `has_patient` and `has_family` (`1..=64` B).
-2. `patient.given[0..ngiven]` — when `has_patient` (`0..=4` strings, each `1..=64` B).
-3. `device.name` — when `has_device` (`1..=80` B).
-4. `device.manufacturer` — when `has_device` and `has_manufacturer` (`1..=64` B).
-5. `device.modelNumber` — when `has_device` and `has_model` (`1..=64` B).
-6. `device.serialNumber` — when `has_device` and `has_serial` (`1..=64` B).
-7. `device.udiCarrier` — when `has_device` and `has_udi` (`1..=128` B).
-8. `shlink.url` body — when `has_shlink`: if `is_https` is set, the suffix after `"https://"` (`1..=504` B); otherwise the full URL (`1..=512` B; a literal `"https://"` prefix with `is_https == 0` returns `MALFORMED`).
-9. `shlink.flag` — when `has_shlink`, `has_flag` is set, and `flag_kind == 3` (`1..=16` B; `"L"`, `"P"`, and `"LP"` return `MALFORMED`).
-10. `shlink.label` — when `has_shlink` and `has_label` is set (`1..=80` B).
-11. `readings[idx].note` — in chronological order for each entry listed in the sparse `any_notes` section (`1..=160` B each).
+1. `defaultArm` custom `CodeableConcept` strings — when `default_arm == 3`.
+2. `defaultPosture` custom `CodeableConcept` strings — when `default_posture == 7`.
+3. `defaultCuffSize` custom `CodeableConcept` strings — when `default_cuff == 7`.
+4. `patient.family` — when `has_patient` and `has_family` (`1..=64` B).
+5. `patient.given[0..ngiven]` — when `has_patient` (`0..=4` strings, each `1..=64` B).
+6. `device.name` — when `has_device` (`1..=80` B).
+7. `device.manufacturer` — when `has_device` and `has_manufacturer` (`1..=64` B).
+8. `device.modelNumber` — when `has_device` and `has_model` (`1..=64` B).
+9. `device.serialNumber` — when `has_device` and `has_serial` (`1..=64` B).
+10. `device.udiCarrier` — when `has_device` and `has_udi` (`1..=128` B).
+11. `shlink.url` body — when `has_shlink`: if `is_https` is set, the suffix after `"https://"` (`1..=504` B); otherwise the full URL (`1..=512` B; a literal `"https://"` prefix with `is_https == 0` returns `MALFORMED`).
+12. `shlink.flag` — when `has_shlink`, `has_flag` is set, and `flag_kind == 3` (`1..=16` B; `"L"`, `"P"`, and `"LP"` return `MALFORMED`).
+13. `shlink.label` — when `has_shlink` and `has_label` is set (`1..=80` B).
+14. Sparse `any_arm` override custom `CodeableConcept` strings — in chronological order for each override with wire code `3`.
+15. Sparse `any_posture` override custom `CodeableConcept` strings — in chronological order for each override with wire code `3`.
+16. Sparse `any_cuff` override custom `CodeableConcept` strings — in chronological order for each override with wire code `7`.
+17. `readings[idx].note` — in chronological order for each entry listed in the sparse `any_notes` section (`1..=160` B each).
+
+Each custom `CodeableConcept` escape packs `ncodings` (`3` bits, `0..=4`), `has_text` (`1` bit; `ncodings == 0 && !has_text` returns `MALFORMED`), then for each coding `3` presence bits `(has_system, has_code, has_display)` (at least one must be `1`) with present strings pushed to `strpool` (`system` `1..=128` B, `code` `1..=64` B, `display` `1..=128` B), followed by `text` (`1..=240` B) in `strpool` when `has_text == 1`.
 
 `shlink.key` is **never** placed in the string pool. After decoding all sections, `str_pool.finish()` rejects any unconsumed bytes as `MALFORMED`.
 
@@ -71,21 +79,21 @@ Strings are pushed and pulled sequentially in exact canonical order (every text 
 
 ### 4.1 Top-Level Header
 
-1. **Header flags (`18` bits):**
+1. **Header flags (`19` bits):**
    - `has_patient` (`1` bit)
    - `has_device` (`1` bit)
    - `has_target` (`1` bit)
    - `has_shlink` (`1` bit)
-   - `default_arm` (`2` bits: `0` = none, `1` = `left`, `2` = `right`, `3` = reserved/`MALFORMED`)
-   - `default_posture` (`2` bits: `0` = none, `1` = `sitting`, `2` = `standing`, `3` = `supine`)
-   - `default_cuff` (`3` bits: `0` = none, `1` = `pediatric`, `2` = `small`, `3` = `standard`, `4` = `large`, `5` = `xl`, `6..=7` = reserved/`MALFORMED`)
+   - `default_arm` (`2` bits: `0` = none, `1` = `left`, `2` = `right`, `3` = `CodeableConcept` escape)
+   - `default_posture` (`3` bits: `0` = none, `1` = `sitting`, `2` = `standing`, `3` = `supine`, `4..=6` = reserved/`MALFORMED`, `7` = `CodeableConcept` escape)
+   - `default_cuff` (`3` bits: `0` = none, `1` = `pediatric`, `2` = `small`, `3` = `standard`, `4` = `large`, `5` = `xl`, `6` = reserved/`MALFORMED`, `7` = `CodeableConcept` escape)
    - `hr_mode` (`2` bits: `0` = no readings have HR, `1` = all readings have HR, `2` = mixed HR presence, `3` = reserved/`MALFORMED`)
    - `any_arm` (`1` bit: at least one reading differs from `default_arm`)
    - `any_posture` (`1` bit: at least one reading differs from `default_posture`)
    - `any_cuff` (`1` bit: at least one reading differs from `default_cuff`)
    - `any_irreg` (`1` bit: at least one reading has `irregularPulse = true`)
    - `any_notes` (`1` bit: at least one reading has a `note`)
-2. **`utc_offset_enc` (`11` bits):** `utc_offset_min + 720`, valid range `0..=1560`.
+2. **`utc_offset_enc` (`11` bits) + optional default escapes:** `utc_offset_min + 720`, valid range `0..=1560`. Followed immediately by `CodeableConcept` escape payloads for `default_arm == 3`, `default_posture == 7`, and `default_cuff == 7` in that order.
 3. **Optional Patient (`has_patient == 1`):**
    - `has_family` (`1` bit), `ngiven` (`3` bits, `0..=4`), `has_birth_date` (`1` bit), `gender` (`3` bits: `0` = none, `1` = `male`, `2` = `female`, `3` = `other`, `4` = `unknown`, `5..=7` = `MALFORMED`). At least one field must be present.
    - If `has_birth_date == 1`: `birth_day` (`17` bits, `0..=73048` days since `1900-01-01`).
@@ -135,9 +143,9 @@ Readings layout:
 
 Emitted in fixed order after the readings loop, each only when its corresponding `any_*` header bit is `1`. Each section starts with `ULEB128(entry_count - 1)` (`1 <= entry_count <= count`), followed by `entry_count` strictly increasing reading indices coded via `Rice(3, idx_0)` for the first entry and `Rice(3, idx_j - idx_{j-1} - 1)` for subsequent entries:
 
-1. **`any_arm`:** if `default_arm == 0`, followed by `1` bit (`0` = `left`, `1` = `right`); if `default_arm != 0`, `0` value bits (override is uniquely the opposite arm).
-2. **`any_posture`:** followed by `2` bits (`0` = `sitting`, `1` = `standing`, `2` = `supine`; `3` or matching `default_posture` returns `MALFORMED`).
-3. **`any_cuff`:** followed by `3` bits (`0..=4` = `pediatric..xl`; `>= 5` or matching `default_cuff` returns `MALFORMED`).
+1. **`any_arm`:** followed by `2` bits (`0` = `left`, `1` = `right`, `2` = reserved/`MALFORMED`, `3` = `CodeableConcept` escape payload; matching `default_arm` including identical `CodeableConcept` returns `MALFORMED`).
+2. **`any_posture`:** followed by `2` bits (`0` = `sitting`, `1` = `standing`, `2` = `supine`, `3` = `CodeableConcept` escape payload; matching `default_posture` including identical `CodeableConcept` returns `MALFORMED`).
+3. **`any_cuff`:** followed by `3` bits (`0..=4` = `pediatric..xl`, `5..=6` = reserved/`MALFORMED`, `7` = `CodeableConcept` escape payload; matching `default_cuff` including identical `CodeableConcept` returns `MALFORMED`).
 4. **`any_irreg`:** `0` value bits (sets `irregularPulse = true`).
 5. **`any_notes`:** `0` value bits in the bit-stream (note text pulled sequentially from `strpool`).
 

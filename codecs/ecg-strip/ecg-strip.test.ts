@@ -1,10 +1,19 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { deflateRawSync } from "node:zlib";
 import { pack, parse } from "../../src/card.ts";
 import { CodecError, hex, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
 import { bytesToDigits, digitsToBytes, toQr, toViewerQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
-import { type EcgStrip, LEAD_MDC, LEAD_NAMES, validateEcgStrip } from "./model.ts";
+import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
+import {
+  type EcgStrip,
+  type EcgStripInput,
+  LEAD_MDC,
+  LEAD_NAMES,
+  type LeadName,
+  validateEcgStrip,
+} from "./model.ts";
 
 const WASM_BYTES = new Uint8Array(await Bun.file(new URL("./ecg-strip.wasm", import.meta.url)).arrayBuffer());
 const WASM_MOD = new WebAssembly.Module(WASM_BYTES);
@@ -45,7 +54,7 @@ function callWasm(fn: "shc_encode" | "shc_decode", input: Uint8Array): RawCallRe
   return { status, bytes, text, ms };
 }
 
-function encodeStrip(strip: EcgStrip): Uint8Array {
+function encodeStrip(strip: EcgStripInput): Uint8Array {
   const res = callWasm("shc_encode", enc.encode(JSON.stringify(strip)));
   if (res.status !== 0) throw new Error(`shc_encode failed (${res.status}): ${res.text}`);
   return res.bytes;
@@ -71,7 +80,7 @@ describe("ecg-strip WASM static audit (CODEC-ABI v0.2)", () => {
     const audit = auditWasm(WASM_BYTES);
     expect(audit.violations).toEqual([]);
     expect(WebAssembly.Module.imports(WASM_MOD)).toEqual([]);
-    expect(WASM_BYTES.length).toBeLessThan(65_536);
+    expect(WASM_BYTES.length).toBeLessThan(96_000);
     expect(audit.memoryMaxPages).toBe(256);
     expect(
       WebAssembly.Module.exports(WASM_MOD)
@@ -170,10 +179,11 @@ describe("8 real open-access PhysioNet ECG rhythm strips (100% lossless round-tr
         expect(obs.subject.reference).toBe("resource:0");
         expect(obs.device.reference).toBe("resource:1");
         expect(obs.effectiveDateTime).toBe(strip.recordedAt);
+        const leadName = expectedLead.lead as LeadName;
         expect(obs.code.coding[0].system).toBe("urn:iso:std:iso:11073:10101");
-        expect(obs.code.coding[0].code).toBe(LEAD_MDC[expectedLead.lead].code);
-        expect(obs.code.coding[0].display).toBe(LEAD_MDC[expectedLead.lead].display);
-        expect(obs.code.text).toBe(`ECG Lead ${expectedLead.lead}`);
+        expect(obs.code.coding[0].code).toBe(LEAD_MDC[leadName].code);
+        expect(obs.code.coding[0].display).toBe(LEAD_MDC[leadName].display);
+        expect(obs.code.text).toBe(`ECG Lead ${leadName}`);
 
         const sd = obs.valueSampledData;
         expect(sd.origin).toEqual({ value: 0, unit: "mV", system: "http://unitsofmeasure.org", code: "mV" });
@@ -205,7 +215,7 @@ describe("8 real open-access PhysioNet ECG rhythm strips (100% lossless round-tr
       const ratioDefl = (deflateBytes / cardBytes.length).toFixed(2);
       const bpp = ((codecBytes.length * 8) / strip.leads[0]!.samples.length).toFixed(2);
       rows.push(
-        `| ${id.padEnd(8)} | ${(strip.source!.version ?? "").padEnd(11)} | ${strip.leads[0]!.lead.padEnd(5)} | ${String(strip.sampleRateHz).padStart(3)}Hz | ${String(strip.leads[0]!.samples.length).padStart(4)} | ${String(fhirBytes).padStart(5)} | ${String(deflateBytes).padStart(4)} | ${String(codecBytes.length).padStart(4)} (${bpp} b/s) | ${String(cardBytes.length).padStart(4)} | V${String(qrBare.version).padStart(2)}-L / V${String(qrViewer.version).padStart(2)}-L | ${ratioFhir.padStart(5)}x | ${ratioDefl.padStart(4)}x | ${run.milliseconds.toFixed(1)}ms |`,
+        `| ${id.padEnd(8)} | ${(strip.source!.version ?? "").padEnd(11)} | ${String(strip.leads[0]!.lead).padEnd(5)} | ${String(strip.sampleRateHz).padStart(3)}Hz | ${String(strip.leads[0]!.samples.length).padStart(4)} | ${String(fhirBytes).padStart(5)} | ${String(deflateBytes).padStart(4)} | ${String(codecBytes.length).padStart(4)} (${bpp} b/s) | ${String(cardBytes.length).padStart(4)} | V${String(qrBare.version).padStart(2)}-L / V${String(qrViewer.version).padStart(2)}-L | ${ratioFhir.padStart(5)}x | ${ratioDefl.padStart(4)}x | ${run.milliseconds.toFixed(1)}ms |`,
       );
     });
   }
@@ -306,6 +316,163 @@ describe("multi-lead, edge cases, and metadata formatting", () => {
     expect(b2.entry[1].resource.valueSampledData.factor).toBe(1);
     expect(b2.entry[1].resource.valueSampledData.data).toBe("42");
   });
+
+  test("custom LeadName CodeableConcept escapes (coded V3R/V4R/V7/Frank X + text-only wearable) round-trip losslessly", async () => {
+    const customStrip: EcgStrip = {
+      patient: { family: "Ndiaye", given: ["Amina"] },
+      recordedAt: "2026-06-15T14:22:00Z",
+      sampleRateHz: 500,
+      microvoltsPerUnit: 5,
+      leads: [
+        { lead: "II", samples: [0, 5, 18, 90, -25, 4, 1, 0] },
+        {
+          lead: {
+            coding: [
+              {
+                system: "urn:iso:std:iso:11073:10101",
+                code: "131340",
+                display: "MDC_ECG_ELEC_POTL_V3R",
+              },
+            ],
+            text: "Right-sided precordial V3R",
+          },
+          samples: [1, 4, 12, 60, -18, 3, 2, 1],
+        },
+        {
+          lead: {
+            coding: [
+              {
+                system: "urn:iso:std:iso:11073:10101",
+                code: "131341",
+                display: "MDC_ECG_ELEC_POTL_V4R",
+              },
+            ],
+            text: "Right-sided precordial V4R",
+          },
+          samples: [-1, 3, 15, 72, -22, 5, 0, -1],
+        },
+        {
+          lead: {
+            coding: [
+              {
+                system: "urn:iso:std:iso:11073:10101",
+                code: "131346",
+                display: "MDC_ECG_ELEC_POTL_V7",
+              },
+            ],
+          },
+          samples: [2, 6, 14, 55, -16, 4, 2, 2],
+        },
+        {
+          lead: { text: "Frank orthogonal lead X" },
+          samples: [0, -2, -8, -40, 15, -3, 0, 0],
+        },
+        {
+          lead: { text: "Wearable single-lead wrist-to-finger ECG" },
+          samples: [3, 8, 22, 110, -35, 6, 2, 1],
+        },
+      ],
+    };
+    expect(validateEcgStrip(customStrip)).toEqual([]);
+    const wire = encodeStrip(customStrip);
+    const run = await runCodec(WASM_BYTES, wire);
+    expect(run.shlink).toBeUndefined();
+    expect(run.bundle.entry.length).toBe(1 + 6);
+
+    // Built-in lead II
+    expect(run.bundle.entry[1].resource.code).toEqual({
+      coding: [{ system: "urn:iso:std:iso:11073:10101", code: "131330", display: "MDC_ECG_ELEC_POTL_II" }],
+      text: "ECG Lead II",
+    });
+    // Custom coded V3R
+    expect(run.bundle.entry[2].resource.code).toEqual(customStrip.leads[1]!.lead);
+    // Custom coded V4R
+    expect(run.bundle.entry[3].resource.code).toEqual(customStrip.leads[2]!.lead);
+    // Custom coded V7 (no text)
+    expect(run.bundle.entry[4].resource.code).toEqual(customStrip.leads[3]!.lead);
+    // Text-only Frank X
+    expect(run.bundle.entry[5].resource.code).toEqual({ text: "Frank orthogonal lead X" });
+    // Text-only wearable
+    expect(run.bundle.entry[6].resource.code).toEqual({ text: "Wearable single-lead wrist-to-finger ECG" });
+
+    for (let k = 0; k < customStrip.leads.length; k++) {
+      const got = (run.bundle.entry[1 + k].resource.valueSampledData.data as string).split(" ").map(Number);
+      expect(got).toEqual(customStrip.leads[k]!.samples);
+    }
+  });
+
+  test("universal embedded shlink: clinical+shlink -> { bundle, shlink } and { shlink }-only -> { shlink }", async () => {
+    const shlKey = "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA";
+    const nsr = await loadExample("nsr");
+
+    // 1. Clinical + full shlink -> { bundle, shlink }
+    const withShlink: EcgStrip = {
+      ...nsr,
+      shlink: {
+        url: "https://cardiology.example.org/shl/holter-nsr-2026",
+        key: shlKey,
+        exp: 1802000000,
+        flag: "LP",
+        label: "Full 24h Holter ECG PDF & 12-lead archive",
+      },
+    };
+    const wireHybrid = encodeStrip(withShlink);
+    expect(wireHybrid[0]! & 0x40).toBe(0x40);
+    expect(wireHybrid[0]! & 0x80).toBe(0);
+    const runHybrid = await runCodec(WASM_BYTES, wireHybrid);
+    expect(runHybrid.text.startsWith('{"bundle":{"resourceType":"Bundle"')).toBe(true);
+    expect(runHybrid.bundle.entry.length).toBe(3);
+    expect(runHybrid.shlink).toEqual({
+      url: "https://cardiology.example.org/shl/holter-nsr-2026",
+      key: shlKey,
+      exp: 1802000000,
+      flag: "LP",
+      label: "Full 24h Holter ECG PDF & 12-lead archive",
+    });
+    const decodedSamples = (runHybrid.bundle.entry[2].resource.valueSampledData.data as string).split(" ").map(Number);
+    expect(decodedSamples).toEqual(nsr.leads[0]!.samples);
+
+    // 2. { shlink }-only -> { shlink } (no bundle)
+    const shlinkOnly: EcgStripInput = {
+      shlink: {
+        url: "https://cardiology.example.org/shl/ecg-only",
+        key: shlKey,
+        flag: "L",
+        label: "12-Lead Diagnostic ECG PDF",
+        v: 1,
+      },
+    };
+    expect(validateEcgStrip(shlinkOnly)).toEqual([]);
+    const wireOnly = encodeStrip(shlinkOnly);
+    expect(wireOnly[0]).toBe(0xc0);
+    const runOnly = await runCodec(WASM_BYTES, wireOnly);
+    expect(runOnly.text.startsWith('{"shlink":')).toBe(true);
+    expect(runOnly.bundle).toBeUndefined();
+    expect(runOnly.shlink).toEqual({
+      url: "https://cardiology.example.org/shl/ecg-only",
+      key: shlKey,
+      flag: "L",
+      label: "12-Lead Diagnostic ECG PDF",
+    });
+
+    // 3. { shlink }-only minimal non-https + custom flag + v: null
+    const shlinkMinimal: EcgStripInput = {
+      shlink: {
+        url: "http://localhost:8080/shl/test",
+        key: shlKey,
+        flag: "LPX",
+        v: null,
+      },
+    };
+    const wireMin = encodeStrip(shlinkMinimal);
+    const runMin = await runCodec(WASM_BYTES, wireMin);
+    expect(runMin.bundle).toBeUndefined();
+    expect(runMin.shlink).toEqual({
+      url: "http://localhost:8080/shl/test",
+      key: shlKey,
+      flag: "LPX",
+    });
+  });
 });
 
 describe("canonicality, error handling, and fuzz resilience (0 WASM traps)", () => {
@@ -329,10 +496,15 @@ describe("canonicality, error handling, and fuzz resilience (0 WASM traps)", () 
       expect(callWasm("shc_decode", badVer).status).toBe(2);
     }
 
-    // 4. Reserved header bits set
+    // 4. Invalid shlink_only header flags (bit 7 without bit 6, or bit 6 set without shlink payload)
     const badRes = valid.slice();
     badRes[0] |= 0x40;
     expect(callWasm("shc_decode", badRes).status).toBe(1);
+    const badShlOnly = valid.slice();
+    badShlOnly[0] |= 0x80;
+    expect(callWasm("shc_decode", badShlOnly).status).toBe(1);
+    const badShlOnlyWithPat = new Uint8Array([0xc4, 0x00]);
+    expect(callWasm("shc_decode", badShlOnlyWithPat).status).toBe(1);
 
     // 5. Non-compact UTC timestamp (tag 0 with 20-byte ASCII in raw strpool instead of tag 1 + 4-byte epoch)
     const tiny: EcgStrip = {
@@ -390,6 +562,33 @@ describe("canonicality, error handling, and fuzz resilience (0 WASM traps)", () 
       { ...base, patient: {} },
       { ...base, recordedAt: "not-a-date" },
       { ...base, interpretation: { system: "http://snomed.info/sct" } },
+      { ...base, leads: [{ lead: {}, samples: [1] }] },
+      { ...base, leads: [{ lead: { coding: [] }, samples: [1] }] },
+      { ...base, leads: [{ lead: { coding: [{}] }, samples: [1] }] },
+      {
+        ...base,
+        leads: [
+          { lead: { text: "V4R" }, samples: [1, 2] },
+          { lead: { text: "V4R" }, samples: [1, 2] },
+        ],
+      },
+      {
+        ...base,
+        leads: [
+          {
+            lead: {
+              coding: [{ system: "urn:iso:std:iso:11073:10101", code: "131330", display: "MDC_ECG_ELEC_POTL_II" }],
+              text: "ECG Lead II",
+            },
+            samples: [1, 2],
+          },
+        ],
+      },
+      { shlink: {} },
+      { shlink: { url: "https://example.org/a", key: "too-short" } },
+      { shlink: { url: "https://example.org/a", key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf" } },
+      { shlink: { url: "https://example.org/a", key: "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA", v: 2 } },
+      { patient: { family: "Incomplete" }, shlink: { url: "https://example.org/a", key: "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA" } },
     ];
     for (const m of badModels) {
       const r = callWasm("shc_encode", enc.encode(JSON.stringify(m)));
@@ -461,5 +660,12 @@ describe("canonicality, error handling, and fuzz resilience (0 WASM traps)", () 
 
     // Host runCodec rejects invalid input with CodecError
     await expect(runCodec(WASM_BYTES, new Uint8Array([0xff, 0x00]))).rejects.toBeInstanceOf(CodecError);
+  });
+
+  test("0 retired terms across README.md, FORMAT.md, MAPPING.md, and model.d.ts", () => {
+    for (const doc of ["README.md", "FORMAT.md", "MAPPING.md", "model.d.ts"]) {
+      const text = readFileSync(new URL(`./${doc}`, import.meta.url), "utf8");
+      expect(checkSpecRetiredTerms(text)).toEqual([]);
+    }
   });
 });

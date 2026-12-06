@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/growth-chart/growth-chart.wasm",
-  "sha256": "0f382060cb007c805a5a59c14232f3a9e8b4b527205e6446e83fad5e4e4ed9ba",
-  "wasmBytes": 64439,
-  "brotliBytes": 27306,
+  "sha256": "48839980539dc0ba97c4813a78117fb9bfa9d6de0256bf6e0f06f6c76a4b1a28",
+  "wasmBytes": 64800,
+  "brotliBytes": 27549,
   "exports": [
     "memory",
     "shc_alloc",

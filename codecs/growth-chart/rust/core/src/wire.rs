@@ -58,8 +58,12 @@ pub fn encode_wire<M: Mem>(m: &mut M, text: &Buf, gc: &GrowthChart) -> R<&'stati
         }
     }
 
-    // Header flags (14 bits)
-    w.write_bit(p.sex != SEX_MALE)?;
+    if p.sex > SEX_UNKNOWN {
+        return Err(malformed("invalid patient.sex"));
+    }
+
+    // Header flags (15 bits)
+    w.write_bits(p.sex as u64, 2)?;
     w.write_bit(has_family)?;
     w.write_bits(p.ngiven as u64, 3)?;
     w.write_bit(p.has_ga_weeks)?;
@@ -239,8 +243,8 @@ pub fn decode_wire<M: Mem>(m: &mut M, text: &mut Buf, input: &[u8]) -> R<GrowthC
 
     let mut r = BitReader::new(rest);
 
-    // Header flags (14 bits)
-    let is_female = r.read_bit()?;
+    // Header flags (15 bits)
+    let sex = r.read_bits(2)? as u8;
     let has_family = r.read_bit()?;
     let ngiven = r.read_bits(3)? as u8;
     if ngiven as usize > MAX_GIVEN_NAMES {
@@ -262,7 +266,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, text: &mut Buf, input: &[u8]) -> R<GrowthC
     }
 
     let mut patient = Patient {
-        sex: if is_female { SEX_FEMALE } else { SEX_MALE },
+        sex,
         birth_days,
         ngiven,
         ..Patient::default()

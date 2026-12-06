@@ -34,6 +34,7 @@ This document specifies the deterministic HL7 FHIR R4 Document `Bundle` (and opt
   - `"polst"`: `LOINC 100821-8` (*National POLST form: portable medical order*), title `"Portable Medical Orders (POLST)"`.
   - `"advance-directive"`: `LOINC 42348-3` (*Advance healthcare directives*), title `"Advance Healthcare Directive"`.
   - `"combined"`: both `LOINC 100821-8` and `LOINC 42348-3`, `text: "Advance Directive and Portable Medical Orders (POLST)"`, title `"Advance Healthcare Directive and Portable Medical Orders (POLST)"`.
+  - `CodeableConcept` escape: emitted verbatim as `Composition.type`; `Composition.title` uses `text`, falling back to `coding[0].display`, `coding[0].code`, or `coding[0].system`.
 - `Composition.category`: `LOINC 42348-3`.
 - Optional `Composition.attester[]`:
   - `mode: "personal"`, `time: "<patientSignedDate>T00:00:00Z"`, `party: resource:1` when `attestation.patientSignedDate` is present.
@@ -56,45 +57,45 @@ This document specifies the deterministic HL7 FHIR R4 Document `Bundle` (and opt
 Emitted in priority order (`1..=4`):
 
 - `active`: `true`, `patient`: `{"reference":"resource:1"}`
-- `relationship[0]`: `v3-RoleCode|HPOWATT` (*healthcare power of attorney*) with `text: "Priority <N>: <scope label>"`
-- `relationship[1]`: family/legal relationship (`v3-RoleCode`: `SPS`, `CHILD`, `PRN`, `SIB`, `DOMPART`, `FRND`, `POWATT`, `GUARD`; or `v3-NullFlavor|OTH` for `"other"`)
+- `relationship[0]`: `v3-RoleCode|HPOWATT` (*healthcare power of attorney*) with `text: "Priority <N>: <scope label or custom summary>"`
+- `relationship[1]`: family/legal relationship (`v3-RoleCode`: `SPS`, `CHILD`, `PRN`, `SIB`, `DOMPART`, `FRND`, `POWATT`, `GUARD`; `v3-NullFlavor|OTH` for `"other"`; or the custom `CodeableConcept` emitted verbatim)
 - `name`: `[{"text": proxy.name}]`
 - `telecom`: primary `phone` (`use: "mobile"`, `rank: 1`), optional `alternatePhone` (`use: "home"`, `rank: 2`), optional `email`
 
 ### 3.4 `Consent`
 
 - `status`: `"active"`, `scope`: `consentscope|adr` (*Advanced Care Directive*)
-- `category`: `LOINC 42348-3` (plus `LOINC 100821-8` when `documentType` is `"polst"` or `"combined"`)
+- `category`: `LOINC 42348-3` (plus `LOINC 100821-8` when `documentType` is `"polst"` or `"combined"`, or a second `category` entry carrying the custom `documentType` `CodeableConcept` verbatim)
 - `patient`: `{"reference":"resource:1"}`, `dateTime`: `"<effectiveDate>"`
 - Optional `performer`: `[{"reference":"resource:1"}]` when `attestation.patientSignedDate` is present
 - Optional `policyRule`: `{"text": jurisdiction}`
-- `provision`: `type: "permit"`, `period: {"start": effectiveDate[, "end": reviewDate]}`, optional `actor[]` linking each proxy `RelatedPerson` with role `v3-RoleCode|HPOWATT` and scope text
+- `provision`: `type: "permit"`, `period: {"start": effectiveDate[, "end": reviewDate]}`, optional `actor[]` linking each proxy `RelatedPerson` with role `v3-RoleCode|HPOWATT` and scope text (or the custom `scope` `CodeableConcept` verbatim)
 
 ### 3.5 Portable Medical Orders (`ServiceRequest`)
 
 All order `ServiceRequest` entries share `status: "active"`, `intent: "order"`, `category` including `LOINC 93037-0`, `subject: resource:1`, `authoredOn: effectiveDate`, and optional `requester: resource:<practitionerId>`:
 
-1. **CPR Order** (always emitted when `orders` present): category `LOINC 75773-2`; `"attempt-cpr"` → SNOMED CT `304252001` (`doNotPerform: false`), `"dnr"` → SNOMED CT `304253006` (`doNotPerform: true`).
-2. **Medical Interventions Order** (always emitted when `orders` present): category `LOINC 75774-0`; `"full-treatment"` → `LOINC LA22460-2` + SNOMED CT `304252001`; `"selective-treatment"` → `LOINC LA22461-0`; `"comfort-focused"` → `LOINC LA22462-8` + SNOMED CT `133918004`. Carries optional `note: [{"text": orders.additionalOrderText}]`.
-3. **Intubation** (optional): SNOMED CT `112798008` (*Insertion of endotracheal tube*), `orderDetail[0].text`, `doNotPerform: true` iff `"do-not-intubate"`.
-4. **Artificially Administered Nutrition** (optional): category `LOINC 75775-7`, SNOMED CT `61420007` (*Tube feeding of patient*), `orderDetail[0].text`, `doNotPerform: true` iff `"none"`.
-5. **IV Fluids** (optional): SNOMED CT `430894005` (*Intravenous fluid therapy*), `orderDetail[0].text`, `doNotPerform: true` iff `"none"`.
-6. **Antibiotics** (optional): SNOMED CT `281789004` (*Antibiotic therapy*), `orderDetail[0].text`, `doNotPerform: true` iff `"none"`.
-7. **Hospital Transfer** (optional): SNOMED CT `19712007` (*Patient transfer, to another health care facility*), `orderDetail[0].text`, `doNotPerform: true` iff `"do-not-transfer"`.
+1. **CPR Order** (always emitted when `orders` present): category `LOINC 75773-2`; `"attempt-cpr"` → SNOMED CT `304252001` (`doNotPerform: false`), `"dnr"` → SNOMED CT `304253006` (`doNotPerform: true`), or custom `CodeableConcept` emitted verbatim as `ServiceRequest.code` (`doNotPerform` omitted).
+2. **Medical Interventions Order** (always emitted when `orders` present): category `LOINC 75774-0`; `"full-treatment"` → `LOINC LA22460-2` + SNOMED CT `304252001`; `"selective-treatment"` → `LOINC LA22461-0`; `"comfort-focused"` → `LOINC LA22462-8` + SNOMED CT `133918004`; or custom `CodeableConcept` emitted verbatim as `ServiceRequest.code`. Carries optional `note: [{"text": orders.additionalOrderText}]`.
+3. **Intubation** (optional): SNOMED CT `112798008` (*Insertion of endotracheal tube*), `orderDetail[0]` (`{"text": "<keyword>"}` with `doNotPerform: true` iff `"do-not-intubate"`, or custom `CodeableConcept` emitted verbatim as `orderDetail[0]` with `doNotPerform` omitted).
+4. **Artificially Administered Nutrition** (optional): category `LOINC 75775-7`, SNOMED CT `61420007` (*Tube feeding of patient*), `orderDetail[0]` (built-in keyword with `doNotPerform: true` iff `"none"`, or custom `CodeableConcept` verbatim with `doNotPerform` omitted).
+5. **IV Fluids** (optional): SNOMED CT `430894005` (*Intravenous fluid therapy*), `orderDetail[0]` (built-in keyword with `doNotPerform: true` iff `"none"`, or custom `CodeableConcept` verbatim with `doNotPerform` omitted).
+6. **Antibiotics** (optional): SNOMED CT `281789004` (*Antibiotic therapy*), `orderDetail[0]` (built-in keyword with `doNotPerform: true` iff `"none"`, or custom `CodeableConcept` verbatim with `doNotPerform` omitted).
+7. **Hospital Transfer** (optional): SNOMED CT `19712007` (*Patient transfer, to another health care facility*), `orderDetail[0]` (built-in keyword with `doNotPerform: true` iff `"do-not-transfer"`, or custom `CodeableConcept` verbatim with `doNotPerform` omitted).
 
 ### 3.6 Care Experience & Personal Goals (`Observation` & `Goal`)
 
 Emitted when `preferences` is present (all categorized under `LOINC 81334-5`):
 
-1. **Organ Donation** (`Observation`, when `organDonation != "unspecified"`): `LOINC 75781-5`; `valueCodeableConcept` SNOMED CT `105461009` (*Organ donor*) for `"yes-any"` / `"yes-specified"`, or SNOMED CT `160654005` (*Refuses organ donation*) for `"no"`.
-2. **Autopsy** (`Observation`, when `autopsy != "unspecified"`): `LOINC 75782-3`; `valueString` `"Allowed"` or `"Not wanted"`.
-3. **Preferred Place of Care** (`Observation`, when `preferredPlaceOfCare != "no-preference"`): `LOINC 81365-9`; `valueString` `"Home"`, `"Hospice"`, or `"Hospital"`.
+1. **Organ Donation** (`Observation`, when `organDonation != "unspecified"`): `LOINC 75781-5`; `valueCodeableConcept` SNOMED CT `105461009` (*Organ donor*) for `"yes-any"` / `"yes-specified"`, SNOMED CT `160654005` (*Refuses organ donation*) for `"no"`, or custom `CodeableConcept` emitted verbatim (recommended when naming specific organs or tissues).
+2. **Autopsy** (`Observation`, when `autopsy != "unspecified"`): `LOINC 75782-3`; `valueString` `"Allowed"` / `"Not wanted"` for built-in keywords, or `valueCodeableConcept` emitted verbatim for a custom `CodeableConcept`.
+3. **Preferred Place of Care** (`Observation`, when `preferredPlaceOfCare != "no-preference"`): `LOINC 81365-9`; `valueString` `"Home"` / `"Hospice"` / `"Hospital"` for built-in keywords, or `valueCodeableConcept` emitted verbatim for a custom `CodeableConcept`.
 4. **Religious or Cultural Note** (`Observation`, when `religiousOrCulturalNote` is present): `LOINC 81336-0`; `valueString`.
 5. **What Matters Most** (`Goal`, when `whatMattersMost` is present): `lifecycleStatus: "active"`, `description.text`, `subject: resource:1`, `expressedBy: resource:1`.
 
 ### 3.7 `Practitioner` & `Provenance` (Attestation)
 
-- **`Practitioner`** (emitted when any of `clinicianName`, `clinicianRole`, `clinicianNpi`, `clinicianPhone` is present): optional `identifier` (`http://hl7.org/fhir/sid/us-npi`, zero-padded 10-digit NPI), optional `name[0].text`, optional `telecom[0]` (`phone`), optional `qualification` (`v2-0360`: `MD`, `NP`, or `PA`).
+- **`Practitioner`** (emitted when any of `clinicianName`, `clinicianRole`, `clinicianNpi`, `clinicianPhone` is present): optional `identifier` (`http://hl7.org/fhir/sid/us-npi`, zero-padded 10-digit NPI), optional `name[0].text`, optional `telecom[0]` (`phone`), optional `qualification[0].code` (`v2-0360`: `MD`, `NP`, or `PA`, or custom `CodeableConcept` emitted verbatim).
 - **`Provenance`** (emitted when `attestation` is present): `target: [resource:0]`, `recorded` (`clinicianSignedDate`, else `patientSignedDate`, else `effectiveDate` at `T00:00:00Z`), `activity` (`v3-ActCode|NOTARIZE` when `notarized == true`), `agent[]` (`author` patient, `verifier` clinician, `attester` witnesses), and optional `signature[]` (ASTM `1.2.840.10065.1.12.1.1` patient author signature and `1.2.840.10065.1.12.1.5` clinician verification signature).
 
 ## 4. Terminology Bindings

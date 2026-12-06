@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/bp-smbp/bp-smbp.wasm",
-  "sha256": "e3c900c2f81fd13eed3764e22e83afdfbefbe53d60802fdb9e8d262c37d3b815",
-  "wasmBytes": 79997,
-  "brotliBytes": 32714,
+  "sha256": "67fb0351d36c992cdfa36d1bab404699d965642eecbf4e2a74fdd483ae47b522",
+  "wasmBytes": 91133,
+  "brotliBytes": 36450,
   "exports": [
     "memory",
     "shc_alloc",

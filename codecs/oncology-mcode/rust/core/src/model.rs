@@ -1,5 +1,6 @@
 //! Pure-integer data model & validation limits for `oncology-mcode`.
 
+use crate::tables::BUILTIN_SYSTEMS;
 use shc2_codec_kit::{days_in_month, is_valid_utf8, limit, malformed, Buf, Pod, ShlInput, StrRef, R};
 
 pub const MAX_CARD_BYTES: usize = 4096;
@@ -11,6 +12,7 @@ pub const MAX_BIOMARKERS: usize = 24;
 pub const MAX_REGIMENS: usize = 12;
 pub const MAX_RADIATION: usize = 6;
 pub const MAX_SURGERIES: usize = 6;
+pub const MAX_CC_CODINGS: usize = 4;
 
 pub const MAX_FAMILY_LEN: usize = 128;
 pub const MAX_GIVEN_LEN: usize = 64;
@@ -28,6 +30,10 @@ pub const MAX_REGIMEN_NAME_LEN: usize = 160;
 pub const MAX_CARDIOTOXIC_LEN: usize = 160;
 pub const MAX_TARGET_SITE_LEN: usize = 128;
 pub const MAX_PROCEDURE_LEN: usize = 160;
+pub const MAX_CODING_SYSTEM_LEN: usize = 128;
+pub const MAX_CODING_CODE_LEN: usize = 64;
+pub const MAX_CODING_DISPLAY_LEN: usize = 160;
+pub const MAX_CC_TEXT_LEN: usize = 160;
 
 pub const MAX_DOSE_CGY: u32 = 50_000;
 pub const MAX_FRACTIONS: u8 = 100;
@@ -127,6 +133,17 @@ pub fn validate_text(s: &[u8], max_len: usize) -> R<()> {
     Ok(())
 }
 
+/// Validate a FHIR URI string (non-empty UTF-8, no control characters, no ASCII space).
+pub fn validate_uri(s: &[u8], max_len: usize) -> R<()> {
+    validate_text(s, max_len)?;
+    for &b in s {
+        if b == b' ' {
+            return Err(malformed("whitespace not allowed in URI"));
+        }
+    }
+    Ok(())
+}
+
 /// Validate an ASCII digits-only SNOMED CT code (`1..=20` digits).
 pub fn validate_snomed_digits(s: &[u8]) -> R<()> {
     if s.is_empty() || s.len() > MAX_SNOMED_LEN {
@@ -138,6 +155,59 @@ pub fn validate_snomed_digits(s: &[u8]) -> R<()> {
         }
     }
     Ok(())
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Coding {
+    /// 0 = custom URI in `system`; 1..=7 = index into `BUILTIN_SYSTEMS` (`system_kind - 1`)
+    pub system_kind: u8,
+    pub system: StrRef,
+    pub code: StrRef,
+    pub display: StrRef,
+}
+impl Pod for Coding {}
+
+impl Coding {
+    pub fn system_bytes<'a>(&self, text: &'a Buf) -> &'a [u8] {
+        if self.system_kind > 0 {
+            BUILTIN_SYSTEMS
+                .get((self.system_kind - 1) as usize)
+                .copied()
+                .unwrap_or(b"")
+        } else {
+            text.slice_ref(self.system)
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct CodeableConcept {
+    pub codings: [Coding; MAX_CC_CODINGS],
+    pub coding_len: u8,
+    pub text: StrRef,
+}
+impl Pod for CodeableConcept {}
+
+impl CodeableConcept {
+    pub fn is_present(&self) -> bool {
+        self.coding_len > 0 || !self.text.is_empty()
+    }
+
+    /// Best offline human label: `text` -> `coding[0].display` -> `coding[0].code`.
+    pub fn label<'a>(&self, text: &'a Buf) -> &'a [u8] {
+        if !self.text.is_empty() {
+            return text.slice_ref(self.text);
+        }
+        if self.coding_len > 0 {
+            if let Some(c) = self.codings.first() {
+                if !c.display.is_empty() {
+                    return text.slice_ref(c.display);
+                }
+                return text.slice_ref(c.code);
+            }
+        }
+        b""
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -161,7 +231,8 @@ pub struct Oncologist {
 #[derive(Clone, Copy, Default)]
 pub struct Staging {
     pub present: bool,
-    pub stage_group: u8, // 0..=14
+    pub stage_group: u8, // 0..=14 built-in, 15 = stage_group_cc
+    pub stage_group_cc: CodeableConcept,
     pub t_category: StrRef,
     pub n_category: StrRef,
     pub m_category: StrRef,
@@ -178,13 +249,17 @@ impl Pod for MetastaticSite {}
 
 #[derive(Clone, Copy, Default)]
 pub struct PrimaryCancer {
-    pub site: u8, // 0..=23
+    pub site: u8, // 0..=23 built-in, 31 = site_cc
+    pub site_cc: CodeableConcept,
+    pub has_body_site: bool,
+    pub body_site_cc: CodeableConcept,
     pub icd10: StrRef,
     pub snomed: StrRef,
     pub histology: StrRef,
-    pub laterality: u8, // 0 = none, 1..=4 = left|right|bilateral|midline
+    pub laterality: u8, // 0 = none, 1..=4 = left|right|bilateral|midline, 7 = laterality_cc
+    pub laterality_cc: CodeableConcept,
     pub diagnosis_date: OncDate,
-    pub clinical_status: u8, // 0..=3
+    pub clinical_status: u8, // 0..=5
     pub staging: Staging,
     pub metastatic: [MetastaticSite; MAX_METASTATIC_SITES],
     pub metastatic_len: u8,
@@ -194,7 +269,8 @@ pub struct PrimaryCancer {
 pub struct Biomarker {
     pub marker_code: u8, // 0..=19 built-in, 20 = custom
     pub custom_marker: StrRef,
-    pub status: u8, // 0..=8
+    pub status: u8, // 0..=14 built-in, 15 = status_cc
+    pub status_cc: CodeableConcept,
     pub variant_or_value: StrRef,
     pub test_date: OncDate,
 }
@@ -203,8 +279,12 @@ impl Pod for Biomarker {}
 #[derive(Clone, Copy, Default)]
 pub struct Regimen {
     pub name: StrRef,
-    pub intent: u8, // 0..=4
-    pub status: u8, // 0..=3
+    pub intent: u8, // 0..=4 built-in, 7 = intent_cc
+    pub intent_cc: CodeableConcept,
+    pub status: u8, // 0..=7 FHIR R4 medication-statement-status
+    pub has_status_reason: bool,
+    pub status_reason: u8, // 0..=4 built-in, 7 = status_reason_cc
+    pub status_reason_cc: CodeableConcept,
     pub start_date: OncDate,
     pub end_date: OncDate,
     pub has_cycles_completed: bool,
@@ -219,7 +299,8 @@ impl Pod for Regimen {}
 #[derive(Clone, Copy, Default)]
 pub struct RadiationCourse {
     pub target_site: StrRef,
-    pub modality: u8, // 0..=4
+    pub modality: u8, // 0..=4 built-in, 7 = modality_cc
+    pub modality_cc: CodeableConcept,
     pub total_dose_cgy: u32, // 1..=50000
     pub fractions: u8, // 1..=100
     pub start_date: OncDate,
@@ -231,7 +312,8 @@ impl Pod for RadiationCourse {}
 pub struct Surgery {
     pub procedure: StrRef,
     pub date: OncDate,
-    pub margins: u8, // 0 = none, 1..=4 = r0-clear|r1-microscopic|r2-macroscopic|unknown
+    pub margins: u8, // 0 = none, 1..=4 = built-in, 7 = margins_cc
+    pub margins_cc: CodeableConcept,
 }
 impl Pod for Surgery {}
 

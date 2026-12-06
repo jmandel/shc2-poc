@@ -355,8 +355,10 @@ const CUSTOM_FP = `entry.resource.ofType(Observation).where(effective.ofType(dat
 const shapeTag = (r: Json) => (typeof r.valueBoolean === "boolean" ? "b" : r.valueCodeableConcept ? "c" : r.valueQuantity ? `q:${r.valueQuantity.code}` : "r");
 const SHAPE_FP = `iif(value.ofType(boolean).exists(), 'b', iif(value.ofType(CodeableConcept).exists(), 'c', iif(value.ofType(Quantity).exists(), 'q:' & value.code, 'r')))`;
 
-const FLOW_NONE_FP = `${codeIs(OBS.flow)} and value.coding.code = 'flow-none'`;
-const FLOW_LEVEL_FP = `${codeIs(OBS.flow)} and value.coding.code != 'flow-none'`;
+const FLOW_NONE_FP = `${codeIs(OBS.flow)} and value.coding.where(system = ${lit(SYS.proposed)} and code = 'flow-none').exists()`;
+const FLOW_LEVEL_FP = `${codeIs(OBS.flow)} and value.coding.where(system = ${lit(SYS.proposed)} and code in ('flow-spotting' | 'flow-light' | 'flow-moderate' | 'flow-heavy')).exists()`;
+const BUILTIN_FLOW_CODES = new Set(["flow-none", "flow-spotting", "flow-light", "flow-moderate", "flow-heavy"]);
+const isBuiltinFlow = (r: Json) => is(r, OBS.flow) && r.valueCodeableConcept?.coding?.length === 1 && r.valueCodeableConcept.coding[0].system === SYS.proposed && BUILTIN_FLOW_CODES.has(r.valueCodeableConcept.coding[0].code);
 /** How many Observations matching `where` share the outer fact's effective string %t. */
 const countAt = (where: string) => `%resource.entry.resource.ofType(Observation).where(${where} and effective.toString() = %t).count()`;
 const INTERVALS_FP = `entry.resource.ofType(Observation).where(effective.ofType(Period).exists())`;
@@ -423,11 +425,11 @@ export const BUNDLE_INVARIANTS: Invariant[] = [
   },
   {
     key: "cy-b-bleeding-flow",
-    human: "Every flow fact has a bleeding fact of the same day and time: false with flow-none, true with any other flow.",
-    expression: `entry.resource.${isObs(OBS.flow)}.select(effective.toString() & iif(value.coding.code = 'flow-none', '=false', '=true')).subsetOf(entry.resource.${isObs(OBS.bleeding)}.select(effective.toString() & '=' & value.toString()))`,
+    human: "Every built-in flow fact (flow-none, flow-spotting, flow-light, flow-moderate, flow-heavy) has a bleeding fact of the same day and time: false with flow-none, true with any other built-in flow. Escape CodeableConcept values on menstrual-flow stand alone.",
+    expression: `entry.resource.ofType(Observation).where(${FLOW_NONE_FP} or ${FLOW_LEVEL_FP}).select(effective.toString() & iif(value.coding.code = 'flow-none', '=false', '=true')).subsetOf(entry.resource.${isObs(OBS.bleeding)}.select(effective.toString() & '=' & value.toString()))`,
     check: ({ res }) => {
       const bl = new Set(obsOf(res).filter((r) => is(r, OBS.bleeding)).map((r) => `${r.effectiveDateTime}=${r.valueBoolean}`));
-      return obsOf(res).filter((r) => is(r, OBS.flow)).every((r) => bl.has(`${r.effectiveDateTime}=${r.valueCodeableConcept?.coding?.[0]?.code !== "flow-none"}`));
+      return obsOf(res).filter(isBuiltinFlow).every((r) => bl.has(`${r.effectiveDateTime}=${r.valueCodeableConcept?.coding?.[0]?.code !== "flow-none"}`));
     },
   },
   {
@@ -451,7 +453,7 @@ export const BUNDLE_INVARIANTS: Invariant[] = [
       const n = new Map<string, number>();
       const bump = (k: string, d: number) => n.set(k, (n.get(k) ?? 0) + d);
       for (const r of obsOf(res)) {
-        if (is(r, OBS.flow)) bump(`${r.effectiveDateTime}/${r.valueCodeableConcept?.coding?.[0]?.code === "flow-none" ? "f" : "t"}`, 1);
+        if (isBuiltinFlow(r)) bump(`${r.effectiveDateTime}/${r.valueCodeableConcept?.coding?.[0]?.code === "flow-none" ? "f" : "t"}`, 1);
         if (is(r, OBS.bleeding)) bump(`${r.effectiveDateTime}/${r.valueBoolean ? "t" : "f"}`, -1);
       }
       return [...n.values()].every((v) => v <= 0);

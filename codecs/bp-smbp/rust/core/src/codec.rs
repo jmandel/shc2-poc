@@ -153,6 +153,143 @@ fn best_k(costs: &[usize; 4], base: u8) -> u8 {
     base + (best as u8)
 }
 
+fn arm_differs(rec: &Record, rd: &Reading) -> bool {
+    rd.arm != rec.default_arm
+        || (rd.arm == ARM_CUSTOM
+            && !cc_equal(&rec.text, &rec.codings, rd.arm_cc, rec.default_arm_cc))
+}
+
+fn posture_differs(rec: &Record, rd: &Reading) -> bool {
+    rd.posture != rec.default_posture
+        || (rd.posture == POSTURE_CUSTOM
+            && !cc_equal(&rec.text, &rec.codings, rd.posture_cc, rec.default_posture_cc))
+}
+
+fn cuff_differs(rec: &Record, rd: &Reading) -> bool {
+    rd.cuff_size != rec.default_cuff
+        || (rd.cuff_size == CUFF_CUSTOM
+            && !cc_equal(&rec.text, &rec.codings, rd.cuff_cc, rec.default_cuff_cc))
+}
+
+#[inline(never)]
+fn write_cc(
+    w: &mut BitWriter,
+    str_pool: &mut StrPoolWriter,
+    text: &Buf,
+    codings: &Av<Coding>,
+    cc: CustomCc,
+) -> R<()> {
+    let n = cc.coding_len as usize;
+    if n > MAX_CC_CODINGS || (n == 0 && !cc.has_text) {
+        return Err(malformed("invalid CodeableConcept"));
+    }
+    w.write_bits(n as u64, 3)?;
+    w.write_bit(cc.has_text)?;
+    let start = cc.coding_start as usize;
+    for i in 0..n {
+        let c = codings.get(start + i);
+        if !c.has_system && !c.has_code && !c.has_display {
+            return Err(malformed("empty Coding"));
+        }
+        w.write_bit(c.has_system)?;
+        w.write_bit(c.has_code)?;
+        w.write_bit(c.has_display)?;
+        if c.has_system {
+            let s = text.slice_ref(c.system);
+            if !valid_text(s, MAX_CC_SYSTEM_LEN) {
+                return Err(malformed("invalid Coding.system"));
+            }
+            str_pool.push(s)?;
+        }
+        if c.has_code {
+            let s = text.slice_ref(c.code);
+            if !valid_text(s, MAX_CC_CODE_LEN) {
+                return Err(malformed("invalid Coding.code"));
+            }
+            str_pool.push(s)?;
+        }
+        if c.has_display {
+            let s = text.slice_ref(c.display);
+            if !valid_text(s, MAX_CC_DISPLAY_LEN) {
+                return Err(malformed("invalid Coding.display"));
+            }
+            str_pool.push(s)?;
+        }
+    }
+    if cc.has_text {
+        let s = text.slice_ref(cc.text);
+        if !valid_text(s, MAX_CC_TEXT_LEN) {
+            return Err(malformed("invalid CodeableConcept.text"));
+        }
+        str_pool.push(s)?;
+    }
+    Ok(())
+}
+
+#[inline(never)]
+fn read_cc<M: Mem>(
+    mem: &mut M,
+    r: &mut BitReader<'_>,
+    str_pool: &mut StrPoolReader<'_>,
+    text: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<CustomCc> {
+    let n = r.read_bits(3)? as usize;
+    let has_text = r.read_bit()?;
+    if n > MAX_CC_CODINGS || (n == 0 && !has_text) {
+        return Err(malformed("invalid CodeableConcept"));
+    }
+    if codings.n > u16::MAX as usize {
+        return Err(limit("too many codings in card"));
+    }
+    let coding_start = codings.n as u16;
+    for _ in 0..n {
+        let has_system = r.read_bit()?;
+        let has_code = r.read_bit()?;
+        let has_display = r.read_bit()?;
+        if !has_system && !has_code && !has_display {
+            return Err(malformed("empty Coding"));
+        }
+        let system = if has_system {
+            pull_text(mem, str_pool, text, MAX_CC_SYSTEM_LEN, "invalid Coding.system")?
+        } else {
+            StrRef::EMPTY
+        };
+        let code = if has_code {
+            pull_text(mem, str_pool, text, MAX_CC_CODE_LEN, "invalid Coding.code")?
+        } else {
+            StrRef::EMPTY
+        };
+        let display = if has_display {
+            pull_text(mem, str_pool, text, MAX_CC_DISPLAY_LEN, "invalid Coding.display")?
+        } else {
+            StrRef::EMPTY
+        };
+        codings.push(
+            mem,
+            Coding {
+                has_system,
+                system,
+                has_code,
+                code,
+                has_display,
+                display,
+            },
+        )?;
+    }
+    let cc_text = if has_text {
+        pull_text(mem, str_pool, text, MAX_CC_TEXT_LEN, "invalid CodeableConcept.text")?
+    } else {
+        StrRef::EMPTY
+    };
+    Ok(CustomCc {
+        coding_start,
+        coding_len: n as u8,
+        has_text,
+        text: cc_text,
+    })
+}
+
 pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
     let n = rec.readings.n;
     if n == 0 || n > MAX_READINGS {
@@ -171,13 +308,13 @@ pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         if rd.heart_rate != 0 {
             hr_count += 1;
         }
-        if rd.arm != rec.default_arm {
+        if arm_differs(rec, &rd) {
             arm_count += 1;
         }
-        if rd.posture != rec.default_posture {
+        if posture_differs(rec, &rd) {
             posture_count += 1;
         }
-        if rd.cuff_size != rec.default_cuff {
+        if cuff_differs(rec, &rd) {
             cuff_count += 1;
         }
         if rd.irregular_pulse != 0 {
@@ -288,13 +425,13 @@ pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
     let mut str_pool = StrPoolWriter::new(pool_raw);
     let mut w = BitWriter::new(mem, MAX_CARD)?;
 
-    // 1. Top-level header flags (18 bits)
+    // 1. Top-level header flags (19 bits)
     w.write_bit(rec.has_patient)?;
     w.write_bit(rec.has_device)?;
     w.write_bit(rec.has_target)?;
     w.write_bit(rec.shlink.present)?;
     w.write_bits(rec.default_arm as u64, 2)?;
-    w.write_bits(rec.default_posture as u64, 2)?;
+    w.write_bits(rec.default_posture as u64, 3)?;
     w.write_bits(rec.default_cuff as u64, 3)?;
     w.write_bits(hr_mode as u64, 2)?;
     w.write_bit(arm_count > 0)?;
@@ -303,9 +440,18 @@ pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
     w.write_bit(irreg_count > 0)?;
     w.write_bit(note_count > 0)?;
 
-    // 2. UTC offset (11 bits)
+    // 2. UTC offset (11 bits) + optional default CodeableConcept escapes
     let off_enc = (rec.utc_offset_min - UTC_OFFSET_MIN) as u64;
     w.write_bits(off_enc, 11)?;
+    if rec.default_arm == ARM_CUSTOM {
+        write_cc(&mut w, &mut str_pool, &rec.text, &rec.codings, rec.default_arm_cc)?;
+    }
+    if rec.default_posture == POSTURE_CUSTOM {
+        write_cc(&mut w, &mut str_pool, &rec.text, &rec.codings, rec.default_posture_cc)?;
+    }
+    if rec.default_cuff == CUFF_CUSTOM {
+        write_cc(&mut w, &mut str_pool, &rec.text, &rec.codings, rec.default_cuff_cc)?;
+    }
 
     // 3. Optional Patient
     if rec.has_patient {
@@ -489,14 +635,21 @@ pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         let mut prev_idx: Option<usize> = None;
         for i in 0..n {
             let rd = rec.readings.get(i);
-            if rd.arm != rec.default_arm {
+            if arm_differs(rec, &rd) {
                 let delta = match prev_idx {
                     None => i as u64,
                     Some(p) => (i - p - 1) as u64,
                 };
                 write_rice(&mut w, delta, 3)?;
-                if rec.default_arm == ARM_NONE {
-                    w.write_bit(rd.arm == ARM_RIGHT)?;
+                let wire_arm: u64 = match rd.arm {
+                    ARM_LEFT => 0,
+                    ARM_RIGHT => 1,
+                    ARM_CUSTOM => 3,
+                    _ => return Err(malformed("invalid reading arm override")),
+                };
+                w.write_bits(wire_arm, 2)?;
+                if rd.arm == ARM_CUSTOM {
+                    write_cc(&mut w, &mut str_pool, &rec.text, &rec.codings, rd.arm_cc)?;
                 }
                 prev_idx = Some(i);
             }
@@ -508,13 +661,23 @@ pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         let mut prev_idx: Option<usize> = None;
         for i in 0..n {
             let rd = rec.readings.get(i);
-            if rd.posture != rec.default_posture {
+            if posture_differs(rec, &rd) {
                 let delta = match prev_idx {
                     None => i as u64,
                     Some(p) => (i - p - 1) as u64,
                 };
                 write_rice(&mut w, delta, 3)?;
-                w.write_bits((rd.posture - 1) as u64, 2)?;
+                let wire_pos: u64 = match rd.posture {
+                    POSTURE_SITTING => 0,
+                    POSTURE_STANDING => 1,
+                    POSTURE_SUPINE => 2,
+                    POSTURE_CUSTOM => 3,
+                    _ => return Err(malformed("invalid reading posture override")),
+                };
+                w.write_bits(wire_pos, 2)?;
+                if rd.posture == POSTURE_CUSTOM {
+                    write_cc(&mut w, &mut str_pool, &rec.text, &rec.codings, rd.posture_cc)?;
+                }
                 prev_idx = Some(i);
             }
         }
@@ -525,13 +688,23 @@ pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         let mut prev_idx: Option<usize> = None;
         for i in 0..n {
             let rd = rec.readings.get(i);
-            if rd.cuff_size != rec.default_cuff {
+            if cuff_differs(rec, &rd) {
                 let delta = match prev_idx {
                     None => i as u64,
                     Some(p) => (i - p - 1) as u64,
                 };
                 write_rice(&mut w, delta, 3)?;
-                w.write_bits((rd.cuff_size - 1) as u64, 3)?;
+                let wire_cuff: u64 = if rd.cuff_size == CUFF_CUSTOM {
+                    7
+                } else if rd.cuff_size >= CUFF_PEDIATRIC && rd.cuff_size <= CUFF_XL {
+                    (rd.cuff_size - 1) as u64
+                } else {
+                    return Err(malformed("invalid reading cuffSize override"));
+                };
+                w.write_bits(wire_cuff, 3)?;
+                if rd.cuff_size == CUFF_CUSTOM {
+                    write_cc(&mut w, &mut str_pool, &rec.text, &rec.codings, rd.cuff_cc)?;
+                }
                 prev_idx = Some(i);
             }
         }
@@ -649,18 +822,18 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
     let mut r = BitReader::new(rest);
     let mut rec = Record::new(mem)?;
 
-    // 1. Top-level flags (18 bits)
+    // 1. Top-level flags (19 bits)
     let has_patient = r.read_bit()?;
     let has_device = r.read_bit()?;
     let has_target = r.read_bit()?;
     let has_shlink = r.read_bit()?;
     let default_arm = r.read_bits(2)? as u8;
-    if default_arm > ARM_RIGHT {
-        return Err(malformed("invalid defaultArm code"));
+    let default_posture = r.read_bits(3)? as u8;
+    if default_posture > POSTURE_SUPINE && default_posture != POSTURE_CUSTOM {
+        return Err(malformed("invalid defaultPosture code"));
     }
-    let default_posture = r.read_bits(2)? as u8;
     let default_cuff = r.read_bits(3)? as u8;
-    if default_cuff > CUFF_XL {
+    if default_cuff > CUFF_XL && default_cuff != CUFF_CUSTOM {
         return Err(malformed("invalid defaultCuffSize code"));
     }
     let hr_mode = r.read_bits(2)? as u8;
@@ -680,12 +853,22 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
     rec.default_posture = default_posture;
     rec.default_cuff = default_cuff;
 
-    // 2. UTC offset (11 bits)
+    // 2. UTC offset (11 bits) + optional default CodeableConcept escapes
     let off_enc = r.read_bits(11)? as i16;
     if off_enc > (UTC_OFFSET_MAX - UTC_OFFSET_MIN) {
         return Err(malformed("utcOffset out of range"));
     }
     rec.utc_offset_min = off_enc + UTC_OFFSET_MIN;
+    if default_arm == ARM_CUSTOM {
+        rec.default_arm_cc = read_cc(mem, &mut r, &mut str_pool, &mut rec.text, &mut rec.codings)?;
+    }
+    if default_posture == POSTURE_CUSTOM {
+        rec.default_posture_cc =
+            read_cc(mem, &mut r, &mut str_pool, &mut rec.text, &mut rec.codings)?;
+    }
+    if default_cuff == CUFF_CUSTOM {
+        rec.default_cuff_cc = read_cc(mem, &mut r, &mut str_pool, &mut rec.text, &mut rec.codings)?;
+    }
 
     // 3. Optional Patient
     if has_patient {
@@ -867,8 +1050,11 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
             diastolic: dia0,
             heart_rate: hr0,
             arm: default_arm,
+            arm_cc: rec.default_arm_cc,
             posture: default_posture,
+            posture_cc: rec.default_posture_cc,
             cuff_size: default_cuff,
+            cuff_cc: rec.default_cuff_cc,
             irregular_pulse: 0,
             note: StrRef::EMPTY,
         },
@@ -952,8 +1138,11 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
                 diastolic: dia as u16,
                 heart_rate: hr,
                 arm: default_arm,
+                arm_cc: rec.default_arm_cc,
                 posture: default_posture,
+                posture_cc: rec.default_posture_cc,
                 cuff_size: default_cuff,
+                cuff_cc: rec.default_cuff_cc,
                 irregular_pulse: 0,
                 note: StrRef::EMPTY,
             },
@@ -976,15 +1165,22 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
         let mut prev_idx: Option<usize> = None;
         for _ in 0..(cnt as usize) {
             let idx = read_sparse_index(&mut r, prev_idx, n)?;
-            let arm = if default_arm == ARM_NONE {
-                if r.read_bit()? { ARM_RIGHT } else { ARM_LEFT }
-            } else if default_arm == ARM_LEFT {
-                ARM_RIGHT
-            } else {
-                ARM_LEFT
+            let code = r.read_bits(2)? as u8;
+            let (arm, arm_cc) = match code {
+                0 => (ARM_LEFT, CustomCc::default()),
+                1 => (ARM_RIGHT, CustomCc::default()),
+                3 => (
+                    ARM_CUSTOM,
+                    read_cc(mem, &mut r, &mut str_pool, &mut rec.text, &mut rec.codings)?,
+                ),
+                _ => return Err(malformed("invalid reading arm code")),
             };
             let mut rd = rec.readings.get(idx);
             rd.arm = arm;
+            rd.arm_cc = arm_cc;
+            if !arm_differs(&rec, &rd) {
+                return Err(malformed("non-canonical redundant arm override"));
+            }
             put(rec.readings.b, idx, rd);
             prev_idx = Some(idx);
         }
@@ -1001,15 +1197,21 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
         for _ in 0..(cnt as usize) {
             let idx = read_sparse_index(&mut r, prev_idx, n)?;
             let code = r.read_bits(2)? as u8;
-            if code >= 3 {
-                return Err(malformed("invalid reading posture code"));
-            }
-            let p = code + 1;
-            if p == default_posture {
-                return Err(malformed("non-canonical redundant posture override"));
-            }
+            let (p, p_cc) = match code {
+                0 => (POSTURE_SITTING, CustomCc::default()),
+                1 => (POSTURE_STANDING, CustomCc::default()),
+                2 => (POSTURE_SUPINE, CustomCc::default()),
+                _ => (
+                    POSTURE_CUSTOM,
+                    read_cc(mem, &mut r, &mut str_pool, &mut rec.text, &mut rec.codings)?,
+                ),
+            };
             let mut rd = rec.readings.get(idx);
             rd.posture = p;
+            rd.posture_cc = p_cc;
+            if !posture_differs(&rec, &rd) {
+                return Err(malformed("non-canonical redundant posture override"));
+            }
             put(rec.readings.b, idx, rd);
             prev_idx = Some(idx);
         }
@@ -1026,15 +1228,22 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
         for _ in 0..(cnt as usize) {
             let idx = read_sparse_index(&mut r, prev_idx, n)?;
             let code = r.read_bits(3)? as u8;
-            if code >= 5 {
+            let (c, c_cc) = if code <= 4 {
+                (code + 1, CustomCc::default())
+            } else if code == 7 {
+                (
+                    CUFF_CUSTOM,
+                    read_cc(mem, &mut r, &mut str_pool, &mut rec.text, &mut rec.codings)?,
+                )
+            } else {
                 return Err(malformed("invalid reading cuffSize code"));
-            }
-            let c = code + 1;
-            if c == default_cuff {
-                return Err(malformed("non-canonical redundant cuffSize override"));
-            }
+            };
             let mut rd = rec.readings.get(idx);
             rd.cuff_size = c;
+            rd.cuff_cc = c_cc;
+            if !cuff_differs(&rec, &rd) {
+                return Err(malformed("non-canonical redundant cuffSize override"));
+            }
             put(rec.readings.b, idx, rd);
             prev_idx = Some(idx);
         }

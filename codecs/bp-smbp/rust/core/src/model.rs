@@ -8,6 +8,7 @@ pub const MAX_CARD: usize = 4096;
 pub const MAX_READINGS: usize = 512;
 pub const MAX_GIVEN: usize = 4;
 pub const MAX_STR_POOL_BYTES: usize = 4096;
+pub const MAX_CC_CODINGS: usize = 4;
 
 pub const MIN_SYS: u16 = 50;
 pub const MAX_SYS: u16 = 300;
@@ -26,6 +27,10 @@ pub const MAX_DEVICE_NAME_LEN: usize = 80;
 pub const MAX_DEVICE_FIELD_LEN: usize = 64;
 pub const MAX_UDI_LEN: usize = 128;
 pub const MAX_NOTE_LEN: usize = 160;
+pub const MAX_CC_SYSTEM_LEN: usize = 128;
+pub const MAX_CC_CODE_LEN: usize = 64;
+pub const MAX_CC_DISPLAY_LEN: usize = 128;
+pub const MAX_CC_TEXT_LEN: usize = 240;
 pub const MAX_SHL_URL_LEN: usize = 512;
 pub const MAX_SHL_FLAG_LEN: usize = 16;
 pub const MAX_SHL_LABEL_LEN: usize = 80;
@@ -46,24 +51,81 @@ pub const GENDER_FEMALE: u8 = 2;
 pub const GENDER_OTHER: u8 = 3;
 pub const GENDER_UNKNOWN: u8 = 4;
 
-// Arm codes
+// Arm codes (2-bit header: 0=none, 1=left, 2=right, 3=CodeableConcept escape)
 pub const ARM_NONE: u8 = 0;
 pub const ARM_LEFT: u8 = 1;
 pub const ARM_RIGHT: u8 = 2;
+pub const ARM_CUSTOM: u8 = 3;
 
-// Posture codes
+// Posture codes (3-bit header: 0=none, 1=sitting, 2=standing, 3=supine, 7=CodeableConcept escape;
+// 2-bit per-reading override: 0=sitting, 1=standing, 2=supine, 3=CodeableConcept escape)
 pub const POSTURE_NONE: u8 = 0;
 pub const POSTURE_SITTING: u8 = 1;
 pub const POSTURE_STANDING: u8 = 2;
 pub const POSTURE_SUPINE: u8 = 3;
+pub const POSTURE_CUSTOM: u8 = 7;
 
-// Cuff size codes
+// Cuff size codes (3-bit header: 0=none, 1..=5=pediatric..xl, 7=CodeableConcept escape;
+// 3-bit per-reading override: 0..=4=pediatric..xl, 7=CodeableConcept escape)
 pub const CUFF_NONE: u8 = 0;
 pub const CUFF_PEDIATRIC: u8 = 1;
 pub const CUFF_SMALL: u8 = 2;
 pub const CUFF_STANDARD: u8 = 3;
 pub const CUFF_LARGE: u8 = 4;
 pub const CUFF_XL: u8 = 5;
+pub const CUFF_CUSTOM: u8 = 7;
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct Coding {
+    pub has_system: bool,
+    pub system: StrRef,
+    pub has_code: bool,
+    pub code: StrRef,
+    pub has_display: bool,
+    pub display: StrRef,
+}
+impl Pod for Coding {}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct CustomCc {
+    pub coding_start: u16,
+    pub coding_len: u8,
+    pub has_text: bool,
+    pub text: StrRef,
+}
+impl Pod for CustomCc {}
+
+pub fn cc_equal(buf: &Buf, codings: &Av<Coding>, a: CustomCc, b: CustomCc) -> bool {
+    if a.coding_len != b.coding_len || a.has_text != b.has_text {
+        return false;
+    }
+    if a.has_text && buf.slice_ref(a.text) != buf.slice_ref(b.text) {
+        return false;
+    }
+    let n = a.coding_len as usize;
+    let sa = a.coding_start as usize;
+    let sb = b.coding_start as usize;
+    for i in 0..n {
+        let ca = codings.get(sa + i);
+        let cb = codings.get(sb + i);
+        if ca.has_system != cb.has_system
+            || ca.has_code != cb.has_code
+            || ca.has_display != cb.has_display
+        {
+            return false;
+        }
+        if ca.has_system && buf.slice_ref(ca.system) != buf.slice_ref(cb.system) {
+            return false;
+        }
+        if ca.has_code && buf.slice_ref(ca.code) != buf.slice_ref(cb.code) {
+            return false;
+        }
+        if ca.has_display && buf.slice_ref(ca.display) != buf.slice_ref(cb.display) {
+            return false;
+        }
+    }
+    true
+}
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub struct Reading {
@@ -72,12 +134,15 @@ pub struct Reading {
     pub diastolic: u16,
     /// `0` means not recorded; otherwise `30..=250`.
     pub heart_rate: u16,
-    /// Effective arm (`0` = none, `1` = left, `2` = right).
+    /// Effective arm (`0` = none, `1` = left, `2` = right, `3` = custom CodeableConcept).
     pub arm: u8,
-    /// Effective posture (`0` = none, `1` = sitting, `2` = standing, `3` = supine).
+    pub arm_cc: CustomCc,
+    /// Effective posture (`0` = none, `1` = sitting, `2` = standing, `3` = supine, `7` = custom CodeableConcept).
     pub posture: u8,
-    /// Effective cuff size (`0` = none, `1..=5` = pediatric..xl).
+    pub posture_cc: CustomCc,
+    /// Effective cuff size (`0` = none, `1..=5` = pediatric..xl, `7` = custom CodeableConcept).
     pub cuff_size: u8,
+    pub cuff_cc: CustomCc,
     /// `1` if irregular pulse detected, `0` otherwise.
     pub irregular_pulse: u8,
     /// Optional note in `Record.text`.
@@ -87,6 +152,7 @@ impl Pod for Reading {}
 
 pub struct Record {
     pub text: Buf,
+    pub codings: Av<Coding>,
 
     pub has_patient: bool,
     pub pat_family: StrRef,
@@ -107,8 +173,11 @@ pub struct Record {
     pub target_dia: u16,
 
     pub default_arm: u8,
+    pub default_arm_cc: CustomCc,
     pub default_posture: u8,
+    pub default_posture_cc: CustomCc,
     pub default_cuff: u8,
+    pub default_cuff_cc: CustomCc,
 
     pub utc_offset_min: i16,
     pub readings: Av<Reading>,
@@ -119,6 +188,7 @@ impl Record {
     pub fn new<M: Mem>(mem: &mut M) -> R<Self> {
         Ok(Self {
             text: Buf::new(mem, 512)?,
+            codings: Av::empty(),
             has_patient: false,
             pat_family: StrRef::EMPTY,
             pat_given: [StrRef::EMPTY; MAX_GIVEN],
@@ -135,8 +205,11 @@ impl Record {
             target_sys: 0,
             target_dia: 0,
             default_arm: ARM_NONE,
+            default_arm_cc: CustomCc::default(),
             default_posture: POSTURE_NONE,
+            default_posture_cc: CustomCc::default(),
             default_cuff: CUFF_NONE,
+            default_cuff_cc: CustomCc::default(),
             utc_offset_min: 0,
             readings: Av::empty(),
             shlink: ShlInput::default(),

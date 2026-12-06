@@ -73,6 +73,88 @@ fn pull_pool_text<M: Mem>(
     text.push_str(m, s)
 }
 
+fn write_cc(
+    w: &mut BitWriter,
+    str_pool: &mut StrPoolWriter,
+    text: &Buf,
+    cc: &CodeableConcept,
+) -> R<()> {
+    let has_text = !cc.text.is_empty();
+    if !has_text && cc.coding_len == 0 {
+        return Err(malformed("empty CodeableConcept"));
+    }
+    if cc.coding_len as usize > MAX_CC_CODINGS {
+        return Err(malformed("CodeableConcept coding count out of range"));
+    }
+    w.write_bit(has_text)?;
+    w.write_bits(cc.coding_len as u64, 3)?;
+    for i in 0..cc.coding_len as usize {
+        let c = cc.codings.get(i).ok_or(malformed("missing coding"))?;
+        w.write_bits(c.system_kind as u64, 3)?;
+        let has_display = !c.display.is_empty();
+        w.write_bit(has_display)?;
+        if c.system_kind == 0 {
+            let sys = text.slice_ref(c.system);
+            validate_uri(sys, MAX_CODING_SYSTEM_LEN)?;
+            if lookup_builtin_system(sys).is_some() {
+                return Err(malformed("non-canonical custom system URI"));
+            }
+            str_pool.push(sys)?;
+        }
+        push_pool_text(str_pool, text, c.code, MAX_CODING_CODE_LEN)?;
+        if has_display {
+            push_pool_text(str_pool, text, c.display, MAX_CODING_DISPLAY_LEN)?;
+        }
+    }
+    if has_text {
+        push_pool_text(str_pool, text, cc.text, MAX_CC_TEXT_LEN)?;
+    }
+    Ok(())
+}
+
+fn read_cc<M: Mem>(
+    r: &mut BitReader,
+    str_pool: &mut StrPoolReader<'_>,
+    m: &mut M,
+    text: &mut Buf,
+) -> R<CodeableConcept> {
+    let has_text = r.read_bit()?;
+    let coding_len = r.read_bits(3)? as u8;
+    if coding_len as usize > MAX_CC_CODINGS {
+        return Err(malformed("CodeableConcept coding count out of range"));
+    }
+    if !has_text && coding_len == 0 {
+        return Err(malformed("empty CodeableConcept"));
+    }
+    let mut cc = CodeableConcept { coding_len, ..CodeableConcept::default() };
+    for i in 0..coding_len as usize {
+        let system_kind = r.read_bits(3)? as u8;
+        let has_display = r.read_bit()?;
+        let system = if system_kind == 0 {
+            let s = pull_pool_text(str_pool, m, text, MAX_CODING_SYSTEM_LEN)?;
+            let slice = text.slice_ref(s);
+            validate_uri(slice, MAX_CODING_SYSTEM_LEN)?;
+            if lookup_builtin_system(slice).is_some() {
+                return Err(malformed("non-canonical custom system URI"));
+            }
+            s
+        } else {
+            StrRef::EMPTY
+        };
+        let code = pull_pool_text(str_pool, m, text, MAX_CODING_CODE_LEN)?;
+        let display = if has_display {
+            pull_pool_text(str_pool, m, text, MAX_CODING_DISPLAY_LEN)?
+        } else {
+            StrRef::EMPTY
+        };
+        put(&mut cc.codings, i, Coding { system_kind, system, code, display });
+    }
+    if has_text {
+        cc.text = pull_pool_text(str_pool, m, text, MAX_CC_TEXT_LEN)?;
+    }
+    Ok(cc)
+}
+
 pub fn encode_wire<M: Mem>(
     m: &mut M,
     sum: &OncologySummary,
@@ -130,14 +212,22 @@ pub fn encode_wire<M: Mem>(
     // 4. Primary Cancer Condition
     let pc = &sum.primary_cancer;
     w.write_bits(pc.site as u64, 5)?;
-    w.write_bits(pc.clinical_status as u64, 2)?;
+    if pc.site == SITE_CC_CODE {
+        write_cc(&mut w, &mut str_pool, text, &pc.site_cc)?;
+    }
+    w.write_bits(pc.clinical_status as u64, 3)?;
     w.write_bits(pc.laterality as u64, 3)?;
+    if pc.laterality == LATERALITY_CC_CODE {
+        write_cc(&mut w, &mut str_pool, text, &pc.laterality_cc)?;
+    }
     let has_icd10 = !pc.icd10.is_empty();
     let has_snomed = !pc.snomed.is_empty();
     let has_hist = !pc.histology.is_empty();
+    let has_body_site = pc.has_body_site;
     w.write_bit(has_icd10)?;
     w.write_bit(has_snomed)?;
     w.write_bit(has_hist)?;
+    w.write_bit(has_body_site)?;
     if has_icd10 {
         push_pool_text(&mut str_pool, text, pc.icd10, MAX_ICD10_LEN)?;
     }
@@ -149,12 +239,18 @@ pub fn encode_wire<M: Mem>(
     if has_hist {
         push_pool_text(&mut str_pool, text, pc.histology, MAX_HISTOLOGY_LEN)?;
     }
+    if has_body_site {
+        write_cc(&mut w, &mut str_pool, text, &pc.body_site_cc)?;
+    }
     write_onc_date_bits(&mut w, pc.diagnosis_date)?;
 
     // 5. Optional TNM Staging
     if pc.staging.present {
         let st = &pc.staging;
         w.write_bits(st.stage_group as u64, 4)?;
+        if st.stage_group == STAGE_GROUP_CC_CODE {
+            write_cc(&mut w, &mut str_pool, text, &st.stage_group_cc)?;
+        }
         w.write_bit(st.staging_kind != 0)?;
         let has_t = !st.t_category.is_empty();
         let has_n = !st.n_category.is_empty();
@@ -215,6 +311,9 @@ pub fn encode_wire<M: Mem>(
             if b.marker_code == BIOMARKER_CUSTOM_CODE {
                 push_pool_text(&mut str_pool, text, b.custom_marker, MAX_MARKER_LEN)?;
             }
+            if b.status == BIOMARKER_STATUS_CC_CODE {
+                write_cc(&mut w, &mut str_pool, text, &b.status_cc)?;
+            }
             if has_var {
                 push_pool_text(&mut str_pool, text, b.variant_or_value, MAX_VARIANT_LEN)?;
             }
@@ -230,14 +329,24 @@ pub fn encode_wire<M: Mem>(
         if let Some(reg) = sum.regimens.get(i) {
             push_pool_text(&mut str_pool, text, reg.name, MAX_REGIMEN_NAME_LEN)?;
             w.write_bits(reg.intent as u64, 3)?;
-            w.write_bits(reg.status as u64, 2)?;
+            if reg.intent == THERAPY_INTENT_CC_CODE {
+                write_cc(&mut w, &mut str_pool, text, &reg.intent_cc)?;
+            }
+            w.write_bits(reg.status as u64, 3)?;
             let has_end = reg.end_date.is_present();
             let has_card = !reg.cardiotoxic_note.is_empty();
+            w.write_bit(reg.has_status_reason)?;
             w.write_bit(has_end)?;
             w.write_bit(reg.has_cycles_completed)?;
             w.write_bit(reg.has_cycles_planned)?;
             w.write_bit(has_card)?;
             w.write_bit(reg.immunotherapy_alert)?;
+            if reg.has_status_reason {
+                w.write_bits(reg.status_reason as u64, 3)?;
+                if reg.status_reason == STATUS_REASON_CC_CODE {
+                    write_cc(&mut w, &mut str_pool, text, &reg.status_reason_cc)?;
+                }
+            }
             write_onc_date_bits(&mut w, reg.start_date)?;
             if has_end {
                 write_onc_date_bits(&mut w, reg.end_date)?;
@@ -260,6 +369,9 @@ pub fn encode_wire<M: Mem>(
         if let Some(rad) = sum.radiation.get(i) {
             push_pool_text(&mut str_pool, text, rad.target_site, MAX_TARGET_SITE_LEN)?;
             w.write_bits(rad.modality as u64, 3)?;
+            if rad.modality == RADIATION_MODALITY_CC_CODE {
+                write_cc(&mut w, &mut str_pool, text, &rad.modality_cc)?;
+            }
             let has_end = rad.end_date.is_present();
             w.write_bit(has_end)?;
             w.write_bits((rad.total_dose_cgy - 1) as u64, 16)?;
@@ -277,6 +389,9 @@ pub fn encode_wire<M: Mem>(
         if let Some(surg) = sum.surgeries.get(i) {
             push_pool_text(&mut str_pool, text, surg.procedure, MAX_PROCEDURE_LEN)?;
             w.write_bits(surg.margins as u64, 3)?;
+            if surg.margins == SURGERY_MARGINS_CC_CODE {
+                write_cc(&mut w, &mut str_pool, text, &surg.margins_cc)?;
+            }
             write_onc_date_bits(&mut w, surg.date)?;
         }
     }
@@ -307,7 +422,8 @@ pub fn decode_wire<M: Mem>(
     m: &mut M,
     input: &[u8],
     text: &mut Buf,
-) -> R<OncologySummary> {
+    sum: &mut OncologySummary,
+) -> R<()> {
     if input.is_empty() {
         return Err(malformed("empty payload"));
     }
@@ -326,7 +442,7 @@ pub fn decode_wire<M: Mem>(
     )?;
 
     let mut r = BitReader::new(rest);
-    let mut sum = OncologySummary::default();
+    *sum = OncologySummary::default();
 
     // 1. Top-level flags (8 bits)
     let has_gender = r.read_bit()?;
@@ -382,19 +498,30 @@ pub fn decode_wire<M: Mem>(
 
     // 4. Primary Cancer Condition
     let site = r.read_bits(5)? as u8;
-    if site as usize >= CANCER_SITES.len() {
+    if site as usize >= CANCER_SITES.len() && site != SITE_CC_CODE {
         return Err(malformed("invalid primaryCancer.site code"));
     }
     sum.primary_cancer.site = site;
-    sum.primary_cancer.clinical_status = r.read_bits(2)? as u8;
+    if site == SITE_CC_CODE {
+        sum.primary_cancer.site_cc = read_cc(&mut r, &mut str_pool, m, text)?;
+    }
+    let cs = r.read_bits(3)? as u8;
+    if cs as usize >= CLINICAL_STATUSES.len() {
+        return Err(malformed("invalid clinicalStatus code"));
+    }
+    sum.primary_cancer.clinical_status = cs;
     let lat = r.read_bits(3)? as u8;
-    if lat > 4 {
+    if lat > 4 && lat != LATERALITY_CC_CODE {
         return Err(malformed("invalid laterality code"));
     }
     sum.primary_cancer.laterality = lat;
+    if lat == LATERALITY_CC_CODE {
+        sum.primary_cancer.laterality_cc = read_cc(&mut r, &mut str_pool, m, text)?;
+    }
     let has_icd10 = r.read_bit()?;
     let has_snomed = r.read_bit()?;
     let has_hist = r.read_bit()?;
+    let has_body_site = r.read_bit()?;
     if has_icd10 {
         sum.primary_cancer.icd10 = pull_pool_text(&mut str_pool, m, text, MAX_ICD10_LEN)?;
     }
@@ -406,16 +533,23 @@ pub fn decode_wire<M: Mem>(
     if has_hist {
         sum.primary_cancer.histology = pull_pool_text(&mut str_pool, m, text, MAX_HISTOLOGY_LEN)?;
     }
+    if has_body_site {
+        sum.primary_cancer.has_body_site = true;
+        sum.primary_cancer.body_site_cc = read_cc(&mut r, &mut str_pool, m, text)?;
+    }
     sum.primary_cancer.diagnosis_date = read_onc_date_bits(&mut r)?;
 
     // 5. Optional TNM Staging
     if has_staging {
         sum.primary_cancer.staging.present = true;
         let sg = r.read_bits(4)? as u8;
-        if sg as usize >= STAGE_GROUPS.len() {
+        if sg as usize >= STAGE_GROUPS.len() && sg != STAGE_GROUP_CC_CODE {
             return Err(malformed("invalid stageGroup code"));
         }
         sum.primary_cancer.staging.stage_group = sg;
+        if sg == STAGE_GROUP_CC_CODE {
+            sum.primary_cancer.staging.stage_group_cc = read_cc(&mut r, &mut str_pool, m, text)?;
+        }
         sum.primary_cancer.staging.staging_kind = if r.read_bit()? { 1 } else { 0 };
         let has_t = r.read_bit()?;
         let has_n = r.read_bit()?;
@@ -507,7 +641,7 @@ pub fn decode_wire<M: Mem>(
             return Err(malformed("invalid biomarker code"));
         }
         let status = r.read_bits(4)? as u8;
-        if status as usize >= BIOMARKER_STATUSES.len() {
+        if status as usize >= BIOMARKER_STATUSES.len() && status != BIOMARKER_STATUS_CC_CODE {
             return Err(malformed("invalid biomarker status"));
         }
         let has_var = r.read_bit()?;
@@ -520,6 +654,11 @@ pub fn decode_wire<M: Mem>(
             s
         } else {
             StrRef::EMPTY
+        };
+        let status_cc = if status == BIOMARKER_STATUS_CC_CODE {
+            read_cc(&mut r, &mut str_pool, m, text)?
+        } else {
+            CodeableConcept::default()
         };
         let variant_or_value = if has_var {
             pull_pool_text(&mut str_pool, m, text, MAX_VARIANT_LEN)?
@@ -534,7 +673,14 @@ pub fn decode_wire<M: Mem>(
         put(
             &mut sum.biomarkers,
             i,
-            Biomarker { marker_code: mcode, custom_marker, status, variant_or_value, test_date },
+            Biomarker {
+                marker_code: mcode,
+                custom_marker,
+                status,
+                status_cc,
+                variant_or_value,
+                test_date,
+            },
         );
     }
 
@@ -547,15 +693,35 @@ pub fn decode_wire<M: Mem>(
     for i in 0..reg_len as usize {
         let name = pull_pool_text(&mut str_pool, m, text, MAX_REGIMEN_NAME_LEN)?;
         let intent = r.read_bits(3)? as u8;
-        if intent as usize >= THERAPY_INTENTS.len() {
+        if intent as usize >= THERAPY_INTENTS.len() && intent != THERAPY_INTENT_CC_CODE {
             return Err(malformed("invalid regimen intent"));
         }
-        let status = r.read_bits(2)? as u8;
+        let intent_cc = if intent == THERAPY_INTENT_CC_CODE {
+            read_cc(&mut r, &mut str_pool, m, text)?
+        } else {
+            CodeableConcept::default()
+        };
+        let status = r.read_bits(3)? as u8;
+        let has_status_reason = r.read_bit()?;
         let has_end = r.read_bit()?;
         let has_cc = r.read_bit()?;
         let has_cp = r.read_bit()?;
         let has_card = r.read_bit()?;
         let irae = r.read_bit()?;
+        let (status_reason, status_reason_cc) = if has_status_reason {
+            let sr = r.read_bits(3)? as u8;
+            if sr as usize >= THERAPY_STOP_REASONS.len() && sr != STATUS_REASON_CC_CODE {
+                return Err(malformed("invalid regimen statusReason"));
+            }
+            let sr_cc = if sr == STATUS_REASON_CC_CODE {
+                read_cc(&mut r, &mut str_pool, m, text)?
+            } else {
+                CodeableConcept::default()
+            };
+            (sr, sr_cc)
+        } else {
+            (0, CodeableConcept::default())
+        };
         let start_date = read_onc_date_bits(&mut r)?;
         let end_date = if has_end { read_onc_date_bits(&mut r)? } else { OncDate::default() };
         let cycles_completed = if has_cc {
@@ -587,7 +753,11 @@ pub fn decode_wire<M: Mem>(
             Regimen {
                 name,
                 intent,
+                intent_cc,
                 status,
+                has_status_reason,
+                status_reason,
+                status_reason_cc,
                 start_date,
                 end_date,
                 has_cycles_completed: has_cc,
@@ -609,9 +779,16 @@ pub fn decode_wire<M: Mem>(
     for i in 0..rad_len as usize {
         let target_site = pull_pool_text(&mut str_pool, m, text, MAX_TARGET_SITE_LEN)?;
         let modality = r.read_bits(3)? as u8;
-        if modality as usize >= RADIATION_MODALITIES.len() {
+        if modality as usize >= RADIATION_MODALITIES.len()
+            && modality != RADIATION_MODALITY_CC_CODE
+        {
             return Err(malformed("invalid radiation modality"));
         }
+        let modality_cc = if modality == RADIATION_MODALITY_CC_CODE {
+            read_cc(&mut r, &mut str_pool, m, text)?
+        } else {
+            CodeableConcept::default()
+        };
         let has_end = r.read_bit()?;
         let dose_raw = r.read_bits(16)? as u32;
         if dose_raw >= MAX_DOSE_CGY {
@@ -631,6 +808,7 @@ pub fn decode_wire<M: Mem>(
             RadiationCourse {
                 target_site,
                 modality,
+                modality_cc,
                 total_dose_cgy,
                 fractions,
                 start_date,
@@ -648,11 +826,16 @@ pub fn decode_wire<M: Mem>(
     for i in 0..surg_len as usize {
         let procedure = pull_pool_text(&mut str_pool, m, text, MAX_PROCEDURE_LEN)?;
         let margins = r.read_bits(3)? as u8;
-        if margins > 4 {
+        if margins > 4 && margins != SURGERY_MARGINS_CC_CODE {
             return Err(malformed("invalid surgery margins"));
         }
+        let margins_cc = if margins == SURGERY_MARGINS_CC_CODE {
+            read_cc(&mut r, &mut str_pool, m, text)?
+        } else {
+            CodeableConcept::default()
+        };
         let date = read_onc_date_bits(&mut r)?;
-        put(&mut sum.surgeries, i, Surgery { procedure, date, margins });
+        put(&mut sum.surgeries, i, Surgery { procedure, date, margins, margins_cc });
     }
 
     // 12. Optional Embedded SMART Health Link
@@ -672,10 +855,10 @@ pub fn decode_wire<M: Mem>(
     str_pool.finish()?;
 
     // Strict canonicality verification: guarantees optimal pool mode, canonical https:// elision, etc.
-    let reenc = encode_wire(m, &sum, text)?;
+    let reenc = encode_wire(m, sum, text)?;
     if reenc != input {
         return Err(malformed("non-canonical wire encoding"));
     }
 
-    Ok(sum)
+    Ok(())
 }

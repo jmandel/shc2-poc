@@ -51,11 +51,38 @@ function liftFromDecoded(bundle: AdiPolstFhirBundle, shlink?: ShlInput): AdiPols
   const pract = resources.find((r) => r.resourceType === "Practitioner");
   const prov = resources.find((r) => r.resourceType === "Provenance");
 
-  const compCodings = ((comp.type as any)?.coding ?? []) as { code: string }[];
-  const hasPolstCode = compCodings.some((c) => c.code === "100821-8");
-  const hasAdCode = compCodings.some((c) => c.code === "42348-3");
-  const documentType: AdiPolst["documentType"] =
-    hasPolstCode && hasAdCode ? "combined" : hasPolstCode ? "polst" : "advance-directive";
+  const eqJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+  const compType = comp.type as any;
+  let documentType: AdiPolst["documentType"];
+  if (
+    comp.title === "Portable Medical Orders (POLST)" &&
+    eqJson(compType, {
+      coding: [{ system: "http://loinc.org", code: "100821-8", display: "National POLST form: portable medical order" }],
+    })
+  ) {
+    documentType = "polst";
+  } else if (
+    comp.title === "Advance Healthcare Directive" &&
+    eqJson(compType, {
+      coding: [{ system: "http://loinc.org", code: "42348-3", display: "Advance healthcare directives" }],
+    })
+  ) {
+    documentType = "advance-directive";
+  } else if (
+    comp.title === "Advance Healthcare Directive and Portable Medical Orders (POLST)" &&
+    eqJson(compType, {
+      coding: [
+        { system: "http://loinc.org", code: "100821-8", display: "National POLST form: portable medical order" },
+        { system: "http://loinc.org", code: "42348-3", display: "Advance healthcare directives" },
+      ],
+      text: "Advance Directive and Portable Medical Orders (POLST)",
+    })
+  ) {
+    documentType = "combined";
+  } else {
+    documentType = compType;
+  }
 
   const patName = ((pat.name as any[]) ?? [])[0];
   const patient: AdiPolst["patient"] = {
@@ -86,28 +113,63 @@ function liftFromDecoded(bundle: AdiPolstFhirBundle, shlink?: ShlInput): AdiPols
     const intSr = srs.find((s) =>
       ((s.category as any)?.[0]?.coding ?? []).some((c: any) => c.code === "75774-0"),
     )!;
-    const intCode = ((intSr.code as any)?.coding ?? [])[0]?.code;
+    const cprVal: NonNullable<AdiPolst["orders"]>["cpr"] =
+      cprSr.doNotPerform === true
+        ? "dnr"
+        : cprSr.doNotPerform === false
+          ? "attempt-cpr"
+          : (cprSr.code as any);
+
+    const intCodeObj = intSr.code as any;
+    let medInt: NonNullable<AdiPolst["orders"]>["medicalInterventions"];
+    if (
+      eqJson(intCodeObj, {
+        coding: [
+          { system: "http://loinc.org", code: "LA22460-2", display: "Full treatment" },
+          { system: "http://snomed.info/sct", code: "304252001", display: "For resuscitation" },
+        ],
+        text: "Full treatment",
+      })
+    ) {
+      medInt = "full-treatment";
+    } else if (
+      eqJson(intCodeObj, {
+        coding: [{ system: "http://loinc.org", code: "LA22461-0", display: "Selective treatment" }],
+        text: "Selective treatment",
+      })
+    ) {
+      medInt = "selective-treatment";
+    } else if (
+      eqJson(intCodeObj, {
+        coding: [
+          { system: "http://loinc.org", code: "LA22462-8", display: "Comfort-focused treatment" },
+          { system: "http://snomed.info/sct", code: "133918004", display: "Comfort measures" },
+        ],
+        text: "Comfort-focused treatment",
+      })
+    ) {
+      medInt = "comfort-focused";
+    } else {
+      medInt = intCodeObj;
+    }
+
     const orders: NonNullable<AdiPolst["orders"]> = {
-      cpr: cprSr.doNotPerform ? "dnr" : "attempt-cpr",
-      medicalInterventions:
-        intCode === "LA22460-2"
-          ? "full-treatment"
-          : intCode === "LA22461-0"
-            ? "selective-treatment"
-            : "comfort-focused",
+      cpr: cprVal,
+      medicalInterventions: medInt,
     };
     const bySnomed = (code: string) =>
       srs.find((s) => ((s.code as any)?.coding ?? []).some((c: any) => c.code === code));
+    const liftDetail = (sr: any) => (sr.doNotPerform !== undefined ? sr.orderDetail[0].text : sr.orderDetail[0]);
     const intub = bySnomed("112798008");
-    if (intub) orders.intubation = (intub.orderDetail as any)[0].text;
+    if (intub) orders.intubation = liftDetail(intub);
     const nutr = bySnomed("61420007");
-    if (nutr) orders.artificialNutrition = (nutr.orderDetail as any)[0].text;
+    if (nutr) orders.artificialNutrition = liftDetail(nutr);
     const iv = bySnomed("430894005");
-    if (iv) orders.ivFluids = (iv.orderDetail as any)[0].text;
+    if (iv) orders.ivFluids = liftDetail(iv);
     const abx = bySnomed("281789004");
-    if (abx) orders.antibiotics = (abx.orderDetail as any)[0].text;
+    if (abx) orders.antibiotics = liftDetail(abx);
     const xfer = bySnomed("19712007");
-    if (xfer) orders.hospitalTransfer = (xfer.orderDetail as any)[0].text;
+    if (xfer) orders.hospitalTransfer = liftDetail(xfer);
     if (Array.isArray(intSr.note) && intSr.note[0]?.text) {
       orders.additionalOrderText = intSr.note[0].text;
     }
@@ -115,32 +177,42 @@ function liftFromDecoded(bundle: AdiPolstFhirBundle, shlink?: ShlInput): AdiPols
   }
 
   if (related.length > 0) {
-    const relMap: Record<string, NonNullable<AdiPolst["proxies"]>[number]["relationship"]> = {
-      SPS: "spouse",
-      CHILD: "child",
-      PRN: "parent",
-      SIB: "sibling",
-      DOMPART: "domestic-partner",
-      FRND: "friend",
-      POWATT: "attorney",
-      GUARD: "guardian",
-      OTH: "other",
-    };
-    out.proxies = related.map((rp) => {
-      const rel0Text: string = (rp.relationship as any)[0].text;
-      const scope = rel0Text.includes("End-of-life")
-        ? "end-of-life-only"
-        : rel0Text.includes("mental health")
-          ? "mental-health-included"
-          : "full-healthcare";
-      const relCode: string = (rp.relationship as any)[1].coding[0].code;
+    const V3_ROLE = "http://terminology.hl7.org/CodeSystem/v3-RoleCode";
+    const V3_NULL = "http://terminology.hl7.org/CodeSystem/v3-NullFlavor";
+    const builtInRels: [NonNullable<AdiPolst["proxies"]>[number]["relationship"], any][] = [
+      ["spouse", { coding: [{ system: V3_ROLE, code: "SPS", display: "spouse" }] }],
+      ["child", { coding: [{ system: V3_ROLE, code: "CHILD", display: "child" }] }],
+      ["parent", { coding: [{ system: V3_ROLE, code: "PRN", display: "parent" }] }],
+      ["sibling", { coding: [{ system: V3_ROLE, code: "SIB", display: "sibling" }] }],
+      ["domestic-partner", { coding: [{ system: V3_ROLE, code: "DOMPART", display: "domestic partner" }] }],
+      ["friend", { coding: [{ system: V3_ROLE, code: "FRND", display: "unrelated friend" }] }],
+      ["attorney", { coding: [{ system: V3_ROLE, code: "POWATT", display: "power of attorney" }] }],
+      ["guardian", { coding: [{ system: V3_ROLE, code: "GUARD", display: "guardian" }] }],
+      ["other", { coding: [{ system: V3_NULL, code: "OTH", display: "other" }] }],
+    ];
+    const hpowatt = { system: V3_ROLE, code: "HPOWATT", display: "healthcare power of attorney" };
+    const builtInScopes: [NonNullable<AdiPolst["proxies"]>[number]["scope"], any][] = [
+      ["full-healthcare", { coding: [hpowatt], text: "Full healthcare authority" }],
+      ["end-of-life-only", { coding: [hpowatt], text: "End-of-life decisions only" }],
+      ["mental-health-included", { coding: [hpowatt], text: "Full healthcare including mental health" }],
+    ];
+    const actors = ((consent.provision as any)?.actor ?? []) as any[];
+    out.proxies = related.map((rp, idx) => {
+      const actorRole = actors[idx]?.role;
+      const scopeHit = builtInScopes.find(([, obj]) => eqJson(actorRole, obj));
+      const scope = scopeHit ? scopeHit[0] : actorRole;
+
+      const relObj = (rp.relationship as any)[1];
+      const relHit = builtInRels.find(([, obj]) => eqJson(relObj, obj));
+      const relationship = relHit ? relHit[0] : relObj;
+
       const telecoms = (rp.telecom as any[]) ?? [];
       const primary = telecoms.find((t) => t.system === "phone" && t.rank === 1);
       const alt = telecoms.find((t) => t.system === "phone" && t.rank === 2);
       const email = telecoms.find((t) => t.system === "email");
       const proxy: NonNullable<AdiPolst["proxies"]>[number] = {
         name: (rp.name as any)[0].text,
-        relationship: relMap[relCode]!,
+        relationship,
         phone: primary.value,
         scope,
       };
@@ -156,20 +228,47 @@ function liftFromDecoded(bundle: AdiPolstFhirBundle, shlink?: ShlInput): AdiPols
       obs.find((o) => ((o.code as any)?.coding ?? []).some((c: any) => c.code === code));
     const organ = byLoinc("75781-5");
     if (organ) {
-      const txt: string = (organ.valueCodeableConcept as any).text;
-      prefs.organDonation = txt.startsWith("No")
-        ? "no"
-        : txt.includes("specified")
-          ? "yes-specified"
-          : "yes-any";
+      const vcc = organ.valueCodeableConcept as any;
+      if (
+        eqJson(vcc, {
+          coding: [{ system: "http://snomed.info/sct", code: "105461009", display: "Organ donor" }],
+          text: "Yes - any needed organs or tissues",
+        })
+      ) {
+        prefs.organDonation = "yes-any";
+      } else if (
+        eqJson(vcc, {
+          coding: [{ system: "http://snomed.info/sct", code: "105461009", display: "Organ donor" }],
+          text: "Yes - specified organs or tissues only",
+        })
+      ) {
+        prefs.organDonation = "yes-specified";
+      } else if (
+        eqJson(vcc, {
+          coding: [{ system: "http://snomed.info/sct", code: "160654005", display: "Refuses organ donation" }],
+          text: "No organ or tissue donation",
+        })
+      ) {
+        prefs.organDonation = "no";
+      } else {
+        prefs.organDonation = vcc;
+      }
     }
     const autopsy = byLoinc("75782-3");
     if (autopsy) {
-      prefs.autopsy = autopsy.valueString === "Allowed" ? "allowed" : "not-wanted";
+      if (autopsy.valueCodeableConcept) {
+        prefs.autopsy = autopsy.valueCodeableConcept as any;
+      } else {
+        prefs.autopsy = autopsy.valueString === "Allowed" ? "allowed" : "not-wanted";
+      }
     }
     const place = byLoinc("81365-9");
     if (place) {
-      prefs.preferredPlaceOfCare = (place.valueString as string).toLowerCase() as any;
+      if (place.valueCodeableConcept) {
+        prefs.preferredPlaceOfCare = place.valueCodeableConcept as any;
+      } else {
+        prefs.preferredPlaceOfCare = (place.valueString as string).toLowerCase() as any;
+      }
     }
     const relNote = byLoinc("81336-0");
     if (relNote) prefs.religiousOrCulturalNote = relNote.valueString as string;
@@ -179,16 +278,25 @@ function liftFromDecoded(bundle: AdiPolstFhirBundle, shlink?: ShlInput): AdiPols
 
   if (prov) {
     const att: NonNullable<AdiPolst["attestation"]> = {};
-    const sigs = ((prov.signature as any[]) ?? []);
+    const sigs = (prov.signature as any[]) ?? [];
     const patSig = sigs.find((s) => s.type?.[0]?.code === "1.2.840.10065.1.12.1.1");
     const clinSig = sigs.find((s) => s.type?.[0]?.code === "1.2.840.10065.1.12.1.5");
     if (patSig) att.patientSignedDate = (patSig.when as string).slice(0, 10);
     if (pract) {
       if (Array.isArray(pract.name) && pract.name[0]?.text) att.clinicianName = pract.name[0].text;
-      const qCode = (pract.qualification as any)?.[0]?.code?.coding?.[0]?.code;
-      if (qCode === "MD") att.clinicianRole = "md-do";
-      else if (qCode === "NP") att.clinicianRole = "np";
-      else if (qCode === "PA") att.clinicianRole = "pa";
+      const qCodeObj = (pract.qualification as any)?.[0]?.code;
+      if (qCodeObj) {
+        const V2 = "http://terminology.hl7.org/CodeSystem/v2-0360";
+        if (eqJson(qCodeObj, { coding: [{ system: V2, code: "MD", display: "Doctor of Medicine" }], text: "MD/DO" })) {
+          att.clinicianRole = "md-do";
+        } else if (eqJson(qCodeObj, { coding: [{ system: V2, code: "NP", display: "Nurse Practitioner" }], text: "NP" })) {
+          att.clinicianRole = "np";
+        } else if (eqJson(qCodeObj, { coding: [{ system: V2, code: "PA", display: "Physician Assistant" }], text: "PA" })) {
+          att.clinicianRole = "pa";
+        } else {
+          att.clinicianRole = qCodeObj;
+        }
+      }
       const npi = (pract.identifier as any)?.[0]?.value;
       if (npi) att.clinicianNpi = npi;
       const phone = (pract.telecom as any)?.[0]?.value;
@@ -467,6 +575,258 @@ describe("edge cases, boundaries, unicode, XML escaping, and all enum variants",
     const lifted = liftFromDecoded(bundle);
     expect(lifted.patient.family).toBe("café");
     expect(lifted.preferences?.whatMattersMost).toBe("Peace 🕊 ok");
+  });
+});
+
+describe("CodeableConcept escape hatches across all 14 closed enums", () => {
+  const codedAll14: AdiPolst = {
+    patient: {
+      family: "Morales",
+      given: ["Lucia"],
+      birthDate: "1948-11-22",
+      gender: "female",
+    },
+    documentType: {
+      coding: [
+        { system: "http://loinc.org", code: "75789-8", display: "MOLST" },
+        { system: "http://loinc.org", code: "86533-7", display: "Psychiatric advance directive" },
+      ],
+      text: "NY MOLST & Mental Health Advance Directive",
+    },
+    effectiveDate: "2026-04-15",
+    jurisdiction: "US-NY",
+    orders: {
+      cpr: {
+        coding: [{ system: "http://snomed.info/sct", code: "89666000", display: "Cardiopulmonary resuscitation" }],
+        text: "Chemical resuscitation only; no chest compressions",
+      },
+      medicalInterventions: {
+        coding: [{ system: "http://loinc.org", code: "LA22461-0", display: "Limited additional interventions" }],
+        text: "State MOLST Tier 2B (noninvasive respiratory support allowed)",
+      },
+      intubation: {
+        coding: [{ system: "http://snomed.info/sct", code: "428311008", display: "Non-invasive positive pressure ventilation" }],
+        text: "Noninvasive BiPAP/CPAP only; no endotracheal intubation",
+      },
+      artificialNutrition: {
+        coding: [{ system: "http://snomed.info/sct", code: "229912004", display: "Enteral feeding" }],
+        text: "Existing PEG tube only; no new NG tube",
+      },
+      ivFluids: {
+        coding: [{ system: "http://snomed.info/sct", code: "225107001", display: "Subcutaneous infusion" }],
+        text: "Subcutaneous hypodermoclysis only",
+      },
+      antibiotics: {
+        coding: [{ system: "http://snomed.info/sct", code: "281789004", display: "Antibiotic therapy" }],
+        text: "Oral antibiotics only; no IV antimicrobials",
+      },
+      hospitalTransfer: {
+        coding: [{ system: "http://snomed.info/sct", code: "19712007", display: "Patient transfer" }],
+        text: "Transfer only for acute orthopedic fracture stabilization",
+      },
+    },
+    proxies: [
+      {
+        name: "Mateo Morales",
+        relationship: {
+          coding: [{ system: "http://terminology.hl7.org/CodeSystem/v3-RoleCode", code: "GRNDCHILD", display: "grandchild" }],
+          text: "Grandson",
+        },
+        phone: "+1-212-555-0177",
+        scope: {
+          coding: [{ system: "http://terminology.hl7.org/CodeSystem/v3-RoleCode", code: "HPOWATT", display: "healthcare power of attorney" }],
+          text: "Co-agent acting jointly with alternate proxy",
+        },
+      },
+    ],
+    preferences: {
+      organDonation: {
+        coding: [{ system: "http://snomed.info/sct", code: "105461009", display: "Organ donor" }],
+        text: "Corneas and kidneys only",
+      },
+      autopsy: {
+        coding: [{ system: "http://snomed.info/sct", code: "29240004", display: "Autopsy examination" }],
+        text: "Brain-only autopsy for neurodegenerative research",
+      },
+      preferredPlaceOfCare: {
+        coding: [{ system: "http://snomed.info/sct", code: "42665001", display: "Nursing home" }],
+        text: "Skilled nursing facility (SNF)",
+      },
+    },
+    attestation: {
+      clinicianName: "Dr. Hannah Cho, DO",
+      clinicianRole: {
+        coding: [{ system: "http://terminology.hl7.org/CodeSystem/v2-0360", code: "DO", display: "Doctor of Osteopathy" }],
+        text: "DO",
+      },
+      clinicianSignedDate: "2026-04-15",
+    },
+  };
+
+  const textOnlyAll14: AdiPolst = {
+    patient: {
+      family: "Kim",
+      given: ["Min-Jun"],
+      birthDate: "1964-02-09",
+    },
+    documentType: { text: "Pediatric POLST & \"Living Will\" <v2>" },
+    effectiveDate: "2026-05-01",
+    orders: {
+      cpr: { text: "Chemical-only CPR (epinephrine/atropine)" },
+      medicalInterventions: { text: "Modified comfort & palliative dialysis" },
+      intubation: { text: "High-flow nasal cannula & BiPAP only" },
+      artificialNutrition: { text: "Oral comfort feeding only; no TPN" },
+      ivFluids: { text: "Short-term IV hydration for reversible dehydration" },
+      antibiotics: { text: "Oral UTI treatment only" },
+      hospitalTransfer: { text: "Emergency department evaluation only; no ICU" },
+    },
+    proxies: [
+      {
+        name: "Rev. Grace Park",
+        relationship: { text: "Pastor & spiritual confidante" },
+        phone: "+1-312-555-0144",
+        scope: { text: "Psychiatric & behavioral health decisions only" },
+      },
+    ],
+    preferences: {
+      organDonation: { text: "Corneas and kidneys only" },
+      autopsy: { text: "Permitted only if cause of death is uncertain" },
+      preferredPlaceOfCare: { text: "Daughter's family home" },
+    },
+    attestation: {
+      clinicianName: "Jordan Ellis, LCSW",
+      clinicianRole: { text: "Licensed Clinical Social Worker (LCSW)" },
+    },
+  };
+
+  test("coded CodeableConcept across all 14 enums round-trips losslessly with exact FHIR output", async () => {
+    const rt = await roundTripCard(wasm, mod, codedAll14);
+    const resources = rt.decoded.bundle.entry.map((e: any) => e.resource);
+    const comp = resources[0];
+    const consent = resources.find((r: any) => r.resourceType === "Consent");
+    const rp = resources.find((r: any) => r.resourceType === "RelatedPerson");
+    const srs = resources.filter((r: any) => r.resourceType === "ServiceRequest");
+    const obs = resources.filter((r: any) => r.resourceType === "Observation");
+    const pract = resources.find((r: any) => r.resourceType === "Practitioner");
+
+    expect(comp.type).toEqual(codedAll14.documentType);
+    expect(comp.title).toBe("NY MOLST & Mental Health Advance Directive");
+    expect(consent.category[1]).toEqual(codedAll14.documentType);
+    expect(rp.relationship[1]).toEqual(codedAll14.proxies![0]!.relationship);
+    expect(consent.provision.actor[0].role).toEqual(codedAll14.proxies![0]!.scope);
+
+    // All 7 POLST orders
+    expect(srs.length).toBe(7);
+    expect(srs[0].code).toEqual(codedAll14.orders!.cpr);
+    expect(srs[0].doNotPerform).toBeUndefined();
+    expect(srs[1].code).toEqual(codedAll14.orders!.medicalInterventions);
+    expect(srs[2].orderDetail[0]).toEqual(codedAll14.orders!.intubation);
+    expect(srs[2].doNotPerform).toBeUndefined();
+    expect(srs[3].orderDetail[0]).toEqual(codedAll14.orders!.artificialNutrition);
+    expect(srs[4].orderDetail[0]).toEqual(codedAll14.orders!.ivFluids);
+    expect(srs[5].orderDetail[0]).toEqual(codedAll14.orders!.antibiotics);
+    expect(srs[6].orderDetail[0]).toEqual(codedAll14.orders!.hospitalTransfer);
+
+    // Preferences + Practitioner
+    expect(obs[0].valueCodeableConcept).toEqual(codedAll14.preferences!.organDonation);
+    expect(obs[1].valueCodeableConcept).toEqual(codedAll14.preferences!.autopsy);
+    expect(obs[2].valueCodeableConcept).toEqual(codedAll14.preferences!.preferredPlaceOfCare);
+    expect(pract.qualification[0].code).toEqual(codedAll14.attestation!.clinicianRole);
+
+    // Lossless lift + byte-identical canonical re-encode
+    const lifted = liftFromDecoded(rt.decoded.bundle);
+    const re = encodeModel(mod, lifted);
+    expect(re.status).toBe(ST.OK);
+    expect(re.bytes).toEqual(rt.wireBytes);
+  });
+
+  test("{ text } free-text CodeableConcept across all 14 enums preserves offline text with zero fake URIs", async () => {
+    const rt = await roundTripCard(wasm, mod, textOnlyAll14);
+    const resources = rt.decoded.bundle.entry.map((e: any) => e.resource);
+    const comp = resources[0];
+    const rp = resources.find((r: any) => r.resourceType === "RelatedPerson");
+    const srs = resources.filter((r: any) => r.resourceType === "ServiceRequest");
+    const obs = resources.filter((r: any) => r.resourceType === "Observation");
+    const pract = resources.find((r: any) => r.resourceType === "Practitioner");
+
+    expect(comp.type).toEqual({ text: 'Pediatric POLST & "Living Will" <v2>' });
+    expect(comp.type.coding).toBeUndefined();
+    expect(rp.relationship[1]).toEqual({ text: "Pastor & spiritual confidante" });
+    expect(srs[0].code).toEqual({ text: "Chemical-only CPR (epinephrine/atropine)" });
+    expect(srs[2].orderDetail[0]).toEqual({ text: "High-flow nasal cannula & BiPAP only" });
+    expect(obs[0].valueCodeableConcept).toEqual({ text: "Corneas and kidneys only" });
+    expect(obs[1].valueCodeableConcept).toEqual({ text: "Permitted only if cause of death is uncertain" });
+    expect(obs[2].valueCodeableConcept).toEqual({ text: "Daughter's family home" });
+    expect(pract.qualification[0].code).toEqual({ text: "Licensed Clinical Social Worker (LCSW)" });
+
+    const lifted = liftFromDecoded(rt.decoded.bundle);
+    const re = encodeModel(mod, lifted);
+    expect(re.status).toBe(ST.OK);
+    expect(re.bytes).toEqual(rt.wireBytes);
+  });
+
+  test("coding-only CodeableConcept (no text) uses display/code fallback in narrative and round-trips", async () => {
+    const base = loadExample("minimal-proxy-only");
+    const m: AdiPolst = {
+      ...base,
+      documentType: { coding: [{ system: "http://loinc.org", code: "75789-8" }] },
+      proxies: [
+        {
+          name: "Amina Rivera",
+          relationship: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/v3-RoleCode", code: "NIECE", display: "niece" }] },
+          phone: "+1-617-555-0199",
+          scope: { coding: [{ code: "CUSTOM-SCOPE" }] },
+        },
+      ],
+      attestation: {
+        clinicianRole: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/v2-0360", code: "RN", display: "Registered Nurse" }] },
+      },
+    };
+    const rt = await roundTripCard(wasm, mod, m);
+    expect(rt.decoded.bundle.entry[0].resource.title).toBe("75789-8");
+    const lifted = liftFromDecoded(rt.decoded.bundle);
+    const re = encodeModel(mod, lifted);
+    expect(re.status).toBe(ST.OK);
+    expect(re.bytes).toEqual(rt.wireBytes);
+  });
+
+  test("single-bit flips across escape-heavy wire never trap and preserve canonicality", () => {
+    const wire = encodeModel(mod, codedAll14).bytes;
+    for (let i = 0; i < wire.length; i += 3) {
+      for (const mask of [0x01, 0x08, 0x80]) {
+        const flipped = wire.slice();
+        flipped[i]! ^= mask;
+        const res = decodeWire(mod, flipped);
+        expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
+        if (res.status === ST.OK) {
+          const parsed = JSON.parse(res.text);
+          const bundle = parsed.resourceType === "Bundle" ? parsed : parsed.bundle;
+          const lifted = liftFromDecoded(bundle, parsed.shlink);
+          const re = encodeModel(mod, lifted);
+          expect(re.status).toBe(ST.OK);
+          expect(re.bytes).toEqual(flipped);
+        }
+      }
+    }
+  });
+
+  test("rejects malformed CodeableConcept and Coding escapes", () => {
+    const base = loadExample("minimal-proxy-only");
+    const badEscapes: [string, string, number][] = [
+      ["empty CodeableConcept {}", JSON.stringify({ ...base, documentType: {} }), ST.MALFORMED],
+      ["empty coding array []", JSON.stringify({ ...base, documentType: { coding: [] } }), ST.MALFORMED],
+      ["empty Coding {}", JSON.stringify({ ...base, documentType: { coding: [{}] } }), ST.MALFORMED],
+      ["5 codings (> 4 limit)", JSON.stringify({ ...base, documentType: { coding: Array(5).fill({ code: "X" }) } }), ST.LIMIT],
+      ["empty text in CC", JSON.stringify({ ...base, documentType: { text: "" } }), ST.MALFORMED],
+      ["control char in CC text", JSON.stringify({ ...base, documentType: { text: "a\nb" } }), ST.MALFORMED],
+      ["CC text > 240 bytes", JSON.stringify({ ...base, documentType: { text: "x".repeat(241) } }), ST.LIMIT],
+      ["unknown key in CC", JSON.stringify({ ...base, documentType: { text: "ok", extra: 1 } }), ST.MALFORMED],
+      ["unknown key in Coding", JSON.stringify({ ...base, documentType: { coding: [{ code: "1", version: "2" }] } }), ST.MALFORMED],
+      ["duplicate text key in CC", '{"patient":{"family":"A","given":["B"],"birthDate":"1980-01-01"},"documentType":{"text":"a","text":"b"},"effectiveDate":"2026-04-01","preferences":{"organDonation":"yes-any"}}', ST.MALFORMED],
+    ];
+    for (const [, json, want] of badEscapes) {
+      expect(encodeModelJson(mod, json).status).toBe(want);
+    }
   });
 });
 

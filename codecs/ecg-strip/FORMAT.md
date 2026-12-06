@@ -9,7 +9,11 @@ This document specifies the canonical binary payload encoded by `shc_encode` and
 Every valid `ecg-strip` codec input is a non-empty byte sequence of length `1..=4096` bytes (`0` bytes returns `MALFORMED`; `> 4096` bytes returns `LIMIT`):
 
 ```text
-[header: 1 byte][strpool section][structured metadata][lead 0][lead 1]...[lead L-1]
+Clinical strip (shlink_only = 0):
+[header: 1 byte][strpool section][structured metadata][optional shlink section][lead 0]...[lead L-1]
+
+Link-only card (shlink_only = 1, header = 0xC0):
+[header: 0xC0][strpool section][shlink bitstream]
 ```
 
 Multi-byte fixed integers are little-endian. Varints use canonical unsigned LEB128 (shortest form, up to 5 bytes / `u32`; overlong encodings and overflows return `MALFORMED`). Signed zigzag mapping is `zigzag(v) = ((v << 1) ^ (v >> 31)) as u32` with inverse `((z >> 1) as i32) ^ -((z & 1) as i32)`.
@@ -25,7 +29,7 @@ Multi-byte fixed integers are little-endian. Varints use canonical unsigned LEB1
 | `samples` per lead | `1..=12000` (equal across all leads) | `MALFORMED` |
 | Total samples (`leads * samples`) | `<= 24000` | `LIMIT` |
 | Sample value | `-32768..=32767` (`i16`) | `MALFORMED` |
-| Uncompressed string pool | `<= 2048` bytes | `LIMIT` |
+| Uncompressed string pool | `<= 4096` bytes | `LIMIT` |
 
 ## 2. Header Byte (Byte 0)
 
@@ -36,11 +40,12 @@ Multi-byte fixed integers are little-endian. Varints use canonical unsigned LEB1
 | `3` | `has_source` | `1` if optional device source section is present. |
 | `4` | `has_interpretation` | `1` if optional clinical interpretation section is present. |
 | `5` | `has_note` | `1` if optional attribution note is present. |
-| `7..6` | `reserved` | Must be `0`; any non-zero bit returns `MALFORMED`. |
+| `6` | `has_shlink` | `1` if an embedded SMART Health Link (`shc2-codec-kit::shlink`) is present. |
+| `7` | `shlink_only` | `1` for `{ shlink }`-only cards (no clinical strip). Requires `has_shlink == 1` and bits `5..2 == 0` (`header == 0xC0`), else `MALFORMED`. |
 
 ## 3. String Pool Section (`shc2-codec-kit::strpool`)
 
-Immediately following Byte 0 is a byte-aligned `shc2-codec-kit::strpool` section using profile `PoolProfile::Deflate8k` (`MAX_POOL_RAW = 2048` bytes):
+Immediately following Byte 0 is a byte-aligned `shc2-codec-kit::strpool` section using profile `PoolProfile::Deflate8k` (`MAX_POOL_RAW = 4096` bytes):
 
 - `0x00`: empty pool (`0` strings, `0` payload bytes follow).
 - Non-empty lead byte `(mode << 6) | low6`:
@@ -66,8 +71,10 @@ Strings are pushed during encoding and pulled sequentially during decoding in ex
 9. `interpretation.display` — when `has_interpretation` and `(iflags & 0x08) != 0` (`1..=160` bytes).
 10. `interpretation.text` — when `has_interpretation` and `(iflags & 0x10) != 0` (`1..=240` bytes).
 11. `note` — when `has_note` (`1..=240` bytes).
+12. Embedded link text fields — when `has_shlink` (or solely these when `shlink_only == 1`): `shlink.url` body (stripped of `"https://"` when `is_https == 1`, `1..=512` bytes total), custom `shlink.flag` (when `has_flag` and `flag_kind == 3`, `1..=16` bytes), and `shlink.label` (when `has_label`, `1..=128` bytes).
+13. Custom lead `CodeableConcept` strings — for each lead `k = 0..leads_len` with `lead_id == 15`: per coding `0..ncodings` present `system` (`1..=160` B), `code` (`1..=80` B), `display` (`1..=160` B), followed by optional `text` (`1..=240` B).
 
-After decoding metadata, `pool.finish()` asserts that zero bytes remain in the decoded pool; unconsumed trailing strings return `MALFORMED`.
+After decoding all leads (or the link bitstream when `shlink_only == 1`), `pool.finish()` asserts that zero bytes remain in the decoded pool; unconsumed trailing strings return `MALFORMED`.
 
 ## 4. Structured Metadata
 
@@ -102,17 +109,26 @@ Immediately following the string pool section:
    - Must contain at least `code` or `text`.
 6. **Optional Note (`has_note == 1`):**
    - No structured bytes; pulls `note` from pool.
+7. **Optional Embedded SMART Health Link (`has_shlink == 1`):**
+   - Encoded via `shc2_codec_kit::encode_shlink_pooled` (`is_https` 1 bit, 32 raw key bytes, `has_exp`/`has_flag`/`has_label` 3 bits, optional canonical ULEB128 `exp`, optional 2-bit `flag_kind`: `0="L", 1="P", 2="LP", 3=custom`, zero-padded to byte boundary).
+   - When `shlink_only == 0`: preceded by `shlink_bytes_len` (ULEB128) followed by `shlink_bytes_len` bytes.
+   - When `shlink_only == 1` (`header == 0xC0`): occupies the entire payload after the string pool section directly to EOF (no clinical metadata and no length prefix).
 
-## 5. Per-Lead Waveform Blocks
+## 5. Per-Lead Waveform Blocks *(when `shlink_only == 0`)*
 
-For each lead `k = 0..leads_len` (lead IDs must be unique within the strip):
+For each lead `k = 0..leads_len` (built-in lead IDs and custom `CodeableConcept`s must be unique within the strip):
 
 1. **Lead header (`u8`):**
-   - Bits `3..0`: `lead_id` (`0..=13`): `0=I`, `1=II`, `2=III`, `3=aVR`, `4=aVL`, `5=aVF`, `6=V1`, `7=V2`, `8=V3`, `9=V4`, `10=V5`, `11=V6`, `12=MLII`, `13=MLIII`. Values `14..=15` return `MALFORMED`.
+   - Bits `3..0`: `lead_id` (`0..=13` built-in fast path: `0=I`, `1=II`, `2=III`, `3=aVR`, `4=aVL`, `5=aVF`, `6=V1`, `7=V2`, `8=V3`, `9=V4`, `10=V5`, `11=V6`, `12=MLII`, `13=MLIII`; `14` reserved/invalid returns `MALFORMED`; `15` = custom `CodeableConcept` escape sentinel).
    - Bits `5..4`: `pred_id` (`0..=3`).
    - Bits `7..6`: reserved (`0`; non-zero returns `MALFORMED`).
-2. **Initial sample `x[0]`:** `zigzag(x[0] as i32)` as ULEB128; decoded value must be in `-32768..=32767`.
-3. **Chunk bytes:**
+2. **Custom Lead `CodeableConcept` Header *(only when `lead_id == 15`)*:**
+   - `cc_hdr` (`u8`): bits `2..0` = `ncodings` (`0..=4`), bit `3` = `has_text`, bits `7..4` = `0` (reserved). Rejects `ncodings > 4` or `ncodings == 0 && !has_text`.
+   - For each coding `0..ncodings`: `c_flags` (`u8`, bit `0` = `has_system`, bit `1` = `has_code`, bit `2` = `has_display`, bits `7..3` = `0`; `0` invalid), pulling present strings from `strpool`.
+   - If `has_text == 1`: pulls `text` from `strpool`.
+   - Canonical duplicates of the 14 built-in leads' emitted `Observation.code` return `MALFORMED`.
+3. **Initial sample `x[0]`:** `zigzag(x[0] as i32)` as ULEB128; decoded value must be in `-32768..=32767`.
+4. **Chunk bytes:**
    - If `k + 1 < leads_len`: `chunk_len` (ULEB128) followed by `chunk_len` bytes.
    - If `k + 1 == leads_len`: all remaining bytes of the payload to EOF.
    - If `num_samples == 1`, `chunk` must be empty.

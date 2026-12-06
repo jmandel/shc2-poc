@@ -75,12 +75,94 @@ fn write_age_quantity<M: Mem>(m: &mut M, out: &mut Buf, age_years: u8) {
     out.ws(m, b"\",\"code\":\"a\"}");
 }
 
+fn cc_summary<'a>(text: &'a Buf, codings: &Av<Coding>, cc: CustomCc) -> &'a [u8] {
+    if cc.has_text {
+        return text.slice_ref(cc.text);
+    }
+    if cc.coding_len > 0 {
+        let c = codings.get(cc.coding_start as usize);
+        if c.has_display {
+            return text.slice_ref(c.display);
+        }
+        if c.has_code {
+            return text.slice_ref(c.code);
+        }
+        if c.has_system {
+            return text.slice_ref(c.system);
+        }
+    }
+    b"Custom"
+}
+
+#[inline(never)]
+fn write_custom_cc<M: Mem>(
+    m: &mut M,
+    out: &mut Buf,
+    text: &Buf,
+    codings: &Av<Coding>,
+    cc: CustomCc,
+) {
+    out.wb(m, b'{');
+    let mut comma = false;
+    let n = cc.coding_len as usize;
+    if n > 0 {
+        out.ws(m, b"\"coding\":[");
+        let start = cc.coding_start as usize;
+        let mut i = 0usize;
+        while i < n {
+            if i > 0 {
+                out.wb(m, b',');
+            }
+            let c = codings.get(start + i);
+            out.wb(m, b'{');
+            let mut cf = false;
+            if c.has_system {
+                out.ws(m, b"\"system\":");
+                out.wjstr(m, text.slice_ref(c.system));
+                cf = true;
+            }
+            if c.has_code {
+                if cf {
+                    out.wb(m, b',');
+                }
+                out.ws(m, b"\"code\":");
+                out.wjstr(m, text.slice_ref(c.code));
+                cf = true;
+            }
+            if c.has_display {
+                if cf {
+                    out.wb(m, b',');
+                }
+                out.ws(m, b"\"display\":");
+                out.wjstr(m, text.slice_ref(c.display));
+            }
+            out.wb(m, b'}');
+            i += 1;
+        }
+        out.wb(m, b']');
+        comma = true;
+    }
+    if cc.has_text {
+        if comma {
+            out.wb(m, b',');
+        }
+        out.ws(m, b"\"text\":");
+        out.wjstr(m, text.slice_ref(cc.text));
+    }
+    out.wb(m, b'}');
+}
+
 fn write_condition_code<M: Mem>(
     m: &mut M,
     out: &mut Buf,
     text: &Buf,
+    codings: &Av<Coding>,
     cond: &PedigreeCondition,
 ) {
+    if cond.condition == COND_CUSTOM {
+        write_custom_cc(m, out, text, codings, cond.condition_cc);
+        return;
+    }
     out.wb(m, b'{');
     if cond.condition == COND_OTHER {
         out.ws(m, b"\"text\":");
@@ -275,7 +357,7 @@ fn emit_proband_condition<M: Mem>(
         m,
         b",\"clinicalStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-clinical\",\"code\":\"active\"}]},\"verificationStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-ver-status\",\"code\":\"confirmed\"}]},\"code\":",
     );
-    write_condition_code(m, out, &ped.text, cond);
+    write_condition_code(m, out, &ped.text, &ped.codings, cond);
     out.ws(m, b",\"subject\":{\"reference\":\"resource:0\"}");
     if cond.has_onset_age {
         out.ws(m, b",\"onsetAge\":");
@@ -316,14 +398,16 @@ fn emit_proband_variant<M: Mem>(
         out.ws(m, b"\"}]");
     }
 
-    if let Some(st) = VARIANT_STATUSES.get(var.status as usize) {
-        out.ws(m, b",\"valueCodeableConcept\":{\"coding\":[{\"system\":\"");
-        out.ws(m, LOINC_SYS);
-        out.ws(m, b"\",\"code\":");
-        out.wjstr(m, st.present_code);
-        out.ws(m, b",\"display\":");
-        out.wjstr(m, st.present_display);
-        out.ws(m, b"}]}");
+    if var.status != STATUS_CUSTOM {
+        if let Some(st) = VARIANT_STATUSES.get(var.status as usize) {
+            out.ws(m, b",\"valueCodeableConcept\":{\"coding\":[{\"system\":\"");
+            out.ws(m, LOINC_SYS);
+            out.ws(m, b"\",\"code\":");
+            out.wjstr(m, st.present_code);
+            out.ws(m, b",\"display\":");
+            out.wjstr(m, st.present_display);
+            out.ws(m, b"}]}");
+        }
     }
 
     out.ws(m, b",\"component\":[{\"code\":{\"coding\":[{\"system\":\"");
@@ -348,19 +432,25 @@ fn emit_proband_variant<M: Mem>(
     out.ws(m, LOINC_SYS);
     out.ws(
         m,
-        b"\",\"code\":\"53037-8\",\"display\":\"Genetic variation clinical significance [Imp]\"}]},\"valueCodeableConcept\":{",
+        b"\",\"code\":\"53037-8\",\"display\":\"Genetic variation clinical significance [Imp]\"}]},\"valueCodeableConcept\":",
     );
-    if let Some(st) = VARIANT_STATUSES.get(var.status as usize) {
-        out.ws(m, b"\"coding\":[{\"system\":");
-        out.wjstr(m, st.system);
-        out.ws(m, b",\"code\":");
-        out.wjstr(m, st.code);
-        out.ws(m, b",\"display\":");
-        out.wjstr(m, st.display);
-        out.ws(m, b"}],\"text\":");
-        out.wjstr(m, st.slug);
+    if var.status == STATUS_CUSTOM {
+        write_custom_cc(m, out, &ped.text, &ped.codings, var.status_cc);
+        out.wb(m, b'}');
+    } else {
+        out.wb(m, b'{');
+        if let Some(st) = VARIANT_STATUSES.get(var.status as usize) {
+            out.ws(m, b"\"coding\":[{\"system\":");
+            out.wjstr(m, st.system);
+            out.ws(m, b",\"code\":");
+            out.wjstr(m, st.code);
+            out.ws(m, b",\"display\":");
+            out.wjstr(m, st.display);
+            out.ws(m, b"}],\"text\":");
+            out.wjstr(m, st.slug);
+        }
+        out.ws(m, b"}}");
     }
-    out.ws(m, b"}}");
 
     if var.has_variant {
         out.ws(m, b",{\"code\":{\"coding\":[{\"system\":\"");
@@ -449,7 +539,11 @@ fn emit_family_member_history<M: Mem>(
                 out.wjstr(m, ped.text.slice_ref(var.variant));
                 out.wb(m, b'}');
             }
-            if let Some(st) = VARIANT_STATUSES.get(var.status as usize) {
+            if var.status == STATUS_CUSTOM {
+                out.ws(m, b",{\"url\":\"status\",\"valueCodeableConcept\":");
+                write_custom_cc(m, out, &ped.text, &ped.codings, var.status_cc);
+                out.wb(m, b'}');
+            } else if let Some(st) = VARIANT_STATUSES.get(var.status as usize) {
                 out.ws(m, b",{\"url\":\"status\",\"valueCode\":");
                 out.wjstr(m, st.slug);
                 out.wb(m, b'}');
@@ -460,7 +554,13 @@ fn emit_family_member_history<M: Mem>(
     }
     out.wb(m, b']');
 
-    out.ws(m, b",\"status\":\"completed\",\"patient\":{\"reference\":\"resource:0\"},\"date\":\"");
+    out.ws(m, b",\"status\":");
+    let st_name = FMH_STATUS_NAMES
+        .get(mem.fmh_status as usize)
+        .copied()
+        .unwrap_or(b"completed");
+    out.wjstr(m, st_name);
+    out.ws(m, b",\"patient\":{\"reference\":\"resource:0\"},\"date\":\"");
     write_iso_date(m, out, ped.recorded_days);
     out.wb(m, b'"');
 
@@ -472,7 +572,10 @@ fn emit_family_member_history<M: Mem>(
         write_member_formatted_name(m, out, &ped.text, mem);
     }
 
-    if let Some(rel) = RELATIONS.get(mem.relation as usize) {
+    if mem.relation == REL_CUSTOM {
+        out.ws(m, b",\"relationship\":");
+        write_custom_cc(m, out, &ped.text, &ped.codings, mem.relation_cc);
+    } else if let Some(rel) = RELATIONS.get(mem.relation as usize) {
         out.ws(m, b",\"relationship\":{\"coding\":[{\"system\":\"");
         out.ws(m, ROLE_SYS);
         out.ws(m, b"\",\"code\":");
@@ -547,7 +650,10 @@ fn emit_family_member_history<M: Mem>(
                     out.wb(m, b' ');
                     write_jstr_inner(m, out, ped.text.slice_ref(var.variant));
                 }
-                if let Some(st) = VARIANT_STATUSES.get(var.status as usize) {
+                if var.status == STATUS_CUSTOM {
+                    out.ws(m, b" - ");
+                    write_jstr_inner(m, out, cc_summary(&ped.text, &ped.codings, var.status_cc));
+                } else if let Some(st) = VARIANT_STATUSES.get(var.status as usize) {
                     out.ws(m, b" - ");
                     write_jstr_inner(m, out, st.slug);
                 }
@@ -567,7 +673,7 @@ fn emit_family_member_history<M: Mem>(
             }
             if let Some(cond) = mem.conds.get(ci) {
                 out.ws(m, b"{\"code\":");
-                write_condition_code(m, out, &ped.text, cond);
+                write_condition_code(m, out, &ped.text, &ped.codings, cond);
                 if cond.contributed_to_death {
                     out.ws(m, b",\"contributedToDeath\":true");
                 }

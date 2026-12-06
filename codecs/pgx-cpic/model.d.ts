@@ -8,9 +8,10 @@
  * - Addressing: hash-addressed (`0x00 || sha256(wasm)`)
  * - FHIR target: FHIR R4 (4.0.1), `Bundle.type = "collection"` (`http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genomics-report`)
  * - Canonicality: canonical (`canonical: true`; one wire encoding per dataset; non-canonical wire payloads rejected)
- * - Wire & precision: 14-bit tested-gene mask + LSB-first `2..=5`-bit diplotype codes over an embedded
- *   CPIC 2026-03 allele/guideline snapshot, `shc2-codec-kit::strpool` (`PoolProfile::Deflate8k`, `<= 4096`
- *   uncompressed bytes) for names and custom escape diplotypes, max `4096` wire bytes
+ * - Wire & precision: 14-bit tested-gene mask + bit 15 custom-gene escape sentinel (`0x8000`) +
+ *   LSB-first `2..=5`-bit diplotype codes over an embedded CPIC 2026-03 allele/guideline snapshot,
+ *   `shc2-codec-kit::strpool` (`PoolProfile::Deflate8k`, `<= 4096` uncompressed bytes) for names,
+ *   custom escape diplotypes, and custom escaped genes (`CodeableConcept`), max `4096` wire bytes
  * - Derived artifacts: predicted phenotype `Observation` (`id: "pheno-<slug>"`, `LOINC#53040-2`) for every
  *   tested gene and actionable CPIC drug-gene `DetectedIssue` alerts (`id: "alert-<1..A>"`, `v3-ActCode#DRG`)
  *   deterministically synthesized on decode and tagged
@@ -26,12 +27,18 @@
  * - Absence vs explicit values: Omitted genes in `results` mean "not tested" (never "normal").
  *   An empty `patient` object `{}` is valid and emits bare `{"resourceType":"Patient","id":"0"}` at
  *   `resource:0`. Omitted `lab` emits no `Organization` resource and omits `performer`.
- * - Built-in diplotypes vs escapes: Diplotypes matching a gene's built-in CPIC table pack into `2..=5`
- *   bits, emit `https://cpicpgx.org/diplotype` codings, and hydrate predicted phenotypes + CPIC drug-gene
- *   alerts. Any non-built-in `diplotype` string (`1..=64` UTF-8 bytes) uses the gene's escape code + string
- *   pool and decodes as text-only genotype + `Indeterminate` (`LOINC#LA11884-6`) phenotype with zero alerts.
- * - Ordering & uniqueness: Input order of `results` is free; the encoder canonicalizes by fixed gene
- *   index `0..=13`. Duplicate `gene` entries and duplicate object keys are rejected.
+ * - Built-in genes & diplotypes vs escapes: Built-in genes (`PgxGene`) with diplotypes matching their
+ *   CPIC table pack into `2..=5` bits, emit `https://cpicpgx.org/diplotype` codings, and hydrate
+ *   predicted phenotypes + CPIC drug-gene alerts. Any non-built-in `diplotype` string (`1..=64` UTF-8
+ *   bytes) uses the gene's escape code + string pool and decodes as text-only genotype + `Indeterminate`
+ *   (`LOINC#LA11884-6`) phenotype with zero alerts. Non-built-in genes (e.g., `HLA-A*31:01`, `CYP2B6`,
+ *   `RYR1`, `MT-RNR1`) use a FHIR R4 `CodeableConcept` on `results[].gene` (`1..=16` custom genes per
+ *   panel), emit exact FHIR Genomics Reporting `Observation`s (`LOINC#48018-6` gene component +
+ *   lossless `diplotype` text), and decode as `Indeterminate` with zero derived CPIC alerts.
+ * - Ordering & uniqueness: Input order of `results` is free for built-in genes (canonicalized on
+ *   encode into fixed gene index order `0..=13`); custom `CodeableConcept` genes follow built-in
+ *   genes in exact input order. Duplicate built-in genes, duplicate custom `CodeableConcept` genes,
+ *   and duplicate object keys are rejected.
  * - Text encoding: Every free-text string MUST be non-empty valid UTF-8 with no ASCII control characters
  *   (`< 0x20` or `0x7F`).
  * - Unknown properties: Objects accept only the fields listed here; extra keys are rejected.
@@ -83,12 +90,14 @@ export interface PgxPanel {
    */
   testDate: PgxDate;
   /**
-   * Tested pharmacogene diplotype calls (`1..=14` entries; at least one gene is required).
+   * Tested pharmacogene diplotype calls (`1..=30` entries: up to 14 built-in CPIC genes plus up to
+   * 16 custom `CodeableConcept` escaped genes; at least one gene is required).
    * Cross-field rules:
-   * - Each `gene` MUST be unique within `results`.
-   * - Input order is free; canonicalized on encode into fixed gene index order `0..=13`.
+   * - Each `gene` (built-in `PgxGene` or custom `CodeableConcept`) MUST be unique within `results`.
+   * - Built-in genes are canonicalized on encode into fixed gene index order `0..=13`; custom
+   *   `CodeableConcept` genes follow in input order.
    * @minItems 1
-   * @maxItems 14
+   * @maxItems 30
    */
   results: PgxGeneResult[];
   /**
@@ -149,8 +158,13 @@ export interface PgxLab {
  * - Synthesized phenotype (`id: "pheno-<slug>"`, `LOINC#53040-2`, tagged `codec-derived`, `derivedFrom` genotype).
  */
 export interface PgxGeneResult {
-  /** Tested CPIC pharmacogene (unique within `PgxPanel.results`). */
-  gene: PgxGene;
+  /**
+   * Tested pharmacogene (unique within `PgxPanel.results`).
+   * Accepts a compact built-in `PgxGene` keyword (0 extra bits, full CPIC phenotype/alert expansion)
+   * or a FHIR R4 `CodeableConcept` escape for any other gene (e.g., `HLA-A*31:01`, `CYP2B6`,
+   * `RYR1`, `MT-RNR1`), mapped verbatim to the `LOINC#48018-6` gene-studied component.
+   */
+  gene: PgxGene | CodeableConcept;
   /**
    * Star-allele diplotype, SNP genotype, or locus call (`1..=64` UTF-8 bytes, no ASCII control
    * characters). Values matching the gene's built-in CPIC table (e.g., `"*1/*2"`, `"*2/*2"`,
@@ -166,6 +180,63 @@ export interface PgxGeneResult {
 }
 
 /* ── Coded concepts, enumerations & escapes ── */
+
+/**
+ * Standard FHIR R4 `Coding` carried inside a `CodeableConcept` escape hatch on `PgxGeneResult.gene`.
+ *
+ * Cross-field rule: At least one of `system`, `code`, or `display` MUST be present.
+ * Never invent fake code-system URIs; use `{ text }` on `CodeableConcept` when no real
+ * terminology system applies (or `http://www.genenames.org/geneId` with real HGNC IDs), and
+ * preserve offline-readable `display` whenever available.
+ */
+export interface Coding {
+  /**
+   * CodeSystem URI (e.g., `"http://www.genenames.org/geneId"`), `1..=128` UTF-8 bytes,
+   * no ASCII control characters.
+   * @maxLength 128
+   * @example "http://www.genenames.org/geneId"
+   */
+  system?: string;
+  /**
+   * Concept code within `system` (e.g., `"HGNC:2615"`), `1..=64` UTF-8 bytes,
+   * no ASCII control characters.
+   * @maxLength 64
+   * @example "HGNC:2615"
+   */
+  code?: string;
+  /**
+   * Human-readable offline display label (e.g., `"CYP2B6"`), `1..=128` UTF-8 bytes,
+   * no ASCII control characters.
+   * @maxLength 128
+   * @example "CYP2B6"
+   */
+  display?: string;
+}
+
+/**
+ * Standard FHIR R4 `CodeableConcept` escape hatch accepted on `PgxGeneResult.gene` for
+ * pharmacogenes outside the 14 built-in CPIC genes (e.g., `HLA-A*31:01`, `CYP2B6`, `RYR1`,
+ * `MT-RNR1`, `CACNA1S`, `IFNL3`, `CYP4F2`).
+ *
+ * Cross-field rules:
+ * - At least one of non-empty `coding` (`1..=4` entries) or non-empty `text` MUST be supplied.
+ * - MUST NOT canonically duplicate one of the 14 built-in `PgxGene` keywords.
+ */
+export interface CodeableConcept {
+  /**
+   * Optional coded representations (`1..=4` entries when present; omit when absent).
+   * @minItems 1
+   * @maxItems 4
+   */
+  coding?: Coding[];
+  /**
+   * Optional human-readable gene/allele label preserved offline (`1..=128` UTF-8 bytes,
+   * no ASCII control characters).
+   * @maxLength 128
+   * @example "HLA-A*31:01"
+   */
+  text?: string;
+}
 
 /**
  * The 14 core CPIC pharmacogenes supported by `pgx-cpic`, listed in canonical wire index order (`0..=13`).

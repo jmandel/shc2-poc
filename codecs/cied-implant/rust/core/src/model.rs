@@ -1,13 +1,14 @@
 //! Domain structs, enums, bounds, calendar math, and zero-float helpers for `cied-implant`.
 
 use shc2_codec_kit::{
-    at, civil_from_days, days_from_civil, days_in_month, is_valid_utf8, limit, malformed, Buf,
-    Mem, ShlInput, StrRef, R,
+    at, civil_from_days, days_from_civil, days_in_month, is_valid_utf8, limit, malformed, Av, Buf,
+    Mem, Pod, ShlInput, StrRef, R,
 };
 
 pub const MAX_GIVEN: usize = 4;
 pub const MAX_LEADS: usize = 6;
 pub const MAX_LEAD_MEASUREMENTS: usize = 6;
+pub const MAX_CC_CODINGS: usize = 4;
 
 pub const MAX_NAME_LEN: usize = 64;
 pub const MAX_MFR_LEN: usize = 64;
@@ -18,11 +19,61 @@ pub const MAX_UDI_HR_LEN: usize = 128;
 pub const MAX_CENTER_LEN: usize = 96;
 pub const MAX_PHONE_LEN: usize = 32;
 pub const MAX_NOTE_LEN: usize = 160;
+pub const MAX_CC_SYSTEM_LEN: usize = 128;
+pub const MAX_CC_CODE_LEN: usize = 64;
+pub const MAX_CC_DISPLAY_LEN: usize = 128;
+pub const MAX_CC_TEXT_LEN: usize = 240;
 
 pub const EPOCH_1900_DAYS: i64 = days_from_civil(1900, 1, 1);
 pub const MAX_DATE_DAYS: u32 = 93_501; // 2155-12-31
 
 pub const MFR_CUSTOM: u8 = 5;
+
+// Sentinel code points (2^k - 1) for CodeableConcept escapes
+pub const DEVICE_TYPE_MAX_BUILTIN: u8 = 6;
+pub const DEVICE_TYPE_CUSTOM: u8 = 7;
+
+pub const IMPLANT_SITE_MAX_BUILTIN: u8 = 4;
+pub const IMPLANT_SITE_CUSTOM: u8 = 7;
+
+pub const MRI_CONDITIONAL: u8 = 0;
+pub const MRI_UNSAFE: u8 = 1;
+pub const MRI_UNKNOWN: u8 = 2;
+pub const MRI_MR_SAFE: u8 = 3;
+pub const MRI_CUSTOM: u8 = 7;
+
+pub const CHAMBER_MAX_BUILTIN: u8 = 5;
+pub const CHAMBER_CUSTOM: u8 = 7;
+
+pub const LEAD_FUNC_MAX_BUILTIN: u8 = 2;
+pub const LEAD_FUNC_CUSTOM: u8 = 3;
+
+pub const LEAD_STATUS_ACTIVE: u8 = 0;
+pub const LEAD_STATUS_ABANDONED: u8 = 1;
+pub const LEAD_STATUS_CAPPED: u8 = 2;
+pub const LEAD_STATUS_EXTRACTED: u8 = 3;
+pub const LEAD_STATUS_UNKNOWN: u8 = 4;
+pub const LEAD_STATUS_CUSTOM: u8 = 7;
+
+pub const POLARITY_NONE: u8 = 0;
+pub const POLARITY_BIPOLAR: u8 = 1;
+pub const POLARITY_UNIPOLAR: u8 = 2;
+pub const POLARITY_INTEGRATED_BIPOLAR: u8 = 3;
+pub const POLARITY_QUADRIPOLAR: u8 = 4;
+pub const POLARITY_CUSTOM: u8 = 7;
+
+pub const PACING_MODE_MAX_BUILTIN: u8 = 11;
+pub const PACING_MODE_CUSTOM: u8 = 15;
+
+pub const MAGNET_NONE: u8 = 0;
+pub const MAGNET_ASYNC_PACING: u8 = 1;
+pub const MAGNET_TACHY_INHIBIT: u8 = 2;
+pub const MAGNET_MONITOR_ONLY: u8 = 3;
+pub const MAGNET_OFF: u8 = 4;
+pub const MAGNET_CUSTOM: u8 = 7;
+
+pub const BATTERY_MAX_BUILTIN: u8 = 2;
+pub const BATTERY_CUSTOM: u8 = 3;
 
 pub const KNOWN_MANUFACTURERS: [&[u8]; 5] = [
     b"Medtronic",
@@ -35,6 +86,75 @@ pub const KNOWN_MANUFACTURERS: [&[u8]; 5] = [
 pub const TRI_NONE: u8 = 0;
 pub const TRI_FALSE: u8 = 1;
 pub const TRI_TRUE: u8 = 2;
+
+#[derive(Clone, Copy, Default)]
+pub struct Coding {
+    pub has_system: bool,
+    pub system: StrRef,
+    pub has_code: bool,
+    pub code: StrRef,
+    pub has_display: bool,
+    pub display: StrRef,
+}
+impl Pod for Coding {}
+
+#[derive(Clone, Copy, Default)]
+pub struct CustomCc {
+    pub coding_start: u16,
+    pub coding_len: u8,
+    pub has_text: bool,
+    pub text: StrRef,
+}
+
+pub fn cc_equal(buf: &Buf, codings: &Av<Coding>, a: CustomCc, b: CustomCc) -> bool {
+    if a.coding_len != b.coding_len || a.has_text != b.has_text {
+        return false;
+    }
+    if a.has_text && buf.slice_ref(a.text) != buf.slice_ref(b.text) {
+        return false;
+    }
+    let n = a.coding_len as usize;
+    let sa = a.coding_start as usize;
+    let sb = b.coding_start as usize;
+    for i in 0..n {
+        let ca = codings.get(sa + i);
+        let cb = codings.get(sb + i);
+        if ca.has_system != cb.has_system
+            || ca.has_code != cb.has_code
+            || ca.has_display != cb.has_display
+        {
+            return false;
+        }
+        if ca.has_system && buf.slice_ref(ca.system) != buf.slice_ref(cb.system) {
+            return false;
+        }
+        if ca.has_code && buf.slice_ref(ca.code) != buf.slice_ref(cb.code) {
+            return false;
+        }
+        if ca.has_display && buf.slice_ref(ca.display) != buf.slice_ref(cb.display) {
+            return false;
+        }
+    }
+    true
+}
+
+pub fn chambers_equal(
+    buf: &Buf,
+    codings: &Av<Coding>,
+    ch_a: u8,
+    cc_a: CustomCc,
+    ch_b: u8,
+    cc_b: CustomCc,
+) -> bool {
+    if ch_a != ch_b {
+        return false;
+    }
+    if ch_a == CHAMBER_CUSTOM {
+        cc_equal(buf, codings, cc_a, cc_b)
+    } else {
+        true
+    }
+}
 
 #[derive(Clone, Copy, Default)]
 pub struct Patient {
@@ -56,8 +176,9 @@ pub struct Electrophysiologist {
 
 #[derive(Clone, Copy, Default)]
 pub struct PulseGenerator {
-    /// 0=pacemaker, 1=icd, 2=crt-d, 3=crt-p, 4=leadless-pacemaker, 5=s-icd, 6=ilr
+    /// 0..=6 built-in, 7 = CodeableConcept escape
     pub device_type: u8,
+    pub device_type_cc: CustomCc,
     /// 0..=4 known enum, 5 = custom (stored in `mfr_custom`)
     pub mfr_code: u8,
     pub mfr_custom: StrRef,
@@ -68,8 +189,9 @@ pub struct PulseGenerator {
     pub has_udi_hr: bool,
     pub udi_hr: StrRef,
     pub implant_days: u32,
-    /// 0=left-pectoral, 1=right-pectoral, 2=abdominal, 3=left-midaxillary, 4=intracardiac-rv
+    /// 0..=4 built-in, 7 = CodeableConcept escape
     pub implant_site: u8,
+    pub implant_site_cc: CustomCc,
     pub has_center: bool,
     pub implanting_center: StrRef,
     pub ep: Electrophysiologist,
@@ -77,8 +199,9 @@ pub struct PulseGenerator {
 
 #[derive(Clone, Copy, Default)]
 pub struct MriSafety {
-    /// 0=conditional, 1=unsafe, 2=unknown
+    /// 0=conditional, 1=unsafe, 2=unknown, 3=mr-safe, 7=CodeableConcept escape
     pub status: u8,
+    pub status_cc: CustomCc,
     pub has_max_field: bool,
     /// 1..=70 (tenths of Tesla; 15 = 1.5 T, 30 = 3.0 T)
     pub max_field_tenths: u8,
@@ -97,27 +220,32 @@ pub struct MriSafety {
 
 #[derive(Clone, Copy, Default)]
 pub struct CiedLead {
-    /// 0=ra, 1=rv, 2=lv-cs, 3=his-bundle, 4=lbbap, 5=subcutaneous
+    /// 0..=5 built-in, 7 = CodeableConcept escape
     pub chamber: u8,
-    /// 0=pacing-sensing, 1=defibrillation, 2=sensing-only
+    pub chamber_cc: CustomCc,
+    /// 0..=2 built-in, 3 = CodeableConcept escape
     pub function: u8,
-    /// 0=active, 1=abandoned, 2=capped, 3=extracted
+    pub function_cc: CustomCc,
+    /// 0=active, 1=abandoned, 2=capped, 3=extracted, 4=unknown, 7=CodeableConcept escape
     pub status: u8,
+    pub status_cc: CustomCc,
     /// 0..=4 known enum, 5 = custom
     pub mfr_code: u8,
     pub mfr_custom: StrRef,
     pub model: StrRef,
     pub serial_number: StrRef,
     pub implant_days: u32,
-    /// 0=omitted, 1=bipolar, 2=unipolar, 3=integrated-bipolar
+    /// 0=omitted, 1=bipolar, 2=unipolar, 3=integrated-bipolar, 4=quadripolar, 7=CodeableConcept escape
     pub polarity: u8,
+    pub polarity_cc: CustomCc,
 }
 
 #[derive(Clone, Copy, Default)]
 pub struct ProgrammedSettings {
     pub present: bool,
-    /// 0=DDD, 1=DDDR, 2=VVI, 3=VVIR, 4=AAI, 5=AAIR, 6=DDI, 7=VOO, 8=DOO, 9=ODO, 10=CRT-DDD, 11=CRT-DDDR
+    /// 0..=11 built-in, 15 = CodeableConcept escape
     pub pacing_mode: u8,
+    pub pacing_mode_cc: CustomCc,
     /// 30..=150 bpm
     pub lower_rate_bpm: u8,
     pub has_upper_track: bool,
@@ -132,16 +260,18 @@ pub struct ProgrammedSettings {
     pub has_vf_zone: bool,
     /// 150..=300 bpm
     pub vf_zone_bpm: u16,
-    /// 0=omitted, 1=async-pacing, 2=tachy-inhibit, 3=monitor-only
+    /// 0=omitted, 1=async-pacing, 2=tachy-inhibit, 3=monitor-only, 4=off, 7=CodeableConcept escape
     pub magnet_response: u8,
+    pub magnet_response_cc: CustomCc,
     /// TriBool
     pub pacemaker_dependent: u8,
 }
 
 #[derive(Clone, Copy, Default)]
 pub struct LeadMeasurement {
-    /// 0=ra, 1=rv, 2=lv-cs, 3=his-bundle, 4=lbbap, 5=subcutaneous
+    /// 0..=5 built-in, 7 = CodeableConcept escape
     pub chamber: u8,
+    pub chamber_cc: CustomCc,
     pub has_impedance: bool,
     /// 100..=3000 Ohm
     pub impedance_ohms: u16,
@@ -157,8 +287,9 @@ pub struct LeadMeasurement {
 pub struct Interrogation {
     pub present: bool,
     pub date_days: u32,
-    /// 0=ok, 1=eri, 2=eol
+    /// 0=ok, 1=eri, 2=eol, 3=CodeableConcept escape
     pub battery_status: u8,
+    pub battery_status_cc: CustomCc,
     pub has_battery_pct: bool,
     /// 0..=100
     pub battery_pct: u8,
@@ -177,6 +308,7 @@ pub struct Interrogation {
 
 pub struct CiedModel {
     pub text: Buf,
+    pub codings: Av<Coding>,
     pub patient: Patient,
     pub generator: PulseGenerator,
     pub mri_safety: MriSafety,
@@ -191,6 +323,7 @@ impl CiedModel {
     pub fn new<M: Mem>(m: &mut M) -> R<Self> {
         Ok(Self {
             text: Buf::new(m, 1024)?,
+            codings: Av::empty(),
             patient: Patient::default(),
             generator: PulseGenerator::default(),
             mri_safety: MriSafety::default(),

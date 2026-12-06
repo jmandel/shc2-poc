@@ -12,8 +12,8 @@ Canonical dense-QR codec for menstrual-cycle and longitudinal health tracking (u
 | Name | `cycle-log` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/cycle-log/cycle-log.wasm` |
-| SHA-256 | `31663a3a87ee5b58a30517be6aea44d1882fbb73591a51891fe937bdd9d19f42` |
-| Module size | `385,371` B (`119,994` B brotli) |
+| SHA-256 | `88c4007cf1d51580176132a6a838a7b8a316619fa9cb01bf3eaf66d9ce5d77a3` |
+| Module size | `407,429` B (`127,655` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `1,024` pages (`64` MiB) |
 | Canonical | `true` |
@@ -71,14 +71,14 @@ Generated from `cycle-log.wasm` across all 20 sample records (`bun run docs:gen`
 <!-- gen:sizes:cycle-log -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `power-tracker` | 2,840 | 1,133,578 | 29,045 | > Version 40 | 1,254 | 1,289 | 879.4× | Version 26-L / Version 30-M |
-| `copper-iud` | 694 | 251,242 | 6,427 | > Version 40 | 318 | 353 | 711.7× | Version 13-L / Version 15-M |
+| `power-tracker` | 2,840 | 1,133,578 | 29,045 | > Version 40 | 1,255 | 1,290 | 878.7× | Version 26-L / Version 30-M |
+| `copper-iud` | 694 | 251,242 | 6,427 | > Version 40 | 319 | 354 | 709.7× | Version 13-L / Version 15-M |
 | `pcos` | 494 | 160,599 | 5,081 | > Version 40 | 296 | 331 | 485.2× | Version 13-L / Version 15-M |
 | `minimal` | 61 | 19,208 | 721 | Version 19-L | 32 | 67 | 286.7× | Version 6-L / Version 7-M |
 | `perimenopause` | 1,434 | 494,321 | 13,106 | > Version 40 | 712 | 747 | 661.7× | Version 20-L / Version 23-M |
 | `combined-pill` | 630 | 213,274 | 5,894 | > Version 40 | 258 | 293 | 727.9× | Version 12-L / Version 14-M |
 | `near-empty` | 9 | 3,051 | 455 | Version 15-L | 15 | 50 | 61.0× | Version 5-L / Version 6-M |
-| `own-vocabulary` | 2,225 | 844,774 | 23,666 | > Version 40 | 1,637 | 1,672 | 505.2× | Version 30-L / Version 35-M |
+| `own-vocabulary` | 2,225 | 844,774 | 23,666 | > Version 40 | 1,638 | 1,673 | 504.9× | Version 30-L / Version 35-M |
 | `wellness-diary` | 2,416 | 762,708 | 24,270 | > Version 40 | 1,884 | 1,919 | 397.5× | Version 33-L / Version 37-M |
 | `calendar-only` | 69 | 24,834 | 1,031 | Version 23-L | 51 | 86 | 288.8× | Version 6-L / Version 8-M |
 | `smart-cup-hmb` | 818 | 282,224 | 7,490 | > Version 40 | 341 | 376 | 750.6× | Version 13-L / Version 16-M |
@@ -86,11 +86,11 @@ Generated from `cycle-log.wasm` across all 20 sample records (`bun run docs:gen`
 | `post-ablation` | 615 | 235,807 | 6,426 | > Version 40 | 471 | 506 | 466.0× | Version 16-L / Version 18-M |
 | `vitals-follow-up` | 1,045 | 485,898 | 12,619 | > Version 40 | 727 | 762 | 637.7× | Version 20-L / Version 23-M |
 | `timestamped` | 1,285 | 553,480 | 18,225 | > Version 40 | 1,970 | 2,005 | 276.0× | Version 33-L / Version 38-M |
-| `bp-twice-daily` | 1,323 | 728,991 | 19,921 | > Version 40 | 1,828 | 1,863 | 391.3× | Version 32-L / Version 37-M |
+| `bp-twice-daily` | 1,323 | 728,991 | 19,921 | > Version 40 | 1,829 | 1,864 | 391.1× | Version 32-L / Version 37-M |
 | `med-doses` | 1,213 | 497,106 | 13,485 | > Version 40 | 1,256 | 1,291 | 385.1× | Version 26-L / Version 30-M |
 | `bbt-exclusions-and-fever` | 709 | 301,391 | 8,046 | > Version 40 | 612 | 647 | 465.8× | Version 18-L / Version 21-M |
-| `text-tags` | 2,187 | 739,015 | 22,254 | > Version 40 | 1,422 | 1,457 | 507.2× | Version 28-L / Version 32-M |
-| `offline-displays` | 1,037 | 490,415 | 12,462 | > Version 40 | 720 | 755 | 649.6× | Version 20-L / Version 23-M |
+| `text-tags` | 2,187 | 739,015 | 22,254 | > Version 40 | 1,423 | 1,458 | 506.9× | Version 28-L / Version 32-M |
+| `offline-displays` | 1,037 | 490,415 | 12,462 | > Version 40 | 721 | 756 | 648.7× | Version 20-L / Version 23-M |
 <!-- /gen -->
 
 `power-tracker`, `copper-iud`, and `combined-pill` were looked at during model design; the remaining 17 sample records are held out, including `text-tags` (text-only `{ text }` concepts without synthetic app URIs) and `offline-displays` (standard SNOMED CT / RxNorm escape concepts with inline `display` and `text`).

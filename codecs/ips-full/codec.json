@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/ips-full/ips-full.wasm",
-  "sha256": "f863ef0411ef4fe4320437338317c60f42023bb1ec7932cc9d028bb7820da134",
-  "wasmBytes": 6996932,
-  "brotliBytes": 6790455,
+  "sha256": "20be57c54922e1c267039db2811547ff11e29104a9e1e23b54025ccdea3db1a8",
+  "wasmBytes": 7004901,
+  "brotliBytes": 6793127,
   "exports": [
     "memory",
     "shc_alloc",
@@ -32,5 +32,5 @@
     "maxMemoryPages": 512,
     "hasEncode": true
   },
-  "sampleCount": 5
+  "sampleCount": 6
 }

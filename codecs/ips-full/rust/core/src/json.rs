@@ -247,6 +247,7 @@ fn parse_result_obs<M: Mem>(
     m: &mut M,
     pool: &mut Buf,
     codings: &mut Av<Coding>,
+    allow_category: bool,
 ) -> R<ResultObs> {
     let mut obs = ResultObs::default();
     let mut has_code = false;
@@ -284,27 +285,43 @@ fn parse_result_obs<M: Mem>(
             }
         } else if k == b"interpretation" {
             if !r.eat_null()? {
-                let mut tmp = [0u8; 8];
-                let iv = r.parse_key(&mut tmp)?;
-                obs.interpretation = match iv {
-                    b"N" => 1,
-                    b"H" => 2,
-                    b"L" => 3,
-                    b"HH" => 4,
-                    b"LL" => 5,
-                    b"A" => 6,
-                    _ => return Err(malformed("invalid result.interpretation")),
-                };
+                if r.peek() == Some(b'{') {
+                    obs.interpretation = 7;
+                    obs.interpretation_cc = parse_cc(r, m, pool, codings)?;
+                } else {
+                    let mut tmp = [0u8; 8];
+                    let iv = r.parse_key(&mut tmp)?;
+                    obs.interpretation = match iv {
+                        b"N" => 1,
+                        b"H" => 2,
+                        b"L" => 3,
+                        b"HH" => 4,
+                        b"LL" => 5,
+                        b"A" => 6,
+                        _ => return Err(malformed("invalid result.interpretation")),
+                    };
+                }
             }
         } else if k == b"category" {
             if !r.eat_null()? {
-                let mut tmp = [0u8; 24];
-                let cv = r.parse_key(&mut tmp)?;
-                obs.category = match cv {
-                    b"laboratory" => 0,
-                    b"imaging" => 1,
-                    _ => return Err(malformed("invalid result.category")),
-                };
+                if r.peek() == Some(b'{') {
+                    let cc = parse_cc(r, m, pool, codings)?;
+                    if allow_category {
+                        obs.category = 2;
+                        obs.category_cc = cc;
+                    }
+                } else {
+                    let mut tmp = [0u8; 24];
+                    let cv = r.parse_key(&mut tmp)?;
+                    let cat = match cv {
+                        b"laboratory" => 0,
+                        b"imaging" => 1,
+                        _ => return Err(malformed("invalid result.category")),
+                    };
+                    if allow_category {
+                        obs.category = cat;
+                    }
+                }
             }
         } else {
             return Err(malformed("unknown field in Observation/Result"));
@@ -393,34 +410,44 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                             has_code = true;
                         } else if k == b"clinicalStatus" {
                             if !rr.eat_null()? {
-                                let mut t = [0u8; 16];
+                                let mut t = [0u8; 24];
                                 pr.clinical_status = match rr.parse_key(&mut t)? {
                                     b"active" => 1,
-                                    b"resolved" => 2,
-                                    b"inactive" => 3,
-                                    b"remission" => 4,
+                                    b"recurrence" => 2,
+                                    b"relapse" => 3,
+                                    b"inactive" => 4,
+                                    b"remission" => 5,
+                                    b"resolved" => 6,
                                     _ => return Err(malformed("invalid problem.clinicalStatus")),
                                 };
                             }
                         } else if k == b"verificationStatus" {
                             if !rr.eat_null()? {
-                                let mut t = [0u8; 16];
+                                let mut t = [0u8; 24];
                                 pr.verification_status = match rr.parse_key(&mut t)? {
-                                    b"confirmed" => 1,
+                                    b"unconfirmed" => 1,
                                     b"provisional" => 2,
-                                    b"refuted" => 3,
+                                    b"differential" => 3,
+                                    b"confirmed" => 4,
+                                    b"refuted" => 5,
+                                    b"entered-in-error" => 6,
                                     _ => return Err(malformed("invalid problem.verificationStatus")),
                                 };
                             }
                         } else if k == b"severity" {
                             if !rr.eat_null()? {
-                                let mut t = [0u8; 16];
-                                pr.severity = match rr.parse_key(&mut t)? {
-                                    b"mild" => 1,
-                                    b"moderate" => 2,
-                                    b"severe" => 3,
-                                    _ => return Err(malformed("invalid problem.severity")),
-                                };
+                                if rr.peek() == Some(b'{') {
+                                    pr.severity = 4;
+                                    pr.severity_cc = parse_cc(rr, m, &mut pool, &mut codings)?;
+                                } else {
+                                    let mut t = [0u8; 16];
+                                    pr.severity = match rr.parse_key(&mut t)? {
+                                        b"mild" => 1,
+                                        b"moderate" => 2,
+                                        b"severe" => 3,
+                                        _ => return Err(malformed("invalid problem.severity")),
+                                    };
+                                }
                             }
                         } else if k == b"onset" {
                             pr.onset = parse_opt_date(rr, m, &mut pool)?;
@@ -522,12 +549,16 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                             has_code = true;
                         } else if k == b"status" {
                             if !rr.eat_null()? {
-                                let mut t = [0u8; 16];
+                                let mut t = [0u8; 24];
                                 med.status = match rr.parse_key(&mut t)? {
                                     b"active" => 0,
                                     b"completed" => 1,
-                                    b"stopped" => 2,
+                                    b"entered-in-error" => 2,
                                     b"intended" => 3,
+                                    b"stopped" => 4,
+                                    b"on-hold" => 5,
+                                    b"unknown" => 6,
+                                    b"not-taken" => 7,
                                     _ => return Err(malformed("invalid medication.status")),
                                 };
                             }
@@ -593,10 +624,11 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                             has_d = im.date.kind != 0;
                         } else if k == b"status" {
                             if !rr.eat_null()? {
-                                let mut t = [0u8; 16];
+                                let mut t = [0u8; 24];
                                 im.status = match rr.parse_key(&mut t)? {
                                     b"completed" => 0,
-                                    b"not-done" => 1,
+                                    b"entered-in-error" => 1,
+                                    b"not-done" => 2,
                                     _ => return Err(malformed("invalid immunization.status")),
                                 };
                             }
@@ -638,10 +670,16 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                             has_d = pr.date.kind != 0;
                         } else if k == b"status" {
                             if !rr.eat_null()? {
-                                let mut t = [0u8; 16];
+                                let mut t = [0u8; 24];
                                 pr.status = match rr.parse_key(&mut t)? {
                                     b"completed" => 0,
-                                    b"in-progress" => 1,
+                                    b"preparation" => 1,
+                                    b"in-progress" => 2,
+                                    b"not-done" => 3,
+                                    b"on-hold" => 4,
+                                    b"stopped" => 5,
+                                    b"entered-in-error" => 6,
+                                    b"unknown" => 7,
                                     _ => return Err(malformed("invalid procedure.status")),
                                 };
                             }
@@ -663,7 +701,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                     if results.n >= MAX_RESULTS {
                         return Err(limit("too many results"));
                     }
-                    let obs = parse_result_obs(ar, m, &mut pool, &mut codings)?;
+                    let obs = parse_result_obs(ar, m, &mut pool, &mut codings, true)?;
                     results.push(m, obs)
                 })?;
             }
@@ -674,7 +712,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                     if vital_signs.n >= MAX_VITALS {
                         return Err(limit("too many vitalSigns"));
                     }
-                    let obs = parse_result_obs(ar, m, &mut pool, &mut codings)?;
+                    let obs = parse_result_obs(ar, m, &mut pool, &mut codings, false)?;
                     vital_signs.push(m, obs)
                 })?;
             }
@@ -693,10 +731,14 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                             has_code = true;
                         } else if k == b"status" {
                             if !rr.eat_null()? {
-                                let mut t = [0u8; 16];
+                                let mut t = [0u8; 24];
                                 dv.status = match rr.parse_key(&mut t)? {
                                     b"active" => 0,
                                     b"completed" => 1,
+                                    b"entered-in-error" => 2,
+                                    b"intended" => 3,
+                                    b"stopped" => 4,
+                                    b"on-hold" => 5,
                                     _ => return Err(malformed("invalid device.status")),
                                 };
                             }
@@ -720,7 +762,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                     if social_history.n >= MAX_SOCIAL {
                         return Err(limit("too many socialHistory entries"));
                     }
-                    let obs = parse_result_obs(ar, m, &mut pool, &mut codings)?;
+                    let obs = parse_result_obs(ar, m, &mut pool, &mut codings, false)?;
                     social_history.push(m, obs)
                 })?;
             }
@@ -731,7 +773,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                     if pregnancy.n >= MAX_PREGNANCY {
                         return Err(limit("too many pregnancy entries"));
                     }
-                    let obs = parse_result_obs(ar, m, &mut pool, &mut codings)?;
+                    let obs = parse_result_obs(ar, m, &mut pool, &mut codings, false)?;
                     pregnancy.push(m, obs)
                 })?;
             }
@@ -750,10 +792,14 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                             has_code = true;
                         } else if k == b"status" {
                             if !rr.eat_null()? {
-                                let mut t = [0u8; 16];
+                                let mut t = [0u8; 24];
                                 ad.status = match rr.parse_key(&mut t)? {
                                     b"active" => 0,
-                                    b"inactive" => 1,
+                                    b"draft" => 1,
+                                    b"proposed" => 2,
+                                    b"rejected" => 3,
+                                    b"inactive" => 4,
+                                    b"entered-in-error" => 5,
                                     _ => return Err(malformed("invalid advanceDirective.status")),
                                 };
                             }
@@ -793,10 +839,11 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                             has_code = true;
                         } else if k == b"status" {
                             if !rr.eat_null()? {
-                                let mut t = [0u8; 16];
+                                let mut t = [0u8; 24];
                                 fl.status = match rr.parse_key(&mut t)? {
                                     b"active" => 0,
                                     b"inactive" => 1,
+                                    b"entered-in-error" => 2,
                                     _ => return Err(malformed("invalid alert.status")),
                                 };
                             }

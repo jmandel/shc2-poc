@@ -1,8 +1,8 @@
 //! In-memory data structures and calendar/text helpers for `adi-polst`.
 
 use shc2_codec_kit::{
-    at, civil_from_days, days_from_civil, days_in_month, is_valid_utf8, limit, malformed, Buf, Mem,
-    Pod, ShlInput, StrRef, R,
+    at, civil_from_days, days_from_civil, days_in_month, is_valid_utf8, limit, malformed, Av, Buf,
+    Mem, Pod, ShlInput, StrRef, R,
 };
 
 pub const FORMAT_VERSION: u8 = 1;
@@ -16,6 +16,7 @@ pub const MAX_NPI: u64 = 9_999_999_999;
 pub const MAX_GIVEN: usize = 4;
 pub const MAX_PROXIES: usize = 4;
 pub const MAX_WITNESSES: usize = 2;
+pub const MAX_CC_CODINGS: usize = 4;
 
 pub const MAX_NAME_PART_LEN: usize = 64;
 pub const MAX_FULL_NAME_LEN: usize = 96;
@@ -26,11 +27,16 @@ pub const MAX_EMAIL_LEN: usize = 96;
 pub const MAX_ORDER_TEXT_LEN: usize = 240;
 pub const MAX_RELIGIOUS_NOTE_LEN: usize = 240;
 pub const MAX_WHAT_MATTERS_LEN: usize = 280;
+pub const MAX_CC_SYSTEM_LEN: usize = 128;
+pub const MAX_CC_CODE_LEN: usize = 64;
+pub const MAX_CC_DISPLAY_LEN: usize = 128;
+pub const MAX_CC_TEXT_LEN: usize = 240;
 
-// DocumentType codes (2 bits)
+// DocumentType codes (2 bits; 3 = CodeableConcept escape)
 pub const DOC_POLST: u8 = 0;
 pub const DOC_ADVANCE_DIRECTIVE: u8 = 1;
 pub const DOC_COMBINED: u8 = 2;
+pub const DOC_CUSTOM: u8 = 3;
 
 // Patient gender codes (3 bits)
 pub const GENDER_NONE: u8 = 0;
@@ -39,46 +45,53 @@ pub const GENDER_FEMALE: u8 = 2;
 pub const GENDER_OTHER: u8 = 3;
 pub const GENDER_UNKNOWN: u8 = 4;
 
-// CPR codes (1 bit)
+// CPR codes (2 bits; 3 = CodeableConcept escape)
 pub const CPR_ATTEMPT: u8 = 0;
 pub const CPR_DNR: u8 = 1;
+pub const CPR_CUSTOM: u8 = 3;
 
-// Medical interventions codes (2 bits)
+// Medical interventions codes (2 bits; 3 = CodeableConcept escape)
 pub const INTERV_FULL: u8 = 0;
 pub const INTERV_SELECTIVE: u8 = 1;
 pub const INTERV_COMFORT: u8 = 2;
+pub const INTERV_CUSTOM: u8 = 3;
 
-// Intubation codes (2 bits)
+// Intubation codes (3 bits; 7 = CodeableConcept escape)
 pub const INTUB_NONE: u8 = 0;
 pub const INTUB_ALLOWED: u8 = 1;
 pub const INTUB_TRIAL: u8 = 2;
 pub const INTUB_DNI: u8 = 3;
+pub const INTUB_CUSTOM: u8 = 7;
 
-// Artificial nutrition codes (2 bits)
+// Artificial nutrition codes (3 bits; 7 = CodeableConcept escape)
 pub const NUTR_UNSET: u8 = 0;
 pub const NUTR_LONG_TERM: u8 = 1;
 pub const NUTR_TRIAL: u8 = 2;
 pub const NUTR_NONE: u8 = 3;
+pub const NUTR_CUSTOM: u8 = 7;
 
-// IV fluids codes (2 bits)
+// IV fluids codes (3 bits; 7 = CodeableConcept escape)
 pub const IV_UNSET: u8 = 0;
 pub const IV_ALLOWED: u8 = 1;
 pub const IV_COMFORT: u8 = 2;
 pub const IV_NONE: u8 = 3;
+pub const IV_CUSTOM: u8 = 7;
 
-// Antibiotics codes (2 bits)
+// Antibiotics codes (3 bits; 7 = CodeableConcept escape)
 pub const ABX_UNSET: u8 = 0;
 pub const ABX_FULL: u8 = 1;
 pub const ABX_COMFORT: u8 = 2;
 pub const ABX_NONE: u8 = 3;
+pub const ABX_CUSTOM: u8 = 7;
 
-// Hospital transfer codes (2 bits)
+// Hospital transfer codes (3 bits; 7 = CodeableConcept escape)
 pub const XFER_UNSET: u8 = 0;
 pub const XFER_IF_NEEDED: u8 = 1;
 pub const XFER_COMFORT: u8 = 2;
 pub const XFER_DO_NOT: u8 = 3;
+pub const XFER_CUSTOM: u8 = 7;
 
-// Proxy relationship codes (4 bits)
+// Proxy relationship codes (4 bits; 15 = CodeableConcept escape)
 pub const REL_SPOUSE: u8 = 0;
 pub const REL_CHILD: u8 = 1;
 pub const REL_PARENT: u8 = 2;
@@ -88,34 +101,59 @@ pub const REL_FRIEND: u8 = 5;
 pub const REL_ATTORNEY: u8 = 6;
 pub const REL_GUARDIAN: u8 = 7;
 pub const REL_OTHER: u8 = 8;
+pub const REL_CUSTOM: u8 = 15;
 
-// Proxy scope codes (2 bits)
+// Proxy scope codes (2 bits; 3 = CodeableConcept escape)
 pub const SCOPE_FULL: u8 = 0;
 pub const SCOPE_EOL: u8 = 1;
 pub const SCOPE_MENTAL_HEALTH: u8 = 2;
+pub const SCOPE_CUSTOM: u8 = 3;
 
-// Organ donation codes (2 bits)
+// Organ donation codes (3 bits; 7 = CodeableConcept escape)
 pub const ORGAN_UNSPECIFIED: u8 = 0;
 pub const ORGAN_YES_ANY: u8 = 1;
 pub const ORGAN_YES_SPECIFIED: u8 = 2;
 pub const ORGAN_NO: u8 = 3;
+pub const ORGAN_CUSTOM: u8 = 7;
 
-// Autopsy codes (2 bits)
+// Autopsy codes (2 bits; 3 = CodeableConcept escape)
 pub const AUTOPSY_UNSPECIFIED: u8 = 0;
 pub const AUTOPSY_ALLOWED: u8 = 1;
 pub const AUTOPSY_NOT_WANTED: u8 = 2;
+pub const AUTOPSY_CUSTOM: u8 = 3;
 
-// Preferred place of care codes (2 bits)
+// Preferred place of care codes (3 bits; 7 = CodeableConcept escape)
 pub const PLACE_NO_PREF: u8 = 0;
 pub const PLACE_HOME: u8 = 1;
 pub const PLACE_HOSPICE: u8 = 2;
 pub const PLACE_HOSPITAL: u8 = 3;
+pub const PLACE_CUSTOM: u8 = 7;
 
-// Clinician role codes (2 bits)
+// Clinician role codes (3 bits; 7 = CodeableConcept escape)
 pub const ROLE_NONE: u8 = 0;
 pub const ROLE_MD_DO: u8 = 1;
 pub const ROLE_NP: u8 = 2;
 pub const ROLE_PA: u8 = 3;
+pub const ROLE_CUSTOM: u8 = 7;
+
+#[derive(Clone, Copy, Default)]
+pub struct Coding {
+    pub has_system: bool,
+    pub system: StrRef,
+    pub has_code: bool,
+    pub code: StrRef,
+    pub has_display: bool,
+    pub display: StrRef,
+}
+impl Pod for Coding {}
+
+#[derive(Clone, Copy, Default)]
+pub struct CustomCc {
+    pub coding_start: u16,
+    pub coding_len: u8,
+    pub has_text: bool,
+    pub text: StrRef,
+}
 
 #[derive(Clone, Copy, Default)]
 pub struct Patient {
@@ -132,12 +170,19 @@ pub struct Patient {
 pub struct PolstOrders {
     pub present: bool,
     pub cpr: u8,
+    pub cpr_cc: CustomCc,
     pub medical_interventions: u8,
+    pub medical_interventions_cc: CustomCc,
     pub intubation: u8,
+    pub intubation_cc: CustomCc,
     pub artificial_nutrition: u8,
+    pub artificial_nutrition_cc: CustomCc,
     pub iv_fluids: u8,
+    pub iv_fluids_cc: CustomCc,
     pub antibiotics: u8,
+    pub antibiotics_cc: CustomCc,
     pub hospital_transfer: u8,
+    pub hospital_transfer_cc: CustomCc,
     pub has_additional_text: bool,
     pub additional_text: StrRef,
 }
@@ -146,12 +191,14 @@ pub struct PolstOrders {
 pub struct HealthcareProxy {
     pub name: StrRef,
     pub relationship: u8,
+    pub relationship_cc: CustomCc,
     pub phone: StrRef,
     pub has_alt_phone: bool,
     pub alt_phone: StrRef,
     pub has_email: bool,
     pub email: StrRef,
     pub scope: u8,
+    pub scope_cc: CustomCc,
 }
 impl Pod for HealthcareProxy {}
 
@@ -159,8 +206,11 @@ impl Pod for HealthcareProxy {}
 pub struct CarePreferences {
     pub present: bool,
     pub organ_donation: u8,
+    pub organ_donation_cc: CustomCc,
     pub autopsy: u8,
+    pub autopsy_cc: CustomCc,
     pub preferred_place: u8,
+    pub preferred_place_cc: CustomCc,
     pub has_religious_note: bool,
     pub religious_note: StrRef,
     pub has_what_matters: bool,
@@ -185,6 +235,7 @@ pub struct Attestation {
     pub has_clinician_name: bool,
     pub clinician_name: StrRef,
     pub clinician_role: u8,
+    pub clinician_role_cc: CustomCc,
     pub has_clinician_npi: bool,
     pub clinician_npi: u64,
     pub has_clinician_phone: bool,
@@ -218,8 +269,10 @@ impl Attestation {
 
 pub struct AdiPolstModel {
     pub pool: Buf,
+    pub codings: Av<Coding>,
     pub patient: Patient,
     pub document_type: u8,
+    pub document_type_cc: CustomCc,
     pub effective_days: u32,
     pub has_review_date: bool,
     pub review_days: u32,
@@ -237,8 +290,10 @@ impl AdiPolstModel {
     pub fn new<M: Mem>(m: &mut M) -> R<Self> {
         Ok(Self {
             pool: Buf::new(m, 1024)?,
+            codings: Av::empty(),
             patient: Patient::default(),
             document_type: DOC_POLST,
+            document_type_cc: CustomCc::default(),
             effective_days: 0,
             has_review_date: false,
             review_days: 0,

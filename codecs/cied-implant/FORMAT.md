@@ -31,24 +31,19 @@ Immediately after Byte 0 is a byte-aligned `shc2-codec-kit::strpool` section usi
 - `0x00`: empty pool (`0` strings).
 - Non-empty lead byte `(mode << 6) | low6`: `mode = 0` (raw `\0`-terminated UTF-8), `mode = 1` (static order-0 canonical Huffman, 257 symbols, MSB-first), `mode = 2` (RFC 1951 raw DEFLATE + 8 KiB clinical dict), `mode = 3` (`UNSUPPORTED`). `low6 == 0` with `mode != 0` returns `MALFORMED`; `low6 == 63` is followed by canonical ULEB128 `extra` (`len = 63 + extra`).
 
-Clinical strings must be non-empty valid UTF-8 with no ASCII control bytes (`< 0x20` or `0x7F`). Strings are pushed and pulled sequentially in exact canonical order:
+Clinical strings must be non-empty valid UTF-8 with no ASCII control bytes (`< 0x20` or `0x7F`). Strings are pushed and pulled sequentially in exact canonical order as sections and inline `CodeableConcept` escapes are visited:
 
-1. `patient.family` (`1..=64` B).
-2. `patient.given[0..ngiven-1]` (`1..=4` strings, each `1..=64` B).
-3. `generator.manufacturer` — only when `mfr_code == 5` (`1..=64` B; any of the 5 enum strings returns `MALFORMED`).
-4. `generator.model` (`1..=64` B).
-5. `generator.serialNumber` (`1..=48` B).
-6. `generator.udiDi` — when `has_udi_di == 1` (`1..=48` B).
-7. `generator.udiHr` — when `has_udi_hr == 1` (`1..=128` B).
-8. `generator.implantingCenter` — when `has_center == 1` (`1..=96` B).
-9. `generator.electrophysiologist.name` — when `has_ep == 1` (`1..=64` B).
-10. `generator.electrophysiologist.phone` — when `has_ep == 1` and `has_ep_phone == 1` (`1..=32` B).
-11. `mriSafety.conditionsNote` — when `has_note == 1` (`1..=160` B).
-12. Per lead `i = 0..nleads-1`:
+1. `patient.family` (`1..=64` B) and `patient.given[0..ngiven-1]` (`1..=4` strings, each `1..=64` B).
+2. Generator: inline `CodeableConcept` strings for escaped `deviceType` (`== 7`) and `implantSite` (`== 7`), then `manufacturer` (when `mfr_code == 5`, `1..=64` B; enum strings rejected), `model` (`1..=64` B), `serialNumber` (`1..=48` B), optional `udiDi` (`1..=48` B), optional `udiHr` (`1..=128` B), optional `implantingCenter` (`1..=96` B), optional `electrophysiologist.name` (`1..=64` B), optional `electrophysiologist.phone` (`1..=32` B).
+3. MRI safety: inline `CodeableConcept` strings for escaped `status` (`== 7`), followed by optional `conditionsNote` (`1..=160` B).
+4. Per lead `i = 0..nleads-1`:
+    - Inline `CodeableConcept` strings (in order) for escaped `chamber` (`== 7`), `function` (`== 3`), `status` (`== 7`), and `polarity` (`== 7`).
     - `leads[i].manufacturer` — only when `lead.mfr_code == 5` (`1..=64` B; enum strings rejected).
     - `leads[i].model` (`1..=64` B).
     - `leads[i].serialNumber` (`1..=48` B).
-13. When `has_shlink == 1` (via `shc2_codec_kit::shlink::encode_shlink_pooled`):
+5. When `has_settings == 1`: inline `CodeableConcept` strings for escaped `pacingMode` (`== 15`) and escaped `magnetResponse` (`== 7`).
+6. When `has_interrogation == 1`: inline `CodeableConcept` strings for escaped `batteryStatus` (`== 3`), then per measurement `k = 0..nmeas-1`, inline `CodeableConcept` strings for escaped `chamber` (`== 7`).
+7. When `has_shlink == 1` (via `shc2_codec_kit::shlink::encode_shlink_pooled`):
     - `shlink.url` (`https://` stripped when `is_https == 1`, `1..=512` B total).
     - `shlink.flag` — only when `has_flag == 1` and `flag_code == 3` (`1..=16` B; `"L"`, `"P"`, `"LP"` rejected as non-canonical).
     - `shlink.label` — when `has_label == 1` (`1..=128` B).
@@ -58,6 +53,17 @@ After finishing the structured bitstream, `str_pool.finish()` rejects any uncons
 ## 4. MSB-First Structured Bitstream
 
 All dates are integer days since `1900-01-01`, valid range `0..=93501` (`1900-01-01..=2155-12-31`).
+
+### 4.0 Inline `CodeableConcept` Escape Encoding
+
+Whenever a clinical enum field carries its highest sentinel value (`2^k - 1`), an inline `CodeableConcept` payload follows in the bitstream and string pool:
+
+| Field | Bits | Valid Value / Meaning |
+|---|---:|---|
+| `ncodings` | `3` | `0..=4` (`5..=7` invalid) |
+| `has_text` | `1` | Must be `1` when `ncodings == 0` |
+| Per coding `0..ncodings`: `has_system`, `has_code`, `has_display` | `1 + 1 + 1` | At least one must be `1`; pulls present `system` (`1..=128` B), `code` (`1..=64` B), `display` (`1..=128` B) from pool in order |
+| `text` *(if `has_text == 1`)* | pooled | Pulls `text` (`1..=240` B) from pool after all codings |
 
 ### 4.1 Patient
 
@@ -71,15 +77,17 @@ All dates are integer days since `1900-01-01`, valid range `0..=93501` (`1900-01
 
 | Field | Bits | Valid Value / Meaning |
 |---|---:|---|
-| `device_type` | `3` | `0`=`pacemaker`, `1`=`icd`, `2`=`crt-d`, `3`=`crt-p`, `4`=`leadless-pacemaker`, `5`=`s-icd`, `6`=`ilr` (`7` invalid) |
+| `device_type` | `3` | `0`=`pacemaker`, `1`=`icd`, `2`=`crt-d`, `3`=`crt-p`, `4`=`leadless-pacemaker`, `5`=`s-icd`, `6`=`ilr`, `7`=`CodeableConcept` escape |
 | `mfr_code` | `3` | `0`=`Medtronic`, `1`=`Abbott`, `2`=`Boston Scientific`, `3`=`Biotronik`, `4`=`MicroPort`, `5`=custom in pool (`6..=7` invalid) |
 | `implant_days` | `17` | `0..=93501` |
-| `implant_site` | `3` | `0`=`left-pectoral`, `1`=`right-pectoral`, `2`=`abdominal`, `3`=`left-midaxillary`, `4`=`intracardiac-rv` (`5..=7` invalid) |
+| `implant_site` | `3` | `0`=`left-pectoral`, `1`=`right-pectoral`, `2`=`abdominal`, `3`=`left-midaxillary`, `4`=`intracardiac-rv`, `7`=`CodeableConcept` escape (`5..=6` invalid) |
 | `has_udi_di` | `1` | Pulls `udiDi` from pool if `1` |
 | `has_udi_hr` | `1` | Pulls `udiHr` from pool if `1` |
 | `has_center` | `1` | Pulls `implantingCenter` from pool if `1` |
 | `has_ep` | `1` | Pulls `electrophysiologist.name` from pool if `1` |
 | `has_ep_phone` *(if `has_ep == 1`)* | `1` | Pulls `electrophysiologist.phone` from pool if `1` |
+| `device_type_cc` *(if `device_type == 7`)* | escape | Inline `CodeableConcept` (Section 4.0) |
+| `implant_site_cc` *(if `implant_site == 7`)* | escape | Inline `CodeableConcept` (Section 4.0) |
 
 ### 4.3 MRI Safety
 
@@ -87,13 +95,14 @@ All 3-state boolean flags use `2` bits: `0`=omitted, `1`=`false`, `2`=`true` (`3
 
 | Field | Bits | Valid Value / Meaning |
 |---|---:|---|
-| `status` | `2` | `0`=`conditional`, `1`=`unsafe`, `2`=`unknown` (`3` invalid) |
+| `status` | `3` | `0`=`conditional`, `1`=`unsafe`, `2`=`unknown`, `3`=`mr-safe`, `7`=`CodeableConcept` escape (`4..=6` invalid) |
 | `has_max_field` | `1` | `1` iff `maxFieldTeslaTenths` is present |
 | `whole_body_allowed` | `2` | 3-state boolean (`0..=2`) |
 | `has_max_sar` | `1` | `1` iff `maxSarTenthWPerKg` is present |
 | `mri_mode_required` | `2` | 3-state boolean (`0..=2`) |
 | `abandoned_leads_present` | `2` | 3-state boolean (`0..=2`) |
 | `has_note` | `1` | Pulls `conditionsNote` from pool if `1` |
+| `status_cc` *(if `status == 7`)* | escape | Inline `CodeableConcept` (Section 4.0) |
 | `max_field_minus_1` *(if `has_max_field`)* | `7` | `0..=69` → `1..=70` tenths of Tesla (`0.1..=7.0` T) |
 | `max_sar_minus_1` *(if `has_max_sar`)* | `7` | `0..=99` → `1..=100` tenths of W/kg (`0.1..=10.0` W/kg) |
 
@@ -103,26 +112,29 @@ Write/read `nleads` (`3` bits, `0..=6`; `7` returns `MALFORMED`). For each lead 
 
 | Field | Bits | Valid Value / Meaning |
 |---|---:|---|
-| `chamber` | `3` | `0`=`ra`, `1`=`rv`, `2`=`lv-cs`, `3`=`his-bundle`, `4`=`lbbap`, `5`=`subcutaneous` (`6..=7` invalid) |
-| `function` | `2` | `0`=`pacing-sensing`, `1`=`defibrillation`, `2`=`sensing-only` (`3` invalid) |
-| `status` | `2` | `0`=`active`, `1`=`abandoned`, `2`=`capped`, `3`=`extracted` |
+| `chamber` | `3` | `0`=`ra`, `1`=`rv`, `2`=`lv-cs`, `3`=`his-bundle`, `4`=`lbbap`, `5`=`subcutaneous`, `7`=`CodeableConcept` escape (`6` invalid) |
+| `function` | `2` | `0`=`pacing-sensing`, `1`=`defibrillation`, `2`=`sensing-only`, `3`=`CodeableConcept` escape |
+| `status` | `3` | `0`=`active`, `1`=`abandoned`, `2`=`capped`, `3`=`extracted`, `4`=`unknown`, `7`=`CodeableConcept` escape (`5..=6` invalid) |
 | `mfr_code` | `3` | `0..=4` known manufacturer, `5`=custom in pool (`6..=7` invalid) |
-| `polarity` | `2` | `0`=omitted, `1`=`bipolar`, `2`=`unipolar`, `3`=`integrated-bipolar` |
+| `polarity` | `3` | `0`=omitted, `1`=`bipolar`, `2`=`unipolar`, `3`=`integrated-bipolar`, `4`=`quadripolar`, `7`=`CodeableConcept` escape (`5..=6` invalid) |
 | `same_implant_date` | `1` | `1` = copy `generator.implantDate`; `0` = explicit `17`-bit date follows (must differ from `generator.implantDate`) |
 | `implant_days` *(if `same_implant_date == 0`)* | `17` | `0..=93501`, must not equal `generator.implant_days` |
+| Escapes *(in order: `chamber`, `function`, `status`, `polarity`)* | escape | Inline `CodeableConcept` (Section 4.0) for each escaped field |
 
 ### 4.5 Programmed Settings *(if `has_settings == 1`)*
 
 | Field | Bits | Valid Value / Meaning |
 |---|---:|---|
-| `pacing_mode` | `4` | `0`=`DDD`, `1`=`DDDR`, `2`=`VVI`, `3`=`VVIR`, `4`=`AAI`, `5`=`AAIR`, `6`=`DDI`, `7`=`VOO`, `8`=`DOO`, `9`=`ODO`, `10`=`CRT-DDD`, `11`=`CRT-DDDR` (`12..=15` invalid) |
+| `pacing_mode` | `4` | `0`=`DDD`, `1`=`DDDR`, `2`=`VVI`, `3`=`VVIR`, `4`=`AAI`, `5`=`AAIR`, `6`=`DDI`, `7`=`VOO`, `8`=`DOO`, `9`=`ODO`, `10`=`CRT-DDD`, `11`=`CRT-DDDR`, `15`=`CodeableConcept` escape (`12..=14` invalid) |
 | `lower_rate_off` | `7` | `0..=120` → `30..=150` bpm |
 | `has_upper_track` | `1` | `1` iff `upperTrackBpm` is present |
 | `has_upper_sensor` | `1` | `1` iff `upperSensorBpm` is present |
 | `has_vt_zone` | `1` | `1` iff `vtZoneBpm` is present |
 | `has_vf_zone` | `1` | `1` iff `vfZoneBpm` is present |
-| `magnet_response` | `2` | `0`=omitted, `1`=`async-pacing`, `2`=`tachy-inhibit`, `3`=`monitor-only` |
+| `magnet_response` | `3` | `0`=omitted, `1`=`async-pacing`, `2`=`tachy-inhibit`, `3`=`monitor-only`, `4`=`off`, `7`=`CodeableConcept` escape (`5..=6` invalid) |
 | `pacemaker_dependent` | `2` | 3-state boolean (`0..=2`) |
+| `pacing_mode_cc` *(if `pacing_mode == 15`)* | escape | Inline `CodeableConcept` (Section 4.0) |
+| `magnet_response_cc` *(if `magnet_response == 7`)* | escape | Inline `CodeableConcept` (Section 4.0) |
 | `upper_track_off` *(if `has_upper_track`)* | `8` | `0..=140` → `80..=220` bpm |
 | `upper_sensor_off` *(if `has_upper_sensor`)* | `8` | `0..=140` → `80..=220` bpm |
 | `vt_zone_off` *(if `has_vt_zone`)* | `8` | `0..=160` → `100..=260` bpm |
@@ -133,23 +145,25 @@ Write/read `nleads` (`3` bits, `0..=6`; `7` returns `MALFORMED`). For each lead 
 | Field | Bits | Valid Value / Meaning |
 |---|---:|---|
 | `date_days` | `17` | `0..=93501` |
-| `battery_status` | `2` | `0`=`ok`, `1`=`eri`, `2`=`eol` (`3` invalid) |
+| `battery_status` | `2` | `0`=`ok`, `1`=`eri`, `2`=`eol`, `3`=`CodeableConcept` escape |
 | `has_battery_pct` | `1` | `1` iff `batteryPct` is present |
 | `has_battery_yr` | `1` | `1` iff `batteryYearsRemainingTenths` is present |
 | `has_atrial_burden` | `1` | `1` iff `atrialBurdenPct` is present |
 | `has_shock_count` | `1` | `1` iff `shockCount12m` is present |
 | `nmeas` | `3` | `0..=6` lead measurements (`7` invalid) |
+| `battery_status_cc` *(if `battery_status == 3`)* | escape | Inline `CodeableConcept` (Section 4.0) |
 | `battery_pct` *(if `has_battery_pct`)* | `7` | `0..=100` % |
 | `battery_yr_tenths` *(if `has_battery_yr`)* | `8` | `0..=250` → `0.0..=25.0` yr |
 | `atrial_burden_pct` *(if `has_atrial_burden`)* | `7` | `0..=100` % |
 | `shock_count_12m` *(if `has_shock_count`)* | `8` | `0..=255` shocks |
 
-For each measurement `k = 0..nmeas-1` (`chamber` must be unique across all measurements):
+For each measurement `k = 0..nmeas-1` (`chamber` must be unique across all measurements, comparing both built-in codes and custom `CodeableConcept` equality):
 
 | Field | Bits | Valid Value / Meaning |
 |---|---:|---|
-| `chamber` | `3` | `0..=5` (`6..=7` invalid) |
+| `chamber` | `3` | `0..=5` built-in, `7`=`CodeableConcept` escape (`6` invalid) |
 | `has_impedance`, `has_threshold`, `has_sensing` | `1 + 1 + 1` | At least one must be `1` |
+| `chamber_cc` *(if `chamber == 7`)* | escape | Inline `CodeableConcept` (Section 4.0) |
 | `impedance_off` *(if `has_impedance`)* | `12` | `0..=2900` → `100..=3000` Ohm |
 | `threshold_off` *(if `has_threshold`)* | `7` | `0..=99` → `1..=100` tenths of V (`0.1..=10.0` V) |
 | `sensing_off` *(if `has_sensing`)* | `9` | `0..=349` → `1..=350` tenths of mV (`0.1..=35.0` mV) |

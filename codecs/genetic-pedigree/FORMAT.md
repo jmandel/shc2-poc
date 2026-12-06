@@ -45,14 +45,20 @@ Every string MUST be non-empty valid UTF-8 with no ASCII control bytes (`< 0x20`
    - `indication` (`1..=240` B)
    - `ancestryNotes` (`1..=240` B)
 2. **Per-member strings** (in array index order `0..N-1`):
+   - `relationToProband` custom `CodeableConcept` strings when `relation == 31`.
    - `id` when `has_id == 1` (`1..=16` B; unique across all members).
    - `displayLabel` when `label_mode == 2` (`1..=64` B; rejected as non-canonical if equal to `RELATIONS[relation].default_label`).
    - `name.family` when `has_family == 1` (`1..=64` B).
    - `name.given[0..given_len]` when `given_len > 0` (`1..=4` strings, each `1..=48` B).
-   - For each condition `0..cond_len`: `customLabel` when `has_custom_label == 1` (`1..=96` B).
+   - For each condition `0..cond_len`:
+     - `condition` custom `CodeableConcept` strings when `condition == 31`.
+     - `customLabel` when `has_custom_label == 1` (`1..=96` B).
    - For each variant `0..var_len`:
+     - `status` custom `CodeableConcept` strings when `status == 15`.
      - `gene` when `gene_code == 31` (`1..=24` B; MUST NOT match any of the 31 built-in gene symbols).
      - `variant` when `has_variant == 1` and either no prior variant string has been seen or `same_as_last == 0` (`1..=64` B; MUST NOT equal `last_variant` when `same_as_last == 0`).
+
+Each custom `CodeableConcept` escape packs `ncodings` (`3` bits, `0..=4`), `has_text` (`1` bit; `ncodings == 0 && !has_text` returns `MALFORMED`), then per coding `3` presence bits `(has_system, has_code, has_display)` (at least one `1`) with present strings in `strpool` (`system` `1..=128` B, `code` `1..=64` B, `display` `1..=128` B), followed by `text` (`1..=240` B) in `strpool` when `has_text == 1`.
 3. **Embedded SMART Health Link text** (when `has_shlink == 1`, via `shc2_codec_kit::shlink::encode_shlink_pooled`):
    - `url` body (suffix after `"https://"` when `is_https == 1`, else full URL).
    - Custom `flag` (when `has_flag == 1` and `flag_kind == 3`).
@@ -69,10 +75,10 @@ Immediately following the string pool section (MSB-first bit stream):
 3. **Member records (`i = 0..N-1`):**
    - `sex` (`2` bits): `0` = `female`, `1` = `male`, `2` = `other`, `3` = `unknown`.
    - `vital_status` (`2` bits): `0` = `living`, `1` = `deceased`, `2` = `unknown` (`3` returns `MALFORMED`).
-   - `relation` (`5` bits): `0..=22` (`23..=31` returns `MALFORMED`; `i == 0` MUST be `0` (`self`); `i > 0` MUST NOT be `0`).
+   - `relation` (`5` bits): `0..=22` built-ins, `23..=30` reserved (`MALFORMED`), `31` (`2^5 - 1`) = `CodeableConcept` escape payload immediately following (`i == 0` MUST be `0` (`self`); `i > 0` MUST NOT be `0`).
    - **Presence/count header (`13` bits):**
      - `has_id` (`1` bit)
-     - `label_mode` (`2` bits): `0` = omitted, `1` = default label for `relation` (no string-pool entry), `2` = custom label from string pool, `3` = `MALFORMED`
+     - `label_mode` (`2` bits): `0` = omitted, `1` = default label for built-in `relation` (no string-pool entry; `MALFORMED` when `relation == 31`), `2` = custom label from string pool, `3` = `MALFORMED`
      - `has_family` (`1` bit)
      - `given_len` (`3` bits): `0..=4` (`5..=7` returns `MALFORMED`)
      - `has_birth_year` (`1` bit)
@@ -87,17 +93,18 @@ Immediately following the string pool section (MSB-first bit stream):
      - `deceased_year_off` (`8` bits): `deceasedYear - 1850` (`0..=250`; `251..=255` returns `MALFORMED`; when `has_birth_year == 1`, MUST satisfy `birthYear <= deceasedYear <= birthYear + 130`).
      - `mother_index` (`6` bits): `< N`, `!= i`.
      - `father_index` (`6` bits): `< N`, `!= i`, and `!= mother_index` when both are present.
-     - Extra graph block (only when `has_extra_graph == 1`; at least one of `adopted`, `twin_group > 0`, or `has_consang` MUST be set):
+     - Extra graph/status block (only when `has_extra_graph == 1`; at least one of `adopted`, `twin_group > 0`, `has_consang`, or `fmh_status != 0` MUST be set):
        - `adopted` (`1` bit)
        - `twin_group` (`3` bits): `0` = none, `1..=7` = twin group ID
        - `monozygotic` (`1` bit, present ONLY when `twin_group > 0`)
        - `has_consang` (`1` bit)
        - `consang_partner_index` (`6` bits, present ONLY when `has_consang == 1`; `< N`, `!= i`)
+       - `fmh_status` (`2` bits): `0` = `completed` (default), `1` = `partial`, `2` = `entered-in-error`, `3` = `health-unknown` (non-zero MUST only appear on `i > 0`)
    - **Conditions (`0..=8`):**
      - `has_conditions` (`1` bit).
      - When `1`: `cond_count_minus_1` (`3` bits, `0..=7` -> `1..=8`), followed by each condition:
-       - `condition` (`5` bits, `0..=27`; `28..=31` returns `MALFORMED`).
-       - `has_custom_label` (`1` bit; MUST be `1` when `condition == 27` (`other`)).
+       - `condition` (`5` bits, `0..=27` built-ins, `28..=30` reserved/`MALFORMED`, `31` = `CodeableConcept` escape payload immediately following).
+       - `has_custom_label` (`1` bit; MUST be `1` when `condition == 27` (`other`), MUST be `0` when `condition == 31`).
        - `has_onset_age` (`1` bit).
        - `contributed_to_death` (`1` bit; MUST be `0` unless `vital_status == deceased`).
        - `onset_age` (`7` bits, present ONLY when `has_onset_age == 1`; `0..=120` and `<= age_years` when `has_age_years == 1`).
@@ -105,7 +112,7 @@ Immediately following the string pool section (MSB-first bit stream):
      - `has_variants` (`1` bit).
      - When `1`: `var_count_minus_1` (`2` bits, `0..=3` -> `1..=4`), followed by each variant:
        - `gene_code` (`5` bits, `0..=30` built-in HGNC gene, `31` = custom gene in string pool).
-       - `status` (`3` bits, `0..=4`; `5..=7` returns `MALFORMED`).
+       - `status` (`4` bits, `0..=7` built-ins: `pathogenic`, `likely-pathogenic`, `vus`, `obligate-carrier`, `negative-tested`, `benign`, `likely-benign`, `carrier`; `8..=14` reserved/`MALFORMED`; `15` (`2^4 - 1`) = `CodeableConcept` escape payload immediately following).
        - `has_variant` (`1` bit).
        - When `has_variant == 1` and a prior variant string has already been seen in this pedigree: `same_as_last` (`1` bit; `1` reuses the immediately preceding variant string with zero pool bytes; `0` pulls a new distinct variant string from the pool and updates `last_variant`).
 4. **Optional Embedded SMART Health Link (`has_shlink == 1`):**

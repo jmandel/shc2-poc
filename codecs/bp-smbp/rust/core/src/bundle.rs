@@ -10,6 +10,62 @@ use shc2_codec_kit::shlink::emit_shlink_json;
 const DERIVED_META: &[u8] = b",\"meta\":{\"tag\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/codec-provenance\",\"code\":\"codec-derived\",\"display\":\"Computed deterministically by WASM codec from raw home BP readings\"}]}";
 const VITAL_SIGNS_CAT: &[u8] = b",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"vital-signs\",\"display\":\"Vital Signs\"}]}]";
 
+#[inline(never)]
+fn emit_custom_cc<M: Mem>(
+    mem: &mut M,
+    b: &mut Buf,
+    text: &Buf,
+    codings: &Av<Coding>,
+    cc: CustomCc,
+) -> R<()> {
+    b.byte(mem, b'{')?;
+    let mut comma = false;
+    let n = cc.coding_len as usize;
+    if n > 0 {
+        b.s(mem, b"\"coding\":[")?;
+        let start = cc.coding_start as usize;
+        for i in 0..n {
+            if i > 0 {
+                b.byte(mem, b',')?;
+            }
+            let c = codings.get(start + i);
+            b.byte(mem, b'{')?;
+            let mut cf = false;
+            if c.has_system {
+                b.s(mem, b"\"system\":")?;
+                b.jstr(mem, text.slice_ref(c.system))?;
+                cf = true;
+            }
+            if c.has_code {
+                if cf {
+                    b.byte(mem, b',')?;
+                }
+                b.s(mem, b"\"code\":")?;
+                b.jstr(mem, text.slice_ref(c.code))?;
+                cf = true;
+            }
+            if c.has_display {
+                if cf {
+                    b.byte(mem, b',')?;
+                }
+                b.s(mem, b"\"display\":")?;
+                b.jstr(mem, text.slice_ref(c.display))?;
+            }
+            b.byte(mem, b'}')?;
+        }
+        b.byte(mem, b']')?;
+        comma = true;
+    }
+    if cc.has_text {
+        if comma {
+            b.byte(mem, b',')?;
+        }
+        b.s(mem, b"\"text\":")?;
+        b.jstr(mem, text.slice_ref(cc.text))?;
+    }
+    b.byte(mem, b'}')
+}
+
 fn emit_bp_avg_obs<M: Mem>(
     mem: &mut M,
     b: &mut Buf,
@@ -385,6 +441,9 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
                 mem,
                 b",\"bodySite\":{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"368209003\",\"display\":\"Right upper arm structure\"}]}",
             )?;
+        } else if rd.arm == ARM_CUSTOM {
+            b.s(mem, b",\"bodySite\":")?;
+            emit_custom_cc(mem, &mut b, &rec.text, &rec.codings, rd.arm_cc)?;
         }
 
         if rec.has_device {
@@ -419,7 +478,13 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
             )?;
         }
 
-        if rd.posture != POSTURE_NONE {
+        if rd.posture == POSTURE_CUSTOM {
+            b.s(
+                mem,
+                b"},{\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"8361-8\",\"display\":\"Bdy position with respect to gravity\"}]},\"valueCodeableConcept\":",
+            )?;
+            emit_custom_cc(mem, &mut b, &rec.text, &rec.codings, rd.posture_cc)?;
+        } else if rd.posture != POSTURE_NONE {
             let (pcode, pdisp): (&[u8], &[u8]) = match rd.posture {
                 POSTURE_SITTING => (b"33586001", b"Sitting position"),
                 POSTURE_STANDING => (b"10904000", b"Orthostatic body position"),
@@ -435,7 +500,13 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
             b.s(mem, b"\"}]}")?;
         }
 
-        if rd.cuff_size != CUFF_NONE {
+        if rd.cuff_size == CUFF_CUSTOM {
+            b.s(
+                mem,
+                b"},{\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"8358-4\",\"display\":\"Blood pressure device Cuff size\"}]},\"valueCodeableConcept\":",
+            )?;
+            emit_custom_cc(mem, &mut b, &rec.text, &rec.codings, rd.cuff_cc)?;
+        } else if rd.cuff_size != CUFF_NONE {
             let (ccode, cdisp): (&[u8], &[u8]) = match rd.cuff_size {
                 CUFF_PEDIATRIC => (b"cuff-pediatric", b"Pediatric"),
                 CUFF_SMALL => (b"cuff-small", b"Small adult"),

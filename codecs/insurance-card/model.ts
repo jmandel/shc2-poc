@@ -6,6 +6,8 @@
 import type {
   AdministrativeGender,
   BenefitType,
+  CodeableConcept,
+  Coding,
   CostSharingEntry,
   CostSharingKind,
   CoverageStatus,
@@ -146,6 +148,21 @@ const REL_DISP: Record<SubscriberRelationship, string> = {
   self: "Self",
   spouse: "Spouse",
   child: "Child",
+  parent: "Parent",
+  common: "Common Law Spouse",
+  injured: "Injured Party",
+  other: "Other",
+};
+
+const NETWORK_INDEX: Record<NetworkTier, number> = {
+  "in-network": 0,
+  "out-of-network": 1,
+  other: 2,
+};
+
+const NETWORK_DISP: Record<NetworkTier, string> = {
+  "in-network": "In Network",
+  "out-of-network": "Out of Network",
   other: "Other",
 };
 
@@ -157,11 +174,89 @@ const COST_KIND_DISP: Record<CostSharingKind, string> = {
   "deductible-then-coinsurance": "Deductible then Coinsurance",
 };
 
+const utf8Enc = new TextEncoder();
+
+function cmpOptStr(a: string | undefined, b: string | undefined): number {
+  if (a === undefined && b === undefined) return 0;
+  if (a === undefined) return -1;
+  if (b === undefined) return 1;
+  const ab = utf8Enc.encode(a);
+  const bb = utf8Enc.encode(b);
+  const len = Math.min(ab.length, bb.length);
+  for (let i = 0; i < len; i++) {
+    if (ab[i]! !== bb[i]!) return ab[i]! - bb[i]!;
+  }
+  return ab.length - bb.length;
+}
+
+function cmpCC(a: CodeableConcept, b: CodeableConcept): number {
+  const ac = a.coding ?? [];
+  const bc = b.coding ?? [];
+  const minN = Math.min(ac.length, bc.length);
+  for (let i = 0; i < minN; i++) {
+    const ca = ac[i]!;
+    const cb = bc[i]!;
+    const o =
+      cmpOptStr(ca.system, cb.system) ||
+      cmpOptStr(ca.code, cb.code) ||
+      cmpOptStr(ca.display, cb.display);
+    if (o !== 0) return o;
+  }
+  if (ac.length !== bc.length) return ac.length - bc.length;
+  return cmpOptStr(a.text, b.text);
+}
+
+function renderCustomCC(cc: CodeableConcept): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (cc.coding && cc.coding.length > 0) {
+    out.coding = cc.coding.map((c) => {
+      const obj: Record<string, unknown> = {};
+      if (c.system !== undefined) obj.system = c.system;
+      if (c.code !== undefined) obj.code = c.code;
+      if (c.display !== undefined) obj.display = c.display;
+      return obj;
+    });
+  }
+  if (cc.text !== undefined) out.text = cc.text;
+  return out;
+}
+
+function liftCustomCC(raw: any): CodeableConcept {
+  const cc: CodeableConcept = {};
+  if (Array.isArray(raw.coding) && raw.coding.length > 0) {
+    cc.coding = raw.coding.map((c: any) => {
+      const item: Coding = {};
+      if (c.system !== undefined) item.system = c.system;
+      if (c.code !== undefined) item.code = c.code;
+      if (c.display !== undefined) item.display = c.display;
+      return item;
+    });
+  }
+  if (raw.text !== undefined) cc.text = raw.text;
+  return cc;
+}
+
+function benefitIdx(benefit: BenefitType | CodeableConcept): number {
+  return typeof benefit === "string" ? BENEFIT_META[benefit].idx : 15;
+}
+
+function sameBenefit(
+  a: BenefitType | CodeableConcept,
+  b: BenefitType | CodeableConcept,
+): boolean {
+  if (typeof a === "string" && typeof b === "string") return a === b;
+  if (typeof a !== "string" && typeof b !== "string") return cmpCC(a, b) === 0;
+  return false;
+}
+
 function centsToNumber(cents: number): number {
   return Number((cents / 100).toFixed(2));
 }
 
-function planTypeCC(planType: PlanType) {
+function planTypeCC(planType: PlanType | CodeableConcept) {
+  if (typeof planType !== "string") {
+    return renderCustomCC(planType);
+  }
   const m = PLAN_TYPE_META[planType];
   return {
     coding: [
@@ -172,17 +267,28 @@ function planTypeCC(planType: PlanType) {
   };
 }
 
+function insurancePlanStatus(status: CoverageStatus): string {
+  if (status === "active") return "active";
+  if (status === "draft") return "draft";
+  return "retired";
+}
+
 function sortCostSharing(entries: CostSharingEntry[] | undefined): CostSharingEntry[] {
   if (!entries || entries.length === 0) return [];
   return [...entries].sort((a, b) => {
-    const ka = (BENEFIT_META[a.benefit].idx << 1) | (a.network === "out-of-network" ? 1 : 0);
-    const kb = (BENEFIT_META[b.benefit].idx << 1) | (b.network === "out-of-network" ? 1 : 0);
-    return ka - kb;
+    const ba = benefitIdx(a.benefit);
+    const bb = benefitIdx(b.benefit);
+    if (ba !== bb) return ba - bb;
+    if (ba === 15) {
+      const c = cmpCC(a.benefit as CodeableConcept, b.benefit as CodeableConcept);
+      if (c !== 0) return c;
+    }
+    return NETWORK_INDEX[a.network] - NETWORK_INDEX[b.network];
   });
 }
 
 function emitsInsurancePlan(sorted: CostSharingEntry[]): boolean {
-  return sorted.some((e) => BENEFIT_META[e.benefit].idx >= 4 || e.network === "out-of-network");
+  return sorted.some((e) => benefitIdx(e.benefit) >= 4 || e.network !== "in-network");
 }
 
 function costValueQuantity(e: CostSharingEntry) {
@@ -297,15 +403,18 @@ export function toBundle(card: InsuranceCard): FhirBundle {
   cov.type = planTypeCC(card.planType);
   cov.subscriberId = card.member.subscriberId;
   cov.beneficiary = { reference: "resource:0" };
-  cov.relationship = {
-    coding: [
-      {
-        system: CS_SUB_REL,
-        code: card.member.relationship,
-        display: REL_DISP[card.member.relationship],
-      },
-    ],
-  };
+  cov.relationship =
+    typeof card.member.relationship === "string"
+      ? {
+          coding: [
+            {
+              system: CS_SUB_REL,
+              code: card.member.relationship,
+              display: REL_DISP[card.member.relationship],
+            },
+          ],
+        }
+      : renderCustomCC(card.member.relationship);
   const period: Record<string, unknown> = { start: card.effectiveStart };
   if (card.effectiveEnd !== undefined) period.end = card.effectiveEnd;
   cov.period = period;
@@ -335,21 +444,28 @@ export function toBundle(card: InsuranceCard): FhirBundle {
   const sortedCost = sortCostSharing(card.costSharing);
   if (sortedCost.length > 0) {
     cov.costToBeneficiary = sortedCost.map((e) => {
-      const bm = BENEFIT_META[e.benefit];
       const exts: Record<string, unknown>[] = [
         { url: EXT_COST_NETWORK, valueCode: e.network },
         { url: EXT_COST_KIND, valueCode: e.kind },
       ];
       if (e.note !== undefined) exts.push({ url: EXT_COST_NOTE, valueString: e.note });
-      const coding: Record<string, unknown>[] = [];
-      if (bm.stdCode && bm.stdDisp) {
-        coding.push({ system: CS_COPAY_TYPE, code: bm.stdCode, display: bm.stdDisp });
+
+      let typeObj: Record<string, unknown>;
+      if (typeof e.benefit === "string") {
+        const bm = BENEFIT_META[e.benefit];
+        const coding: Record<string, unknown>[] = [];
+        if (bm.stdCode && bm.stdDisp) {
+          coding.push({ system: CS_COPAY_TYPE, code: bm.stdCode, display: bm.stdDisp });
+        }
+        coding.push({ system: CS_BENEFIT_TYPE, code: e.benefit, display: bm.disp });
+        typeObj = { coding, text: bm.disp };
+      } else {
+        typeObj = renderCustomCC(e.benefit);
       }
-      coding.push({ system: CS_BENEFIT_TYPE, code: e.benefit, display: bm.disp });
 
       const item: Record<string, unknown> = {
         extension: exts,
-        type: { coding, text: bm.disp },
+        type: typeObj,
       };
       if (e.kind === "copay-cents") {
         item.valueMoney = { value: centsToNumber(e.value), currency: "USD" };
@@ -372,14 +488,18 @@ export function toBundle(card: InsuranceCard): FhirBundle {
       type: planTypeCC(card.planType),
     };
 
-    const generalEntries = sortedCost.filter((e) => BENEFIT_META[e.benefit].idx >= 10);
+    const generalEntries = sortedCost.filter((e) => {
+      const idx = benefitIdx(e.benefit);
+      return idx >= 10 && idx < 15;
+    });
     if (generalEntries.length > 0) {
       planObj.generalCost = generalEntries.map((e) => {
-        const bm = BENEFIT_META[e.benefit];
-        const nDisp = e.network === "in-network" ? "In Network" : "Out of Network";
+        const ben = e.benefit as BenefitType;
+        const bm = BENEFIT_META[ben];
+        const nDisp = NETWORK_DISP[e.network];
         const g: Record<string, unknown> = {
           type: {
-            coding: [{ system: CS_BENEFIT_TYPE, code: e.benefit, display: bm.disp }],
+            coding: [{ system: CS_BENEFIT_TYPE, code: ben, display: bm.disp }],
             text: `${bm.disp} (${nDisp})`,
           },
         };
@@ -399,24 +519,32 @@ export function toBundle(card: InsuranceCard): FhirBundle {
       });
     }
 
-    const specificEntries = sortedCost.filter((e) => BENEFIT_META[e.benefit].idx < 10);
+    const specificEntries = sortedCost.filter((e) => {
+      const idx = benefitIdx(e.benefit);
+      return idx < 10 || idx === 15;
+    });
     if (specificEntries.length > 0) {
       const specificCost: Record<string, unknown>[] = [];
-      for (const isPharm of [false, true]) {
-        const catEntries = specificEntries.filter((e) => {
-          const idx = BENEFIT_META[e.benefit].idx;
-          return isPharm ? idx >= 5 && idx <= 7 : idx <= 4 || idx === 8 || idx === 9;
-        });
+      const cats: Array<{ code: string; disp: string; match: (idx: number) => boolean }> = [
+        { code: "medical", disp: "Medical", match: (idx) => idx <= 4 || idx === 8 || idx === 9 },
+        { code: "pharmacy", disp: "Pharmacy", match: (idx) => idx >= 5 && idx <= 7 },
+        { code: "other", disp: "Other", match: (idx) => idx === 15 },
+      ];
+      for (const cat of cats) {
+        const catEntries = specificEntries.filter((e) => cat.match(benefitIdx(e.benefit)));
         if (catEntries.length === 0) continue;
         const benefits: Record<string, unknown>[] = [];
         let i = 0;
         while (i < catEntries.length) {
           const ben = catEntries[i]!.benefit;
-          const bm = BENEFIT_META[ben];
+          const benType =
+            typeof ben === "string"
+              ? { coding: [{ system: CS_BENEFIT_TYPE, code: ben, display: BENEFIT_META[ben].disp }] }
+              : renderCustomCC(ben);
           const costs: Record<string, unknown>[] = [];
-          while (i < catEntries.length && catEntries[i]!.benefit === ben) {
+          while (i < catEntries.length && sameBenefit(catEntries[i]!.benefit, ben)) {
             const ce = catEntries[i]!;
-            const nDisp = ce.network === "in-network" ? "In Network" : "Out of Network";
+            const nDisp = NETWORK_DISP[ce.network];
             const cItem: Record<string, unknown> = {
               type: {
                 coding: [
@@ -435,7 +563,7 @@ export function toBundle(card: InsuranceCard): FhirBundle {
             i++;
           }
           benefits.push({
-            type: { coding: [{ system: CS_BENEFIT_TYPE, code: ben, display: bm.disp }] },
+            type: benType,
             cost: costs,
           });
         }
@@ -444,11 +572,11 @@ export function toBundle(card: InsuranceCard): FhirBundle {
             coding: [
               {
                 system: CS_BENEFIT_CAT,
-                code: isPharm ? "pharmacy" : "medical",
-                display: isPharm ? "Pharmacy" : "Medical",
+                code: cat.code,
+                display: cat.disp,
               },
             ],
-            text: isPharm ? "Pharmacy" : "Medical",
+            text: cat.disp,
           },
           benefit: benefits,
         });
@@ -462,7 +590,7 @@ export function toBundle(card: InsuranceCard): FhirBundle {
     const insPlan: Record<string, unknown> = {
       resourceType: "InsurancePlan",
       id: "3",
-      status: card.status === "active" ? "active" : "retired",
+      status: insurancePlanStatus(card.status),
       type: [planTypeCC(card.planType)],
       name: card.planName,
       period: planPeriod,
@@ -498,13 +626,28 @@ export function fromBundle(bundle: FhirBundle, shlink?: ShLink): InsuranceCard {
   const findExt = (exts: any[] | undefined, url: string) =>
     exts?.find((x: any) => x.url === url);
 
+  let relationship: SubscriberRelationship | CodeableConcept;
+  if (
+    cov.relationship.text === undefined &&
+    Array.isArray(cov.relationship.coding) &&
+    cov.relationship.coding.length === 1 &&
+    cov.relationship.coding[0].system === CS_SUB_REL &&
+    typeof cov.relationship.coding[0].code === "string" &&
+    cov.relationship.coding[0].code in REL_DISP &&
+    cov.relationship.coding[0].display === REL_DISP[cov.relationship.coding[0].code as SubscriberRelationship]
+  ) {
+    relationship = cov.relationship.coding[0].code as SubscriberRelationship;
+  } else {
+    relationship = liftCustomCC(cov.relationship);
+  }
+
   const member: InsuranceCard["member"] = {
     family: patient.name[0].family,
     given: [...patient.name[0].given],
     birthDate: patient.birthDate,
     memberId: patient.identifier[0].value,
     subscriberId: cov.subscriberId,
-    relationship: cov.relationship.coding[0].code as SubscriberRelationship,
+    relationship,
   };
   if (patient.gender !== undefined) {
     member.gender = patient.gender as AdministrativeGender;
@@ -514,8 +657,20 @@ export function fromBundle(bundle: FhirBundle, shlink?: ShLink): InsuranceCard {
     member.subscriberName = subNameExt.valueString;
   }
 
-  const planCoding = cov.type.coding.find((c: any) => c.system === CS_PLAN_TYPE);
-  const planType = planCoding.code as PlanType;
+  let planType: PlanType | CodeableConcept;
+  const planCoding = Array.isArray(cov.type.coding)
+    ? cov.type.coding.find((c: any) => c.system === CS_PLAN_TYPE)
+    : undefined;
+  if (
+    planCoding &&
+    typeof planCoding.code === "string" &&
+    planCoding.code in PLAN_TYPE_META &&
+    JSON.stringify(cov.type) === JSON.stringify(planTypeCC(planCoding.code as PlanType))
+  ) {
+    planType = planCoding.code as PlanType;
+  } else {
+    planType = liftCustomCC(cov.type);
+  }
 
   const findClass = (code: string) =>
     (cov.class as any[]).find((c) => c.type?.coding?.[0]?.code === code);
@@ -581,8 +736,25 @@ export function fromBundle(bundle: FhirBundle, shlink?: ShLink): InsuranceCard {
   // Cost-Sharing
   if (Array.isArray(cov.costToBeneficiary) && cov.costToBeneficiary.length > 0) {
     card.costSharing = cov.costToBeneficiary.map((c: any): CostSharingEntry => {
-      const bCoding = c.type.coding.find((x: any) => x.system === CS_BENEFIT_TYPE);
-      const benefit = bCoding.code as BenefitType;
+      const bCoding = Array.isArray(c.type.coding)
+        ? c.type.coding.find((x: any) => x.system === CS_BENEFIT_TYPE)
+        : undefined;
+      let benefit: BenefitType | CodeableConcept;
+      if (bCoding && typeof bCoding.code === "string" && bCoding.code in BENEFIT_META) {
+        const bm = BENEFIT_META[bCoding.code as BenefitType];
+        const expectedCodings: Record<string, unknown>[] = [];
+        if (bm.stdCode && bm.stdDisp) {
+          expectedCodings.push({ system: CS_COPAY_TYPE, code: bm.stdCode, display: bm.stdDisp });
+        }
+        expectedCodings.push({ system: CS_BENEFIT_TYPE, code: bCoding.code, display: bm.disp });
+        if (JSON.stringify(c.type) === JSON.stringify({ coding: expectedCodings, text: bm.disp })) {
+          benefit = bCoding.code as BenefitType;
+        } else {
+          benefit = liftCustomCC(c.type);
+        }
+      } else {
+        benefit = liftCustomCC(c.type);
+      }
       const network = findExt(c.extension, EXT_COST_NETWORK).valueCode as NetworkTier;
       const kind = findExt(c.extension, EXT_COST_KIND).valueCode as CostSharingKind;
       const note = findExt(c.extension, EXT_COST_NOTE)?.valueString as string | undefined;

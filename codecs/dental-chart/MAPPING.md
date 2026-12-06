@@ -6,7 +6,13 @@ This document specifies the deterministic FHIR R4 `Bundle` emitted by `dental-ch
 
 ## 1. Output Contract
 
-`shc_decode` emits a bare, minified UTF-8 JSON FHIR R4 `Bundle` (`resourceType: "Bundle"`, `type: "collection"`) with fixed key order and zero floating-point formatting. Every entry uses sequential `fullUrl: "resource:N"` (`N = 0, 1, ...`), and every internal reference uses `"resource:N"`.
+`shc_decode` emits minified UTF-8 JSON with fixed key order and zero floating-point formatting:
+
+- **Clinical-only (no `shlink`):** bare FHIR R4 `Bundle` (`{"resourceType":"Bundle","type":"collection","entry":[...]}`).
+- **Clinical + `shlink`:** card contents envelope `{"bundle":<Bundle>,"shlink":{"url":...,"key":...[,"exp":...][,"flag":...][,"label":...]}}`.
+- **Link-only (`{ shlink }`):** `{"shlink":{"url":...,"key":...[,"exp":...][,"flag":...][,"label":...]}}`.
+
+Every entry in `Bundle.entry[]` uses sequential `fullUrl: "resource:N"` (`N = 0, 1, ...`), and every internal reference uses `"resource:N"`.
 
 ## 2. Bundle Entries
 
@@ -63,7 +69,7 @@ Every per-tooth `Observation` carries a triple-coded `bodySite`:
 
 #### Tooth Status (`id: "tooth-<N>"`)
 - `code`: `CS#tooth-status` (*Tooth status*).
-- `valueCodeableConcept`: `CS#<status>` (`present`, `missing`, `implant`, `unerupted`, `root-tip`).
+- `valueCodeableConcept`: `CS#<status>` (`present`, `missing`, `implant`, `unerupted`, `root-tip`), or the lossless custom `CodeableConcept` (`{ coding?, text? }`) when escaped (e.g., impacted, partially erupted, retained primary, fractured, supernumerary, or free-text).
 
 #### Periodontal Examination (`id: "perio-<N>"`)
 - `code`: SNOMED CT `736535008` (*Periodontal pocket depth*), `text: "Periodontal examination"`.
@@ -76,11 +82,11 @@ Every per-tooth `Observation` carries a triple-coded `bodySite`:
 
 #### Active Dental Caries (`id: "caries-<N>"`)
 - `code`: SNOMED CT `80967001` (*Dental caries*), `text: "Active dental caries"`.
-- `valueCodeableConcept`: `coding[]` with one `CS#surface-<S>` entry per set surface in canonical order `M, O, D, B, L` and comma-separated `text` (e.g., `"M,O"`).
+- `valueCodeableConcept`: for built-in surfaces, `coding[]` with one `CS#surface-<S>` entry per set surface in canonical order `M, O, D, B, L, I, F, R` and comma-separated `text` (e.g., `"M,O"`). For a single custom `CodeableConcept` surface, emitted verbatim with zero fabricated URIs. For mixed built-in + custom surfaces, combines all codings with comma-separated summary `text`.
 
 #### Restorations (`id: "restoration-<N>-<idx>"`)
-- `code`: `CS#restoration-<kind>` (`amalgam`, `composite`, `crown`, `veneer`, `pontic`, `root-canal`, `sealant`).
-- `valueCodeableConcept`: surface codings as above when `surfaces` is present; otherwise `CS#full-tooth` (*Whole tooth / unspecified surfaces*, `text: "Whole tooth"`).
+- `code`: `CS#restoration-<kind>` (`amalgam`, `composite`, `crown`, `veneer`, `pontic`, `root-canal`, `sealant`), or the lossless custom `CodeableConcept` when escaped (e.g., inlay/onlay, glass ionomer, post-and-core, abutment, implant crown, temporary restoration, or free-text).
+- `valueCodeableConcept`: surface codings / custom `CodeableConcept` as above when `surfaces` is present; otherwise `CS#full-tooth` (*Whole tooth / unspecified surfaces*, `text: "Whole tooth"`).
 
 ## 3. Terminology Bindings
 

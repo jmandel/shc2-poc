@@ -136,6 +136,57 @@ fn write_snellen<M: Mem>(m: &mut M, out: &mut Buf, logmar_h: i16) -> R<()> {
     out.u(m, denom)
 }
 
+fn emit_codeable_concept<M: Mem>(
+    m: &mut M,
+    b: &mut Buf,
+    cc: &CodeableConcept,
+    text: &Buf,
+) -> R<()> {
+    b.byte(m, b'{')?;
+    let has_coding = cc.ncodings > 0;
+    if has_coding {
+        b.s(m, b"\"coding\":[")?;
+        for i in 0..cc.ncodings as usize {
+            if i > 0 {
+                b.byte(m, b',')?;
+            }
+            let c = at(&cc.codings, i);
+            b.byte(m, b'{')?;
+            let mut need_comma = false;
+            if !c.system.is_empty() {
+                b.s(m, b"\"system\":")?;
+                b.jstr(m, text.slice_ref(c.system))?;
+                need_comma = true;
+            }
+            if !c.code.is_empty() {
+                if need_comma {
+                    b.byte(m, b',')?;
+                }
+                b.s(m, b"\"code\":")?;
+                b.jstr(m, text.slice_ref(c.code))?;
+                need_comma = true;
+            }
+            if !c.display.is_empty() {
+                if need_comma {
+                    b.byte(m, b',')?;
+                }
+                b.s(m, b"\"display\":")?;
+                b.jstr(m, text.slice_ref(c.display))?;
+            }
+            b.byte(m, b'}')?;
+        }
+        b.byte(m, b']')?;
+    }
+    if !cc.text.is_empty() {
+        if has_coding {
+            b.byte(m, b',')?;
+        }
+        b.s(m, b"\"text\":")?;
+        b.jstr(m, text.slice_ref(cc.text))?;
+    }
+    b.byte(m, b'}')
+}
+
 fn emit_tonometry_method<M: Mem>(
     m: &mut M,
     b: &mut Buf,
@@ -462,8 +513,11 @@ fn emit_prescription<M: Mem>(
         let s = at(&rx.specs, j);
         if s.product == PROD_LENS {
             b.s(m, b"{\"product\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct\",\"code\":\"lens\",\"display\":\"Lens\"}]}")?;
-        } else {
+        } else if s.product == PROD_CONTACT {
             b.s(m, b"{\"product\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct\",\"code\":\"contact\",\"display\":\"Contact Lens\"}]}")?;
+        } else {
+            b.s(m, b"{\"product\":")?;
+            emit_codeable_concept(m, b, &s.product_cc, text)?;
         }
         if s.eye == EYE_RIGHT {
             b.s(m, b",\"eye\":\"right\"")?;
@@ -716,16 +770,20 @@ pub fn render_output<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'
             b.s(m, b",\"clinicalStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-clinical\",\"code\":\"active\",\"display\":\"Active\"}]},\"verificationStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-ver-status\",\"code\":\"confirmed\",\"display\":\"Confirmed\"}]}")?;
         }
         b.s(m, b",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-category\",\"code\":\"problem-list-item\",\"display\":\"Problem List Item\"}]}],\"code\":")?;
-        let dx_code: &[u8] = match bl.dx {
-            DX_NONE => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"23986001\",\"display\":\"Glaucoma\"}],\"text\":\"No glaucoma\"}",
-            DX_SUSPECT => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"373413006\",\"display\":\"Glaucoma suspect\"}]}",
-            DX_POAG => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"77075001\",\"display\":\"Primary open angle glaucoma\"}]}",
-            DX_PACG => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"392289008\",\"display\":\"Primary angle-closure glaucoma\"}]}",
-            DX_NTG => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"50485007\",\"display\":\"Low tension glaucoma\"}]}",
-            DX_SECONDARY => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"95717004\",\"display\":\"Secondary glaucoma\"}]}",
-            _ => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"4210003\",\"display\":\"Ocular hypertension\"}]}",
-        };
-        b.s(m, dx_code)?;
+        if bl.dx == DX_CUSTOM {
+            emit_codeable_concept(m, &mut b, &bl.dx_cc, text)?;
+        } else {
+            let dx_code: &[u8] = match bl.dx {
+                DX_NONE => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"23986001\",\"display\":\"Glaucoma\"}],\"text\":\"No glaucoma\"}",
+                DX_SUSPECT => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"373413006\",\"display\":\"Glaucoma suspect\"}]}",
+                DX_POAG => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"77075001\",\"display\":\"Primary open angle glaucoma\"}]}",
+                DX_PACG => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"392289008\",\"display\":\"Primary angle-closure glaucoma\"}]}",
+                DX_NTG => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"50485007\",\"display\":\"Low tension glaucoma\"}]}",
+                DX_SECONDARY => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"95717004\",\"display\":\"Secondary glaucoma\"}]}",
+                _ => b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"4210003\",\"display\":\"Ocular hypertension\"}]}",
+            };
+            b.s(m, dx_code)?;
+        }
         b.s(m, b",\"subject\":{\"reference\":\"resource:0\"}}}")?;
         entry_idx += 1;
     }

@@ -1,6 +1,18 @@
-import type { EcgStrip, LeadName } from "./model.d.ts";
+import type { CodeableConcept, EcgStrip, EcgStripInput, LeadName } from "./model.d.ts";
 
-export type { EcgInterpretation, EcgLead, EcgPatient, EcgSource, EcgStrip, LeadName } from "./model.d.ts";
+export type {
+  CodeableConcept,
+  Coding,
+  EcgInterpretation,
+  EcgLead,
+  EcgPatient,
+  EcgShlinkOnly,
+  EcgSource,
+  EcgStrip,
+  EcgStripInput,
+  LeadName,
+  ShlInput,
+} from "./model.d.ts";
 
 export const LEAD_NAMES: readonly LeadName[] = [
   "I", "II", "III", "aVR", "aVL", "aVF",
@@ -40,8 +52,23 @@ export const ECG_LIMITS = {
   maxSampleValue: 32767,
 } as const;
 
-export function validateEcgStrip(strip: EcgStrip): string[] {
+function leadKey(lead: LeadName | CodeableConcept): string {
+  if (typeof lead === "string") return `s:${lead}`;
+  return `c:${JSON.stringify({
+    coding: lead.coding?.map((c) => ({ system: c.system, code: c.code, display: c.display })),
+    text: lead.text,
+  })}`;
+}
+
+export function validateEcgStrip(input: EcgStripInput): string[] {
   const errs: string[] = [];
+  if (!("leads" in input)) {
+    if (!input.shlink?.url || !input.shlink?.key) {
+      errs.push("shlink-only input requires shlink.url and shlink.key");
+    }
+    return errs;
+  }
+  const strip = input;
   if (!Number.isInteger(strip.sampleRateHz) || strip.sampleRateHz < ECG_LIMITS.minSampleRateHz || strip.sampleRateHz > ECG_LIMITS.maxSampleRateHz) {
     errs.push(`sampleRateHz must be an integer in ${ECG_LIMITS.minSampleRateHz}..${ECG_LIMITS.maxSampleRateHz}`);
   }
@@ -63,14 +90,22 @@ export function validateEcgStrip(strip: EcgStrip): string[] {
       errs.push(`total samples exceed ${ECG_LIMITS.maxTotalSamples}`);
     }
     for (const ch of strip.leads) {
-      if (!LEAD_NAMES.includes(ch.lead)) errs.push(`unknown lead ${String(ch.lead)}`);
-      if (seen.has(ch.lead)) errs.push(`duplicate lead ${ch.lead}`);
-      seen.add(ch.lead);
-      if (ch.samples.length !== expectedLen) errs.push(`lead ${ch.lead} sample count mismatch`);
+      const label = typeof ch.lead === "string" ? ch.lead : ch.lead.text ?? ch.lead.coding?.[0]?.code ?? "custom";
+      if (typeof ch.lead === "string") {
+        if (!LEAD_NAMES.includes(ch.lead)) errs.push(`unknown lead ${String(ch.lead)}`);
+      } else {
+        const hasCoding = Array.isArray(ch.lead.coding) && ch.lead.coding.length > 0 && ch.lead.coding.length <= 4;
+        const hasText = typeof ch.lead.text === "string" && ch.lead.text.length > 0;
+        if (!hasCoding && !hasText) errs.push("custom lead CodeableConcept requires coding or text");
+      }
+      const key = leadKey(ch.lead);
+      if (seen.has(key)) errs.push(`duplicate lead ${label}`);
+      seen.add(key);
+      if (ch.samples.length !== expectedLen) errs.push(`lead ${label} sample count mismatch`);
       for (let i = 0; i < ch.samples.length; i++) {
         const v = ch.samples[i]!;
         if (!Number.isInteger(v) || v < ECG_LIMITS.minSampleValue || v > ECG_LIMITS.maxSampleValue) {
-          errs.push(`lead ${ch.lead}[${i}] out of i16 range`);
+          errs.push(`lead ${label}[${i}] out of i16 range`);
           break;
         }
       }

@@ -199,8 +199,8 @@
   "title": "Menstrual flow",
   "url": "https://lab.smarthealth.cards/StructureDefinition/cycle-log-flow",
   "resourceType": "Observation",
-  "model": "bleeding (flow states)",
-  "description": "A menstrual flow fact: one per entry of the model's bleeding (flow states), dated by its day and, when it has one, its time.",
+  "model": "bleeding (flow states and escapes)",
+  "description": "A menstrual flow fact: one per entry of the model's bleeding (flow states and escapes), dated by its day and, when it has one, its time.",
   "elements": [
    {
     "path": "status",
@@ -240,11 +240,11 @@
    },
    {
     "path": "value[x]",
-    "text": "required; as CodeableConcept; one of \"Menstrual flow categories\""
+    "text": "required; as CodeableConcept; preferably from \"Menstrual flow categories\" (any concept allowed)"
    },
    {
     "path": "value[x].coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "value[x].coding.system",
@@ -253,6 +253,14 @@
    {
     "path": "value[x].coding.code",
     "text": "required; at most 128 characters"
+   },
+   {
+    "path": "value[x].coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "value[x].text",
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "device",
@@ -4105,7 +4113,7 @@
   "url": "https://lab.smarthealth.cards/StructureDefinition/cycle-log-condition",
   "resourceType": "Condition",
   "model": "conditions",
-  "description": "A condition the person reports, with an optional stated status (active, resolved) and onset.",
+  "description": "A condition the person reports, with an optional stated status (active, recurrence, relapse, inactive, remission, resolved) and onset.",
   "elements": [
    {
     "path": "clinicalStatus",
@@ -4276,7 +4284,7 @@
    },
    {
     "key": "cy-b-bleeding-flow",
-    "text": "Every flow fact has a bleeding fact of the same day and time: false with flow-none, true with any other flow."
+    "text": "Every built-in flow fact (flow-none, flow-spotting, flow-light, flow-moderate, flow-heavy) has a bleeding fact of the same day and time: false with flow-none, true with any other built-in flow. Escape CodeableConcept values on menstrual-flow stand alone."
    },
    {
     "key": "cy-b-flow-count",

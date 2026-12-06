@@ -971,3 +971,43 @@ describe("trace", () => {
     expect(t.symbols.some((x: any) => x.cat === "answers" && x.what.includes("age-at-menarche"))).toBe(true);
   });
 });
+
+describe("shlink canonicality and wire envelopes (0xC0 / 0xC1)", () => {
+  const SAMPLE_KEY = "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA";
+  const shl = {
+    url: "https://shl.example.org/m/k9x2v4p8q1r7n5m3",
+    key: SAMPLE_KEY,
+    exp: 1798761600,
+    flag: "LP",
+    label: "Full OB-GYN Cycle Chart",
+  };
+
+  test("0xC1 with empty clinical model is rejected as non-canonical (must use 0xC0)", () => {
+    // Construct a synthetic 0xC1 card by taking the 0xC0 shlink-only card's pool+bits and appending an empty clinical RC stream
+    const linkEnc = encodeModel(mod, JSON.stringify({ shlink: shl }));
+    expect(linkEnc.status).toBe(ST.OK);
+    expect(linkEnc.bytes[0]).toBe(0xc0);
+    const emptyClin = encodeModel(mod, "{}");
+    expect(emptyClin.status).toBe(ST.OK);
+    // linkEnc = [0xC0, ...pool_sec, ...shl_bits]; emptyClin = [0x00, ...rc_bytes]
+    // Find where shl_bits starts by checking pool_sec length (lead byte mode=0..2, low6<63 -> len=1+low6)
+    const pLead = linkEnc.bytes[1]!;
+    const pLen = 1 + (pLead & 0x3f);
+    const poolSec = linkEnc.bytes.slice(1, 1 + pLen);
+    const shlBits = linkEnc.bytes.slice(1 + pLen);
+    const rcBytes = emptyClin.bytes.slice(1);
+    const forged = new Uint8Array(1 + poolSec.length + 1 + shlBits.length + rcBytes.length);
+    forged[0] = 0xc1;
+    forged.set(poolSec, 1);
+    forged[1 + poolSec.length] = shlBits.length;
+    forged.set(shlBits, 2 + poolSec.length);
+    forged.set(rcBytes, 2 + poolSec.length + shlBits.length);
+    expect(decodeCard(mod, forged).status).toBe(ST.MALFORMED);
+  });
+
+  test("0xC2..0xFF headers are rejected with UNSUPPORTED", () => {
+    for (const h of [0xc2, 0xc3, 0xd0, 0xff]) {
+      expect(decodeCard(mod, new Uint8Array([h, 0x00])).status).toBe(ST.UNSUPPORTED);
+    }
+  });
+});

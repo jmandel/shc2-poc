@@ -18,16 +18,16 @@ Every `model.d.ts` MUST begin with a single top-level JSDoc block (`/** ... */`)
    - **FHIR target:** FHIR version (e.g., `FHIR R4 (4.0.1)` or `version-agnostic R4 / R4B / R5 / R6`), `Bundle.type` (`collection`, `document`, or `any`), and target IG / profile URI(s) if applicable.
    - **Canonicality & exports:** `canonical: true` (one wire encoding per dataset; decoder rejects non-canonical bytes) or `canonical: false`, plus `hasEncode: false` if decode-only or `preserveOriginalIds: true` if applicable.
    - **Wire & provenance summary:** Compression/quantization highlights (e.g., fixed-point decimals, embedded terminology pack, `shc2-codec-kit::strpool`) and whether the decoder synthesizes derived FHIR resources tagged `codec-derived`.
-   - **Entry point & output shapes:** Name of the root input type, plus decoded output variants when the codec supports an optional embedded SMART Health Link (`shlink`).
+   - **Entry point & output shapes:** Name of the root input type (which MUST declare optional `shlink?: ShlInput`), plus decoded output shapes: bare `Bundle` (clinical only), `{ bundle, shlink }` (clinical + embedded link), and `{ shlink }` (when link-only cards are supported).
    - **Links:** Published URL (`https://lab.smarthealth.cards/codecs/<name>/model.d.ts`) and references to `FORMAT.md` and `MAPPING.md`.
 3. **`Conventions` list:** Concise bullets stating the codec's cross-cutting rules:
    - Date/time formats and valid calendar spans.
    - **Not recorded** (omitted optional field) vs **explicit negative** vs **decode-time defaults**.
-   - Coded concept / escape rules (what is hydrated from embedded tables vs carried inline).
+   - Coded concept / escape rules (what is hydrated from embedded tables vs carried inline via `BuiltInKeyword | CodeableConcept`).
    - Numeric precision / quantization grammar (integers vs fixed-step decimals; no scientific notation or `-0`).
    - Array ordering, uniqueness, and deduplication behavior.
    - Closed-object policy (unknown keys rejected, except open pass-through codecs like `fhir-generic`).
-   - **JSDoc tag legend:** Clarify whether string length limits are **UTF-8 bytes** (most Rust codecs) or **Unicode code points** (`cycle-log`), and define `@minimum`, `@maximum`, `@minItems`, `@maxItems`, `@maxLength`, `@code`, and `@example`.
+   - **JSDoc tag legend:** Clarify whether string length limits are **UTF-8 bytes** (most Rust codecs) or **Unicode code points** (`cycle-log`), and define `@minimum`, `@maximum`, `@minItems`, `@maxItems`, `@maxLength`, `@code`, `@fhir-required`, `@profile-fixed`, `@wire-only`, `@derived-only`, and `@example`.
 4. **Minimal runnable JSON example:** A small, valid `@example` snippet illustrating a realistic input object for the top-level type.
 
 ### Banner Skeleton
@@ -86,8 +86,8 @@ Organize every `model.d.ts` top-down using uniform `/* ── Section Name ─�
 ```
 
 - **Always put the top-level input type first.** Never bury the entry interface at the bottom of the file behind helper types.
-- **Omit unused sections.** If a codec has no embedded SMART Health Link, omit `/* ── Embedded SMART Health Link ── */`.
-- **Fence off non-input types clearly.** If a file also exports derived summary structs (e.g., `CgmSummaryMetrics`, `PeriodontalSummary`), clinical knowledge metadata (e.g., `CpicDrugAlert`, `GeneSpec`), or encoder/ABI option types (e.g., `EncodeOptions`, `CodecInfo`), group them at the end under `/* ── Helper, derived & host types (not part of codec input) ── */` and state explicitly in their JSDoc that they are NOT accepted as codec input fields.
+- **Always include `/* ── Embedded SMART Health Link ── */` and `shlink?: ShlInput`.** Every SHC2 codec (15/15) MUST declare an optional top-level `shlink?: ShlInput` (or equivalent `ShLink` interface) on its root input type, enforced by [`tools/enum-lint.ts`](../tools/enum-lint.ts) and the live WASM `shlink` smoke check in `bun run docs:check`.
+- **Fence off non-input types clearly.** If a file also exports derived summary structs (e.g., `CgmSummaryMetrics`, `PeriodontalSummary`), clinical knowledge metadata (e.g., `CpicDrugAlert`, `GeneSpec`), or encoder/ABI option types (e.g., `EncodeOptions`, `CodecInfo`), group them at the end under `/* ── Helper, derived & host types (not part of codec input) ── */` and annotate any derived-only enums with `@derived-only` (stating explicitly in JSDoc that they are NOT accepted as codec input).
 
 ---
 
@@ -124,6 +124,68 @@ Every exported `interface`, `type`, property, and literal union member MUST have
     | "II";
   ```
 - **Inline `@example` tags:** Include 1–3 concise, valid `@example` lines on custom string formats (dates, timestamps, UTC offsets, UCUM units, NPIs, base64url keys, system URIs).
+
+### Normative Enum Annotations, `BuiltInKeyword | CodeableConcept` & `shlink` (CI Lint Gate)
+
+[`tools/enum-lint.ts`](../tools/enum-lint.ts) (run automatically by `bun run docs:check`) statically parses every `codecs/<name>/model.d.ts` and enforces three mandatory rules:
+
+1. **Universal `shlink?: ShlInput` declaration:** Every codec's root input interface (or root union/intersection type) MUST declare `shlink?: ShlInput` (or `shlink: ShlInput` on a link-only branch), supporting clinical-only → bare `Bundle`, clinical + `shlink` → `{ bundle, shlink }`, and `{ shlink }` only → `{ shlink }` when supported.
+2. **Complete FHIR R4 `required` ValueSets (`@fhir-required` / `@profile-fixed`):**
+   - Never truncate a FHIR R4 `required` ValueSet (`Patient.gender`, `Condition.clinicalStatus`, `Condition.verificationStatus`, `AllergyIntolerance.*`, `MedicationStatement.status`, `Immunization.status`, `Procedure.status`, `DeviceUseStatement.status`, `Consent.status`, `Flag.status`, `Coverage.status`, `InsurancePlan...applicability`, `VisionPrescription.*`, `FamilyMemberHistory.status`, etc.).
+   - Annotate complete required ValueSet enums with `@fhir-required` and canonical `@code <CodeSystemURI>|<code>` tags on every member so `tools/enum-lint.ts` verifies 100% code coverage automatically.
+   - Only an official IG profile constraint may narrow a FHIR `required` ValueSet—annotate it `@profile-fixed` and document the profile URI and rationale in `MAPPING.md`.
+3. **Escape hatches on every non-required clinical enum (`BuiltInKeyword | CodeableConcept`):**
+   - Every clinical enum backed by a FHIR `CodeableConcept` (`extensible` / `preferred` / `example` / open) MUST carry a lossless `CodeableConcept` escape hatch (`{ coding?: Coding[]; text?: string }`, zero synthetic URIs, offline `display`/`text` preserved verbatim) rather than bare `"other"`.
+   - Never conflate a FHIR `required` status enum with a `CodeableConcept` reason (keep `status` and `statusReason` distinct).
+   - Express the escape hatch either on every referencing property (`field?: MyKeyword | CodeableConcept`) or directly in the union (`export type MyConcept = "a" | "b" | CodeableConcept`). On the wire, reserve the highest code point (`2^k - 1`) as the `strpool` escape sentinel (**0 extra bits** whenever spare slots exist).
+   - Annotate pure wire-mode or unit-selector enums (e.g., `CgmTimePrecision`, `GlucoseUnit`, `LengthUnit`) with `@wire-only`, and decode-time derived enums with `@derived-only`, so the linter cleanly distinguishes them from clinical enums.
+
+```ts
+/**
+ * Complete FHIR R4 required ValueSet (`MedicationStatement.status`).
+ * @fhir-required
+ */
+export type MedicationStatus =
+  /** @code http://hl7.org/fhir/CodeSystem/medication-statement-status|active */
+  | "active"
+  /** @code http://hl7.org/fhir/CodeSystem/medication-statement-status|completed */
+  | "completed"
+  /** @code http://hl7.org/fhir/CodeSystem/medication-statement-status|entered-in-error */
+  | "entered-in-error"
+  /** @code http://hl7.org/fhir/CodeSystem/medication-statement-status|intended */
+  | "intended"
+  /** @code http://hl7.org/fhir/CodeSystem/medication-statement-status|stopped */
+  | "stopped"
+  /** @code http://hl7.org/fhir/CodeSystem/medication-statement-status|on-hold */
+  | "on-hold"
+  /** @code http://hl7.org/fhir/CodeSystem/medication-statement-status|unknown */
+  | "unknown"
+  /** @code http://hl7.org/fhir/CodeSystem/medication-statement-status|not-taken */
+  | "not-taken";
+
+/** Built-in fast-path keywords; referencing properties MUST accept `TherapyStopReason | CodeableConcept`. */
+export type TherapyStopReason =
+  /** Adverse reaction / toxicity. @code http://snomed.info/sct|281647001 */
+  | "toxicity"
+  /** Disease progression. @code http://snomed.info/sct|271299001 */
+  | "progression";
+
+/**
+ * Pure wire timestamp precision selector (not a clinical ValueSet).
+ * @wire-only
+ */
+export type CgmTimePrecision = "minute" | "second";
+
+/**
+ * Narrowed by official IG profile constraint (see MAPPING.md §Status).
+ * @profile-fixed
+ */
+export type ProfileFixedConsentStatus =
+  /** @code http://hl7.org/fhir/consent-state-codes|active */
+  | "active"
+  /** @code http://hl7.org/fhir/consent-state-codes|inactive */
+  | "inactive";
+```
 
 ---
 
@@ -313,7 +375,10 @@ Before committing any `codecs/<name>/model.d.ts`:
 - [ ] File-top banner includes scope, addressing mode, FHIR version/IG, canonicality, wire/provenance summary, entry type, links to `FORMAT.md` & `MAPPING.md`, conventions, and a minimal runnable JSON `@example`.
 - [ ] Sections follow `/* ── ... ── */` top-down ordering with the root input type first and non-input helper types fenced at the bottom.
 - [ ] Every exported `interface`, `type`, property, and union member has accurate JSDoc covering clinical meaning, units/quantization, exact bounds, FHIR mapping, CodeSystem URI/`@code`, optionality/default semantics, and cross-field rules.
+- [ ] Root input type declares optional `shlink?: ShlInput` (with `/* ── Embedded SMART Health Link ── */` section documented).
+- [ ] Every FHIR R4 `required` ValueSet enum is 100% complete (annotated `@fhir-required` + `@code` URIs, or `@profile-fixed` with rationale in `MAPPING.md`).
+- [ ] Every open / `CodeableConcept` clinical enum carries a lossless `BuiltInKeyword | CodeableConcept` escape hatch (no bare `"other"` without escape), and pure wire/unit selectors are annotated `@wire-only`.
 - [ ] Pure `.d.ts` syntax only (no runtime value initializers, no `any`).
 - [ ] Every bound, default, field name, and optionality marker was cross-checked verbatim against the codec's Rust/TS source, `FORMAT.md`, `MAPPING.md`, and `codec.json`.
 - [ ] Zero retired terms (`checkSpecRetiredTerms` returns 0 hits).
-- [ ] Codec tests and documentation gates pass (`bun test` and `bun run docs:check`).
+- [ ] Enum lint gate, codec tests, and documentation checks pass (`bun tools/enum-lint.ts`, `bun test`, and `bun run docs:check`).

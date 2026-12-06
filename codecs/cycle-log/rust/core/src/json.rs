@@ -432,7 +432,7 @@ fn parse_qty_e6(j: &mut J) -> R<i64> {
     v.checked_mul(pow10(6 - sc)).ok_or(malformed("quantity overflow"))
 }
 
-pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
+pub fn parse_model<M: Mem + shc2_codec_kit::Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
     let mut j = J::new(input);
     let mut cs = Concepts::new(mem)?;
     let mut m = Model::new();
@@ -549,7 +549,8 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                                         }
                                         b"status" => if !j.null() {
                                             j.str_into(mem, &mut ctx.vb)?;
-                                            co.status = match ctx.vb.as_slice() { b"active" => 1, b"resolved" => 2, _ => return Err(malformed("invalid condition status")) };
+                                            let idx = find_str(&COND_STATUS_NAMES, ctx.vb.as_slice()).ok_or(malformed("invalid condition status"))?;
+                                            co.status = (idx + 1) as u8;
                                         },
                                         b"onset" => if !j.null() {
                                             j.str_into(mem, &mut ctx.vb)?;
@@ -742,9 +743,25 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                     }
                 },
                 b"bleeding" => if !j.null() {
-                    parse_scalar_obs_arr(mem, &mut j, &mut cs, &mut ctx, &mut m.bleeding, true, |mem, j, _, ctx| {
-                        j.str_into(mem, &mut ctx.vb)?;
-                        Ok(find_str(&BLEEDING_NAMES, ctx.vb.as_slice()).ok_or(malformed("bad bleeding"))? as i64)
+                    parse_scalar_obs_arr(mem, &mut j, &mut cs, &mut ctx, &mut m.bleeding, true, |mem, j, cs, ctx| {
+                        if j.peek() == Some(b'"') {
+                            j.str_into(mem, &mut ctx.vb)?;
+                            return Ok(find_str(&BLEEDING_NAMES, ctx.vb.as_slice()).ok_or(malformed("bad bleeding"))? as i64);
+                        }
+                        let cid = parse_cc(mem, j, cs, ctx, true)?.0;
+                        let sb = cs.sys_bytes(cid);
+                        let cb = cs.code_bytes(cid);
+                        if sb == CS_V2.as_bytes() {
+                            match cb {
+                                b"flow-none" => return Ok(1),
+                                b"flow-spotting" => return Ok(3),
+                                b"flow-light" => return Ok(4),
+                                b"flow-moderate" => return Ok(5),
+                                b"flow-heavy" => return Ok(6),
+                                _ => {}
+                            }
+                        }
+                        Ok(-(cid as i64) - 1)
                     })?;
                 },
                 b"volume" => if !j.null() {
@@ -797,6 +814,22 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                 },
                 b"custom" => if !j.null() {
                     parse_custom_arr(mem, &mut j, &mut cs, &mut ctx, &mut m)?;
+                },
+                b"shlink" => if !j.null() {
+                    let mut jr = shc2_codec_kit::JsonReader::new(j.s.get(j.p..).unwrap_or(&[]));
+                    let shl = shc2_codec_kit::parse_shlink_json(&mut jr, mem, &mut m.shl_buf).map_err(map_kit_err)?;
+                    j.p += jr.p;
+                    let u = m.shl_buf.slice_ref(shl.url);
+                    if u == b"https://" || u.contains(&0) {
+                        return Err(malformed("invalid shlink.url"));
+                    }
+                    if shl.has_flag && m.shl_buf.slice_ref(shl.flag).contains(&0) {
+                        return Err(malformed("invalid shlink.flag"));
+                    }
+                    if shl.has_label && m.shl_buf.slice_ref(shl.label).contains(&0) {
+                        return Err(malformed("invalid shlink.label"));
+                    }
+                    m.shlink = shl;
                 },
                 _ => return Err(malformed("unknown top-level field")),
             }
@@ -864,7 +897,7 @@ fn parse_scalar_obs_arr<M: Mem>(
             }
         }
         if !(gd && gv) { return Err(malformed("observation entry missing date or value")); }
-        let fc = if is_bleeding && val != 0 && val != 2 { 2 } else { 1 };
+        let fc = if is_bleeding && val >= 0 && val != 0 && val != 2 { 2 } else { 1 };
         ctx.add_facts(fc)?;
         out.push(mem, ScalarItem { day, val, tm })?;
         if !j.eat(b',') { j.expect(b']')?; break; }

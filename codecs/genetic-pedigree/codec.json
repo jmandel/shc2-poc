@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/genetic-pedigree/genetic-pedigree.wasm",
-  "sha256": "f384b5b2c5da7dc0507a45784a7513de4bbc65b57631dd918ff8f5f0ffc854ef",
-  "wasmBytes": 79664,
-  "brotliBytes": 33503,
+  "sha256": "c31f9f1804476ba529eb37283614d53a20da19f2707d455dcc00adb32ee49300",
+  "wasmBytes": 88970,
+  "brotliBytes": 37005,
   "exports": [
     "memory",
     "shc_alloc",

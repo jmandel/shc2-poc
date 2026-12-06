@@ -155,22 +155,35 @@ fn write_org_entry<M: Mem>(m: &mut M, out: &mut Buf, pool: &Buf, id: u32, org: O
     out.ws(m, b"}}");
 }
 
+enum ObsCategory<'a> {
+    Fixed(&'a [u8], &'a [u8]),
+    Custom(CodeableConcept),
+}
+
 fn write_obs_entry<M: Mem>(
     m: &mut M,
     out: &mut Buf,
     model: &Model,
     id: u32,
     obs: ResultObs,
-    cat_code: &[u8],
-    cat_disp: &[u8],
+    cat: ObsCategory<'_>,
     profile: Option<&[u8]>,
 ) {
     write_entry_head(m, out, b"Observation", id, profile);
-    out.ws(m, b",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"");
-    out.ws(m, cat_code);
-    out.ws(m, b"\",\"display\":\"");
-    out.ws(m, cat_disp);
-    out.ws(m, b"\"}]}],\"code\":");
+    out.ws(m, b",\"status\":\"final\",\"category\":[");
+    match cat {
+        ObsCategory::Fixed(cat_code, cat_disp) => {
+            out.ws(m, b"{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"");
+            out.ws(m, cat_code);
+            out.ws(m, b"\",\"display\":\"");
+            out.ws(m, cat_disp);
+            out.ws(m, b"\"}]}");
+        }
+        ObsCategory::Custom(cc) => {
+            write_cc_json(m, out, model, cc);
+        }
+    }
+    out.ws(m, b"],\"code\":");
     write_cc_json(m, out, model, obs.code);
     out.ws(m, b",\"subject\":{\"reference\":\"resource:1\"},\"effectiveDateTime\":");
     write_date_str(m, out, &model.pool, obs.date);
@@ -190,7 +203,11 @@ fn write_obs_entry<M: Mem>(
         }
         _ => {}
     }
-    if obs.interpretation > 0 {
+    if obs.interpretation == 7 {
+        out.ws(m, b",\"interpretation\":[");
+        write_cc_json(m, out, model, obs.interpretation_cc);
+        out.wb(m, b']');
+    } else if obs.interpretation > 0 {
         let (ic, idisp): (&[u8], &[u8]) = match obs.interpretation {
             1 => (b"N", b"Normal"),
             2 => (b"H", b"High"),
@@ -580,8 +597,12 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model) {
         let st: &[u8] = match med.status {
             0 => b"active",
             1 => b"completed",
-            2 => b"stopped",
-            _ => b"intended",
+            2 => b"entered-in-error",
+            3 => b"intended",
+            4 => b"stopped",
+            5 => b"on-hold",
+            6 => b"unknown",
+            _ => b"not-taken",
         };
         out.ws(m, b",\"status\":\"");
         out.ws(m, st);
@@ -640,9 +661,11 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model) {
         if p.clinical_status > 0 {
             let cs: &[u8] = match p.clinical_status {
                 1 => b"active",
-                2 => b"resolved",
-                3 => b"inactive",
-                _ => b"remission",
+                2 => b"recurrence",
+                3 => b"relapse",
+                4 => b"inactive",
+                5 => b"remission",
+                _ => b"resolved",
             };
             out.ws(m, b",\"clinicalStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-clinical\",\"code\":\"");
             out.ws(m, cs);
@@ -650,16 +673,22 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model) {
         }
         if p.verification_status > 0 {
             let vs: &[u8] = match p.verification_status {
-                1 => b"confirmed",
+                1 => b"unconfirmed",
                 2 => b"provisional",
-                _ => b"refuted",
+                3 => b"differential",
+                4 => b"confirmed",
+                5 => b"refuted",
+                _ => b"entered-in-error",
             };
             out.ws(m, b",\"verificationStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-ver-status\",\"code\":\"");
             out.ws(m, vs);
             out.ws(m, b"\"}]}");
         }
         out.ws(m, b",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"75326-9\",\"display\":\"Problem\"}]}]");
-        if p.severity > 0 {
+        if p.severity == 4 {
+            out.ws(m, b",\"severity\":");
+            write_cc_json(m, out, model, p.severity_cc);
+        } else if p.severity > 0 {
             out.ws(m, b",\"severity\":");
             write_severity_cc(m, out, p.severity);
         }
@@ -677,7 +706,11 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model) {
     for i in 0..model.immunizations.n {
         let im = model.immunizations.get(i);
         write_entry_head(m, out, b"Immunization", imm_id0 + i as u32, Some(b"Immunization-uv-ips"));
-        let st: &[u8] = if im.status == 0 { b"completed" } else { b"not-done" };
+        let st: &[u8] = match im.status {
+            0 => b"completed",
+            1 => b"entered-in-error",
+            _ => b"not-done",
+        };
         out.ws(m, b",\"status\":\"");
         out.ws(m, st);
         out.ws(m, b"\",\"vaccineCode\":");
@@ -695,7 +728,16 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model) {
     for i in 0..model.procedures.n {
         let pr = model.procedures.get(i);
         write_entry_head(m, out, b"Procedure", proc_id0 + i as u32, Some(b"Procedure-uv-ips"));
-        let st: &[u8] = if pr.status == 0 { b"completed" } else { b"in-progress" };
+        let st: &[u8] = match pr.status {
+            0 => b"completed",
+            1 => b"preparation",
+            2 => b"in-progress",
+            3 => b"not-done",
+            4 => b"on-hold",
+            5 => b"stopped",
+            6 => b"entered-in-error",
+            _ => b"unknown",
+        };
         out.ws(m, b",\"status\":\"");
         out.ws(m, st);
         out.ws(m, b"\",\"code\":");
@@ -705,21 +747,35 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model) {
         out.ws(m, b"}}");
     }
 
-    // Diagnostic Results (Laboratory & Radiology/Imaging)
+    // Diagnostic Results (Laboratory, Radiology/Imaging, or Custom Category)
     for i in 0..model.results.n {
         let obs = model.results.get(i);
-        let (cat_code, cat_disp, prof): (&[u8], &[u8], &[u8]) = if obs.category == 1 {
-            (b"imaging", b"Imaging", b"Observation-results-radiology-uv-ips")
-        } else {
-            (b"laboratory", b"Laboratory", b"Observation-results-laboratory-pathology-uv-ips")
+        let (cat, prof): (ObsCategory<'_>, &[u8]) = match obs.category {
+            1 => (
+                ObsCategory::Fixed(b"imaging", b"Imaging"),
+                b"Observation-results-radiology-uv-ips",
+            ),
+            2 => (ObsCategory::Custom(obs.category_cc), b"Observation-results-uv-ips"),
+            _ => (
+                ObsCategory::Fixed(b"laboratory", b"Laboratory"),
+                b"Observation-results-laboratory-pathology-uv-ips",
+            ),
         };
-        write_obs_entry(m, out, model, res_id0 + i as u32, obs, cat_code, cat_disp, Some(prof));
+        write_obs_entry(m, out, model, res_id0 + i as u32, obs, cat, Some(prof));
     }
 
     // Vital Signs
     for i in 0..model.vital_signs.n {
         let obs = model.vital_signs.get(i);
-        write_obs_entry(m, out, model, vital_id0 + i as u32, obs, b"vital-signs", b"Vital Signs", None);
+        write_obs_entry(
+            m,
+            out,
+            model,
+            vital_id0 + i as u32,
+            obs,
+            ObsCategory::Fixed(b"vital-signs", b"Vital Signs"),
+            None,
+        );
     }
 
     // Medical Devices (Device + DeviceUseStatement)
@@ -733,7 +789,14 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model) {
         out.ws(m, b",\"patient\":{\"reference\":\"resource:1\"}}}");
 
         write_entry_head(m, out, b"DeviceUseStatement", dus_id, Some(b"DeviceUseStatement-uv-ips"));
-        let st: &[u8] = if d.status == 0 { b"active" } else { b"completed" };
+        let st: &[u8] = match d.status {
+            0 => b"active",
+            1 => b"completed",
+            2 => b"entered-in-error",
+            3 => b"intended",
+            4 => b"stopped",
+            _ => b"on-hold",
+        };
         out.ws(m, b",\"status\":\"");
         out.ws(m, st);
         out.ws(m, b"\",\"subject\":{\"reference\":\"resource:1\"}");
@@ -750,20 +813,43 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model) {
     // Social History
     for i in 0..model.social_history.n {
         let obs = model.social_history.get(i);
-        write_obs_entry(m, out, model, soc_id0 + i as u32, obs, b"social-history", b"Social History", None);
+        write_obs_entry(
+            m,
+            out,
+            model,
+            soc_id0 + i as u32,
+            obs,
+            ObsCategory::Fixed(b"social-history", b"Social History"),
+            None,
+        );
     }
 
     // Pregnancy / Obstetrics
     for i in 0..model.pregnancy.n {
         let obs = model.pregnancy.get(i);
-        write_obs_entry(m, out, model, preg_id0 + i as u32, obs, b"exam", b"Exam", None);
+        write_obs_entry(
+            m,
+            out,
+            model,
+            preg_id0 + i as u32,
+            obs,
+            ObsCategory::Fixed(b"exam", b"Exam"),
+            None,
+        );
     }
 
     // Advance Directives (Consent)
     for i in 0..model.advance_directives.n {
         let ad = model.advance_directives.get(i);
         write_entry_head(m, out, b"Consent", ad_id0 + i as u32, None);
-        let st: &[u8] = if ad.status == 0 { b"active" } else { b"inactive" };
+        let st: &[u8] = match ad.status {
+            0 => b"active",
+            1 => b"draft",
+            2 => b"proposed",
+            3 => b"rejected",
+            4 => b"inactive",
+            _ => b"entered-in-error",
+        };
         out.ws(m, b",\"status\":\"");
         out.ws(m, st);
         out.ws(m, b"\",\"scope\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/consentscope\",\"code\":\"adr\",\"display\":\"Advanced Care Directive\"}]},\"category\":[");
@@ -785,7 +871,11 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model) {
     for i in 0..model.alerts.n {
         let fl = model.alerts.get(i);
         write_entry_head(m, out, b"Flag", alert_id0 + i as u32, Some(b"Flag-alert-uv-ips"));
-        let st: &[u8] = if fl.status == 0 { b"active" } else { b"inactive" };
+        let st: &[u8] = match fl.status {
+            0 => b"active",
+            1 => b"inactive",
+            _ => b"entered-in-error",
+        };
         out.ws(m, b",\"status\":\"");
         out.ws(m, st);
         out.ws(m, b"\",\"code\":");

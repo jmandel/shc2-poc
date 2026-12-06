@@ -4,8 +4,8 @@
 use crate::model::*;
 use shc2_codec_kit::{
     alloc, at, decode_shlink_pooled, encode_shlink_pooled, limit, malformed, put,
-    read_pool_section, unsupported, write_versioned_pooled_into, BitReader, BitWriter, Buf, Mem,
-    PoolProfile, StrPoolReader, StrPoolWriter, StrRef, MAX_CARD_BYTES, R,
+    read_pool_section, unsupported, write_versioned_pooled_into, Av, BitReader, BitWriter, Buf,
+    Mem, PoolProfile, StrPoolReader, StrPoolWriter, StrRef, MAX_CARD_BYTES, R,
 };
 
 pub const FORMAT_VERSION: u8 = 1;
@@ -28,6 +28,101 @@ fn pull_text<M: Mem>(
     buf.push_str(m, s)
 }
 
+fn valid_enum_or_custom(v: u8, max_builtin: u8, custom_code: u8) -> bool {
+    v <= max_builtin || v == custom_code
+}
+
+#[inline(never)]
+fn write_cc(
+    w: &mut BitWriter,
+    str_pool: &mut StrPoolWriter,
+    buf: &Buf,
+    codings: &Av<Coding>,
+    cc: CustomCc,
+) -> R<()> {
+    let n = cc.coding_len as usize;
+    if n > MAX_CC_CODINGS || (n == 0 && !cc.has_text) {
+        return Err(malformed("invalid CodeableConcept"));
+    }
+    w.write_bits(n as u64, 3)?;
+    w.write_bit(cc.has_text)?;
+    let start = cc.coding_start as usize;
+    for i in 0..n {
+        let c = codings.get(start + i);
+        if !c.has_system && !c.has_code && !c.has_display {
+            return Err(malformed("empty Coding"));
+        }
+        w.write_bit(c.has_system)?;
+        w.write_bit(c.has_code)?;
+        w.write_bit(c.has_display)?;
+        if c.has_system {
+            push_text(str_pool, buf.slice_ref(c.system), MAX_CC_SYSTEM_LEN)?;
+        }
+        if c.has_code {
+            push_text(str_pool, buf.slice_ref(c.code), MAX_CC_CODE_LEN)?;
+        }
+        if c.has_display {
+            push_text(str_pool, buf.slice_ref(c.display), MAX_CC_DISPLAY_LEN)?;
+        }
+    }
+    if cc.has_text {
+        push_text(str_pool, buf.slice_ref(cc.text), MAX_CC_TEXT_LEN)?;
+    }
+    Ok(())
+}
+
+#[inline(never)]
+fn read_cc<M: Mem>(
+    r: &mut BitReader<'_>,
+    str_pool: &mut StrPoolReader<'_>,
+    m: &mut M,
+    buf: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<CustomCc> {
+    let n = r.read_bits(3)? as usize;
+    let has_text = r.read_bit()?;
+    if n > MAX_CC_CODINGS || (n == 0 && !has_text) {
+        return Err(malformed("invalid CodeableConcept"));
+    }
+    if codings.n > u16::MAX as usize {
+        return Err(limit("too many codings in card"));
+    }
+    let coding_start = codings.n as u16;
+    for _ in 0..n {
+        let has_system = r.read_bit()?;
+        let has_code = r.read_bit()?;
+        let has_display = r.read_bit()?;
+        if !has_system && !has_code && !has_display {
+            return Err(malformed("empty Coding"));
+        }
+        let system = if has_system {
+            pull_text(str_pool, m, buf, MAX_CC_SYSTEM_LEN)?
+        } else {
+            StrRef::EMPTY
+        };
+        let code = if has_code {
+            pull_text(str_pool, m, buf, MAX_CC_CODE_LEN)?
+        } else {
+            StrRef::EMPTY
+        };
+        let display = if has_display {
+            pull_text(str_pool, m, buf, MAX_CC_DISPLAY_LEN)?
+        } else {
+            StrRef::EMPTY
+        };
+        codings.push(
+            m,
+            Coding { has_system, system, has_code, code, has_display, display },
+        )?;
+    }
+    let text = if has_text {
+        pull_text(str_pool, m, buf, MAX_CC_TEXT_LEN)?
+    } else {
+        StrRef::EMPTY
+    };
+    Ok(CustomCc { coding_start, coding_len: n as u8, has_text, text })
+}
+
 #[inline(never)]
 pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
     let header: u8 = (FORMAT_VERSION << 4)
@@ -47,18 +142,39 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
     if p.birth_days > MAX_DATE_DAYS || p.gender > 4 {
         return Err(malformed("invalid patient demographics"));
     }
+    w.write_bits((p.ngiven - 1) as u64, 2)?;
+    w.write_bits(p.birth_days as u64, 17)?;
+    w.write_bits(p.gender as u64, 3)?;
     push_text(&mut str_pool, model.text.slice_ref(p.family), MAX_NAME_LEN)?;
     for i in 0..p.ngiven as usize {
         push_text(&mut str_pool, model.text.slice_ref(at(&p.given, i)), MAX_NAME_LEN)?;
     }
-    w.write_bits((p.ngiven - 1) as u64, 2)?;
-    w.write_bits(p.birth_days as u64, 17)?;
-    w.write_bits(p.gender as u64, 3)?;
 
     // 2. Pulse Generator
     let g = &model.generator;
-    if g.device_type > 6 || g.mfr_code > MFR_CUSTOM || g.implant_days > MAX_DATE_DAYS || g.implant_site > 4 {
+    if !valid_enum_or_custom(g.device_type, DEVICE_TYPE_MAX_BUILTIN, DEVICE_TYPE_CUSTOM)
+        || g.mfr_code > MFR_CUSTOM
+        || g.implant_days > MAX_DATE_DAYS
+        || !valid_enum_or_custom(g.implant_site, IMPLANT_SITE_MAX_BUILTIN, IMPLANT_SITE_CUSTOM)
+    {
         return Err(malformed("invalid generator fields"));
+    }
+    w.write_bits(g.device_type as u64, 3)?;
+    w.write_bits(g.mfr_code as u64, 3)?;
+    w.write_bits(g.implant_days as u64, 17)?;
+    w.write_bits(g.implant_site as u64, 3)?;
+    w.write_bit(g.has_udi_di)?;
+    w.write_bit(g.has_udi_hr)?;
+    w.write_bit(g.has_center)?;
+    w.write_bit(g.ep.present)?;
+    if g.ep.present {
+        w.write_bit(g.ep.has_phone)?;
+    }
+    if g.device_type == DEVICE_TYPE_CUSTOM {
+        write_cc(&mut w, &mut str_pool, &model.text, &model.codings, g.device_type_cc)?;
+    }
+    if g.implant_site == IMPLANT_SITE_CUSTOM {
+        write_cc(&mut w, &mut str_pool, &model.text, &model.codings, g.implant_site_cc)?;
     }
     if g.mfr_code == MFR_CUSTOM {
         let s = model.text.slice_ref(g.mfr_custom);
@@ -84,33 +200,26 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
             push_text(&mut str_pool, model.text.slice_ref(g.ep.phone), MAX_PHONE_LEN)?;
         }
     }
-    w.write_bits(g.device_type as u64, 3)?;
-    w.write_bits(g.mfr_code as u64, 3)?;
-    w.write_bits(g.implant_days as u64, 17)?;
-    w.write_bits(g.implant_site as u64, 3)?;
-    w.write_bit(g.has_udi_di)?;
-    w.write_bit(g.has_udi_hr)?;
-    w.write_bit(g.has_center)?;
-    w.write_bit(g.ep.present)?;
-    if g.ep.present {
-        w.write_bit(g.ep.has_phone)?;
-    }
 
     // 3. MRI Safety
     let ms = &model.mri_safety;
-    if ms.status > 2 || ms.whole_body_allowed > 2 || ms.mri_mode_required > 2 || ms.abandoned_leads_present > 2 {
+    if !valid_enum_or_custom(ms.status, MRI_MR_SAFE, MRI_CUSTOM)
+        || ms.whole_body_allowed > 2
+        || ms.mri_mode_required > 2
+        || ms.abandoned_leads_present > 2
+    {
         return Err(malformed("invalid mriSafety enum"));
     }
-    if ms.has_note {
-        push_text(&mut str_pool, model.text.slice_ref(ms.conditions_note), MAX_NOTE_LEN)?;
-    }
-    w.write_bits(ms.status as u64, 2)?;
+    w.write_bits(ms.status as u64, 3)?;
     w.write_bit(ms.has_max_field)?;
     w.write_bits(ms.whole_body_allowed as u64, 2)?;
     w.write_bit(ms.has_max_sar)?;
     w.write_bits(ms.mri_mode_required as u64, 2)?;
     w.write_bits(ms.abandoned_leads_present as u64, 2)?;
     w.write_bit(ms.has_note)?;
+    if ms.status == MRI_CUSTOM {
+        write_cc(&mut w, &mut str_pool, &model.text, &model.codings, ms.status_cc)?;
+    }
     if ms.has_max_field {
         if ms.max_field_tenths < 1 || ms.max_field_tenths > 70 {
             return Err(malformed("mriSafety.maxFieldTeslaTenths out of range"));
@@ -123,6 +232,9 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
         }
         w.write_bits((ms.max_sar_tenths - 1) as u64, 7)?;
     }
+    if ms.has_note {
+        push_text(&mut str_pool, model.text.slice_ref(ms.conditions_note), MAX_NOTE_LEN)?;
+    }
 
     // 4. Leads
     if model.nleads as usize > MAX_LEADS {
@@ -133,8 +245,36 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
         let Some(l) = model.leads.get(i) else {
             return Err(malformed("lead index out of range"));
         };
-        if l.chamber > 5 || l.function > 2 || l.status > 3 || l.mfr_code > MFR_CUSTOM || l.polarity > 3 || l.implant_days > MAX_DATE_DAYS {
+        if !valid_enum_or_custom(l.chamber, CHAMBER_MAX_BUILTIN, CHAMBER_CUSTOM)
+            || !valid_enum_or_custom(l.function, LEAD_FUNC_MAX_BUILTIN, LEAD_FUNC_CUSTOM)
+            || !valid_enum_or_custom(l.status, LEAD_STATUS_UNKNOWN, LEAD_STATUS_CUSTOM)
+            || l.mfr_code > MFR_CUSTOM
+            || !valid_enum_or_custom(l.polarity, POLARITY_QUADRIPOLAR, POLARITY_CUSTOM)
+            || l.implant_days > MAX_DATE_DAYS
+        {
             return Err(malformed("invalid lead fields"));
+        }
+        w.write_bits(l.chamber as u64, 3)?;
+        w.write_bits(l.function as u64, 2)?;
+        w.write_bits(l.status as u64, 3)?;
+        w.write_bits(l.mfr_code as u64, 3)?;
+        w.write_bits(l.polarity as u64, 3)?;
+        let same_dt = l.implant_days == g.implant_days;
+        w.write_bit(same_dt)?;
+        if !same_dt {
+            w.write_bits(l.implant_days as u64, 17)?;
+        }
+        if l.chamber == CHAMBER_CUSTOM {
+            write_cc(&mut w, &mut str_pool, &model.text, &model.codings, l.chamber_cc)?;
+        }
+        if l.function == LEAD_FUNC_CUSTOM {
+            write_cc(&mut w, &mut str_pool, &model.text, &model.codings, l.function_cc)?;
+        }
+        if l.status == LEAD_STATUS_CUSTOM {
+            write_cc(&mut w, &mut str_pool, &model.text, &model.codings, l.status_cc)?;
+        }
+        if l.polarity == POLARITY_CUSTOM {
+            write_cc(&mut w, &mut str_pool, &model.text, &model.codings, l.polarity_cc)?;
         }
         if l.mfr_code == MFR_CUSTOM {
             let s = model.text.slice_ref(l.mfr_custom);
@@ -145,23 +285,17 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
         }
         push_text(&mut str_pool, model.text.slice_ref(l.model), MAX_MODEL_LEN)?;
         push_text(&mut str_pool, model.text.slice_ref(l.serial_number), MAX_SERIAL_LEN)?;
-
-        w.write_bits(l.chamber as u64, 3)?;
-        w.write_bits(l.function as u64, 2)?;
-        w.write_bits(l.status as u64, 2)?;
-        w.write_bits(l.mfr_code as u64, 3)?;
-        w.write_bits(l.polarity as u64, 2)?;
-        let same_dt = l.implant_days == g.implant_days;
-        w.write_bit(same_dt)?;
-        if !same_dt {
-            w.write_bits(l.implant_days as u64, 17)?;
-        }
     }
 
     // 5. Programmed Settings
     if model.settings.present {
         let s = &model.settings;
-        if s.pacing_mode > 11 || s.lower_rate_bpm < 30 || s.lower_rate_bpm > 150 || s.magnet_response > 3 || s.pacemaker_dependent > 2 {
+        if !valid_enum_or_custom(s.pacing_mode, PACING_MODE_MAX_BUILTIN, PACING_MODE_CUSTOM)
+            || s.lower_rate_bpm < 30
+            || s.lower_rate_bpm > 150
+            || !valid_enum_or_custom(s.magnet_response, MAGNET_OFF, MAGNET_CUSTOM)
+            || s.pacemaker_dependent > 2
+        {
             return Err(malformed("invalid settings fields"));
         }
         w.write_bits(s.pacing_mode as u64, 4)?;
@@ -170,8 +304,14 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
         w.write_bit(s.has_upper_sensor)?;
         w.write_bit(s.has_vt_zone)?;
         w.write_bit(s.has_vf_zone)?;
-        w.write_bits(s.magnet_response as u64, 2)?;
+        w.write_bits(s.magnet_response as u64, 3)?;
         w.write_bits(s.pacemaker_dependent as u64, 2)?;
+        if s.pacing_mode == PACING_MODE_CUSTOM {
+            write_cc(&mut w, &mut str_pool, &model.text, &model.codings, s.pacing_mode_cc)?;
+        }
+        if s.magnet_response == MAGNET_CUSTOM {
+            write_cc(&mut w, &mut str_pool, &model.text, &model.codings, s.magnet_response_cc)?;
+        }
         if s.has_upper_track {
             if s.upper_track_bpm < 80 || s.upper_track_bpm > 220 {
                 return Err(malformed("upperTrackBpm out of range"));
@@ -201,7 +341,10 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
     // 6. Latest Interrogation
     if model.interrogation.present {
         let ig = &model.interrogation;
-        if ig.date_days > MAX_DATE_DAYS || ig.battery_status > 2 || ig.nmeas as usize > MAX_LEAD_MEASUREMENTS {
+        if ig.date_days > MAX_DATE_DAYS
+            || !valid_enum_or_custom(ig.battery_status, BATTERY_MAX_BUILTIN, BATTERY_CUSTOM)
+            || ig.nmeas as usize > MAX_LEAD_MEASUREMENTS
+        {
             return Err(malformed("invalid interrogation fields"));
         }
         w.write_bits(ig.date_days as u64, 17)?;
@@ -211,6 +354,9 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
         w.write_bit(ig.has_atrial_burden)?;
         w.write_bit(ig.has_shock_count)?;
         w.write_bits(ig.nmeas as u64, 3)?;
+        if ig.battery_status == BATTERY_CUSTOM {
+            write_cc(&mut w, &mut str_pool, &model.text, &model.codings, ig.battery_status_cc)?;
+        }
         if ig.has_battery_pct {
             if ig.battery_pct > 100 {
                 return Err(malformed("batteryPct out of range"));
@@ -236,13 +382,18 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
             let Some(lm) = ig.measurements.get(i) else {
                 return Err(malformed("lead measurement index out of range"));
             };
-            if lm.chamber > 5 || (!lm.has_impedance && !lm.has_threshold && !lm.has_sensing) {
+            if !valid_enum_or_custom(lm.chamber, CHAMBER_MAX_BUILTIN, CHAMBER_CUSTOM)
+                || (!lm.has_impedance && !lm.has_threshold && !lm.has_sensing)
+            {
                 return Err(malformed("invalid lead measurement"));
             }
             w.write_bits(lm.chamber as u64, 3)?;
             w.write_bit(lm.has_impedance)?;
             w.write_bit(lm.has_threshold)?;
             w.write_bit(lm.has_sensing)?;
+            if lm.chamber == CHAMBER_CUSTOM {
+                write_cc(&mut w, &mut str_pool, &model.text, &model.codings, lm.chamber_cc)?;
+            }
             if lm.has_impedance {
                 if lm.impedance_ohms < 100 || lm.impedance_ohms > 3000 {
                     return Err(malformed("impedanceOhms out of range"));
@@ -355,10 +506,23 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
     let has_ep = r.read_bit()?;
     let has_ep_phone = if has_ep { r.read_bit()? } else { false };
 
-    if device_type > 6 || mfr_code > MFR_CUSTOM || implant_days > MAX_DATE_DAYS || implant_site > 4 {
+    if !valid_enum_or_custom(device_type, DEVICE_TYPE_MAX_BUILTIN, DEVICE_TYPE_CUSTOM)
+        || mfr_code > MFR_CUSTOM
+        || implant_days > MAX_DATE_DAYS
+        || !valid_enum_or_custom(implant_site, IMPLANT_SITE_MAX_BUILTIN, IMPLANT_SITE_CUSTOM)
+    {
         return Err(malformed("invalid generator fields"));
     }
     model.generator.device_type = device_type;
+    if device_type == DEVICE_TYPE_CUSTOM {
+        model.generator.device_type_cc =
+            read_cc(&mut r, &mut str_pool, m, &mut model.text, &mut model.codings)?;
+    }
+    model.generator.implant_site = implant_site;
+    if implant_site == IMPLANT_SITE_CUSTOM {
+        model.generator.implant_site_cc =
+            read_cc(&mut r, &mut str_pool, m, &mut model.text, &mut model.codings)?;
+    }
     model.generator.mfr_code = mfr_code;
     if mfr_code == MFR_CUSTOM {
         let custom = pull_text(&mut str_pool, m, &mut model.text, MAX_MFR_LEN)?;
@@ -370,7 +534,6 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
     model.generator.model = pull_text(&mut str_pool, m, &mut model.text, MAX_MODEL_LEN)?;
     model.generator.serial_number = pull_text(&mut str_pool, m, &mut model.text, MAX_SERIAL_LEN)?;
     model.generator.implant_days = implant_days;
-    model.generator.implant_site = implant_site;
     if has_udi_di {
         model.generator.has_udi_di = true;
         model.generator.udi_di = pull_text(&mut str_pool, m, &mut model.text, MAX_UDI_DI_LEN)?;
@@ -393,20 +556,28 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
     }
 
     // 3. MRI Safety
-    let mri_status = r.read_bits(2)? as u8;
+    let mri_status = r.read_bits(3)? as u8;
     let has_max_field = r.read_bit()?;
     let whole_body = r.read_bits(2)? as u8;
     let has_max_sar = r.read_bit()?;
     let mri_mode_req = r.read_bits(2)? as u8;
     let abandoned_leads = r.read_bits(2)? as u8;
     let has_note = r.read_bit()?;
-    if mri_status > 2 || whole_body > 2 || mri_mode_req > 2 || abandoned_leads > 2 {
+    if !valid_enum_or_custom(mri_status, MRI_MR_SAFE, MRI_CUSTOM)
+        || whole_body > 2
+        || mri_mode_req > 2
+        || abandoned_leads > 2
+    {
         return Err(malformed("invalid mriSafety enum"));
     }
     model.mri_safety.status = mri_status;
     model.mri_safety.whole_body_allowed = whole_body;
     model.mri_safety.mri_mode_required = mri_mode_req;
     model.mri_safety.abandoned_leads_present = abandoned_leads;
+    if mri_status == MRI_CUSTOM {
+        model.mri_safety.status_cc =
+            read_cc(&mut r, &mut str_pool, m, &mut model.text, &mut model.codings)?;
+    }
     if has_max_field {
         let v = r.read_bits(7)? as u8;
         if v > 69 {
@@ -437,11 +608,16 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
     for i in 0..nleads as usize {
         let chamber = r.read_bits(3)? as u8;
         let function = r.read_bits(2)? as u8;
-        let status = r.read_bits(2)? as u8;
+        let status = r.read_bits(3)? as u8;
         let lmfr_code = r.read_bits(3)? as u8;
-        let polarity = r.read_bits(2)? as u8;
+        let polarity = r.read_bits(3)? as u8;
         let same_dt = r.read_bit()?;
-        if chamber > 5 || function > 2 || lmfr_code > MFR_CUSTOM {
+        if !valid_enum_or_custom(chamber, CHAMBER_MAX_BUILTIN, CHAMBER_CUSTOM)
+            || !valid_enum_or_custom(function, LEAD_FUNC_MAX_BUILTIN, LEAD_FUNC_CUSTOM)
+            || !valid_enum_or_custom(status, LEAD_STATUS_UNKNOWN, LEAD_STATUS_CUSTOM)
+            || lmfr_code > MFR_CUSTOM
+            || !valid_enum_or_custom(polarity, POLARITY_QUADRIPOLAR, POLARITY_CUSTOM)
+        {
             return Err(malformed("invalid lead fields"));
         }
         let limplant_days = if same_dt {
@@ -452,6 +628,26 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
                 return Err(malformed("invalid or non-canonical lead implant date"));
             }
             d
+        };
+        let chamber_cc = if chamber == CHAMBER_CUSTOM {
+            read_cc(&mut r, &mut str_pool, m, &mut model.text, &mut model.codings)?
+        } else {
+            CustomCc::default()
+        };
+        let function_cc = if function == LEAD_FUNC_CUSTOM {
+            read_cc(&mut r, &mut str_pool, m, &mut model.text, &mut model.codings)?
+        } else {
+            CustomCc::default()
+        };
+        let status_cc = if status == LEAD_STATUS_CUSTOM {
+            read_cc(&mut r, &mut str_pool, m, &mut model.text, &mut model.codings)?
+        } else {
+            CustomCc::default()
+        };
+        let polarity_cc = if polarity == POLARITY_CUSTOM {
+            read_cc(&mut r, &mut str_pool, m, &mut model.text, &mut model.codings)?
+        } else {
+            CustomCc::default()
         };
         let lmfr_custom = if lmfr_code == MFR_CUSTOM {
             let custom = pull_text(&mut str_pool, m, &mut model.text, MAX_MFR_LEN)?;
@@ -469,14 +665,18 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
             i,
             CiedLead {
                 chamber,
+                chamber_cc,
                 function,
+                function_cc,
                 status,
+                status_cc,
                 mfr_code: lmfr_code,
                 mfr_custom: lmfr_custom,
                 model: lmodel,
                 serial_number: lserial,
                 implant_days: limplant_days,
                 polarity,
+                polarity_cc,
             },
         );
     }
@@ -489,9 +689,13 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
         let has_upper_sensor = r.read_bit()?;
         let has_vt_zone = r.read_bit()?;
         let has_vf_zone = r.read_bit()?;
-        let magnet_response = r.read_bits(2)? as u8;
+        let magnet_response = r.read_bits(3)? as u8;
         let pacemaker_dependent = r.read_bits(2)? as u8;
-        if pacing_mode > 11 || lower_off > 120 || pacemaker_dependent > 2 {
+        if !valid_enum_or_custom(pacing_mode, PACING_MODE_MAX_BUILTIN, PACING_MODE_CUSTOM)
+            || lower_off > 120
+            || !valid_enum_or_custom(magnet_response, MAGNET_OFF, MAGNET_CUSTOM)
+            || pacemaker_dependent > 2
+        {
             return Err(malformed("invalid settings fields"));
         }
         model.settings.present = true;
@@ -499,6 +703,14 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
         model.settings.lower_rate_bpm = lower_off + 30;
         model.settings.magnet_response = magnet_response;
         model.settings.pacemaker_dependent = pacemaker_dependent;
+        if pacing_mode == PACING_MODE_CUSTOM {
+            model.settings.pacing_mode_cc =
+                read_cc(&mut r, &mut str_pool, m, &mut model.text, &mut model.codings)?;
+        }
+        if magnet_response == MAGNET_CUSTOM {
+            model.settings.magnet_response_cc =
+                read_cc(&mut r, &mut str_pool, m, &mut model.text, &mut model.codings)?;
+        }
         if has_upper_track {
             let v = r.read_bits(8)? as u8;
             if v > 140 {
@@ -542,13 +754,20 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
         let has_atrial_burden = r.read_bit()?;
         let has_shock_count = r.read_bit()?;
         let nmeas = r.read_bits(3)? as u8;
-        if date_days > MAX_DATE_DAYS || battery_status > 2 || nmeas as usize > MAX_LEAD_MEASUREMENTS {
+        if date_days > MAX_DATE_DAYS
+            || !valid_enum_or_custom(battery_status, BATTERY_MAX_BUILTIN, BATTERY_CUSTOM)
+            || nmeas as usize > MAX_LEAD_MEASUREMENTS
+        {
             return Err(malformed("invalid interrogation fields"));
         }
         model.interrogation.present = true;
         model.interrogation.date_days = date_days;
         model.interrogation.battery_status = battery_status;
         model.interrogation.nmeas = nmeas;
+        if battery_status == BATTERY_CUSTOM {
+            model.interrogation.battery_status_cc =
+                read_cc(&mut r, &mut str_pool, m, &mut model.text, &mut model.codings)?;
+        }
         if has_battery_pct {
             let v = r.read_bits(7)? as u8;
             if v > 100 {
@@ -577,22 +796,38 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
             model.interrogation.has_shock_count = true;
             model.interrogation.shock_count_12m = r.read_bits(8)? as u8;
         }
-        let mut chamber_mask = 0u8;
         for i in 0..nmeas as usize {
             let chamber = r.read_bits(3)? as u8;
             let has_imp = r.read_bit()?;
             let has_thr = r.read_bit()?;
             let has_sen = r.read_bit()?;
-            if chamber > 5 || (!has_imp && !has_thr && !has_sen) {
+            if !valid_enum_or_custom(chamber, CHAMBER_MAX_BUILTIN, CHAMBER_CUSTOM)
+                || (!has_imp && !has_thr && !has_sen)
+            {
                 return Err(malformed("invalid lead measurement"));
             }
-            let bit = 1u8 << chamber;
-            if (chamber_mask & bit) != 0 {
-                return Err(malformed("duplicate chamber in leadMeasurements"));
+            let chamber_cc = if chamber == CHAMBER_CUSTOM {
+                read_cc(&mut r, &mut str_pool, m, &mut model.text, &mut model.codings)?
+            } else {
+                CustomCc::default()
+            };
+            for prev in 0..i {
+                if let Some(p) = model.interrogation.measurements.get(prev) {
+                    if chambers_equal(
+                        &model.text,
+                        &model.codings,
+                        p.chamber,
+                        p.chamber_cc,
+                        chamber,
+                        chamber_cc,
+                    ) {
+                        return Err(malformed("duplicate chamber in leadMeasurements"));
+                    }
+                }
             }
-            chamber_mask |= bit;
             let mut lm = LeadMeasurement {
                 chamber,
+                chamber_cc,
                 has_impedance: has_imp,
                 impedance_ohms: 0,
                 has_threshold: has_thr,

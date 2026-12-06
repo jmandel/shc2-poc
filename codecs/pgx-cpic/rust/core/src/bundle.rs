@@ -3,7 +3,7 @@
 
 use crate::cpic::{alerts_for, AlertRule, GeneDef, Phenotype, GENES, NUM_GENES};
 use crate::util::*;
-use crate::wire::{Panel, ShLink};
+use crate::wire::{CodeableConcept, Coding, CustomGeneCall, Panel, ShLink};
 
 const CPIC_DERIVED_META: &[u8] = b",\"meta\":{\"tag\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/codec-provenance\",\"code\":\"codec-derived\",\"display\":\"Synthesized by deterministic WASM codec from CPIC guideline snapshot\"}]}";
 const CPIC_SNAPSHOT_NOTE: &[u8] = b" [CPIC guideline snapshot 2026-03 (immutable codec table)]";
@@ -127,9 +127,10 @@ pub fn render_bundle<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
     if has_lab {
         b.ws(m, b",\"performer\":[{\"reference\":\"resource:1\"}]");
     }
+    let total_tested = n_tested + p.custom_len;
     b.ws(m, b",\"result\":[");
     let mut ti = 0;
-    while ti < n_tested {
+    while ti < total_tested {
         if ti > 0 {
             b.wb(m, b',');
         }
@@ -143,7 +144,7 @@ pub fn render_bundle<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
         ti += 1;
     }
     b.ws(m, b"],\"conclusion\":\"");
-    b.wu(m, n_tested as u64);
+    b.wu(m, total_tested as u64);
     b.ws(m, b" CPIC pharmacogenes analyzed; ");
     let total_alerts = high_alerts + mod_alerts + low_alerts;
     b.wu(m, total_alerts);
@@ -174,6 +175,23 @@ pub fn render_bundle<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
         b.wb(m, b'}');
 
         ti += 1;
+    }
+
+    // 4b. Custom escaped genes (Genotype + Indeterminate Phenotype, 0 derived CPIC alerts)
+    let mut ci = 0;
+    while ci < p.custom_len {
+        let cg = p.custom_calls.get(ci).copied().unwrap_or(CustomGeneCall::empty());
+        let geno_ref = obs_base + (n_tested + ci) * 2;
+
+        start_entry(m, &mut b, &mut entry_idx);
+        emit_custom_genotype_obs(m, &mut b, ci + 1, &cg, &test_date, has_lab);
+        b.wb(m, b'}');
+
+        start_entry(m, &mut b, &mut entry_idx);
+        emit_custom_phenotype_obs(m, &mut b, ci + 1, &cg, geno_ref, &test_date, has_lab);
+        b.wb(m, b'}');
+
+        ci += 1;
     }
 
     // 5. Deterministically expanded CPIC DetectedIssue clinical drug-safety alerts
@@ -337,6 +355,139 @@ fn emit_phenotype_obs<M: Mem>(
     b.wu(m, geno_ref as u64);
     b.ws(m, b"\"}],");
     emit_gene_component(m, b, g);
+    b.wb(m, b'}');
+}
+
+#[inline(never)]
+fn emit_codeable_concept<M: Mem>(m: &mut M, b: &mut Buf, cc: &CodeableConcept) {
+    b.wb(m, b'{');
+    let has_coding = cc.ncodings > 0;
+    if has_coding {
+        b.ws(m, b"\"coding\":[");
+        let mut i = 0;
+        while i < cc.ncodings {
+            if i > 0 {
+                b.wb(m, b',');
+            }
+            let c = cc.codings.get(i).copied().unwrap_or(Coding::empty());
+            b.wb(m, b'{');
+            let mut need_comma = false;
+            if let Some(sys) = c.system {
+                b.ws(m, b"\"system\":");
+                b.wj(m, sys);
+                need_comma = true;
+            }
+            if let Some(code) = c.code {
+                if need_comma {
+                    b.wb(m, b',');
+                }
+                b.ws(m, b"\"code\":");
+                b.wj(m, code);
+                need_comma = true;
+            }
+            if let Some(disp) = c.display {
+                if need_comma {
+                    b.wb(m, b',');
+                }
+                b.ws(m, b"\"display\":");
+                b.wj(m, disp);
+            }
+            b.wb(m, b'}');
+            i += 1;
+        }
+        b.wb(m, b']');
+    }
+    if let Some(txt) = cc.text {
+        if has_coding {
+            b.wb(m, b',');
+        }
+        b.ws(m, b"\"text\":");
+        b.wj(m, txt);
+    }
+    b.wb(m, b'}');
+}
+
+#[inline(never)]
+fn emit_custom_gene_component<M: Mem>(m: &mut M, b: &mut Buf, cc: &CodeableConcept) {
+    b.ws(m, b"\"component\":[{\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"48018-6\",\"display\":\"Gene studied [ID]\"}]},\"valueCodeableConcept\":");
+    emit_codeable_concept(m, b, cc);
+    b.ws(m, b"}]");
+}
+
+#[inline(never)]
+fn emit_custom_obs_head<M: Mem>(
+    m: &mut M,
+    b: &mut Buf,
+    prefix: &[u8],
+    custom_num: usize,
+    loinc_code: &[u8],
+    loinc_display: &[u8],
+    test_date: &[u8; 10],
+    has_lab: bool,
+    derived: bool,
+) {
+    b.ws(m, b"{\"resourceType\":\"Observation\",\"id\":\"");
+    b.ws(m, prefix);
+    b.wu(m, custom_num as u64);
+    b.wb(m, b'"');
+    if derived {
+        b.ws(m, CPIC_DERIVED_META);
+    }
+    b.ws(m, b",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"laboratory\",\"display\":\"Laboratory\"}]},{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/v2-0074\",\"code\":\"GE\",\"display\":\"Genetics\"}]}],\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"");
+    b.ws(m, loinc_code);
+    b.ws(m, b"\",\"display\":\"");
+    b.ws(m, loinc_display);
+    b.ws(m, b"\"}]},\"subject\":{\"reference\":\"resource:0\"},\"effectiveDateTime\":\"");
+    b.ws(m, test_date);
+    b.wb(m, b'"');
+    if has_lab {
+        b.ws(m, b",\"performer\":[{\"reference\":\"resource:1\"}]");
+    }
+}
+
+#[inline(never)]
+fn emit_custom_genotype_obs<M: Mem>(
+    m: &mut M,
+    b: &mut Buf,
+    custom_num: usize,
+    cg: &CustomGeneCall,
+    test_date: &[u8; 10],
+    has_lab: bool,
+) {
+    emit_custom_obs_head(m, b, b"geno-custom-", custom_num, b"84413-4", b"Genotype display name", test_date, has_lab, false);
+    b.ws(m, b",\"valueCodeableConcept\":{\"text\":");
+    b.wj(m, cg.diplotype);
+    b.ws(m, b"},");
+    emit_custom_gene_component(m, b, &cg.gene);
+    b.wb(m, b'}');
+}
+
+#[inline(never)]
+fn emit_custom_phenotype_obs<M: Mem>(
+    m: &mut M,
+    b: &mut Buf,
+    custom_num: usize,
+    cg: &CustomGeneCall,
+    geno_ref: usize,
+    test_date: &[u8; 10],
+    has_lab: bool,
+) {
+    let pm = Phenotype::Indeterminate.meta();
+    emit_custom_obs_head(m, b, b"pheno-custom-", custom_num, b"53040-2", b"Genetic variant interpretation", test_date, has_lab, true);
+    b.ws(m, b",\"valueCodeableConcept\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"");
+    b.ws(m, pm.loinc_code.as_bytes());
+    b.ws(m, b"\",\"display\":\"");
+    b.ws(m, pm.loinc_display.as_bytes());
+    b.ws(m, b"\"}],\"text\":\"");
+    b.ws(m, pm.display.as_bytes());
+    b.ws(m, b"\"},\"interpretation\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation\",\"code\":\"");
+    b.ws(m, pm.interp_code.as_bytes());
+    b.ws(m, b"\",\"display\":\"");
+    b.ws(m, pm.interp_display.as_bytes());
+    b.ws(m, b"\"}]}],\"derivedFrom\":[{\"reference\":\"resource:");
+    b.wu(m, geno_ref as u64);
+    b.ws(m, b"\"}],");
+    emit_custom_gene_component(m, b, &cg.gene);
     b.wb(m, b'}');
 }
 

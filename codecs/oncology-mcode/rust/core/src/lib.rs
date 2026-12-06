@@ -22,7 +22,8 @@ pub fn encode<M: Mem>(m: &mut M, input: &[u8]) -> Out {
 
 fn encode_inner<M: Mem>(m: &mut M, input: &[u8]) -> shc2_codec_kit::R<&'static [u8]> {
     let mut text = shc2_codec_kit::Buf::new(m, 1024)?;
-    let summary = json::parse_model_json(m, input, &mut text)?;
+    let mut summary = model::OncologySummary::default();
+    json::parse_model_json(m, input, &mut text, &mut summary)?;
     wire::encode_wire(m, &summary, &text)
 }
 
@@ -36,6 +37,7 @@ pub fn decode<M: Mem>(m: &mut M, input: &[u8]) -> Out {
 
 fn decode_inner<M: Mem>(m: &mut M, input: &[u8]) -> shc2_codec_kit::R<&'static [u8]> {
     let mut text = shc2_codec_kit::Buf::new(m, 1024)?;
-    let summary = wire::decode_wire(m, input, &mut text)?;
+    let mut summary = model::OncologySummary::default();
+    wire::decode_wire(m, input, &mut text, &mut summary)?;
     bundle::render_output(m, &summary, &text)
 }

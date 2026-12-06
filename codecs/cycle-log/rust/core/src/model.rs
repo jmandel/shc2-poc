@@ -334,7 +334,7 @@ pub fn is_valid_unit(s: &[u8]) -> bool {
 #[derive(Clone, Copy, Default)]
 pub struct Cond {
     pub code: u32,
-    pub status: u8, // 0=none, 1=active, 2=resolved
+    pub status: u8, // 0=none, 1..=6 = COND_STATUS_NAMES[status-1]
     pub onset: u32, // PDATE
 }
 impl Pod for Cond {}
@@ -496,6 +496,9 @@ pub struct Model {
     // Custom series
     pub custom: [CustomSer; MAX_CUSTOM],
     pub ncustom: usize,
+    // Embedded SMART Health Link
+    pub shlink: shc2_codec_kit::ShlInput,
+    pub shl_buf: shc2_codec_kit::Buf,
 }
 
 impl Model {
@@ -537,7 +540,19 @@ impl Model {
             meds: Av::empty(),
             custom: core::array::from_fn(|_| CustomSer::empty()),
             ncustom: 0,
+            shlink: shc2_codec_kit::ShlInput::default(),
+            shl_buf: shc2_codec_kit::Buf { b: &mut [], n: 0, oom: false },
         }
+    }
+
+    pub fn has_clinical(&self) -> bool {
+        self.has_dated
+            || self.reduced
+            || self.has_exp
+            || self.pat_on
+            || self.src_on
+            || self.conds.n > 0
+            || self.procs.n > 0
     }
 
     /// Min and max day across all daily series, intervals (start/end), and answers (NOT procedures/conditions/birthDate/exportedAt).
@@ -680,7 +695,7 @@ impl Model {
         let mut n = self.conds.n + self.ivs.n + self.procs.n + self.ans.n;
         for i in 0..self.bleeding.n {
             let v = self.bleeding.get(i).val;
-            n += if v == 0 || v == 2 { 1 } else { 2 };
+            n += if v >= 0 && v != 0 && v != 2 { 2 } else { 1 };
         }
         n += self.volume.n + self.pain.n + self.symptoms.n + self.bbt.n + self.skin.n + self.sleep.n + self.pill.n + self.meds.n;
         for k in 0..7 { n += self.coded[k].n; }
@@ -710,6 +725,28 @@ impl Model {
         if self.skin.n == 0 { self.skin_on = false; }
 
         // Canonicalize any escape concepts that match built-in values (guards against non-canonical cards on decode)
+        for i in 0..self.bleeding.n {
+            let mut it = self.bleeding.get(i);
+            if it.val < 0 {
+                let cid = (-it.val - 1) as u32;
+                let s_b = cs.sys_bytes(cid);
+                let c_b = cs.code_bytes(cid);
+                if s_b == CS_V2.as_bytes() {
+                    let mapped = match c_b {
+                        b"flow-none" => Some(1i64),
+                        b"flow-spotting" => Some(3i64),
+                        b"flow-light" => Some(4i64),
+                        b"flow-moderate" => Some(5i64),
+                        b"flow-heavy" => Some(6i64),
+                        _ => None,
+                    };
+                    if let Some(v) = mapped {
+                        it.val = v;
+                        self.bleeding.set(i, it);
+                    }
+                }
+            }
+        }
         for k in 0..7 {
             let n_lv = level_count(k);
             for i in 0..self.coded[k].n {
@@ -878,7 +915,7 @@ impl Model {
                 })
             })
         };
-        sort_scalar(mem, &mut self.bleeding, None)?;
+        sort_scalar(mem, &mut self.bleeding, Some(0))?;
         sort_scalar(mem, &mut self.volume, None)?;
         sort_scalar(mem, &mut self.pain, None)?;
         sort_scalar(mem, &mut self.sleep, None)?;

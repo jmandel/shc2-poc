@@ -14,15 +14,15 @@
  * conditions Conditions, and the source application one Device.
  */
 import {
-  BLEEDING, CODED_SERIES, CONDITION_KEY_BY_KIND, CONDITION_KIND_BY_KEY, EXCLUDE_REASON, EXCLUDE_REASON_BY_KEY,
+  BLEEDING, CODED_SERIES, CONDITION_KEY_BY_KIND, CONDITION_KIND_BY_KEY, CONDITION_STATUS, EXCLUDE_REASON, EXCLUDE_REASON_BY_KEY,
   EXCLUDE_REASON_COMP, EXCLUDE_REASON_KEY, EXCLUDED_COMP, FLOW_VALUE, INTERVAL_CODE, LEVELS, LEVEL_NAMES,
   MEDICATION_KEY_BY_KIND, MEDICATION_KIND_BY_KEY, OBS, PROCEDURE, PROCEDURE_CODE, QUESTIONS, QUESTION_NAMES,
   R4_VITAL_SIGN_CODES, SYMPTOM_KEY_BY_KIND, SYMPTOM_KIND_BY_KEY, SYS, VITAL_SIGNS, answerKey, answerNames,
-  canonInstant, ccToKey, codingToKey, conceptKey, datePart, emptyModel, errors, instantProblem, isBuiltinDisplayKey,
+  canonInstant, ccToKey, codingToKey, conceptKey, datePart, emptyModel, errors, hasClinicalContent, instantProblem, isBuiltinDisplayKey,
   isCodedQuestion, isTextOnlyKey, normalize, parseConcept, textOnlyKey, toFhirDateTime, toFhirInstant,
   type Bbt, type Bleeding, type Code, type CodeableConcept, type ConceptKey, type CustomComponent,
   type CustomComponentsEntry, type CustomComponentValue, type CycleLog, type DateTime, type FhirDateTime,
-  type Interval, type MedDose, type Procedure, type Question, type SkinTemp, type TempEntry,
+  type Interval, type MedDose, type Procedure, type Question, type ShlInput, type SkinTemp, type TempEntry,
 } from "./model.ts";
 
 type Json = any;
@@ -156,8 +156,12 @@ export function toBundle(model: CycleLog): Json {
   (m.bleeding ?? []).forEach((e, j) => {
     const d = datePart(e.date);
     const b = e.value;
-    push(d, RANK.bleeding, 2 * j, booleanFact(ccOf(OBS.bleeding), effDate(e.date), b !== "no-bleeding" && b !== "flow-none"));
-    if (FLOW_VALUE[b]) push(d, RANK.bleeding, 2 * j + 1, codedKeyFact(ccOf(OBS.flow), effDate(e.date), FLOW_VALUE[b]));
+    if (typeof b === "string") {
+      push(d, RANK.bleeding, 2 * j, booleanFact(ccOf(OBS.bleeding), effDate(e.date), b !== "no-bleeding" && b !== "flow-none"));
+      if (FLOW_VALUE[b]) push(d, RANK.bleeding, 2 * j + 1, codedKeyFact(ccOf(OBS.flow), effDate(e.date), FLOW_VALUE[b]));
+    } else {
+      push(d, RANK.bleeding, 2 * j + 1, obs(ccOf(OBS.flow), effDate(e.date), { valueCodeableConcept: ccFromModel(b) }));
+    }
   });
   (m.volume ?? []).forEach((e, j) => push(datePart(e.date), RANK.volume, j, quantityFact(ccOf(OBS.volume), effDate(e.date), e.value, "mL")));
   (m.pain ?? []).forEach((e, j) => push(datePart(e.date), RANK.pain, j, quantityFact(ccOf(OBS.pain), effDate(e.date), e.value, "{score}")));
@@ -281,6 +285,40 @@ export function stringify(v: Json): string {
   for (const k of keys) if (!KEY_RANK.has(k)) throw new Error(`key ${k} is not part of the canonical form`);
   keys.sort((a, b) => KEY_RANK.get(a)! - KEY_RANK.get(b)!);
   return `{${keys.map((k) => `${JSON.stringify(k)}:${stringify(v[k])}`).join(",")}}`;
+}
+
+/** Canonical minified JSON for an embedded `ShlInput`, matching `shc2_codec_kit::emit_shlink_json`. */
+export function stringifyShlink(shl: ShlInput): string {
+  const parts = [`"url":${JSON.stringify(shl.url)}`, `"key":${JSON.stringify(shl.key)}`];
+  if (shl.exp != null) parts.push(`"exp":${JSON.stringify(shl.exp)}`);
+  if (shl.flag != null) parts.push(`"flag":${JSON.stringify(shl.flag)}`);
+  if (shl.label != null) parts.push(`"label":${JSON.stringify(shl.label)}`);
+  return `{${parts.join(",")}}`;
+}
+
+/**
+ * Exact decoded card contents emitted by `cycle-log.wasm`'s `shc_decode`:
+ * - clinical only (no `shlink`): bare FHIR R4 `Bundle`
+ * - clinical + `shlink`: `{ bundle, shlink }`
+ * - `{ shlink }` only (no clinical fields): `{ shlink }`
+ */
+export function toCardContents(model: CycleLog): Json {
+  const errs = errors(model);
+  if (errs.length) throw new Error(`invalid model: ${errs.slice(0, 5).map((e) => `${e.path}: ${e.message}`).join("; ")}`);
+  const m = normalize(model);
+  if (!m.shlink) return toBundle(m);
+  if (!hasClinicalContent(m)) return { shlink: m.shlink };
+  return { bundle: toBundle(m), shlink: m.shlink };
+}
+
+/** Canonical minified JSON string matching `cycle-log.wasm`'s `shc_decode` byte-for-byte. */
+export function stringifyCardContents(model: CycleLog): string {
+  const errs = errors(model);
+  if (errs.length) throw new Error(`invalid model: ${errs.slice(0, 5).map((e) => `${e.path}: ${e.message}`).join("; ")}`);
+  const m = normalize(model);
+  if (!m.shlink) return stringify(toBundle(m));
+  if (!hasClinicalContent(m)) return `{"shlink":${stringifyShlink(m.shlink)}}`;
+  return `{"bundle":${stringify(toBundle(m))},"shlink":${stringifyShlink(m.shlink)}}`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -485,7 +523,7 @@ export function fromBundle(bundle: Json): CycleLog {
     if (r?.resourceType === "Condition") {
       if (JSON.stringify(r.asserter) !== JSON.stringify(SUBJECT)) throw new Error("Condition.asserter must be the Patient");
       const status = r.clinicalStatus ? r.clinicalStatus.coding?.[0]?.code : undefined;
-      if (r.clinicalStatus && (Object.keys(r.clinicalStatus).some((k) => k !== "coding") || r.clinicalStatus.coding?.length !== 1 || Object.keys(r.clinicalStatus.coding[0] ?? {}).some((k) => k !== "system" && k !== "code") || r.clinicalStatus.coding[0].system !== SYS.conditionClinical || !["active", "resolved"].includes(status))) throw new Error("unsupported Condition.clinicalStatus");
+      if (r.clinicalStatus && (Object.keys(r.clinicalStatus).some((k) => k !== "coding") || r.clinicalStatus.coding?.length !== 1 || Object.keys(r.clinicalStatus.coding[0] ?? {}).some((k) => k !== "system" && k !== "code") || r.clinicalStatus.coding[0].system !== SYS.conditionClinical || !(CONDITION_STATUS as readonly string[]).includes(status))) throw new Error("unsupported Condition.clinicalStatus");
       const cc = cCC(r.code);
       const kind = isCodedOnly(cc) ? CONDITION_KIND_BY_KEY.get(codingToKey(cc.coding[0])) : undefined;
       (m.conditions ??= []).push({ code: kind ?? cc, ...(status ? { status } : {}), ...(r.onsetDateTime ? { onset: r.onsetDateTime } : {}) });
@@ -558,8 +596,8 @@ export function fromBundle(bundle: Json): CycleLog {
       const vc = cCC(r.valueCodeableConcept);
       const vk = ccToKey(vc);
       const f = isCodedOnly(vc) ? Object.keys(FLOW_VALUE).find((x) => FLOW_VALUE[x] === vk) : undefined;
-      if (!f) throw new Error(`unknown flow ${vk}`);
-      flowSeen.push({ dt, f });
+      if (f) flowSeen.push({ dt, f });
+      else pushObs("bleeding", dt, vc);
     } else if (name === "pain") pushObs("pain", dt, r.valueQuantity.value);
     else if (name === "symptom") {
       const vc = cCC(r.valueCodeableConcept);

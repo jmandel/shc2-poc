@@ -119,8 +119,8 @@ Used by `results`, `vitalSigns`, `socialHistory`, and `pregnancy`:
 - `code` (`CodeableConcept`)
 - `date` (`CompactDate`)
 - `val_kind` (`2` bits): `0` = none, `1` = `Quantity`, `2` = `CodeableConcept`, `3` = non-empty `valueString` (`<= 512` B) from `str_pool`.
-- `interpretation` (`3` bits): `0` = none, `1` = `N`, `2` = `H`, `3` = `L`, `4` = `HH`, `5` = `LL`, `6` = `A` (`7` returns `MALFORMED`).
-- `category` (`1` bit): `0` = auto/laboratory, `1` = imaging.
+- `interpretation` (`3` bits): `0` = none, `1` = `N`, `2` = `H`, `3` = `L`, `4` = `HH`, `5` = `LL`, `6` = `A`, `7` = custom `CodeableConcept` (immediately followed by `CodeableConcept`). Any custom `CodeableConcept` canonically equivalent to one of the 6 fast-path `v3-ObservationInterpretation` codes (single coding, no `text`, omitted or official display) MUST fold to `1..=6` (encoding it via `7` is rejected as non-canonical `MALFORMED`).
+- `category` (`2` bits, present in `results` only; omitted in `vitalSigns`, `socialHistory`, and `pregnancy`, which emit fixed categories): `0` = laboratory (default), `1` = imaging, `2` = custom `CodeableConcept` (immediately followed by `CodeableConcept`); `3` returns `MALFORMED`. Any custom `CodeableConcept` canonically equivalent to `observation-category|laboratory` (`"Laboratory"`) or `observation-category|imaging` (`"Imaging"`) (single coding, no `text`, omitted or official display) MUST fold to `0` or `1`.
 
 ## 6. Clinical Section Layout (`has_clinical == 1`)
 
@@ -140,18 +140,18 @@ When `has_clinical == 1`, the structured bit-stream begins with:
 
 | Bit | Section | Max Items | Item Wire Layout |
 |---:|---|---:|---|
-| `0` | `problems` | 64 | `code` (CC), `clinical_status` (`3`b: `0`=none, `1`=active, `2`=resolved, `3`=inactive, `4`=remission), `verification_status` (`2`b: `0`=none, `1`=confirmed, `2`=provisional, `3`=refuted), `severity` (`2`b: `0`=none, `1`=mild, `2`=moderate, `3`=severe), `onset` (`OptDate`). |
+| `0` | `problems` | 64 | `code` (CC), `clinical_status` (`3`b: `0`=none, `1`=active, `2`=recurrence, `3`=relapse, `4`=inactive, `5`=remission, `6`=resolved; `7`=`MALFORMED`), `verification_status` (`3`b: `0`=none, `1`=unconfirmed, `2`=provisional, `3`=differential, `4`=confirmed, `5`=refuted, `6`=entered-in-error; `7`=`MALFORMED`), `severity` (`3`b: `0`=none, `1`=mild, `2`=moderate, `3`=severe, `4`=custom CC followed by CC; `5..=7`=`MALFORMED`; canonical SNOMED `255604002`/`6736007`/`24484000` with omitted or official `"Mild"`/`"Moderate"`/`"Severe"` display and no `text` MUST fold to `1..=3`), `onset` (`OptDate`). |
 | `1` | `allergies` | 64 | `code` (CC), `clinical_status` (`2`b: `0`=none, `1`=active, `2`=resolved, `3`=inactive), `category` (`3`b: `0`=none, `1`=food, `2`=medication, `3`=environment, `4`=biologic), `criticality` (`2`b: `0`=none, `1`=low, `2`=high, `3`=unable-to-assess), `has_reaction` (`1`b; if `1`, CC), `severity` (`2`b: `0..=3`), `onset` (`OptDate`). |
-| `2` | `medications` | 64 | `code` (CC), `status` (`2`b: `0`=active, `1`=completed, `2`=stopped, `3`=intended), `has_dose` (`1`b; if `1`, `Quantity`), `has_route` (`1`b; if `1`, CC), `has_dose_form` (`1`b; if `1`, CC), `has_frequency` (`1`b; if `1`, non-empty `<= 512` B from `str_pool`), `start` (`OptDate`), `has_note` (`1`b; if `1`, non-empty `<= 512` B from `str_pool`). |
-| `3` | `immunizations` | 64 | `vaccine` (CC), `date` (`CompactDate`), `status` (`1`b: `0`=completed, `1`=not-done), `has_lot` (`1`b; if `1`, non-empty `<= 64` B from `str_pool`). |
-| `4` | `procedures` | 64 | `code` (CC), `date` (`CompactDate`), `status` (`1`b: `0`=completed, `1`=in-progress). |
-| `5` | `results` | 128 | `ResultObs`. |
-| `6` | `vitalSigns` | 64 | `ResultObs`. |
-| `7` | `devices` | 32 | `code` (CC), `status` (`1`b: `0`=active, `1`=completed), `start` (`OptDate`). |
-| `8` | `socialHistory` | 32 | `ResultObs`. |
-| `9` | `pregnancy` | 32 | `ResultObs`. |
-| `10` | `advanceDirectives` | 16 | `code` (CC), `status` (`1`b: `0`=active, `1`=inactive), `date` (`OptDate`), `has_note` (`1`b; if `1`, non-empty `<= 512` B from `str_pool`). |
-| `11` | `alerts` | 32 | `code` (CC), `status` (`1`b: `0`=active, `1`=inactive), `start` (`OptDate`). |
+| `2` | `medications` | 64 | `code` (CC), `status` (`3`b: `0`=active, `1`=completed, `2`=entered-in-error, `3`=intended, `4`=stopped, `5`=on-hold, `6`=unknown, `7`=not-taken), `has_dose` (`1`b; if `1`, `Quantity`), `has_route` (`1`b; if `1`, CC), `has_dose_form` (`1`b; if `1`, CC), `has_frequency` (`1`b; if `1`, non-empty `<= 512` B from `str_pool`), `start` (`OptDate`), `has_note` (`1`b; if `1`, non-empty `<= 512` B from `str_pool`). |
+| `3` | `immunizations` | 64 | `vaccine` (CC), `date` (`CompactDate`), `status` (`2`b: `0`=completed, `1`=entered-in-error, `2`=not-done; `3`=`MALFORMED`), `has_lot` (`1`b; if `1`, non-empty `<= 64` B from `str_pool`). |
+| `4` | `procedures` | 64 | `code` (CC), `date` (`CompactDate`), `status` (`3`b: `0`=completed, `1`=preparation, `2`=in-progress, `3`=not-done, `4`=on-hold, `5`=stopped, `6`=entered-in-error, `7`=unknown). |
+| `5` | `results` | 128 | `ResultObs` (with `2`-bit `category`). |
+| `6` | `vitalSigns` | 64 | `ResultObs` (without `category`). |
+| `7` | `devices` | 32 | `code` (CC), `status` (`3`b: `0`=active, `1`=completed, `2`=entered-in-error, `3`=intended, `4`=stopped, `5`=on-hold; `6..=7`=`MALFORMED`), `start` (`OptDate`). |
+| `8` | `socialHistory` | 32 | `ResultObs` (without `category`). |
+| `9` | `pregnancy` | 32 | `ResultObs` (without `category`). |
+| `10` | `advanceDirectives` | 16 | `code` (CC), `status` (`3`b: `0`=active, `1`=draft, `2`=proposed, `3`=rejected, `4`=inactive, `5`=entered-in-error; `6..=7`=`MALFORMED`), `date` (`OptDate`), `has_note` (`1`b; if `1`, non-empty `<= 512` B from `str_pool`). |
+| `11` | `alerts` | 32 | `code` (CC), `status` (`2`b: `0`=active, `1`=inactive, `2`=entered-in-error; `3`=`MALFORMED`), `start` (`OptDate`). |
 
 For every bit set to `1` (in order `0..11`), the stream carries `small_len` count `n` (`1 <= n <= max`; `n == 0` returns `MALFORMED`) followed by `n` items. Any enum value outside the documented range returns `MALFORMED`.
 

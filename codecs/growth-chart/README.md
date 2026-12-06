@@ -20,8 +20,8 @@
 | Name | `growth-chart` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/growth-chart/growth-chart.wasm` |
-| SHA-256 | `0f382060cb007c805a5a59c14232f3a9e8b4b527205e6446e83fad5e4e4ed9ba` |
-| Module size | `64,439` B (`27,306` B brotli) |
+| SHA-256 | `48839980539dc0ba97c4813a78117fb9bfa9d6de0256bf6e0f06f6c76a4b1a28` |
+| Module size | `64,800` B (`27,549` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `256` pages (`16` MiB) |
 | Canonical | `true` |

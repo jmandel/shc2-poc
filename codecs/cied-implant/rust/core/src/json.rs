@@ -2,7 +2,7 @@
 //! Rejects unknown keys, duplicate keys, control chars, out-of-range integers, and non-canonical dates.
 
 use crate::model::*;
-use shc2_codec_kit::{malformed, parse_shlink_json, put, Buf, JsonReader, Mem, StrRef, R};
+use shc2_codec_kit::{limit, malformed, parse_shlink_json, put, Av, Buf, JsonReader, Mem, StrRef, R};
 
 fn mark_seen(seen: &mut u32, bit: u32) -> R<()> {
     let mask = 1u32 << bit;
@@ -44,16 +44,121 @@ fn parse_u64_range(r: &mut JsonReader, min: u64, max: u64) -> R<u64> {
     Ok(v)
 }
 
-fn parse_chamber(s: &[u8]) -> R<u8> {
-    match s {
-        b"ra" => Ok(0),
-        b"rv" => Ok(1),
-        b"lv-cs" => Ok(2),
-        b"his-bundle" => Ok(3),
-        b"lbbap" => Ok(4),
-        b"subcutaneous" => Ok(5),
-        _ => Err(malformed("invalid lead chamber")),
+fn parse_coding<M: Mem>(r: &mut JsonReader, m: &mut M, buf: &mut Buf) -> R<Coding> {
+    let mut c = Coding::default();
+    let mut seen = 0u32;
+    r.read_object(|jr, key| {
+        if key == b"system" {
+            mark_seen(&mut seen, 0)?;
+            c.system = parse_text(jr, m, buf, MAX_CC_SYSTEM_LEN)?;
+            c.has_system = true;
+        } else if key == b"code" {
+            mark_seen(&mut seen, 1)?;
+            c.code = parse_text(jr, m, buf, MAX_CC_CODE_LEN)?;
+            c.has_code = true;
+        } else if key == b"display" {
+            mark_seen(&mut seen, 2)?;
+            c.display = parse_text(jr, m, buf, MAX_CC_DISPLAY_LEN)?;
+            c.has_display = true;
+        } else {
+            return Err(malformed("unknown field in Coding"));
+        }
+        Ok(())
+    })?;
+    if !c.has_system && !c.has_code && !c.has_display {
+        return Err(malformed("Coding requires at least one of system, code, or display"));
     }
+    Ok(c)
+}
+
+#[inline(never)]
+fn parse_cc<M: Mem>(
+    r: &mut JsonReader,
+    m: &mut M,
+    buf: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<CustomCc> {
+    let mut cc = CustomCc::default();
+    let mut seen = 0u32;
+    r.read_object(|jr, key| {
+        if key == b"coding" {
+            mark_seen(&mut seen, 0)?;
+            if codings.n > u16::MAX as usize {
+                return Err(limit("too many codings in card"));
+            }
+            cc.coding_start = codings.n as u16;
+            let mut count = 0usize;
+            jr.read_array(|ar| {
+                if count >= MAX_CC_CODINGS {
+                    return Err(limit("CodeableConcept.coding exceeds 4 entries"));
+                }
+                let c = parse_coding(ar, m, buf)?;
+                codings.push(m, c)?;
+                count += 1;
+                Ok(())
+            })?;
+            if count == 0 {
+                return Err(malformed("CodeableConcept.coding must not be empty"));
+            }
+            cc.coding_len = count as u8;
+        } else if key == b"text" {
+            mark_seen(&mut seen, 1)?;
+            cc.text = parse_text(jr, m, buf, MAX_CC_TEXT_LEN)?;
+            cc.has_text = true;
+        } else {
+            return Err(malformed("unknown field in CodeableConcept"));
+        }
+        Ok(())
+    })?;
+    if cc.coding_len == 0 && !cc.has_text {
+        return Err(malformed("CodeableConcept requires non-empty coding or text"));
+    }
+    Ok(cc)
+}
+
+fn parse_enum_or_cc<M: Mem, F>(
+    r: &mut JsonReader,
+    m: &mut M,
+    buf: &mut Buf,
+    codings: &mut Av<Coding>,
+    custom_code: u8,
+    err_msg: &'static str,
+    match_kw: F,
+) -> R<(u8, CustomCc)>
+where
+    F: FnOnce(&[u8]) -> Option<u8>,
+{
+    match r.peek() {
+        Some(b'{') => {
+            let cc = parse_cc(r, m, buf, codings)?;
+            Ok((custom_code, cc))
+        }
+        Some(b'"') => {
+            let mut tmp = [0u8; 32];
+            match match_kw(parse_enum_str(r, &mut tmp)?) {
+                Some(v) => Ok((v, CustomCc::default())),
+                None => Err(malformed(err_msg)),
+            }
+        }
+        _ => Err(malformed(err_msg)),
+    }
+}
+
+fn parse_chamber_or_cc<M: Mem>(
+    r: &mut JsonReader,
+    m: &mut M,
+    buf: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<(u8, CustomCc)> {
+    parse_enum_or_cc(r, m, buf, codings, CHAMBER_CUSTOM, "invalid lead chamber", |s| match s {
+        b"ra" => Some(0),
+        b"rv" => Some(1),
+        b"lv-cs" => Some(2),
+        b"his-bundle" => Some(3),
+        b"lbbap" => Some(4),
+        b"subcutaneous" => Some(5),
+        _ => None,
+    })
 }
 
 fn parse_mfr<M: Mem>(r: &mut JsonReader, m: &mut M, buf: &mut Buf) -> R<(u8, StrRef)> {
@@ -138,24 +243,38 @@ fn parse_ep<M: Mem>(r: &mut JsonReader, m: &mut M, buf: &mut Buf) -> R<Electroph
     Ok(ep)
 }
 
-fn parse_generator<M: Mem>(r: &mut JsonReader, m: &mut M, buf: &mut Buf) -> R<PulseGenerator> {
+fn parse_generator<M: Mem>(
+    r: &mut JsonReader,
+    m: &mut M,
+    buf: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<PulseGenerator> {
     let mut g = PulseGenerator::default();
     let mut seen = 0u32;
 
     r.read_object(|r, key| {
         if key == b"deviceType" {
             mark_seen(&mut seen, 0)?;
-            let mut tmp = [0u8; 32];
-            g.device_type = match parse_enum_str(r, &mut tmp)? {
-                b"pacemaker" => 0,
-                b"icd" => 1,
-                b"crt-d" => 2,
-                b"crt-p" => 3,
-                b"leadless-pacemaker" => 4,
-                b"s-icd" => 5,
-                b"ilr" => 6,
-                _ => return Err(malformed("invalid generator.deviceType")),
-            };
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                m,
+                buf,
+                codings,
+                DEVICE_TYPE_CUSTOM,
+                "invalid generator.deviceType",
+                |s| match s {
+                    b"pacemaker" => Some(0),
+                    b"icd" => Some(1),
+                    b"crt-d" => Some(2),
+                    b"crt-p" => Some(3),
+                    b"leadless-pacemaker" => Some(4),
+                    b"s-icd" => Some(5),
+                    b"ilr" => Some(6),
+                    _ => None,
+                },
+            )?;
+            g.device_type = code;
+            g.device_type_cc = cc;
         } else if key == b"manufacturer" {
             mark_seen(&mut seen, 1)?;
             let (code, custom) = parse_mfr(r, m, buf)?;
@@ -172,15 +291,24 @@ fn parse_generator<M: Mem>(r: &mut JsonReader, m: &mut M, buf: &mut Buf) -> R<Pu
             g.implant_days = parse_date_field(r, m, buf)?;
         } else if key == b"implantSite" {
             mark_seen(&mut seen, 5)?;
-            let mut tmp = [0u8; 32];
-            g.implant_site = match parse_enum_str(r, &mut tmp)? {
-                b"left-pectoral" => 0,
-                b"right-pectoral" => 1,
-                b"abdominal" => 2,
-                b"left-midaxillary" => 3,
-                b"intracardiac-rv" => 4,
-                _ => return Err(malformed("invalid generator.implantSite")),
-            };
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                m,
+                buf,
+                codings,
+                IMPLANT_SITE_CUSTOM,
+                "invalid generator.implantSite",
+                |s| match s {
+                    b"left-pectoral" => Some(0),
+                    b"right-pectoral" => Some(1),
+                    b"abdominal" => Some(2),
+                    b"left-midaxillary" => Some(3),
+                    b"intracardiac-rv" => Some(4),
+                    _ => None,
+                },
+            )?;
+            g.implant_site = code;
+            g.implant_site_cc = cc;
         } else if key == b"udiDi" {
             mark_seen(&mut seen, 6)?;
             g.udi_di = parse_text(r, m, buf, MAX_UDI_DI_LEN)?;
@@ -210,20 +338,35 @@ fn parse_generator<M: Mem>(r: &mut JsonReader, m: &mut M, buf: &mut Buf) -> R<Pu
     Ok(g)
 }
 
-fn parse_mri_safety<M: Mem>(r: &mut JsonReader, m: &mut M, buf: &mut Buf) -> R<MriSafety> {
+fn parse_mri_safety<M: Mem>(
+    r: &mut JsonReader,
+    m: &mut M,
+    buf: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<MriSafety> {
     let mut s = MriSafety::default();
     let mut seen = 0u32;
 
     r.read_object(|r, key| {
         if key == b"status" {
             mark_seen(&mut seen, 0)?;
-            let mut tmp = [0u8; 32];
-            s.status = match parse_enum_str(r, &mut tmp)? {
-                b"conditional" => 0,
-                b"unsafe" => 1,
-                b"unknown" => 2,
-                _ => return Err(malformed("invalid mriSafety.status")),
-            };
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                m,
+                buf,
+                codings,
+                MRI_CUSTOM,
+                "invalid mriSafety.status",
+                |k| match k {
+                    b"conditional" => Some(MRI_CONDITIONAL),
+                    b"unsafe" => Some(MRI_UNSAFE),
+                    b"unknown" => Some(MRI_UNKNOWN),
+                    b"mr-safe" => Some(MRI_MR_SAFE),
+                    _ => None,
+                },
+            )?;
+            s.status = code;
+            s.status_cc = cc;
         } else if key == b"maxFieldTeslaTenths" {
             mark_seen(&mut seen, 1)?;
             s.max_field_tenths = parse_u64_range(r, 1, 70)? as u8;
@@ -257,34 +400,59 @@ fn parse_mri_safety<M: Mem>(r: &mut JsonReader, m: &mut M, buf: &mut Buf) -> R<M
     Ok(s)
 }
 
-fn parse_lead<M: Mem>(r: &mut JsonReader, m: &mut M, buf: &mut Buf) -> R<CiedLead> {
+fn parse_lead<M: Mem>(
+    r: &mut JsonReader,
+    m: &mut M,
+    buf: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<CiedLead> {
     let mut l = CiedLead::default();
     let mut seen = 0u32;
 
     r.read_object(|r, key| {
         if key == b"chamber" {
             mark_seen(&mut seen, 0)?;
-            let mut tmp = [0u8; 32];
-            l.chamber = parse_chamber(parse_enum_str(r, &mut tmp)?)?;
+            let (code, cc) = parse_chamber_or_cc(r, m, buf, codings)?;
+            l.chamber = code;
+            l.chamber_cc = cc;
         } else if key == b"function" {
             mark_seen(&mut seen, 1)?;
-            let mut tmp = [0u8; 32];
-            l.function = match parse_enum_str(r, &mut tmp)? {
-                b"pacing-sensing" => 0,
-                b"defibrillation" => 1,
-                b"sensing-only" => 2,
-                _ => return Err(malformed("invalid lead.function")),
-            };
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                m,
+                buf,
+                codings,
+                LEAD_FUNC_CUSTOM,
+                "invalid lead.function",
+                |k| match k {
+                    b"pacing-sensing" => Some(0),
+                    b"defibrillation" => Some(1),
+                    b"sensing-only" => Some(2),
+                    _ => None,
+                },
+            )?;
+            l.function = code;
+            l.function_cc = cc;
         } else if key == b"status" {
             mark_seen(&mut seen, 2)?;
-            let mut tmp = [0u8; 32];
-            l.status = match parse_enum_str(r, &mut tmp)? {
-                b"active" => 0,
-                b"abandoned" => 1,
-                b"capped" => 2,
-                b"extracted" => 3,
-                _ => return Err(malformed("invalid lead.status")),
-            };
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                m,
+                buf,
+                codings,
+                LEAD_STATUS_CUSTOM,
+                "invalid lead.status",
+                |k| match k {
+                    b"active" => Some(LEAD_STATUS_ACTIVE),
+                    b"abandoned" => Some(LEAD_STATUS_ABANDONED),
+                    b"capped" => Some(LEAD_STATUS_CAPPED),
+                    b"extracted" => Some(LEAD_STATUS_EXTRACTED),
+                    b"unknown" => Some(LEAD_STATUS_UNKNOWN),
+                    _ => None,
+                },
+            )?;
+            l.status = code;
+            l.status_cc = cc;
         } else if key == b"manufacturer" {
             mark_seen(&mut seen, 3)?;
             let (code, custom) = parse_mfr(r, m, buf)?;
@@ -301,13 +469,23 @@ fn parse_lead<M: Mem>(r: &mut JsonReader, m: &mut M, buf: &mut Buf) -> R<CiedLea
             l.implant_days = parse_date_field(r, m, buf)?;
         } else if key == b"polarity" {
             mark_seen(&mut seen, 7)?;
-            let mut tmp = [0u8; 32];
-            l.polarity = match parse_enum_str(r, &mut tmp)? {
-                b"bipolar" => 1,
-                b"unipolar" => 2,
-                b"integrated-bipolar" => 3,
-                _ => return Err(malformed("invalid lead.polarity")),
-            };
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                m,
+                buf,
+                codings,
+                POLARITY_CUSTOM,
+                "invalid lead.polarity",
+                |k| match k {
+                    b"bipolar" => Some(POLARITY_BIPOLAR),
+                    b"unipolar" => Some(POLARITY_UNIPOLAR),
+                    b"integrated-bipolar" => Some(POLARITY_INTEGRATED_BIPOLAR),
+                    b"quadripolar" => Some(POLARITY_QUADRIPOLAR),
+                    _ => None,
+                },
+            )?;
+            l.polarity = code;
+            l.polarity_cc = cc;
         } else {
             return Err(malformed("unknown field in lead"));
         }
@@ -322,29 +500,43 @@ fn parse_lead<M: Mem>(r: &mut JsonReader, m: &mut M, buf: &mut Buf) -> R<CiedLea
     Ok(l)
 }
 
-fn parse_settings(r: &mut JsonReader) -> R<ProgrammedSettings> {
+fn parse_settings<M: Mem>(
+    r: &mut JsonReader,
+    m: &mut M,
+    buf: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<ProgrammedSettings> {
     let mut s = ProgrammedSettings { present: true, ..ProgrammedSettings::default() };
     let mut seen = 0u32;
 
     r.read_object(|r, key| {
         if key == b"pacingMode" {
             mark_seen(&mut seen, 0)?;
-            let mut tmp = [0u8; 32];
-            s.pacing_mode = match parse_enum_str(r, &mut tmp)? {
-                b"DDD" => 0,
-                b"DDDR" => 1,
-                b"VVI" => 2,
-                b"VVIR" => 3,
-                b"AAI" => 4,
-                b"AAIR" => 5,
-                b"DDI" => 6,
-                b"VOO" => 7,
-                b"DOO" => 8,
-                b"ODO" => 9,
-                b"CRT-DDD" => 10,
-                b"CRT-DDDR" => 11,
-                _ => return Err(malformed("invalid settings.pacingMode")),
-            };
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                m,
+                buf,
+                codings,
+                PACING_MODE_CUSTOM,
+                "invalid settings.pacingMode",
+                |k| match k {
+                    b"DDD" => Some(0),
+                    b"DDDR" => Some(1),
+                    b"VVI" => Some(2),
+                    b"VVIR" => Some(3),
+                    b"AAI" => Some(4),
+                    b"AAIR" => Some(5),
+                    b"DDI" => Some(6),
+                    b"VOO" => Some(7),
+                    b"DOO" => Some(8),
+                    b"ODO" => Some(9),
+                    b"CRT-DDD" => Some(10),
+                    b"CRT-DDDR" => Some(11),
+                    _ => None,
+                },
+            )?;
+            s.pacing_mode = code;
+            s.pacing_mode_cc = cc;
         } else if key == b"lowerRateBpm" {
             mark_seen(&mut seen, 1)?;
             s.lower_rate_bpm = parse_u64_range(r, 30, 150)? as u8;
@@ -366,13 +558,23 @@ fn parse_settings(r: &mut JsonReader) -> R<ProgrammedSettings> {
             s.has_vf_zone = true;
         } else if key == b"magnetResponse" {
             mark_seen(&mut seen, 6)?;
-            let mut tmp = [0u8; 32];
-            s.magnet_response = match parse_enum_str(r, &mut tmp)? {
-                b"async-pacing" => 1,
-                b"tachy-inhibit" => 2,
-                b"monitor-only" => 3,
-                _ => return Err(malformed("invalid settings.magnetResponse")),
-            };
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                m,
+                buf,
+                codings,
+                MAGNET_CUSTOM,
+                "invalid settings.magnetResponse",
+                |k| match k {
+                    b"async-pacing" => Some(MAGNET_ASYNC_PACING),
+                    b"tachy-inhibit" => Some(MAGNET_TACHY_INHIBIT),
+                    b"monitor-only" => Some(MAGNET_MONITOR_ONLY),
+                    b"off" => Some(MAGNET_OFF),
+                    _ => None,
+                },
+            )?;
+            s.magnet_response = code;
+            s.magnet_response_cc = cc;
         } else if key == b"pacemakerDependent" {
             mark_seen(&mut seen, 7)?;
             s.pacemaker_dependent = if r.parse_bool()? { TRI_TRUE } else { TRI_FALSE };
@@ -388,15 +590,21 @@ fn parse_settings(r: &mut JsonReader) -> R<ProgrammedSettings> {
     Ok(s)
 }
 
-fn parse_lead_measurement(r: &mut JsonReader) -> R<LeadMeasurement> {
+fn parse_lead_measurement<M: Mem>(
+    r: &mut JsonReader,
+    m: &mut M,
+    buf: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<LeadMeasurement> {
     let mut lm = LeadMeasurement::default();
     let mut seen = 0u32;
 
     r.read_object(|r, key| {
         if key == b"chamber" {
             mark_seen(&mut seen, 0)?;
-            let mut tmp = [0u8; 32];
-            lm.chamber = parse_chamber(parse_enum_str(r, &mut tmp)?)?;
+            let (code, cc) = parse_chamber_or_cc(r, m, buf, codings)?;
+            lm.chamber = code;
+            lm.chamber_cc = cc;
         } else if key == b"impedanceOhms" {
             mark_seen(&mut seen, 1)?;
             lm.impedance_ohms = parse_u64_range(r, 100, 3000)? as u16;
@@ -426,7 +634,12 @@ fn parse_lead_measurement(r: &mut JsonReader) -> R<LeadMeasurement> {
     Ok(lm)
 }
 
-fn parse_interrogation<M: Mem>(r: &mut JsonReader, m: &mut M, buf: &mut Buf) -> R<Interrogation> {
+fn parse_interrogation<M: Mem>(
+    r: &mut JsonReader,
+    m: &mut M,
+    buf: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<Interrogation> {
     let mut ig = Interrogation { present: true, ..Interrogation::default() };
     let mut seen = 0u32;
 
@@ -436,13 +649,22 @@ fn parse_interrogation<M: Mem>(r: &mut JsonReader, m: &mut M, buf: &mut Buf) -> 
             ig.date_days = parse_date_field(r, m, buf)?;
         } else if key == b"batteryStatus" {
             mark_seen(&mut seen, 1)?;
-            let mut tmp = [0u8; 32];
-            ig.battery_status = match parse_enum_str(r, &mut tmp)? {
-                b"ok" => 0,
-                b"eri" => 1,
-                b"eol" => 2,
-                _ => return Err(malformed("invalid interrogation.batteryStatus")),
-            };
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                m,
+                buf,
+                codings,
+                BATTERY_CUSTOM,
+                "invalid interrogation.batteryStatus",
+                |k| match k {
+                    b"ok" => Some(0),
+                    b"eri" => Some(1),
+                    b"eol" => Some(2),
+                    _ => None,
+                },
+            )?;
+            ig.battery_status = code;
+            ig.battery_status_cc = cc;
         } else if key == b"batteryPct" {
             mark_seen(&mut seen, 2)?;
             ig.battery_pct = parse_u64_range(r, 0, 100)? as u8;
@@ -462,17 +684,18 @@ fn parse_interrogation<M: Mem>(r: &mut JsonReader, m: &mut M, buf: &mut Buf) -> 
         } else if key == b"leadMeasurements" {
             mark_seen(&mut seen, 6)?;
             let mut n = 0usize;
-            let mut chamber_mask = 0u8;
             r.read_array(|r| {
                 if n >= MAX_LEAD_MEASUREMENTS {
                     return Err(malformed("interrogation.leadMeasurements exceeds maximum of 6"));
                 }
-                let lm = parse_lead_measurement(r)?;
-                let bit = 1u8 << lm.chamber;
-                if (chamber_mask & bit) != 0 {
-                    return Err(malformed("duplicate chamber in interrogation.leadMeasurements"));
+                let lm = parse_lead_measurement(r, m, buf, codings)?;
+                for prev in 0..n {
+                    if let Some(p) = ig.measurements.get(prev) {
+                        if chambers_equal(buf, codings, p.chamber, p.chamber_cc, lm.chamber, lm.chamber_cc) {
+                            return Err(malformed("duplicate chamber in interrogation.leadMeasurements"));
+                        }
+                    }
                 }
-                chamber_mask |= bit;
                 put(&mut ig.measurements, n, lm);
                 n += 1;
                 Ok(())
@@ -506,10 +729,10 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
             model.patient = parse_patient(r, m, &mut model.text)?;
         } else if key == b"generator" {
             mark_seen(&mut seen, 1)?;
-            model.generator = parse_generator(r, m, &mut model.text)?;
+            model.generator = parse_generator(r, m, &mut model.text, &mut model.codings)?;
         } else if key == b"mriSafety" {
             mark_seen(&mut seen, 2)?;
-            model.mri_safety = parse_mri_safety(r, m, &mut model.text)?;
+            model.mri_safety = parse_mri_safety(r, m, &mut model.text, &mut model.codings)?;
         } else if key == b"leads" {
             mark_seen(&mut seen, 3)?;
             let mut n = 0usize;
@@ -517,7 +740,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
                 if n >= MAX_LEADS {
                     return Err(malformed("leads exceeds maximum of 6"));
                 }
-                let lead = parse_lead(r, m, &mut model.text)?;
+                let lead = parse_lead(r, m, &mut model.text, &mut model.codings)?;
                 put(&mut model.leads, n, lead);
                 n += 1;
                 Ok(())
@@ -525,10 +748,10 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
             model.nleads = n as u8;
         } else if key == b"settings" {
             mark_seen(&mut seen, 4)?;
-            model.settings = parse_settings(r)?;
+            model.settings = parse_settings(r, m, &mut model.text, &mut model.codings)?;
         } else if key == b"interrogation" {
             mark_seen(&mut seen, 5)?;
-            model.interrogation = parse_interrogation(r, m, &mut model.text)?;
+            model.interrogation = parse_interrogation(r, m, &mut model.text, &mut model.codings)?;
         } else if key == b"shlink" {
             mark_seen(&mut seen, 6)?;
             model.shlink = parse_shlink_json(r, m, &mut model.text)?;

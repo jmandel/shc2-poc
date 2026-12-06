@@ -111,7 +111,22 @@ function stripDateMidnight(ts: string): string {
   return ts.endsWith("T00:00:00Z") ? ts.slice(0, -10) : ts;
 }
 
-function extractObs(r: any): ObservationEntry {
+const FAST_INTERP: Record<string, string> = {
+  N: "Normal",
+  H: "High",
+  L: "Low",
+  HH: "Critical high",
+  LL: "Critical low",
+  A: "Abnormal",
+};
+
+const FAST_PROBLEM_SEV: Record<string, { kw: "mild" | "moderate" | "severe"; disp: string }> = {
+  "255604002": { kw: "mild", disp: "Mild" },
+  "6736007": { kw: "moderate", disp: "Moderate" },
+  "24484000": { kw: "severe", disp: "Severe" },
+};
+
+function extractObs(r: any, isResult: boolean): ObservationEntry {
   const o: ObservationEntry = {
     code: r.code,
     date: r.effectiveDateTime,
@@ -123,10 +138,33 @@ function extractObs(r: any): ObservationEntry {
   } else if (typeof r.valueString === "string") {
     o.valueString = r.valueString;
   }
-  const interp = r.interpretation?.[0]?.coding?.[0]?.code;
-  if (interp) o.interpretation = interp;
-  const cat = r.category?.[0]?.coding?.[0]?.code;
-  if (cat === "imaging") o.category = "imaging";
+  const interpCc = r.interpretation?.[0];
+  if (interpCc) {
+    const c0 = !interpCc.text && interpCc.coding?.length === 1 ? interpCc.coding[0] : undefined;
+    const official =
+      c0 && c0.system === "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"
+        ? FAST_INTERP[c0.code]
+        : undefined;
+    if (official && (!c0.display || c0.display === official)) {
+      o.interpretation = c0.code;
+    } else {
+      o.interpretation = interpCc;
+    }
+  }
+  if (isResult) {
+    const catCc = r.category?.[0];
+    if (catCc) {
+      const c0 = !catCc.text && catCc.coding?.length === 1 ? catCc.coding[0] : undefined;
+      const isObsCat = c0?.system === "http://terminology.hl7.org/CodeSystem/observation-category";
+      if (isObsCat && c0.code === "laboratory" && (!c0.display || c0.display === "Laboratory")) {
+        // default laboratory category -> omitted
+      } else if (isObsCat && c0.code === "imaging" && (!c0.display || c0.display === "Imaging")) {
+        o.category = "imaging";
+      } else {
+        o.category = catCc;
+      }
+    }
+  }
   return o;
 }
 
@@ -180,8 +218,16 @@ export function modelFromBundle(bundle: any): any {
   const probs = secByCode.get("11450-4");
   if (probs?.length) {
     model.problems = probs.map((c: any) => {
-      const sevCode = c.severity?.coding?.[0]?.code;
-      const sev = sevCode === "255604002" ? "mild" : sevCode === "6736007" ? "moderate" : sevCode === "24484000" ? "severe" : undefined;
+      let sev: any;
+      if (c.severity) {
+        const c0 = !c.severity.text && c.severity.coding?.length === 1 ? c.severity.coding[0] : undefined;
+        const fast = c0 && c0.system === "http://snomed.info/sct" ? FAST_PROBLEM_SEV[c0.code] : undefined;
+        if (fast && (!c0.display || c0.display === fast.disp)) {
+          sev = fast.kw;
+        } else {
+          sev = c.severity;
+        }
+      }
       return {
         code: c.code,
         ...(c.clinicalStatus?.coding?.[0]?.code ? { clinicalStatus: c.clinicalStatus.coding[0].code } : {}),
@@ -246,10 +292,10 @@ export function modelFromBundle(bundle: any): any {
   }
 
   const res = secByCode.get("30954-2");
-  if (res?.length) model.results = res.map(extractObs);
+  if (res?.length) model.results = res.map((r: any) => extractObs(r, true));
 
   const vit = secByCode.get("8716-3");
-  if (vit?.length) model.vitalSigns = vit.map(extractObs);
+  if (vit?.length) model.vitalSigns = vit.map((r: any) => extractObs(r, false));
 
   const devs = secByCode.get("46264-8");
   if (devs?.length) {
@@ -264,10 +310,10 @@ export function modelFromBundle(bundle: any): any {
   }
 
   const soc = secByCode.get("29762-2");
-  if (soc?.length) model.socialHistory = soc.map(extractObs);
+  if (soc?.length) model.socialHistory = soc.map((r: any) => extractObs(r, false));
 
   const preg = secByCode.get("10162-6");
-  if (preg?.length) model.pregnancy = preg.map(extractObs);
+  if (preg?.length) model.pregnancy = preg.map((r: any) => extractObs(r, false));
 
   const ads = secByCode.get("42348-3");
   if (ads?.length) {

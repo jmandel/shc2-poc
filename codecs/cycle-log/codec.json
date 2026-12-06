@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/cycle-log/cycle-log.wasm",
-  "sha256": "31663a3a87ee5b58a30517be6aea44d1882fbb73591a51891fe937bdd9d19f42",
-  "wasmBytes": 385371,
-  "brotliBytes": 119994,
+  "sha256": "88c4007cf1d51580176132a6a838a7b8a316619fa9cb01bf3eaf66d9ce5d77a3",
+  "wasmBytes": 407429,
+  "brotliBytes": 127655,
   "exports": [
     "memory",
     "shc_alloc",

@@ -71,7 +71,8 @@
     {
       "name": "Pembrolizumab + Carboplatin + Pemetrexed",
       "intent": "palliative",
-      "status": "stopped-toxicity",
+      "status": "stopped",
+      "statusReason": "toxicity",
       "startDate": "2025-03-05",
       "endDate": "2025-05-12",
       "cyclesCompleted": 3,

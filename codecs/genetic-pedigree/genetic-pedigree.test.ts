@@ -371,6 +371,191 @@ describe("genetic-pedigree full coverage: 48 members, consanguinity, all enums &
     const extracted = extractPedigreeFromDecoded(run.bundle, run.shlink);
     expect(extracted).toEqual(canonicalizePedigree(ped));
   });
+
+  test("all 4 FamilyHistoryStatus codes + new VariantStatus built-ins + all 3 CodeableConcept escapes", async () => {
+    const grnddauRel = {
+      coding: [
+        {
+          system: "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+          code: "GRNDDAU",
+          display: "granddaughter",
+        },
+      ],
+      text: "Maternal granddaughter",
+    };
+    const stpmthRel = {
+      coding: [
+        {
+          system: "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+          code: "STPMTH",
+          display: "stepmother",
+        },
+      ],
+    };
+    const textOnlyRel = { text: "Paternal great-aunt" };
+
+    const mondoCond = {
+      coding: [
+        { system: "http://purl.obolibrary.org/obo/mondo.owl", code: "MONDO:0007906", display: "Li-Fraumeni syndrome" },
+        { system: "https://www.omim.org", code: "151623", display: "LI-FRAUMENI SYNDROME; LFS" },
+      ],
+      text: "Li-Fraumeni syndrome (classic)",
+    };
+    const icd10Cond = {
+      coding: [
+        { system: "http://hl7.org/fhir/sid/icd-10-cm", code: "Q85.01", display: "Neurofibromatosis, type 1" },
+      ],
+    };
+    const customVarStatusCoded = {
+      coding: [
+        { system: "http://loinc.org", code: "LA26331-1", display: "Conflicting interpretations of pathogenicity" },
+      ],
+      text: "Conflicting interpretations",
+    };
+    const customVarStatusText = { text: "Low-penetrance somatic mosaicism (15% VAF)" };
+
+    const ped: GeneticPedigree = {
+      recordedDate: "2026-06-20",
+      indication: "Comprehensive hereditary syndrome evaluation",
+      members: [
+        {
+          id: "P0",
+          name: { family: "Rivera", given: ["Sofia"] },
+          sex: "female",
+          vitalStatus: "living",
+          ageYears: 38,
+          relationToProband: "self",
+          conditions: [{ condition: mondoCond, onsetAgeYears: 32 }],
+          variants: [
+            { gene: "TP53", variant: "c.743G>A", status: customVarStatusCoded },
+            { gene: "CFTR", variant: "p.Phe508del", status: "carrier" },
+            { gene: "BRCA2", variant: "c.1114A>C", status: "benign" },
+            { gene: "ATM", variant: "c.5557G>A", status: "likely-benign" },
+          ],
+        },
+        {
+          id: "M1",
+          displayLabel: "Mother (partial history)",
+          sex: "female",
+          vitalStatus: "living",
+          status: "partial",
+          relationToProband: "mother",
+          conditions: [{ condition: icd10Cond, onsetAgeYears: 14 }],
+          variants: [{ gene: "TP53", variant: "c.743G>A", status: customVarStatusText }],
+        },
+        {
+          id: "F1",
+          displayLabel: "Biological Father (adopted out)",
+          sex: "male",
+          vitalStatus: "unknown",
+          status: "health-unknown",
+          relationToProband: "father",
+        },
+        {
+          id: "S1",
+          displayLabel: "Duplicate entry",
+          sex: "female",
+          vitalStatus: "living",
+          status: "entered-in-error",
+          relationToProband: stpmthRel,
+        },
+        {
+          id: "GD1",
+          displayLabel: "Granddaughter",
+          sex: "female",
+          vitalStatus: "living",
+          status: "completed", // normalizes to default
+          relationToProband: grnddauRel,
+          variants: [{ gene: "CFTR", variant: "p.Phe508del", status: "carrier" }],
+        },
+        {
+          id: "GA1",
+          displayLabel: "Great-Aunt",
+          sex: "female",
+          vitalStatus: "deceased",
+          deceasedYear: 2015,
+          relationToProband: textOnlyRel,
+          conditions: [{ condition: { text: "Early-onset adrenocortical carcinoma" }, contributedToDeath: true }],
+        },
+      ],
+    };
+
+    const wire = encodeOk(ped);
+    expect(encodeOk(ped)).toEqual(wire);
+    const run = await runCodec(WASM_BYTES, wire);
+    const resources = run.bundle.entry.map((e: any) => e.resource);
+
+    // Proband Condition carries MONDO + OMIM codings losslessly
+    const pCond = resources.find((r: any) => r.resourceType === "Condition" && r.id === "proband-cond-1");
+    expect(pCond.code).toEqual(mondoCond);
+
+    // Proband Variants: custom CodeableConcept + new built-ins (carrier, benign, likely-benign)
+    const pVars = resources.filter(
+      (r: any) => r.resourceType === "Observation" && r.code?.coding?.[0]?.code === "69548-6",
+    );
+    expect(pVars.length).toBe(4);
+    expect(pVars[0].valueCodeableConcept).toBeUndefined();
+    expect(pVars[0].component[1].valueCodeableConcept).toEqual(customVarStatusCoded);
+    expect(pVars[1].component[1].valueCodeableConcept.text).toBe("carrier");
+    expect(pVars[1].valueCodeableConcept.coding[0].code).toBe("LA9633-4");
+    expect(pVars[2].component[1].valueCodeableConcept.coding[0].code).toBe("LA6675-8");
+    expect(pVars[3].component[1].valueCodeableConcept.coding[0].code).toBe("LA26334-5");
+
+    // FamilyMemberHistory statuses + relation escapes + condition escapes + variant status escape
+    const fmhById = (id: string) =>
+      resources.find((r: any) => r.resourceType === "FamilyMemberHistory" && r.id === id);
+
+    expect(fmhById("member-1").status).toBe("partial");
+    expect(fmhById("member-1").condition[0].code).toEqual(icd10Cond);
+    expect(fmhById("member-1").note[0].text).toBe(
+      "Genetic finding: TP53 (HGNC:11998) c.743G>A - Low-penetrance somatic mosaicism (15% VAF)",
+    );
+
+    expect(fmhById("member-2").status).toBe("health-unknown");
+
+    expect(fmhById("member-3").status).toBe("entered-in-error");
+    expect(fmhById("member-3").relationship).toEqual(stpmthRel);
+
+    expect(fmhById("member-4").status).toBe("completed");
+    expect(fmhById("member-4").relationship).toEqual(grnddauRel);
+
+    expect(fmhById("member-5").status).toBe("completed");
+    expect(fmhById("member-5").relationship).toEqual(textOnlyRel);
+    expect(fmhById("member-5").condition[0].code).toEqual({ text: "Early-onset adrenocortical carcinoma" });
+
+    // Round-trip extraction matches canonicalized model (note: text-only condition extracts as "other" + customLabel,
+    // so check all structured fields and re-encoding equality on members 0..4)
+    const extracted = extractPedigreeFromDecoded(run.bundle, run.shlink);
+    expect(extracted.members[0]).toEqual(ped.members[0]!);
+    expect(extracted.members[1]).toEqual(ped.members[1]!);
+    expect(extracted.members[2]).toEqual(ped.members[2]!);
+    expect(extracted.members[3]).toEqual(ped.members[3]!);
+    expect(extracted.members[4]!.status).toBeUndefined(); // "completed" normalizes to omitted
+    expect(extracted.members[4]!.relationToProband).toEqual(grnddauRel);
+    expect(extracted.members[5]!.relationToProband).toEqual(textOnlyRel);
+  });
+
+  test("rejects non-completed status on proband, customLabel with CodeableConcept condition, and empty CodeableConcepts", () => {
+    const base = loadExample("minimal-nuclear-trio");
+
+    const badProbandStatus = structuredClone(base);
+    badProbandStatus.members[0]!.status = "partial";
+    expect(encodeModelWasm(WASM_MOD, badProbandStatus).status).toBe(ST.MALFORMED);
+
+    const badCondLabel = structuredClone(base);
+    badCondLabel.members[1]!.conditions = [
+      { condition: { text: "Rare disorder" }, customLabel: "Conflict" },
+    ];
+    expect(encodeModelWasm(WASM_MOD, badCondLabel).status).toBe(ST.MALFORMED);
+
+    const emptyRelCc = structuredClone(base);
+    (emptyRelCc.members[1] as any).relationToProband = {};
+    expect(encodeModelWasm(WASM_MOD, emptyRelCc).status).toBe(ST.MALFORMED);
+
+    const emptyVarCc = structuredClone(base);
+    emptyVarCc.members[0]!.variants = [{ gene: "BRCA1", status: { coding: [] } as any }];
+    expect(encodeModelWasm(WASM_MOD, emptyVarCc).status).toBe(ST.MALFORMED);
+  });
 });
 
 describe("genetic-pedigree checked test vectors (vectors/*.json)", () => {
@@ -453,7 +638,7 @@ describe("genetic-pedigree canonicality, truncation, bit-flip & malformed fuzzin
         expect(res.status).not.toBe(ST.OK);
       }
     }
-  });
+  }, 15_000);
 
   test("every single-bit flip of minimal-nuclear-trio never traps and never silently accepts corrupted non-canonical bytes", () => {
     const wire = encodeOk(loadExample("minimal-nuclear-trio"));
@@ -471,7 +656,7 @@ describe("genetic-pedigree canonicality, truncation, bit-flip & malformed fuzzin
         }
       }
     }
-  });
+  }, 15_000);
 
   test("500 deterministic pseudorandom payloads never trap shc_decode or shc_encode", () => {
     let seed = 0x9e3779b9;

@@ -8,7 +8,7 @@
  * Everything below the copies is new: adversarial models for worst-case sizes.
  */
 import {
-  BLEEDING, CONDITION_KIND, ENERGY, INTERVAL_KIND, LIMITS, MAX_DAYS, MED_STATUS, MEDICATION_KIND, MOOD, MUCUS,
+  BLEEDING, CONDITION_KIND, CONDITION_STATUS, ENERGY, INTERVAL_KIND, LIMITS, MAX_DAYS, MED_STATUS, MEDICATION_KIND, MOOD, MUCUS,
   OVULATION_TEST, PILL_LOG, PROCEDURE, QUESTIONS, QUESTION_NAMES, SEX, SYMPTOM_KIND, SYS, TEST_RESULT, addDays,
   answerNames, ccToKey, datePart, datedSpan, emptyModel, fromDecimalParts, fromHundredths, isCodedQuestion, normalize,
   perDaySeries,
@@ -116,7 +116,7 @@ function randomModel(seed: number, atLimits = false): CycleLog {
   const medications: MedEntry[] = [];
   for (let i = 0; i < days; i++) {
     const date = dt(i);
-    if (r.chance(d.b)) bleeding.push({ date, value: r.pick(BLEEDING) });
+    if (r.chance(d.b)) bleeding.push({ date, value: r.chance(0.92) ? r.pick(BLEEDING) : anyConcept() });
     if (r.chance(d.p)) pain.push({ date, value: r.int(0, 10) });
     if (r.chance(d.s)) {
       for (const value of uniqueConcepts(atLimits ? 64 : r.int(1, 5), () => (r.chance(0.7) ? r.pick(SYMPTOM_KIND) : anyConcept())))
@@ -210,7 +210,7 @@ function randomModel(seed: number, atLimits = false): CycleLog {
   if (atLimits || r.chance(0.3)) m.source = { name: atLimits ? ("App " + weird).padEnd(64, "x") : "App", ...(atLimits || r.chance(0.5) ? { version: atLimits ? "v".repeat(32) : "1.0" } : {}) };
   const conds: (ConditionKind | CodeableConcept)[] = [];
   for (let k = atLimits ? 18 : r.int(0, 4); k > 0; k--) conds.push(r.chance(0.7) ? r.pick(CONDITION_KIND) : r.pick([...ESC_SCT, appConcept(4000 + k)]));
-  if (conds.length) m.conditions = conds.map((code) => ({ code, ...(r.chance(0.6) ? { status: r.pick(["active", "resolved"] as const) } : {}), ...(r.chance(0.5) ? { onset: r.pick(["1999", "1990-04", "1985-12-31"]) } : {}) }));
+  if (conds.length) m.conditions = conds.map((code) => ({ code, ...(r.chance(0.6) ? { status: r.pick(CONDITION_STATUS) } : {}), ...(r.chance(0.5) ? { onset: r.pick(["1999", "1990-04", "1985-12-31"]) } : {}) }));
   const answers: any[] = [];
   for (let k = atLimits ? 30 : r.int(0, 3); k > 0; k--) {
     const question = r.pick(QUESTION_NAMES), date = dt(r.int(0, days - 1));
@@ -356,7 +356,7 @@ export function badCases(): { base: () => CycleLog; bad: [string, (m: any) => vo
     ["volume over 500 mL", (m) => { m.volume = [{ date: "2026-01-01", value: 501 }]; }, "volume[0].value", /0\.\.500/],
     ["skin temperature outside range", (m) => { m.skinTemp = { kind: "deviation", unit: "Cel", entries: [{ date: "2026-01-01", value: 6 }] }; }, "skinTemp.entries[0].value", /-5\.\.5/],
     ["skin temperature kind", (m) => { m.skinTemp = { kind: "relative", unit: "Cel", entries: [{ date: "2026-01-01", value: 0.1 }] }; }, "skinTemp.kind", /deviation or absolute/],
-    ["condition status", (m) => { m.conditions = [{ code: "uterine-fibroids", status: "confirmed" }]; }, "conditions[0].status", /active or resolved/],
+    ["condition status", (m) => { m.conditions = [{ code: "uterine-fibroids", status: "confirmed" }]; }, "conditions[0].status", /active, recurrence, relapse, inactive, remission, resolved/],
     ["answer value out of range", (m) => { m.answers = [{ date: "2026-01-01", question: "missed-periods-3-months", value: 4 }]; }, "answers[0].value", /0\.\.3/],
     ["answer to an unknown question", (m) => { m.answers = [{ date: "2026-01-01", question: "favourite-colour", value: 1 }]; }, "answers[0].question", /not one of/],
     ["coded answer not an answer", (m) => { m.answers = [{ date: "2026-01-01", question: "period-in-last-year", value: "maybe" }]; }, "answers[0].value", /neither an answer/],

@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { deflateRawSync } from "node:zlib";
 import { pack, parse } from "../../src/card.ts";
 import { CodecError, hex, runCodec, sha256 } from "../../src/host.ts";
 import { fromQrText, toQr, toQrText } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
+import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
 import { callWasm, decodeSha256Card, decodeWireWasm, encodeModelWasm, loadModule, packSha256Card, readCodecInfo, ST } from "./codec-host.ts";
 import type { PgxPanel } from "./model.d.ts";
 import { canonicalizePanel, CPIC_PROVENANCE_TAG, CPIC_SNAPSHOT_LABEL, extractPanelFromBundle, GENE_SPECS } from "./model.ts";
@@ -423,6 +425,100 @@ describe("pgx-cpic edge cases: all 14 genes, escape diplotypes, minimal patient,
     };
     expect(encodeModelWasm(WASM_MOD, a).bytes).toEqual(encodeModelWasm(WASM_MOD, b).bytes);
   });
+
+  test("custom CodeableConcept genes (HLA-A*31:01, CYP2B6, RYR1, text-only MT-RNR1) round-trip losslessly with LOINC 48018-6 & Indeterminate phenotype (0 alerts)", async () => {
+    // 1. Mixed built-in + custom genes
+    const mixed: PgxPanel = {
+      patient: { family: "Sato", given: ["Kenji"], birthDate: "1981-04-22" },
+      lab: { name: "Expanded CPIC Genomics Lab" },
+      testDate: "2026-05-10",
+      results: [
+        { gene: "CYP2C19", diplotype: "*2/*2" },
+        {
+          gene: {
+            coding: [{ system: "http://www.genenames.org/geneId", code: "HGNC:4931", display: "HLA-A" }],
+            text: "HLA-A*31:01",
+          },
+          diplotype: "positive",
+        },
+        {
+          gene: {
+            coding: [{ system: "http://www.genenames.org/geneId", code: "HGNC:2615", display: "CYP2B6" }],
+            text: "CYP2B6",
+          },
+          diplotype: "*6/*6",
+        },
+        {
+          gene: {
+            coding: [{ system: "http://www.genenames.org/geneId", code: "HGNC:10483", display: "RYR1" }],
+          },
+          diplotype: "c.1840C>T heterozygous",
+        },
+        {
+          gene: { text: "MT-RNR1" },
+          diplotype: "m.1555A>G",
+        },
+      ],
+    };
+
+    const encMixed = encodeModelWasm(WASM_MOD, mixed);
+    expect(encMixed.status).toBe(ST.OK);
+    const { bundle } = await runCodec(WASM_BYTES, encMixed.bytes);
+
+    // Exact lossless extraction & canonical re-encode
+    const extracted = extractPanelFromBundle(bundle);
+    expect(extracted).toEqual(canonicalizePanel(mixed));
+    expect(encodeModelWasm(WASM_MOD, extracted).bytes).toEqual(encMixed.bytes);
+
+    const resources = bundle.entry.map((e: any) => e.resource);
+    const report = resources.find((r: any) => r.resourceType === "DiagnosticReport");
+    expect(report.result.length).toBe(5 * 2);
+    expect(report.conclusion).toContain("5 CPIC pharmacogenes analyzed");
+
+    // Verify custom genotype & phenotype observations emit exact LOINC 48018-6 CodeableConcept and Indeterminate phenotype
+    for (let idx = 1; idx <= 4; idx++) {
+      const geno = resources.find((r: any) => r.resourceType === "Observation" && r.id === `geno-custom-${idx}`);
+      const pheno = resources.find((r: any) => r.resourceType === "Observation" && r.id === `pheno-custom-${idx}`);
+      expect(geno).toBeDefined();
+      expect(pheno).toBeDefined();
+      expect(geno.meta).toBeUndefined();
+      expect(pheno.meta?.tag).toEqual([CPIC_PROVENANCE_TAG]);
+      expect(geno.component[0].code.coding[0].code).toBe("48018-6");
+      expect(geno.component[0].valueCodeableConcept).toEqual(mixed.results[idx]!.gene);
+      expect(geno.valueCodeableConcept).toEqual({ text: mixed.results[idx]!.diplotype });
+      expect(pheno.component[0].valueCodeableConcept).toEqual(mixed.results[idx]!.gene);
+      expect(pheno.valueCodeableConcept.coding[0].code).toBe("LA11884-6");
+      expect(pheno.valueCodeableConcept.text).toBe("Indeterminate");
+      expect(pheno.interpretation[0].coding[0].code).toBe("IND");
+    }
+
+    // Only built-in CYP2C19 *2/*2 produces CPIC alerts (6 alerts); custom genes emit 0 alerts
+    const issues = resources.filter((r: any) => r.resourceType === "DetectedIssue");
+    expect(issues.length).toBe(6);
+
+    // 2. Custom-genes-only panel (0 built-in genes, gene_mask == 0x8000)
+    const customOnly: PgxPanel = {
+      patient: {},
+      testDate: "2026-05-10",
+      results: [
+        { gene: { text: "MT-RNR1" }, diplotype: "m.1555A>G" },
+        {
+          gene: {
+            coding: [{ system: "http://www.genenames.org/geneId", code: "HGNC:4932", display: "HLA-B" }],
+            text: "HLA-B*53:01",
+          },
+          diplotype: "positive",
+        },
+      ],
+    };
+    const encOnly = encodeModelWasm(WASM_MOD, customOnly);
+    expect(encOnly.status).toBe(ST.OK);
+    const { bundle: bOnly } = await runCodec(WASM_BYTES, encOnly.bytes);
+    expect(extractPanelFromBundle(bOnly)).toEqual(customOnly);
+    expect(encodeModelWasm(WASM_MOD, extractPanelFromBundle(bOnly)).bytes).toEqual(encOnly.bytes);
+    const issuesOnly = bOnly.entry.filter((e: any) => e.resource.resourceType === "DetectedIssue");
+    expect(issuesOnly.length).toBe(0);
+  });
 });
 
 describe("pgx-cpic negative, truncation, corruption & fuzz tests (0 WASM traps)", () => {
@@ -501,6 +597,28 @@ describe("pgx-cpic negative, truncation, corruption & fuzz tests (0 WASM traps)"
       JSON.stringify({ patient: {}, testDate: "2026-01-01", results: [] }),
       JSON.stringify({ patient: {}, testDate: "2026-01-01", results: [{ gene: "CYP2C19", diplotype: "*1/*1" }, { gene: "CYP2C19", diplotype: "*2/*2" }] }),
       JSON.stringify({ patient: {}, testDate: "2026-01-01", results: [{ gene: "UNKNOWN_GENE", diplotype: "*1/*1" }] }),
+      JSON.stringify({ patient: {}, testDate: "2026-01-01", results: [{ gene: {}, diplotype: "*1/*1" }] }),
+      JSON.stringify({ patient: {}, testDate: "2026-01-01", results: [{ gene: { coding: [] }, diplotype: "*1/*1" }] }),
+      JSON.stringify({ patient: {}, testDate: "2026-01-01", results: [{ gene: { coding: [{}] }, diplotype: "*1/*1" }] }),
+      JSON.stringify({ patient: {}, testDate: "2026-01-01", results: [{ gene: { text: "CYP2C19" }, diplotype: "*1/*1" }] }),
+      JSON.stringify({
+        patient: {},
+        testDate: "2026-01-01",
+        results: [
+          {
+            gene: { coding: [{ system: "http://www.genenames.org/geneId", code: "HGNC:2621", display: "CYP2C19" }], text: "CYP2C19" },
+            diplotype: "*1/*1",
+          },
+        ],
+      }),
+      JSON.stringify({
+        patient: {},
+        testDate: "2026-01-01",
+        results: [
+          { gene: { text: "MT-RNR1" }, diplotype: "m.1555A>G" },
+          { gene: { text: "MT-RNR1" }, diplotype: "reference" },
+        ],
+      }),
       JSON.stringify({ patient: {}, testDate: "2026-01-01", extraField: "nope", results: [{ gene: "CYP2C19", diplotype: "*1/*1" }] }),
     ];
     for (const bad of badInputs) {
@@ -532,6 +650,13 @@ describe("pgx-cpic negative, truncation, corruption & fuzz tests (0 WASM traps)"
 
   test("runCodec surfaces CodecError cleanly on bad wire input", async () => {
     await expect(runCodec(WASM_BYTES, new Uint8Array([0, 1, 2]))).rejects.toThrow(CodecError);
+  });
+
+  test("0 retired terms across README.md, FORMAT.md, MAPPING.md, and model.d.ts", () => {
+    for (const doc of ["README.md", "FORMAT.md", "MAPPING.md", "model.d.ts"]) {
+      const text = readFileSync(new URL(`./${doc}`, import.meta.url), "utf8");
+      expect(checkSpecRetiredTerms(text)).toEqual([]);
+    }
   });
 });
 

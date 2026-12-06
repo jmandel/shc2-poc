@@ -12,4 +12,5 @@ pub mod vocab;
 pub mod walk;
 
 pub use api::{cost, decode, encode, encode_forced, sizes, trace, Out};
+pub use shc2_codec_kit;
 pub use util::{Mem, Pod};

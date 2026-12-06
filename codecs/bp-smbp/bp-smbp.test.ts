@@ -393,6 +393,119 @@ describe("ACC/AHA 2017 categories & edge cases", () => {
     const run = await runCodec(wasmBytes, enc.bytes);
     expect(run.shlink).toEqual(rec.shlink);
   });
+
+  test("CodeableConcept escapes on arm, posture, and cuffSize (coded + text-only, defaults + overrides)", async () => {
+    const defaultArmCc = {
+      coding: [
+        { system: "http://snomed.info/sct", code: "5951000", display: "Left wrist region" },
+      ],
+      text: "Left wrist cuff site",
+    };
+    const defaultPostureCc = {
+      coding: [
+        { system: "http://snomed.info/sct", code: "102536004", display: "Left lateral decubitus position" },
+      ],
+      text: "Left-lateral recumbent (OB preeclampsia)",
+    };
+    const defaultCuffCc = {
+      coding: [
+        { system: "http://snomed.info/sct", code: "706689003", display: "Thigh blood pressure cuff" },
+      ],
+      text: "Thigh cuff (42-50 cm)",
+    };
+    const overrideArmText = { text: "Right forearm (AV fistula on left arm)" };
+    const overridePostureText = { text: "Semi-recumbent 45 degrees (Fowler's)" };
+    const overrideCuffText = { text: "Neonatal #2 cuff (4-8 cm)" };
+
+    const rec: BpSmbpRecord = {
+      defaultArm: defaultArmCc,
+      defaultPosture: defaultPostureCc,
+      defaultCuffSize: defaultCuffCc,
+      utcOffset: "-05:00",
+      readings: [
+        {
+          // Inherits all 3 custom CodeableConcept defaults
+          time: "2026-05-10T08:00-05:00",
+          systolicMmHg: 138,
+          diastolicMmHg: 86,
+        },
+        {
+          // Explicitly repeats exact same custom defaults (must deduplicate canonically)
+          time: "2026-05-10T12:00-05:00",
+          systolicMmHg: 134,
+          diastolicMmHg: 84,
+          arm: defaultArmCc,
+          posture: defaultPostureCc,
+          cuffSize: defaultCuffCc,
+        },
+        {
+          // Overrides all 3 with text-only CodeableConcepts
+          time: "2026-05-10T20:00-05:00",
+          systolicMmHg: 142,
+          diastolicMmHg: 88,
+          arm: overrideArmText,
+          posture: overridePostureText,
+          cuffSize: overrideCuffText,
+        },
+        {
+          // Overrides back to built-in keywords
+          time: "2026-05-11T08:00-05:00",
+          systolicMmHg: 130,
+          diastolicMmHg: 82,
+          arm: "right",
+          posture: "sitting",
+          cuffSize: "large",
+        },
+      ],
+    };
+
+    const enc = encodeModel(wasmMod, JSON.stringify(rec));
+    expect(enc.status).toBe(ST.OK);
+    const enc2 = encodeModel(wasmMod, JSON.stringify(rec));
+    expect(enc2.bytes).toEqual(enc.bytes);
+
+    const run = await runCodec(wasmBytes, enc.bytes);
+    const bpObs = run.bundle.entry
+      .map((e: any) => e.resource)
+      .filter((r: any) => r.resourceType === "Observation" && r.code?.coding?.[0]?.code === "85354-9");
+    expect(bpObs.length).toBe(4);
+
+    // Readings 0 & 1 inherit custom defaults losslessly
+    for (const idx of [0, 1]) {
+      expect(bpObs[idx].bodySite).toEqual(defaultArmCc);
+      expect(getComp(bpObs[idx], "8361-8")?.valueCodeableConcept).toEqual(defaultPostureCc);
+      expect(getComp(bpObs[idx], "8358-4")?.valueCodeableConcept).toEqual(defaultCuffCc);
+    }
+    // Reading 2 carries text-only CodeableConcept overrides with zero fabricated URIs
+    expect(bpObs[2].bodySite).toEqual(overrideArmText);
+    expect(getComp(bpObs[2], "8361-8")?.valueCodeableConcept).toEqual(overridePostureText);
+    expect(getComp(bpObs[2], "8358-4")?.valueCodeableConcept).toEqual(overrideCuffText);
+    // Reading 3 overrides back to built-ins
+    expect(bpObs[3].bodySite?.coding?.[0]?.code).toBe("368209003");
+    expect(getComp(bpObs[3], "8361-8")?.valueCodeableConcept?.coding?.[0]?.code).toBe("33586001");
+    expect(getComp(bpObs[3], "8358-4")?.valueCodeableConcept?.coding?.[0]?.code).toBe("cuff-large");
+  });
+
+  test("rejects malformed CodeableConcept escapes (empty object, empty coding, >4 codings, empty Coding)", () => {
+    const base = {
+      utcOffset: "+00:00",
+      readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 78 }],
+    };
+    expect(encodeModel(wasmMod, JSON.stringify({ ...base, defaultArm: {} })).status).toBe(ST.MALFORMED);
+    expect(encodeModel(wasmMod, JSON.stringify({ ...base, defaultPosture: { coding: [] } })).status).toBe(ST.MALFORMED);
+    expect(encodeModel(wasmMod, JSON.stringify({ ...base, defaultCuffSize: { coding: [{}] } })).status).toBe(ST.MALFORMED);
+    expect(
+      encodeModel(
+        wasmMod,
+        JSON.stringify({
+          ...base,
+          defaultArm: {
+            coding: [{ code: "a" }, { code: "b" }, { code: "c" }, { code: "d" }, { code: "e" }],
+          },
+        }),
+      ).status,
+    ).toBe(ST.LIMIT);
+  });
 });
 
 describe("checked test vectors (tools/docs-check.ts format)", () => {

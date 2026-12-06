@@ -29,6 +29,108 @@ fn parse_text<M: Mem>(
     Ok(s)
 }
 
+fn parse_coding<M: Mem>(jr: &mut JsonReader<'_>, mem: &mut M, buf: &mut Buf) -> R<Coding> {
+    let mut c = Coding::default();
+    let mut seen = 0u32;
+    jr.read_object(|r, key| {
+        if key == b"system" {
+            mark_seen(&mut seen, 1)?;
+            c.system = parse_text(r, mem, buf, MAX_CC_SYSTEM_LEN, "invalid Coding.system")?;
+            c.has_system = true;
+        } else if key == b"code" {
+            mark_seen(&mut seen, 2)?;
+            c.code = parse_text(r, mem, buf, MAX_CC_CODE_LEN, "invalid Coding.code")?;
+            c.has_code = true;
+        } else if key == b"display" {
+            mark_seen(&mut seen, 4)?;
+            c.display = parse_text(r, mem, buf, MAX_CC_DISPLAY_LEN, "invalid Coding.display")?;
+            c.has_display = true;
+        } else {
+            return Err(malformed("unknown field in Coding"));
+        }
+        Ok(())
+    })?;
+    if !c.has_system && !c.has_code && !c.has_display {
+        return Err(malformed("Coding requires at least one of system, code, or display"));
+    }
+    Ok(c)
+}
+
+#[inline(never)]
+fn parse_cc<M: Mem>(
+    jr: &mut JsonReader<'_>,
+    mem: &mut M,
+    buf: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<CustomCc> {
+    let mut cc = CustomCc::default();
+    let mut seen = 0u32;
+    jr.read_object(|r, key| {
+        if key == b"coding" {
+            mark_seen(&mut seen, 1)?;
+            if codings.n > u16::MAX as usize {
+                return Err(limit("too many codings in card"));
+            }
+            cc.coding_start = codings.n as u16;
+            let mut count = 0usize;
+            r.read_array(|ra| {
+                if count >= MAX_CC_CODINGS {
+                    return Err(limit("CodeableConcept.coding exceeds 4 entries"));
+                }
+                let c = parse_coding(ra, mem, buf)?;
+                codings.push(mem, c)?;
+                count += 1;
+                Ok(())
+            })?;
+            if count == 0 {
+                return Err(malformed("CodeableConcept.coding must not be empty"));
+            }
+            cc.coding_len = count as u8;
+        } else if key == b"text" {
+            mark_seen(&mut seen, 2)?;
+            cc.text = parse_text(r, mem, buf, MAX_CC_TEXT_LEN, "invalid CodeableConcept.text")?;
+            cc.has_text = true;
+        } else {
+            return Err(malformed("unknown field in CodeableConcept"));
+        }
+        Ok(())
+    })?;
+    if cc.coding_len == 0 && !cc.has_text {
+        return Err(malformed("CodeableConcept requires non-empty coding or text"));
+    }
+    Ok(cc)
+}
+
+fn parse_enum_or_cc<M: Mem, F>(
+    jr: &mut JsonReader<'_>,
+    mem: &mut M,
+    buf: &mut Buf,
+    codings: &mut Av<Coding>,
+    tmp: &mut Buf,
+    custom_code: u8,
+    err_msg: &'static str,
+    match_kw: F,
+) -> R<(u8, CustomCc)>
+where
+    F: FnOnce(&[u8]) -> Option<u8>,
+{
+    match jr.peek() {
+        Some(b'{') => {
+            let cc = parse_cc(jr, mem, buf, codings)?;
+            Ok((custom_code, cc))
+        }
+        Some(b'"') => {
+            tmp.n = 0;
+            let sr = jr.parse_str(mem, tmp, 32)?;
+            match match_kw(tmp.slice_ref(sr)) {
+                Some(v) => Ok((v, CustomCc::default())),
+                None => Err(malformed(err_msg)),
+            }
+        }
+        _ => Err(malformed(err_msg)),
+    }
+}
+
 fn parse_patient<M: Mem>(
     jr: &mut JsonReader<'_>,
     mem: &mut M,
@@ -230,8 +332,11 @@ struct RawReading {
     diastolic: u16,
     heart_rate: u16,
     arm: u8,
+    arm_cc: CustomCc,
     posture: u8,
+    posture_cc: CustomCc,
     cuff_size: u8,
+    cuff_cc: CustomCc,
     irregular_pulse: u8,
     note: StrRef,
 }
@@ -256,22 +361,46 @@ pub fn parse_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
             parse_target_bp(r, &mut rec)?;
         } else if key == b"defaultArm" {
             mark_seen(&mut seen, 8)?;
-            tmp.n = 0;
-            let sr = r.parse_str(mem, &mut tmp, 16)?;
-            rec.default_arm = parse_arm(tmp.slice_ref(sr))
-                .ok_or(malformed("invalid defaultArm"))?;
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                mem,
+                &mut rec.text,
+                &mut rec.codings,
+                &mut tmp,
+                ARM_CUSTOM,
+                "invalid defaultArm",
+                parse_arm,
+            )?;
+            rec.default_arm = code;
+            rec.default_arm_cc = cc;
         } else if key == b"defaultPosture" {
             mark_seen(&mut seen, 16)?;
-            tmp.n = 0;
-            let sr = r.parse_str(mem, &mut tmp, 16)?;
-            rec.default_posture = parse_posture(tmp.slice_ref(sr))
-                .ok_or(malformed("invalid defaultPosture"))?;
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                mem,
+                &mut rec.text,
+                &mut rec.codings,
+                &mut tmp,
+                POSTURE_CUSTOM,
+                "invalid defaultPosture",
+                parse_posture,
+            )?;
+            rec.default_posture = code;
+            rec.default_posture_cc = cc;
         } else if key == b"defaultCuffSize" {
             mark_seen(&mut seen, 32)?;
-            tmp.n = 0;
-            let sr = r.parse_str(mem, &mut tmp, 16)?;
-            rec.default_cuff = parse_cuff_size(tmp.slice_ref(sr))
-                .ok_or(malformed("invalid defaultCuffSize"))?;
+            let (code, cc) = parse_enum_or_cc(
+                r,
+                mem,
+                &mut rec.text,
+                &mut rec.codings,
+                &mut tmp,
+                CUFF_CUSTOM,
+                "invalid defaultCuffSize",
+                parse_cuff_size,
+            )?;
+            rec.default_cuff = code;
+            rec.default_cuff_cc = cc;
         } else if key == b"utcOffset" {
             mark_seen(&mut seen, 64)?;
             tmp.n = 0;
@@ -318,22 +447,46 @@ pub fn parse_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
                         item.heart_rate = v as u16;
                     } else if rk == b"arm" {
                         mark_seen(&mut rseen, 16)?;
-                        tmp.n = 0;
-                        let sr = ro.parse_str(mem, &mut tmp, 16)?;
-                        item.arm = parse_arm(tmp.slice_ref(sr))
-                            .ok_or(malformed("invalid reading.arm"))?;
+                        let (code, cc) = parse_enum_or_cc(
+                            ro,
+                            mem,
+                            &mut rec.text,
+                            &mut rec.codings,
+                            &mut tmp,
+                            ARM_CUSTOM,
+                            "invalid reading.arm",
+                            parse_arm,
+                        )?;
+                        item.arm = code;
+                        item.arm_cc = cc;
                     } else if rk == b"posture" {
                         mark_seen(&mut rseen, 32)?;
-                        tmp.n = 0;
-                        let sr = ro.parse_str(mem, &mut tmp, 16)?;
-                        item.posture = parse_posture(tmp.slice_ref(sr))
-                            .ok_or(malformed("invalid reading.posture"))?;
+                        let (code, cc) = parse_enum_or_cc(
+                            ro,
+                            mem,
+                            &mut rec.text,
+                            &mut rec.codings,
+                            &mut tmp,
+                            POSTURE_CUSTOM,
+                            "invalid reading.posture",
+                            parse_posture,
+                        )?;
+                        item.posture = code;
+                        item.posture_cc = cc;
                     } else if rk == b"cuffSize" {
                         mark_seen(&mut rseen, 64)?;
-                        tmp.n = 0;
-                        let sr = ro.parse_str(mem, &mut tmp, 16)?;
-                        item.cuff_size = parse_cuff_size(tmp.slice_ref(sr))
-                            .ok_or(malformed("invalid reading.cuffSize"))?;
+                        let (code, cc) = parse_enum_or_cc(
+                            ro,
+                            mem,
+                            &mut rec.text,
+                            &mut rec.codings,
+                            &mut tmp,
+                            CUFF_CUSTOM,
+                            "invalid reading.cuffSize",
+                            parse_cuff_size,
+                        )?;
+                        item.cuff_size = code;
+                        item.cuff_cc = cc;
                     } else if rk == b"irregularPulse" {
                         mark_seen(&mut rseen, 128)?;
                         item.irregular_pulse = if ro.parse_bool()? { 1 } else { 0 };
@@ -387,6 +540,21 @@ pub fn parse_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
         if i > 0 && raw.time_min <= raw_readings.get(i - 1).time_min {
             return Err(malformed("readings must be in strictly increasing chronological order"));
         }
+        let (arm, arm_cc) = if raw.arm != ARM_NONE {
+            (raw.arm, raw.arm_cc)
+        } else {
+            (rec.default_arm, rec.default_arm_cc)
+        };
+        let (posture, posture_cc) = if raw.posture != POSTURE_NONE {
+            (raw.posture, raw.posture_cc)
+        } else {
+            (rec.default_posture, rec.default_posture_cc)
+        };
+        let (cuff_size, cuff_cc) = if raw.cuff_size != CUFF_NONE {
+            (raw.cuff_size, raw.cuff_cc)
+        } else {
+            (rec.default_cuff, rec.default_cuff_cc)
+        };
         rec.readings.push(
             mem,
             Reading {
@@ -394,9 +562,12 @@ pub fn parse_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
                 systolic: raw.systolic,
                 diastolic: raw.diastolic,
                 heart_rate: raw.heart_rate,
-                arm: if raw.arm != ARM_NONE { raw.arm } else { rec.default_arm },
-                posture: if raw.posture != POSTURE_NONE { raw.posture } else { rec.default_posture },
-                cuff_size: if raw.cuff_size != CUFF_NONE { raw.cuff_size } else { rec.default_cuff },
+                arm,
+                arm_cc,
+                posture,
+                posture_cc,
+                cuff_size,
+                cuff_cc,
                 irregular_pulse: raw.irregular_pulse,
                 note: raw.note,
             },

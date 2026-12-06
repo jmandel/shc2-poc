@@ -116,11 +116,7 @@ pub fn render_output<M: Mem>(m: &mut M, text: &Buf, gc: &GrowthChart) -> R<&'sta
         out.s(m, b"}]")?;
     }
     out.s(m, b",\"gender\":\"")?;
-    if p.sex == SEX_MALE {
-        out.s(m, b"male")?;
-    } else {
-        out.s(m, b"female")?;
-    }
+    out.s(m, sex_str(p.sex))?;
     let mut birth_buf = [0u8; 10];
     format_date_from_1900(p.birth_days, &mut birth_buf);
     out.s(m, b"\",\"birthDate\":\"")?;

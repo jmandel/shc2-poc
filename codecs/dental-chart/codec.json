@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/dental-chart/dental-chart.wasm",
-  "sha256": "1db0f350a6babeb0412ace16d7f1142bae25d7c495401721d6815ea49250473d",
-  "wasmBytes": 59456,
-  "brotliBytes": 27987,
+  "sha256": "fbcd60291e5b4b56b51feb24d0e94d7eb1253134180ba032faec1fb0cdac57b1",
+  "wasmBytes": 75544,
+  "brotliBytes": 34942,
   "exports": [
     "memory",
     "shc_alloc",

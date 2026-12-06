@@ -7,7 +7,8 @@ import { pack, parse } from "../../src/card.ts";
 import { hex, readCodecInfo, runCodec, sha256, type CodecInfo } from "../../src/host.ts";
 export { readCodecInfo, type CodecInfo };
 import { bytesToDigits, digitsToBytes, toQr } from "../../src/transport.ts";
-import type { CiedImplant } from "./model.d.ts";
+import type { CiedImplant, CodeableConcept, Coding } from "./model.d.ts";
+export type { CiedImplant, CodeableConcept, Coding };
 
 export const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
 export const MODULE_URL = new URL("./cied-implant.wasm", import.meta.url);

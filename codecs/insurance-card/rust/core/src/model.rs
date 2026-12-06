@@ -10,6 +10,7 @@ pub const MAX_DATE_DAYS: u32 = (days_from_civil(2155, 12, 31) - DAYS_1900) as u3
 
 pub const MAX_GIVEN: usize = 4;
 pub const MAX_COST_SHARING: usize = 16;
+pub const MAX_CC_CODINGS: usize = 4;
 
 pub const MAX_NAME_LEN: usize = 64;
 pub const MAX_ID_LEN: usize = 48;
@@ -27,6 +28,10 @@ pub const MAX_WEBSITE_LEN: usize = 160;
 pub const MAX_COST_NOTE_LEN: usize = 96;
 pub const MAX_PCP_NAME_LEN: usize = 80;
 pub const MAX_CARD_NOTE_LEN: usize = 200;
+pub const MAX_CODING_SYSTEM_LEN: usize = 160;
+pub const MAX_CODING_CODE_LEN: usize = 64;
+pub const MAX_CODING_DISPLAY_LEN: usize = 128;
+pub const MAX_CC_TEXT_LEN: usize = 128;
 
 pub const MAX_RX_BIN: u32 = 999_999;
 pub const MAX_COPAY_CENTS: u32 = 10_000_000;
@@ -34,7 +39,9 @@ pub const MAX_AMOUNT_DOLLARS: u32 = 1_000_000;
 pub const MAX_COINSURANCE_PCT: u32 = 100;
 
 pub const PLAN_TYPE_COUNT: u8 = 10;
+pub const PLAN_TYPE_CUSTOM: u8 = 15;
 pub const BENEFIT_COUNT: u8 = 14;
+pub const BENEFIT_CUSTOM: u8 = 15;
 pub const COST_KIND_COUNT: u8 = 5;
 
 pub const GENDER_NONE: u8 = 0;
@@ -46,19 +53,91 @@ pub const GENDER_UNKNOWN: u8 = 4;
 pub const REL_SELF: u8 = 0;
 pub const REL_SPOUSE: u8 = 1;
 pub const REL_CHILD: u8 = 2;
-pub const REL_OTHER: u8 = 3;
+pub const REL_PARENT: u8 = 3;
+pub const REL_COMMON: u8 = 4;
+pub const REL_INJURED: u8 = 5;
+pub const REL_OTHER: u8 = 6;
+pub const REL_BUILTIN_COUNT: u8 = 7;
+pub const REL_CUSTOM: u8 = 7;
 
 pub const STATUS_ACTIVE: u8 = 0;
 pub const STATUS_CANCELLED: u8 = 1;
+pub const STATUS_DRAFT: u8 = 2;
+pub const STATUS_ENTERED_IN_ERROR: u8 = 3;
 
 pub const NET_IN: u8 = 0;
 pub const NET_OUT: u8 = 1;
+pub const NET_OTHER: u8 = 2;
 
 pub const KIND_COPAY_CENTS: u8 = 0;
 pub const KIND_COINSURANCE_PCT: u8 = 1;
 pub const KIND_AMOUNT_DOLLARS: u8 = 2;
 pub const KIND_NO_CHARGE: u8 = 3;
 pub const KIND_DED_THEN_COINS: u8 = 4;
+
+#[derive(Clone, Copy, Default)]
+pub struct CustomCoding {
+    pub system: StrRef,
+    pub code: StrRef,
+    pub display: StrRef,
+}
+
+impl CustomCoding {
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.system.is_empty() && self.code.is_empty() && self.display.is_empty()
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct CustomCC {
+    pub ncoding: u8, // 0..=4
+    pub codings: [CustomCoding; MAX_CC_CODINGS],
+    pub text: StrRef,
+}
+
+impl CustomCC {
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.ncoding == 0 && self.text.is_empty()
+    }
+}
+
+#[inline(always)]
+pub fn at_coding(arr: &[CustomCoding], i: usize) -> CustomCoding {
+    match arr.get(i) {
+        Some(v) => *v,
+        None => CustomCoding::default(),
+    }
+}
+
+fn cmp_opt_str(buf: &shc2_codec_kit::Buf, a: StrRef, b: StrRef) -> core::cmp::Ordering {
+    match (a.is_empty(), b.is_empty()) {
+        (true, true) => core::cmp::Ordering::Equal,
+        (true, false) => core::cmp::Ordering::Less,
+        (false, true) => core::cmp::Ordering::Greater,
+        (false, false) => buf.slice_ref(a).cmp(buf.slice_ref(b)),
+    }
+}
+
+pub fn cmp_cc(buf: &shc2_codec_kit::Buf, a: &CustomCC, b: &CustomCC) -> core::cmp::Ordering {
+    let min_n = if a.ncoding < b.ncoding { a.ncoding } else { b.ncoding } as usize;
+    let mut i = 0usize;
+    while i < min_n {
+        let ca = at_coding(&a.codings, i);
+        let cb = at_coding(&b.codings, i);
+        let o = cmp_opt_str(buf, ca.system, cb.system)
+            .then_with(|| cmp_opt_str(buf, ca.code, cb.code))
+            .then_with(|| cmp_opt_str(buf, ca.display, cb.display));
+        if o != core::cmp::Ordering::Equal {
+            return o;
+        }
+        i += 1;
+    }
+    a.ncoding
+        .cmp(&b.ncoding)
+        .then_with(|| cmp_opt_str(buf, a.text, b.text))
+}
 
 #[derive(Clone, Copy, Default)]
 pub struct Member {
@@ -69,7 +148,8 @@ pub struct Member {
     pub gender: u8, // 0=none, 1=male, 2=female, 3=other, 4=unknown
     pub member_id: StrRef,
     pub subscriber_id: StrRef,
-    pub relationship: u8, // 0..=3
+    pub relationship: u8, // 0..=6 built-in, 7=custom CodeableConcept
+    pub relationship_cc: CustomCC,
     pub subscriber_name: StrRef,
 }
 
@@ -128,17 +208,43 @@ impl Contacts {
 
 #[derive(Clone, Copy, Default)]
 pub struct CostSharingEntry {
-    pub benefit: u8, // 0..=13
-    pub network: u8, // 0=in-network, 1=out-of-network
+    pub benefit: u8, // 0..=13 built-in, 15=custom CodeableConcept
+    pub benefit_cc: CustomCC,
+    pub network: u8, // 0=in-network, 1=out-of-network, 2=other
     pub kind: u8,    // 0..=4
     pub value: u32,
     pub note: StrRef,
 }
 
-impl CostSharingEntry {
-    #[inline(always)]
-    pub const fn sort_key(&self) -> u8 {
-        (self.benefit << 1) | (self.network & 1)
+pub fn cmp_cost_entry(
+    buf: &shc2_codec_kit::Buf,
+    a: &CostSharingEntry,
+    b: &CostSharingEntry,
+) -> core::cmp::Ordering {
+    a.benefit
+        .cmp(&b.benefit)
+        .then_with(|| {
+            if a.benefit == BENEFIT_CUSTOM {
+                cmp_cc(buf, &a.benefit_cc, &b.benefit_cc)
+            } else {
+                core::cmp::Ordering::Equal
+            }
+        })
+        .then_with(|| a.network.cmp(&b.network))
+}
+
+pub fn same_cost_benefit(
+    buf: &shc2_codec_kit::Buf,
+    a: &CostSharingEntry,
+    b: &CostSharingEntry,
+) -> bool {
+    if a.benefit != b.benefit {
+        return false;
+    }
+    if a.benefit == BENEFIT_CUSTOM {
+        cmp_cc(buf, &a.benefit_cc, &b.benefit_cc) == core::cmp::Ordering::Equal
+    } else {
+        true
     }
 }
 
@@ -148,13 +254,14 @@ pub struct InsuranceCard {
     pub payer_name: StrRef,
     pub payer_id: StrRef,
     pub plan_name: StrRef,
-    pub plan_type: u8, // 0..=9
+    pub plan_type: u8, // 0..=9 built-in, 15=custom CodeableConcept
+    pub plan_type_cc: CustomCC,
     pub group_number: StrRef,
     pub group_name: StrRef,
     pub effective_start_days: u32,
     pub has_effective_end: bool,
     pub effective_end_days: u32,
-    pub status: u8, // 0=active, 1=cancelled
+    pub status: u8, // 0=active, 1=cancelled, 2=draft, 3=entered-in-error
     pub pharmacy: Pharmacy,
     pub contacts: Contacts,
     pub ncost: u8, // 0..=16
@@ -173,6 +280,7 @@ impl InsuranceCard {
             payer_id: StrRef::EMPTY,
             plan_name: StrRef::EMPTY,
             plan_type: 0,
+            plan_type_cc: CustomCC::default(),
             group_number: StrRef::EMPTY,
             group_name: StrRef::EMPTY,
             effective_start_days: 0,
@@ -192,12 +300,12 @@ impl InsuranceCard {
 
     /// True iff `resource:3` (`InsurancePlan` SBC cost-sharing summary) should be emitted.
     /// Emitted whenever `costSharing` includes any deductible, out-of-pocket max, tiered Rx,
-    /// inpatient, preventive, mental-health, or out-of-network benefit entry.
+    /// inpatient, preventive, mental-health, custom benefit, or non-in-network entry.
     pub fn emits_insurance_plan(&self) -> bool {
         let mut i = 0usize;
         while i < self.ncost as usize {
             let e = at_cost(&self.cost_sharing, i);
-            if e.benefit >= 4 || e.network == NET_OUT {
+            if e.benefit >= 4 || e.network != NET_IN {
                 return true;
             }
             i += 1;
@@ -325,6 +433,9 @@ pub fn parse_relationship(s: &[u8]) -> R<u8> {
         b"self" => Ok(REL_SELF),
         b"spouse" => Ok(REL_SPOUSE),
         b"child" => Ok(REL_CHILD),
+        b"parent" => Ok(REL_PARENT),
+        b"common" => Ok(REL_COMMON),
+        b"injured" => Ok(REL_INJURED),
         b"other" => Ok(REL_OTHER),
         _ => Err(malformed("invalid member.relationship")),
     }
@@ -335,6 +446,9 @@ pub fn relationship_code_display(code: u8) -> (&'static [u8], &'static [u8]) {
         REL_SELF => (b"self", b"Self"),
         REL_SPOUSE => (b"spouse", b"Spouse"),
         REL_CHILD => (b"child", b"Child"),
+        REL_PARENT => (b"parent", b"Parent"),
+        REL_COMMON => (b"common", b"Common Law Spouse"),
+        REL_INJURED => (b"injured", b"Injured Party"),
         _ => (b"other", b"Other"),
     }
 }
@@ -343,7 +457,27 @@ pub fn parse_status(s: &[u8]) -> R<u8> {
     match s {
         b"active" => Ok(STATUS_ACTIVE),
         b"cancelled" => Ok(STATUS_CANCELLED),
+        b"draft" => Ok(STATUS_DRAFT),
+        b"entered-in-error" => Ok(STATUS_ENTERED_IN_ERROR),
         _ => Err(malformed("invalid status")),
+    }
+}
+
+pub fn status_str(code: u8) -> &'static [u8] {
+    match code {
+        STATUS_ACTIVE => b"active",
+        STATUS_CANCELLED => b"cancelled",
+        STATUS_DRAFT => b"draft",
+        _ => b"entered-in-error",
+    }
+}
+
+/// Maps `CoverageStatus` (`fm-status`) to valid FHIR R4 `InsurancePlan.status` (`publication-status`).
+pub fn insurance_plan_status_str(code: u8) -> &'static [u8] {
+    match code {
+        STATUS_ACTIVE => b"active",
+        STATUS_DRAFT => b"draft",
+        _ => b"retired",
     }
 }
 
@@ -423,15 +557,16 @@ pub fn parse_network(s: &[u8]) -> R<u8> {
     match s {
         b"in-network" => Ok(NET_IN),
         b"out-of-network" => Ok(NET_OUT),
+        b"other" => Ok(NET_OTHER),
         _ => Err(malformed("invalid costSharing.network")),
     }
 }
 
 pub fn network_code_display(code: u8) -> (&'static [u8], &'static [u8]) {
-    if code == NET_IN {
-        (b"in-network", b"In Network")
-    } else {
-        (b"out-of-network", b"Out of Network")
+    match code {
+        NET_IN => (b"in-network", b"In Network"),
+        NET_OUT => (b"out-of-network", b"Out of Network"),
+        _ => (b"other", b"Other"),
     }
 }
 

@@ -11,33 +11,27 @@ pub mod rc;
 pub mod tooth;
 pub mod util;
 
-pub use util::{Mem, Pod};
+pub use util::{Mem, Out, Pod};
 
-pub struct Out {
-    pub status: u32,
-    pub data: &'static [u8],
-}
-
-fn finish(res: util::R<&'static [u8]>) -> Out {
+fn finish<M: Mem>(m: &mut M, res: util::R<&'static [u8]>) -> Out {
     match res {
         Ok(data) => Out { status: 0, data },
-        Err(e) => Out {
-            status: e.st as u32,
-            data: e.msg.as_bytes(),
-        },
+        Err(e) => util::fail(m, e),
     }
 }
 
 pub fn decode<M: Mem>(m: &mut M, inp: &[u8]) -> Out {
-    finish((|| {
+    let res = (|| {
         let chart = codec::decode_chart(m, inp)?;
         bundle::emit_bundle(m, &chart)
-    })())
+    })();
+    finish(m, res)
 }
 
 pub fn encode<M: Mem>(m: &mut M, inp: &[u8]) -> Out {
-    finish((|| {
-        let chart = model::parse_model_json(inp)?;
+    let res = (|| {
+        let chart = model::parse_model_json(m, inp)?;
         codec::encode_chart(m, &chart)
-    })())
+    })();
+    finish(m, res)
 }

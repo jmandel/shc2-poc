@@ -1,6 +1,6 @@
 /**
  * codec-host.ts — Loads and executes pgx-cpic.wasm via CODEC-ABI v0.2,
- * including shc_info() introspection, optional 1A shlink envelopes, and
+ * including shc_info() introspection, optional embedded link card contents, and
  * SHA-256 content-addressed extension card framing (0x00 || sha256(wasm)).
  */
 import { pack, parse } from "../../src/card.ts";

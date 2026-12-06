@@ -18,8 +18,8 @@
 | Name | `insurance-card` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/insurance-card/insurance-card.wasm` |
-| SHA-256 | `594b7a612b188185cc64dbf4e879aca2b52bfd1eeb770ab4d2f5fb9d8c833308` |
-| Module size | `77,560` B (`32,339` B brotli) |
+| SHA-256 | `6df415e000bbc499646394c96a7c39ed743e15f763d44f242b760b404cbd0569` |
+| Module size | `84,915` B (`35,212` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `256` pages (`16` MiB) |
 | Canonical | `true` |
@@ -48,9 +48,9 @@ Four showcase sample records live in [`examples/`](./examples/):
 <!-- gen:sizes:insurance-card -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `family-ppo-full` | 4 | 20,484 | 2,353 | Version 36-L | 390 | 425 | 48.2× | Version 15-L / Version 17-M |
-| `hdhp-hsa-individual` | 4 | 12,779 | 1,757 | Version 31-L | 233 | 268 | 47.7× | Version 11-L / Version 13-M |
-| `medicare-advantage-hmo` | 4 | 11,713 | 1,712 | Version 31-L | 245 | 280 | 41.8× | Version 12-L / Version 13-M |
+| `family-ppo-full` | 4 | 20,484 | 2,353 | Version 36-L | 392 | 427 | 48.0× | Version 15-L / Version 17-M |
+| `hdhp-hsa-individual` | 4 | 12,779 | 1,757 | Version 31-L | 234 | 269 | 47.5× | Version 11-L / Version 13-M |
+| `medicare-advantage-hmo` | 4 | 11,713 | 1,712 | Version 31-L | 246 | 281 | 41.7× | Version 12-L / Version 13-M |
 | `minimal-pharmacy-card` | 3 | 2,213 | 672 | Version 19-L | 77 | 112 | 19.8× | Version 7-L / Version 8-M |
 <!-- /gen -->
 

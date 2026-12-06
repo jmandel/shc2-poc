@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/insurance-card/insurance-card.wasm",
-  "sha256": "594b7a612b188185cc64dbf4e879aca2b52bfd1eeb770ab4d2f5fb9d8c833308",
-  "wasmBytes": 77560,
-  "brotliBytes": 32339,
+  "sha256": "6df415e000bbc499646394c96a7c39ed743e15f763d44f242b760b404cbd0569",
+  "wasmBytes": 84915,
+  "brotliBytes": 35212,
   "exports": [
     "memory",
     "shc_alloc",

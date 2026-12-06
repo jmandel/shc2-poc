@@ -144,11 +144,13 @@ export interface EyeExamRecord {
    */
   pachymetryOsUm?: number;
   /**
-   * Optional glaucoma diagnostic classification mapped to a FHIR R4 `Condition` with SNOMED CT
-   * coding. Omitted: no glaucoma `Condition` emitted (distinct from `"none"`, which emits a
-   * `refuted` glaucoma `Condition`).
+   * Optional ophthalmic / glaucoma diagnostic classification mapped to a FHIR R4 `Condition`
+   * (`Condition.code`). Accepts a compact built-in SNOMED CT keyword (`GlaucomaDiagnosis`) or a
+   * custom FHIR R4 `CodeableConcept` escape (e.g., congenital/pseudoexfoliative/pigmentary/
+   * neovascular/uveitic glaucoma, AMD, diabetic retinopathy, cataract, keratoconus, or `{ text }`).
+   * Omitted: no `Condition` emitted (distinct from `"none"`, which emits a `refuted` glaucoma `Condition`).
    */
-  glaucomaDiagnosis?: GlaucomaDiagnosis;
+  glaucomaDiagnosis?: GlaucomaDiagnosis | CodeableConcept;
   /**
    * Optional summary of current topical ocular hypotensive medications (`MedicationStatement`
    * with `status: "active"`, `medicationCodeableConcept.text`, and `dosage[0].route = SNOMED#54485002`
@@ -474,8 +476,12 @@ export interface EyePrescription {
  * Optical parameters for one eye and lens product (`VisionPrescription.lensSpecification[]`).
  */
 export interface LensSpec {
-  /** Prescribed vision product type (`lensSpecification.product`). */
-  product: LensProduct;
+  /**
+   * Prescribed vision product type (`lensSpecification.product`).
+   * Accepts a built-in keyword (`"lens"` or `"contact"`) or a custom FHIR R4 `CodeableConcept`
+   * escape (e.g., low-vision aid, prism clip-on, scleral lens, or `{ text }`).
+   */
+  product: LensProduct | CodeableConcept;
   /** Target eye (`lensSpecification.eye`: `"right"` = OD, `"left"` = OS). */
   eye: EyeSide;
   /**
@@ -606,6 +612,59 @@ export interface LensDuration {
 }
 
 /* ── Coded concepts, enumerations & escapes ── */
+
+/**
+ * Standard FHIR R4 `Coding` carried inside a `CodeableConcept` escape hatch.
+ *
+ * Cross-field rule: At least one of `system`, `code`, or `display` MUST be present.
+ * Never invent fake code-system URIs; use `{ text }` on `CodeableConcept` when no real
+ * terminology system applies, and preserve offline-readable `display` whenever available.
+ */
+export interface Coding {
+  /**
+   * CodeSystem URI (e.g., `"http://snomed.info/sct"`, `"http://hl7.org/fhir/sid/icd-10-cm"`),
+   * `1..=128` UTF-8 bytes, no ASCII control characters.
+   * @maxLength 128
+   * @example "http://snomed.info/sct"
+   */
+  system?: string;
+  /**
+   * Concept code within `system`, `1..=64` UTF-8 bytes, no ASCII control characters.
+   * @maxLength 64
+   * @example "204113001"
+   */
+  code?: string;
+  /**
+   * Human-readable offline display label, `1..=128` UTF-8 bytes, no ASCII control characters.
+   * @maxLength 128
+   * @example "Congenital glaucoma"
+   */
+  display?: string;
+}
+
+/**
+ * Standard FHIR R4 `CodeableConcept` escape hatch accepted on `glaucomaDiagnosis` and
+ * `lensSpecifications[].product` when a clinical concept falls outside the compact built-in table.
+ *
+ * Cross-field rules:
+ * - At least one of non-empty `coding` (`1..=4` entries) or non-empty `text` MUST be supplied.
+ * - MUST NOT duplicate one of the field's built-in keywords canonically.
+ */
+export interface CodeableConcept {
+  /**
+   * Optional coded representations (`1..=4` entries when present; omit when absent).
+   * @minItems 1
+   * @maxItems 4
+   */
+  coding?: Coding[];
+  /**
+   * Optional human-readable text preserved offline (`1..=160` UTF-8 bytes, no ASCII control
+   * characters).
+   * @maxLength 160
+   * @example "Low-vision telescopic bioptic aid"
+   */
+  text?: string;
+}
 
 /**
  * FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`).

@@ -10,6 +10,28 @@ pub struct CancerSiteSpec {
 }
 
 pub const SITE_OTHER_IDX: u8 = 23;
+pub const SITE_CC_CODE: u8 = 31;
+
+pub const BUILTIN_SYSTEMS: [&[u8]; 7] = [
+    b"http://snomed.info/sct",
+    b"http://loinc.org",
+    b"http://hl7.org/fhir/sid/icd-10-cm",
+    b"http://hl7.org/fhir/sid/icd-o-3",
+    b"http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl",
+    b"http://www.nlm.nih.gov/research/umls/rxnorm",
+    b"http://www.ama-assn.org/go/cpt",
+];
+
+pub fn lookup_builtin_system(s: &[u8]) -> Option<u8> {
+    let mut i = 0usize;
+    while i < BUILTIN_SYSTEMS.len() {
+        if BUILTIN_SYSTEMS.get(i).copied() == Some(s) {
+            return Some((i + 1) as u8); // 1..=7 (0 = custom)
+        }
+        i += 1;
+    }
+    None
+}
 
 pub const CANCER_SITES: [CancerSiteSpec; 24] = [
     CancerSiteSpec {
@@ -238,6 +260,8 @@ pub struct CodeSpec {
     pub display: &'static [u8],
 }
 
+pub const LATERALITY_CC_CODE: u8 = 7;
+
 pub const LATERALITIES: [CodeSpec; 4] = [
     CodeSpec { slug: b"left", code: b"7771000", display: b"Left" },
     CodeSpec { slug: b"right", code: b"24028007", display: b"Right" },
@@ -250,7 +274,7 @@ pub fn lookup_laterality(s: &[u8]) -> Option<u8> {
     while i < LATERALITIES.len() {
         if let Some(c) = LATERALITIES.get(i) {
             if c.slug == s {
-                return Some((i + 1) as u8); // 1..=4 (0 = absent)
+                return Some((i + 1) as u8); // 1..=4 (0 = absent, 7 = CodeableConcept)
             }
         }
         i += 1;
@@ -258,10 +282,12 @@ pub fn lookup_laterality(s: &[u8]) -> Option<u8> {
     None
 }
 
-pub const CLINICAL_STATUSES: [CodeSpec; 4] = [
+pub const CLINICAL_STATUSES: [CodeSpec; 6] = [
     CodeSpec { slug: b"active", code: b"active", display: b"Active" },
-    CodeSpec { slug: b"remission", code: b"remission", display: b"Remission" },
     CodeSpec { slug: b"recurrence", code: b"recurrence", display: b"Recurrence" },
+    CodeSpec { slug: b"relapse", code: b"relapse", display: b"Relapse" },
+    CodeSpec { slug: b"inactive", code: b"inactive", display: b"Inactive" },
+    CodeSpec { slug: b"remission", code: b"remission", display: b"Remission" },
     CodeSpec { slug: b"resolved", code: b"resolved", display: b"Resolved" },
 ];
 
@@ -277,6 +303,8 @@ pub fn lookup_clinical_status(s: &[u8]) -> Option<u8> {
     }
     None
 }
+
+pub const STAGE_GROUP_CC_CODE: u8 = 15;
 
 pub const STAGE_GROUPS: [CodeSpec; 15] = [
     CodeSpec { slug: b"0", code: b"258214002", display: b"Stage 0" },
@@ -409,7 +437,9 @@ pub struct BiomarkerStatusSpec {
     pub display: &'static [u8],
 }
 
-pub const BIOMARKER_STATUSES: [BiomarkerStatusSpec; 9] = [
+pub const BIOMARKER_STATUS_CC_CODE: u8 = 15;
+
+pub const BIOMARKER_STATUSES: [BiomarkerStatusSpec; 15] = [
     BiomarkerStatusSpec { slug: b"positive", system: b"http://loinc.org", code: b"LA6576-8", display: b"Positive" },
     BiomarkerStatusSpec { slug: b"negative", system: b"http://loinc.org", code: b"LA6577-6", display: b"Negative" },
     BiomarkerStatusSpec { slug: b"amplified", system: b"http://snomed.info/sct", code: b"405825005", display: b"Gene amplification" },
@@ -419,6 +449,12 @@ pub const BIOMARKER_STATUSES: [BiomarkerStatusSpec; 9] = [
     BiomarkerStatusSpec { slug: b"low", system: b"http://loinc.org", code: b"LA6627-9", display: b"Low" },
     BiomarkerStatusSpec { slug: b"equivocal", system: b"http://loinc.org", code: b"LA11884-6", display: b"Indeterminate" },
     BiomarkerStatusSpec { slug: b"not-detected", system: b"http://loinc.org", code: b"LA9634-2", display: b"Absent" },
+    BiomarkerStatusSpec { slug: b"wild-type", system: b"http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl", code: b"C62195", display: b"Wild Type" },
+    BiomarkerStatusSpec { slug: b"methylated", system: b"http://loinc.org", code: b"LA6576-8", display: b"Positive" },
+    BiomarkerStatusSpec { slug: b"unmethylated", system: b"http://loinc.org", code: b"LA6577-6", display: b"Negative" },
+    BiomarkerStatusSpec { slug: b"mss", system: b"http://loinc.org", code: b"LA14122-8", display: b"Stable" },
+    BiomarkerStatusSpec { slug: b"dmmr", system: b"http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl", code: b"C136712", display: b"Mismatch Repair Deficiency" },
+    BiomarkerStatusSpec { slug: b"pmmr", system: b"http://snomed.info/sct", code: b"17621005", display: b"Normal" },
 ];
 
 pub fn lookup_biomarker_status(s: &[u8]) -> Option<u8> {
@@ -433,6 +469,8 @@ pub fn lookup_biomarker_status(s: &[u8]) -> Option<u8> {
     }
     None
 }
+
+pub const THERAPY_INTENT_CC_CODE: u8 = 7;
 
 pub const THERAPY_INTENTS: [CodeSpec; 5] = [
     CodeSpec { slug: b"curative", code: b"373808002", display: b"Curative - procedure intent" },
@@ -455,11 +493,15 @@ pub fn lookup_therapy_intent(s: &[u8]) -> Option<u8> {
     None
 }
 
-pub const THERAPY_STATUSES: [&[u8]; 4] = [
+pub const THERAPY_STATUSES: [&[u8]; 8] = [
     b"active",
     b"completed",
-    b"stopped-toxicity",
-    b"stopped-progression",
+    b"entered-in-error",
+    b"intended",
+    b"stopped",
+    b"on-hold",
+    b"unknown",
+    b"not-taken",
 ];
 
 pub fn lookup_therapy_status(s: &[u8]) -> Option<u8> {
@@ -472,6 +514,31 @@ pub fn lookup_therapy_status(s: &[u8]) -> Option<u8> {
     }
     None
 }
+
+pub const STATUS_REASON_CC_CODE: u8 = 7;
+
+pub const THERAPY_STOP_REASONS: [CodeSpec; 5] = [
+    CodeSpec { slug: b"toxicity", code: b"281647001", display: b"Adverse reaction" },
+    CodeSpec { slug: b"progression", code: b"271299001", display: b"Patient's condition worsened" },
+    CodeSpec { slug: b"patient-preference", code: b"182895007", display: b"Drug declined by patient" },
+    CodeSpec { slug: b"completed-protocol", code: b"182992009", display: b"Treatment completed" },
+    CodeSpec { slug: b"surgical-pause", code: b"385655000", display: b"Suspended" },
+];
+
+pub fn lookup_therapy_stop_reason(s: &[u8]) -> Option<u8> {
+    let mut i = 0usize;
+    while i < THERAPY_STOP_REASONS.len() {
+        if let Some(r) = THERAPY_STOP_REASONS.get(i) {
+            if r.slug == s {
+                return Some(i as u8);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+pub const RADIATION_MODALITY_CC_CODE: u8 = 7;
 
 pub const RADIATION_MODALITIES: [CodeSpec; 5] = [
     CodeSpec { slug: b"external-beam-imrt", code: b"1156506007", display: b"External beam radiation therapy using photons (IMRT)" },
@@ -494,6 +561,8 @@ pub fn lookup_radiation_modality(s: &[u8]) -> Option<u8> {
     None
 }
 
+pub const SURGERY_MARGINS_CC_CODE: u8 = 7;
+
 pub const SURGERY_MARGINS: [CodeSpec; 4] = [
     CodeSpec { slug: b"r0-clear", code: b"55182004", display: b"Surgical margin uninvolved by tumor (R0)" },
     CodeSpec { slug: b"r1-microscopic", code: b"55183009", display: b"Microscopic residual tumor (R1)" },
@@ -506,7 +575,7 @@ pub fn lookup_surgery_margins(s: &[u8]) -> Option<u8> {
     while i < SURGERY_MARGINS.len() {
         if let Some(m) = SURGERY_MARGINS.get(i) {
             if m.slug == s {
-                return Some((i + 1) as u8); // 1..=4 (0 = absent)
+                return Some((i + 1) as u8); // 1..=4 (0 = absent, 7 = CodeableConcept)
             }
         }
         i += 1;

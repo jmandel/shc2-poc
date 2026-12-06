@@ -45,6 +45,27 @@ pub const MAX_SAFE_INT: u64 = (1u64 << 53) - 1;
 
 pub const SEX_MALE: u8 = 0;
 pub const SEX_FEMALE: u8 = 1;
+pub const SEX_OTHER: u8 = 2;
+pub const SEX_UNKNOWN: u8 = 3;
+
+pub fn parse_sex(s: &[u8]) -> R<u8> {
+    match s {
+        b"male" => Ok(SEX_MALE),
+        b"female" => Ok(SEX_FEMALE),
+        b"other" => Ok(SEX_OTHER),
+        b"unknown" => Ok(SEX_UNKNOWN),
+        _ => Err(malformed("patient.sex must be \"male\", \"female\", \"other\", or \"unknown\"")),
+    }
+}
+
+pub fn sex_str(code: u8) -> &'static [u8] {
+    match code {
+        SEX_MALE => b"male",
+        SEX_FEMALE => b"female",
+        SEX_OTHER => b"other",
+        _ => b"unknown",
+    }
+}
 
 pub const POS_RECUMBENT: u8 = 0;
 pub const POS_STANDING: u8 = 1;
@@ -56,7 +77,7 @@ pub struct Patient {
     pub given: [StrRef; MAX_GIVEN_NAMES],
     /// Days since 1900-01-01 (0..=73049, covering 1900-01-01..=2099-12-31).
     pub birth_days: u32,
-    /// 0 = male, 1 = female.
+    /// 0 = male, 1 = female, 2 = other, 3 = unknown (`http://hl7.org/fhir/administrative-gender`).
     pub sex: u8,
     pub has_ga_weeks: bool,
     pub ga_weeks: u8,

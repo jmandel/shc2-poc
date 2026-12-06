@@ -29,6 +29,7 @@ const EXAMPLE_NAMES = [
   "oncology-traveler",
   "hybrid-ips-with-shlink",
   "shlink-only-compact",
+  "epatient-dave",
 ] as const;
 
 function loadExample(name: string): any {
@@ -38,12 +39,15 @@ function loadExample(name: string): any {
 function normalizeForCompare(m: any): any {
   const clone = JSON.parse(JSON.stringify(m));
   const cleanCc = (cc: any) => {
-    if (!cc) return;
+    if (!cc || typeof cc !== "object") return;
     if (Array.isArray(cc.coding)) {
       for (const c of cc.coding) delete c.display;
     }
   };
-  for (const p of clone.problems ?? []) cleanCc(p.code);
+  for (const p of clone.problems ?? []) {
+    cleanCc(p.code);
+    if (typeof p.severity === "object") cleanCc(p.severity);
+  }
   for (const a of clone.allergies ?? []) {
     cleanCc(a.code);
     cleanCc(a.reaction);
@@ -66,6 +70,9 @@ function normalizeForCompare(m: any): any {
     for (const r of list ?? []) {
       cleanCc(r.code);
       cleanCc(r.valueCodeableConcept);
+      if (typeof r.interpretation === "object") cleanCc(r.interpretation);
+      if (r.category === "laboratory") delete r.category;
+      else if (typeof r.category === "object") cleanCc(r.category);
     }
   }
   for (const d of clone.devices ?? []) {
@@ -112,8 +119,8 @@ describe("ips-full WASM codec ABI v0.2 & security audit", () => {
   });
 });
 
-describe("ips-full 5 showcase examples (1A target shape + 732k terminology hydration)", () => {
-  test("lossless round-trip, canonicality, 1A output shapes, and benchmarks", () => {
+describe("ips-full 6 showcase examples (target output shapes + 732k terminology hydration)", () => {
+  test("lossless round-trip, canonicality, card contents output shapes, and benchmarks", () => {
     const benchRows: any[] = [];
 
     for (const name of EXAMPLE_NAMES) {
@@ -136,12 +143,12 @@ describe("ips-full 5 showcase examples (1A target shape + 732k terminology hydra
         expect(dec.json.type).toBe("document");
         expect(dec.json.shlink).toBeUndefined();
       } else if (hasClinical && hasShlink) {
-        // Hybrid 1A shape: { bundle, shlink }
+        // Summary + embedded link shape: { bundle, shlink }
         expect(dec.json.bundle?.resourceType).toBe("Bundle");
         expect(dec.json.bundle?.type).toBe("document");
         expect(dec.json.shlink).toEqual(model.shlink);
       } else {
-        // SHLink-only 1A shape: { shlink }
+        // Link-only shape: { shlink }
         expect(dec.json.bundle).toBeUndefined();
         expect(dec.json.resourceType).toBeUndefined();
         expect(dec.json.shlink).toEqual(model.shlink);
@@ -242,7 +249,7 @@ describe("ips-full 5 showcase examples (1A target shape + 732k terminology hydra
 
       // Compute card size & QR version
       const card = pack({ codec: { sha256: wasmHash }, input: enc.bytes });
-      const qr = toQr(card, "L");
+      const qr = toQr(card, { ecLevel: "L", maxVersion: 40 });
       const outBytes = dec.bytes.length;
       const deflateBytes = deflateRawSync(dec.bytes, { level: 9 }).length;
 
@@ -250,7 +257,7 @@ describe("ips-full 5 showcase examples (1A target shape + 732k terminology hydra
         sample: name,
         payloadB: enc.bytes.length,
         cardB: card.length,
-        qr: `V${qr.version}-L`,
+        qr: `Version ${qr.version}-L`,
         outputJsonB: outBytes,
         deflateB: deflateBytes,
         ratioVsJson: `${(outBytes / enc.bytes.length).toFixed(1)}x`,
@@ -265,6 +272,314 @@ describe("ips-full 5 showcase examples (1A target shape + 732k terminology hydra
         `${gzSize.toLocaleString()} B (${(gzSize / 1048576).toFixed(2)} MiB) gzip | sha256=${hex(wasmHash).slice(0, 16)}...`,
     );
     console.table(benchRows);
+  });
+
+  test("epatient-dave real-world 54-entry IPS preserves native on-hold status without lossy workarounds", () => {
+    const model = loadExample("epatient-dave");
+    const enc = encodeModel(wasmMod, model);
+    expect(enc.status).toBe(ST.OK);
+    const dec = decodePayload(wasmMod, enc.bytes);
+    expect(dec.status).toBe(ST.OK);
+    expect(dec.json.entry.length).toBe(54);
+
+    const meds = dec.json.entry
+      .map((e: any) => e.resource)
+      .filter((r: any) => r.resourceType === "MedicationStatement");
+    expect(meds.length).toBe(13);
+    const onHold = meds
+      .filter((m: any) => m.status === "on-hold")
+      .map((m: any) => m.medicationCodeableConcept?.text);
+    expect(onHold).toEqual(["propranolol", "felodipine", "amlodipine"]);
+    expect(meds.filter((m: any) => m.status === "stopped").length).toBe(0);
+
+    const conds = dec.json.entry
+      .map((e: any) => e.resource)
+      .filter((r: any) => r.resourceType === "Condition");
+    expect(conds.length).toBe(37);
+    expect(conds.filter((c: any) => c.clinicalStatus?.coding?.[0]?.code === "inactive").length).toBe(1);
+  });
+});
+
+describe("ips-full complete FHIR R4 required ValueSets & CodeableConcept escape hatches", () => {
+  const baseHeader = {
+    patient: { family: "Fhir", given: ["Complete"], birthDate: "1975-06-15", gender: "other" },
+    author: { name: "FHIR Conformance Clinic", country: "US" },
+    date: "2026-04-06",
+  };
+
+  test("round-trips EVERY code across all 8 FHIR R4 required status ValueSets", () => {
+    const problemClinical = ["active", "recurrence", "relapse", "inactive", "remission", "resolved"] as const;
+    const problemVer = ["unconfirmed", "provisional", "differential", "confirmed", "refuted", "entered-in-error"] as const;
+    const medStatuses = ["active", "completed", "entered-in-error", "intended", "stopped", "on-hold", "unknown", "not-taken"] as const;
+    const immStatuses = ["completed", "entered-in-error", "not-done"] as const;
+    const procStatuses = ["preparation", "in-progress", "not-done", "on-hold", "stopped", "completed", "entered-in-error", "unknown"] as const;
+    const devStatuses = ["active", "completed", "entered-in-error", "intended", "stopped", "on-hold"] as const;
+    const consentStatuses = ["draft", "proposed", "active", "rejected", "inactive", "entered-in-error"] as const;
+    const flagStatuses = ["active", "inactive", "entered-in-error"] as const;
+
+    const model = {
+      ...baseHeader,
+      problems: problemClinical.map((cs, i) => ({
+        code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] },
+        clinicalStatus: cs,
+        verificationStatus: problemVer[i],
+      })),
+      medications: medStatuses.map((status) => ({
+        code: { coding: [{ system: "http://www.nlm.nih.gov/research/umls/rxnorm", code: "861007" }] },
+        status,
+      })),
+      immunizations: immStatuses.map((status) => ({
+        vaccine: { coding: [{ system: "http://hl7.org/fhir/sid/cvx", code: "208" }] },
+        date: "2026-01-10",
+        status,
+      })),
+      procedures: procStatuses.map((status) => ({
+        code: { coding: [{ system: "http://snomed.info/sct", code: "773996000" }] },
+        date: "2025-11-20",
+        status,
+      })),
+      devices: devStatuses.map((status) => ({
+        code: { coding: [{ system: "http://snomed.info/sct", code: "706004007" }] },
+        status,
+      })),
+      advanceDirectives: consentStatuses.map((status) => ({
+        code: { coding: [{ system: "http://snomed.info/sct", code: "143021000119109" }] },
+        status,
+      })),
+      alerts: flagStatuses.map((status) => ({
+        code: { coding: [{ system: "http://snomed.info/sct", code: "39579001" }] },
+        status,
+      })),
+    };
+
+    const enc = encodeModel(wasmMod, model);
+    expect(enc.status).toBe(ST.OK);
+    const dec = decodePayload(wasmMod, enc.bytes);
+    expect(dec.status).toBe(ST.OK);
+
+    const byType = (rt: string) =>
+      dec.json.entry.map((e: any) => e.resource).filter((r: any) => r.resourceType === rt);
+
+    expect(byType("Condition").map((c: any) => c.clinicalStatus.coding[0].code)).toEqual([...problemClinical]);
+    expect(byType("Condition").map((c: any) => c.verificationStatus.coding[0].code)).toEqual([...problemVer]);
+    expect(byType("MedicationStatement").map((m: any) => m.status)).toEqual([...medStatuses]);
+    expect(byType("Immunization").map((im: any) => im.status)).toEqual([...immStatuses]);
+    expect(byType("Procedure").map((p: any) => p.status)).toEqual([...procStatuses]);
+    expect(byType("DeviceUseStatement").map((d: any) => d.status)).toEqual([...devStatuses]);
+    expect(byType("Consent").map((c: any) => c.status)).toEqual([...consentStatuses]);
+    expect(byType("Flag").map((f: any) => f.status)).toEqual([...flagStatuses]);
+
+    // Strict canonical round-trip via modelFromOutput
+    const recovered = modelFromOutput(dec.json);
+    expect(normalizeForCompare(recovered)).toEqual(normalizeForCompare(model));
+    const reEnc = encodeModel(wasmMod, recovered);
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(enc.bytes);
+  });
+
+  test("round-trips CodeableConcept escapes on interpretation, result category, and problem severity", () => {
+    const V3_INTERP = "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation";
+    const OBS_CAT = "http://terminology.hl7.org/CodeSystem/observation-category";
+
+    const model = {
+      ...baseHeader,
+      problems: [
+        // Fast-path keywords
+        { code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] }, severity: "mild" },
+        { code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] }, severity: "moderate" },
+        { code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] }, severity: "severe" },
+        // SNOMED CodeableConcept escape (Mild to moderate, TPK1 hydrated!)
+        {
+          code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] },
+          severity: { coding: [{ system: "http://snomed.info/sct", code: "371923003" }] },
+        },
+        // Explicit custom display on SNOMED 6736007 ("Moderate severity" != fast-path "Moderate")
+        {
+          code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] },
+          severity: { coding: [{ system: "http://snomed.info/sct", code: "6736007", display: "Moderate severity" }] },
+        },
+        // Free-text problem severity
+        {
+          code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] },
+          severity: { text: "Life-threatening" },
+        },
+      ],
+      results: [
+        // Microbiology POS / NEG / IND / DET / ND / R / S / I interpretations
+        {
+          code: { coding: [{ system: "http://loinc.org", code: "94500-6" }] },
+          date: "2026-04-01",
+          valueString: "Detected",
+          interpretation: { coding: [{ system: V3_INTERP, code: "POS", display: "Positive" }] },
+        },
+        {
+          code: { coding: [{ system: "http://loinc.org", code: "94500-6" }] },
+          date: "2026-04-02",
+          valueString: "Not detected",
+          interpretation: { coding: [{ system: V3_INTERP, code: "NEG", display: "Negative" }] },
+        },
+        {
+          code: { coding: [{ system: "http://loinc.org", code: "18907-6" }] },
+          date: "2026-04-02",
+          interpretation: { coding: [{ system: V3_INTERP, code: "R", display: "Resistant" }] },
+        },
+        {
+          code: { coding: [{ system: "http://loinc.org", code: "18907-6" }] },
+          date: "2026-04-02",
+          interpretation: { coding: [{ system: V3_INTERP, code: "S", display: "Susceptible" }] },
+        },
+        // Free-text interpretation + custom display on fast-path code
+        {
+          code: { coding: [{ system: "http://loinc.org", code: "4548-4" }] },
+          date: "2026-04-03",
+          interpretation: { text: "Borderline reactive" },
+        },
+        {
+          code: { coding: [{ system: "http://loinc.org", code: "4548-4" }] },
+          date: "2026-04-03",
+          interpretation: { coding: [{ system: V3_INTERP, code: "H", display: "Above reference range" }] },
+        },
+        // Custom result categories: procedure, exam, survey, free-text pathology
+        {
+          code: { coding: [{ system: "http://loinc.org", code: "11524-6" }] },
+          date: "2026-04-03",
+          valueString: "Normal sinus rhythm",
+          category: { coding: [{ system: OBS_CAT, code: "procedure", display: "Procedure" }] },
+        },
+        {
+          code: { coding: [{ system: "http://loinc.org", code: "22027-7" }] },
+          date: "2026-04-04",
+          valueString: "Benign",
+          category: { text: "Anatomic Pathology" },
+        },
+      ],
+    };
+
+    const enc = encodeModel(wasmMod, model);
+    expect(enc.status).toBe(ST.OK);
+    const dec = decodePayload(wasmMod, enc.bytes);
+    expect(dec.status).toBe(ST.OK);
+
+    const conds = dec.json.entry.map((e: any) => e.resource).filter((r: any) => r.resourceType === "Condition");
+    expect(conds[0].severity.coding[0]).toEqual({ system: "http://snomed.info/sct", code: "255604002", display: "Mild" });
+    expect(conds[3].severity.coding[0].code).toBe("371923003");
+    expect(conds[3].severity.coding[0].display.length).toBeGreaterThan(1);
+    expect(conds[4].severity.coding[0].display).toBe("Moderate severity");
+    expect(conds[5].severity).toEqual({ text: "Life-threatening" });
+
+    const obs = dec.json.entry.map((e: any) => e.resource).filter((r: any) => r.resourceType === "Observation");
+    expect(obs[0].interpretation[0]).toEqual({ coding: [{ system: V3_INTERP, code: "POS", display: "Positive" }] });
+    expect(obs[1].interpretation[0]).toEqual({ coding: [{ system: V3_INTERP, code: "NEG", display: "Negative" }] });
+    expect(obs[2].interpretation[0]).toEqual({ coding: [{ system: V3_INTERP, code: "R", display: "Resistant" }] });
+    expect(obs[3].interpretation[0]).toEqual({ coding: [{ system: V3_INTERP, code: "S", display: "Susceptible" }] });
+    expect(obs[4].interpretation[0]).toEqual({ text: "Borderline reactive" });
+    expect(obs[5].interpretation[0]).toEqual({ coding: [{ system: V3_INTERP, code: "H", display: "Above reference range" }] });
+    expect(obs[6].category[0]).toEqual({ coding: [{ system: OBS_CAT, code: "procedure", display: "Procedure" }] });
+    expect(obs[6].meta.profile).toEqual(["http://hl7.org/fhir/uv/ips/StructureDefinition/Observation-results-uv-ips"]);
+    expect(obs[7].category[0]).toEqual({ text: "Anatomic Pathology" });
+    expect(obs[7].meta.profile).toEqual(["http://hl7.org/fhir/uv/ips/StructureDefinition/Observation-results-uv-ips"]);
+
+    // Strict canonical round-trip via modelFromOutput
+    const recovered = modelFromOutput(dec.json);
+    const reEnc = encodeModel(wasmMod, recovered);
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(enc.bytes);
+  });
+
+  test("canonical folding: equivalent CodeableConcept escapes produce identical wire bytes as fast-path keywords", () => {
+    const V3_INTERP = "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation";
+    const OBS_CAT = "http://terminology.hl7.org/CodeSystem/observation-category";
+
+    const kwModel = {
+      ...baseHeader,
+      problems: [
+        { code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] }, severity: "mild" },
+        { code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] }, severity: "moderate" },
+        { code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] }, severity: "severe" },
+      ],
+      results: [
+        {
+          code: { coding: [{ system: "http://loinc.org", code: "4548-4" }] },
+          date: "2026-04-01",
+          interpretation: "H",
+          category: "laboratory",
+        },
+        {
+          code: { coding: [{ system: "http://loinc.org", code: "4548-4" }] },
+          date: "2026-04-01",
+          interpretation: "N",
+          category: "imaging",
+        },
+      ],
+    };
+
+    const ccModel = {
+      ...baseHeader,
+      problems: [
+        {
+          code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] },
+          severity: { coding: [{ system: "http://snomed.info/sct", code: "255604002" }] },
+        },
+        {
+          code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] },
+          severity: { coding: [{ system: "http://snomed.info/sct", code: "6736007", display: "Moderate" }] },
+        },
+        {
+          code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] },
+          severity: { coding: [{ system: "http://snomed.info/sct", code: "24484000", display: "Severe" }] },
+        },
+      ],
+      results: [
+        {
+          code: { coding: [{ system: "http://loinc.org", code: "4548-4" }] },
+          date: "2026-04-01",
+          interpretation: { coding: [{ system: V3_INTERP, code: "H" }] },
+          category: { coding: [{ system: OBS_CAT, code: "laboratory" }] },
+        },
+        {
+          code: { coding: [{ system: "http://loinc.org", code: "4548-4" }] },
+          date: "2026-04-01",
+          interpretation: { coding: [{ system: V3_INTERP, code: "N", display: "Normal" }] },
+          category: { coding: [{ system: OBS_CAT, code: "imaging", display: "Imaging" }] },
+        },
+      ],
+    };
+
+    const encKw = encodeModel(wasmMod, kwModel);
+    const encCc = encodeModel(wasmMod, ccModel);
+    expect(encKw.status).toBe(ST.OK);
+    expect(encCc.status).toBe(ST.OK);
+    expect(encCc.bytes).toEqual(encKw.bytes);
+  });
+
+  test("all checked wire vectors under codecs/ips-full/vectors/*.json decode and match expected outputs", () => {
+    const hexToBytes = (h: string) => {
+      const out = new Uint8Array(h.length / 2);
+      for (let i = 0; i < out.length; i++) out[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16);
+      return out;
+    };
+    const vecFiles = ["shlink-only.json", "minimal-clinical-ips.json", "summary-with-link-and-errors.json"];
+    for (const f of vecFiles) {
+      const parsed = JSON.parse(readFileSync(join(HERE, "vectors", f), "utf8"));
+      const items = Array.isArray(parsed.vectors) ? parsed.vectors : [parsed];
+      for (const v of items) {
+        const dec = decodePayload(wasmMod, hexToBytes(v.inputHex));
+        if (v.expectedStatus) {
+          const want = v.expectedStatus === "MALFORMED" ? ST.MALFORMED : v.expectedStatus === "UNSUPPORTED" ? ST.UNSUPPORTED : ST.LIMIT;
+          expect(dec.status).toBe(want);
+        } else {
+          expect(dec.status).toBe(ST.OK);
+          if (v.expectedBundle && v.expectedShlink) {
+            expect(dec.json.bundle).toEqual(v.expectedBundle);
+            expect(dec.json.shlink).toEqual(v.expectedShlink);
+          } else if (v.expectedBundle) {
+            expect(dec.json).toEqual(v.expectedBundle);
+          } else if (v.expectedShlink) {
+            expect(dec.json.shlink).toEqual(v.expectedShlink);
+          }
+        }
+      }
+    }
   });
 });
 
@@ -375,12 +690,53 @@ describe("ips-full adversarial fuzzing, canonicality, and zero-trap safety", () 
       // Non-canonical base64url trailing bits (last char 'B' has bit 0 = 1)
       '{"shlink":{"url":"https://x.test","key":"dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTB"}}',
       '{"unknownField":123}',
+      // Allergy.severity is a FHIR required 3-code value (NOT a CodeableConcept)
+      '{"patient":{"family":"A","given":["B"],"birthDate":"1990-01-01","gender":"male"},"author":{"name":"C"},"date":"2026-04-06","allergies":[{"code":{"text":"Peanut"},"severity":{"text":"Severe"}}]}',
+      // Invalid status value on required ValueSet
+      '{"patient":{"family":"A","given":["B"],"birthDate":"1990-01-01","gender":"male"},"author":{"name":"C"},"date":"2026-04-06","medications":[{"code":{"text":"Drug"},"status":"paused"}]}',
       "not json at all",
     ];
     for (const s of badModels) {
       const res = encodeRaw(wasmMod, new TextEncoder().encode(s));
       expect(res.status).not.toBe(ST.OK);
     }
+  });
+
+  test("rejects non-canonical wire payloads using escape tag for fast-path severity", () => {
+    // Use UTF-8 names so strpool selects raw mode (mode=0), encode Problem.severity with SNOMED 255604002
+    // and custom display "M1ld", then flip '1' -> 'i' ("Mild") on the wire. The decoded model now equals
+    // fast-path "mild" (tag 1) instead of escape tag 4 -> MUST reject with "card is not in canonical form".
+    const base = {
+      patient: { family: "Ω", given: ["Ψ"], birthDate: "1990-01-01", gender: "male" },
+      author: { name: "Ж" },
+      date: "2026-04-06",
+      problems: [
+        {
+          code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] },
+          severity: { coding: [{ system: "http://snomed.info/sct", code: "255604002", display: "M1ld" }] },
+        },
+      ],
+    };
+    const enc = encodeModel(wasmMod, base);
+    expect(enc.status).toBe(ST.OK);
+    expect(decodePayload(wasmMod, enc.bytes).status).toBe(ST.OK);
+
+    const mode = enc.bytes[1]! >> 6;
+    expect(mode).toBe(0);
+    const needle = new TextEncoder().encode("M1ld\0");
+    const mut = new Uint8Array(enc.bytes);
+    let found = -1;
+    for (let i = 0; i <= mut.length - needle.length; i++) {
+      if (needle.every((b, j) => mut[i + j] === b)) {
+        found = i;
+        break;
+      }
+    }
+    expect(found).toBeGreaterThan(0);
+    mut[found + 1] = 0x69; // '1' -> 'i' ("Mild")
+    const dec = decodePayload(wasmMod, mut);
+    expect(dec.status).toBe(ST.MALFORMED);
+    expect(dec.text).toBe("card is not in canonical form");
   });
 
   test("rejects 250+ malformed, truncated, bit-flipped, and random payloads with 0 WASM traps", () => {

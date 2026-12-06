@@ -27,6 +27,72 @@ fn parse_text_field<M: Mem>(
     Ok(sr)
 }
 
+fn parse_custom_coding<M: Mem>(
+    r: &mut JsonReader,
+    m: &mut M,
+    pool: &mut Buf,
+) -> R<CustomCoding> {
+    let mut c = CustomCoding::default();
+    let mut seen = 0u32;
+    r.read_object(|jr, key| {
+        if key == b"system" {
+            mark_seen(&mut seen, 0)?;
+            c.system = parse_text_field(jr, m, pool, MAX_CODING_SYSTEM_LEN)?;
+        } else if key == b"code" {
+            mark_seen(&mut seen, 1)?;
+            c.code = parse_text_field(jr, m, pool, MAX_CODING_CODE_LEN)?;
+        } else if key == b"display" {
+            mark_seen(&mut seen, 2)?;
+            c.display = parse_text_field(jr, m, pool, MAX_CODING_DISPLAY_LEN)?;
+        } else {
+            return Err(malformed("unknown field in Coding object"));
+        }
+        Ok(())
+    })?;
+    if c.is_empty() {
+        return Err(malformed("Coding must specify at least one of system, code, or display"));
+    }
+    Ok(c)
+}
+
+fn parse_custom_cc<M: Mem>(
+    r: &mut JsonReader,
+    m: &mut M,
+    pool: &mut Buf,
+) -> R<CustomCC> {
+    let mut cc = CustomCC::default();
+    let mut seen = 0u32;
+    r.read_object(|jr, key| {
+        if key == b"coding" {
+            mark_seen(&mut seen, 0)?;
+            let mut n = 0usize;
+            jr.read_array(|ar| {
+                if n >= MAX_CC_CODINGS {
+                    return Err(malformed("CodeableConcept.coding exceeds 4 entries"));
+                }
+                let c = parse_custom_coding(ar, m, pool)?;
+                put(&mut cc.codings, n, c);
+                n += 1;
+                Ok(())
+            })?;
+            if n == 0 {
+                return Err(malformed("CodeableConcept.coding must not be empty"));
+            }
+            cc.ncoding = n as u8;
+        } else if key == b"text" {
+            mark_seen(&mut seen, 1)?;
+            cc.text = parse_text_field(jr, m, pool, MAX_CC_TEXT_LEN)?;
+        } else {
+            return Err(malformed("unknown field in CodeableConcept object"));
+        }
+        Ok(())
+    })?;
+    if cc.is_empty() {
+        return Err(malformed("CodeableConcept must specify coding and/or text"));
+    }
+    Ok(cc)
+}
+
 fn parse_member<M: Mem>(
     r: &mut JsonReader,
     m: &mut M,
@@ -70,8 +136,13 @@ fn parse_member<M: Mem>(
             out.subscriber_id = parse_text_field(jr, m, pool, MAX_ID_LEN)?;
         } else if key == b"relationship" {
             mark_seen(&mut seen, 6)?;
-            let sr = jr.parse_str(m, pool, 16)?;
-            out.relationship = parse_relationship(pool.slice_ref(sr))?;
+            if jr.peek() == Some(b'{') {
+                out.relationship = REL_CUSTOM;
+                out.relationship_cc = parse_custom_cc(jr, m, pool)?;
+            } else {
+                let sr = jr.parse_str(m, pool, 16)?;
+                out.relationship = parse_relationship(pool.slice_ref(sr))?;
+            }
         } else if key == b"subscriberName" {
             mark_seen(&mut seen, 7)?;
             out.subscriber_name = parse_text_field(jr, m, pool, MAX_SUBSCRIBER_NAME_LEN)?;
@@ -179,8 +250,13 @@ fn parse_cost_entry<M: Mem>(
     r.read_object(|jr, key| {
         if key == b"benefit" {
             mark_seen(&mut seen, 0)?;
-            let sr = jr.parse_str(m, pool, 32)?;
-            e.benefit = parse_benefit(pool.slice_ref(sr))?;
+            if jr.peek() == Some(b'{') {
+                e.benefit = BENEFIT_CUSTOM;
+                e.benefit_cc = parse_custom_cc(jr, m, pool)?;
+            } else {
+                let sr = jr.parse_str(m, pool, 32)?;
+                e.benefit = parse_benefit(pool.slice_ref(sr))?;
+            }
         } else if key == b"network" {
             mark_seen(&mut seen, 1)?;
             let sr = jr.parse_str(m, pool, 24)?;
@@ -234,8 +310,13 @@ pub fn parse_model_json<M: Mem>(
             card.plan_name = parse_text_field(r, m, pool, MAX_PLAN_NAME_LEN)?;
         } else if key == b"planType" {
             mark_seen(&mut seen, 4)?;
-            let sr = r.parse_str(m, pool, 32)?;
-            card.plan_type = parse_plan_type(pool.slice_ref(sr))?;
+            if r.peek() == Some(b'{') {
+                card.plan_type = PLAN_TYPE_CUSTOM;
+                card.plan_type_cc = parse_custom_cc(r, m, pool)?;
+            } else {
+                let sr = r.parse_str(m, pool, 32)?;
+                card.plan_type = parse_plan_type(pool.slice_ref(sr))?;
+            }
         } else if key == b"groupNumber" {
             mark_seen(&mut seen, 5)?;
             card.group_number = parse_text_field(r, m, pool, MAX_GROUP_NUM_LEN)?;
@@ -253,7 +334,7 @@ pub fn parse_model_json<M: Mem>(
             card.has_effective_end = true;
         } else if key == b"status" {
             mark_seen(&mut seen, 9)?;
-            let sr = r.parse_str(m, pool, 16)?;
+            let sr = r.parse_str(m, pool, 24)?;
             card.status = parse_status(pool.slice_ref(sr))?;
         } else if key == b"pharmacy" {
             mark_seen(&mut seen, 10)?;
@@ -319,19 +400,20 @@ pub fn parse_model_json<M: Mem>(
     let mut i = 1usize;
     while i < n {
         let cur = at_cost(&card.cost_sharing, i);
-        let cur_k = cur.sort_key();
         let mut j = i;
         while j > 0 {
             let prev = at_cost(&card.cost_sharing, j - 1);
-            let prev_k = prev.sort_key();
-            if prev_k == cur_k {
-                return Err(malformed("duplicate (benefit, network) in costSharing"));
-            }
-            if prev_k > cur_k {
-                put(&mut card.cost_sharing, j, prev);
-                j -= 1;
-            } else {
-                break;
+            match cmp_cost_entry(pool, &prev, &cur) {
+                core::cmp::Ordering::Equal => {
+                    return Err(malformed("duplicate (benefit, network) in costSharing"));
+                }
+                core::cmp::Ordering::Greater => {
+                    put(&mut card.cost_sharing, j, prev);
+                    j -= 1;
+                }
+                core::cmp::Ordering::Less => {
+                    break;
+                }
             }
         }
         put(&mut card.cost_sharing, j, cur);

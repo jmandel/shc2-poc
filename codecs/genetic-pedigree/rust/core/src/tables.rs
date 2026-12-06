@@ -41,6 +41,32 @@ pub fn lookup_vital(s: &[u8]) -> Option<u8> {
     None
 }
 
+// FHIR R4 required FamilyMemberHistory.status (`http://hl7.org/fhir/history-status`)
+pub const FMH_COMPLETED: u8 = 0;
+pub const FMH_PARTIAL: u8 = 1;
+pub const FMH_ENTERED_IN_ERROR: u8 = 2;
+pub const FMH_HEALTH_UNKNOWN: u8 = 3;
+
+pub const FMH_STATUS_NAMES: &[&[u8]] = &[
+    b"completed",
+    b"partial",
+    b"entered-in-error",
+    b"health-unknown",
+];
+
+pub fn lookup_fmh_status(s: &[u8]) -> Option<u8> {
+    let mut i = 0usize;
+    while i < FMH_STATUS_NAMES.len() {
+        if let Some(&name) = FMH_STATUS_NAMES.get(i) {
+            if name == s {
+                return Some(i as u8);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
 pub struct RelationSpec {
     pub slug: &'static [u8],
     pub role_code: &'static [u8],
@@ -50,6 +76,8 @@ pub struct RelationSpec {
 
 pub const REL_SELF: u8 = 0;
 pub const REL_COUNT: usize = 23;
+/// Highest 5-bit sentinel (`2^5 - 1`) for `RelationToProband` `CodeableConcept` escape.
+pub const REL_CUSTOM: u8 = 31;
 
 pub const RELATIONS: [RelationSpec; REL_COUNT] = [
     RelationSpec { slug: b"self", role_code: b"ONESELF", role_display: b"self", default_label: b"Proband" },
@@ -98,6 +126,8 @@ pub struct ConditionSpec {
 
 pub const COND_OTHER: u8 = 27;
 pub const COND_COUNT: usize = 28;
+/// Highest 5-bit sentinel (`2^5 - 1`) for `HereditaryCondition` `CodeableConcept` escape.
+pub const COND_CUSTOM: u8 = 31;
 
 pub const CONDITIONS: [ConditionSpec; COND_COUNT] = [
     ConditionSpec { slug: b"breast-cancer", snomed_code: b"254837009", snomed_display: b"Malignant neoplasm of breast" },
@@ -207,7 +237,9 @@ pub struct VariantStatusSpec {
     pub present_display: &'static [u8],
 }
 
-pub const STATUS_COUNT: usize = 5;
+pub const STATUS_COUNT: usize = 8;
+/// Highest 4-bit sentinel (`2^4 - 1`) for `VariantStatus` `CodeableConcept` escape.
+pub const STATUS_CUSTOM: u8 = 15;
 
 pub const VARIANT_STATUSES: [VariantStatusSpec; STATUS_COUNT] = [
     VariantStatusSpec {
@@ -249,6 +281,30 @@ pub const VARIANT_STATUSES: [VariantStatusSpec; STATUS_COUNT] = [
         display: b"Tested negative for familial variant",
         present_code: b"LA9634-2",
         present_display: b"Absent",
+    },
+    VariantStatusSpec {
+        slug: b"benign",
+        system: b"http://loinc.org",
+        code: b"LA6675-8",
+        display: b"Benign",
+        present_code: b"LA9633-4",
+        present_display: b"Present",
+    },
+    VariantStatusSpec {
+        slug: b"likely-benign",
+        system: b"http://loinc.org",
+        code: b"LA26334-5",
+        display: b"Likely benign",
+        present_code: b"LA9633-4",
+        present_display: b"Present",
+    },
+    VariantStatusSpec {
+        slug: b"carrier",
+        system: b"https://lab.smarthealth.cards/CodeSystem/pedigree-variant-status",
+        code: b"carrier",
+        display: b"Carrier",
+        present_code: b"LA9633-4",
+        present_display: b"Present",
     },
 ];
 

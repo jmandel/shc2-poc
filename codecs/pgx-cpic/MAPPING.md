@@ -15,15 +15,15 @@ Every entry in `Bundle.entry[]` uses sequential `fullUrl: "resource:N"` (`N = 0,
 
 ## 2. Bundle Entries
 
-Let `hasLab` be `1` when `lab` is present and `0` otherwise, `reportIdx = 1 + hasLab`, `obsBase = reportIdx + 1`, and `G` be the number of tested genes (ordered canonically by gene index `0..=13`).
+Let `hasLab` be `1` when `lab` is present and `0` otherwise, `reportIdx = 1 + hasLab`, `obsBase = reportIdx + 1`, and `G = G_builtin + G_custom` be the total number of tested genes (built-in genes ordered canonically by index `0..=13`, followed by custom `CodeableConcept` genes in input order `1..=G_custom`).
 
 | Entry `fullUrl` | Resource | `id` | `codec-derived` tag? |
 |---|---|---|---|
 | `resource:0` | `Patient` | `"0"` | No |
 | `resource:1` *(optional)* | `Organization` | `"1"` | No |
 | `resource:<reportIdx>` | `DiagnosticReport` | `"pgx-report"` | No |
-| `resource:<obsBase + 2*ti>` | `Observation` (Genotype/Diplotype for tested gene `ti`) | `"geno-<slug>"` | No |
-| `resource:<obsBase + 2*ti + 1>` | `Observation` (Predicted Phenotype for tested gene `ti`) | `"pheno-<slug>"` | **Yes** |
+| `resource:<obsBase + 2*ti>` | `Observation` (Genotype/Diplotype for tested gene `ti`) | `"geno-<slug>"` or `"geno-custom-<1..K>"` | No |
+| `resource:<obsBase + 2*ti + 1>` | `Observation` (Predicted Phenotype for tested gene `ti`) | `"pheno-<slug>"` or `"pheno-custom-<1..K>"` | **Yes** |
 | `resource:<obsBase + 2*G + a>` | `DetectedIssue` (CPIC Alert `a = 0..A-1`) | `"alert-<a+1>"` | **Yes** |
 
 ### 2.1 `Patient` (`resource:0`) and Optional `Organization` (`resource:1`)
@@ -49,9 +49,11 @@ Let `hasLab` be `1` when `lab` is present and `0` otherwise, `reportIdx = 1 + ha
 - `code`: LOINC `84413-4` (*Genotype display name*)
 - `subject`: `{"reference":"resource:0"}`, `effectiveDateTime`: `"<testDate>"`, optional `performer`: `[{"reference":"resource:1"}]`
 - `valueCodeableConcept`:
-  - For built-in diplotypes: `coding: [{"system":"https://cpicpgx.org/diplotype","code":"<gene> <diplotype>","display":"<gene> <diplotype>"}]`, `text: "<diplotype>"`.
-  - For custom escape diplotypes: `text: "<diplotype>"` only (no `coding`).
-- `component[]`: single gene-studied component with `code`: LOINC `48018-6` (*Gene studied [ID]*) and `valueCodeableConcept`: `coding: [{"system":"http://www.genenames.org/geneId","code":"<hgnc_id>","display":"<hgnc_symbol>"}]`, `text: "<gene>"`.
+  - For built-in diplotypes on built-in genes: `coding: [{"system":"https://cpicpgx.org/diplotype","code":"<gene> <diplotype>","display":"<gene> <diplotype>"}]`, `text: "<diplotype>"`.
+  - For custom escape diplotypes or custom escaped genes: `text: "<diplotype>"` only (no `coding`).
+- `component[]`: single gene-studied component with `code`: LOINC `48018-6` (*Gene studied [ID]*) and `valueCodeableConcept`:
+  - For built-in genes: `coding: [{"system":"http://www.genenames.org/geneId","code":"<hgnc_id>","display":"<hgnc_symbol>"}]`, `text: "<gene>"`.
+  - For custom escaped genes: the caller-supplied `CodeableConcept` verbatim (`coding[]` and/or `text`, zero synthetic URIs).
 
 ### 2.4 Predicted Phenotype `Observation` (`id: "pheno-<slug>"`)
 
@@ -59,7 +61,7 @@ Let `hasLab` be `1` when `lab` is present and `0` otherwise, `reportIdx = 1 + ha
 - `status`: `"final"`, `category`: `[laboratory, GE]`
 - `code`: LOINC `53040-2` (*Genetic variant interpretation*)
 - `subject`: `{"reference":"resource:0"}`, `effectiveDateTime`: `"<testDate>"`, optional `performer`: `[{"reference":"resource:1"}]`
-- `valueCodeableConcept`: LOINC Answer coding (`http://loinc.org`) + `text` display for the derived CPIC phenotype (custom escape diplotypes map to `LA11884-6` / `"Indeterminate"`).
+- `valueCodeableConcept`: LOINC Answer coding (`http://loinc.org`) + `text` display for the derived CPIC phenotype (custom escape diplotypes and custom escaped genes map to `LA11884-6` / `"Indeterminate"` with zero derived CPIC alerts).
 - `interpretation`: `[{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation","code":"<N|A|H|NEG|POS|IND>","display":"<display>"}]}]`
 - `derivedFrom`: `[{"reference":"resource:<genoRef>"}]`
 - `component[]`: same LOINC `48018-6` / HGNC gene-studied component as the genotype Observation.

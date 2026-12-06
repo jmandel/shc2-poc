@@ -9,6 +9,7 @@ pub const MAX_MEMBERS: usize = 48;
 pub const MAX_GIVEN: usize = 4;
 pub const MAX_CONDITIONS: usize = 8;
 pub const MAX_VARIANTS: usize = 4;
+pub const MAX_CC_CODINGS: usize = 4;
 
 pub const MIN_YEAR: u16 = 1850;
 pub const MAX_YEAR: u16 = 2100;
@@ -26,6 +27,10 @@ pub const MAX_GIVEN_LEN: usize = 48;
 pub const MAX_CUSTOM_LABEL_LEN: usize = 96;
 pub const MAX_GENE_LEN: usize = 24;
 pub const MAX_VARIANT_LEN: usize = 64;
+pub const MAX_CC_SYSTEM_LEN: usize = 128;
+pub const MAX_CC_CODE_LEN: usize = 64;
+pub const MAX_CC_DISPLAY_LEN: usize = 128;
+pub const MAX_CC_TEXT_LEN: usize = 240;
 
 /// Days from 1970-01-01 to 1900-01-01 (`-25567`).
 pub const EPOCH_1900_OFFSET: i64 = -25_567;
@@ -71,9 +76,62 @@ pub fn validate_text(s: &[u8], max_len: usize) -> R<()> {
     Ok(())
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct Coding {
+    pub has_system: bool,
+    pub system: StrRef,
+    pub has_code: bool,
+    pub code: StrRef,
+    pub has_display: bool,
+    pub display: StrRef,
+}
+impl Pod for Coding {}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct CustomCc {
+    pub coding_start: u16,
+    pub coding_len: u8,
+    pub has_text: bool,
+    pub text: StrRef,
+}
+impl Pod for CustomCc {}
+
+pub fn validate_cc(text: &Buf, codings: &Av<Coding>, cc: CustomCc) -> R<()> {
+    let n = cc.coding_len as usize;
+    if n > MAX_CC_CODINGS || (n == 0 && !cc.has_text) {
+        return Err(malformed("CodeableConcept requires non-empty coding or text"));
+    }
+    let start = cc.coding_start as usize;
+    if start.saturating_add(n) > codings.n {
+        return Err(malformed("CodeableConcept coding range out of bounds"));
+    }
+    let mut i = 0usize;
+    while i < n {
+        let c = codings.get(start + i);
+        if !c.has_system && !c.has_code && !c.has_display {
+            return Err(malformed("Coding requires at least one of system, code, or display"));
+        }
+        if c.has_system {
+            validate_text(text.slice_ref(c.system), MAX_CC_SYSTEM_LEN)?;
+        }
+        if c.has_code {
+            validate_text(text.slice_ref(c.code), MAX_CC_CODE_LEN)?;
+        }
+        if c.has_display {
+            validate_text(text.slice_ref(c.display), MAX_CC_DISPLAY_LEN)?;
+        }
+        i += 1;
+    }
+    if cc.has_text {
+        validate_text(text.slice_ref(cc.text), MAX_CC_TEXT_LEN)?;
+    }
+    Ok(())
+}
+
 #[derive(Clone, Copy, Default)]
 pub struct PedigreeCondition {
-    pub condition: u8, // 0..=27
+    pub condition: u8, // 0..=27 built-in, 31 = CodeableConcept escape
+    pub condition_cc: CustomCc,
     pub has_custom_label: bool,
     pub custom_label: StrRef,
     pub has_onset_age: bool,
@@ -88,7 +146,8 @@ pub struct GeneticVariant {
     pub custom_gene: StrRef,
     pub has_variant: bool,
     pub variant: StrRef,
-    pub status: u8, // 0..=4
+    pub status: u8, // 0..=7 built-in, 15 = CodeableConcept escape
+    pub status_cc: CustomCc,
 }
 impl Pod for GeneticVariant {}
 
@@ -105,7 +164,9 @@ pub struct PedigreeMember {
 
     pub sex: u8,          // 0..=3
     pub vital_status: u8, // 0..=2
-    pub relation: u8,     // 0..=22
+    pub fmh_status: u8,   // 0=completed (default), 1=partial, 2=entered-in-error, 3=health-unknown
+    pub relation: u8,     // 0..=22 built-in, 31 = CodeableConcept escape
+    pub relation_cc: CustomCc,
 
     pub has_birth_year: bool,
     pub birth_year: u16, // 1850..=2100
@@ -135,7 +196,7 @@ impl Pod for PedigreeMember {}
 impl PedigreeMember {
     #[inline]
     pub fn has_extra_graph(&self) -> bool {
-        self.adopted || self.twin_group > 0 || self.has_consang
+        self.adopted || self.twin_group > 0 || self.has_consang || self.fmh_status != FMH_COMPLETED
     }
 }
 
@@ -152,6 +213,7 @@ pub struct Pedigree {
     pub members: Av<PedigreeMember>,
     pub shlink: ShlInput,
     pub text: Buf,
+    pub codings: Av<Coding>,
 }
 
 impl Pedigree {
@@ -169,6 +231,7 @@ impl Pedigree {
             members: Av::with_cap(m, 16)?,
             shlink: ShlInput::default(),
             text: Buf::new(m, 512)?,
+            codings: Av::empty(),
         })
     }
 
@@ -204,6 +267,9 @@ impl Pedigree {
                 if mem.relation != REL_SELF {
                     return Err(malformed("members[0] (proband) must have relationToProband \"self\""));
                 }
+                if mem.fmh_status != FMH_COMPLETED {
+                    return Err(malformed("non-completed status is only valid on non-proband family members"));
+                }
             } else if mem.relation == REL_SELF {
                 return Err(malformed("only members[0] (proband) may have relationToProband \"self\""));
             }
@@ -214,7 +280,12 @@ impl Pedigree {
             if mem.vital_status as usize >= VITAL_NAMES.len() {
                 return Err(malformed("invalid vitalStatus code"));
             }
-            if mem.relation as usize >= REL_COUNT {
+            if mem.fmh_status as usize >= FMH_STATUS_NAMES.len() {
+                return Err(malformed("invalid family history status code"));
+            }
+            if mem.relation == REL_CUSTOM {
+                validate_cc(&self.text, &self.codings, mem.relation_cc)?;
+            } else if mem.relation as usize >= REL_COUNT {
                 return Err(malformed("invalid relationToProband code"));
             }
 
@@ -316,10 +387,14 @@ impl Pedigree {
             let mut c = 0usize;
             while c < mem.cond_len as usize {
                 let cond = mem.conds.get(c).ok_or(malformed("condition index out of bounds"))?;
-                if cond.condition as usize >= COND_COUNT {
+                if cond.condition == COND_CUSTOM {
+                    validate_cc(&self.text, &self.codings, cond.condition_cc)?;
+                    if cond.has_custom_label {
+                        return Err(malformed("CodeableConcept condition must use text instead of customLabel"));
+                    }
+                } else if cond.condition as usize >= COND_COUNT {
                     return Err(malformed("invalid condition code"));
-                }
-                if cond.condition == COND_OTHER && !cond.has_custom_label {
+                } else if cond.condition == COND_OTHER && !cond.has_custom_label {
                     return Err(malformed("condition \"other\" requires customLabel"));
                 }
                 if cond.has_custom_label {
@@ -359,7 +434,9 @@ impl Pedigree {
                 if var.has_variant {
                     validate_text(self.text.slice_ref(var.variant), MAX_VARIANT_LEN)?;
                 }
-                if var.status as usize >= STATUS_COUNT {
+                if var.status == STATUS_CUSTOM {
+                    validate_cc(&self.text, &self.codings, var.status_cc)?;
+                } else if var.status as usize >= STATUS_COUNT {
                     return Err(malformed("invalid variant status"));
                 }
                 v += 1;

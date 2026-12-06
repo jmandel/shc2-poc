@@ -38,14 +38,17 @@ Strings are pushed and pulled sequentially in exact canonical order (every strin
 3. `clinician.name` — when `has_clinician` and `has_name` (`1..=80` B).
 4. `clinician.clinicName` — when `has_clinician` and `has_clinic_name` (`1..=96` B).
 5. `clinician.phone` — when `has_clinician` and `has_phone` (`1..=32` B).
-6. `dropRegimen` — when `has_baseline` and `has_drop_regimen` (`1..=160` B).
-7. Per visit `i = 0..nvisits-1` (when `has_visits == 1`):
+6. `glaucomaDiagnosis` escape strings — when `has_baseline`, `has_dx == 1`, and `dx == 7`: `CodeableConcept` coding fields (`system` `1..=128` B, `code` `1..=64` B, `display` `1..=128` B for each of `0..=4` codings) and optional `text` (`1..=160` B).
+7. `dropRegimen` — when `has_baseline` and `has_drop_regimen` (`1..=160` B).
+8. Per visit `i = 0..nvisits-1` (when `has_visits == 1`):
    - Per eye (`od` then `os`), when `has_method` emits a non-predicted custom `tonometryMethod` escape (code `7`): `system` (`1..=128` B) & `code` (`1..=64` B) & optional `display` (`1..=80` B) if `has_coding`, followed by `text` (`1..=80` B) if `has_text`.
    - `visit.note` — when `has_note` (`1..=160` B).
-8. Per prescription `k = 0..nprescriptions-1` (when `has_prescriptions == 1`):
+9. Per prescription `k = 0..nprescriptions-1` (when `has_prescriptions == 1`):
    - `prescriber.name` — when `has_prescriber` and `has_name` (`1..=80` B).
-   - Per `lensSpecification` `j = 0..nspecs-1`: `color` (`1..=32` B), `brand` (`1..=64` B), `note` (`1..=128` B), each pushed only when present and not deduplicated against spec `j - 1`.
-9. Embedded link text fields — when `has_shlink`: `shlink.url` (stripped of `https://` when `is_https == 1`, `1..=512` B total), custom `shlink.flag` (when `has_flag` and flag code is `3`, `1..=16` B), and `shlink.label` (when `has_label`, `1..=128` B).
+   - Per `lensSpecification` `j = 0..nspecs-1`:
+     - Custom `product` escape strings (when `product == 3`): `CodeableConcept` coding fields (`system`, `code`, `display`) and optional `text`.
+     - `color` (`1..=32` B), `brand` (`1..=64` B), `note` (`1..=128` B), each pushed only when present and not deduplicated against spec `j - 1`.
+10. Embedded link text fields — when `has_shlink`: `shlink.url` (stripped of `https://` when `is_https == 1`, `1..=512` B total), custom `shlink.flag` (when `has_flag` and flag code is `3`, `1..=16` B), and `shlink.label` (when `has_label`, `1..=128` B).
 
 After finishing the structured bitstream, `str_pool.finish()` rejects any unconsumed pool bytes as `MALFORMED`.
 
@@ -81,7 +84,9 @@ At least one of `has_family`, `ngiven > 0`, `has_birth_date`, or `gender != 0` m
 | `targetIopOsMmHg` *(if set)* | `6` | `0..=35` | `v + 5` (`5..=40` mmHg) |
 | `pachymetryOdUm` *(if set)* | `9` | `0..=400` | `v + 350` (`350..=750` µm) |
 | `pachymetryOsUm` *(if set)* | `9` | `0..=400` | `v + 350` (`350..=750` µm) |
-| `glaucomaDiagnosis` *(if set)* | `3` | `0..=6` (`7` invalid) | `0=none, 1=suspect, 2=poag, 3=pacg, 4=ntg, 5=secondary, 6=ocular-hypertension` |
+| `glaucomaDiagnosis` *(if set)* | `3` | `0..=7` | `0=none, 1=suspect, 2=poag, 3=pacg, 4=ntg, 5=secondary, 6=ocular-hypertension, 7=CodeableConcept escape` |
+
+When `glaucomaDiagnosis == 7` (or `lensSpecification.product == 3`), a pooled `CodeableConcept` payload follows immediately: `ncodings` (`3` bits, `0..=4`; `5..=7` invalid), `has_text` (`1` bit; `ncodings == 0 && has_text == 0` invalid), then for each coding `has_system` (`1`), `has_code` (`1`), `has_display` (`1`) (at least one must be `1`) with present strings pulled from `strpool`, followed by `text` from `strpool` when `has_text == 1`. Built-in canonical duplicates are rejected as `MALFORMED`.
 
 ### 4.4 Longitudinal Visits (`0..=64`)
 
@@ -140,7 +145,8 @@ For each prescription `k = 0..nprescriptions-1`:
    - `pdRightMm` *(if `has_pd_right`)*: `6` bits (`0..=50`, decoded `(v + 40) / 2` mm → `20.0..=45.0` mm).
    - `pdLeftMm` *(if `has_pd_left`)*: `6` bits (`0..=50`, decoded `(v + 40) / 2` mm → `20.0..=45.0` mm).
 5. **Lens specifications:** `nspecs - 1` (`2` bits → `1..=4` specs). For each spec `j = 0..nspecs-1`:
-   - **15-bit spec header:** `product` (`1` bit: `0=lens, 1=contact`), `eye` (`1` bit: `0=right, 1=left`), `has_sphere` (`1`), `has_cylinder` (`1`), `has_axis` (`1`), `has_add` (`1`), `nprism` (`2` bits, `0..=2`; `3` invalid), `has_power` (`1`), `has_back_curve` (`1`), `has_diameter` (`1`), `has_duration` (`1`), `has_color` (`1`), `has_brand` (`1`), `has_note` (`1`).
+   - **16-bit spec header:** `product` (`2` bits: `0=lens, 1=contact, 2=reserved/invalid, 3=CodeableConcept escape`), `eye` (`1` bit: `0=right, 1=left`), `has_sphere` (`1`), `has_cylinder` (`1`), `has_axis` (`1`), `has_add` (`1`), `nprism` (`2` bits, `0..=2`; `3` invalid), `has_power` (`1`), `has_back_curve` (`1`), `has_diameter` (`1`), `has_duration` (`1`), `has_color` (`1`), `has_brand` (`1`), `has_note` (`1`).
+   - **Custom `product` escape *(if `product == 3`)*:** pooled `CodeableConcept` payload (same layout as `glaucomaDiagnosis == 7`); canonical duplicates of built-in `"lens"` or `"contact"` return `MALFORMED`.
    - **Optical fields (present bits only):**
 
      | Field | Bits | Valid Encoded Range | Decoded Value |

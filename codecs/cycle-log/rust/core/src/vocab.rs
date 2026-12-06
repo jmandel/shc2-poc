@@ -59,6 +59,9 @@ pub const COND_NAMES: [&str; 15] = [
     "hypothyroidism", "hyperthyroidism", "hyperprolactinemia", "premature-ovarian-insufficiency",
     "hypothalamic-amenorrhea", "perimenopause", "postmenopause",
 ];
+pub const COND_STATUS_NAMES: [&str; 6] = [
+    "active", "recurrence", "relapse", "inactive", "remission", "resolved",
+];
 pub const QUESTION_NAMES: [&str; 7] = [
     "usual-cycle-length", "periods-per-year", "missed-periods-3-months", "period-in-last-year",
     "periods-stopped", "age-periods-stopped", "age-at-menarche",

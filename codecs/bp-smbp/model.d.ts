@@ -99,22 +99,29 @@ export interface BpSmbpRecord {
    */
   targetBp?: BpTarget;
   /**
-   * Optional default upper-arm measurement site inherited by every reading that omits `arm`.
-   * Maps to `Observation.bodySite` (SNOMED CT). Omitted: readings without `arm` omit `bodySite`.
+   * Optional default measurement site inherited by every reading that omits `arm`.
+   * Accepts a compact built-in upper-arm keyword (`"left" | "right"`) or a standard FHIR R4
+   * `CodeableConcept` escape (e.g., wrist, forearm, thigh, ankle, or `{ text }`).
+   * Maps to `Observation.bodySite`. Omitted: readings without `arm` omit `bodySite`.
    */
-  defaultArm?: BpArm;
+  defaultArm?: BpArm | CodeableConcept;
   /**
    * Optional default patient body position inherited by every reading that omits `posture`.
+   * Accepts a compact built-in keyword (`"sitting" | "standing" | "supine"`) or a standard
+   * FHIR R4 `CodeableConcept` escape (e.g., left-lateral recumbent for OB/preeclampsia,
+   * semi-recumbent, Fowler's, or `{ text }`).
    * Maps to `Observation.component` (`LOINC#8361-8`). Omitted: readings without `posture` omit
    * the body-position component.
    */
-  defaultPosture?: BpPosture;
+  defaultPosture?: BpPosture | CodeableConcept;
   /**
    * Optional default cuff size inherited by every reading that omits `cuffSize`.
+   * Accepts a compact built-in keyword or a standard FHIR R4 `CodeableConcept` escape
+   * (e.g., neonatal, thigh, wrist cuff, arm-circumference cm band, or `{ text }`).
    * Maps to `Observation.component` (`LOINC#8358-4`). Omitted: readings without `cuffSize` omit
    * the cuff-size component.
    */
-  defaultCuffSize?: BpCuffSize;
+  defaultCuffSize?: BpCuffSize | CodeableConcept;
   /**
    * Fixed UTC offset applied to every timestamp in `readings`, formatted as `±HH:MM`
    * in `-12:00..=+14:00` (`-720..=+840` minutes; `-00:00` is rejected — use `"+00:00"`).
@@ -289,20 +296,25 @@ export interface BpReading {
    */
   heartRateBpm?: number;
   /**
-   * Optional per-reading upper-arm site override (`Observation.bodySite`).
+   * Optional per-reading measurement site override (`Observation.bodySite`).
+   * Accepts `"left" | "right"` or a `CodeableConcept` escape (wrist, forearm, thigh, ankle, or `{ text }`).
    * Omitted: inherits `BpSmbpRecord.defaultArm` (if set); otherwise `bodySite` is omitted.
    */
-  arm?: BpArm;
+  arm?: BpArm | CodeableConcept;
   /**
    * Optional per-reading patient body position override (`Observation.component`, `LOINC#8361-8`).
+   * Accepts `"sitting" | "standing" | "supine"` or a `CodeableConcept` escape (e.g., left-lateral
+   * recumbent, semi-recumbent, Fowler's, or `{ text }`).
    * Omitted: inherits `BpSmbpRecord.defaultPosture` (if set); otherwise omitted.
    */
-  posture?: BpPosture;
+  posture?: BpPosture | CodeableConcept;
   /**
    * Optional per-reading cuff size override (`Observation.component`, `LOINC#8358-4`).
+   * Accepts a built-in `BpCuffSize` keyword or a `CodeableConcept` escape (e.g., neonatal, thigh,
+   * wrist cuff, cm band, or `{ text }`).
    * Omitted: inherits `BpSmbpRecord.defaultCuffSize` (if set); otherwise omitted.
    */
-  cuffSize?: BpCuffSize;
+  cuffSize?: BpCuffSize | CodeableConcept;
   /**
    * Optional irregular heartbeat / pulse indicator detected by the home cuff.
    * Omitted or `false`: not flagged (emits no component).
@@ -335,7 +347,66 @@ export type AdministrativeGender =
   | "unknown";
 
 /**
+ * Standard FHIR R4 `Coding` entry carried inside a `CodeableConcept` escape hatch.
+ *
+ * Cross-field rule: At least one of `system`, `code`, or `display` MUST be present.
+ * All present strings MUST be non-empty valid UTF-8 with no ASCII control characters
+ * (`< 0x20` or `0x7F`). Zero synthetic or placeholder URIs are fabricated by the codec.
+ */
+export interface Coding {
+  /**
+   * Code system URI (e.g., `"http://snomed.info/sct"`, `"http://loinc.org"`),
+   * `1..=128` UTF-8 bytes.
+   * @maxLength 128
+   * @example "http://snomed.info/sct"
+   */
+  system?: string;
+  /**
+   * Code symbol within `system`, `1..=64` UTF-8 bytes.
+   * @maxLength 64
+   * @example "102536004"
+   */
+  code?: string;
+  /**
+   * Human-readable offline display label, `1..=128` UTF-8 bytes.
+   * @maxLength 128
+   * @example "Left lateral decubitus position"
+   */
+  display?: string;
+}
+
+/**
+ * Standard FHIR R4 `CodeableConcept` escape hatch accepted on all 3 clinical BP measurement
+ * fields (`defaultArm`/`arm`, `defaultPosture`/`posture`, `defaultCuffSize`/`cuffSize`) when a
+ * body site, body position, or cuff size falls outside the compact built-in keyword table.
+ *
+ * Wire encoding: signalled by the field's highest bitfield sentinel (`2^k - 1`), followed by
+ * `ncodings` (`3` bits, `0..=4`), `has_text` (`1` bit), per-coding `(has_system, has_code, has_display)`
+ * flags, and pooled UTF-8 strings.
+ *
+ * Cross-field rule: At least one of non-empty `coding` (`1..=4` entries) or non-empty `text`
+ * MUST be present. When `coding` is present, it MUST contain at least 1 entry.
+ */
+export interface CodeableConcept {
+  /**
+   * Optional coded representations (`1..=4` entries when present; omit when absent).
+   * @minItems 1
+   * @maxItems 4
+   */
+  coding?: Coding[];
+  /**
+   * Optional human-readable text preserved offline (`1..=240` UTF-8 bytes, no ASCII control
+   * characters).
+   * @maxLength 240
+   * @example "Left lateral recumbent (OB preeclampsia protocol)"
+   */
+  text?: string;
+}
+
+/**
  * Upper-arm measurement site mapped to SNOMED CT (`http://snomed.info/sct`) on `Observation.bodySite`.
+ * Fields accepting `BpArm` also accept a `CodeableConcept` escape for alternate sites (wrist,
+ * forearm, thigh, ankle, or free-text).
  */
 export type BpArm =
   /** Left upper arm structure. @code http://snomed.info/sct|368208006 */
@@ -346,6 +417,8 @@ export type BpArm =
 /**
  * Patient body position during blood pressure measurement mapped to SNOMED CT (`http://snomed.info/sct`)
  * inside `Observation.component` (`code: http://loinc.org|8361-8`).
+ * Fields accepting `BpPosture` also accept a `CodeableConcept` escape for alternate postures
+ * (e.g., left-lateral recumbent, semi-recumbent, Fowler's, or free-text).
  */
 export type BpPosture =
   /** Sitting position. @code http://snomed.info/sct|33586001 */
@@ -358,6 +431,8 @@ export type BpPosture =
 /**
  * Blood pressure cuff size mapped to `https://lab.smarthealth.cards/CodeSystem/bp-smbp`
  * inside `Observation.component` (`code: http://loinc.org|8358-4`).
+ * Fields accepting `BpCuffSize` also accept a `CodeableConcept` escape for alternate cuffs
+ * (e.g., neonatal, thigh, wrist cuff, arm-circumference cm band, or free-text).
  */
 export type BpCuffSize =
   /** Pediatric cuff. @code https://lab.smarthealth.cards/CodeSystem/bp-smbp|cuff-pediatric */

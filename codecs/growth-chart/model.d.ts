@@ -135,9 +135,11 @@ export interface GrowthPatient {
    */
   birthDate: IsoDate;
   /**
-   * Biological sex used for WHO/CDC sex-specific growth percentiles (`Patient.gender`).
+   * Administrative gender / sex mapped directly to FHIR `Patient.gender`
+   * (`"male"` | `"female"` | `"other"` | `"unknown"`). Used for WHO/CDC sex-specific growth
+   * percentiles when `"male"` or `"female"`.
    */
-  sex: PatientSex;
+  sex: AdministrativeGender;
   /**
    * Completed gestational age at birth in whole weeks (`22..=44`), used for preterm corrected-age
    * plotting (e.g., Fenton / WHO corrected age under 24 months).
@@ -280,14 +282,25 @@ export interface GrowthVisit {
 /* ── Coded concepts, enumerations & escapes ── */
 
 /**
- * Biological sex for WHO/CDC pediatric growth standards, mapped to FHIR `Patient.gender`
- * (`http://hl7.org/fhir/administrative-gender`).
+ * FHIR R4 `required` administrative gender (`http://hl7.org/fhir/administrative-gender`),
+ * mapped directly to `Patient.gender` (used for WHO/CDC sex-specific pediatric growth curves
+ * when `"male"` or `"female"`).
  */
-export type PatientSex =
+export type AdministrativeGender =
   /** Male (`Patient.gender = "male"`). @code http://hl7.org/fhir/administrative-gender|male */
   | "male"
   /** Female (`Patient.gender = "female"`). @code http://hl7.org/fhir/administrative-gender|female */
-  | "female";
+  | "female"
+  /** Other (`Patient.gender = "other"`). @code http://hl7.org/fhir/administrative-gender|other */
+  | "other"
+  /** Unknown (`Patient.gender = "unknown"`). @code http://hl7.org/fhir/administrative-gender|unknown */
+  | "unknown";
+
+/**
+ * Deprecated alias for {@link AdministrativeGender}.
+ * @deprecated Use {@link AdministrativeGender}.
+ */
+export type PatientSex = AdministrativeGender;
 
 /**
  * Anthropometric height/length measurement posture, mapped to LOINC (`http://loinc.org`).

@@ -57,7 +57,7 @@ Let `hasPrac` = `1` if `counselorName` is present else `0`, `hasOrg` = `1` if `c
 
 - `clinicalStatus`: `active` (`http://terminology.hl7.org/CodeSystem/condition-clinical`)
 - `verificationStatus`: `confirmed` (`http://terminology.hl7.org/CodeSystem/condition-ver-status`)
-- `code`: SNOMED CT coding (`http://snomed.info/sct`) + optional `text` (`customLabel`) for built-in conditions, or `{"text": customLabel}` for `"other"`.
+- `code`: SNOMED CT coding (`http://snomed.info/sct`) + optional `text` (`customLabel`) for built-in conditions, `{"text": customLabel}` for `"other"`, or the lossless custom `CodeableConcept` (`{ coding?, text? }`) when escaped (supporting SNOMED, ICD-10, MONDO, OMIM, or free-text).
 - `subject`: `{"reference":"resource:0"}`
 - `onsetAge`: optional UCUM `Age` (`unit: "yr"`, `code: "a"`)
 - `recordedDate`: `recordedDate`
@@ -69,26 +69,26 @@ Let `hasPrac` = `1` if `counselorName` is present else `0`, `hasOrg` = `1` if `c
 - `category`: `[laboratory (observation-category), GE (v2-0074)]`
 - `code`: LOINC `69548-6` (*Genetic variant assessment*)
 - `subject`: `{"reference":"resource:0"}`, `effectiveDateTime`: `recordedDate`, optional `performer`: `[{"reference":"resource:<pracIdx>"}]`
-- `valueCodeableConcept`: LOINC `LA9634-2` (*Absent*) for `"negative-tested"`, else LOINC `LA9633-4` (*Present*)
+- `valueCodeableConcept`: for built-in statuses, LOINC `LA9634-2` (*Absent*) for `"negative-tested"` and LOINC `LA9633-4` (*Present*) for all other built-ins (`pathogenic`, `likely-pathogenic`, `vus`, `obligate-carrier`, `benign`, `likely-benign`, `carrier`); omitted when `status` is a custom `CodeableConcept` escape.
 - `component[]`:
   - LOINC `48018-6` (*Gene studied [ID]*): HGNC coding (`http://www.genenames.org/geneId`) + `text` for the 31 built-in genes, or `text` only for custom genes.
-  - LOINC `53037-8` (*Genetic variation clinical significance [Imp]*): LOINC Answer code (`LA6668-3`, `LA26332-9`, `LA26333-7`) or `pedigree-variant-status` code (`obligate-carrier`, `negative-tested`) + `text: status`.
+  - LOINC `53037-8` (*Genetic variation clinical significance [Imp]*): LOINC Answer code (`LA6668-3`, `LA26332-9`, `LA26333-7`, `LA6675-8`, `LA26334-5`) or `pedigree-variant-status` code (`obligate-carrier`, `negative-tested`, `carrier`) + `text: status`, or the lossless custom `CodeableConcept` when escaped.
   - Optional LOINC `81252-9` (*Discrete genetic variant*): `valueCodeableConcept.text = variant` when `variant` is recorded.
 
 ### 2.6 Relative `FamilyMemberHistory` Resources (`id: "member-<1..N-1>"`)
 
-- `status`: `"completed"`, `patient`: `{"reference":"resource:0"}`, `date`: `recordedDate`
+- `status`: `member.status` (`"completed"` default when omitted, `"partial"`, `"entered-in-error"`, or `"health-unknown"`, `http://hl7.org/fhir/history-status`), `patient`: `{"reference":"resource:0"}`, `date`: `recordedDate`
 - `name`: `displayLabel` if present, else formatted `given + " " + family` if `name` is present
-- `relationship`: HL7 `v3-RoleCode` coding (`http://terminology.hl7.org/CodeSystem/v3-RoleCode`)
+- `relationship`: HL7 `v3-RoleCode` coding (`http://terminology.hl7.org/CodeSystem/v3-RoleCode`) for built-in relations, or the lossless custom `CodeableConcept` when escaped (e.g., `GRNDDAU`, `GRNDSON`, `STPMTH`, or `{ text }`)
 - `sex`: `http://hl7.org/fhir/administrative-gender` coding
 - `bornString`: `"YYYY"` when `birthYear` is recorded
 - Vital status & age:
   - `living`: `deceasedBoolean: false` + optional `ageAge` (`yr` / `a`)
   - `deceased`: `deceasedAge` when `ageYears` is recorded (plus `extension[pedigree-deceased-year]` if `deceasedYear` is also recorded), else `deceasedDate: "YYYY"` when `deceasedYear` is recorded, else `deceasedBoolean: true`
   - `unknown`: omits `deceased[x]`, emits optional `ageAge`
-- `condition[]`: SNOMED CT coding + optional `text` (`customLabel`), optional `contributedToDeath: true`, optional `onsetAge` (`yr` / `a`)
+- `condition[]`: SNOMED CT coding + optional `text` (`customLabel`), `{"text": customLabel}` for `"other"`, or the lossless custom `CodeableConcept` when escaped; optional `contributedToDeath: true`, optional `onsetAge` (`yr` / `a`)
 - `note[]`: human-readable genetic finding annotation (`"Genetic finding: <gene> [(<HGNC>)] [<variant>] - <status>"`) for each recorded variant
-- `extension[]`: graph edges (`pedigree-member-index`, `pedigree-mother-index`, `pedigree-father-index`, `pedigree-adopted`, `pedigree-twin-group`, `pedigree-monozygotic`, `pedigree-consanguineous-partner-index`), optional identity extensions (`pedigree-member-id`, `pedigree-display-label`, `pedigree-person-family`, `pedigree-person-given`), optional `pedigree-deceased-year`, and structured `pedigree-genetic-variant` extensions (`gene`, optional `hgnc`, optional `variant`, `status`) enabling 100% lossless round-trip extraction.
+- `extension[]`: graph edges (`pedigree-member-index`, `pedigree-mother-index`, `pedigree-father-index`, `pedigree-adopted`, `pedigree-twin-group`, `pedigree-monozygotic`, `pedigree-consanguineous-partner-index`), optional identity extensions (`pedigree-member-id`, `pedigree-display-label`, `pedigree-person-family`, `pedigree-person-given`), optional `pedigree-deceased-year`, and structured `pedigree-genetic-variant` extensions (`gene`, optional `hgnc`, optional `variant`, `status` as `valueCode` for built-ins or `valueCodeableConcept` for escapes) enabling 100% lossless round-trip extraction.
 
 ## 3. Terminology & Extension Bindings
 

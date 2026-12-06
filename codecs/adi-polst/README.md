@@ -18,8 +18,8 @@
 | Name | `adi-polst` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/adi-polst/adi-polst.wasm` |
-| SHA-256 | `252967d67fc75efc3db521820ec0a7c47e061719819e0c0ed35e499518e09719` |
-| Module size | `85,829` B (`34,545` B brotli) |
+| SHA-256 | `a340bc19c925dd1ef9daec6b2b5d319b4162c7b152d9569086c84c8699def2cd` |
+| Module size | `99,436` B (`39,474` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `256` pages (`16` MiB) |
 | Canonical | `true` |
@@ -48,9 +48,9 @@ Four sample records live in [`examples/`](./examples/):
 <!-- gen:sizes:adi-polst -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `dnr-comfort-polst` | 19 | 14,422 | 2,854 | Version 40-L | 426 | 461 | 31.3× | Version 15-L / Version 18-M |
-| `selective-treatment-polst` | 13 | 9,344 | 2,033 | Version 34-L | 184 | 219 | 42.7× | Version 10-L / Version 12-M |
-| `full-code-advance-directive` | 17 | 11,873 | 2,310 | Version 36-L | 216 | 251 | 47.3× | Version 11-L / Version 13-M |
+| `dnr-comfort-polst` | 19 | 14,422 | 2,854 | Version 40-L | 427 | 462 | 31.2× | Version 15-L / Version 18-M |
+| `selective-treatment-polst` | 13 | 9,344 | 2,033 | Version 34-L | 185 | 220 | 42.5× | Version 10-L / Version 12-M |
+| `full-code-advance-directive` | 17 | 11,873 | 2,310 | Version 36-L | 218 | 253 | 46.9× | Version 11-L / Version 13-M |
 | `minimal-proxy-only` | 4 | 2,598 | 788 | Version 20-L | 43 | 78 | 33.3× | Version 6-L / Version 7-M |
 <!-- /gen -->
 

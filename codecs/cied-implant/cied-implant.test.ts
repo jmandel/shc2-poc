@@ -387,6 +387,324 @@ describe("edge cases, custom manufacturers, boundaries, and all enum variants", 
   });
 });
 
+describe("Bucket B: new built-ins (mr-safe, quadripolar, off, unknown) and CodeableConcept escapes across all 10 clinical enums", () => {
+  test("new built-in keywords: mriSafety.status='mr-safe' (C106045), lead.status='unknown', lead.polarity='quadripolar', settings.magnetResponse='off'", async () => {
+    const base = loadExample("dual-chamber-pacemaker");
+    const m: CiedImplant = {
+      ...base,
+      mriSafety: {
+        status: "mr-safe",
+        wholeBodyAllowed: true,
+        mriModeRequired: false,
+        abandonedLeadsPresent: false,
+      },
+      leads: [
+        {
+          ...base.leads[0]!,
+          chamber: "lv-cs",
+          status: "active",
+          polarity: "quadripolar",
+        },
+        {
+          ...base.leads[1]!,
+          chamber: "rv",
+          status: "unknown",
+          polarity: "bipolar",
+        },
+      ],
+      settings: {
+        pacingMode: "DDD",
+        lowerRateBpm: 60,
+        magnetResponse: "off",
+        pacemakerDependent: false,
+      },
+      interrogation: undefined,
+    };
+
+    const rt = await roundTripCard(wasm, mod, m);
+    const entries = rt.decoded.bundle.entry.map((e: any) => e.resource);
+    const gen = entries[1];
+    const quadLead = entries[2];
+    const unknownLead = entries[3];
+    const mriObs = entries.find((r: any) => r.resourceType === "Observation" && r.code?.coding?.[0]?.code === "75529-8");
+    const settingsObs = entries.find((r: any) => r.resourceType === "Observation" && r.code?.coding?.[0]?.code === "739536");
+
+    // mr-safe -> NCIt C106045 "MR Safe" on BOTH generator property and MRI Observation
+    const mriExpected = {
+      coding: [{ system: "http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl", code: "C106045", display: "MR Safe" }],
+      text: "mr-safe",
+    };
+    expect(gen.property[2].valueCode[0]).toEqual(mriExpected);
+    expect(mriObs.valueCodeableConcept).toEqual(mriExpected);
+
+    // quadripolar lead polarity
+    const polProp = quadLead.property.find((p: any) => p.type.coding[0].code === "737808");
+    expect(polProp.valueCode[0]).toEqual({ text: "quadripolar" });
+
+    // unknown lead status -> Device.status = "unknown", no parent, property text "unknown"
+    expect(unknownLead.status).toBe("unknown");
+    expect(unknownLead.parent).toBeUndefined();
+    const stProp = unknownLead.property.find((p: any) => p.type.coding[0].code === "737792");
+    expect(stProp.valueCode[0]).toEqual({ text: "unknown" });
+
+    // magnetResponse = "off"
+    const magComp = settingsObs.component.find((c: any) => c.code.coding[0].code === "739712");
+    expect(magComp.valueCodeableConcept).toEqual({ text: "off" });
+
+    // Canonical determinism
+    const reEnc = encodeModel(mod, m);
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(rt.wireBytes);
+  });
+
+  const codedAll10: CiedImplant = {
+    patient: {
+      family: "Alvarez",
+      given: ["Sofia"],
+      birthDate: "1968-08-14",
+      gender: "female",
+    },
+    generator: {
+      deviceType: {
+        coding: [
+          { system: "http://snomed.info/sct", code: "72506001", display: "Automatic implantable cardioverter/defibrillator" },
+        ],
+        text: "Extravascular ICD (EV-ICD)",
+      },
+      manufacturer: "Medtronic",
+      model: "Aurora EV-ICD DVEA3E4",
+      serialNumber: "EVICD-90412",
+      implantDate: "2025-11-10",
+      implantSite: {
+        coding: [{ system: "http://snomed.info/sct", code: "78904004", display: "Chest wall structure" }],
+        text: "Left midaxillary submuscular pocket",
+      },
+    },
+    mriSafety: {
+      status: {
+        coding: [{ system: "http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl", code: "C106046", display: "MR Conditional" }],
+        text: "MR Conditional 1.5T/3.0T (substernal lead protocol)",
+      },
+      maxFieldTeslaTenths: 30,
+      wholeBodyAllowed: true,
+    },
+    leads: [
+      {
+        chamber: {
+          coding: [{ system: "http://snomed.info/sct", code: "56873002", display: "Sternum" }],
+          text: "Substernal anterior mediastinum",
+        },
+        function: {
+          coding: [{ system: "http://snomed.info/sct", code: "467060005", display: "Implantable defibrillator electrode" }],
+          text: "Extravascular defibrillation & ATP lead",
+        },
+        status: "active",
+        manufacturer: "Medtronic",
+        model: "Epsila EV MRI SureScan EV2401",
+        serialNumber: "EPS-10022",
+        implantDate: "2025-11-10",
+        polarity: {
+          coding: [{ system: "urn:iso:std:iso:11073:10101", code: "737808", display: "MDC_IDC_LEAD_POLARITY_TYPE" }],
+          text: "Ring1-to-Ring2 extravascular bipolar",
+        },
+      },
+      {
+        chamber: { text: "Epicardial LV lateral wall" },
+        function: { text: "Epicardial pacing-sensing" },
+        status: {
+          coding: [{ system: "http://snomed.info/sct", code: "255594003", display: "Complete" }],
+          text: "Fractured / recalled (FDA Class I advisory)",
+        },
+        manufacturer: "Abbott",
+        model: "MyoPore 511212",
+        serialNumber: "EPI-778",
+        implantDate: "2020-05-01",
+        polarity: "unipolar",
+      },
+    ],
+    settings: {
+      pacingMode: {
+        coding: [{ system: "urn:iso:std:iso:11073:10101", code: "739536", display: "MDC_IDC_SET_BRADY_MODE" }],
+        text: "DDIR",
+      },
+      lowerRateBpm: 50,
+      magnetResponse: {
+        coding: [{ system: "urn:iso:std:iso:11073:10101", code: "739712", display: "MDC_IDC_SET_MAGNET_RESPONSE" }],
+        text: "Audible tone + tachy suspend",
+      },
+      pacemakerDependent: false,
+    },
+    interrogation: {
+      date: "2026-04-10",
+      batteryStatus: {
+        coding: [{ system: "urn:iso:std:iso:11073:10101", code: "MOS", display: "Middle of Service" }],
+        text: "MOS (Middle of Service)",
+      },
+      batteryPct: 68,
+      leadMeasurements: [
+        {
+          chamber: {
+            coding: [{ system: "http://snomed.info/sct", code: "56873002", display: "Sternum" }],
+            text: "Substernal anterior mediastinum",
+          },
+          impedanceOhms: 480,
+          thresholdTenthsV: 22,
+          sensingTenthsMv: 18,
+        },
+        {
+          chamber: { text: "SVC/Azygos coil" },
+          impedanceOhms: 610,
+        },
+      ],
+    },
+  };
+
+  test("coded CodeableConcept across all 10 clinical enums + custom chamber linking & bodySite", async () => {
+    const rt = await roundTripCard(wasm, mod, codedAll10);
+    const entries = rt.decoded.bundle.entry.map((e: any) => e.resource);
+    const gen = entries[1];
+    const lead0 = entries[2];
+    const lead1 = entries[3];
+    const mriObs = entries[4];
+    const settingsObs = entries[5];
+    const battObs = entries[7];
+    const meas0 = entries[8];
+    const meas1 = entries[9];
+
+    expect(gen.type).toEqual(codedAll10.generator.deviceType);
+    expect(gen.property[1].valueCode[0]).toEqual(codedAll10.generator.implantSite);
+    expect(gen.property[2].valueCode[0]).toEqual(codedAll10.mriSafety.status);
+    expect(mriObs.valueCodeableConcept).toEqual(codedAll10.mriSafety.status);
+
+    expect(lead0.type).toEqual(codedAll10.leads[0]!.function);
+    expect(lead0.property[0].valueCode[0]).toEqual(codedAll10.leads[0]!.chamber);
+    expect(lead0.property[3].valueCode[0]).toEqual(codedAll10.leads[0]!.polarity);
+
+    // Custom lead status -> Device.status = "unknown", no parent, verbatim CC in property
+    expect(lead1.status).toBe("unknown");
+    expect(lead1.parent).toBeUndefined();
+    expect(lead1.property[1].valueCode[0]).toEqual(codedAll10.leads[1]!.status);
+
+    // Settings + battery
+    expect(settingsObs.valueCodeableConcept).toEqual(codedAll10.settings!.pacingMode);
+    const magComp = settingsObs.component.find((c: any) => c.code.coding[0].code === "739712");
+    expect(magComp.valueCodeableConcept).toEqual(codedAll10.settings!.magnetResponse);
+    expect(battObs.valueCodeableConcept).toEqual(codedAll10.interrogation!.batteryStatus);
+
+    // Custom measurement chamber links to matching active lead (resource:2) and emits bodySite
+    expect(meas0.device).toEqual({ reference: "resource:2" });
+    expect(meas0.bodySite).toEqual(codedAll10.interrogation!.leadMeasurements![0]!.chamber);
+    expect(meas0.code.text).toBe("Lead measurements (Substernal anterior mediastinum)");
+
+    // Second distinct custom measurement chamber has no matching active lead -> resource:1
+    expect(meas1.device).toEqual({ reference: "resource:1" });
+    expect(meas1.bodySite).toEqual({ text: "SVC/Azygos coil" });
+
+    // Key-order canonical determinism
+    const reversed = Object.fromEntries(Object.entries(codedAll10).reverse());
+    const reEnc = encodeModelJson(mod, JSON.stringify(reversed));
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(rt.wireBytes);
+  });
+
+  test("{ text } free-text CodeableConcept across all 10 clinical enums with zero fake URIs", async () => {
+    const textOnlyAll10: CiedImplant = {
+      patient: { family: "Ndiaye", given: ["Awa"], birthDate: "1974-03-19" },
+      generator: {
+        deviceType: { text: 'Cardiac Contractility Modulation (CCM) "Optimizer"' },
+        manufacturer: "Impulse Dynamics",
+        model: "Optimizer Smart Mini",
+        serialNumber: "CCM-441",
+        implantDate: "2026-01-20",
+        implantSite: { text: "Intracardiac right atrium (RA)" },
+      },
+      mriSafety: { status: { text: "Conditional pending lead verification" } },
+      leads: [
+        {
+          chamber: { text: "RV septum (anterior)" },
+          function: { text: "CCM non-excitatory stimulation" },
+          status: { text: "Advisory / enhanced monitoring" },
+          manufacturer: "Impulse Dynamics",
+          model: "CCM-Lead-1",
+          serialNumber: "CCML-01",
+          implantDate: "2026-01-20",
+          polarity: { text: "Bipolar custom vector" },
+        },
+      ],
+      settings: {
+        pacingMode: { text: "OFF" },
+        lowerRateBpm: 40,
+        magnetResponse: { text: "Inhibit CCM therapy" },
+      },
+      interrogation: {
+        date: "2026-04-01",
+        batteryStatus: { text: "RRT (Recommended Replacement Time)" },
+        leadMeasurements: [{ chamber: { text: "RV septum (anterior)" }, impedanceOhms: 520 }],
+      },
+    };
+
+    const rt = await roundTripCard(wasm, mod, textOnlyAll10);
+    const entries = rt.decoded.bundle.entry.map((e: any) => e.resource);
+    expect(entries[1].type).toEqual({ text: 'Cardiac Contractility Modulation (CCM) "Optimizer"' });
+    expect(entries[1].type.coding).toBeUndefined();
+    expect(entries[1].property[1].valueCode[0]).toEqual({ text: "Intracardiac right atrium (RA)" });
+    expect(entries[2].status).toBe("unknown");
+    expect(entries[2].type).toEqual({ text: "CCM non-excitatory stimulation" });
+    expect(entries[3].valueCodeableConcept).toEqual({ text: "Conditional pending lead verification" });
+    expect(entries[4].valueCodeableConcept).toEqual({ text: "OFF" });
+    expect(entries[5].valueCodeableConcept).toEqual({ text: "RRT (Recommended Replacement Time)" });
+    expect(entries[6].bodySite).toEqual({ text: "RV septum (anterior)" });
+  });
+
+  test("rejects duplicate custom CodeableConcept chamber in leadMeasurements and malformed CodeableConcept escapes", () => {
+    const base = loadExample("leadless-micra");
+    const badEscapes: [string, string][] = [
+      [
+        "duplicate custom chamber in leadMeasurements",
+        JSON.stringify({
+          ...base,
+          interrogation: {
+            date: "2026-04-01",
+            batteryStatus: "ok",
+            leadMeasurements: [
+              { chamber: { text: "Epicardial LV" }, impedanceOhms: 500 },
+              { chamber: { text: "Epicardial LV" }, impedanceOhms: 520 },
+            ],
+          },
+        }),
+      ],
+      ["empty CodeableConcept {}", JSON.stringify({ ...base, generator: { ...base.generator, deviceType: {} } })],
+      ["empty coding array []", JSON.stringify({ ...base, generator: { ...base.generator, deviceType: { coding: [] } } })],
+      ["empty Coding {}", JSON.stringify({ ...base, generator: { ...base.generator, deviceType: { coding: [{}] } } })],
+      ["5 codings (> 4)", JSON.stringify({ ...base, generator: { ...base.generator, deviceType: { coding: Array(5).fill({ code: "1" }) } } })],
+      ["empty text in CC", JSON.stringify({ ...base, mriSafety: { status: { text: "" } } })],
+      ["control char in CC", JSON.stringify({ ...base, mriSafety: { status: { text: "bad\nline" } } })],
+      ["CC text > 240 B", JSON.stringify({ ...base, mriSafety: { status: { text: "a".repeat(241) } } })],
+      ["unknown key in CC", JSON.stringify({ ...base, mriSafety: { status: { text: "ok", foo: 1 } } })],
+      ["unknown key in Coding", JSON.stringify({ ...base, mriSafety: { status: { coding: [{ code: "X", extra: "y" }] } } })],
+    ];
+    for (const [, json] of badEscapes) {
+      const res = encodeModelJson(mod, json);
+      expect([ST.MALFORMED, ST.LIMIT]).toContain(res.status);
+    }
+  });
+
+  test("single-bit flips & truncated prefixes on escape-heavy CIED card never trap", () => {
+    const wire = encodeModel(mod, codedAll10).bytes;
+    for (let len = 0; len < wire.length; len += 7) {
+      expect(decodeWire(mod, wire.subarray(0, len)).status).toBe(ST.MALFORMED);
+    }
+    for (let i = 0; i < wire.length; i += 3) {
+      for (const mask of [0x01, 0x10, 0x80]) {
+        const mutated = wire.slice();
+        mutated[i] = mutated[i]! ^ mask;
+        const res = decodeWire(mod, mutated);
+        expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
+      }
+    }
+  });
+});
+
 describe("shc_encode strict validation (never silently drops or approximates)", () => {
   const base = loadExample("leadless-micra");
 

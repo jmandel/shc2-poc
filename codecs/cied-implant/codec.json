@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/cied-implant/cied-implant.wasm",
-  "sha256": "a3599d41294725cec1e073ea1e67a236227518508fd18d5a74bd38f67d0f9287",
-  "wasmBytes": 88222,
-  "brotliBytes": 35701,
+  "sha256": "5b92d2f97a00cdd8a8e0e8073806974cfec5396633c7e16be398db1f1a0679e4",
+  "wasmBytes": 100701,
+  "brotliBytes": 39990,
   "exports": [
     "memory",
     "shc_alloc",

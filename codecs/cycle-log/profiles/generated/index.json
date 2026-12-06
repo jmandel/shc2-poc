@@ -30,8 +30,8 @@
    "title": "Menstrual flow",
    "url": "https://lab.smarthealth.cards/StructureDefinition/cycle-log-flow",
    "type": "Observation",
-   "model": "bleeding (flow states)",
-   "description": "A menstrual flow fact: one per entry of the model's bleeding (flow states), dated by its day and, when it has one, its time."
+   "model": "bleeding (flow states and escapes)",
+   "description": "A menstrual flow fact: one per entry of the model's bleeding (flow states and escapes), dated by its day and, when it has one, its time."
   },
   {
    "name": "cycle-log-volume",
@@ -295,7 +295,7 @@
    "url": "https://lab.smarthealth.cards/StructureDefinition/cycle-log-condition",
    "type": "Condition",
    "model": "conditions",
-   "description": "A condition the person reports, with an optional stated status (active, resolved) and onset."
+   "description": "A condition the person reports, with an optional stated status (active, recurrence, relapse, inactive, remission, resolved) and onset."
   },
   {
    "name": "cycle-log-bundle",
@@ -335,7 +335,7 @@
    "name": "cycle-log-condition-status",
    "title": "Condition clinical statuses the person can state",
    "url": "https://lab.smarthealth.cards/ValueSet/cycle-log-condition-status",
-   "concepts": 2
+   "concepts": 6
   },
   {
    "name": "cycle-log-symptoms",

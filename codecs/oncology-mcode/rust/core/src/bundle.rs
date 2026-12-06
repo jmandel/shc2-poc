@@ -49,6 +49,54 @@ fn write_coding<M: Mem>(m: &mut M, out: &mut Buf, system: &[u8], code: &[u8], di
     out.wb(m, b'}');
 }
 
+fn write_cc_codings<M: Mem>(m: &mut M, out: &mut Buf, cc: &CodeableConcept, text: &Buf) {
+    for i in 0..cc.coding_len as usize {
+        if i > 0 {
+            out.wb(m, b',');
+        }
+        if let Some(c) = cc.codings.get(i) {
+            write_coding(
+                m,
+                out,
+                c.system_bytes(text),
+                text.slice_ref(c.code),
+                text.slice_ref(c.display),
+            );
+        }
+    }
+}
+
+fn write_codeable_concept<M: Mem>(m: &mut M, out: &mut Buf, cc: &CodeableConcept, text: &Buf) {
+    out.wb(m, b'{');
+    let mut comma = false;
+    if cc.coding_len > 0 {
+        out.ws(m, b"\"coding\":[");
+        write_cc_codings(m, out, cc, text);
+        out.wb(m, b']');
+        comma = true;
+    }
+    if !cc.text.is_empty() {
+        if comma {
+            out.wb(m, b',');
+        }
+        out.ws(m, b"\"text\":");
+        out.wjstr(m, text.slice_ref(cc.text));
+    }
+    out.wb(m, b'}');
+}
+
+fn write_laterality_extension<M: Mem>(m: &mut M, out: &mut Buf, pc: &PrimaryCancer, text: &Buf) {
+    out.ws(m, b"\"extension\":[{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-laterality-qualifier\",\"valueCodeableConcept\":");
+    if pc.laterality == LATERALITY_CC_CODE {
+        write_codeable_concept(m, out, &pc.laterality_cc, text);
+    } else if let Some(lat) = LATERALITIES.get((pc.laterality - 1) as usize) {
+        out.ws(m, b"{\"coding\":[");
+        write_coding(m, out, b"http://snomed.info/sct", lat.code, lat.display);
+        out.ws(m, b"]}");
+    }
+    out.ws(m, b"}]");
+}
+
 fn write_gy_from_cgy<M: Mem>(m: &mut M, out: &mut Buf, cgy: u32) {
     let dec = Decimal { neg: false, scale: 2, mantissa: cgy as u64 };
     if dec.write_json(m, out).is_err() {
@@ -209,80 +257,159 @@ fn render_bundle_into<M: Mem>(
     );
     out.ws(m, b"]}]");
 
-    // code: SNOMED CT + ICD-10-CM + text (histology or default display)
-    let snomed_code = if !pc.snomed.is_empty() {
-        text.slice_ref(pc.snomed)
+    // code: built-in site defaults or CodeableConcept escape (+ optional snomed/icd10/histology)
+    if pc.site == SITE_CC_CODE {
+        let has_codings = pc.site_cc.coding_len > 0 || !pc.snomed.is_empty() || !pc.icd10.is_empty();
+        let text_slice = if !pc.histology.is_empty() {
+            text.slice_ref(pc.histology)
+        } else if !pc.site_cc.text.is_empty() {
+            text.slice_ref(pc.site_cc.text)
+        } else {
+            b""
+        };
+        out.ws(m, b",\"code\":{");
+        let mut need_comma = false;
+        if has_codings {
+            out.ws(m, b"\"coding\":[");
+            let mut c_comma = false;
+            if pc.site_cc.coding_len > 0 {
+                write_cc_codings(m, out, &pc.site_cc, text);
+                c_comma = true;
+            }
+            if !pc.snomed.is_empty() {
+                if c_comma {
+                    out.wb(m, b',');
+                }
+                write_coding(m, out, b"http://snomed.info/sct", text.slice_ref(pc.snomed), b"");
+                c_comma = true;
+            }
+            if !pc.icd10.is_empty() {
+                if c_comma {
+                    out.wb(m, b',');
+                }
+                write_coding(
+                    m,
+                    out,
+                    b"http://hl7.org/fhir/sid/icd-10-cm",
+                    text.slice_ref(pc.icd10),
+                    b"",
+                );
+            }
+            out.wb(m, b']');
+            need_comma = true;
+        }
+        if !text_slice.is_empty() {
+            if need_comma {
+                out.wb(m, b',');
+            }
+            out.ws(m, b"\"text\":");
+            out.wjstr(m, text_slice);
+        }
+        out.wb(m, b'}');
     } else {
-        site_spec.snomed
-    };
-    let icd10_code = if !pc.icd10.is_empty() {
-        text.slice_ref(pc.icd10)
-    } else {
-        site_spec.icd10
-    };
-    let cond_text = if !pc.histology.is_empty() {
-        text.slice_ref(pc.histology)
-    } else {
-        site_spec.display
-    };
-    out.ws(m, b",\"code\":{\"coding\":[");
-    write_coding(m, out, b"http://snomed.info/sct", snomed_code, site_spec.display);
-    if !icd10_code.is_empty() {
-        out.wb(m, b',');
-        write_coding(m, out, b"http://hl7.org/fhir/sid/icd-10-cm", icd10_code, cond_text);
+        let snomed_code = if !pc.snomed.is_empty() {
+            text.slice_ref(pc.snomed)
+        } else {
+            site_spec.snomed
+        };
+        let icd10_code = if !pc.icd10.is_empty() {
+            text.slice_ref(pc.icd10)
+        } else {
+            site_spec.icd10
+        };
+        let cond_text = if !pc.histology.is_empty() {
+            text.slice_ref(pc.histology)
+        } else {
+            site_spec.display
+        };
+        out.ws(m, b",\"code\":{\"coding\":[");
+        write_coding(m, out, b"http://snomed.info/sct", snomed_code, site_spec.display);
+        if !icd10_code.is_empty() {
+            out.wb(m, b',');
+            write_coding(m, out, b"http://hl7.org/fhir/sid/icd-10-cm", icd10_code, cond_text);
+        }
+        out.ws(m, b"],\"text\":");
+        out.wjstr(m, cond_text);
+        out.wb(m, b'}');
     }
-    out.ws(m, b"],\"text\":");
-    out.wjstr(m, cond_text);
-    out.wb(m, b'}');
 
     // bodySite (+ mCODE laterality qualifier extension)
-    let has_body = !site_spec.body_snomed.is_empty() || pc.laterality > 0;
-    if has_body {
+    if pc.has_body_site {
         out.ws(m, b",\"bodySite\":[{");
         let mut need_comma = false;
         if pc.laterality > 0 {
-            if let Some(lat) = LATERALITIES.get((pc.laterality - 1) as usize) {
-                out.ws(m, b"\"extension\":[{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-laterality-qualifier\",\"valueCodeableConcept\":{\"coding\":[");
-                write_coding(m, out, b"http://snomed.info/sct", lat.code, lat.display);
-                out.ws(m, b"]}}]");
-                need_comma = true;
-            }
+            write_laterality_extension(m, out, pc, text);
+            need_comma = true;
         }
-        if !site_spec.body_snomed.is_empty() {
+        if pc.body_site_cc.coding_len > 0 {
             if need_comma {
                 out.wb(m, b',');
             }
             out.ws(m, b"\"coding\":[");
-            write_coding(
-                m,
-                out,
-                b"http://snomed.info/sct",
-                site_spec.body_snomed,
-                site_spec.body_display,
-            );
+            write_cc_codings(m, out, &pc.body_site_cc, text);
             out.wb(m, b']');
             need_comma = true;
         }
-        if need_comma {
-            out.wb(m, b',');
-        }
-        out.ws(m, b"\"text\":");
-        if pc.laterality > 0 && !site_spec.body_display.is_empty() {
-            if let Some(lat) = LATERALITIES.get((pc.laterality - 1) as usize) {
-                out.wb(m, b'"');
-                out.ws(m, lat.display);
-                out.wb(m, b' ');
-                out.ws(m, site_spec.body_display);
-                out.wb(m, b'"');
+        if !pc.body_site_cc.text.is_empty() {
+            if need_comma {
+                out.wb(m, b',');
             }
-        } else if !site_spec.body_display.is_empty() {
-            out.wjstr(m, site_spec.body_display);
-        } else if pc.laterality > 0 {
-            if let Some(lat) = LATERALITIES.get((pc.laterality - 1) as usize) {
-                out.wjstr(m, lat.display);
-            }
+            out.ws(m, b"\"text\":");
+            out.wjstr(m, text.slice_ref(pc.body_site_cc.text));
         }
         out.ws(m, b"}]");
+    } else {
+        let has_default_body = pc.site != SITE_CC_CODE && !site_spec.body_snomed.is_empty();
+        let has_body = has_default_body || pc.laterality > 0;
+        if has_body {
+            out.ws(m, b",\"bodySite\":[{");
+            let mut need_comma = false;
+            if pc.laterality > 0 {
+                write_laterality_extension(m, out, pc, text);
+                need_comma = true;
+            }
+            if has_default_body {
+                if need_comma {
+                    out.wb(m, b',');
+                }
+                out.ws(m, b"\"coding\":[");
+                write_coding(
+                    m,
+                    out,
+                    b"http://snomed.info/sct",
+                    site_spec.body_snomed,
+                    site_spec.body_display,
+                );
+                out.wb(m, b']');
+                need_comma = true;
+            }
+            if need_comma {
+                out.wb(m, b',');
+            }
+            let lat_label: &[u8] = if pc.laterality == LATERALITY_CC_CODE {
+                pc.laterality_cc.label(text)
+            } else if pc.laterality > 0 {
+                LATERALITIES
+                    .get((pc.laterality - 1) as usize)
+                    .map(|l| l.display)
+                    .unwrap_or(b"")
+            } else {
+                b""
+            };
+            out.ws(m, b"\"text\":");
+            if !lat_label.is_empty() && has_default_body && !site_spec.body_display.is_empty() {
+                out.wb(m, b'"');
+                write_json_escaped_inner(m, out, lat_label);
+                out.wb(m, b' ');
+                write_json_escaped_inner(m, out, site_spec.body_display);
+                out.wb(m, b'"');
+            } else if has_default_body && !site_spec.body_display.is_empty() {
+                out.wjstr(m, site_spec.body_display);
+            } else {
+                out.wjstr(m, lat_label);
+            }
+            out.ws(m, b"}]");
+        }
     }
 
     out.ws(m, b",\"subject\":{\"reference\":\"resource:0\"},\"onsetDateTime\":");
@@ -295,16 +422,58 @@ fn render_bundle_into<M: Mem>(
 
     if pc.staging.present {
         let st = &pc.staging;
-        if let Some(sg) = STAGE_GROUPS.get(st.stage_group as usize) {
+        let has_tnm = !st.t_category.is_empty()
+            || !st.n_category.is_empty()
+            || !st.m_category.is_empty();
+        if st.stage_group == STAGE_GROUP_CC_CODE {
+            out.ws(m, b",\"stage\":[{\"summary\":{");
+            let mut need_comma = false;
+            if st.stage_group_cc.coding_len > 0 {
+                out.ws(m, b"\"coding\":[");
+                write_cc_codings(m, out, &st.stage_group_cc, text);
+                out.wb(m, b']');
+                need_comma = true;
+            }
+            if has_tnm || !st.stage_group_cc.text.is_empty() {
+                if need_comma {
+                    out.wb(m, b',');
+                }
+                out.ws(m, b"\"text\":\"");
+                write_json_escaped_inner(m, out, st.stage_group_cc.label(text));
+                if has_tnm {
+                    out.ws(m, b" (");
+                    let mut sp = false;
+                    if !st.t_category.is_empty() {
+                        write_json_escaped_inner(m, out, text.slice_ref(st.t_category));
+                        sp = true;
+                    }
+                    if !st.n_category.is_empty() {
+                        if sp {
+                            out.wb(m, b' ');
+                        }
+                        write_json_escaped_inner(m, out, text.slice_ref(st.n_category));
+                        sp = true;
+                    }
+                    if !st.m_category.is_empty() {
+                        if sp {
+                            out.wb(m, b' ');
+                        }
+                        write_json_escaped_inner(m, out, text.slice_ref(st.m_category));
+                    }
+                    out.wb(m, b')');
+                }
+                out.wb(m, b'"');
+            }
+            out.ws(m, b"},\"assessment\":[");
+            write_ref_obj(m, out, stage_obs_idx);
+            out.ws(m, b"]}]");
+        } else if let Some(sg) = STAGE_GROUPS.get(st.stage_group as usize) {
             out.ws(m, b",\"stage\":[{\"summary\":{\"coding\":[");
             write_coding(m, out, b"http://snomed.info/sct", sg.code, sg.display);
             out.ws(m, b"],\"text\":");
             // Build concise summary string e.g. "Stage IIIB (T2 N2 M0)"
             out.wb(m, b'"');
             out.ws(m, sg.display);
-            let has_tnm = !st.t_category.is_empty()
-                || !st.n_category.is_empty()
-                || !st.m_category.is_empty();
             if has_tnm {
                 out.ws(m, b" (");
                 let mut sp = false;
@@ -389,7 +558,10 @@ fn render_bundle_into<M: Mem>(
             write_date_json(m, out, st.staging_date);
         }
 
-        if let Some(sg) = STAGE_GROUPS.get(st.stage_group as usize) {
+        if st.stage_group == STAGE_GROUP_CC_CODE {
+            out.ws(m, b",\"valueCodeableConcept\":");
+            write_codeable_concept(m, out, &st.stage_group_cc, text);
+        } else if let Some(sg) = STAGE_GROUPS.get(st.stage_group as usize) {
             out.ws(m, b",\"valueCodeableConcept\":{\"coding\":[");
             write_coding(m, out, b"http://snomed.info/sct", sg.code, sg.display);
             out.ws(m, b"],\"text\":");
@@ -633,7 +805,10 @@ fn render_bundle_into<M: Mem>(
                 write_date_json(m, out, b.test_date);
             }
 
-            if let Some(st) = BIOMARKER_STATUSES.get(b.status as usize) {
+            if b.status == BIOMARKER_STATUS_CC_CODE {
+                out.ws(m, b",\"valueCodeableConcept\":");
+                write_codeable_concept(m, out, &b.status_cc, text);
+            } else if let Some(st) = BIOMARKER_STATUSES.get(b.status as usize) {
                 out.ws(m, b",\"valueCodeableConcept\":{\"coding\":[");
                 write_coding(m, out, st.system, st.code, st.display);
                 out.ws(m, b"],\"text\":");
@@ -697,7 +872,11 @@ fn render_bundle_into<M: Mem>(
             out.wu(m, rid as u64);
             out.ws(m, b"\",\"meta\":{\"profile\":[\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-related-medication-statement\"]}");
 
-            if let Some(intent) = THERAPY_INTENTS.get(reg.intent as usize) {
+            if reg.intent == THERAPY_INTENT_CC_CODE {
+                out.ws(m, b",\"extension\":[{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent\",\"valueCodeableConcept\":");
+                write_codeable_concept(m, out, &reg.intent_cc, text);
+                out.ws(m, b"}]");
+            } else if let Some(intent) = THERAPY_INTENTS.get(reg.intent as usize) {
                 out.ws(m, b",\"extension\":[{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent\",\"valueCodeableConcept\":{\"coding\":[");
                 write_coding(m, out, b"http://snomed.info/sct", intent.code, intent.display);
                 out.ws(m, b"],\"text\":");
@@ -705,34 +884,25 @@ fn render_bundle_into<M: Mem>(
                 out.ws(m, b"}}]");
             }
 
-            let fhir_status: &[u8] = match reg.status {
-                0 => b"active",
-                1 => b"completed",
-                _ => b"stopped",
-            };
+            let fhir_status = THERAPY_STATUSES
+                .get(reg.status as usize)
+                .copied()
+                .unwrap_or(b"unknown");
             out.ws(m, b",\"status\":");
             out.wjstr(m, fhir_status);
 
-            if reg.status == 2 {
-                out.ws(m, b",\"statusReason\":[{\"coding\":[");
-                write_coding(
-                    m,
-                    out,
-                    b"http://snomed.info/sct",
-                    b"281647001",
-                    b"Adverse reaction",
-                );
-                out.ws(m, b"],\"text\":\"stopped-toxicity\"}]");
-            } else if reg.status == 3 {
-                out.ws(m, b",\"statusReason\":[{\"coding\":[");
-                write_coding(
-                    m,
-                    out,
-                    b"http://snomed.info/sct",
-                    b"271299001",
-                    b"Patient's condition worsened",
-                );
-                out.ws(m, b"],\"text\":\"stopped-progression\"}]");
+            if reg.has_status_reason {
+                if reg.status_reason == STATUS_REASON_CC_CODE {
+                    out.ws(m, b",\"statusReason\":[");
+                    write_codeable_concept(m, out, &reg.status_reason_cc, text);
+                    out.wb(m, b']');
+                } else if let Some(sr) = THERAPY_STOP_REASONS.get(reg.status_reason as usize) {
+                    out.ws(m, b",\"statusReason\":[{\"coding\":[");
+                    write_coding(m, out, b"http://snomed.info/sct", sr.code, sr.display);
+                    out.ws(m, b"],\"text\":");
+                    out.wjstr(m, sr.slug);
+                    out.ws(m, b"}]");
+                }
             }
 
             out.ws(m, b",\"medicationCodeableConcept\":{\"text\":");
@@ -832,9 +1002,20 @@ fn render_bundle_into<M: Mem>(
         if let Some(rad) = sum.radiation.get(i) {
             let rid = start_entry(m, out, &mut idx);
             let target = text.slice_ref(rad.target_site);
+            let is_mod_cc = rad.modality == RADIATION_MODALITY_CC_CODE;
             let mod_spec = RADIATION_MODALITIES
                 .get(rad.modality as usize)
                 .unwrap_or(&RADIATION_MODALITIES[0]);
+            let mod_display = if is_mod_cc {
+                rad.modality_cc.label(text)
+            } else {
+                mod_spec.display
+            };
+            let mod_slug = if is_mod_cc {
+                rad.modality_cc.label(text)
+            } else {
+                mod_spec.slug
+            };
 
             out.ws(m, b"{\"resourceType\":\"Procedure\",\"id\":\"");
             out.wu(m, rid as u64);
@@ -842,11 +1023,17 @@ fn render_bundle_into<M: Mem>(
             out.wu(m, rad.fractions as u64);
             out.ws(m, b"},{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-dose-delivered-to-volume\",\"extension\":[{\"url\":\"totalDoseDelivered\",\"valueQuantity\":{\"value\":");
             out.wu(m, rad.total_dose_cgy as u64);
-            out.ws(m, b",\"unit\":\"cGy\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"cGy\"}}]},{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality-and-technique\",\"extension\":[{\"url\":\"mcode-radiotherapy-modality\",\"valueCodeableConcept\":{\"coding\":[");
-            write_coding(m, out, b"http://snomed.info/sct", mod_spec.code, mod_spec.display);
-            out.ws(m, b"],\"text\":");
-            out.wjstr(m, mod_spec.slug);
-            out.ws(m, b"}}]}],\"status\":");
+            out.ws(m, b",\"unit\":\"cGy\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"cGy\"}}]},{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality-and-technique\",\"extension\":[{\"url\":\"mcode-radiotherapy-modality\",\"valueCodeableConcept\":");
+            if is_mod_cc {
+                write_codeable_concept(m, out, &rad.modality_cc, text);
+            } else {
+                out.ws(m, b"{\"coding\":[");
+                write_coding(m, out, b"http://snomed.info/sct", mod_spec.code, mod_spec.display);
+                out.ws(m, b"],\"text\":");
+                out.wjstr(m, mod_spec.slug);
+                out.wb(m, b'}');
+            }
+            out.ws(m, b"}]}],\"status\":");
             if rad.end_date.is_present() {
                 out.ws(m, b"\"completed\"");
             } else {
@@ -869,7 +1056,7 @@ fn render_bundle_into<M: Mem>(
                 b"Radiotherapy course of treatment (regime/therapy)",
             );
             out.ws(m, b"],\"text\":\"");
-            out.ws(m, mod_spec.display);
+            write_json_escaped_inner(m, out, mod_display);
             out.ws(m, b" to ");
             write_json_escaped_inner(m, out, target);
             out.ws(m, b"\"},\"subject\":{\"reference\":\"resource:0\"},\"performedPeriod\":{\"start\":");
@@ -889,7 +1076,7 @@ fn render_bundle_into<M: Mem>(
             out.ws(m, b" cGy) in ");
             out.wu(m, rad.fractions as u64);
             out.ws(m, b" fractions (");
-            out.ws(m, mod_spec.slug);
+            write_json_escaped_inner(m, out, mod_slug);
             out.ws(m, b").\"}]}");
             end_entry(m, out);
         }
@@ -918,7 +1105,10 @@ fn render_bundle_into<M: Mem>(
             out.ws(m, b",\"reasonReference\":[");
             write_ref_obj(m, out, primary_idx);
             out.wb(m, b']');
-            if surg.margins > 0 {
+            if surg.margins == SURGERY_MARGINS_CC_CODE {
+                out.ws(m, b",\"outcome\":");
+                write_codeable_concept(m, out, &surg.margins_cc, text);
+            } else if surg.margins > 0 {
                 if let Some(mg) = SURGERY_MARGINS.get((surg.margins - 1) as usize) {
                     out.ws(m, b",\"outcome\":{\"coding\":[");
                     write_coding(m, out, b"http://snomed.info/sct", mg.code, mg.display);

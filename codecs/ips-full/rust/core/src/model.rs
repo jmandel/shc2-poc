@@ -71,12 +71,13 @@ impl Pod for Patient {}
 #[derive(Clone, Copy, Default)]
 pub struct Problem {
     pub code: CodeableConcept,
-    /// 0=none, 1=active, 2=resolved, 3=inactive, 4=remission
+    /// 0=none, 1=active, 2=recurrence, 3=relapse, 4=inactive, 5=remission, 6=resolved
     pub clinical_status: u8,
-    /// 0=none, 1=confirmed, 2=provisional, 3=refuted
+    /// 0=none, 1=unconfirmed, 2=provisional, 3=differential, 4=confirmed, 5=refuted, 6=entered-in-error
     pub verification_status: u8,
-    /// 0=none, 1=mild, 2=moderate, 3=severe
+    /// 0=none, 1=mild, 2=moderate, 3=severe, 4=custom CodeableConcept (severity_cc)
     pub severity: u8,
+    pub severity_cc: CodeableConcept,
     pub onset: CompactDate,
 }
 impl Pod for Problem {}
@@ -101,7 +102,7 @@ impl Pod for Allergy {}
 #[derive(Clone, Copy, Default)]
 pub struct Medication {
     pub code: CodeableConcept,
-    /// 0=active, 1=completed, 2=stopped, 3=intended
+    /// 0=active, 1=completed, 2=entered-in-error, 3=intended, 4=stopped, 5=on-hold, 6=unknown, 7=not-taken
     pub status: u8,
     pub dose: Quantity,
     pub has_route: bool,
@@ -120,7 +121,7 @@ impl Pod for Medication {}
 pub struct Immunization {
     pub vaccine: CodeableConcept,
     pub date: CompactDate,
-    /// 0=completed, 1=not-done
+    /// 0=completed, 1=entered-in-error, 2=not-done
     pub status: u8,
     pub has_lot: bool,
     pub lot_number: StrRef,
@@ -131,7 +132,7 @@ impl Pod for Immunization {}
 pub struct Procedure {
     pub code: CodeableConcept,
     pub date: CompactDate,
-    /// 0=completed, 1=in-progress
+    /// 0=completed, 1=preparation, 2=in-progress, 3=not-done, 4=on-hold, 5=stopped, 6=entered-in-error, 7=unknown
     pub status: u8,
 }
 impl Pod for Procedure {}
@@ -145,17 +146,19 @@ pub struct ResultObs {
     pub val_qty: Quantity,
     pub val_cc: CodeableConcept,
     pub val_str: StrRef,
-    /// 0=none, 1=N, 2=H, 3=L, 4=HH, 5=LL, 6=A
+    /// 0=none, 1=N, 2=H, 3=L, 4=HH, 5=LL, 6=A, 7=custom CodeableConcept (interpretation_cc)
     pub interpretation: u8,
-    /// 0=auto/laboratory, 1=imaging
+    pub interpretation_cc: CodeableConcept,
+    /// 0=laboratory (default), 1=imaging, 2=custom CodeableConcept (category_cc) — results only
     pub category: u8,
+    pub category_cc: CodeableConcept,
 }
 impl Pod for ResultObs {}
 
 #[derive(Clone, Copy, Default)]
 pub struct MedicalDevice {
     pub code: CodeableConcept,
-    /// 0=active, 1=completed
+    /// 0=active, 1=completed, 2=entered-in-error, 3=intended, 4=stopped, 5=on-hold
     pub status: u8,
     pub start: CompactDate,
 }
@@ -164,7 +167,7 @@ impl Pod for MedicalDevice {}
 #[derive(Clone, Copy, Default)]
 pub struct AdvanceDirective {
     pub code: CodeableConcept,
-    /// 0=active, 1=inactive
+    /// 0=active, 1=draft, 2=proposed, 3=rejected, 4=inactive, 5=entered-in-error
     pub status: u8,
     pub date: CompactDate,
     pub has_note: bool,
@@ -175,7 +178,7 @@ impl Pod for AdvanceDirective {}
 #[derive(Clone, Copy, Default)]
 pub struct Alert {
     pub code: CodeableConcept,
-    /// 0=active, 1=inactive
+    /// 0=active, 1=inactive, 2=entered-in-error
     pub status: u8,
     pub start: CompactDate,
 }

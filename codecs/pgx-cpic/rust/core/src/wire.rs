@@ -2,7 +2,7 @@
 //! Wire layout: `[header byte (ver:3 | flags:5)][strpool section (Deflate8k)][structured bytes]`.
 //! Zero floats, zero panics, strictly canonical (1-to-1 bijection with canonical Panel).
 
-use crate::cpic::{find_diplotype, GENES, NUM_GENES};
+use crate::cpic::{find_diplotype, find_gene, GENES, NUM_GENES};
 use crate::util::*;
 use shc2_codec_kit::{
     read_pool_section, write_versioned_pooled_into, PoolProfile, StrPoolReader, StrPoolWriter,
@@ -14,6 +14,16 @@ pub const MAX_SHL_URL: usize = 512;
 pub const MAX_SHL_KEY: usize = 64;
 pub const MAX_SHL_FLAG: usize = 16;
 pub const MAX_SHL_LABEL: usize = 80;
+
+pub const GENE_MASK_CUSTOM_BIT: u16 = 0x8000;
+pub const GENE_MASK_RESERVED_BIT: u16 = 0x4000;
+pub const MAX_CUSTOM_GENES: usize = 16;
+pub const MAX_CC_CODINGS: usize = 4;
+pub const MAX_CC_SYSTEM: usize = 128;
+pub const MAX_CC_CODE: usize = 64;
+pub const MAX_CC_DISPLAY: usize = 128;
+pub const MAX_CC_TEXT: usize = 128;
+pub const SYS_HGNC: &[u8] = b"http://www.genenames.org/geneId";
 
 const SHL_FLAG_EXP: u8 = 0x01;
 const SHL_FLAG_FLAG: u8 = 0x02;
@@ -42,6 +52,117 @@ pub struct ShLink {
 }
 
 #[derive(Clone, Copy)]
+pub struct Coding {
+    pub system: Option<&'static [u8]>,
+    pub code: Option<&'static [u8]>,
+    pub display: Option<&'static [u8]>,
+}
+
+impl Coding {
+    pub const fn empty() -> Self {
+        Self { system: None, code: None, display: None }
+    }
+    pub fn is_empty(&self) -> bool {
+        self.system.is_none() && self.code.is_none() && self.display.is_none()
+    }
+    pub fn eq_coding(&self, other: &Self) -> bool {
+        self.system == other.system && self.code == other.code && self.display == other.display
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct CodeableConcept {
+    pub codings: [Coding; MAX_CC_CODINGS],
+    pub ncodings: usize,
+    pub text: Option<&'static [u8]>,
+}
+
+impl CodeableConcept {
+    pub const fn empty() -> Self {
+        Self { codings: [Coding::empty(); MAX_CC_CODINGS], ncodings: 0, text: None }
+    }
+    pub fn eq_cc(&self, other: &Self) -> bool {
+        if self.ncodings != other.ncodings || self.text != other.text {
+            return false;
+        }
+        let mut i = 0;
+        while i < self.ncodings {
+            let a = self.codings.get(i).copied().unwrap_or(Coding::empty());
+            let b = other.codings.get(i).copied().unwrap_or(Coding::empty());
+            if !a.eq_coding(&b) {
+                return false;
+            }
+            i += 1;
+        }
+        true
+    }
+    pub fn validate(&self) -> R<()> {
+        if self.ncodings > MAX_CC_CODINGS || (self.ncodings == 0 && self.text.is_none()) {
+            return Err(malformed("CodeableConcept requires coding or text"));
+        }
+        let mut i = 0;
+        while i < self.ncodings {
+            let c = self.codings.get(i).copied().unwrap_or(Coding::empty());
+            if c.is_empty() {
+                return Err(malformed("Coding must not be empty"));
+            }
+            if let Some(sys) = c.system {
+                validate_text(sys, MAX_CC_SYSTEM)?;
+            }
+            if let Some(code) = c.code {
+                validate_text(code, MAX_CC_CODE)?;
+            }
+            if let Some(disp) = c.display {
+                validate_text(disp, MAX_CC_DISPLAY)?;
+            }
+            i += 1;
+        }
+        if let Some(txt) = self.text {
+            validate_text(txt, MAX_CC_TEXT)?;
+        }
+        Ok(())
+    }
+}
+
+/// Returns `true` if `cc` canonically duplicates one of the 14 built-in CPIC genes.
+pub fn is_canonical_builtin_gene_cc(cc: &CodeableConcept) -> bool {
+    if cc.ncodings == 0 {
+        return cc.text.is_some_and(|t| find_gene(t).is_some());
+    }
+    if cc.ncodings == 1 {
+        let c0 = cc.codings.first().copied().unwrap_or(Coding::empty());
+        if c0.system == Some(SYS_HGNC) {
+            let mut i = 0;
+            while i < NUM_GENES {
+                if let Some(g) = GENES.get(i) {
+                    if c0.code == Some(g.hgnc_id.as_bytes())
+                        && (c0.display.is_none() || c0.display == Some(g.hgnc_symbol.as_bytes()))
+                        && (cc.text == Some(g.gene.as_bytes())
+                            || (cc.text.is_none() && g.gene == g.hgnc_symbol))
+                    {
+                        return true;
+                    }
+                }
+                i += 1;
+            }
+        }
+    }
+    false
+}
+
+#[derive(Clone, Copy)]
+pub struct CustomGeneCall {
+    pub gene: CodeableConcept,
+    pub diplotype: &'static [u8],
+}
+
+impl CustomGeneCall {
+    pub const fn empty() -> Self {
+        Self { gene: CodeableConcept::empty(), diplotype: b"" }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct GeneCall {
     pub code: u8,
     pub escape: &'static [u8],
@@ -51,6 +172,8 @@ pub struct Panel {
     pub test_days: u16,
     pub gene_mask: u16,
     pub calls: [Option<GeneCall>; NUM_GENES],
+    pub custom_calls: [CustomGeneCall; MAX_CUSTOM_GENES],
+    pub custom_len: usize,
     pub family: Option<&'static [u8]>,
     pub given: [&'static [u8]; 8],
     pub given_len: usize,
@@ -65,6 +188,8 @@ impl Panel {
             test_days,
             gene_mask: 0,
             calls: [None; NUM_GENES],
+            custom_calls: [CustomGeneCall::empty(); MAX_CUSTOM_GENES],
+            custom_len: 0,
             family: None,
             given: [b""; 8],
             given_len: 0,
@@ -76,9 +201,17 @@ impl Panel {
 }
 
 pub fn encode_wire<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
-    if p.gene_mask == 0 || (p.gene_mask & 0xc000) != 0 {
+    let builtin_mask = p.gene_mask & 0x3fff;
+    if (p.gene_mask & GENE_MASK_RESERVED_BIT) != 0 {
         return Err(malformed("invalid gene mask"));
     }
+    if p.custom_len > MAX_CUSTOM_GENES {
+        return Err(malformed("too many custom genes"));
+    }
+    if builtin_mask == 0 && p.custom_len == 0 {
+        return Err(malformed("invalid gene mask"));
+    }
+    let wire_mask = builtin_mask | if p.custom_len > 0 { GENE_MASK_CUSTOM_BIT } else { 0 };
 
     let mut flags: u8 = 0;
     if p.family.is_some() {
@@ -103,8 +236,8 @@ pub fn encode_wire<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
     let mut body = Buf::new(m, 128)?;
     body.byte(m, (p.test_days & 0xff) as u8)?;
     body.byte(m, ((p.test_days >> 8) & 0xff) as u8)?;
-    body.byte(m, (p.gene_mask & 0xff) as u8)?;
-    body.byte(m, ((p.gene_mask >> 8) & 0xff) as u8)?;
+    body.byte(m, (wire_mask & 0xff) as u8)?;
+    body.byte(m, ((wire_mask >> 8) & 0xff) as u8)?;
 
     // Bit-pack diplotype indices LSB-first in canonical gene index order 0..14
     let mut bit_buf: u32 = 0;
@@ -114,7 +247,7 @@ pub fn encode_wire<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
 
     let mut i = 0;
     while i < NUM_GENES {
-        if ((p.gene_mask >> i) & 1) != 0 {
+        if ((builtin_mask >> i) & 1) != 0 {
             let g = GENES.get(i).ok_or(malformed("gene index"))?;
             let call = p.calls.get(i).and_then(|c| *c).ok_or(malformed("missing gene call"))?;
             bit_buf |= (call.code as u32) << bit_cnt;
@@ -144,6 +277,45 @@ pub fn encode_wire<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
         validate_text(es, 64)?;
         str_pool.push(es).map_err(map_kit_err)?;
         ei += 1;
+    }
+
+    // Custom escaped genes (when wire_mask bit 15 is set)
+    if p.custom_len > 0 {
+        body.byte(m, p.custom_len as u8)?;
+        let mut ci = 0;
+        while ci < p.custom_len {
+            let cg = p.custom_calls.get(ci).copied().unwrap_or(CustomGeneCall::empty());
+            cg.gene.validate()?;
+            if is_canonical_builtin_gene_cc(&cg.gene) {
+                return Err(malformed("use built-in pharmacogene name instead of escape"));
+            }
+            validate_text(cg.diplotype, 64)?;
+            let cc_hdr = (cg.gene.ncodings as u8) | ((cg.gene.text.is_some() as u8) << 3);
+            body.byte(m, cc_hdr)?;
+            let mut k = 0;
+            while k < cg.gene.ncodings {
+                let c = cg.gene.codings.get(k).copied().unwrap_or(Coding::empty());
+                let cf = (c.system.is_some() as u8)
+                    | ((c.code.is_some() as u8) << 1)
+                    | ((c.display.is_some() as u8) << 2);
+                body.byte(m, cf)?;
+                if let Some(sys) = c.system {
+                    str_pool.push(sys).map_err(map_kit_err)?;
+                }
+                if let Some(code) = c.code {
+                    str_pool.push(code).map_err(map_kit_err)?;
+                }
+                if let Some(disp) = c.display {
+                    str_pool.push(disp).map_err(map_kit_err)?;
+                }
+                k += 1;
+            }
+            if let Some(txt) = cg.gene.text {
+                str_pool.push(txt).map_err(map_kit_err)?;
+            }
+            str_pool.push(cg.diplotype).map_err(map_kit_err)?;
+            ci += 1;
+        }
     }
 
     // Optional patient & lab fields
@@ -299,26 +471,28 @@ pub fn decode_wire<M: Mem>(m: &mut M, inp: &[u8]) -> R<Panel> {
     }
     let test_days = (at(rest, 0) as u16) | ((at(rest, 1) as u16) << 8);
     let gene_mask = (at(rest, 2) as u16) | ((at(rest, 3) as u16) << 8);
-    if (gene_mask & 0xc000) != 0 {
+    if (gene_mask & GENE_MASK_RESERVED_BIT) != 0 {
         return Err(malformed("reserved gene mask bits are set"));
     }
     if gene_mask == 0 {
         return Err(malformed("gene mask cannot be empty"));
     }
+    let has_custom_genes = (gene_mask & GENE_MASK_CUSTOM_BIT) != 0;
+    let builtin_mask = gene_mask & 0x3fff;
 
     let mut pos: usize = 4;
     let mut bit_buf: u32 = 0;
     let mut bit_cnt: u32 = 0;
 
     let mut panel = Panel::empty(test_days);
-    panel.gene_mask = gene_mask;
+    panel.gene_mask = builtin_mask;
 
     let mut esc_genes = [0usize; NUM_GENES];
     let mut esc_cnt = 0usize;
 
     let mut i = 0;
     while i < NUM_GENES {
-        if ((gene_mask >> i) & 1) != 0 {
+        if ((builtin_mask >> i) & 1) != 0 {
             let g = GENES.get(i).ok_or(malformed("gene index"))?;
             let need = g.bits as u32;
             while bit_cnt < need {
@@ -369,6 +543,81 @@ pub fn decode_wire<M: Mem>(m: &mut M, inp: &[u8]) -> R<Panel> {
             call.escape = s;
         }
         ei += 1;
+    }
+
+    if has_custom_genes {
+        if pos >= rest.len() {
+            return Err(malformed("truncated custom gene count"));
+        }
+        let ccount = at(rest, pos) as usize;
+        pos += 1;
+        if ccount == 0 || ccount > MAX_CUSTOM_GENES {
+            return Err(malformed("invalid custom gene count"));
+        }
+        panel.custom_len = ccount;
+        let mut ci = 0;
+        while ci < ccount {
+            if pos >= rest.len() {
+                return Err(malformed("truncated custom gene CodeableConcept"));
+            }
+            let cc_hdr = at(rest, pos);
+            pos += 1;
+            if (cc_hdr & 0xf0) != 0 {
+                return Err(malformed("reserved custom gene CodeableConcept bits set"));
+            }
+            let ncodings = (cc_hdr & 0x07) as usize;
+            let has_text = (cc_hdr & 0x08) != 0;
+            if ncodings > MAX_CC_CODINGS || (ncodings == 0 && !has_text) {
+                return Err(malformed("invalid custom gene CodeableConcept header"));
+            }
+            let mut cc = CodeableConcept::empty();
+            cc.ncodings = ncodings;
+            let mut k = 0;
+            while k < ncodings {
+                if pos >= rest.len() {
+                    return Err(malformed("truncated custom gene Coding flags"));
+                }
+                let cf = at(rest, pos);
+                pos += 1;
+                if cf == 0 || (cf & 0xf8) != 0 {
+                    return Err(malformed("invalid custom gene Coding flags"));
+                }
+                let mut c = Coding::empty();
+                if (cf & 1) != 0 {
+                    c.system = Some(read_pool_str(m, &mut str_pool, MAX_CC_SYSTEM)?);
+                }
+                if (cf & 2) != 0 {
+                    c.code = Some(read_pool_str(m, &mut str_pool, MAX_CC_CODE)?);
+                }
+                if (cf & 4) != 0 {
+                    c.display = Some(read_pool_str(m, &mut str_pool, MAX_CC_DISPLAY)?);
+                }
+                if let Some(slot) = cc.codings.get_mut(k) {
+                    *slot = c;
+                }
+                k += 1;
+            }
+            if has_text {
+                cc.text = Some(read_pool_str(m, &mut str_pool, MAX_CC_TEXT)?);
+            }
+            if is_canonical_builtin_gene_cc(&cc) {
+                return Err(malformed("non-canonical custom gene matching built-in gene"));
+            }
+            let mut prev = 0;
+            while prev < ci {
+                if let Some(pcg) = panel.custom_calls.get(prev) {
+                    if pcg.gene.eq_cc(&cc) {
+                        return Err(malformed("duplicate custom gene"));
+                    }
+                }
+                prev += 1;
+            }
+            let dip = read_pool_str(m, &mut str_pool, 64)?;
+            if let Some(slot) = panel.custom_calls.get_mut(ci) {
+                *slot = CustomGeneCall { gene: cc, diplotype: dip };
+            }
+            ci += 1;
+        }
     }
 
     if (header & 1) != 0 {

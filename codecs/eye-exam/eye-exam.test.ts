@@ -353,6 +353,89 @@ describe("edge cases, optical bounds, tonometry escape hatch, Snellen derivation
       },
     },
     {
+      name: "glaucomaDiagnosis CodeableConcept escape (coded SNOMED + ICD-10-CM + text) & LensProduct CodeableConcept escape (coded + text)",
+      model: {
+        patient: { family: "Patel", given: ["Priya"], birthDate: "1972-09-10" },
+        glaucomaDiagnosis: {
+          coding: [
+            {
+              system: "http://snomed.info/sct",
+              code: "44454007",
+              display: "Pseudoexfoliation glaucoma",
+            },
+            {
+              system: "http://hl7.org/fhir/sid/icd-10-cm",
+              code: "H40.1412",
+              display: "Capsular glaucoma with pseudoexfoliation of lens, right eye, moderate stage",
+            },
+          ],
+          text: "Pseudoexfoliative glaucoma OD (moderate)",
+        },
+        visits: [
+          {
+            date: "2026-04-12",
+            od: { iopMmHgTenths: 185, tonometryMethod: "goldmann" },
+          },
+        ],
+        prescriptions: [
+          {
+            dateWritten: "2026-04-12",
+            lensSpecifications: [
+              {
+                product: {
+                  coding: [
+                    {
+                      system: "http://snomed.info/sct",
+                      code: "466699000",
+                      display: "Low vision aid",
+                    },
+                  ],
+                  text: "4x Keplerian bioptic telescope",
+                },
+                eye: "right",
+                sphere: -1.5,
+                note: "Mounted superior carrier",
+              },
+              {
+                product: { text: "Fresnel press-on prism clip-on" },
+                eye: "left",
+                prism: [{ amount: 4, base: "out" }],
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      name: "glaucomaDiagnosis text-only CodeableConcept escape (non-glaucoma ophthalmic condition: keratoconus) + mixed built-in & custom LensProduct",
+      model: {
+        patient: { family: "Kim", given: ["Min-Jun"] },
+        glaucomaDiagnosis: { text: "Bilateral keratoconus with scleral lens fitting" },
+        visits: [],
+        prescriptions: [
+          {
+            dateWritten: "2026-04-15",
+            lensSpecifications: [
+              {
+                product: "lens",
+                eye: "right",
+                sphere: -2.0,
+              },
+              {
+                product: {
+                  coding: [{ system: "http://snomed.info/sct", code: "57368009", display: "Scleral contact lens" }],
+                },
+                eye: "left",
+                power: -5.25,
+                backCurve: 7.45,
+                diameter: 16.5,
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
       name: "extreme numeric bounds, all date-delta tiers, all built-in tonometry methods, non-HTTPS shlink",
       model: {
         patient: {
@@ -707,6 +790,15 @@ describe("shc_encode strict validation (never drops or approximates)", () => {
     ["pachymetryOdUm < 350", JSON.stringify({ ...base, pachymetryOdUm: 349 })],
     ["pachymetryOsUm > 750", JSON.stringify({ ...base, pachymetryOsUm: 751 })],
     ["invalid glaucomaDiagnosis", JSON.stringify({ ...base, glaucomaDiagnosis: "congenital" })],
+    ["empty glaucomaDiagnosis CodeableConcept", JSON.stringify({ ...base, glaucomaDiagnosis: {} })],
+    ["glaucomaDiagnosis CodeableConcept with empty coding array", JSON.stringify({ ...base, glaucomaDiagnosis: { coding: [] } })],
+    ["glaucomaDiagnosis CodeableConcept with empty Coding entry", JSON.stringify({ ...base, glaucomaDiagnosis: { coding: [{}] } })],
+    ["glaucomaDiagnosis CodeableConcept duplicating built-in POAG", JSON.stringify({ ...base, glaucomaDiagnosis: { coding: [{ system: "http://snomed.info/sct", code: "77075001", display: "Primary open angle glaucoma" }] } })],
+    ["glaucomaDiagnosis CodeableConcept duplicating built-in none", JSON.stringify({ ...base, glaucomaDiagnosis: { coding: [{ system: "http://snomed.info/sct", code: "23986001", display: "Glaucoma" }], text: "No glaucoma" } })],
+    ["empty lensSpecification.product CodeableConcept", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: {}, eye: "right" }] }] })],
+    ["lensSpecification.product CodeableConcept with empty coding array", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: { coding: [] }, eye: "right" }] }] })],
+    ["lensSpecification.product CodeableConcept duplicating built-in lens", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct", code: "lens", display: "Lens" }] }, eye: "right" }] }] })],
+    ["lensSpecification.product CodeableConcept duplicating built-in contact", JSON.stringify({ ...base, prescriptions: [{ dateWritten: "2026-04-10", lensSpecifications: [{ product: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct", code: "contact" }] }, eye: "right" }] }] })],
     ["empty visits array with no prescriptions", JSON.stringify({ ...base, visits: [] })],
     ["empty prescriptions array", JSON.stringify({ ...base, prescriptions: [] })],
     ["5 prescriptions (> max 4)", JSON.stringify({ ...base, prescriptions: [baseRx, baseRx, baseRx, baseRx, baseRx] })],

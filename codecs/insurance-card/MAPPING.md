@@ -17,7 +17,7 @@ This document specifies the deterministic FHIR R4 output emitted by `insurance-c
 | `resource:0` | `Patient` (`C4DIC-Patient`) | `"0"` | Always |
 | `resource:1` | `Organization` (`C4DIC-Organization`) | `"1"` | Always |
 | `resource:2` | `Coverage` (`C4DIC-Coverage`) | `"2"` | Always |
-| `resource:3` | `InsurancePlan` (SBC summary) | `"3"` | Only when `costSharing` includes any deductible, out-of-pocket max, tiered Rx, inpatient, preventive, mental-health, or out-of-network entry |
+| `resource:3` | `InsurancePlan` (SBC summary) | `"3"` | Only when `costSharing` includes any deductible, out-of-pocket max, tiered Rx, inpatient, preventive, mental-health, custom `CodeableConcept` benefit, or non-in-network entry |
 
 ### 2.1 `Patient` (`resource:0`)
 
@@ -51,12 +51,13 @@ This document specifies the deterministic FHIR R4 output emitted by `insurance-c
   - `pharmacy.pbmName`: `https://lab.smarthealth.cards/StructureDefinition/insurance-pbm-name` (`valueString`)
   - `pcpName` and/or `pcpPhone`: `https://lab.smarthealth.cards/StructureDefinition/insurance-pcp` (complex extension with sub-extensions `"name"` and/or `"phone"`)
   - `cardNote`: `https://lab.smarthealth.cards/StructureDefinition/insurance-card-note` (`valueString`)
-- `status`: `"active"` or `"cancelled"`
-- `type`: `CodeableConcept` with two codings (`http://terminology.hl7.org/CodeSystem/v3-ActCode` + `https://lab.smarthealth.cards/CodeSystem/insurance-plan-type`) and display `text`:
+- `status`: `"active"`, `"cancelled"`, `"draft"`, or `"entered-in-error"` (all 4 FHIR R4 `fm-status` codes)
+- `type`: for built-in `PlanType` slugs, a `CodeableConcept` with two codings (`http://terminology.hl7.org/CodeSystem/v3-ActCode` + `https://lab.smarthealth.cards/CodeSystem/insurance-plan-type`) and display `text`:
   - `ppo` → `PPO`, `hmo` → `HMO`, `epo` → `EHCPOL`, `pos` → `POS`, `hdhp` → `HIP`, `medicare-advantage` → `MCPOL`, `medicaid` → `SUBSIDIZ`, `tricare` → `MILITARY`, `dental` → `DENTAL`, `vision` → `VISIONPOL`
+  - For a custom `CodeableConcept` escape, emitted verbatim with zero synthetic URIs.
 - `subscriberId`: `member.subscriberId`
 - `beneficiary`: `{"reference":"resource:0"}`
-- `relationship`: `{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/subscriber-relationship","code":"<self|spouse|child|other>","display":"<Self|Spouse|Child|Other>"}]}`
+- `relationship`: for built-in `SubscriberRelationship` slugs, `{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/subscriber-relationship","code":"<self|spouse|child|parent|common|injured|other>","display":"<Self|Spouse|Child|Parent|Common Law Spouse|Injured Party|Other>"}]}`; for a custom `CodeableConcept` escape, emitted verbatim with zero synthetic URIs.
 - `period`: `{"start": effectiveStart[, "end": effectiveEnd]}`
 - `payor`: `[{"reference":"resource:1"}]`
 - `class[]` (`http://terminology.hl7.org/CodeSystem/coverage-class`):
@@ -64,8 +65,8 @@ This document specifies the deterministic FHIR R4 output emitted by `insurance-c
   - `plan`: `value: planName`
   - When `pharmacy` is present: `rxbin` (`6`-digit string), `rxpcn`, `rxgroup`, and optional `rxid`
 - Optional `costToBeneficiary[]` (when `costSharing` is non-empty, in canonical ascending `(benefit, network)` order):
-  - `extension`: `insurance-cost-network` (`valueCode`), `insurance-cost-kind` (`valueCode`), and optional `insurance-cost-note` (`valueString`)
-  - `type`: `CodeableConcept` with standard `http://terminology.hl7.org/CodeSystem/coverage-copay-type` coding (where defined: `gpvisit`, `spvisit`, `urgentcare`, `emergency`, `inpthosp`, `deductible`, `maxoutofpocket`) plus `https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type` coding and `text`
+  - `extension`: `insurance-cost-network` (`valueCode`: `"in-network"` | `"out-of-network"` | `"other"`), `insurance-cost-kind` (`valueCode`), and optional `insurance-cost-note` (`valueString`)
+  - `type`: for built-in `BenefitType` slugs, a `CodeableConcept` with standard `http://terminology.hl7.org/CodeSystem/coverage-copay-type` coding (where defined: `gpvisit`, `spvisit`, `urgentcare`, `emergency`, `inpthosp`, `deductible`, `maxoutofpocket`) plus `https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type` coding and `text`; for a custom `CodeableConcept` escape, emitted verbatim with zero synthetic URIs.
   - Value choice:
     - `copay-cents`: `valueMoney: {"value": <exact USD decimal, trailing fractional zeros stripped>, "currency": "USD"}`
     - `amount-dollars`: `valueMoney: {"value": <integer USD>, "currency": "USD"}`
@@ -74,15 +75,15 @@ This document specifies the deterministic FHIR R4 output emitted by `insurance-c
 
 ### 2.4 `InsurancePlan` (`resource:3`, optional SBC summary)
 
-Emitted only when at least one `costSharing` entry has `benefit` in `{inpatient, generic-rx, preferred-rx, specialty-rx, preventive, mental-health, deductible-ind, deductible-fam, oop-max-ind, oop-max-fam}` or `network == "out-of-network"`:
+Emitted only when at least one `costSharing` entry has `benefit` in `{inpatient, generic-rx, preferred-rx, specialty-rx, preventive, mental-health, deductible-ind, deductible-fam, oop-max-ind, oop-max-fam}`, uses a custom `CodeableConcept` benefit, or has `network != "in-network"` (`"out-of-network"` or `"other"`):
 
 - `resourceType`: `"InsurancePlan"`, `id`: `"3"`
-- `status`: `"active"` (when `status == "active"`) or `"retired"` (when `status == "cancelled"`)
+- `status`: `"active"` (when `status == "active"`), `"draft"` (when `status == "draft"`), or `"retired"` (when `status == "cancelled"` or `"entered-in-error"`), conforming to FHIR R4 `publication-status`
 - `type`: `[<planType CodeableConcept>]`
 - `name`: `planName`
 - `period`: `{"start": effectiveStart[, "end": effectiveEnd]}`
 - `ownedBy`: `{"reference":"resource:1"}`
-- `plan`: single-element array with `identifier: [{"value": groupNumber}]`, `type: <planType CodeableConcept>`, optional `generalCost[]` (for `deductible-ind`, `deductible-fam`, `oop-max-ind`, `oop-max-fam`), and optional `specificCost[]` grouped into `"medical"` and/or `"pharmacy"` categories (`https://lab.smarthealth.cards/CodeSystem/insurance-benefit-category`) with `applicability` (`http://terminology.hl7.org/CodeSystem/applicability`) and `value` (`Quantity` in `urn:iso:std:iso:4217#USD` or `http://unitsofmeasure.org#%`).
+- `plan`: single-element array with `identifier: [{"value": groupNumber}]`, `type: <planType CodeableConcept>`, optional `generalCost[]` (for `deductible-ind`, `deductible-fam`, `oop-max-ind`, `oop-max-fam`), and optional `specificCost[]` grouped into `"medical"`, `"pharmacy"`, and/or `"other"` (custom `CodeableConcept` benefits) categories (`https://lab.smarthealth.cards/CodeSystem/insurance-benefit-category`) with `applicability` (`http://terminology.hl7.org/CodeSystem/applicability`: `"in-network"`, `"out-of-network"`, `"other"`) and `value` (`Quantity` in `urn:iso:std:iso:4217#USD` or `http://unitsofmeasure.org#%`).
 
 ## 3. Terminology Bindings
 
@@ -93,15 +94,15 @@ Emitted only when at least one `costSharing` entry has `benefit` in `{inpatient,
 | HL7 v2-0203 | `http://terminology.hl7.org/CodeSystem/v2-0203` | `MB` (*Member Number*) |
 | Organization Type | `http://terminology.hl7.org/CodeSystem/organization-type` | `pay` (*Payer*) |
 | HL7 v3-ActCode | `http://terminology.hl7.org/CodeSystem/v3-ActCode` | `Coverage.type` / `InsurancePlan.type` |
-| Subscriber Relationship | `http://terminology.hl7.org/CodeSystem/subscriber-relationship` | `self`, `spouse`, `child`, `other` |
+| Subscriber Relationship | `http://terminology.hl7.org/CodeSystem/subscriber-relationship` | `self`, `spouse`, `child`, `parent`, `common`, `injured`, `other` |
 | Coverage Class | `http://terminology.hl7.org/CodeSystem/coverage-class` | `group`, `plan`, `rxbin`, `rxpcn`, `rxgroup`, `rxid` |
 | Coverage Copay Type | `http://terminology.hl7.org/CodeSystem/coverage-copay-type` | `gpvisit`, `spvisit`, `urgentcare`, `emergency`, `inpthosp`, `deductible`, `maxoutofpocket` |
-| Applicability | `http://terminology.hl7.org/CodeSystem/applicability` | `in-network`, `out-of-network` |
+| Applicability | `http://terminology.hl7.org/CodeSystem/applicability` | `in-network`, `out-of-network`, `other` |
 | ISO 4217 | `urn:iso:std:iso:4217` | `USD` |
 | UCUM | `http://unitsofmeasure.org` | `%` |
 | SHC2 Insurance Plan Type | `https://lab.smarthealth.cards/CodeSystem/insurance-plan-type` | Exact `PlanType` slugs |
 | SHC2 Insurance Benefit Type | `https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type` | Exact `BenefitType` slugs |
-| SHC2 Insurance Benefit Category | `https://lab.smarthealth.cards/CodeSystem/insurance-benefit-category` | `medical`, `pharmacy` |
+| SHC2 Insurance Benefit Category | `https://lab.smarthealth.cards/CodeSystem/insurance-benefit-category` | `medical`, `pharmacy`, `other` |
 | SHC2 Insurance Cost Kind | `https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind` | Exact `CostSharingKind` slugs |
 
 ## 4. Derived-Artifact Provenance

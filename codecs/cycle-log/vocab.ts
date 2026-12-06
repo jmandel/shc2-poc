@@ -64,6 +64,12 @@ export function isCodeableConcept(v: unknown): v is CodeableConcept {
 
 /* ---- concept keys & Coding helpers ------------------------------------- */
 
+export const SHL_LIMITS = {
+  urlMaxBytes: 512,
+  flagMaxBytes: 16,
+  labelMaxBytes: 128,
+} as const;
+
 export const LIMITS = {
   maxDays: 10000,
   systemMaxChars: 255,
@@ -234,8 +240,8 @@ export const PROCEDURE = [
   "iud-insertion", "iud-removal", "implant-insertion", "implant-removal", "emergency-contraception",
   "hysterectomy", "endometrial-ablation", "oophorectomy", "bilateral-oophorectomy", "myomectomy", "d-and-c", "polypectomy", "uterine-artery-embolization",
 ] as const;
-/** Condition clinical status, as the person states it (absent = not stated). */
-export const CONDITION_STATUS = ["active", "resolved"] as const;
+/** Condition clinical status (`Condition.clinicalStatus`, all 6 FHIR R4 `condition-clinical` codes; absent = not stated). */
+export const CONDITION_STATUS = ["active", "recurrence", "relapse", "inactive", "remission", "resolved"] as const;
 /** Wearable nightly temperature: deviation from the device's personal baseline, or absolute skin/wrist temperature. */
 export const SKIN_TEMP_KIND = ["deviation", "absolute"] as const;
 /** Built-in reasons a BBT or skin temperature reading was marked excluded / disturbed. */
@@ -367,6 +373,9 @@ export const FLOW_VALUE: Record<string, ConceptKey> = {
   "flow-none": k(SYS.proposed, "flow-none"), spotting: k(SYS.proposed, "flow-spotting"), light: k(SYS.proposed, "flow-light"),
   moderate: k(SYS.proposed, "flow-moderate"), heavy: k(SYS.proposed, "flow-heavy"),
 };
+export const FLOW_BY_KEY = new Map<ConceptKey, (typeof BLEEDING)[number]>(
+  Object.entries(FLOW_VALUE).map(([name, key]) => [key, name as (typeof BLEEDING)[number]]),
+);
 export const LEVELS = {
   mucus: MUCUS.map((m) => k(SYS.proposed, `mucus-${m}`)),
   ovulationTest: OVULATION_TEST.map((v) => (v === "negative" ? SCT_NEG : v === "lh-surge" ? SCT_POS : v === "indeterminate" ? SCT_IND : k(SYS.proposed, "estrogen-surge"))),

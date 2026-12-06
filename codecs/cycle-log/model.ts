@@ -23,10 +23,10 @@
 import {
   BLEEDING, BUILTIN_CONCEPTS, BUILTIN_CONDITIONS, BUILTIN_DISPLAY_KEYS, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS,
   CODED_SERIES, CONDITION_INDEX, CONDITION_KEY_BY_KIND, CONDITION_KIND, CONDITION_KIND_BY_KEY, CONDITION_STATUS,
-  ENERGY, EXCLUDE_REASON, EXCLUDE_REASON_BY_KEY, EXCLUDE_REASON_COMP, EXCLUDE_REASON_KEY, EXCLUDED_COMP, FLOW_VALUE,
+  ENERGY, EXCLUDE_REASON, EXCLUDE_REASON_BY_KEY, EXCLUDE_REASON_COMP, EXCLUDE_REASON_KEY, EXCLUDED_COMP, FLOW_BY_KEY, FLOW_VALUE,
   INTERVAL_CODE, INTERVAL_KIND, LEVELS, LEVEL_NAMES, LIMITS, MED_STATUS, MEDICATION_INDEX, MEDICATION_KEY_BY_KIND,
   MEDICATION_KIND, MEDICATION_KIND_BY_KEY, MOOD, MUCUS, OBS, OVULATION_TEST, PILL_LOG, PROCEDURE, PROCEDURE_CODE,
-  QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SEX, SKIN_TEMP_KIND, SYMPTOM_INDEX,
+  QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SEX, SHL_LIMITS, SKIN_TEMP_KIND, SYMPTOM_INDEX,
   SYMPTOM_KEY_BY_KIND, SYMPTOM_KIND, SYMPTOM_KIND_BY_KEY, TEST_RESULT, UCUM_VITALS_COMMON, VITAL_SIGN_PROFILES,
   VITAL_SIGNS, answerKey, answerNames, ccToKey, codeProblem, codingToKey, compareAnyConcept, compareCondition,
   compareMedication, compareSymptom, conceptKey, displayProblem, isBuiltinDisplayKey, isCodeableConcept,
@@ -70,20 +70,20 @@ export const SOURCE_VERSION_MAX = 32;
 
 // The model's types are defined once, in model.d.ts (the normative, published definition).
 import type {
-  Answer, Bbt, BuiltinInterval, CalendarDate, CodedInterval, ConditionEntry, ConditionKind, CustomBooleanSeries,
+  Answer, Base64UrlKey, Bbt, Bleeding, BuiltinInterval, CalendarDate, CodedInterval, ConditionEntry, ConditionKind, CustomBooleanSeries,
   CustomCodedSeries, CustomComponentsEntry, CustomComponentsSeries, CustomComponent, CustomComponentValue,
   CustomQuantitySeries, CustomSeries, CycleLog, DateTime, ExcludeReason, FhirDate, FhirDateTime, FhirInstant,
   Interval, IntervalKind, MedDose, MedEntry, MedicationKind, ObservationEntry, PatientInfo, Procedure, ProcedureKind,
-  Question, SkinTemp, SkinTempKind, Source, SymptomKind, TempEntry,
+  Question, ShlInput, SkinTemp, SkinTempKind, Source, SymptomKind, TempEntry, UnixEpochSeconds,
 } from "./model.d.ts";
 export type {
-  Answer, Bbt, Bleeding, BuiltinInterval, CalendarDate, CodeableConcept, Coded, CodedInterval, Coding, ConditionEntry,
+  Answer, Base64UrlKey, Bbt, Bleeding, BuiltinInterval, CalendarDate, CodeableConcept, Coded, CodedInterval, Coding, ConditionEntry,
   ConditionKind, ConditionStatus, CustomBooleanComponent, CustomBooleanSeries, CustomCodedComponent, CustomCodedSeries,
   CustomComponent, CustomComponentsEntry, CustomComponentsSeries, CustomComponentValue, CustomQuantityComponent,
   CustomQuantitySeries, CustomSeries, CycleLog, DateTime, Energy, ExcludeReason, FhirDate, FhirDateTime, FhirInstant,
   Interval, IntervalKind, MedDose, MedEntry, MedicationKind, MedStatus, Mood, Mucus, ObservationEntry, OvulationTest,
-  PatientInfo, PeriodsStopped, PillLog, Procedure, ProcedureKind, Question, Sex, SkinTemp, SkinTempKind, Source,
-  SymptomKind, TempEntry, TemperatureUnit, TestResult, UsualCycleLength, YesNo,
+  PatientInfo, PeriodsStopped, PillLog, Procedure, ProcedureKind, Question, Sex, ShlInput, SkinTemp, SkinTempKind, Source,
+  SymptomKind, TempEntry, TemperatureUnit, TestResult, UnixEpochSeconds, UsualCycleLength, YesNo,
 } from "./model.d.ts";
 
 /* ------------------------------------------------------------------ */
@@ -313,6 +313,10 @@ const isLevelName = (series: CodedSeries, v: unknown): v is string => typeof v =
 const isCodedOnlyCC = (v: unknown): v is { coding: [Coding] } =>
   isCodeableConcept(v) && "coding" in v && Array.isArray(v.coding) && v.coding.length === 1 && (v as any).text == null;
 
+const foldBleeding = (v: Bleeding | CodeableConcept): Bleeding | CodeableConcept => {
+  if (typeof v === "string" || !isCodedOnlyCC(v)) return v;
+  return FLOW_BY_KEY.get(codingToKey(v.coding[0])) ?? v;
+};
 const foldSymptom = (v: SymptomKind | CodeableConcept): SymptomKind | CodeableConcept => {
   if (typeof v === "string" || !isCodedOnlyCC(v)) return v;
   return SYMPTOM_KIND_BY_KEY.get(codingToKey(v.coding[0])) ?? v;
@@ -356,6 +360,7 @@ const isObj = (v: unknown): v is Record<string, any> => v !== null && typeof v =
 /** Visit every CodeableConcept object anywhere in a CycleLog. */
 function visitCodeableConcepts(m: CycleLog, fn: (cc: CodeableConcept) => void): void {
   const visit = (c: unknown) => { if (isCodeableConcept(c)) fn(c); };
+  for (const e of Array.isArray(m.bleeding) ? m.bleeding : []) if (isObj(e)) visit(e.value);
   for (const e of Array.isArray(m.symptoms) ? m.symptoms : []) if (isObj(e)) visit(e.value);
   for (const e of Array.isArray(m.medications) ? m.medications : []) if (isObj(e)) visit(e.code);
   for (const t of [m.bbt, m.skinTemp]) {
@@ -506,6 +511,13 @@ const medicationKey = (v: MedicationKind | CodeableConcept): ConceptKey =>
 const conditionKey = (v: ConditionKind | CodeableConcept): ConceptKey =>
   typeof v === "string" ? CONDITION_KEY_BY_KIND[v] : ccToKey(v);
 
+const bleedingCmp = (a: Bleeding | CodeableConcept, b: Bleeding | CodeableConcept): number => {
+  const ia = typeof a === "string" ? (BLEEDING as readonly string[]).indexOf(a) : -1;
+  const ib = typeof b === "string" ? (BLEEDING as readonly string[]).indexOf(b) : -1;
+  if (ia >= 0 || ib >= 0) return ia < 0 ? 1 : ib < 0 ? -1 : ia - ib;
+  return compareAnyConcept(ccToKey(a as CodeableConcept), ccToKey(b as CodeableConcept));
+};
+
 const codedCmp = (s: CodedSeries) => (a: string | CodeableConcept, b: string | CodeableConcept): number => {
   const ia = typeof a === "string" ? (LEVEL_NAMES[s] as readonly string[]).indexOf(a) : -1;
   const ib = typeof b === "string" ? (LEVEL_NAMES[s] as readonly string[]).indexOf(b) : -1;
@@ -647,7 +659,14 @@ export function normalize(m: CycleLog): CycleLog {
   const num = (x: number, y: number) => x - y;
   const idx = (t: readonly string[]) => (x: string, y: string) => t.indexOf(x) - t.indexOf(y);
 
-  const bleeding = normObs(m.bleeding, idx(BLEEDING));
+  const bleeding = normObs(
+    m.bleeding,
+    bleedingCmp,
+    (v) => {
+      const f = foldBleeding(v);
+      return typeof f === "string" ? f : copyCC(f);
+    },
+  );
   if (bleeding) out.bleeding = bleeding;
   const volume = normObs(m.volume, num);
   if (volume) out.volume = volume;
@@ -839,7 +858,24 @@ export function normalize(m: CycleLog): CycleLog {
     }
   });
 
+  if (m.shlink != null) {
+    const shl = m.shlink;
+    out.shlink = {
+      url: shl.url,
+      key: shl.key,
+      ...(shl.exp != null ? { exp: noNegZero(shl.exp) } : {}),
+      ...(shl.flag != null ? { flag: shl.flag } : {}),
+      ...(shl.label != null ? { label: shl.label } : {}),
+    };
+  }
+
   return out;
+}
+
+/** True when a normalized model carries any clinical tracking field (i.e. anything other than `shlink`). */
+export function hasClinicalContent(m: CycleLog): boolean {
+  const n = normalize(m);
+  return Object.keys(n).some((k) => k !== "shlink");
 }
 
 /* ------------------------------------------------------------------ */
@@ -871,7 +907,7 @@ export const MODEL_FIELDS = [
   "bleeding", "volume", "pain", "symptoms", "bbt", "skinTemp",
   "mucus", "ovulationTest", "progesteroneTest", "pregnancyTest",
   "sex", "mood", "energy", "sleep", "pill", "medications",
-  "intervals", "procedures", "answers", "custom",
+  "intervals", "procedures", "answers", "custom", "shlink",
 ] as const;
 
 function validateUnsafe(m: CycleLog): Problem[] {
@@ -1057,7 +1093,7 @@ function validateUnsafe(m: CycleLog): Problem[] {
     }
   };
 
-  checkObsSeries("bleeding", m.bleeding, enumCheck(BLEEDING));
+  checkObsSeries("bleeding", m.bleeding, keywordOrCC("Bleeding", BLEEDING));
   checkObsSeries("volume", m.volume, (v, vp, d) => {
     if (!isInt(v) || v < 0 || v > VOLUME_MAX_ML) err(vp, `${JSON.stringify(v)} is not a whole number of mL in 0..${VOLUME_MAX_ML}`, d);
   });
@@ -1152,7 +1188,7 @@ function validateUnsafe(m: CycleLog): Problem[] {
     if (!isObj(c)) return err(p, "must be {code, status?, onset?}");
     fields(c, p, ["code", "status", "onset"]);
     checkCondCode(c.code, `${p}.code`);
-    if (c.status != null && !CONDITION_STATUS.includes(c.status)) err(`${p}.status`, `${JSON.stringify(c.status)} is not ${CONDITION_STATUS.join(" or ")} (omit when not stated)`);
+    if (c.status != null && !CONDITION_STATUS.includes(c.status)) err(`${p}.status`, `${JSON.stringify(c.status)} is not one of ${CONDITION_STATUS.join(", ")} (omit when not stated)`);
     if (c.onset != null) { const pd = fhirDateProblem(c.onset, "onset"); if (pd) err(`${p}.onset`, pd); }
   });
 
@@ -1350,6 +1386,47 @@ function validateUnsafe(m: CycleLog): Problem[] {
   const span = datedSpan(m);
   if (span && span.days > MAX_DAYS) err("", `dated facts span ${span.days} days (${span.start}..${span.end}, limit ${MAX_DAYS})`);
 
+  // shlink (embedded SMART Health Link)
+  if (m.shlink != null) {
+    const shl = m.shlink as any;
+    if (!isObj(shl)) {
+      err("shlink", "must be an object {url, key, exp?, flag?, label?}");
+    } else {
+      fields(shl, "shlink", ["url", "key", "exp", "flag", "label"]);
+      const enc = new TextEncoder();
+      const hasNulOrSurrogate = (s: string) => /[\u0000]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(s);
+      if (typeof shl.url !== "string" || !shl.url) {
+        err("shlink.url", "url must be a non-empty string");
+      } else if (shl.url === "https://") {
+        err("shlink.url", "url must not be bare \"https://\"");
+      } else if (hasNulOrSurrogate(shl.url)) {
+        err("shlink.url", "url contains NUL or unpaired surrogate");
+      } else if (enc.encode(shl.url).length > SHL_LIMITS.urlMaxBytes) {
+        err("shlink.url", `url exceeds ${SHL_LIMITS.urlMaxBytes} UTF-8 bytes`);
+      }
+      if (typeof shl.key !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(shl.key)) {
+        err("shlink.key", "key must be 43 unpadded base64url characters (32 bytes)");
+      } else {
+        const last = shl.key.charCodeAt(42);
+        const v = last >= 65 && last <= 90 ? last - 65 : last >= 97 && last <= 122 ? last - 71 : last >= 48 && last <= 57 ? last + 4 : last === 45 ? 62 : 63;
+        if ((v & 0x03) !== 0) err("shlink.key", "non-canonical trailing bits in shlink.key");
+      }
+      if (shl.exp != null && (!isInt(shl.exp) || shl.exp < 0)) {
+        err("shlink.exp", "exp must be a non-negative integer");
+      }
+      if (shl.flag != null) {
+        if (typeof shl.flag !== "string" || !shl.flag) err("shlink.flag", "flag must be a non-empty string");
+        else if (hasNulOrSurrogate(shl.flag)) err("shlink.flag", "flag contains NUL or unpaired surrogate");
+        else if (enc.encode(shl.flag).length > SHL_LIMITS.flagMaxBytes) err("shlink.flag", `flag exceeds ${SHL_LIMITS.flagMaxBytes} UTF-8 bytes`);
+      }
+      if (shl.label != null) {
+        if (typeof shl.label !== "string" || !shl.label) err("shlink.label", "label must be a non-empty string");
+        else if (hasNulOrSurrogate(shl.label)) err("shlink.label", "label contains NUL or unpaired surrogate");
+        else if (enc.encode(shl.label).length > SHL_LIMITS.labelMaxBytes) err("shlink.label", `label exceeds ${SHL_LIMITS.labelMaxBytes} UTF-8 bytes`);
+      }
+    }
+  }
+
   if (out.every((p) => p.level !== "error")) {
     const facts = countFacts(m);
     if (facts > MAX_FACTS) err("", `the model has ${facts} facts (limit ${MAX_FACTS})`);
@@ -1359,7 +1436,7 @@ function validateUnsafe(m: CycleLog): Problem[] {
 
 export const errors = (m: CycleLog) => validate(m).filter((p) => p.level === "error");
 
-const INT_TOP_KEYS = new Set(["pain", "volume", "sleep", "answers"]);
+const INT_TOP_KEYS = new Set(["pain", "volume", "sleep", "answers", "shlink"]);
 const TEMP_TOP_KEYS = new Set(["bbt", "skinTemp"]);
 
 /**
@@ -1427,7 +1504,7 @@ export function validateJson(text: string): Problem[] {
 export function countFacts(m: CycleLog): number {
   let c = 0;
   for (const e of Array.isArray(m.bleeding) ? m.bleeding : []) {
-    if (isObj(e)) c += e.value === "no-bleeding" || e.value === "bleeding" ? 1 : 2;
+    if (isObj(e)) c += typeof e.value === "string" && e.value !== "no-bleeding" && e.value !== "bleeding" ? 2 : 1;
   }
   for (const k of ["volume", "pain", "symptoms", "mucus", "ovulationTest", "progesteroneTest", "pregnancyTest", "sex", "mood", "energy", "sleep", "pill", "medications"] as const) {
     const a = (m as any)[k];

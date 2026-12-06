@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/ecg-strip/ecg-strip.wasm",
-  "sha256": "89182e79b94f64f33e771ec259e20a9be5a505bf562d33834f4debdaa77985a7",
-  "wasmBytes": 59200,
-  "brotliBytes": 26195,
+  "sha256": "3414994ea81058273830ba701328d7a9a13771fba8f27a226637e4aab1ca3f1d",
+  "wasmBytes": 84295,
+  "brotliBytes": 35462,
   "exports": [
     "memory",
     "shc_alloc",
