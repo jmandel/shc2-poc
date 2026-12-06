@@ -14,6 +14,8 @@ pub const MAX_RADIATION: usize = 6;
 pub const MAX_SURGERIES: usize = 6;
 pub const MAX_CC_CODINGS: usize = 4;
 
+pub const MAX_ID_SYSTEM_LEN: usize = 128;
+pub const MAX_ID_VALUE_LEN: usize = 128;
 pub const MAX_FAMILY_LEN: usize = 128;
 pub const MAX_GIVEN_LEN: usize = 64;
 pub const MAX_ONC_NAME_LEN: usize = 128;
@@ -22,10 +24,8 @@ pub const MAX_PHONE_LEN: usize = 40;
 pub const MAX_ICD10_LEN: usize = 16;
 pub const MAX_SNOMED_LEN: usize = 20;
 pub const MAX_HISTOLOGY_LEN: usize = 160;
-pub const MAX_TNM_CAT_LEN: usize = 16;
 pub const MAX_MET_SITE_LEN: usize = 64;
-pub const MAX_MARKER_LEN: usize = 64;
-pub const MAX_VARIANT_LEN: usize = 80;
+pub const MAX_VARIANT_NOTE_LEN: usize = 256;
 pub const MAX_REGIMEN_NAME_LEN: usize = 160;
 pub const MAX_CARDIOTOXIC_LEN: usize = 160;
 pub const MAX_TARGET_SITE_LEN: usize = 128;
@@ -33,7 +33,7 @@ pub const MAX_PROCEDURE_LEN: usize = 160;
 pub const MAX_CODING_SYSTEM_LEN: usize = 128;
 pub const MAX_CODING_CODE_LEN: usize = 64;
 pub const MAX_CODING_DISPLAY_LEN: usize = 160;
-pub const MAX_CC_TEXT_LEN: usize = 160;
+pub const MAX_CC_TEXT_LEN: usize = 256;
 
 pub const MAX_DOSE_CGY: u32 = 50_000;
 pub const MAX_FRACTIONS: u8 = 100;
@@ -212,30 +212,42 @@ impl CodeableConcept {
 
 #[derive(Clone, Copy, Default)]
 pub struct Patient {
+    pub id_system: StrRef,
+    pub id_value: StrRef,
     pub family: StrRef,
     pub given: [StrRef; MAX_GIVEN],
     pub given_len: u8,
     pub birth_date: OncDate,
-    pub has_gender: bool,
-    pub gender: u8, // 0..=3
+    pub gender: u8, // 0..=3 (required by US Core / mCODE CancerPatient)
 }
 
 #[derive(Clone, Copy, Default)]
-pub struct Oncologist {
+pub struct PractitionerInfo {
     pub present: bool,
     pub name: StrRef,
-    pub center_name: StrRef,
+    pub phone: StrRef,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct OrganizationInfo {
+    pub present: bool,
+    pub name: StrRef,
     pub phone: StrRef,
 }
 
 #[derive(Clone, Copy, Default)]
 pub struct Staging {
     pub present: bool,
-    pub stage_group: u8, // 0..=14 built-in, 15 = stage_group_cc
+    pub stage_group: u8, // 0..=14 built-in AJCC SNOMED, 15 = stage_group_cc
     pub stage_group_cc: CodeableConcept,
-    pub t_category: StrRef,
-    pub n_category: StrRef,
-    pub m_category: StrRef,
+    pub has_custom_method: bool,
+    pub method_cc: CodeableConcept,
+    pub has_t: bool,
+    pub t_cc: CodeableConcept,
+    pub has_n: bool,
+    pub n_cc: CodeableConcept,
+    pub has_m: bool,
+    pub m_cc: CodeableConcept,
     pub staging_kind: u8, // 0 = clinical, 1 = pathologic
     pub staging_date: OncDate,
 }
@@ -256,8 +268,7 @@ pub struct PrimaryCancer {
     pub icd10: StrRef,
     pub snomed: StrRef,
     pub histology: StrRef,
-    pub laterality: u8, // 0 = none, 1..=4 = left|right|bilateral|midline, 7 = laterality_cc
-    pub laterality_cc: CodeableConcept,
+    pub laterality: u8, // 0 = none, 1..=4 = left|right|bilateral|midline
     pub diagnosis_date: OncDate,
     pub clinical_status: u8, // 0..=5
     pub staging: Staging,
@@ -267,21 +278,31 @@ pub struct PrimaryCancer {
 
 #[derive(Clone, Copy, Default)]
 pub struct Biomarker {
-    pub marker_code: u8, // 0..=19 built-in, 20 = custom
-    pub custom_marker: StrRef,
-    pub status: u8, // 0..=14 built-in, 15 = status_cc
+    /// `false` -> `mcode-tumor-marker-test`; `true` -> `mcode-genomic-variant`.
+    pub is_variant: bool,
+    /// `0..=19` built-in index into `BIOMARKERS`, or `BIOMARKER_CUSTOM_CODE (20)`.
+    pub marker_code: u8,
+    /// For custom tumor marker: `Observation.code`; for custom genomic variant: `component[gene-studied].valueCodeableConcept`.
+    pub custom_cc: CodeableConcept,
+    /// Variant: `0..=3` (`LL1971-2`); Tumor marker: `0..=8` (`TUMOR_MARKER_STATUSES`) or `15` (`status_cc`).
+    pub status: u8,
     pub status_cc: CodeableConcept,
-    pub variant_or_value: StrRef,
+    /// Optional human-readable clinical status label on genomic variant `valueCodeableConcept.text` (e.g. `"mutated"`, `"not-detected"`).
+    pub status_text: StrRef,
+    /// Optional `Observation.note[0].text` readout (e.g., `"p.L858R (exon 21)"`, `"TPS 70%"`, `"4.2 mut/Mb"`).
+    pub note: StrRef,
     pub test_date: OncDate,
 }
 impl Pod for Biomarker {}
 
 #[derive(Clone, Copy, Default)]
 pub struct Regimen {
+    pub has_med_cc: bool,
     pub name: StrRef,
+    pub med_cc: CodeableConcept,
     pub intent: u8, // 0..=4 built-in, 7 = intent_cc
     pub intent_cc: CodeableConcept,
-    pub status: u8, // 0..=7 FHIR R4 medication-statement-status
+    pub status: u8, // 0..=6 FHIR R4 medication-statement-status (excludes entered-in-error)
     pub has_status_reason: bool,
     pub status_reason: u8, // 0..=4 built-in, 7 = status_reason_cc
     pub status_reason_cc: CodeableConcept,
@@ -299,10 +320,12 @@ impl Pod for Regimen {}
 #[derive(Clone, Copy, Default)]
 pub struct RadiationCourse {
     pub target_site: StrRef,
-    pub modality: u8, // 0..=4 built-in, 7 = modality_cc
+    pub modality: u8, // 0..=4 built-in modality+technique pairs, 7 = custom
     pub modality_cc: CodeableConcept,
+    pub has_technique_cc: bool,
+    pub technique_cc: CodeableConcept,
     pub total_dose_cgy: u32, // 1..=50000
-    pub fractions: u8, // 1..=100
+    pub fractions: u8,       // 1..=100
     pub start_date: OncDate,
     pub end_date: OncDate,
 }
@@ -310,7 +333,9 @@ impl Pod for RadiationCourse {}
 
 #[derive(Clone, Copy, Default)]
 pub struct Surgery {
+    pub has_proc_cc: bool,
     pub procedure: StrRef,
+    pub proc_cc: CodeableConcept,
     pub date: OncDate,
     pub margins: u8, // 0 = none, 1..=4 = built-in, 7 = margins_cc
     pub margins_cc: CodeableConcept,
@@ -320,13 +345,15 @@ impl Pod for Surgery {}
 #[derive(Clone, Copy, Default)]
 pub struct OncologySummary {
     pub patient: Patient,
-    pub oncologist: Oncologist,
+    pub practitioner: PractitionerInfo,
+    pub organization: OrganizationInfo,
     pub primary_cancer: PrimaryCancer,
     pub has_ecog: bool,
     pub ecog: u8, // 0..=4
     pub ecog_date: OncDate,
     pub has_karnofsky: bool,
     pub karnofsky: u8, // 10..=100 step 10
+    pub karnofsky_date: OncDate,
     pub biomarkers: [Biomarker; MAX_BIOMARKERS],
     pub biomarkers_len: u8,
     pub regimens: [Regimen; MAX_REGIMENS],

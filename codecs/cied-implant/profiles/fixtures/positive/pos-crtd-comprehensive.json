@@ -1,0 +1,1427 @@
+{
+  "resourceType": "Bundle",
+  "meta": {
+    "profile": [
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-bundle"
+    ]
+  },
+  "type": "collection",
+  "entry": [
+    {
+      "fullUrl": "resource:0",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "0",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-patient"
+          ]
+        },
+        "identifier": [
+          {
+            "system": "urn:oid:2.16.840.1.113883.19.5",
+            "value": "MGH-704219"
+          }
+        ],
+        "name": [
+          {
+            "family": "Vance",
+            "given": [
+              "Arthur",
+              "James"
+            ]
+          }
+        ],
+        "gender": "male",
+        "birthDate": "1956-09-27"
+      }
+    },
+    {
+      "fullUrl": "resource:1",
+      "resource": {
+        "resourceType": "Device",
+        "id": "1",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-generator"
+          ]
+        },
+        "udiCarrier": [
+          {
+            "deviceIdentifier": "00643169769854",
+            "carrierHRF": "(01)00643169769854(11)250312(21)PZR704219S"
+          }
+        ],
+        "status": "active",
+        "manufacturer": "Medtronic",
+        "serialNumber": "PZR704219S",
+        "modelNumber": "Cobalt XT HF Quad CRT-D DTPA2QQ",
+        "type": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "704707009",
+              "display": "Cardiac resynchronization therapy implantable defibrillator"
+            }
+          ],
+          "text": "Cardiac resynchronization therapy defibrillator (CRT-D)"
+        },
+        "property": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "720901",
+                  "display": "MDC_IDC_DEV_IMPLANT_DT"
+                }
+              ],
+              "text": "Implant date"
+            },
+            "valueCode": [
+              {
+                "text": "2025-03-12"
+              }
+            ]
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "363698007",
+                  "display": "Finding site"
+                }
+              ],
+              "text": "Implant site"
+            },
+            "valueCode": [
+              {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "78904004",
+                    "display": "Chest wall structure"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                    "code": "site-left-pectoral",
+                    "display": "Left pectoral"
+                  }
+                ],
+                "text": "Left pectoral"
+              }
+            ]
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                  "code": "mri-safety-status",
+                  "display": "MRI safety status"
+                }
+              ],
+              "text": "MRI safety status"
+            },
+            "valueCode": [
+              {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                    "code": "mr-conditional",
+                    "display": "MR Conditional"
+                  }
+                ],
+                "text": "MR Conditional"
+              }
+            ]
+          }
+        ],
+        "patient": {
+          "reference": "resource:0"
+        },
+        "owner": {
+          "reference": "resource:5"
+        },
+        "distinctIdentifier": "PZR704219S-DI",
+        "manufactureDate": "2024-11-15",
+        "expirationDate": "2026-11-15",
+        "lotNumber": "LOT-2024-11A"
+      }
+    },
+    {
+      "fullUrl": "resource:2",
+      "resource": {
+        "resourceType": "Device",
+        "id": "2",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead"
+          ]
+        },
+        "status": "active",
+        "manufacturer": "Medtronic",
+        "serialNumber": "PJN902311A",
+        "modelNumber": "CapSureFix Novus MRI 5076",
+        "type": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "360129009",
+              "display": "Cardiac pacemaker lead"
+            }
+          ],
+          "text": "Pacing and sensing lead"
+        },
+        "property": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "720966",
+                  "display": "MDC_IDC_LEAD_LOCATION"
+                }
+              ],
+              "text": "Chamber"
+            },
+            "valueCode": [
+              {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "753859",
+                    "display": "MDC_IDC_ENUM_LEAD_LOCATION_CHAMBER_RA"
+                  }
+                ],
+                "text": "Right atrium (RA)"
+              }
+            ]
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "720970",
+                  "display": "MDC_IDC_LEAD_CONNECTION_STATUS"
+                }
+              ],
+              "text": "Lead status"
+            },
+            "valueCode": [
+              {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "753985",
+                    "display": "MDC_IDC_ENUM_LEAD_STATUS_Connected"
+                  }
+                ],
+                "text": "active"
+              }
+            ]
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "720964",
+                  "display": "MDC_IDC_LEAD_IMPLANT_DT"
+                }
+              ],
+              "text": "Implant date"
+            },
+            "valueCode": [
+              {
+                "text": "2025-03-12"
+              }
+            ]
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "720965",
+                  "display": "MDC_IDC_LEAD_POLARITY_TYPE"
+                }
+              ],
+              "text": "Polarity"
+            },
+            "valueCode": [
+              {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "753794",
+                    "display": "MDC_IDC_ENUM_LEAD_POLARITY_TYPE_BI"
+                  }
+                ],
+                "text": "bipolar"
+              }
+            ]
+          }
+        ],
+        "patient": {
+          "reference": "resource:0"
+        },
+        "parent": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:3",
+      "resource": {
+        "resourceType": "Device",
+        "id": "3",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead"
+          ]
+        },
+        "status": "active",
+        "manufacturer": "Medtronic",
+        "serialNumber": "TDG492011V",
+        "modelNumber": "Sprint Quattro Secure MRI 6935M",
+        "type": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "705939002",
+              "display": "Internal defibrillator electrode"
+            }
+          ],
+          "text": "Defibrillation lead"
+        },
+        "property": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "720966",
+                  "display": "MDC_IDC_LEAD_LOCATION"
+                }
+              ],
+              "text": "Chamber"
+            },
+            "valueCode": [
+              {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "753860",
+                    "display": "MDC_IDC_ENUM_LEAD_LOCATION_CHAMBER_RV"
+                  }
+                ],
+                "text": "Right ventricle (RV)"
+              }
+            ]
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "720970",
+                  "display": "MDC_IDC_LEAD_CONNECTION_STATUS"
+                }
+              ],
+              "text": "Lead status"
+            },
+            "valueCode": [
+              {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "753985",
+                    "display": "MDC_IDC_ENUM_LEAD_STATUS_Connected"
+                  }
+                ],
+                "text": "active"
+              }
+            ]
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "720964",
+                  "display": "MDC_IDC_LEAD_IMPLANT_DT"
+                }
+              ],
+              "text": "Implant date"
+            },
+            "valueCode": [
+              {
+                "text": "2025-03-12"
+              }
+            ]
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "720965",
+                  "display": "MDC_IDC_LEAD_POLARITY_TYPE"
+                }
+              ],
+              "text": "Polarity"
+            },
+            "valueCode": [
+              {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "753794",
+                    "display": "MDC_IDC_ENUM_LEAD_POLARITY_TYPE_BI"
+                  }
+                ],
+                "text": "bipolar"
+              }
+            ]
+          }
+        ],
+        "patient": {
+          "reference": "resource:0"
+        },
+        "parent": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:4",
+      "resource": {
+        "resourceType": "Device",
+        "id": "4",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead"
+          ]
+        },
+        "status": "active",
+        "manufacturer": "Medtronic",
+        "serialNumber": "LVQ318405L",
+        "modelNumber": "Attain Stability Quad MRI 4798",
+        "type": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "360129009",
+              "display": "Cardiac pacemaker lead"
+            }
+          ],
+          "text": "Pacing and sensing lead"
+        },
+        "property": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "720966",
+                  "display": "MDC_IDC_LEAD_LOCATION"
+                }
+              ],
+              "text": "Chamber"
+            },
+            "valueCode": [
+              {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "753858",
+                    "display": "MDC_IDC_ENUM_LEAD_LOCATION_CHAMBER_LV"
+                  }
+                ],
+                "text": "Left ventricle / coronary sinus (LV)"
+              }
+            ]
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "720970",
+                  "display": "MDC_IDC_LEAD_CONNECTION_STATUS"
+                }
+              ],
+              "text": "Lead status"
+            },
+            "valueCode": [
+              {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "753985",
+                    "display": "MDC_IDC_ENUM_LEAD_STATUS_Connected"
+                  }
+                ],
+                "text": "active"
+              }
+            ]
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "720964",
+                  "display": "MDC_IDC_LEAD_IMPLANT_DT"
+                }
+              ],
+              "text": "Implant date"
+            },
+            "valueCode": [
+              {
+                "text": "2025-03-12"
+              }
+            ]
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "720965",
+                  "display": "MDC_IDC_LEAD_POLARITY_TYPE"
+                }
+              ],
+              "text": "Polarity"
+            },
+            "valueCode": [
+              {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "753796",
+                    "display": "MDC_IDC_ENUM_LEAD_POLARITY_TYPE_QUAD"
+                  }
+                ],
+                "text": "quadripolar"
+              }
+            ]
+          }
+        ],
+        "patient": {
+          "reference": "resource:0"
+        },
+        "parent": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:5",
+      "resource": {
+        "resourceType": "Organization",
+        "id": "5",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-organization"
+          ]
+        },
+        "active": true,
+        "name": "Massachusetts General Hospital Heart Center"
+      }
+    },
+    {
+      "fullUrl": "resource:6",
+      "resource": {
+        "resourceType": "Practitioner",
+        "id": "6",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-practitioner"
+          ]
+        },
+        "name": [
+          {
+            "text": "Dr. Elena Rostova, MD, FHRS"
+          }
+        ],
+        "telecom": [
+          {
+            "system": "phone",
+            "value": "+1-617-555-0192",
+            "use": "work"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:7",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "7",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-mri-safety"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "procedure",
+                "display": "Procedure"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+              "code": "mri-safety-status",
+              "display": "MRI safety status"
+            }
+          ],
+          "text": "CIED MRI Safety Status"
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-04-02",
+        "performer": [
+          {
+            "reference": "resource:6"
+          }
+        ],
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+              "code": "mr-conditional",
+              "display": "MR Conditional"
+            }
+          ],
+          "text": "MR Conditional"
+        },
+        "note": [
+          {
+            "text": "1.5T MR Conditional whole-body <=2.0 W/kg SAR; disable tachy therapies & enable DOO MRI mode."
+          }
+        ],
+        "device": {
+          "reference": "resource:1"
+        },
+        "component": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                  "code": "mri-max-static-field",
+                  "display": "Maximum static magnetic field strength"
+                }
+              ],
+              "text": "Maximum static magnetic field strength"
+            },
+            "valueQuantity": {
+              "value": 1.5,
+              "unit": "T",
+              "system": "http://unitsofmeasure.org",
+              "code": "T"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                  "code": "mri-whole-body-allowed",
+                  "display": "Whole-body MRI scan allowed"
+                }
+              ],
+              "text": "Whole-body MRI scan allowed"
+            },
+            "valueBoolean": true
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                  "code": "mri-max-whole-body-sar",
+                  "display": "Maximum whole-body SAR"
+                }
+              ],
+              "text": "Maximum whole-body SAR"
+            },
+            "valueQuantity": {
+              "value": 2,
+              "unit": "W/kg",
+              "system": "http://unitsofmeasure.org",
+              "code": "W/kg"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                  "code": "mri-mode-required",
+                  "display": "MRI programming mode required"
+                }
+              ],
+              "text": "MRI programming mode required"
+            },
+            "valueBoolean": true
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                  "code": "mri-abandoned-leads-present",
+                  "display": "Abandoned leads present"
+                }
+              ],
+              "text": "Abandoned leads present"
+            },
+            "valueBoolean": false
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:8",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "8",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-settings"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "procedure",
+                "display": "Procedure"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "urn:iso:std:iso:11073:10101",
+              "code": "730752",
+              "display": "MDC_IDC_SET_BRADY_MODE"
+            }
+          ],
+          "text": "Programmed pacing mode and rate settings"
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-04-02",
+        "performer": [
+          {
+            "reference": "resource:6"
+          }
+        ],
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+              "code": "pacing-mode-crt-dddr",
+              "display": "CRT-DDDR"
+            }
+          ],
+          "text": "CRT-DDDR"
+        },
+        "device": {
+          "reference": "resource:1"
+        },
+        "component": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "730880",
+                  "display": "MDC_IDC_SET_BRADY_LOWRATE"
+                }
+              ],
+              "text": "Lower rate limit"
+            },
+            "valueQuantity": {
+              "value": 60,
+              "unit": "beats/min",
+              "system": "http://unitsofmeasure.org",
+              "code": "/min"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "731136",
+                  "display": "MDC_IDC_SET_BRADY_MAX_TRACKING_RATE"
+                }
+              ],
+              "text": "Upper tracking rate"
+            },
+            "valueQuantity": {
+              "value": 130,
+              "unit": "beats/min",
+              "system": "http://unitsofmeasure.org",
+              "code": "/min"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "731200",
+                  "display": "MDC_IDC_SET_BRADY_MAX_SENSOR_RATE"
+                }
+              ],
+              "text": "Upper sensor rate"
+            },
+            "valueQuantity": {
+              "value": 130,
+              "unit": "beats/min",
+              "system": "http://unitsofmeasure.org",
+              "code": "/min"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                  "code": "vt-detection-zone-rate",
+                  "display": "VT detection zone rate"
+                }
+              ],
+              "text": "VT detection zone rate"
+            },
+            "valueQuantity": {
+              "value": 171,
+              "unit": "beats/min",
+              "system": "http://unitsofmeasure.org",
+              "code": "/min"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                  "code": "vf-detection-zone-rate",
+                  "display": "VF detection zone rate"
+                }
+              ],
+              "text": "VF detection zone rate"
+            },
+            "valueQuantity": {
+              "value": 207,
+              "unit": "beats/min",
+              "system": "http://unitsofmeasure.org",
+              "code": "/min"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "729472",
+                  "display": "MDC_IDC_SET_MAGNET_RESP"
+                }
+              ],
+              "text": "Magnet response"
+            },
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                  "code": "magnet-tachy-inhibit",
+                  "display": "Tachycardia therapy inhibited"
+                }
+              ],
+              "text": "Tachycardia therapy inhibited"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:9",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "9",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-pacemaker-dependence"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+              "code": "pacemaker-dependent",
+              "display": "Pacemaker dependent"
+            }
+          ],
+          "text": "Pacemaker dependent"
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-04-02",
+        "performer": [
+          {
+            "reference": "resource:6"
+          }
+        ],
+        "valueBoolean": true,
+        "device": {
+          "reference": "resource:1"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:10",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "10",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-battery"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "procedure",
+                "display": "Procedure"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "urn:iso:std:iso:11073:10101",
+              "code": "721280",
+              "display": "MDC_IDC_MSMT_BATTERY_STATUS"
+            }
+          ],
+          "text": "CIED Battery Status and Interrogation Summary"
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-04-02",
+        "performer": [
+          {
+            "reference": "resource:6"
+          }
+        ],
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "urn:iso:std:iso:11073:10101",
+              "code": "754113",
+              "display": "MDC_IDC_ENUM_BATTERY_STATUS_BOS"
+            }
+          ],
+          "text": "BOS (OK)"
+        },
+        "device": {
+          "reference": "resource:1"
+        },
+        "component": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "721536",
+                  "display": "MDC_IDC_MSMT_BATTERY_REMAINING_PERCENTAGE"
+                }
+              ],
+              "text": "Battery remaining percentage"
+            },
+            "valueQuantity": {
+              "value": 84,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "721472",
+                  "display": "MDC_IDC_MSMT_BATTERY_REMAINING_LONGEVITY"
+                }
+              ],
+              "text": "Estimated battery longevity remaining"
+            },
+            "valueQuantity": {
+              "value": 7.8,
+              "unit": "yr",
+              "system": "http://unitsofmeasure.org",
+              "code": "a"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "737696",
+                  "display": "MDC_IDC_STAT_AT_BURDEN_PERCENT"
+                }
+              ],
+              "text": "Atrial arrhythmia (AT/AF) burden"
+            },
+            "valueQuantity": {
+              "value": 4,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "737824",
+                  "display": "MDC_IDC_STAT_TACHYTHERAPY_SHOCKS_DELIVERED_RECENT"
+                }
+              ],
+              "text": "Defibrillation shocks delivered (12 months)"
+            },
+            "valueQuantity": {
+              "value": 0,
+              "unit": "shocks",
+              "system": "http://unitsofmeasure.org",
+              "code": "1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:11",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "11",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead-measurement"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "procedure",
+                "display": "Procedure"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+              "code": "lead-channel-measurements",
+              "display": "Lead channel electrical measurements"
+            }
+          ],
+          "text": "Lead channel electrical measurements"
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-04-02",
+        "performer": [
+          {
+            "reference": "resource:6"
+          }
+        ],
+        "bodySite": {
+          "coding": [
+            {
+              "system": "urn:iso:std:iso:11073:10101",
+              "code": "753859",
+              "display": "MDC_IDC_ENUM_LEAD_LOCATION_CHAMBER_RA"
+            }
+          ],
+          "text": "Right atrium (RA)"
+        },
+        "device": {
+          "reference": "resource:2"
+        },
+        "component": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "722432",
+                  "display": "MDC_IDC_MSMT_LEADCHNL_RA_IMPEDANCE_VALUE"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                  "code": "lead-impedance",
+                  "display": "Lead impedance"
+                }
+              ],
+              "text": "Lead impedance"
+            },
+            "valueQuantity": {
+              "value": 460,
+              "unit": "Ohm",
+              "system": "http://unitsofmeasure.org",
+              "code": "Ohm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "722176",
+                  "display": "MDC_IDC_MSMT_LEADCHNL_RA_PACING_THRESHOLD_AMPLITUDE"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                  "code": "lead-pacing-threshold",
+                  "display": "Pacing capture threshold"
+                }
+              ],
+              "text": "Pacing capture threshold"
+            },
+            "valueQuantity": {
+              "value": 0.7,
+              "unit": "V",
+              "system": "http://unitsofmeasure.org",
+              "code": "V"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "722051",
+                  "display": "MDC_IDC_MSMT_LEADCHNL_RA_SENSING_INTR_AMPL_MEAN"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                  "code": "lead-sensing-amplitude",
+                  "display": "Intrinsic sensing amplitude"
+                }
+              ],
+              "text": "Intrinsic sensing amplitude"
+            },
+            "valueQuantity": {
+              "value": 2.8,
+              "unit": "mV",
+              "system": "http://unitsofmeasure.org",
+              "code": "mV"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:12",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "12",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead-measurement"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "procedure",
+                "display": "Procedure"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+              "code": "lead-channel-measurements",
+              "display": "Lead channel electrical measurements"
+            }
+          ],
+          "text": "Lead channel electrical measurements"
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-04-02",
+        "performer": [
+          {
+            "reference": "resource:6"
+          }
+        ],
+        "bodySite": {
+          "coding": [
+            {
+              "system": "urn:iso:std:iso:11073:10101",
+              "code": "753860",
+              "display": "MDC_IDC_ENUM_LEAD_LOCATION_CHAMBER_RV"
+            }
+          ],
+          "text": "Right ventricle (RV)"
+        },
+        "device": {
+          "reference": "resource:3"
+        },
+        "component": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "722433",
+                  "display": "MDC_IDC_MSMT_LEADCHNL_RV_IMPEDANCE_VALUE"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                  "code": "lead-impedance",
+                  "display": "Lead impedance"
+                }
+              ],
+              "text": "Lead impedance"
+            },
+            "valueQuantity": {
+              "value": 540,
+              "unit": "Ohm",
+              "system": "http://unitsofmeasure.org",
+              "code": "Ohm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "722177",
+                  "display": "MDC_IDC_MSMT_LEADCHNL_RV_PACING_THRESHOLD_AMPLITUDE"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                  "code": "lead-pacing-threshold",
+                  "display": "Pacing capture threshold"
+                }
+              ],
+              "text": "Pacing capture threshold"
+            },
+            "valueQuantity": {
+              "value": 0.9,
+              "unit": "V",
+              "system": "http://unitsofmeasure.org",
+              "code": "V"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "722055",
+                  "display": "MDC_IDC_MSMT_LEADCHNL_RV_SENSING_INTR_AMPL_MEAN"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                  "code": "lead-sensing-amplitude",
+                  "display": "Intrinsic sensing amplitude"
+                }
+              ],
+              "text": "Intrinsic sensing amplitude"
+            },
+            "valueQuantity": {
+              "value": 13.6,
+              "unit": "mV",
+              "system": "http://unitsofmeasure.org",
+              "code": "mV"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:13",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "13",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead-measurement"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "procedure",
+                "display": "Procedure"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+              "code": "lead-channel-measurements",
+              "display": "Lead channel electrical measurements"
+            }
+          ],
+          "text": "Lead channel electrical measurements"
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-04-02",
+        "performer": [
+          {
+            "reference": "resource:6"
+          }
+        ],
+        "bodySite": {
+          "coding": [
+            {
+              "system": "urn:iso:std:iso:11073:10101",
+              "code": "753858",
+              "display": "MDC_IDC_ENUM_LEAD_LOCATION_CHAMBER_LV"
+            }
+          ],
+          "text": "Left ventricle / coronary sinus (LV)"
+        },
+        "device": {
+          "reference": "resource:4"
+        },
+        "component": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "722435",
+                  "display": "MDC_IDC_MSMT_LEADCHNL_LV_IMPEDANCE_VALUE"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                  "code": "lead-impedance",
+                  "display": "Lead impedance"
+                }
+              ],
+              "text": "Lead impedance"
+            },
+            "valueQuantity": {
+              "value": 710,
+              "unit": "Ohm",
+              "system": "http://unitsofmeasure.org",
+              "code": "Ohm"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "722179",
+                  "display": "MDC_IDC_MSMT_LEADCHNL_LV_PACING_THRESHOLD_AMPLITUDE"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                  "code": "lead-pacing-threshold",
+                  "display": "Pacing capture threshold"
+                }
+              ],
+              "text": "Pacing capture threshold"
+            },
+            "valueQuantity": {
+              "value": 1.2,
+              "unit": "V",
+              "system": "http://unitsofmeasure.org",
+              "code": "V"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "722063",
+                  "display": "MDC_IDC_MSMT_LEADCHNL_LV_SENSING_INTR_AMPL_MEAN"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                  "code": "lead-sensing-amplitude",
+                  "display": "Intrinsic sensing amplitude"
+                }
+              ],
+              "text": "Intrinsic sensing amplitude"
+            },
+            "valueQuantity": {
+              "value": 15.2,
+              "unit": "mV",
+              "system": "http://unitsofmeasure.org",
+              "code": "mV"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

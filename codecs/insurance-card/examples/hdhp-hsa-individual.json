@@ -1,85 +1,824 @@
 {
-  "member": {
-    "family": "Okafor",
-    "given": [
-      "Devon"
-    ],
-    "birthDate": "1986-03-27",
-    "gender": "male",
-    "memberId": "CSH-44109822",
-    "subscriberId": "CSH-44109822",
-    "relationship": "self"
-  },
-  "payerName": "Cascadia Select Health",
-  "payerId": "79413",
-  "planName": "Cascadia HSA Saver HDHP 3300",
-  "planType": "hdhp",
-  "groupNumber": "HSA-30914",
-  "groupName": "Cascade BioLabs LLC",
-  "effectiveStart": "2026-01-01",
-  "effectiveEnd": "2026-12-31",
-  "status": "active",
-  "pharmacy": {
-    "rxBin": "003858",
-    "rxPcn": "A4",
-    "rxGroup": "RXHSA309",
-    "pbmName": "Express Scripts"
-  },
-  "contacts": {
-    "memberServicesPhone": "1-888-555-0190",
-    "pharmacyHelpPhone": "1-888-555-0191",
-    "payerWebsite": "https://hsa.cascadiaselect.example.org"
-  },
-  "costSharing": [
-    {
-      "benefit": "pcp",
-      "network": "in-network",
-      "kind": "deductible-then-coinsurance",
-      "value": 20
+  "bundle": {
+    "resourceType": "Bundle",
+    "meta": {
+      "profile": [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"
+      ]
     },
-    {
-      "benefit": "specialist",
-      "network": "in-network",
-      "kind": "deductible-then-coinsurance",
-      "value": 20
-    },
-    {
-      "benefit": "er",
-      "network": "in-network",
-      "kind": "deductible-then-coinsurance",
-      "value": 20
-    },
-    {
-      "benefit": "generic-rx",
-      "network": "in-network",
-      "kind": "deductible-then-coinsurance",
-      "value": 15
-    },
-    {
-      "benefit": "preventive",
-      "network": "in-network",
-      "kind": "no-charge",
-      "value": 0,
-      "note": "Deductible waived for ACA preventive services"
-    },
-    {
-      "benefit": "deductible-ind",
-      "network": "in-network",
-      "kind": "amount-dollars",
-      "value": 3300
-    },
-    {
-      "benefit": "deductible-ind",
-      "network": "out-of-network",
-      "kind": "amount-dollars",
-      "value": 6600
-    },
-    {
-      "benefit": "oop-max-ind",
-      "network": "in-network",
-      "kind": "amount-dollars",
-      "value": 6500
-    }
-  ],
-  "cardNote": "IRS HSA-qualified high-deductible health plan."
+    "type": "collection",
+    "entry": [
+      {
+        "fullUrl": "resource:0",
+        "resource": {
+          "resourceType": "Patient",
+          "id": "0",
+          "meta": {
+            "lastUpdated": "2026-01-01T00:00:00Z",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient",
+              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient"
+            ]
+          },
+          "identifier": [
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                    "code": "MB",
+                    "display": "Member Number"
+                  }
+                ]
+              },
+              "system": "https://lab.smarthealth.cards/sid/member-id",
+              "value": "CSH-44109822"
+            }
+          ],
+          "name": [
+            {
+              "family": "Okafor",
+              "given": [
+                "Devon"
+              ]
+            }
+          ],
+          "gender": "male",
+          "birthDate": "1986-03-27"
+        }
+      },
+      {
+        "fullUrl": "resource:1",
+        "resource": {
+          "resourceType": "Organization",
+          "id": "1",
+          "meta": {
+            "lastUpdated": "2026-01-01T00:00:00Z",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization",
+              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization"
+            ]
+          },
+          "identifier": [
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICIdentifierType",
+                    "code": "payerid",
+                    "display": "Payer ID"
+                  }
+                ]
+              },
+              "value": "79413"
+            }
+          ],
+          "active": true,
+          "type": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/organization-type",
+                  "code": "pay",
+                  "display": "Payer"
+                }
+              ]
+            }
+          ],
+          "name": "Cascadia Select Health",
+          "contact": [
+            {
+              "purpose": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/contactentity-type",
+                    "code": "PATINF",
+                    "display": "Patient"
+                  }
+                ]
+              },
+              "telecom": [
+                {
+                  "system": "phone",
+                  "value": "1-888-555-0190",
+                  "use": "work"
+                },
+                {
+                  "system": "url",
+                  "value": "https://hsa.cascadiaselect.example.org",
+                  "use": "work"
+                }
+              ]
+            },
+            {
+              "purpose": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS",
+                    "code": "pharma",
+                    "display": "Pharmacists"
+                  }
+                ]
+              },
+              "telecom": [
+                {
+                  "system": "phone",
+                  "value": "1-888-555-0191",
+                  "use": "work"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:2",
+        "resource": {
+          "resourceType": "Coverage",
+          "id": "2",
+          "meta": {
+            "lastUpdated": "2026-01-01T00:00:00Z",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage",
+              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage"
+            ]
+          },
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-AdditionalCardInformation-extension",
+              "valueAnnotation": {
+                "text": "IRS HSA-qualified high-deductible health plan."
+              }
+            }
+          ],
+          "identifier": [
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                    "code": "MB",
+                    "display": "Member Number"
+                  }
+                ]
+              },
+              "system": "https://lab.smarthealth.cards/sid/member-id",
+              "value": "CSH-44109822",
+              "assigner": {
+                "reference": "resource:1"
+              }
+            }
+          ],
+          "status": "active",
+          "type": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+                "code": "HIP",
+                "display": "health insurance plan policy"
+              },
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
+                "code": "hdhp",
+                "display": "HDHP"
+              }
+            ],
+            "text": "HDHP"
+          },
+          "subscriber": {
+            "reference": "resource:0"
+          },
+          "subscriberId": "CSH-44109822",
+          "beneficiary": {
+            "reference": "resource:0"
+          },
+          "relationship": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/subscriber-relationship",
+                "code": "self",
+                "display": "Self"
+              }
+            ]
+          },
+          "period": {
+            "start": "2026-01-01",
+            "end": "2026-12-31"
+          },
+          "payor": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "class": [
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                    "code": "group",
+                    "display": "Group"
+                  }
+                ]
+              },
+              "value": "HSA-30914",
+              "name": "Cascade BioLabs LLC"
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                    "code": "plan",
+                    "display": "Plan"
+                  }
+                ]
+              },
+              "value": "Cascadia HSA Saver HDHP 3300"
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                    "code": "rxbin",
+                    "display": "RX BIN"
+                  }
+                ]
+              },
+              "value": "003858",
+              "name": "Express Scripts"
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                    "code": "rxpcn",
+                    "display": "RX PCN"
+                  }
+                ]
+              },
+              "value": "A4"
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                    "code": "rxgroup",
+                    "display": "RX Group"
+                  }
+                ]
+              },
+              "value": "RXHSA309"
+            }
+          ],
+          "costToBeneficiary": [
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                    "code": "gpvisit",
+                    "display": "GP Office Visit"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                    "code": "pcp",
+                    "display": "Primary Care Visit"
+                  }
+                ],
+                "text": "Primary Care Visit"
+              },
+              "valueMoney": {
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension",
+                    "valueString": "20% after deductible"
+                  }
+                ]
+              }
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                    "code": "spvisit",
+                    "display": "Specialist Office Visit"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                    "code": "specialist",
+                    "display": "Specialist Visit"
+                  }
+                ],
+                "text": "Specialist Visit"
+              },
+              "valueMoney": {
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension",
+                    "valueString": "20% after deductible"
+                  }
+                ]
+              }
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                    "code": "emergency",
+                    "display": "Emergency"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                    "code": "er",
+                    "display": "Emergency Room"
+                  }
+                ],
+                "text": "Emergency Room"
+              },
+              "valueMoney": {
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension",
+                    "valueString": "20% after deductible"
+                  }
+                ]
+              }
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/us/davinci-drug-formulary/CodeSystem/usdf-DrugTierCS-TEMPORARY-TRIAL-USE",
+                    "code": "generic",
+                    "display": "Generic"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                    "code": "generic-rx",
+                    "display": "Generic Rx"
+                  }
+                ],
+                "text": "Generic Rx"
+              },
+              "valueMoney": {
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension",
+                    "valueString": "15% after deductible"
+                  }
+                ]
+              }
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                    "code": "preventive",
+                    "display": "Preventive Care"
+                  }
+                ],
+                "text": "Preventive Care"
+              },
+              "valueMoney": {
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension",
+                    "valueString": "$0 (No charge); Deductible waived for ACA preventive services"
+                  }
+                ]
+              }
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                    "code": "IndInDed",
+                    "display": "Individual In Network Deductible"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                    "code": "deductible-ind",
+                    "display": "Individual Deductible"
+                  }
+                ],
+                "text": "Individual Deductible (In Network)"
+              },
+              "valueMoney": {
+                "value": 3300,
+                "currency": "USD"
+              }
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                    "code": "IndOutDed"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                    "code": "deductible-ind",
+                    "display": "Individual Deductible"
+                  }
+                ],
+                "text": "Individual Deductible (Out of Network)"
+              },
+              "valueMoney": {
+                "value": 6600,
+                "currency": "USD"
+              }
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                    "code": "IndInMax",
+                    "display": "Individual In Network Out of Pocket Maximum"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                    "code": "oop-max-ind",
+                    "display": "Individual Out-of-Pocket Maximum"
+                  }
+                ],
+                "text": "Individual Out-of-Pocket Maximum (In Network)"
+              },
+              "valueMoney": {
+                "value": 6500,
+                "currency": "USD"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:3",
+        "resource": {
+          "resourceType": "InsurancePlan",
+          "id": "3",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-plan"
+            ]
+          },
+          "status": "active",
+          "type": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+                  "code": "HIP",
+                  "display": "health insurance plan policy"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
+                  "code": "hdhp",
+                  "display": "HDHP"
+                }
+              ],
+              "text": "HDHP"
+            }
+          ],
+          "name": "Cascadia HSA Saver HDHP 3300",
+          "period": {
+            "start": "2026-01-01",
+            "end": "2026-12-31"
+          },
+          "ownedBy": {
+            "reference": "resource:1"
+          },
+          "plan": [
+            {
+              "identifier": [
+                {
+                  "value": "HSA-30914"
+                }
+              ],
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+                    "code": "HIP",
+                    "display": "health insurance plan policy"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
+                    "code": "hdhp",
+                    "display": "HDHP"
+                  }
+                ],
+                "text": "HDHP"
+              },
+              "generalCost": [
+                {
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                        "code": "IndInDed",
+                        "display": "Individual In Network Deductible"
+                      },
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                        "code": "deductible-ind",
+                        "display": "Individual Deductible"
+                      }
+                    ],
+                    "text": "Individual Deductible (In Network)"
+                  },
+                  "cost": {
+                    "value": 3300,
+                    "currency": "USD"
+                  },
+                  "comment": "In Network"
+                },
+                {
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                        "code": "IndOutDed"
+                      },
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                        "code": "deductible-ind",
+                        "display": "Individual Deductible"
+                      }
+                    ],
+                    "text": "Individual Deductible (Out of Network)"
+                  },
+                  "cost": {
+                    "value": 6600,
+                    "currency": "USD"
+                  },
+                  "comment": "Out of Network"
+                },
+                {
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                        "code": "IndInMax",
+                        "display": "Individual In Network Out of Pocket Maximum"
+                      },
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                        "code": "oop-max-ind",
+                        "display": "Individual Out-of-Pocket Maximum"
+                      }
+                    ],
+                    "text": "Individual Out-of-Pocket Maximum (In Network)"
+                  },
+                  "cost": {
+                    "value": 6500,
+                    "currency": "USD"
+                  },
+                  "comment": "In Network"
+                }
+              ],
+              "specificCost": [
+                {
+                  "category": {
+                    "coding": [
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-category",
+                        "code": "medical",
+                        "display": "Medical"
+                      }
+                    ],
+                    "text": "Medical"
+                  },
+                  "benefit": [
+                    {
+                      "type": {
+                        "coding": [
+                          {
+                            "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                            "code": "pcp",
+                            "display": "Primary Care Visit"
+                          }
+                        ]
+                      },
+                      "cost": [
+                        {
+                          "type": {
+                            "coding": [
+                              {
+                                "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                                "code": "deductible-then-coinsurance",
+                                "display": "Deductible then Coinsurance"
+                              }
+                            ]
+                          },
+                          "applicability": {
+                            "coding": [
+                              {
+                                "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                                "code": "in-network",
+                                "display": "In Network"
+                              }
+                            ]
+                          },
+                          "value": {
+                            "value": 20,
+                            "unit": "%",
+                            "system": "http://unitsofmeasure.org",
+                            "code": "%"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": {
+                        "coding": [
+                          {
+                            "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                            "code": "specialist",
+                            "display": "Specialist Visit"
+                          }
+                        ]
+                      },
+                      "cost": [
+                        {
+                          "type": {
+                            "coding": [
+                              {
+                                "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                                "code": "deductible-then-coinsurance",
+                                "display": "Deductible then Coinsurance"
+                              }
+                            ]
+                          },
+                          "applicability": {
+                            "coding": [
+                              {
+                                "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                                "code": "in-network",
+                                "display": "In Network"
+                              }
+                            ]
+                          },
+                          "value": {
+                            "value": 20,
+                            "unit": "%",
+                            "system": "http://unitsofmeasure.org",
+                            "code": "%"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": {
+                        "coding": [
+                          {
+                            "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                            "code": "er",
+                            "display": "Emergency Room"
+                          }
+                        ]
+                      },
+                      "cost": [
+                        {
+                          "type": {
+                            "coding": [
+                              {
+                                "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                                "code": "deductible-then-coinsurance",
+                                "display": "Deductible then Coinsurance"
+                              }
+                            ]
+                          },
+                          "applicability": {
+                            "coding": [
+                              {
+                                "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                                "code": "in-network",
+                                "display": "In Network"
+                              }
+                            ]
+                          },
+                          "value": {
+                            "value": 20,
+                            "unit": "%",
+                            "system": "http://unitsofmeasure.org",
+                            "code": "%"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": {
+                        "coding": [
+                          {
+                            "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                            "code": "preventive",
+                            "display": "Preventive Care"
+                          }
+                        ]
+                      },
+                      "cost": [
+                        {
+                          "type": {
+                            "coding": [
+                              {
+                                "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                                "code": "no-charge",
+                                "display": "No Charge"
+                              }
+                            ]
+                          },
+                          "applicability": {
+                            "coding": [
+                              {
+                                "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                                "code": "in-network",
+                                "display": "In Network"
+                              }
+                            ]
+                          },
+                          "qualifiers": [
+                            {
+                              "text": "Deductible waived for ACA preventive services"
+                            }
+                          ],
+                          "value": {
+                            "value": 0,
+                            "unit": "USD",
+                            "system": "urn:iso:std:iso:4217",
+                            "code": "USD"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "category": {
+                    "coding": [
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-category",
+                        "code": "pharmacy",
+                        "display": "Pharmacy"
+                      }
+                    ],
+                    "text": "Pharmacy"
+                  },
+                  "benefit": [
+                    {
+                      "type": {
+                        "coding": [
+                          {
+                            "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                            "code": "generic-rx",
+                            "display": "Generic Rx"
+                          }
+                        ]
+                      },
+                      "cost": [
+                        {
+                          "type": {
+                            "coding": [
+                              {
+                                "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                                "code": "deductible-then-coinsurance",
+                                "display": "Deductible then Coinsurance"
+                              }
+                            ]
+                          },
+                          "applicability": {
+                            "coding": [
+                              {
+                                "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                                "code": "in-network",
+                                "display": "In Network"
+                              }
+                            ]
+                          },
+                          "value": {
+                            "value": 15,
+                            "unit": "%",
+                            "system": "http://unitsofmeasure.org",
+                            "code": "%"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
 }

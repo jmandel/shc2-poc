@@ -2,7 +2,7 @@
 
 use shc2_codec_kit::{
     at, civil_from_days, days_from_civil, days_in_month, is_valid_utf8, limit, malformed, Av, Buf,
-    Mem, Pod, ShlInput, StrRef, R,
+    Decimal, Mem, Pod, ShlInput, StrRef, R,
 };
 
 pub const MAX_GIVEN: usize = 4;
@@ -10,10 +10,14 @@ pub const MAX_LEADS: usize = 6;
 pub const MAX_LEAD_MEASUREMENTS: usize = 6;
 pub const MAX_CC_CODINGS: usize = 4;
 
+pub const MAX_IDENT_LEN: usize = 128;
+pub const MAX_TIMESTAMP_LEN: usize = 64;
 pub const MAX_NAME_LEN: usize = 64;
 pub const MAX_MFR_LEN: usize = 64;
 pub const MAX_MODEL_LEN: usize = 64;
 pub const MAX_SERIAL_LEN: usize = 48;
+pub const MAX_DISTINCT_ID_LEN: usize = 64;
+pub const MAX_LOT_LEN: usize = 48;
 pub const MAX_UDI_DI_LEN: usize = 48;
 pub const MAX_UDI_HR_LEN: usize = 128;
 pub const MAX_CENTER_LEN: usize = 96;
@@ -157,12 +161,30 @@ pub fn chambers_equal(
 }
 
 #[derive(Clone, Copy, Default)]
+pub struct DeviceUsCoreExtra {
+    pub has_udi: bool,
+    pub udi_di: StrRef,
+    pub has_udi_hr: bool,
+    pub udi_hr: StrRef,
+    pub has_distinct_id: bool,
+    pub distinct_id: StrRef,
+    pub has_mfr_date: bool,
+    pub mfr_date_days: u32,
+    pub has_exp_date: bool,
+    pub exp_date_days: u32,
+    pub has_lot_number: bool,
+    pub lot_number: StrRef,
+}
+
+#[derive(Clone, Copy, Default)]
 pub struct Patient {
+    pub ident_system: StrRef,
+    pub ident_value: StrRef,
     pub family: StrRef,
     pub ngiven: u8,
     pub given: [StrRef; MAX_GIVEN],
     pub birth_days: u32,
-    /// 0 = omitted, 1 = male, 2 = female, 3 = other, 4 = unknown
+    /// 0 = male, 1 = female, 2 = other, 3 = unknown (required in US Core Patient)
     pub gender: u8,
 }
 
@@ -184,10 +206,7 @@ pub struct PulseGenerator {
     pub mfr_custom: StrRef,
     pub model: StrRef,
     pub serial_number: StrRef,
-    pub has_udi_di: bool,
-    pub udi_di: StrRef,
-    pub has_udi_hr: bool,
-    pub udi_hr: StrRef,
+    pub extra: DeviceUsCoreExtra,
     pub implant_days: u32,
     /// 0..=4 built-in, 7 = CodeableConcept escape
     pub implant_site: u8,
@@ -234,6 +253,7 @@ pub struct CiedLead {
     pub mfr_custom: StrRef,
     pub model: StrRef,
     pub serial_number: StrRef,
+    pub extra: DeviceUsCoreExtra,
     pub implant_days: u32,
     /// 0=omitted, 1=bipolar, 2=unipolar, 3=integrated-bipolar, 4=quadripolar, 7=CodeableConcept escape
     pub polarity: u8,
@@ -287,7 +307,7 @@ pub struct LeadMeasurement {
 pub struct Interrogation {
     pub present: bool,
     pub date_days: u32,
-    /// 0=ok, 1=eri, 2=eol, 3=CodeableConcept escape
+    /// 0=ok(BOS), 1=eri(RRT), 2=eol(EOS), 3=CodeableConcept escape
     pub battery_status: u8,
     pub battery_status_cc: CustomCc,
     pub has_battery_pct: bool,
@@ -309,6 +329,12 @@ pub struct Interrogation {
 pub struct CiedModel {
     pub text: Buf,
     pub codings: Av<Coding>,
+    pub has_bundle_ident: bool,
+    pub has_bundle_ident_system: bool,
+    pub bundle_ident_system: StrRef,
+    pub bundle_ident_value: StrRef,
+    pub has_bundle_timestamp: bool,
+    pub bundle_timestamp: StrRef,
     pub patient: Patient,
     pub generator: PulseGenerator,
     pub mri_safety: MriSafety,
@@ -324,6 +350,12 @@ impl CiedModel {
         Ok(Self {
             text: Buf::new(m, 1024)?,
             codings: Av::empty(),
+            has_bundle_ident: false,
+            has_bundle_ident_system: false,
+            bundle_ident_system: StrRef::EMPTY,
+            bundle_ident_value: StrRef::EMPTY,
+            has_bundle_timestamp: false,
+            bundle_timestamp: StrRef::EMPTY,
             patient: Patient::default(),
             generator: PulseGenerator::default(),
             mri_safety: MriSafety::default(),
@@ -372,6 +404,9 @@ pub fn lookup_manufacturer(s: &[u8]) -> Option<u8> {
 }
 
 fn parse_u32_digits(s: &[u8]) -> Option<u32> {
+    if s.is_empty() {
+        return None;
+    }
     let mut v = 0u32;
     for &c in s {
         if !c.is_ascii_digit() {
@@ -409,6 +444,60 @@ pub fn parse_iso_date_days(s: &[u8]) -> R<u32> {
     Ok(rel as u32)
 }
 
+/// Strictly validate a FHIR R4 `instant`: `YYYY-MM-DDTHH:MM:SS(.frac)?(Z|[+-]HH:MM)`.
+pub fn validate_fhir_instant(s: &[u8]) -> R<()> {
+    validate_text(s, MAX_TIMESTAMP_LEN)?;
+    if s.len() < 20 || at(s, 4) != b'-' || at(s, 7) != b'-' || at(s, 10) != b'T' || at(s, 13) != b':' || at(s, 16) != b':' {
+        return Err(malformed("invalid FHIR instant format"));
+    }
+    let y = s.get(0..4).and_then(parse_u32_digits).ok_or(malformed("invalid instant year"))?;
+    let mo = s.get(5..7).and_then(parse_u32_digits).ok_or(malformed("invalid instant month"))?;
+    let d = s.get(8..10).and_then(parse_u32_digits).ok_or(malformed("invalid instant day"))?;
+    let hh = s.get(11..13).and_then(parse_u32_digits).ok_or(malformed("invalid instant hour"))?;
+    let mm = s.get(14..16).and_then(parse_u32_digits).ok_or(malformed("invalid instant minute"))?;
+    let ss = s.get(17..19).and_then(parse_u32_digits).ok_or(malformed("invalid instant second"))?;
+    if !(1900..=2155).contains(&y)
+        || !(1..=12).contains(&mo)
+        || d < 1
+        || d > days_in_month(y, mo)
+        || hh > 23
+        || mm > 59
+        || ss > 59
+    {
+        return Err(malformed("invalid FHIR instant calendar/time value"));
+    }
+    let mut p = 19usize;
+    if p < s.len() && at(s, p) == b'.' {
+        p += 1;
+        let fstart = p;
+        while p < s.len() && at(s, p).is_ascii_digit() {
+            p += 1;
+        }
+        if p == fstart || p - fstart > 9 {
+            return Err(malformed("invalid FHIR instant fractional seconds"));
+        }
+    }
+    if p >= s.len() {
+        return Err(malformed("FHIR instant requires timezone"));
+    }
+    let tz = at(s, p);
+    if tz == b'Z' {
+        if p + 1 != s.len() {
+            return Err(malformed("trailing bytes after Z in FHIR instant"));
+        }
+        return Ok(());
+    }
+    if (tz == b'+' || tz == b'-') && p + 6 == s.len() && at(s, p + 3) == b':' {
+        let tzh = s.get(p + 1..p + 3).and_then(parse_u32_digits).ok_or(malformed("invalid tz hour"))?;
+        let tzm = s.get(p + 4..p + 6).and_then(parse_u32_digits).ok_or(malformed("invalid tz min"))?;
+        if tzh > 14 || tzm > 59 || (tzh == 14 && tzm > 0) || (tz == b'-' && tzh == 0 && tzm == 0) {
+            return Err(malformed("FHIR instant timezone out of range"));
+        }
+        return Ok(());
+    }
+    Err(malformed("invalid timezone in FHIR instant"))
+}
+
 /// Format days since `1900-01-01` as `YYYY-MM-DD` directly into `out`.
 pub fn write_iso_date_days<M: Mem>(m: &mut M, out: &mut Buf, days: u32) {
     let (y, mo, d) = civil_from_days(EPOCH_1900_DAYS + days as i64);
@@ -434,4 +523,33 @@ pub fn write_tenths<M: Mem>(m: &mut M, out: &mut Buf, tenths: u32) {
         out.wb(m, b'.');
         out.wb(m, b'0' + frac as u8);
     }
+}
+
+/// Parse an exact zero-float `Decimal` with at most 1 fractional digit into tenths in `[min_tenths, max_tenths]`.
+pub fn decimal_to_tenths(dec: Decimal, min_tenths: u32, max_tenths: u32) -> R<u32> {
+    let d = dec.normalize();
+    if d.neg {
+        return Err(malformed("negative quantity value not allowed"));
+    }
+    let tenths: u64 = match d.scale {
+        0 => d.mantissa.checked_mul(10).ok_or(malformed("quantity overflow"))?,
+        1 => d.mantissa,
+        _ => return Err(malformed("quantity exceeds 0.1 resolution")),
+    };
+    if tenths < min_tenths as u64 || tenths > max_tenths as u64 {
+        return Err(malformed("quantity value out of allowed range"));
+    }
+    Ok(tenths as u32)
+}
+
+/// Parse an exact zero-float non-negative integer `Decimal` in `[min, max]`.
+pub fn decimal_to_int(dec: Decimal, min: u32, max: u32) -> R<u32> {
+    let d = dec.normalize();
+    if d.neg || d.scale != 0 {
+        return Err(malformed("expected non-negative integer quantity value"));
+    }
+    if d.mantissa < min as u64 || d.mantissa > max as u64 {
+        return Err(malformed("integer quantity value out of allowed range"));
+    }
+    Ok(d.mantissa as u32)
 }

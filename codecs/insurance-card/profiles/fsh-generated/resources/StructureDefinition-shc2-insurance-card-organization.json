@@ -1,0 +1,370 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-insurance-card-organization",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization",
+  "version": "0.1.0",
+  "name": "Shc2InsuranceCardOrganization",
+  "title": "SHC2 Insurance Card Closed Payer Organization",
+  "status": "draft",
+  "description": "Closed derivative of C4DIC-Organization carrying payer name, optional Payer ID, and C4DIC role-tagged contacts and claims billing address.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Organization",
+  "baseDefinition": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Organization.meta.extension",
+        "path": "Organization.meta.extension",
+        "max": "0"
+      },
+      {
+        "id": "Organization.meta.versionId",
+        "path": "Organization.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Organization.meta.source",
+        "path": "Organization.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Organization.meta.profile",
+        "path": "Organization.meta.profile",
+        "max": "2"
+      },
+      {
+        "id": "Organization.meta.security",
+        "path": "Organization.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Organization.meta.tag",
+        "path": "Organization.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Organization.implicitRules",
+        "path": "Organization.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Organization.language",
+        "path": "Organization.language",
+        "max": "0"
+      },
+      {
+        "id": "Organization.text",
+        "path": "Organization.text",
+        "max": "0"
+      },
+      {
+        "id": "Organization.contained",
+        "path": "Organization.contained",
+        "max": "0"
+      },
+      {
+        "id": "Organization.extension",
+        "path": "Organization.extension",
+        "max": "0"
+      },
+      {
+        "id": "Organization.modifierExtension",
+        "path": "Organization.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Organization.identifier",
+        "path": "Organization.identifier",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "pattern",
+              "path": "$this"
+            }
+          ],
+          "rules": "closed"
+        },
+        "max": "1"
+      },
+      {
+        "id": "Organization.identifier:NPI",
+        "path": "Organization.identifier",
+        "sliceName": "NPI",
+        "max": "0"
+      },
+      {
+        "id": "Organization.identifier:CLIA",
+        "path": "Organization.identifier",
+        "sliceName": "CLIA",
+        "max": "0"
+      },
+      {
+        "id": "Organization.identifier:payerid",
+        "path": "Organization.identifier",
+        "sliceName": "payerid",
+        "max": "1"
+      },
+      {
+        "id": "Organization.identifier:payerid.extension",
+        "path": "Organization.identifier.extension",
+        "max": "0"
+      },
+      {
+        "id": "Organization.identifier:payerid.use",
+        "path": "Organization.identifier.use",
+        "max": "0"
+      },
+      {
+        "id": "Organization.identifier:payerid.type",
+        "path": "Organization.identifier.type",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Organization.identifier:payerid.type.coding",
+        "path": "Organization.identifier.type.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Organization.identifier:payerid.type.coding.system",
+        "path": "Organization.identifier.type.coding.system",
+        "fixedUri": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICIdentifierType"
+      },
+      {
+        "id": "Organization.identifier:payerid.type.coding.code",
+        "path": "Organization.identifier.type.coding.code",
+        "fixedCode": "payerid"
+      },
+      {
+        "id": "Organization.identifier:payerid.type.text",
+        "path": "Organization.identifier.type.text",
+        "max": "0"
+      },
+      {
+        "id": "Organization.identifier:payerid.system",
+        "path": "Organization.identifier.system",
+        "max": "0"
+      },
+      {
+        "id": "Organization.identifier:payerid.value",
+        "path": "Organization.identifier.value",
+        "min": 1,
+        "maxLength": 32
+      },
+      {
+        "id": "Organization.identifier:payerid.period",
+        "path": "Organization.identifier.period",
+        "max": "0"
+      },
+      {
+        "id": "Organization.identifier:payerid.assigner",
+        "path": "Organization.identifier.assigner",
+        "max": "0"
+      },
+      {
+        "id": "Organization.active",
+        "path": "Organization.active",
+        "fixedBoolean": true
+      },
+      {
+        "id": "Organization.type",
+        "path": "Organization.type",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Organization.type.coding",
+        "path": "Organization.type.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Organization.type.coding.system",
+        "path": "Organization.type.coding.system",
+        "fixedUri": "http://terminology.hl7.org/CodeSystem/organization-type"
+      },
+      {
+        "id": "Organization.type.coding.code",
+        "path": "Organization.type.coding.code",
+        "fixedCode": "pay"
+      },
+      {
+        "id": "Organization.type.text",
+        "path": "Organization.type.text",
+        "max": "0"
+      },
+      {
+        "id": "Organization.name",
+        "path": "Organization.name",
+        "maxLength": 80
+      },
+      {
+        "id": "Organization.alias",
+        "path": "Organization.alias",
+        "max": "0"
+      },
+      {
+        "id": "Organization.telecom",
+        "path": "Organization.telecom",
+        "max": "0"
+      },
+      {
+        "id": "Organization.address",
+        "path": "Organization.address",
+        "max": "0"
+      },
+      {
+        "id": "Organization.partOf",
+        "path": "Organization.partOf",
+        "max": "0"
+      },
+      {
+        "id": "Organization.contact",
+        "path": "Organization.contact",
+        "max": "6",
+        "constraint": [
+          {
+            "key": "shc2-ins-contact-nonempty",
+            "severity": "error",
+            "human": "Organization.contact must carry at least one telecom or an address",
+            "expression": "telecom.exists() or address.exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization"
+          }
+        ]
+      },
+      {
+        "id": "Organization.contact.extension",
+        "path": "Organization.contact.extension",
+        "max": "0"
+      },
+      {
+        "id": "Organization.contact.modifierExtension",
+        "path": "Organization.contact.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Organization.contact.purpose",
+        "path": "Organization.contact.purpose",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ],
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-insurance-contact-purpose-vs"
+        }
+      },
+      {
+        "id": "Organization.contact.name",
+        "path": "Organization.contact.name",
+        "max": "0"
+      },
+      {
+        "id": "Organization.contact.telecom",
+        "path": "Organization.contact.telecom",
+        "max": "2"
+      },
+      {
+        "id": "Organization.contact.telecom.extension",
+        "path": "Organization.contact.telecom.extension",
+        "max": "0"
+      },
+      {
+        "id": "Organization.contact.telecom.system",
+        "path": "Organization.contact.telecom.system",
+        "min": 1
+      },
+      {
+        "id": "Organization.contact.telecom.value",
+        "path": "Organization.contact.telecom.value",
+        "min": 1,
+        "maxLength": 160
+      },
+      {
+        "id": "Organization.contact.telecom.rank",
+        "path": "Organization.contact.telecom.rank",
+        "max": "0"
+      },
+      {
+        "id": "Organization.contact.telecom.period",
+        "path": "Organization.contact.telecom.period",
+        "max": "0"
+      },
+      {
+        "id": "Organization.contact.address.extension",
+        "path": "Organization.contact.address.extension",
+        "max": "0"
+      },
+      {
+        "id": "Organization.contact.address.text",
+        "path": "Organization.contact.address.text",
+        "min": 1,
+        "maxLength": 160
+      },
+      {
+        "id": "Organization.contact.address.line",
+        "path": "Organization.contact.address.line",
+        "max": "0"
+      },
+      {
+        "id": "Organization.contact.address.city",
+        "path": "Organization.contact.address.city",
+        "max": "0"
+      },
+      {
+        "id": "Organization.contact.address.district",
+        "path": "Organization.contact.address.district",
+        "max": "0"
+      },
+      {
+        "id": "Organization.contact.address.state",
+        "path": "Organization.contact.address.state",
+        "max": "0"
+      },
+      {
+        "id": "Organization.contact.address.postalCode",
+        "path": "Organization.contact.address.postalCode",
+        "max": "0"
+      },
+      {
+        "id": "Organization.contact.address.country",
+        "path": "Organization.contact.address.country",
+        "max": "0"
+      },
+      {
+        "id": "Organization.contact.address.period",
+        "path": "Organization.contact.address.period",
+        "max": "0"
+      },
+      {
+        "id": "Organization.endpoint",
+        "path": "Organization.endpoint",
+        "max": "0"
+      }
+    ]
+  }
+}

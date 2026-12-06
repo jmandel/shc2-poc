@@ -2,18 +2,17 @@
  * cied-implant.ts — Cardiac Implantable Electronic Device (CIED) Wallet Card viewer plugin.
  *
  * Pure FHIR R4 Bundle consumer for Pacemaker / ICD / CRT-D / CRT-P / S-ICD / ILR wallet cards:
- * parses Patient, generator & lead Device resources (US Core Implantable Device, SNOMED CT,
- * ISO/IEEE 11073 MDC IDC properties), MRI Safety Observation (LOINC 75529-8 + NCI Thesaurus),
- * Programmed Pacing/Shock Settings (MDC 739536), Pacemaker Dependence (SNOMED 441509002),
- * Battery Longevity & Interrogation Summary (MDC 738000), Lead Electrical Measurements (MDC 738512),
- * Implanting Organization, and Electrophysiologist Practitioner.
+ * parses US Core Patient, generator & lead Device resources (US Core Implantable Device, SNOMED CT,
+ * ISO/IEEE 11073-10101 MDC IDC properties), MRI Safety Observation, Programmed Pacing/Shock Settings
+ * (MDC 730752), Pacemaker Dependence, Battery Longevity & Interrogation Summary (MDC 721280),
+ * Lead Electrical Measurements, Implanting Organization, and Electrophysiologist Practitioner.
  */
 import { bundleResources, codingsOf, esc, fmtDate, pluginCssFor, profilesOf } from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 const intFmt = new Intl.NumberFormat("en-US");
 
-type MriStatus = "conditional" | "unsafe" | "unknown";
+type MriStatus = "safe" | "conditional" | "unsafe" | "unknown";
 
 interface GeneratorInfo {
   ref: string;
@@ -106,10 +105,19 @@ interface CiedModel {
 
 /* ---------- Pure FHIR scoring (zero codec coupling) ---------- */
 
-const CIED_GEN_SNOMED = new Set(["14106009", "72506001", "704707009", "704708004", "468875000", "424921004"]);
-const CIED_LEAD_SNOMED = new Set(["360129009", "467060005"]);
-const CIED_MDC_OBS_CODES = new Set(["739536", "738000", "738512"]);
-const CIED_MDC_PROP_CODES = new Set(["737568", "737776", "737792", "737744", "737808"]);
+const CIED_GEN_SNOMED = new Set([
+  "14106009",
+  "72506001",
+  "704707009",
+  "704708004",
+  "1204291003",
+  "1236894001",
+  "470646006",
+  "424921004",
+]);
+const CIED_LEAD_SNOMED = new Set(["360129009", "705939002", "704725002"]);
+const CIED_MDC_OBS_CODES = new Set(["730752", "721280", "lead-channel-measurements"]);
+const CIED_MDC_PROP_CODES = new Set(["720901", "720966", "720970", "720964", "720965"]);
 
 /**
  * Pure FHIR Bundle scorer for CIED (Pacemaker / ICD / CRT-D) Implant Wallet Cards.
@@ -117,6 +125,7 @@ const CIED_MDC_PROP_CODES = new Set(["737568", "737776", "737792", "737744", "73
  * CIED properties, MRI safety Observation, or MDC IDC observations).
  */
 export function scoreCiedImplant(bundle: any): number {
+  if (profilesOf(bundle).some((p) => p.includes("shc2-cied-implant-bundle"))) return 100;
   const resources = bundleResources(bundle);
   if (resources.length === 0) return 0;
 
@@ -132,9 +141,19 @@ export function scoreCiedImplant(bundle: any): number {
     if (r.resourceType === "Device") {
       const tCodes = codingsOf(r.type).map((c) => c.code);
       const isCiedType = tCodes.some((c) => CIED_GEN_SNOMED.has(c) || CIED_LEAD_SNOMED.has(c));
-      if (isCiedType) {
+      if (
+        isCiedType ||
+        profilesOf(r).some((p) => p.includes("shc2-cied-implant-generator") || p.includes("shc2-cied-implant-lead"))
+      ) {
         hasCiedDevice = true;
-        if (profilesOf(r).some((p) => p.includes("us-core-implantable-device"))) {
+        if (
+          profilesOf(r).some(
+            (p) =>
+              p.includes("us-core-implantable-device") ||
+              p.includes("shc2-cied-implant-generator") ||
+              p.includes("shc2-cied-implant-lead"),
+          )
+        ) {
           hasUsCoreImplantCied = true;
         }
       }
@@ -142,13 +161,13 @@ export function scoreCiedImplant(bundle: any): number {
       for (const p of props) {
         const pCodes = codingsOf(p?.type);
         if (pCodes.some((c) => CIED_MDC_PROP_CODES.has(c.code))) hasMdcProp = true;
-        if (pCodes.some((c) => c.code === "75529-8")) hasMriProp = true;
+        if (pCodes.some((c) => c.code === "mri-safety-status" || c.code === "75529-8")) hasMriProp = true;
       }
     } else if (r.resourceType === "Observation") {
       const oCodes = codingsOf(r.code);
-      if (oCodes.some((c) => c.code === "75529-8")) hasMriObs = true;
+      if (oCodes.some((c) => c.code === "mri-safety-status" || c.code === "75529-8")) hasMriObs = true;
       if (oCodes.some((c) => CIED_MDC_OBS_CODES.has(c.code))) hasMdcObs = true;
-      if (oCodes.some((c) => c.code === "441509002")) hasPmDepObs = true;
+      if (oCodes.some((c) => c.code === "pacemaker-dependent")) hasPmDepObs = true;
     }
   }
 
@@ -195,13 +214,16 @@ function safeTelHref(raw: string): string | null {
 function parseMriStatus(cc: any): { status: MriStatus; display: string } {
   const codes = codingsOf(cc);
   const txt = String(cc?.text ?? codes[0]?.display ?? "").toLowerCase();
-  if (codes.some((c) => c.code === "C106047") || txt.includes("unsafe")) {
+  if (codes.some((c) => c.code === "mr-unsafe" || c.code === "C106047") || txt.includes("unsafe")) {
     return { status: "unsafe", display: "MR Unsafe" };
   }
-  if (codes.some((c) => c.code === "C106046") || txt.includes("conditional")) {
+  if (codes.some((c) => c.code === "mr-conditional" || c.code === "C106046") || txt.includes("conditional")) {
     return { status: "conditional", display: "MR Conditional" };
   }
-  return { status: "unknown", display: "MRI Safety Unknown" };
+  if (codes.some((c) => c.code === "mr-safe" || c.code === "C106045") || txt === "mr safe" || txt === "mr-safe") {
+    return { status: "safe", display: "MR Safe" };
+  }
+  return { status: "unknown", display: "MRI Safety Information Unknown" };
 }
 
 function findDevProp(dev: any, codes: string[], textHint?: string): any {
@@ -292,12 +314,13 @@ function parseBundle(bundle: any): CiedModel {
     const tCodes = codingsOf(res.type);
     const isLead =
       Boolean(res.parent?.reference) ||
+      profilesOf(res).some((p) => p.includes("shc2-cied-implant-lead")) ||
       tCodes.some((c) => CIED_LEAD_SNOMED.has(c.code)) ||
-      Boolean(findDevProp(res, ["737776", "737792"], "chamber"));
+      Boolean(findDevProp(res, ["720966", "720970"], "chamber"));
 
     if (!isLead && !generator) {
       const udi0 = Array.isArray(res.udiCarrier) ? res.udiCarrier[0] : null;
-      const mriProp = findDevProp(res, ["75529-8"], "mri");
+      const mriProp = findDevProp(res, ["mri-safety-status"], "mri");
       const mriVc = Array.isArray(mriProp?.valueCode) ? mriProp.valueCode[0] : null;
       generator = {
         ref,
@@ -309,14 +332,14 @@ function parseBundle(bundle: any): CiedModel {
         udiDi: String(udi0?.deviceIdentifier ?? ""),
         udiHrf: String(udi0?.carrierHRF ?? ""),
         status: String(res.status ?? ""),
-        implantDate: propText(findDevProp(res, ["737568"], "implant date")),
+        implantDate: propText(findDevProp(res, ["720901"], "implant date")),
         implantSite: humanizeSlug(propText(findDevProp(res, ["363698007"], "implant site"))),
         mriStatusRaw: mriVc ? parseMriStatus(mriVc).status : null,
       };
     } else {
-      const chamberRaw = propText(findDevProp(res, ["737776"], "chamber"));
-      const chamberKey = chamberRaw.split(/\s+/)[0]?.toLowerCase() ?? "";
-      const leadStatusRaw = propText(findDevProp(res, ["737792"], "lead status")) || String(res.status ?? "");
+      const chamberRaw = propText(findDevProp(res, ["720966"], "chamber"));
+      const chamberKey = chamberRaw.toLowerCase();
+      const leadStatusRaw = propText(findDevProp(res, ["720970"], "lead status")) || String(res.status ?? "");
       leads.push({
         ref,
         id: String(res.id ?? ""),
@@ -328,8 +351,8 @@ function parseBundle(bundle: any): CiedModel {
         manufacturer: String(res.manufacturer ?? ""),
         model: String(res.modelNumber ?? ""),
         serial: String(res.serialNumber ?? ""),
-        implantDate: propText(findDevProp(res, ["737744"], "implant date")),
-        polarity: humanizeSlug(propText(findDevProp(res, ["737808"], "polarity"))),
+        implantDate: propText(findDevProp(res, ["720964"], "implant date")),
+        polarity: humanizeSlug(propText(findDevProp(res, ["720965"], "polarity"))),
         impedanceOhm: null,
         thresholdV: null,
         sensingMv: null,
@@ -353,7 +376,7 @@ function parseBundle(bundle: any): CiedModel {
     const comps: any[] = Array.isArray(obs.component) ? obs.component : [];
     const obsDate = String(obs.effectiveDateTime ?? "");
 
-    if (codes.some((c) => c.code === "75529-8")) {
+    if (codes.some((c) => c.code === "mri-safety-status" || c.code === "75529-8")) {
       const parsed = parseMriStatus(obs.valueCodeableConcept);
       let maxFieldT: number | null = null;
       let wholeBodyAllowed: boolean | null = null;
@@ -361,16 +384,20 @@ function parseBundle(bundle: any): CiedModel {
       let mriModeRequired: boolean | null = null;
       let abandonedLeadsPresent: boolean | null = null;
       for (const c of comps) {
+        const cc = codingsOf(c?.code).map((x) => x.code);
         const ct = String(c?.code?.text ?? "").toLowerCase();
-        if (ct.includes("field strength") && typeof c?.valueQuantity?.value === "number") {
+        if ((cc.includes("mri-max-static-field") || ct.includes("field strength")) && typeof c?.valueQuantity?.value === "number") {
           maxFieldT = c.valueQuantity.value;
-        } else if (ct.includes("whole-body") && ct.includes("sar") && typeof c?.valueQuantity?.value === "number") {
+        } else if (
+          (cc.includes("mri-max-whole-body-sar") || (ct.includes("whole-body") && ct.includes("sar"))) &&
+          typeof c?.valueQuantity?.value === "number"
+        ) {
           maxSarWkg = c.valueQuantity.value;
-        } else if (ct.includes("whole-body") && typeof c?.valueBoolean === "boolean") {
+        } else if ((cc.includes("mri-whole-body-allowed") || ct.includes("whole-body")) && typeof c?.valueBoolean === "boolean") {
           wholeBodyAllowed = c.valueBoolean;
-        } else if (ct.includes("mri") && ct.includes("mode") && typeof c?.valueBoolean === "boolean") {
+        } else if ((cc.includes("mri-mode-required") || (ct.includes("mri") && ct.includes("mode"))) && typeof c?.valueBoolean === "boolean") {
           mriModeRequired = c.valueBoolean;
-        } else if (ct.includes("abandoned") && typeof c?.valueBoolean === "boolean") {
+        } else if ((cc.includes("mri-abandoned-leads-present") || ct.includes("abandoned")) && typeof c?.valueBoolean === "boolean") {
           abandonedLeadsPresent = c.valueBoolean;
         }
       }
@@ -385,26 +412,26 @@ function parseBundle(bundle: any): CiedModel {
         note: String(obs.note?.[0]?.text ?? ""),
         date: obsDate,
       };
-    } else if (codes.some((c) => c.code === "739536")) {
+    } else if (codes.some((c) => c.code === "730752")) {
       const compVal = (code: string): number | null => {
         const hit = comps.find((c) => codingsOf(c?.code).some((x) => x.code === code));
         const v = hit?.valueQuantity?.value;
         return typeof v === "number" && Number.isFinite(v) ? v : null;
       };
-      const magComp = comps.find((c) => codingsOf(c?.code).some((x) => x.code === "739712"));
+      const magComp = comps.find((c) => codingsOf(c?.code).some((x) => x.code === "729472"));
       settings = {
         mode: String(obs.valueCodeableConcept?.text || codingsOf(obs.valueCodeableConcept)[0]?.display || ""),
-        lowerRate: compVal("739552"),
-        upperTrackRate: compVal("739600"),
-        upperSensorRate: compVal("739616"),
-        vtZoneBpm: compVal("740096"),
-        vfZoneBpm: compVal("740112"),
+        lowerRate: compVal("730880"),
+        upperTrackRate: compVal("731136"),
+        upperSensorRate: compVal("731200"),
+        vtZoneBpm: compVal("vt-detection-zone-rate"),
+        vfZoneBpm: compVal("vf-detection-zone-rate"),
         magnetResponse: humanizeSlug(String(magComp?.valueCodeableConcept?.text || codingsOf(magComp?.valueCodeableConcept)[0]?.display || "")),
         date: obsDate,
       };
-    } else if (codes.some((c) => c.code === "441509002")) {
+    } else if (codes.some((c) => c.code === "pacemaker-dependent")) {
       if (typeof obs.valueBoolean === "boolean") pacemakerDependent = obs.valueBoolean;
-    } else if (codes.some((c) => c.code === "738000")) {
+    } else if (codes.some((c) => c.code === "721280")) {
       const compVal = (code: string): number | null => {
         const hit = comps.find((c) => codingsOf(c?.code).some((x) => x.code === code));
         const v = hit?.valueQuantity?.value;
@@ -412,36 +439,43 @@ function parseBundle(bundle: any): CiedModel {
       };
       const vc0 = codingsOf(obs.valueCodeableConcept)[0];
       const rawCode = String(vc0?.code || obs.valueCodeableConcept?.text || "").toUpperCase();
+      const statusCode =
+        rawCode === "754113" || rawCode === "BOS" || rawCode === "OK"
+          ? "BOS"
+          : rawCode === "754115" || rawCode === "RRT" || rawCode === "ERI"
+            ? "ERI"
+            : rawCode === "754114" || rawCode === "EOS" || rawCode === "EOL"
+              ? "EOL"
+              : rawCode || "OK";
       const statusLabel =
-        rawCode === "BOS" || rawCode === "OK"
+        statusCode === "BOS"
           ? "BOS (OK)"
-          : rawCode === "ERI"
+          : statusCode === "ERI"
             ? "ERI (Elective Replacement)"
-            : rawCode === "EOL"
+            : statusCode === "EOL"
               ? "EOL (End of Life)"
-              : String(vc0?.display || obs.valueCodeableConcept?.text || "Recorded");
+              : String(obs.valueCodeableConcept?.text || vc0?.display || "Recorded");
       battery = {
-        statusCode: rawCode || "OK",
+        statusCode,
         statusLabel,
-        remainingPct: compVal("738048"),
-        longevityYears: compVal("738032"),
-        atBurdenPct: compVal("740624"),
-        recentShocks: compVal("740880"),
+        remainingPct: compVal("721536"),
+        longevityYears: compVal("721472"),
+        atBurdenPct: compVal("737696"),
+        recentShocks: compVal("737824"),
         date: obsDate,
       };
-    } else if (codes.some((c) => c.code === "738512")) {
-      const compVal = (code: string): number | null => {
-        const hit = comps.find((c) => codingsOf(c?.code).some((x) => x.code === code));
+    } else if (codes.some((c) => c.code === "lead-channel-measurements")) {
+      const compVal = (targetCodes: string[]): number | null => {
+        const hit = comps.find((c) => codingsOf(c?.code).some((x) => targetCodes.includes(x.code)));
         const v = hit?.valueQuantity?.value;
         return typeof v === "number" && Number.isFinite(v) ? v : null;
       };
       const devRef = String(obs.device?.reference ?? "");
-      const mChamber = /\(([^)]+)\)/.exec(String(obs.code?.text ?? ""));
-      const chHint = mChamber ? mChamber[1].toLowerCase() : "";
-      let target = (devRef && leadByRef.get(devRef)) || leads.find((l) => l.status === "active" && chHint && l.chamberKey === chHint);
-      const imp = compVal("738512");
-      const thr = compVal("738432");
-      const sns = compVal("738320");
+      const bsText = String(obs.bodySite?.text || codingsOf(obs.bodySite)[0]?.display || "").toLowerCase();
+      let target = (devRef && leadByRef.get(devRef)) || leads.find((l) => l.status === "active" && bsText && l.chamberKey === bsText);
+      const imp = compVal(["lead-impedance", "722432", "722433", "722435", "722436"]);
+      const thr = compVal(["lead-pacing-threshold", "722176", "722177", "722179", "722180"]);
+      const sns = compVal(["lead-sensing-amplitude", "722051", "722055", "722063", "722067"]);
       if (target) {
         target.impedanceOhm = imp;
         target.thresholdV = thr;
@@ -452,9 +486,10 @@ function parseBundle(bundle: any): CiedModel {
         if (imp != null) parts.push(`Impedance ${imp} Ω`);
         if (thr != null) parts.push(`Threshold ${thr.toFixed(2)} V`);
         if (sns != null) parts.push(`Sensing ${sns.toFixed(1)} mV`);
+        const chLabel = String(obs.bodySite?.text || codingsOf(obs.bodySite)[0]?.display || "");
         unmapped.push({
-          label: String(obs.code?.text || "Lead / Electrode Measurements"),
-          code: "MDC:738512",
+          label: chLabel ? `Lead / Electrode Measurements (${chLabel})` : String(obs.code?.text || "Lead / Electrode Measurements"),
+          code: "MDC_IDC_MSMT_LEADCHNL",
           value: parts.join(" · ") || "—",
         });
       }
@@ -479,7 +514,14 @@ function parseBundle(bundle: any): CiedModel {
   if (!mri && generator?.mriStatusRaw) {
     mri = {
       status: generator.mriStatusRaw,
-      display: generator.mriStatusRaw === "unsafe" ? "MR Unsafe" : generator.mriStatusRaw === "conditional" ? "MR Conditional" : "MRI Safety Unknown",
+      display:
+        generator.mriStatusRaw === "unsafe"
+          ? "MR Unsafe"
+          : generator.mriStatusRaw === "conditional"
+            ? "MR Conditional"
+            : generator.mriStatusRaw === "safe"
+              ? "MR Safe"
+              : "MRI Safety Information Unknown",
       maxFieldT: null,
       wholeBodyAllowed: null,
       maxSarWkg: null,
@@ -650,12 +692,14 @@ const CSS = `
 .cied-mri-banner { margin: var(--space-3) 0; padding: var(--space-4); border-radius: var(--radius-md); border: 2px solid var(--border-strong); }
 .cied-mri-unsafe { background: #fef2f2; border-color: #b91c1c; border-left: 8px double #991b1b; color: #7f1d1d; }
 .cied-mri-conditional { background: #fffbeb; border-color: #d97706; border-left: 8px solid #b45309; color: #78350f; }
+.cied-mri-safe { background: #ecfdf5; border-color: #059669; border-left: 8px solid #047857; color: #065f46; }
 .cied-mri-unknown { background: #f8fafc; border-color: #475569; border-left: 8px dashed #334155; color: var(--fg-1); }
 .cied-mri-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); }
 .cied-mri-title { margin: 0; font-size: var(--fs-lg); font-weight: 800; letter-spacing: -0.01em; }
 .cied-mri-badge { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-xs); font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; padding: 3px 10px; border-radius: var(--radius-pill); }
 .cied-mri-unsafe .cied-mri-badge { background: #991b1b; color: #fff; }
 .cied-mri-conditional .cied-mri-badge { background: #b45309; color: #fff; }
+.cied-mri-safe .cied-mri-badge { background: #047857; color: #fff; }
 .cied-mri-unknown .cied-mri-badge { background: #334155; color: #fff; }
 .cied-mri-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: var(--space-3); }
 .cied-chip { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 650; padding: 3px 9px; border-radius: var(--radius-sm); background: rgba(255,255,255,0.85); border: 1px solid rgba(0,0,0,0.16); color: var(--fg-1); }
@@ -699,7 +743,13 @@ export const renderCiedImplant: CodecRenderer = (ctx: RenderContext): RenderedVi
 
   const mriState: MriStatus = m.mri?.status ?? "unknown";
   const mriHeadTag =
-    mriState === "unsafe" ? "⛔ MR UNSAFE" : mriState === "conditional" ? "⚠ MR Conditional" : "⚠ MRI Status Unknown";
+    mriState === "unsafe"
+      ? "⛔ MR UNSAFE"
+      : mriState === "conditional"
+        ? "⚠ MR Conditional"
+        : mriState === "safe"
+          ? "✓ MR Safe"
+          : "⚠ MRI Status Unknown";
 
   const whoBits: string[] = [];
   if (m.patientName) whoBits.push(`<strong>${esc(m.patientName)}</strong>`);
@@ -724,7 +774,9 @@ ${whoBits.length ? `<p class="cied-who">${whoBits.join(" · ")}</p>` : ""}
       ? "⛔ MR UNSAFE — DO NOT PERFORM MRI"
       : mriState === "conditional"
         ? "⚠ MR CONDITIONAL — VERIFY SCAN CONDITIONS & PROGRAMMING MODE"
-        : "⚠ MRI SAFETY INFORMATION UNKNOWN — TREAT AS MR UNSAFE UNTIL VERIFIED";
+        : mriState === "safe"
+          ? "✓ MR SAFE — NO KNOWN MRI HAZARDS"
+          : "⚠ MRI SAFETY INFORMATION UNKNOWN — TREAT AS MR UNSAFE UNTIL VERIFIED";
 
   const mriChips: string[] = [];
   if (m.mri?.maxFieldT != null) mriChips.push(`<span class="cied-chip">Max Static Field: <strong class="mono">${m.mri.maxFieldT} T</strong></span>`);
@@ -773,7 +825,7 @@ ${whoBits.length ? `<p class="cied-who">${whoBits.join(" · ")}</p>` : ""}
     `<div class="kpi-tile"><span class="k">Pacing Mode</span><span class="v mono">${esc(m.settings?.mode || "Not recorded")}</span><span class="d">${m.settings?.lowerRate != null ? `LRL ${m.settings.lowerRate} bpm` : "Rates not recorded"}${m.settings?.vfZoneBpm != null ? ` · VF ${m.settings.vfZoneBpm}+` : ""}</span></div>`,
   );
   kpiTiles.push(
-    `<div class="kpi-tile"><span class="k">Pacemaker Dependent</span><span class="v">${m.pacemakerDependent === true ? "YES" : m.pacemakerDependent === false ? "No" : "Not recorded"}</span><span class="d">SNOMED 441509002</span></div>`,
+    `<div class="kpi-tile"><span class="k">Pacemaker Dependent</span><span class="v">${m.pacemakerDependent === true ? "YES" : m.pacemakerDependent === false ? "No" : "Not recorded"}</span><span class="d">CIED dependency status</span></div>`,
   );
   kpiTiles.push(
     `<div class="kpi-tile"><span class="k">Battery</span><span class="v mono">${m.battery ? esc(m.battery.remainingPct != null ? `${m.battery.remainingPct}%` : m.battery.statusCode) : "Not recorded"}</span><span class="d">${m.battery ? `${esc(m.battery.statusLabel)}${m.battery.longevityYears != null ? ` · ${m.battery.longevityYears.toFixed(1)} yrs` : ""}` : "No interrogation"}</span></div>`,

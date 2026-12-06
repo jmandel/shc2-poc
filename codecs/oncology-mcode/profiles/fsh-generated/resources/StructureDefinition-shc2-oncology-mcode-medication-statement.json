@@ -1,0 +1,275 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-oncology-mcode-medication-statement",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-medication-statement",
+  "version": "0.1.0",
+  "name": "Shc2OncologyMcodeMedicationStatement",
+  "title": "SHC2 Oncology mCODE Closed Cancer-Related MedicationStatement",
+  "status": "draft",
+  "description": "Closed MedicationStatement for systemic antineoplastic therapy regimens with mcode-procedure-intent extension, excluding entered-in-error.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "MedicationStatement",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/MedicationStatement",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "MedicationStatement.meta.versionId",
+        "path": "MedicationStatement.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.meta.lastUpdated",
+        "path": "MedicationStatement.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.meta.source",
+        "path": "MedicationStatement.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.meta.security",
+        "path": "MedicationStatement.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.meta.tag",
+        "path": "MedicationStatement.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.implicitRules",
+        "path": "MedicationStatement.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.language",
+        "path": "MedicationStatement.language",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.text",
+        "path": "MedicationStatement.text",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.contained",
+        "path": "MedicationStatement.contained",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.extension",
+        "path": "MedicationStatement.extension",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "url"
+            }
+          ],
+          "rules": "closed",
+          "ordered": false
+        },
+        "min": 1
+      },
+      {
+        "id": "MedicationStatement.extension:treatmentIntent",
+        "path": "MedicationStatement.extension",
+        "sliceName": "treatmentIntent",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "MedicationStatement.modifierExtension",
+        "path": "MedicationStatement.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.identifier",
+        "path": "MedicationStatement.identifier",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.basedOn",
+        "path": "MedicationStatement.basedOn",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.partOf",
+        "path": "MedicationStatement.partOf",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.status",
+        "path": "MedicationStatement.status",
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-oncology-mcode-medication-status"
+        }
+      },
+      {
+        "id": "MedicationStatement.statusReason",
+        "path": "MedicationStatement.statusReason",
+        "max": "1",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "MedicationStatement.category",
+        "path": "MedicationStatement.category",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.medication[x]",
+        "path": "MedicationStatement.medication[x]",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "MedicationStatement.subject",
+        "path": "MedicationStatement.subject",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "MedicationStatement.subject.reference",
+        "path": "MedicationStatement.subject.reference",
+        "min": 1
+      },
+      {
+        "id": "MedicationStatement.subject.type",
+        "path": "MedicationStatement.subject.type",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.subject.identifier",
+        "path": "MedicationStatement.subject.identifier",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.subject.display",
+        "path": "MedicationStatement.subject.display",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.context",
+        "path": "MedicationStatement.context",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.effective[x]",
+        "path": "MedicationStatement.effective[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Period",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-period"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "MedicationStatement.dateAsserted",
+        "path": "MedicationStatement.dateAsserted",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.informationSource",
+        "path": "MedicationStatement.informationSource",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.derivedFrom",
+        "path": "MedicationStatement.derivedFrom",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.reasonCode",
+        "path": "MedicationStatement.reasonCode",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.reasonReference",
+        "path": "MedicationStatement.reasonReference",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-primary-cancer-condition"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "MedicationStatement.reasonReference.reference",
+        "path": "MedicationStatement.reasonReference.reference",
+        "min": 1
+      },
+      {
+        "id": "MedicationStatement.reasonReference.type",
+        "path": "MedicationStatement.reasonReference.type",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.reasonReference.identifier",
+        "path": "MedicationStatement.reasonReference.identifier",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.reasonReference.display",
+        "path": "MedicationStatement.reasonReference.display",
+        "max": "0"
+      },
+      {
+        "id": "MedicationStatement.note",
+        "path": "MedicationStatement.note",
+        "max": "2",
+        "type": [
+          {
+            "code": "Annotation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-annotation"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "MedicationStatement.dosage",
+        "path": "MedicationStatement.dosage",
+        "max": "0"
+      }
+    ]
+  }
+}

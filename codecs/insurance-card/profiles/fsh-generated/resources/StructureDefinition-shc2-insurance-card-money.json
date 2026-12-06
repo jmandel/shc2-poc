@@ -1,0 +1,36 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-insurance-card-money",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-money",
+  "version": "0.1.0",
+  "name": "Shc2InsuranceCardMoney",
+  "title": "SHC2 Insurance Card Closed USD Money",
+  "status": "draft",
+  "description": "Closed Money carrying exact decimal USD value and fixed currency USD.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Money",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Money",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Money.extension",
+        "path": "Money.extension",
+        "max": "0"
+      },
+      {
+        "id": "Money.value",
+        "path": "Money.value",
+        "min": 1
+      },
+      {
+        "id": "Money.currency",
+        "path": "Money.currency",
+        "min": 1,
+        "fixedCode": "USD"
+      }
+    ]
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2InsuranceContactPurposeVS",
+  "id": "shc2-insurance-contact-purpose-vs",
+  "title": "SHC2 Insurance Organization Contact Purpose ValueSet",
+  "description": "Allowed Organization.contact.purpose codes combining C4DICContactTypeVS with behavioral-health.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-insurance-contact-purpose-vs",
+  "experimental": false,
+  "compose": {
+    "include": [
+      {
+        "system": "http://terminology.hl7.org/CodeSystem/contactentity-type",
+        "concept": [
+          {
+            "code": "PATINF"
+          },
+          {
+            "code": "PAYOR"
+          }
+        ]
+      },
+      {
+        "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS",
+        "concept": [
+          {
+            "code": "provider"
+          },
+          {
+            "code": "pharma"
+          },
+          {
+            "code": "virtual"
+          }
+        ]
+      },
+      {
+        "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-contact-purpose",
+        "concept": [
+          {
+            "code": "behavioral-health"
+          }
+        ]
+      }
+    ]
+  }
+}

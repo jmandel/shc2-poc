@@ -1,0 +1,66 @@
+{
+  "resourceType": "CodeSystem",
+  "status": "draft",
+  "content": "complete",
+  "name": "Shc2InsurancePlanTypeCS",
+  "id": "shc2-insurance-plan-type",
+  "title": "SHC2 Insurance Plan Type CodeSystem",
+  "description": "Built-in insurance plan type codes emitted alongside HL7 v3-ActCode on Coverage.type and InsurancePlan.type.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
+  "concept": [
+    {
+      "code": "ppo",
+      "display": "PPO",
+      "definition": "Preferred Provider Organization"
+    },
+    {
+      "code": "hmo",
+      "display": "HMO",
+      "definition": "Health Maintenance Organization"
+    },
+    {
+      "code": "epo",
+      "display": "EPO",
+      "definition": "Exclusive Provider Organization"
+    },
+    {
+      "code": "pos",
+      "display": "POS",
+      "definition": "Point of Service"
+    },
+    {
+      "code": "hdhp",
+      "display": "HDHP",
+      "definition": "High-Deductible Health Plan"
+    },
+    {
+      "code": "medicare-advantage",
+      "display": "Medicare Advantage",
+      "definition": "Medicare Advantage (Part C)"
+    },
+    {
+      "code": "medicaid",
+      "display": "Medicaid",
+      "definition": "Medicaid managed care or fee-for-service"
+    },
+    {
+      "code": "tricare",
+      "display": "TRICARE",
+      "definition": "TRICARE military health program"
+    },
+    {
+      "code": "dental",
+      "display": "Dental",
+      "definition": "Dental coverage plan"
+    },
+    {
+      "code": "vision",
+      "display": "Vision",
+      "definition": "Vision coverage plan"
+    }
+  ],
+  "experimental": false,
+  "caseSensitive": true,
+  "count": 10
+}

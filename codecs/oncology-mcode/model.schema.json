@@ -3,8 +3,8 @@
   "$id": "https://lab.smarthealth.cards/codecs/oncology-mcode/model.schema.json",
   "$comment": "Derived from codecs/oncology-mcode/model.d.ts by tools/gen-schema.ts. Do not edit by hand; model.d.ts is normative.",
   "title": "oncology-mcode model",
-  "description": "Root input model for an `oncology-mcode` card: portable oncology treatment, biomarker, radiation, surgery, and survivorship summary.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`) with sequential `fullUrl: \"resource:N\"` entries covering `Patient` (`resource:0`), optional `Practitioner`/`Organization`, primary and secondary `Condition`s, TNM Stage Group / ECOG / Karnofsky / Biomarker `Observation`s, systemic therapy `MedicationStatement`s (with `codec-derived` emergency immunotherapy `Flag`s), and radiation / surgical `Procedure`s.",
-  "$ref": "#/$defs/OncologySummary",
+  "description": "Canonical CODEC-ABI v0.2 card-contents envelope accepted by `shc_encode` and emitted by `shc_decode` for `oncology-mcode`.\n\nStrictly requires `bundle` (`Shc2OncologyMcodeBundle`) and accepts an optional embedded SMART Health Link (`shlink`). Bare `{ \"resourceType\": \"Bundle\", ... }`, empty `{}`, link-only `{ \"shlink\": ... }`, and unknown keys are rejected.",
+  "$ref": "#/$defs/Shc2OncologyMcodeCardContents",
   "$defs": {
     "AdministrativeGender": {
       "title": "Patient administrative gender (`http://hl7.org/fhir/administrative-gender`)",
@@ -32,645 +32,6 @@
           "$comment": "concept http://hl7.org/fhir/administrative-gender|unknown"
         }
       ]
-    },
-    "Base64UrlKey32": {
-      "title": "Canonical 43-character unpadded base64url string encoding 32 raw key bytes",
-      "description": "Canonical 43-character unpadded base64url string encoding 32 raw key bytes.",
-      "examples": [
-        "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
-      ],
-      "type": "string"
-    },
-    "BiomarkerResult": {
-      "title": "Somatic genetic variant or molecular tumor biomarker result mapped to FHIR R4 `Observation` (`mcode-tumor-marker-test`, `category = [laboratory, GE]`)",
-      "description": "Somatic genetic variant or molecular tumor biomarker result mapped to FHIR R4 `Observation` (`mcode-tumor-marker-test`, `category = [laboratory, GE]`).",
-      "type": "object",
-      "properties": {
-        "geneOrMarker": {
-          "title": "Gene symbol or biomarker identifier (`Observation.code.text` and optional HGNC `LOINC#48018-6` component)",
-          "description": "Gene symbol or biomarker identifier (`Observation.code.text` and optional HGNC `LOINC#48018-6` component). Built-in markers (`\"EGFR\"`, `\"ALK\"`, `\"KRAS\"`, `\"BRAF\"`, `\"BRCA1\"`, `\"BRCA2\"`, `\"ERBB2/HER2\"`, `\"ER\"`, `\"PR\"`, `\"PD-L1\"`, `\"MSI\"`, `\"TMB\"`, `\"NTRK\"`, `\"ROS1\"`, `\"RET\"`, `\"MET\"`, `\"PIK3CA\"`, `\"TP53\"`, `\"IDH1\"`, `\"MGMT\"`) pack into 5 bits and hydrate specific LOINC and HGNC codes; any custom string (`1..=64` UTF-8 bytes) uses the custom escape + string pool with `LOINC#69548-6`.",
-          "examples": [
-            "EGFR",
-            "PD-L1"
-          ],
-          "anyOf": [
-            {
-              "$ref": "#/$defs/BuiltinBiomarker"
-            },
-            {
-              "type": "string"
-            }
-          ],
-          "maxLength": 64
-        },
-        "status": {
-          "title": "Qualitative status or interpretation (`Observation.valueCodeableConcept`): built-in `BiomarkerStatus` slug or any FHIR R4 `CodeableConcept` escape",
-          "description": "Qualitative status or interpretation (`Observation.valueCodeableConcept`): built-in `BiomarkerStatus` slug or any FHIR R4 `CodeableConcept` escape.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/BiomarkerStatus"
-            },
-            {
-              "$ref": "#/$defs/CodeableConcept"
-            }
-          ]
-        },
-        "variantOrValue": {
-          "title": "Optional specific variant nomenclature (e.g., pHGVS) or quantitative/semi-quantitative readout (`Observation.component` with `LOINC#48005-3`, `valueString`), `1..=80` UTF-8 bytes",
-          "description": "Optional specific variant nomenclature (e.g., pHGVS) or quantitative/semi-quantitative readout (`Observation.component` with `LOINC#48005-3`, `valueString`), `1..=80` UTF-8 bytes. Omitted: not recorded.",
-          "examples": [
-            "p.L858R (exon 21)",
-            "TPS 70%",
-            "14.2 mut/Mb"
-          ],
-          "type": "string",
-          "maxLength": 80
-        },
-        "testDate": {
-          "title": "Optional biomarker assay / report date (`Observation.effectiveDateTime`)",
-          "description": "Optional biomarker assay / report date (`Observation.effectiveDateTime`). Omitted: not recorded.",
-          "$ref": "#/$defs/OncologyDate"
-        }
-      },
-      "required": [
-        "geneOrMarker",
-        "status"
-      ],
-      "additionalProperties": false
-    },
-    "BiomarkerStatus": {
-      "title": "Qualitative biomarker / somatic variant status (`Observation.valueCodeableConcept`)",
-      "description": "Qualitative biomarker / somatic variant status (`Observation.valueCodeableConcept`).",
-      "type": "string",
-      "oneOf": [
-        {
-          "const": "positive",
-          "description": "Positive / expressed.",
-          "$comment": "concept http://loinc.org|LA6576-8"
-        },
-        {
-          "const": "negative",
-          "description": "Negative / not expressed.",
-          "$comment": "concept http://loinc.org|LA6577-6"
-        },
-        {
-          "const": "amplified",
-          "description": "Gene amplification present.",
-          "$comment": "concept http://snomed.info/sct|405825005"
-        },
-        {
-          "const": "mutated",
-          "description": "Pathogenic or actionable mutation detected.",
-          "$comment": "concept http://loinc.org|LA9633-4"
-        },
-        {
-          "const": "fusion",
-          "description": "Oncogenic gene fusion / rearrangement detected.",
-          "$comment": "concept http://snomed.info/sct|444729009"
-        },
-        {
-          "const": "high",
-          "description": "High level (e.g., MSI-H, TMB-H, high PD-L1).",
-          "$comment": "concept http://loinc.org|LA6626-1"
-        },
-        {
-          "const": "low",
-          "description": "Low level (e.g., HER2-low, TMB-L).",
-          "$comment": "concept http://loinc.org|LA6627-9"
-        },
-        {
-          "const": "equivocal",
-          "description": "Equivocal / indeterminate result.",
-          "$comment": "concept http://loinc.org|LA11884-6"
-        },
-        {
-          "const": "not-detected",
-          "description": "Variant or alteration not detected.",
-          "$comment": "concept http://loinc.org|LA9634-2"
-        },
-        {
-          "const": "wild-type",
-          "description": "Wild-type / non-mutated reference sequence.",
-          "$comment": "concept http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl|C62195"
-        },
-        {
-          "const": "methylated",
-          "description": "Promoter / gene methylation detected (e.g., MGMT methylated).",
-          "$comment": "concept http://loinc.org|LA6576-8"
-        },
-        {
-          "const": "unmethylated",
-          "description": "Promoter / gene unmethylated (e.g., MGMT unmethylated).",
-          "$comment": "concept http://loinc.org|LA6577-6"
-        },
-        {
-          "const": "mss",
-          "description": "Microsatellite stable (MSS).",
-          "$comment": "concept http://loinc.org|LA14122-8"
-        },
-        {
-          "const": "dmmr",
-          "description": "Deficient DNA mismatch repair (dMMR).",
-          "$comment": "concept http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl|C136712"
-        },
-        {
-          "const": "pmmr",
-          "description": "Proficient DNA mismatch repair (pMMR).",
-          "$comment": "concept http://snomed.info/sct|17621005"
-        }
-      ]
-    },
-    "BuiltinBiomarker": {
-      "title": "Built-in oncology molecular biomarkers and driver genes (packed into 5 bits and hydrated with HGNC gene IDs and specific LOINC observation codes)",
-      "description": "Built-in oncology molecular biomarkers and driver genes (packed into 5 bits and hydrated with HGNC gene IDs and specific LOINC observation codes).",
-      "type": "string",
-      "oneOf": [
-        {
-          "const": "EGFR",
-          "description": "Epidermal growth factor receptor (`HGNC:3236`).",
-          "$comment": "concept http://loinc.org|69548-6"
-        },
-        {
-          "const": "ALK",
-          "description": "Anaplastic lymphoma kinase (`HGNC:427`).",
-          "$comment": "concept http://loinc.org|69548-6"
-        },
-        {
-          "const": "KRAS",
-          "description": "KRAS proto-oncogene (`HGNC:6407`).",
-          "$comment": "concept http://loinc.org|69548-6"
-        },
-        {
-          "const": "BRAF",
-          "description": "B-Raf proto-oncogene (`HGNC:1097`).",
-          "$comment": "concept http://loinc.org|69548-6"
-        },
-        {
-          "const": "BRCA1",
-          "description": "BRCA1 DNA repair associated (`HGNC:1100`).",
-          "$comment": "concept http://loinc.org|69548-6"
-        },
-        {
-          "const": "BRCA2",
-          "description": "BRCA2 DNA repair associated (`HGNC:1101`).",
-          "$comment": "concept http://loinc.org|69548-6"
-        },
-        {
-          "const": "ERBB2/HER2",
-          "description": "ERBB2 / HER2 receptor (`HGNC:3430`).",
-          "$comment": "concept http://loinc.org|48676-1"
-        },
-        {
-          "const": "ER",
-          "description": "Estrogen receptor (`HGNC:3467`).",
-          "$comment": "concept http://loinc.org|85337-4"
-        },
-        {
-          "const": "PR",
-          "description": "Progesterone receptor (`HGNC:8910`).",
-          "$comment": "concept http://loinc.org|85339-0"
-        },
-        {
-          "const": "PD-L1",
-          "description": "Programmed death-ligand 1 (`HGNC:17635`).",
-          "$comment": "concept http://loinc.org|85147-7"
-        },
-        {
-          "const": "MSI",
-          "description": "Microsatellite instability.",
-          "$comment": "concept http://loinc.org|81695-9"
-        },
-        {
-          "const": "TMB",
-          "description": "Tumor mutational burden.",
-          "$comment": "concept http://loinc.org|94076-7"
-        },
-        {
-          "const": "NTRK",
-          "description": "Neurotrophic receptor tyrosine kinase (`HGNC:8031`).",
-          "$comment": "concept http://loinc.org|69548-6"
-        },
-        {
-          "const": "ROS1",
-          "description": "ROS1 proto-oncogene (`HGNC:10261`).",
-          "$comment": "concept http://loinc.org|69548-6"
-        },
-        {
-          "const": "RET",
-          "description": "RET proto-oncogene (`HGNC:9967`).",
-          "$comment": "concept http://loinc.org|69548-6"
-        },
-        {
-          "const": "MET",
-          "description": "MET proto-oncogene (`HGNC:7029`).",
-          "$comment": "concept http://loinc.org|69548-6"
-        },
-        {
-          "const": "PIK3CA",
-          "description": "Phosphatidylinositol-4,5-bisphosphate 3-kinase (`HGNC:8975`).",
-          "$comment": "concept http://loinc.org|69548-6"
-        },
-        {
-          "const": "TP53",
-          "description": "Tumor protein p53 (`HGNC:11998`).",
-          "$comment": "concept http://loinc.org|69548-6"
-        },
-        {
-          "const": "IDH1",
-          "description": "Isocitrate dehydrogenase 1 (`HGNC:5382`).",
-          "$comment": "concept http://loinc.org|69548-6"
-        },
-        {
-          "const": "MGMT",
-          "description": "O-6-methylguanine-DNA methyltransferase (`HGNC:7059`).",
-          "$comment": "concept http://loinc.org|69548-6"
-        }
-      ]
-    },
-    "BuiltinMetastaticSite": {
-      "title": "Built-in distant metastatic site slugs (packed into 4 bits with SNOMED CT body-site and ICD-10-CM secondary neoplasm codings)",
-      "description": "Built-in distant metastatic site slugs (packed into 4 bits with SNOMED CT body-site and ICD-10-CM secondary neoplasm codings).",
-      "type": "string",
-      "oneOf": [
-        {
-          "const": "bone",
-          "description": "Bone metastasis (ICD-10 `C79.51`).",
-          "$comment": "concept http://snomed.info/sct|272673000"
-        },
-        {
-          "const": "liver",
-          "description": "Liver metastasis (ICD-10 `C78.7`).",
-          "$comment": "concept http://snomed.info/sct|10200004"
-        },
-        {
-          "const": "brain",
-          "description": "Brain / CNS metastasis (ICD-10 `C79.31`).",
-          "$comment": "concept http://snomed.info/sct|12738006"
-        },
-        {
-          "const": "lung",
-          "description": "Lung metastasis (ICD-10 `C78.00`).",
-          "$comment": "concept http://snomed.info/sct|39607008"
-        },
-        {
-          "const": "adrenal",
-          "description": "Adrenal metastasis (ICD-10 `C79.70`).",
-          "$comment": "concept http://snomed.info/sct|23451007"
-        },
-        {
-          "const": "lymph-node",
-          "description": "Distant lymph node metastasis (ICD-10 `C77.9`).",
-          "$comment": "concept http://snomed.info/sct|59441001"
-        },
-        {
-          "const": "pleura",
-          "description": "Pleural metastasis (ICD-10 `C78.2`).",
-          "$comment": "concept http://snomed.info/sct|3120008"
-        },
-        {
-          "const": "peritoneum",
-          "description": "Peritoneal metastasis (ICD-10 `C78.6`).",
-          "$comment": "concept http://snomed.info/sct|15425007"
-        },
-        {
-          "const": "skin",
-          "description": "Cutaneous metastasis (ICD-10 `C79.2`).",
-          "$comment": "concept http://snomed.info/sct|39937001"
-        }
-      ]
-    },
-    "CancerClinicalStatus": {
-      "title": "Primary cancer clinical status (`http://terminology.hl7.org/CodeSystem/condition-clinical`, complete FHIR R4 `required` ValueSet)",
-      "description": "Primary cancer clinical status (`http://terminology.hl7.org/CodeSystem/condition-clinical`, complete FHIR R4 `required` ValueSet).",
-      "type": "string",
-      "oneOf": [
-        {
-          "const": "active",
-          "description": "Active malignancy.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-clinical|active"
-        },
-        {
-          "const": "recurrence",
-          "description": "Recurrent disease.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-clinical|recurrence"
-        },
-        {
-          "const": "relapse",
-          "description": "Relapsed disease.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-clinical|relapse"
-        },
-        {
-          "const": "inactive",
-          "description": "Inactive disease.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-clinical|inactive"
-        },
-        {
-          "const": "remission",
-          "description": "Disease in remission.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-clinical|remission"
-        },
-        {
-          "const": "resolved",
-          "description": "Resolved / cured disease.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-clinical|resolved"
-        }
-      ]
-    },
-    "CancerSite": {
-      "title": "Primary cancer site taxonomy (`23` high-frequency cancer sites + `\"other\"` escape)",
-      "description": "Primary cancer site taxonomy (`23` high-frequency cancer sites + `\"other\"` escape). Default SNOMED CT (`http://snomed.info/sct`) and ICD-10-CM (`http://hl7.org/fhir/sid/icd-10-cm`) codings hydrate automatically unless overridden by `snomedCode` or `icd10Code`.",
-      "type": "string",
-      "oneOf": [
-        {
-          "const": "breast",
-          "description": "Malignant neoplasm of breast (default ICD-10 `C50.9`).",
-          "$comment": "concept http://snomed.info/sct|254837009"
-        },
-        {
-          "const": "lung-nsclc",
-          "description": "Non-small cell lung cancer (default ICD-10 `C34.90`).",
-          "$comment": "concept http://snomed.info/sct|254637007"
-        },
-        {
-          "const": "lung-sclc",
-          "description": "Small cell carcinoma of lung (default ICD-10 `C34.90`).",
-          "$comment": "concept http://snomed.info/sct|254632001"
-        },
-        {
-          "const": "colorectal",
-          "description": "Malignant neoplasm of colon/rectum (default ICD-10 `C18.9`).",
-          "$comment": "concept http://snomed.info/sct|363406005"
-        },
-        {
-          "const": "prostate",
-          "description": "Malignant tumor of prostate (default ICD-10 `C61`).",
-          "$comment": "concept http://snomed.info/sct|399068003"
-        },
-        {
-          "const": "melanoma",
-          "description": "Malignant melanoma (default ICD-10 `C43.9`).",
-          "$comment": "concept http://snomed.info/sct|372244006"
-        },
-        {
-          "const": "pancreatic",
-          "description": "Malignant tumor of pancreas (default ICD-10 `C25.9`).",
-          "$comment": "concept http://snomed.info/sct|363418001"
-        },
-        {
-          "const": "ovarian",
-          "description": "Malignant tumor of ovary (default ICD-10 `C56.9`).",
-          "$comment": "concept http://snomed.info/sct|363443007"
-        },
-        {
-          "const": "endometrial",
-          "description": "Endometrial carcinoma (default ICD-10 `C54.1`).",
-          "$comment": "concept http://snomed.info/sct|254878006"
-        },
-        {
-          "const": "bladder",
-          "description": "Malignant tumor of urinary bladder (default ICD-10 `C67.9`).",
-          "$comment": "concept http://snomed.info/sct|399326009"
-        },
-        {
-          "const": "renal",
-          "description": "Primary malignant neoplasm of kidney (default ICD-10 `C64.9`).",
-          "$comment": "concept http://snomed.info/sct|93849006"
-        },
-        {
-          "const": "thyroid",
-          "description": "Malignant tumor of thyroid gland (default ICD-10 `C73`).",
-          "$comment": "concept http://snomed.info/sct|363478007"
-        },
-        {
-          "const": "lymphoma-dlbcl",
-          "description": "Diffuse large B-cell lymphoma (default ICD-10 `C83.30`).",
-          "$comment": "concept http://snomed.info/sct|109979007"
-        },
-        {
-          "const": "lymphoma-hodgkin",
-          "description": "Hodgkin lymphoma (default ICD-10 `C81.90`).",
-          "$comment": "concept http://snomed.info/sct|118599009"
-        },
-        {
-          "const": "leukemia-aml",
-          "description": "Acute myeloid leukemia (default ICD-10 `C92.00`).",
-          "$comment": "concept http://snomed.info/sct|91861009"
-        },
-        {
-          "const": "leukemia-cll",
-          "description": "Chronic lymphocytic leukemia (default ICD-10 `C91.10`).",
-          "$comment": "concept http://snomed.info/sct|51092000"
-        },
-        {
-          "const": "myeloma",
-          "description": "Multiple myeloma (default ICD-10 `C90.00`).",
-          "$comment": "concept http://snomed.info/sct|109989006"
-        },
-        {
-          "const": "glioblastoma",
-          "description": "Glioblastoma multiforme (default ICD-10 `C71.9`).",
-          "$comment": "concept http://snomed.info/sct|393563007"
-        },
-        {
-          "const": "head-neck",
-          "description": "Malignant tumor of head and/or neck (default ICD-10 `C76.0`).",
-          "$comment": "concept http://snomed.info/sct|255056009"
-        },
-        {
-          "const": "gastric",
-          "description": "Malignant tumor of stomach (default ICD-10 `C16.9`).",
-          "$comment": "concept http://snomed.info/sct|363349007"
-        },
-        {
-          "const": "esophageal",
-          "description": "Malignant tumor of esophagus (default ICD-10 `C15.9`).",
-          "$comment": "concept http://snomed.info/sct|363402007"
-        },
-        {
-          "const": "hepatocellular",
-          "description": "Hepatocellular carcinoma (default ICD-10 `C22.0`).",
-          "$comment": "concept http://snomed.info/sct|109841003"
-        },
-        {
-          "const": "sarcoma",
-          "description": "Soft tissue sarcoma (default ICD-10 `C49.9`).",
-          "$comment": "concept http://snomed.info/sct|424413001"
-        },
-        {
-          "const": "other",
-          "description": "Other malignant neoplastic disease (custom escape; provide `icd10Code`/`snomedCode`/`histology`).",
-          "$comment": "concept http://snomed.info/sct|363346000"
-        }
-      ]
-    },
-    "CancerStaging": {
-      "title": "AJCC TNM or other cancer staging mapped to `Observation` (`mcode-tnm-stage-group`)",
-      "description": "AJCC TNM or other cancer staging mapped to `Observation` (`mcode-tnm-stage-group`).",
-      "type": "object",
-      "properties": {
-        "stageGroup": {
-          "title": "Overall stage group (`Observation.valueCodeableConcept`): built-in AJCC `StageGroup` slug (hydrated with SNOMED CT coding) or a FHIR R4 `CodeableConcept` escape (e.g., `IA1`/`IA2`/`IA3`, Ann Arbor/Lugano, R-ISS, FIGO, SCLC Limited/Extensive, or `{ text }`)",
-          "description": "Overall stage group (`Observation.valueCodeableConcept`): built-in AJCC `StageGroup` slug (hydrated with SNOMED CT coding) or a FHIR R4 `CodeableConcept` escape (e.g., `IA1`/`IA2`/`IA3`, Ann Arbor/Lugano, R-ISS, FIGO, SCLC Limited/Extensive, or `{ text }`).",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/StageGroup"
-            },
-            {
-              "$ref": "#/$defs/CodeableConcept"
-            }
-          ]
-        },
-        "tCategory": {
-          "title": "Optional T (primary tumor) category (`Observation.component`, `LOINC#21905-5` clinical or `LOINC#21899-0` pathologic), `1..=16` UTF-8 bytes",
-          "description": "Optional T (primary tumor) category (`Observation.component`, `LOINC#21905-5` clinical or `LOINC#21899-0` pathologic), `1..=16` UTF-8 bytes. Omitted: not recorded.",
-          "examples": [
-            "cT2b",
-            "pT2"
-          ],
-          "type": "string",
-          "maxLength": 16
-        },
-        "nCategory": {
-          "title": "Optional N (regional lymph node) category (`Observation.component`, `LOINC#21906-3` clinical or `LOINC#21900-6` pathologic), `1..=16` UTF-8 bytes",
-          "description": "Optional N (regional lymph node) category (`Observation.component`, `LOINC#21906-3` clinical or `LOINC#21900-6` pathologic), `1..=16` UTF-8 bytes. Omitted: not recorded.",
-          "examples": [
-            "cN2",
-            "pN0(sn)"
-          ],
-          "type": "string",
-          "maxLength": 16
-        },
-        "mCategory": {
-          "title": "Optional M (distant metastasis) category (`Observation.component`, `LOINC#21907-1` clinical or `LOINC#21901-4` pathologic), `1..=16` UTF-8 bytes",
-          "description": "Optional M (distant metastasis) category (`Observation.component`, `LOINC#21907-1` clinical or `LOINC#21901-4` pathologic), `1..=16` UTF-8 bytes. Omitted: not recorded.",
-          "examples": [
-            "cM1b",
-            "M0"
-          ],
-          "type": "string",
-          "maxLength": 16
-        },
-        "stagingKind": {
-          "title": "Whether staging is clinical (`LOINC#21908-9`) or pathologic (`LOINC#21902-2`)",
-          "description": "Whether staging is clinical (`LOINC#21908-9`) or pathologic (`LOINC#21902-2`).",
-          "$ref": "#/$defs/StagingKind"
-        },
-        "stagingDate": {
-          "title": "Optional date of staging determination (`Observation.effectiveDateTime`)",
-          "description": "Optional date of staging determination (`Observation.effectiveDateTime`). Omitted: not recorded.",
-          "$ref": "#/$defs/OncologyDate"
-        }
-      },
-      "required": [
-        "stageGroup",
-        "stagingKind"
-      ],
-      "additionalProperties": false
-    },
-    "CancerSurgery": {
-      "title": "Cancer-related surgical procedure mapped to FHIR R4 `Procedure` (`mcode-cancer-related-surgical-procedure`, `SNOMED#387713003`)",
-      "description": "Cancer-related surgical procedure mapped to FHIR R4 `Procedure` (`mcode-cancer-related-surgical-procedure`, `SNOMED#387713003`).",
-      "type": "object",
-      "properties": {
-        "procedure": {
-          "title": "Surgical procedure description (`Procedure.code.text`), `1..=160` UTF-8 bytes",
-          "description": "Surgical procedure description (`Procedure.code.text`), `1..=160` UTF-8 bytes.",
-          "examples": [
-            "Left breast lumpectomy with sentinel lymph node biopsy"
-          ],
-          "type": "string",
-          "maxLength": 160
-        },
-        "date": {
-          "title": "Date of surgery (`Procedure.performedDateTime`)",
-          "description": "Date of surgery (`Procedure.performedDateTime`).",
-          "$ref": "#/$defs/OncologyDate"
-        },
-        "margins": {
-          "title": "Optional pathologic surgical margin status (`Procedure.outcome`): built-in `SurgicalMargins` slug or any FHIR R4 `CodeableConcept` escape",
-          "description": "Optional pathologic surgical margin status (`Procedure.outcome`): built-in `SurgicalMargins` slug or any FHIR R4 `CodeableConcept` escape. Omitted: not recorded.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SurgicalMargins"
-            },
-            {
-              "$ref": "#/$defs/CodeableConcept"
-            }
-          ]
-        }
-      },
-      "required": [
-        "procedure",
-        "date"
-      ],
-      "additionalProperties": false
-    },
-    "CodeableConcept": {
-      "title": "Standard FHIR R4 `CodeableConcept` escape hatch for concepts outside a built-in enum table",
-      "description": "Standard FHIR R4 `CodeableConcept` escape hatch for concepts outside a built-in enum table. Accepts `{ coding?: Coding[]; text?: string }`: when `coding` is provided it MUST contain `1..=4` `Coding` entries, and at least one of `coding` or `text` MUST be provided. Text-only concepts (`{ text }`) emit no synthetic URI or empty `coding` array.",
-      "type": "object",
-      "properties": {
-        "coding": {
-          "title": "Optional array of `1..=4` terminology `Coding` entries",
-          "description": "Optional array of `1..=4` terminology `Coding` entries. Omitted when encoding a text-only concept (`{ text }`).",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Coding"
-          },
-          "minItems": 1,
-          "maxItems": 4
-        },
-        "text": {
-          "title": "Optional plain-text representation (`1..=160` UTF-8 bytes, no ASCII control characters)",
-          "description": "Optional plain-text representation (`1..=160` UTF-8 bytes, no ASCII control characters). Omitted: not recorded.",
-          "examples": [
-            "Lugano Stage IIE"
-          ],
-          "type": "string",
-          "maxLength": 160
-        }
-      },
-      "additionalProperties": false
-    },
-    "Coding": {
-      "title": "A FHIR R4 `Coding` inside a `CodeableConcept` escape object",
-      "description": "A FHIR R4 `Coding` inside a `CodeableConcept` escape object. Requires `system` and `code` (no synthetic URIs; for uncoded text use `{ text }` without `coding`).",
-      "type": "object",
-      "properties": {
-        "system": {
-          "title": "Canonical URI of the terminology code system (`1..=128` UTF-8 bytes, no ASCII control characters or spaces)",
-          "description": "Canonical URI of the terminology code system (`1..=128` UTF-8 bytes, no ASCII control characters or spaces). Common systems (`SNOMED CT`, `LOINC`, `ICD-10-CM`, `ICD-O-3`, `NCIt`, `RxNorm`, `CPT`) pack into 3 bits on the wire; any other URI is stored verbatim in the string pool.",
-          "examples": [
-            "http://snomed.info/sct",
-            "http://hl7.org/fhir/sid/icd-o-3"
-          ],
-          "type": "string",
-          "maxLength": 128
-        },
-        "code": {
-          "title": "Code symbol within the code system (`1..=64` UTF-8 bytes, no ASCII control characters)",
-          "description": "Code symbol within the code system (`1..=64` UTF-8 bytes, no ASCII control characters).",
-          "examples": [
-            "1222749003"
-          ],
-          "type": "string",
-          "maxLength": 64
-        },
-        "display": {
-          "title": "Optional human-readable display string (`1..=160` UTF-8 bytes, no ASCII control characters)",
-          "description": "Optional human-readable display string (`1..=160` UTF-8 bytes, no ASCII control characters). Preserved losslessly for offline rendering. Omitted: not recorded.",
-          "examples": [
-            "Stage IA1"
-          ],
-          "type": "string",
-          "maxLength": 160
-        }
-      },
-      "required": [
-        "system",
-        "code"
-      ],
-      "additionalProperties": false
     },
     "EcogScore": {
       "title": "ECOG Performance Status grade (`0..=4`, `LOINC#89247-1`)",
@@ -704,525 +65,2220 @@
         }
       ]
     },
+    "FhirId": {
+      "title": "FHIR R4 logical ID (`[A-Za-z0-9\\-\\.]{1,64}`)",
+      "description": "FHIR R4 logical ID (`[A-Za-z0-9\\-\\.]{1,64}`).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9\\-\\.]{1,64}$"
+    },
+    "FhirInstant": {
+      "title": "FHIR R4 `instant` (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)`)",
+      "description": "FHIR R4 `instant` (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)`).",
+      "type": "string"
+    },
     "KarnofskyScore": {
       "title": "Karnofsky Performance Status score (`10..=100` in exact steps of `10`, `LOINC#89243-0`)",
       "description": "Karnofsky Performance Status score (`10..=100` in exact steps of `10`, `LOINC#89243-0`).",
       "type": "integer",
-      "oneOf": [
-        {
-          "const": 10,
-          "description": "Moribund; fatal processes progressing rapidly."
-        },
-        {
-          "const": 20,
-          "description": "Very sick; hospital admission necessary."
-        },
-        {
-          "const": 30,
-          "description": "Severely disabled; hospital admission indicated."
-        },
-        {
-          "const": 40,
-          "description": "Disabled; requires special care and assistance."
-        },
-        {
-          "const": 50,
-          "description": "Requires considerable assistance and frequent medical care."
-        },
-        {
-          "const": 60,
-          "description": "Requires occasional assistance; able to care for most personal needs."
-        },
-        {
-          "const": 70,
-          "description": "Cares for self; unable to carry on normal activity or active work."
-        },
-        {
-          "const": 80,
-          "description": "Normal activity with effort; some signs or symptoms of disease."
-        },
-        {
-          "const": 90,
-          "description": "Able to carry on normal activity; minor signs or symptoms."
-        },
-        {
-          "const": 100,
-          "description": "Normal; no complaints; no evidence of disease."
-        }
+      "enum": [
+        10,
+        20,
+        30,
+        40,
+        50,
+        60,
+        70,
+        80,
+        90,
+        100
       ]
     },
-    "Laterality": {
-      "title": "Anatomic laterality qualifier (`http://snomed.info/sct`, mCODE `mcode-laterality-qualifier`)",
-      "description": "Anatomic laterality qualifier (`http://snomed.info/sct`, mCODE `mcode-laterality-qualifier`).",
+    "OncologyDate": {
+      "title": "Calendar date (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`) in `1900..=2155`",
+      "description": "Calendar date (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`) in `1900..=2155`.",
+      "type": "string",
+      "pattern": "^\\d{4}(-\\d{2}(-\\d{2})?)?$"
+    },
+    "RadiotherapyStatus": {
+      "title": "Radiotherapy course status (`http://hl7.org/fhir/event-status`)",
+      "description": "Radiotherapy course status (`http://hl7.org/fhir/event-status`).",
       "type": "string",
       "oneOf": [
         {
-          "const": "left",
-          "description": "Left side.",
-          "$comment": "concept http://snomed.info/sct|7771000"
+          "const": "completed",
+          "description": "Completed course (requires `performedPeriod.end`).",
+          "$comment": "concept http://hl7.org/fhir/event-status|completed"
         },
         {
-          "const": "right",
-          "description": "Right side.",
-          "$comment": "concept http://snomed.info/sct|24028007"
-        },
-        {
-          "const": "bilateral",
-          "description": "Bilateral (both sides).",
-          "$comment": "concept http://snomed.info/sct|51440002"
-        },
-        {
-          "const": "midline",
-          "description": "Midline / central structure.",
-          "$comment": "concept http://snomed.info/sct|260528009"
+          "const": "in-progress",
+          "description": "Ongoing course (requires `performedPeriod.end` omitted).",
+          "$comment": "concept http://hl7.org/fhir/event-status|in-progress"
         }
       ]
     },
-    "MetastaticSite": {
-      "title": "Metastatic site string: either one of the 9 built-in slugs or a custom UTF-8 string (`1..=64` UTF-8 bytes)",
-      "description": "Metastatic site string: either one of the 9 built-in slugs or a custom UTF-8 string (`1..=64` UTF-8 bytes).",
-      "anyOf": [
-        {
-          "$ref": "#/$defs/BuiltinMetastaticSite"
-        },
-        {
-          "type": "string"
-        }
-      ],
-      "maxLength": 64
-    },
-    "OncologistContact": {
-      "title": "Primary oncologist and/or cancer center contact details for emergency triage and care coordination",
-      "description": "Primary oncologist and/or cancer center contact details for emergency triage and care coordination. Cross-field rule: at least one of `name`, `centerName`, or `phone` MUST be provided.",
+    "Shc2OncologyMcodeAnnotation": {
+      "title": "Closed FHIR `Annotation` carrying only `text`",
+      "description": "Closed FHIR `Annotation` carrying only `text`.",
       "type": "object",
       "properties": {
-        "name": {
-          "title": "Oncologist display name (`Practitioner.name[0].text`), `1..=128` UTF-8 bytes",
-          "description": "Oncologist display name (`Practitioner.name[0].text`), `1..=128` UTF-8 bytes. Omitted: no `Practitioner` resource is emitted.",
-          "examples": [
-            "Dr. Elena Vasquez, MD"
-          ],
+        "text": {
+          "title": "Annotation text, `1..=256` UTF-8 bytes",
+          "description": "Annotation text, `1..=256` UTF-8 bytes.",
           "type": "string",
-          "maxLength": 128
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeBundle": {
+      "title": "Closed FHIR R4 `collection` `Bundle` profile (`shc2-oncology-mcode-bundle`)",
+      "description": "Closed FHIR R4 `collection` `Bundle` profile (`shc2-oncology-mcode-bundle`).\n\nEntry cardinalities enforced by `oncology-mcode.wasm` and `Shc2OncologyMcodeBundle`: - `Patient` (`Shc2OncologyMcodePatient`): exactly `1` - `Practitioner` (`Shc2OncologyMcodePractitioner`): `0..1` - `Organization` (`Shc2OncologyMcodeOrganization`): `0..1` - `Condition` primary cancer (`Shc2OncologyMcodePrimaryCancerCondition`): exactly `1` - `Condition` secondary/metastatic (`Shc2OncologyMcodeSecondaryCancerCondition`): `0..8` - `Observation` TNM stage group (`Shc2OncologyMcodeTnmStageGroup`): `0..1` - `Observation` TNM T / N / M category (`Shc2OncologyMcodeTnm*`): `0..1` each (referenced via `hasMember[]`) - `Observation` ECOG / Karnofsky (`Shc2OncologyMcodeEcogPerformanceStatus` / `KarnofskyPerformanceStatus`): `0..1` each - `Observation` tumor marker / genomic variant (`Shc2OncologyMcodeTumorMarkerTest` / `GenomicVariant`): `0..24` combined - `MedicationStatement` systemic regimen (`Shc2OncologyMcodeMedicationStatement`): `0..12` - `Flag` emergency irAE alert (`Shc2OncologyMcodeImmunotherapyFlag`, `codec-derived`): `0..12` - `BodyStructure` radiotherapy volume (`Shc2OncologyMcodeRadiotherapyVolume`): `0..6` (1-to-1 with radiotherapy courses) - `Procedure` radiotherapy course (`Shc2OncologyMcodeRadiotherapyCourseSummary`): `0..6` - `Procedure` surgical procedure (`Shc2OncologyMcodeSurgicalProcedure`): `0..6`",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Bundle\"`",
+          "description": "Always `\"Bundle\"`.",
+          "const": "Bundle"
         },
-        "centerName": {
-          "title": "Cancer center or oncology clinic name (`Organization.name`), `1..=160` UTF-8 bytes",
-          "description": "Cancer center or oncology clinic name (`Organization.name`), `1..=160` UTF-8 bytes. Omitted: no named `Organization` is emitted.",
-          "examples": [
-            "Pacific Thoracic Oncology Center"
-          ],
-          "type": "string",
-          "maxLength": 160
+        "id": {
+          "title": "Optional FHIR logical ID (`[A-Za-z0-9\\-\\.]{1,64}`)",
+          "description": "Optional FHIR logical ID (`[A-Za-z0-9\\-\\.]{1,64}`).",
+          "$ref": "#/$defs/FhirId"
         },
-        "phone": {
-          "title": "Oncology clinic or 24-hour triage phone number (`Organization.telecom[0].value`, or `Practitioner.telecom[0].value` when `centerName` is omitted), `1..=40` UTF-8 bytes",
-          "description": "Oncology clinic or 24-hour triage phone number (`Organization.telecom[0].value`, or `Practitioner.telecom[0].value` when `centerName` is omitted), `1..=40` UTF-8 bytes. Omitted: not recorded.",
+        "meta": {
+          "title": "Optional closed Bundle metadata (`profile` only; `tag` forbidden on Bundle)",
+          "description": "Optional closed Bundle metadata (`profile` only; `tag` forbidden on Bundle).",
+          "$ref": "#/$defs/Shc2OncologyMcodeResourceMeta"
+        },
+        "identifier": {
+          "title": "Optional FHIR R4 `Bundle.identifier`",
+          "description": "Optional FHIR R4 `Bundle.identifier`.",
+          "$ref": "#/$defs/Shc2OncologyMcodeIdentifier"
+        },
+        "type": {
+          "title": "Always `\"collection\"`",
+          "description": "Always `\"collection\"`.",
+          "const": "collection"
+        },
+        "timestamp": {
+          "title": "Optional FHIR R4 `Bundle.timestamp` (`instant`)",
+          "description": "Optional FHIR R4 `Bundle.timestamp` (`instant`).",
+          "$ref": "#/$defs/FhirInstant"
+        },
+        "entry": {
+          "title": "Closed list of Bundle entries (`>= 2`: 1 `Patient`, 1 `PrimaryCancerCondition`, and optional care team, staging, metastatic, performance status, biomarker/variant, therapy, radiation, and surgery resources)",
+          "description": "Closed list of Bundle entries (`>= 2`: 1 `Patient`, 1 `PrimaryCancerCondition`, and optional care team, staging, metastatic, performance status, biomarker/variant, therapy, radiation, and surgery resources).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2OncologyMcodeBundleEntry"
+          },
+          "minItems": 2
+        }
+      },
+      "required": [
+        "resourceType",
+        "type",
+        "entry"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeBundleEntry": {
+      "title": "Single closed `Bundle.entry` pairing a unique `fullUrl` with a closed resource",
+      "description": "Single closed `Bundle.entry` pairing a unique `fullUrl` with a closed resource.",
+      "type": "object",
+      "properties": {
+        "fullUrl": {
+          "title": "Unique entry URI (`resource:N`, `urn:uuid:...`, or absolute URL), `1..=512` UTF-8 bytes",
+          "description": "Unique entry URI (`resource:N`, `urn:uuid:...`, or absolute URL), `1..=512` UTF-8 bytes. Decoded output always uses sequential `\"resource:N\"`.",
           "examples": [
-            "+1-206-555-0148"
+            "resource:0"
           ],
           "type": "string",
-          "maxLength": 40
+          "maxLength": 512
+        },
+        "resource": {
+          "title": "Closed FHIR R4 resource conforming to one of the 18 `Shc2OncologyMcode*` entry profiles",
+          "description": "Closed FHIR R4 resource conforming to one of the 18 `Shc2OncologyMcode*` entry profiles.",
+          "$ref": "#/$defs/Shc2OncologyMcodeBundleResource"
+        }
+      },
+      "required": [
+        "fullUrl",
+        "resource"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeBundleResource": {
+      "title": "Discriminated union of all closed resource profiles permitted inside `Shc2OncologyMcodeBundle.entry[]`",
+      "description": "Discriminated union of all closed resource profiles permitted inside `Shc2OncologyMcodeBundle.entry[]`.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Shc2OncologyMcodePatient"
+        },
+        {
+          "$ref": "#/$defs/Shc2OncologyMcodePractitioner"
+        },
+        {
+          "$ref": "#/$defs/Shc2OncologyMcodeOrganization"
+        },
+        {
+          "$ref": "#/$defs/Shc2OncologyMcodePrimaryCancerCondition"
+        },
+        {
+          "$ref": "#/$defs/Shc2OncologyMcodeSecondaryCancerCondition"
+        },
+        {
+          "$ref": "#/$defs/Shc2OncologyMcodeTnmStageGroup"
+        },
+        {
+          "$ref": "#/$defs/Shc2OncologyMcodeTnmCategoryObservation"
+        },
+        {
+          "$ref": "#/$defs/Shc2OncologyMcodeEcogPerformanceStatus"
+        },
+        {
+          "$ref": "#/$defs/Shc2OncologyMcodeKarnofskyPerformanceStatus"
+        },
+        {
+          "$ref": "#/$defs/Shc2OncologyMcodeTumorMarkerTest"
+        },
+        {
+          "$ref": "#/$defs/Shc2OncologyMcodeGenomicVariant"
+        },
+        {
+          "$ref": "#/$defs/Shc2OncologyMcodeMedicationStatement"
+        },
+        {
+          "$ref": "#/$defs/Shc2OncologyMcodeImmunotherapyFlag"
+        },
+        {
+          "$ref": "#/$defs/Shc2OncologyMcodeRadiotherapyVolume"
+        },
+        {
+          "$ref": "#/$defs/Shc2OncologyMcodeRadiotherapyCourseSummary"
+        },
+        {
+          "$ref": "#/$defs/Shc2OncologyMcodeSurgicalProcedure"
+        }
+      ]
+    },
+    "Shc2OncologyMcodeCardContents": {
+      "title": "Canonical CODEC-ABI v0.2 card-contents envelope accepted by `shc_encode` and emitted by `shc_decode` for `oncology-mcode`",
+      "description": "Canonical CODEC-ABI v0.2 card-contents envelope accepted by `shc_encode` and emitted by `shc_decode` for `oncology-mcode`.\n\nStrictly requires `bundle` (`Shc2OncologyMcodeBundle`) and accepts an optional embedded SMART Health Link (`shlink`). Bare `{ \"resourceType\": \"Bundle\", ... }`, empty `{}`, link-only `{ \"shlink\": ... }`, and unknown keys are rejected.",
+      "type": "object",
+      "properties": {
+        "bundle": {
+          "title": "Closed FHIR R4 `collection` `Bundle` conforming to `https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle`",
+          "description": "Closed FHIR R4 `collection` `Bundle` conforming to `https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle`.",
+          "$ref": "#/$defs/Shc2OncologyMcodeBundle"
+        },
+        "shlink": {
+          "title": "Optional embedded SMART Health Link pointing to full NGS genomics reports, pathology PDFs, or tumor board records",
+          "description": "Optional embedded SMART Health Link pointing to full NGS genomics reports, pathology PDFs, or tumor board records.",
+          "$ref": "#/$defs/ShlInput"
+        }
+      },
+      "required": [
+        "bundle"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeCgyQuantity": {
+      "title": "Closed UCUM `cGy` Quantity matching `mcode-radiotherapy-dose-delivered-to-volume.totalDoseDelivered`",
+      "description": "Closed UCUM `cGy` Quantity matching `mcode-radiotherapy-dose-delivered-to-volume.totalDoseDelivered`.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "title": "Exact integer centigray (`1..=50000`, e.g., `5000` = `50 Gy`, `2700` = `27 Gy`)",
+          "description": "Exact integer centigray (`1..=50000`, e.g., `5000` = `50 Gy`, `2700` = `27 Gy`).",
+          "type": "number",
+          "minimum": 1,
+          "maximum": 50000
+        },
+        "unit": {
+          "title": "Always `\"cGy\"`",
+          "description": "Always `\"cGy\"`.",
+          "const": "cGy"
+        },
+        "system": {
+          "title": "Always `\"http://unitsofmeasure.org\"`",
+          "description": "Always `\"http://unitsofmeasure.org\"`.",
+          "const": "http://unitsofmeasure.org"
+        },
+        "code": {
+          "title": "Always `\"cGy\"`",
+          "description": "Always `\"cGy\"`.",
+          "const": "cGy"
+        }
+      },
+      "required": [
+        "value",
+        "unit",
+        "system",
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeCodeableConcept": {
+      "title": "Closed FHIR `CodeableConcept` (`1..=4` codings and/or `text`)",
+      "description": "Closed FHIR `CodeableConcept` (`1..=4` codings and/or `text`).",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "title": "Optional array of `1..=4` closed `Coding` entries",
+          "description": "Optional array of `1..=4` closed `Coding` entries.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2OncologyMcodeCoding"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "text": {
+          "title": "Optional plain-text label, `1..=256` UTF-8 bytes",
+          "description": "Optional plain-text label, `1..=256` UTF-8 bytes.",
+          "type": "string",
+          "maxLength": 256
         }
       },
       "additionalProperties": false
     },
-    "OncologyDate": {
-      "title": "Calendar date in `1900..=2155` formatted as `YYYY`, `YYYY-MM`, or `YYYY-MM-DD`",
-      "description": "Calendar date in `1900..=2155` formatted as `YYYY`, `YYYY-MM`, or `YYYY-MM-DD`. Packed into 10, 14, or 18 bits on the wire with strict Gregorian calendar validation.",
-      "examples": [
-        "2025-11-14",
-        "2026-02",
-        "2024"
+    "Shc2OncologyMcodeCoding": {
+      "title": "Closed FHIR `Coding` (`system`, `code`, optional `display`)",
+      "description": "Closed FHIR `Coding` (`system`, `code`, optional `display`).",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "Terminology code system URI, `1..=128` UTF-8 bytes",
+          "description": "Terminology code system URI, `1..=128` UTF-8 bytes.",
+          "type": "string",
+          "maxLength": 128
+        },
+        "code": {
+          "title": "Code symbol within the system, `1..=64` UTF-8 bytes",
+          "description": "Code symbol within the system, `1..=64` UTF-8 bytes.",
+          "type": "string",
+          "maxLength": 64
+        },
+        "display": {
+          "title": "Optional human-readable display text, `1..=160` UTF-8 bytes",
+          "description": "Optional human-readable display text, `1..=160` UTF-8 bytes.",
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "required": [
+        "system",
+        "code"
       ],
-      "type": "string"
+      "additionalProperties": false
     },
-    "OncologyPatient": {
-      "title": "Patient identity mapped to FHIR R4 `Patient` (`mcode-cancer-patient`) at `resource:0`",
-      "description": "Patient identity mapped to FHIR R4 `Patient` (`mcode-cancer-patient`) at `resource:0`.",
+    "Shc2OncologyMcodeConditionStage": {
+      "title": "Closed `Condition.stage` entry referencing `Shc2OncologyMcodeTnmStageGroup`",
+      "description": "Closed `Condition.stage` entry referencing `Shc2OncologyMcodeTnmStageGroup`.",
+      "type": "object",
+      "properties": {
+        "summary": {
+          "title": "Stage group summary `CodeableConcept`",
+          "description": "Stage group summary `CodeableConcept`.",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "assessment": {
+          "title": "Reference to the `Shc2OncologyMcodeTnmStageGroup` Observation (`1` entry)",
+          "description": "Reference to the `Shc2OncologyMcodeTnmStageGroup` Observation (`1` entry).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeReference"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "summary",
+        "assessment"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeDerivedMeta": {
+      "title": "Closed resource `Meta` for `codec-derived` `Flag` resources carrying optional `profile` and/or `tag`",
+      "description": "Closed resource `Meta` for `codec-derived` `Flag` resources carrying optional `profile` and/or `tag`.",
+      "type": "object",
+      "properties": {
+        "profile": {
+          "title": "Optional array of declared profile canonical URLs",
+          "description": "Optional array of declared profile canonical URLs.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "tag": {
+          "title": "Optional `codec-derived` provenance tag (`1` entry)",
+          "description": "Optional `codec-derived` provenance tag (`1` entry).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeCoding"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeEcogPerformanceStatus": {
+      "title": "Closed FHIR R4 `Observation` (`shc2-oncology-mcode-ecog-performance-status`, derived from `mcode-ecog-performance-status`)",
+      "description": "Closed FHIR R4 `Observation` (`shc2-oncology-mcode-ecog-performance-status`, derived from `mcode-ecog-performance-status`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Observation\"`",
+          "description": "Always `\"Observation\"`.",
+          "const": "Observation"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2OncologyMcodeResourceMeta"
+        },
+        "status": {
+          "title": "Always `\"final\"`",
+          "description": "Always `\"final\"`.",
+          "const": "final"
+        },
+        "category": {
+          "title": "Category (`observation-category#exam`)",
+          "description": "Category (`observation-category#exam`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "code": {
+          "title": "Always `LOINC#89247-1` (*ECOG Performance Status score*)",
+          "description": "Always `LOINC#89247-1` (*ECOG Performance Status score*).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "subject": {
+          "title": "Reference to the `Patient` entry",
+          "description": "Reference to the `Patient` entry.",
+          "$ref": "#/$defs/Shc2OncologyMcodeReference"
+        },
+        "effectiveDateTime": {
+          "title": "Optional assessment date",
+          "description": "Optional assessment date.",
+          "$ref": "#/$defs/OncologyDate"
+        },
+        "valueInteger": {
+          "title": "ECOG performance status integer grade (`0..=4`)",
+          "description": "ECOG performance status integer grade (`0..=4`).",
+          "$ref": "#/$defs/EcogScore",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "interpretation": {
+          "title": "Optional LOINC `LL529-9` interpretation (`LA9622-7`..`LA9626-8`)",
+          "description": "Optional LOINC `LL529-9` interpretation (`LA9622-7`..`LA9626-8`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "resourceType",
+        "status",
+        "category",
+        "code",
+        "subject",
+        "valueInteger"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeGeneStudiedComponent": {
+      "title": "Closed `gene-studied` component (`LOINC#48018-6`) on `Shc2OncologyMcodeGenomicVariant`",
+      "description": "Closed `gene-studied` component (`LOINC#48018-6`) on `Shc2OncologyMcodeGenomicVariant`.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "Always `LOINC#48018-6` (*Gene studied [ID]*)",
+          "description": "Always `LOINC#48018-6` (*Gene studied [ID]*).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "valueCodeableConcept": {
+          "title": "HGNC gene `CodeableConcept` (`http://www.genenames.org`, e.g. `HGNC:3236` EGFR)",
+          "description": "HGNC gene `CodeableConcept` (`http://www.genenames.org`, e.g. `HGNC:3236` EGFR).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        }
+      },
+      "required": [
+        "code",
+        "valueCodeableConcept"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeGenomicVariant": {
+      "title": "Closed FHIR R4 `Observation` (`shc2-oncology-mcode-genomic-variant`, derived from `mcode-genomic-variant`)",
+      "description": "Closed FHIR R4 `Observation` (`shc2-oncology-mcode-genomic-variant`, derived from `mcode-genomic-variant`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Observation\"`",
+          "description": "Always `\"Observation\"`.",
+          "const": "Observation"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2OncologyMcodeResourceMeta"
+        },
+        "status": {
+          "title": "Always `\"final\"`",
+          "description": "Always `\"final\"`.",
+          "const": "final"
+        },
+        "category": {
+          "title": "Category (`observation-category#laboratory`)",
+          "description": "Category (`observation-category#laboratory`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "code": {
+          "title": "Always `LOINC#69548-6` (*Genetic variant assessment*)",
+          "description": "Always `LOINC#69548-6` (*Genetic variant assessment*).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "subject": {
+          "title": "Reference to the `Patient` entry",
+          "description": "Reference to the `Patient` entry.",
+          "$ref": "#/$defs/Shc2OncologyMcodeReference"
+        },
+        "focus": {
+          "title": "Optional reference to `Shc2OncologyMcodePrimaryCancerCondition` (`1` entry)",
+          "description": "Optional reference to `Shc2OncologyMcodePrimaryCancerCondition` (`1` entry).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeReference"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "effectiveDateTime": {
+          "title": "Optional assay date",
+          "description": "Optional assay date.",
+          "$ref": "#/$defs/OncologyDate"
+        },
+        "valueCodeableConcept": {
+          "title": "Required LOINC `LL1971-2` variant presence status (`LA9633-4` Present, `LA9634-2` Absent, `LA11884-6` Indeterminate, `LA18198-4` No call) with optional clinical label `text`",
+          "description": "Required LOINC `LL1971-2` variant presence status (`LA9633-4` Present, `LA9634-2` Absent, `LA11884-6` Indeterminate, `LA18198-4` No call) with optional clinical label `text`.",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "note": {
+          "title": "Optional variant nomenclature readout note (`1` entry, e.g. `\"p.L858R (exon 21)\"`)",
+          "description": "Optional variant nomenclature readout note (`1` entry, e.g. `\"p.L858R (exon 21)\"`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeAnnotation"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "component": {
+          "title": "Required `gene-studied` component (`1` entry, `LOINC#48018-6` + HGNC `http://www.genenames.org` coding)",
+          "description": "Required `gene-studied` component (`1` entry, `LOINC#48018-6` + HGNC `http://www.genenames.org` coding).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeGeneStudiedComponent"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "resourceType",
+        "status",
+        "category",
+        "code",
+        "subject",
+        "valueCodeableConcept",
+        "component"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeIdentifier": {
+      "title": "Closed FHIR `Identifier` for `Bundle.identifier`",
+      "description": "Closed FHIR `Identifier` for `Bundle.identifier`.",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "Optional identifier system URI, `1..=128` UTF-8 bytes",
+          "description": "Optional identifier system URI, `1..=128` UTF-8 bytes.",
+          "type": "string",
+          "maxLength": 128
+        },
+        "value": {
+          "title": "Identifier value, `1..=128` UTF-8 bytes",
+          "description": "Identifier value, `1..=128` UTF-8 bytes.",
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeImmunotherapyFlag": {
+      "title": "Closed FHIR R4 `Flag` (`shc2-oncology-mcode-immunotherapy-flag`, `codec-derived` emergency irAE alert)",
+      "description": "Closed FHIR R4 `Flag` (`shc2-oncology-mcode-immunotherapy-flag`, `codec-derived` emergency irAE alert).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Flag\"`",
+          "description": "Always `\"Flag\"`.",
+          "const": "Flag"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata allowing `profile` and `codec-derived` `tag`",
+          "description": "Optional closed metadata allowing `profile` and `codec-derived` `tag`.",
+          "$ref": "#/$defs/Shc2OncologyMcodeDerivedMeta"
+        },
+        "status": {
+          "title": "Always `\"active\"`",
+          "description": "Always `\"active\"`.",
+          "const": "active"
+        },
+        "category": {
+          "title": "Category (`flag-category#drug`)",
+          "description": "Category (`flag-category#drug`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "code": {
+          "title": "Always `SNOMED#76334006` (*Immunological therapy*) with `\"IMMUNOTHERAPY ALERT (irAE risk): <regimen> - ...\"` text",
+          "description": "Always `SNOMED#76334006` (*Immunological therapy*) with `\"IMMUNOTHERAPY ALERT (irAE risk): <regimen> - ...\"` text.",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "subject": {
+          "title": "Reference to the `Patient` entry",
+          "description": "Reference to the `Patient` entry.",
+          "$ref": "#/$defs/Shc2OncologyMcodeReference"
+        },
+        "period": {
+          "title": "Exposure period matching the corresponding `MedicationStatement.effectivePeriod`",
+          "description": "Exposure period matching the corresponding `MedicationStatement.effectivePeriod`.",
+          "$ref": "#/$defs/Shc2OncologyMcodePeriod"
+        },
+        "author": {
+          "title": "Optional reference to the oncologist `Practitioner` or cancer center `Organization`",
+          "description": "Optional reference to the oncologist `Practitioner` or cancer center `Organization`.",
+          "$ref": "#/$defs/Shc2OncologyMcodeReference"
+        }
+      },
+      "required": [
+        "resourceType",
+        "status",
+        "category",
+        "code",
+        "subject",
+        "period"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeKarnofskyPerformanceStatus": {
+      "title": "Closed FHIR R4 `Observation` (`shc2-oncology-mcode-karnofsky-performance-status`, derived from `mcode-karnofsky-performance-status`)",
+      "description": "Closed FHIR R4 `Observation` (`shc2-oncology-mcode-karnofsky-performance-status`, derived from `mcode-karnofsky-performance-status`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Observation\"`",
+          "description": "Always `\"Observation\"`.",
+          "const": "Observation"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2OncologyMcodeResourceMeta"
+        },
+        "status": {
+          "title": "Always `\"final\"`",
+          "description": "Always `\"final\"`.",
+          "const": "final"
+        },
+        "category": {
+          "title": "Category (`observation-category#exam`)",
+          "description": "Category (`observation-category#exam`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "code": {
+          "title": "Always `LOINC#89243-0` (*Karnofsky Performance Status score*)",
+          "description": "Always `LOINC#89243-0` (*Karnofsky Performance Status score*).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "subject": {
+          "title": "Reference to the `Patient` entry",
+          "description": "Reference to the `Patient` entry.",
+          "$ref": "#/$defs/Shc2OncologyMcodeReference"
+        },
+        "effectiveDateTime": {
+          "title": "Optional assessment date",
+          "description": "Optional assessment date.",
+          "$ref": "#/$defs/OncologyDate"
+        },
+        "valueInteger": {
+          "title": "Karnofsky performance status integer score (`10..=100` in exact steps of `10`)",
+          "description": "Karnofsky performance status integer score (`10..=100` in exact steps of `10`).",
+          "$ref": "#/$defs/KarnofskyScore",
+          "minimum": 10,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "resourceType",
+        "status",
+        "category",
+        "code",
+        "subject",
+        "valueInteger"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeLateralityExtension": {
+      "title": "Closed `mcode-laterality-qualifier` extension (`mcode-laterality-qualifier-vs`: Left/Right/Bilateral/Midline)",
+      "description": "Closed `mcode-laterality-qualifier` extension (`mcode-laterality-qualifier-vs`: Left/Right/Bilateral/Midline).",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Always `\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-laterality-qualifier\"`",
+          "description": "Always `\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-laterality-qualifier\"`.",
+          "const": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-laterality-qualifier"
+        },
+        "valueCodeableConcept": {
+          "title": "SNOMED CT laterality qualifier (`7771000`, `24028007`, `51440002`, or `399488007`)",
+          "description": "SNOMED CT laterality qualifier (`7771000`, `24028007`, `51440002`, or `399488007`).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        }
+      },
+      "required": [
+        "url",
+        "valueCodeableConcept"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeMedicationStatement": {
+      "title": "Closed FHIR R4 `MedicationStatement` (`shc2-oncology-mcode-medication-statement`, excludes `entered-in-error`)",
+      "description": "Closed FHIR R4 `MedicationStatement` (`shc2-oncology-mcode-medication-statement`, excludes `entered-in-error`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"MedicationStatement\"`",
+          "description": "Always `\"MedicationStatement\"`.",
+          "const": "MedicationStatement"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2OncologyMcodeResourceMeta"
+        },
+        "extension": {
+          "title": "Required `mcode-procedure-intent` extension (`1` entry)",
+          "description": "Required `mcode-procedure-intent` extension (`1` entry).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeProcedureIntentExtension"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "status": {
+          "title": "Active or historical medication status (`entered-in-error` excluded)",
+          "description": "Active or historical medication status (`entered-in-error` excluded).",
+          "$ref": "#/$defs/TherapyStatus"
+        },
+        "statusReason": {
+          "title": "Optional termination/hold reason (`1` entry, aligned with `mcode-treatment-termination-reason-vs`)",
+          "description": "Optional termination/hold reason (`1` entry, aligned with `mcode-treatment-termination-reason-vs`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "medicationCodeableConcept": {
+          "title": "Regimen or antineoplastic medication `CodeableConcept`",
+          "description": "Regimen or antineoplastic medication `CodeableConcept`.",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "subject": {
+          "title": "Reference to the `Patient` entry",
+          "description": "Reference to the `Patient` entry.",
+          "$ref": "#/$defs/Shc2OncologyMcodeReference"
+        },
+        "effectivePeriod": {
+          "title": "Regimen effective period (`start` required, `end` optional)",
+          "description": "Regimen effective period (`start` required, `end` optional).",
+          "$ref": "#/$defs/Shc2OncologyMcodePeriod"
+        },
+        "reasonReference": {
+          "title": "Reference to `Shc2OncologyMcodePrimaryCancerCondition` (`1` entry)",
+          "description": "Reference to `Shc2OncologyMcodePrimaryCancerCondition` (`1` entry).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeReference"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "note": {
+          "title": "Optional cycle count (`\"Cycles: X/Y\"`, `\"Cycles completed: X\"`, `\"Cycles planned: Y\"`) and/or cumulative cardiotoxic exposure (`\"Cardiotoxic cumulative dose: ...\"`) annotations (`1..=2`)",
+          "description": "Optional cycle count (`\"Cycles: X/Y\"`, `\"Cycles completed: X\"`, `\"Cycles planned: Y\"`) and/or cumulative cardiotoxic exposure (`\"Cardiotoxic cumulative dose: ...\"`) annotations (`1..=2`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2OncologyMcodeAnnotation"
+          },
+          "minItems": 1,
+          "maxItems": 2
+        }
+      },
+      "required": [
+        "resourceType",
+        "extension",
+        "status",
+        "medicationCodeableConcept",
+        "subject",
+        "effectivePeriod",
+        "reasonReference"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeOrganization": {
+      "title": "Closed FHIR R4 `Organization` (`shc2-oncology-mcode-organization`, cancer center)",
+      "description": "Closed FHIR R4 `Organization` (`shc2-oncology-mcode-organization`, cancer center).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Organization\"`",
+          "description": "Always `\"Organization\"`.",
+          "const": "Organization"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2OncologyMcodeResourceMeta"
+        },
+        "name": {
+          "title": "Cancer center or oncology clinic name, `1..=160` UTF-8 bytes",
+          "description": "Cancer center or oncology clinic name, `1..=160` UTF-8 bytes.",
+          "type": "string",
+          "maxLength": 160
+        },
+        "telecom": {
+          "title": "Optional cancer center phone contact (`1` phone entry when present)",
+          "description": "Optional cancer center phone contact (`1` phone entry when present).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodePhoneContactPoint"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "resourceType",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodePatient": {
+      "title": "Closed FHIR R4 `Patient` (`shc2-oncology-mcode-patient`, derived from `mcode-cancer-patient`)",
+      "description": "Closed FHIR R4 `Patient` (`shc2-oncology-mcode-patient`, derived from `mcode-cancer-patient`). Required exactly once per Bundle (`resource:0` on decode).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Patient\"`",
+          "description": "Always `\"Patient\"`.",
+          "const": "Patient"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID (`\"0\"` on decoded output)",
+          "description": "Optional FHIR logical ID (`\"0\"` on decoded output).",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2OncologyMcodeResourceMeta"
+        },
+        "identifier": {
+          "title": "Patient identifier (`1` entry, required by `mcode-cancer-patient` / `us-core-patient`)",
+          "description": "Patient identifier (`1` entry, required by `mcode-cancer-patient` / `us-core-patient`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodePatientIdentifier"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "name": {
+          "title": "Patient name (`1` entry carrying `family` and `1..=6` `given` names)",
+          "description": "Patient name (`1` entry carrying `family` and `1..=6` `given` names).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodePatientName"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "gender": {
+          "title": "Patient administrative gender (required by `mcode-cancer-patient` / `us-core-patient`)",
+          "description": "Patient administrative gender (required by `mcode-cancer-patient` / `us-core-patient`).",
+          "$ref": "#/$defs/AdministrativeGender"
+        },
+        "birthDate": {
+          "title": "Patient date of birth (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD` in `1900..=2155`)",
+          "description": "Patient date of birth (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD` in `1900..=2155`).",
+          "$ref": "#/$defs/OncologyDate"
+        },
+        "managingOrganization": {
+          "title": "Optional reference to the cancer center `Organization` entry",
+          "description": "Optional reference to the cancer center `Organization` entry.",
+          "$ref": "#/$defs/Shc2OncologyMcodeReference"
+        }
+      },
+      "required": [
+        "resourceType",
+        "identifier",
+        "name",
+        "gender",
+        "birthDate"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodePatientIdentifier": {
+      "title": "Closed FHIR `Identifier` for `Patient.identifier` (requires both `system` and `value`)",
+      "description": "Closed FHIR `Identifier` for `Patient.identifier` (requires both `system` and `value`).",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "Identifier system URI, `1..=128` UTF-8 bytes",
+          "description": "Identifier system URI, `1..=128` UTF-8 bytes.",
+          "type": "string",
+          "maxLength": 128
+        },
+        "value": {
+          "title": "Identifier value, `1..=128` UTF-8 bytes",
+          "description": "Identifier value, `1..=128` UTF-8 bytes.",
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "system",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodePatientName": {
+      "title": "Closed `HumanName` for `Shc2OncologyMcodePatient` (`family` + `1..=6` `given`)",
+      "description": "Closed `HumanName` for `Shc2OncologyMcodePatient` (`family` + `1..=6` `given`).",
       "type": "object",
       "properties": {
         "family": {
-          "title": "Patient family (last) name (`Patient.name[0].family`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
-          "description": "Patient family (last) name (`Patient.name[0].family`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`).",
-          "examples": [
-            "Nakamura"
-          ],
+          "title": "Patient family (last) name, `1..=128` UTF-8 bytes",
+          "description": "Patient family (last) name, `1..=128` UTF-8 bytes.",
           "type": "string",
           "maxLength": 128
         },
         "given": {
-          "title": "Patient given (first/middle) names (`Patient.name[0].given`), `1..=6` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters (`< 0x20` or `0x7F`)",
-          "description": "Patient given (first/middle) names (`Patient.name[0].given`), `1..=6` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters (`< 0x20` or `0x7F`).",
-          "examples": [
-            [
-              "Kenji"
-            ]
-          ],
+          "title": "Patient given (first/middle) names, `1..=6` non-empty strings (`1..=64` UTF-8 bytes each)",
+          "description": "Patient given (first/middle) names, `1..=6` non-empty strings (`1..=64` UTF-8 bytes each).",
           "type": "array",
           "items": {
             "type": "string"
           },
           "minItems": 1,
           "maxItems": 6
-        },
-        "birthDate": {
-          "title": "Patient date of birth (`Patient.birthDate`) as `YYYY`, `YYYY-MM`, or `YYYY-MM-DD` in `1900..=2155`",
-          "description": "Patient date of birth (`Patient.birthDate`) as `YYYY`, `YYYY-MM`, or `YYYY-MM-DD` in `1900..=2155`.",
-          "$ref": "#/$defs/OncologyDate"
-        },
-        "gender": {
-          "title": "Optional administrative gender (`Patient.gender`)",
-          "description": "Optional administrative gender (`Patient.gender`). Omitted: not recorded.",
-          "$ref": "#/$defs/AdministrativeGender"
         }
       },
       "required": [
         "family",
-        "given",
-        "birthDate"
+        "given"
       ],
       "additionalProperties": false
     },
-    "OncologySummary": {
-      "title": "Root input model for an `oncology-mcode` card: portable oncology treatment, biomarker, radiation, surgery, and survivorship summary",
-      "description": "Root input model for an `oncology-mcode` card: portable oncology treatment, biomarker, radiation, surgery, and survivorship summary.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`) with sequential `fullUrl: \"resource:N\"` entries covering `Patient` (`resource:0`), optional `Practitioner`/`Organization`, primary and secondary `Condition`s, TNM Stage Group / ECOG / Karnofsky / Biomarker `Observation`s, systemic therapy `MedicationStatement`s (with `codec-derived` emergency immunotherapy `Flag`s), and radiation / surgical `Procedure`s.",
+    "Shc2OncologyMcodePeriod": {
+      "title": "Closed FHIR `Period` (`start` required, `end` optional)",
+      "description": "Closed FHIR `Period` (`start` required, `end` optional).",
       "type": "object",
       "properties": {
-        "patient": {
-          "title": "Patient demographics mapped to FHIR R4 `Patient` (`mcode-cancer-patient`) at `resource:0`",
-          "description": "Patient demographics mapped to FHIR R4 `Patient` (`mcode-cancer-patient`) at `resource:0`.",
-          "$ref": "#/$defs/OncologyPatient"
-        },
-        "oncologist": {
-          "title": "Optional primary oncologist and/or cancer center contact details",
-          "description": "Optional primary oncologist and/or cancer center contact details. Maps to `Practitioner` and/or `Organization` referenced by `Condition.recorder` and `Flag.author`. Omitted: no `Practitioner` or `Organization` resource is emitted.",
-          "$ref": "#/$defs/OncologistContact"
-        },
-        "primaryCancer": {
-          "title": "Primary cancer diagnosis, staging, and metastatic sites",
-          "description": "Primary cancer diagnosis, staging, and metastatic sites. Maps to `Condition` (`mcode-primary-cancer-condition`), optional TNM `Observation`, and secondary `Condition` resources.",
-          "$ref": "#/$defs/PrimaryCancer"
-        },
-        "ecog": {
-          "title": "Optional Eastern Cooperative Oncology Group (ECOG) performance status grade (`0..=4`)",
-          "description": "Optional Eastern Cooperative Oncology Group (ECOG) performance status grade (`0..=4`). Maps to `Observation` (`mcode-ecog-performance-status`, `LOINC#89247-1`, `valueInteger`). Omitted: not recorded.",
-          "$ref": "#/$defs/EcogScore",
-          "minimum": 0,
-          "maximum": 4
-        },
-        "ecogDate": {
-          "title": "Optional assessment date for `ecog` and/or `karnofsky` (`Observation.effectiveDateTime`)",
-          "description": "Optional assessment date for `ecog` and/or `karnofsky` (`Observation.effectiveDateTime`). Cross-field rule: MUST NOT be provided unless `ecog` or `karnofsky` is present. Omitted: `effectiveDateTime` is omitted on performance status observations.",
+        "start": {
+          "title": "Period start date (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`)",
+          "description": "Period start date (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`).",
           "$ref": "#/$defs/OncologyDate"
         },
-        "karnofsky": {
-          "title": "Optional Karnofsky Performance Status score (`10..=100` in exact steps of `10`)",
-          "description": "Optional Karnofsky Performance Status score (`10..=100` in exact steps of `10`). Maps to `Observation` (`mcode-karnofsky-performance-status`, `LOINC#89243-0`, `valueInteger`). Omitted: not recorded.",
-          "$ref": "#/$defs/KarnofskyScore",
-          "minimum": 10,
-          "maximum": 100
-        },
-        "biomarkers": {
-          "title": "Optional somatic and molecular tumor biomarkers (`0..=24` entries, emitted in input order)",
-          "description": "Optional somatic and molecular tumor biomarkers (`0..=24` entries, emitted in input order). Each entry maps to a tumor marker / somatic variant `Observation` (`mcode-tumor-marker-test`). Omitted or `[]`: no biomarker observations emitted.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/BiomarkerResult"
-          },
-          "minItems": 0,
-          "maxItems": 24
-        },
-        "regimens": {
-          "title": "Optional systemic antineoplastic therapy regimens (`0..=12` entries, emitted in input order)",
-          "description": "Optional systemic antineoplastic therapy regimens (`0..=12` entries, emitted in input order). Each entry maps to a `MedicationStatement` (`mcode-cancer-related-medication-statement`); entries with `immunotherapyAlert: true` also synthesize a `codec-derived` emergency `Flag`. Omitted or `[]`: no therapy resources emitted.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/SystemicRegimen"
-          },
-          "minItems": 0,
-          "maxItems": 12
-        },
-        "radiation": {
-          "title": "Optional radiation therapy courses (`0..=6` entries, emitted in input order)",
-          "description": "Optional radiation therapy courses (`0..=6` entries, emitted in input order). Each entry maps to a `Procedure` (`mcode-radiotherapy-course-summary`, `SNOMED#1287742003`). Omitted or `[]`: no radiation procedures emitted.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/RadiationCourse"
-          },
-          "minItems": 0,
-          "maxItems": 6
-        },
-        "surgeries": {
-          "title": "Optional cancer-related surgical procedures (`0..=6` entries, emitted in input order)",
-          "description": "Optional cancer-related surgical procedures (`0..=6` entries, emitted in input order). Each entry maps to a `Procedure` (`mcode-cancer-related-surgical-procedure`, `SNOMED#387713003`). Omitted or `[]`: no surgical procedures emitted.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/CancerSurgery"
-          },
-          "minItems": 0,
-          "maxItems": 6
-        },
-        "shlink": {
-          "title": "Optional embedded SMART Health Link pointing to the full NGS genomics report, pathology PDF, or tumor board records",
-          "description": "Optional embedded SMART Health Link pointing to the full NGS genomics report, pathology PDF, or tumor board records. Omitted: `shc_decode` emits a bare FHIR R4 `Bundle`. Present: `shc_decode` emits a card contents object `{\"bundle\": <Bundle>, \"shlink\": <ShLink>}`.",
-          "$ref": "#/$defs/ShLink"
+        "end": {
+          "title": "Optional period end date (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`)",
+          "description": "Optional period end date (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`).",
+          "$ref": "#/$defs/OncologyDate"
         }
       },
       "required": [
-        "patient",
-        "primaryCancer"
+        "start"
       ],
       "additionalProperties": false
     },
-    "PrimaryCancer": {
-      "title": "Primary cancer condition (`Condition` with profile `mcode-primary-cancer-condition`), optional TNM staging, and optional metastatic sites",
-      "description": "Primary cancer condition (`Condition` with profile `mcode-primary-cancer-condition`), optional TNM staging, and optional metastatic sites.",
+    "Shc2OncologyMcodePhoneContactPoint": {
+      "title": "Closed phone `ContactPoint` (`system: \"phone\"`, `value`)",
+      "description": "Closed phone `ContactPoint` (`system: \"phone\"`, `value`).",
       "type": "object",
       "properties": {
-        "site": {
-          "title": "Primary cancer site category (`5`-bit built-in enum of 23 major cancer sites + `\"other\"` escape) or a full FHIR R4 `CodeableConcept` escape (`Condition.code`) for malignancies outside the built-in table (e.g., carrying SNOMED CT, ICD-10-CM, and ICD-O-3 codings or text-only `{ text }`)",
-          "description": "Primary cancer site category (`5`-bit built-in enum of 23 major cancer sites + `\"other\"` escape) or a full FHIR R4 `CodeableConcept` escape (`Condition.code`) for malignancies outside the built-in table (e.g., carrying SNOMED CT, ICD-10-CM, and ICD-O-3 codings or text-only `{ text }`). Built-in slugs supply default SNOMED CT, ICD-10-CM, and body-site codings when custom overrides are omitted.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CancerSite"
-            },
-            {
-              "$ref": "#/$defs/CodeableConcept"
-            }
-          ]
+        "system": {
+          "title": "Always `\"phone\"`",
+          "description": "Always `\"phone\"`.",
+          "const": "phone"
         },
-        "bodySite": {
-          "title": "Optional explicit anatomic body site (`Condition.bodySite[0]`) as a FHIR R4 `CodeableConcept` (e.g., SNOMED CT or ICD-O-3 topography coding and/or plain text)",
-          "description": "Optional explicit anatomic body site (`Condition.bodySite[0]`) as a FHIR R4 `CodeableConcept` (e.g., SNOMED CT or ICD-O-3 topography coding and/or plain text). When present, replaces the built-in site's default `Condition.bodySite[0]` coding/text while preserving any `laterality` qualifier extension. Omitted: hydrates built-in site body structure when available.",
-          "$ref": "#/$defs/CodeableConcept"
-        },
-        "icd10Code": {
-          "title": "Optional specific ICD-10-CM diagnosis code (`Condition.code.coding[icd10].code`), `1..=16` UTF-8 bytes",
-          "description": "Optional specific ICD-10-CM diagnosis code (`Condition.code.coding[icd10].code`), `1..=16` UTF-8 bytes. Overrides the site's built-in ICD-10-CM code (e.g., `\"C34.11\"` instead of default `\"C34.90\"`), or appends an ICD-10-CM coding when `site` is a `CodeableConcept`. Omitted: hydrates the site's built-in ICD-10-CM code (or omits ICD-10-CM when `site` is `\"other\"` or a `CodeableConcept`).",
-          "examples": [
-            "C34.11",
-            "C50.412"
-          ],
+        "value": {
+          "title": "Telephone number, `1..=40` UTF-8 bytes",
+          "description": "Telephone number, `1..=40` UTF-8 bytes.",
           "type": "string",
-          "maxLength": 16
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "system",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodePractitioner": {
+      "title": "Closed FHIR R4 `Practitioner` (`shc2-oncology-mcode-practitioner`, primary oncologist)",
+      "description": "Closed FHIR R4 `Practitioner` (`shc2-oncology-mcode-practitioner`, primary oncologist).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Practitioner\"`",
+          "description": "Always `\"Practitioner\"`.",
+          "const": "Practitioner"
         },
-        "snomedCode": {
-          "title": "Optional specific SNOMED CT disorder code (`Condition.code.coding[snomed].code`), `1..=20` ASCII digits",
-          "description": "Optional specific SNOMED CT disorder code (`Condition.code.coding[snomed].code`), `1..=20` ASCII digits. Overrides the site's built-in SNOMED CT code, or appends a SNOMED CT coding when `site` is a `CodeableConcept`. Omitted: hydrates the site's built-in SNOMED CT code.",
-          "examples": [
-            "254637007"
-          ],
-          "$ref": "#/$defs/SnomedCode",
-          "maxLength": 20
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
         },
-        "histology": {
-          "title": "Optional histology / morphology description (`Condition.code.text`), `1..=160` UTF-8 bytes",
-          "description": "Optional histology / morphology description (`Condition.code.text`), `1..=160` UTF-8 bytes. Omitted: `Condition.code.text` uses the site's built-in clinical display name (or `site.text` when `site` is a `CodeableConcept`).",
-          "examples": [
-            "Lung adenocarcinoma",
-            "Invasive ductal carcinoma, Grade 2"
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2OncologyMcodeResourceMeta"
+        },
+        "name": {
+          "title": "Oncologist display name (`1` entry with `text`)",
+          "description": "Oncologist display name (`1` entry with `text`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeTextHumanName"
+            }
           ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "telecom": {
+          "title": "Optional oncologist triage phone contact (`1` phone entry when present)",
+          "description": "Optional oncologist triage phone contact (`1` phone entry when present).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodePhoneContactPoint"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "resourceType",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodePrimaryBodySite": {
+      "title": "Closed `Condition.bodySite` entry with optional `mcode-laterality-qualifier` extension",
+      "description": "Closed `Condition.bodySite` entry with optional `mcode-laterality-qualifier` extension.",
+      "type": "object",
+      "properties": {
+        "extension": {
+          "title": "Optional `mcode-laterality-qualifier` extension (`1` entry when present)",
+          "description": "Optional `mcode-laterality-qualifier` extension (`1` entry when present).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeLateralityExtension"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "coding": {
+          "title": "Optional array of `1..=4` closed `Coding` entries",
+          "description": "Optional array of `1..=4` closed `Coding` entries.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2OncologyMcodeCoding"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "text": {
+          "title": "Optional plain-text body site label, `1..=160` UTF-8 bytes",
+          "description": "Optional plain-text body site label, `1..=160` UTF-8 bytes.",
           "type": "string",
           "maxLength": 160
-        },
-        "laterality": {
-          "title": "Optional anatomic laterality (`Condition.bodySite[0]` `mcode-laterality-qualifier` extension): built-in `Laterality` slug or any FHIR R4 `CodeableConcept` escape",
-          "description": "Optional anatomic laterality (`Condition.bodySite[0]` `mcode-laterality-qualifier` extension): built-in `Laterality` slug or any FHIR R4 `CodeableConcept` escape. Omitted: not recorded.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Laterality"
-            },
-            {
-              "$ref": "#/$defs/CodeableConcept"
-            }
-          ]
-        },
-        "diagnosisDate": {
-          "title": "Date of initial cancer diagnosis (`Condition.onsetDateTime`)",
-          "description": "Date of initial cancer diagnosis (`Condition.onsetDateTime`).",
-          "$ref": "#/$defs/OncologyDate"
-        },
-        "clinicalStatus": {
-          "title": "Current clinical status of the primary malignancy (`Condition.clinicalStatus`, full FHIR R4 `condition-clinical` ValueSet)",
-          "description": "Current clinical status of the primary malignancy (`Condition.clinicalStatus`, full FHIR R4 `condition-clinical` ValueSet).",
-          "$ref": "#/$defs/CancerClinicalStatus"
-        },
-        "staging": {
-          "title": "Optional AJCC TNM staging details",
-          "description": "Optional AJCC TNM staging details. Maps to `Condition.stage[0]` (referencing the TNM `Observation`) and a standalone `Observation` (`mcode-tnm-stage-group`, `LOINC#21908-9` clinical or `LOINC#21902-2` pathologic). Omitted: not recorded.",
-          "$ref": "#/$defs/CancerStaging"
-        },
-        "metastaticSites": {
-          "title": "Optional distant metastatic sites (`0..=8` unique strings, each `1..=64` UTF-8 bytes)",
-          "description": "Optional distant metastatic sites (`0..=8` unique strings, each `1..=64` UTF-8 bytes). Built-in slugs (`\"bone\"`, `\"liver\"`, `\"brain\"`, `\"lung\"`, `\"adrenal\"`, `\"lymph-node\"`, `\"pleura\"`, `\"peritoneum\"`, `\"skin\"`) pack in 4 bits and hydrate ICD-10-CM + SNOMED CT codings; any other string uses the custom escape + string pool. Each entry emits a secondary `Condition` (`mcode-secondary-cancer-condition`, `SNOMED#128462008`).",
-          "examples": [
-            [
-              "bone",
-              "brain"
-            ]
-          ],
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/MetastaticSite"
-          },
-          "minItems": 0,
-          "maxItems": 8
         }
       },
-      "required": [
-        "site",
-        "diagnosisDate",
-        "clinicalStatus"
-      ],
       "additionalProperties": false
     },
-    "RadiationCourse": {
-      "title": "Radiation therapy course summary mapped to FHIR R4 `Procedure` (`mcode-radiotherapy-course-summary`, `SNOMED#1287742003`)",
-      "description": "Radiation therapy course summary mapped to FHIR R4 `Procedure` (`mcode-radiotherapy-course-summary`, `SNOMED#1287742003`).",
+    "Shc2OncologyMcodePrimaryCancerCondition": {
+      "title": "Closed FHIR R4 `Condition` (`shc2-oncology-mcode-primary-cancer-condition`, derived from `mcode-primary-cancer-condition`)",
+      "description": "Closed FHIR R4 `Condition` (`shc2-oncology-mcode-primary-cancer-condition`, derived from `mcode-primary-cancer-condition`).",
       "type": "object",
       "properties": {
-        "targetSite": {
-          "title": "Anatomic target volume or treatment site (`Procedure.bodySite[0].text`), `1..=128` UTF-8 bytes",
-          "description": "Anatomic target volume or treatment site (`Procedure.bodySite[0].text`), `1..=128` UTF-8 bytes.",
-          "examples": [
-            "Left whole breast",
-            "Right temporal brain metastasis"
-          ],
-          "type": "string",
-          "maxLength": 128
+        "resourceType": {
+          "title": "Always `\"Condition\"`",
+          "description": "Always `\"Condition\"`.",
+          "const": "Condition"
         },
-        "modality": {
-          "title": "Radiation delivery modality (`mcode-radiotherapy-modality-and-technique` extension): built-in `RadiationModality` slug or any FHIR R4 `CodeableConcept` escape",
-          "description": "Radiation delivery modality (`mcode-radiotherapy-modality-and-technique` extension): built-in `RadiationModality` slug or any FHIR R4 `CodeableConcept` escape.",
-          "anyOf": [
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2OncologyMcodeResourceMeta"
+        },
+        "clinicalStatus": {
+          "title": "Primary cancer clinical status (`condition-clinical` ValueSet)",
+          "description": "Primary cancer clinical status (`condition-clinical` ValueSet).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "verificationStatus": {
+          "title": "Verification status (`condition-ver-status#confirmed`)",
+          "description": "Verification status (`condition-ver-status#confirmed`).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "category": {
+          "title": "Category (`condition-category#problem-list-item`)",
+          "description": "Category (`condition-category#problem-list-item`).",
+          "type": "array",
+          "prefixItems": [
             {
-              "$ref": "#/$defs/RadiationModality"
-            },
-            {
-              "$ref": "#/$defs/CodeableConcept"
+              "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
             }
-          ]
-        },
-        "totalDoseCgy": {
-          "title": "Total delivered radiation dose as an exact integer in centigray (`cGy`, `1..=50000`, where `5000` = `50 Gy` and `5040` = `50.4 Gy`)",
-          "description": "Total delivered radiation dose as an exact integer in centigray (`cGy`, `1..=50000`, where `5000` = `50 Gy` and `5040` = `50.4 Gy`). Maps to `mcode-radiotherapy-dose-delivered-to-volume` (`UCUM#cGy`) and exact decimal Gy in `Procedure.note`.",
-          "examples": [
-            5000
           ],
-          "type": "number",
-          "minimum": 1,
-          "maximum": 50000
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
         },
-        "fractions": {
-          "title": "Total number of radiation treatment fractions/sessions (`1..=100`)",
-          "description": "Total number of radiation treatment fractions/sessions (`1..=100`). Maps to `mcode-radiotherapy-sessions` (`valueUnsignedInt`).",
-          "examples": [
-            25
+        "code": {
+          "title": "Primary cancer disorder code (SNOMED CT, optional ICD-10-CM, and histology/description `text`)",
+          "description": "Primary cancer disorder code (SNOMED CT, optional ICD-10-CM, and histology/description `text`).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "bodySite": {
+          "title": "Optional primary anatomic body site with optional `mcode-laterality-qualifier` extension",
+          "description": "Optional primary anatomic body site with optional `mcode-laterality-qualifier` extension.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodePrimaryBodySite"
+            }
           ],
-          "type": "number",
-          "minimum": 1,
-          "maximum": 100
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
         },
-        "startDate": {
-          "title": "Course start date (`Procedure.performedPeriod.start`)",
-          "description": "Course start date (`Procedure.performedPeriod.start`).",
+        "subject": {
+          "title": "Reference to the `Patient` entry",
+          "description": "Reference to the `Patient` entry.",
+          "$ref": "#/$defs/Shc2OncologyMcodeReference"
+        },
+        "onsetDateTime": {
+          "title": "Initial cancer diagnosis date (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`)",
+          "description": "Initial cancer diagnosis date (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`).",
           "$ref": "#/$defs/OncologyDate"
         },
-        "endDate": {
-          "title": "Optional course end date (`Procedure.performedPeriod.end`)",
-          "description": "Optional course end date (`Procedure.performedPeriod.end`). Present: `Procedure.status = \"completed\"`. Omitted: `Procedure.status = \"in-progress\"`.",
-          "$ref": "#/$defs/OncologyDate"
+        "recorder": {
+          "title": "Optional reference to the oncologist `Practitioner` entry",
+          "description": "Optional reference to the oncologist `Practitioner` entry.",
+          "$ref": "#/$defs/Shc2OncologyMcodeReference"
+        },
+        "stage": {
+          "title": "Optional stage summary linking to the `Shc2OncologyMcodeTnmStageGroup` Observation",
+          "description": "Optional stage summary linking to the `Shc2OncologyMcodeTnmStageGroup` Observation.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeConditionStage"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
         }
       },
       "required": [
-        "targetSite",
-        "modality",
-        "totalDoseCgy",
-        "fractions",
-        "startDate"
+        "resourceType",
+        "clinicalStatus",
+        "verificationStatus",
+        "category",
+        "code",
+        "subject",
+        "onsetDateTime"
       ],
       "additionalProperties": false
     },
-    "RadiationModality": {
-      "title": "Radiation delivery modality (`http://snomed.info/sct`, CodeX RT `mcode-radiotherapy-modality`)",
-      "description": "Radiation delivery modality (`http://snomed.info/sct`, CodeX RT `mcode-radiotherapy-modality`).",
-      "type": "string",
-      "oneOf": [
-        {
-          "const": "external-beam-imrt",
-          "description": "External beam photon radiation therapy (IMRT / VMAT / 3D-CRT).",
-          "$comment": "concept http://snomed.info/sct|1156506007"
-        },
-        {
-          "const": "sbrt",
-          "description": "Stereotactic body radiation therapy / radiosurgery (SBRT / SRS).",
-          "$comment": "concept http://snomed.info/sct|445432005"
-        },
-        {
-          "const": "proton",
-          "description": "External beam proton therapy.",
-          "$comment": "concept http://snomed.info/sct|10611004"
-        },
-        {
-          "const": "brachytherapy",
-          "description": "Internal brachytherapy.",
-          "$comment": "concept http://snomed.info/sct|152198000"
-        },
-        {
-          "const": "radiopharmaceutical",
-          "description": "Systemic radiopharmaceutical / radionuclide therapy.",
-          "$comment": "concept http://snomed.info/sct|399315003"
-        }
-      ]
-    },
-    "ShLink": {
-      "title": "Optional embedded SMART Health Link carried alongside the FHIR `Bundle` in card contents (`{\"bundle\": <Bundle>, \"shlink\": <ShLink>}`) via `shc2-codec-kit::shlink`",
-      "description": "Optional embedded SMART Health Link carried alongside the FHIR `Bundle` in card contents (`{\"bundle\": <Bundle>, \"shlink\": <ShLink>}`) via `shc2-codec-kit::shlink`.",
+    "Shc2OncologyMcodeProcedureIntentExtension": {
+      "title": "Closed `mcode-procedure-intent` extension on `Shc2OncologyMcodeMedicationStatement`",
+      "description": "Closed `mcode-procedure-intent` extension on `Shc2OncologyMcodeMedicationStatement`.",
       "type": "object",
       "properties": {
         "url": {
-          "title": "Manifest or JWE URL (`1..=512` UTF-8 bytes, no ASCII control characters)",
-          "description": "Manifest or JWE URL (`1..=512` UTF-8 bytes, no ASCII control characters). Leading `\"https://\"` is elided to a 1-bit flag on the wire.",
-          "examples": [
-            "https://lab.smarthealth.cards/demo-shl/oncology-ngs-full.jwe"
-          ],
-          "type": "string",
-          "maxLength": 512
+          "title": "Always `\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent\"`",
+          "description": "Always `\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent\"`.",
+          "const": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent"
         },
-        "key": {
-          "title": "Exact 43-character unpadded base64url encoding of the 32-byte symmetric decryption key (packed as 32 raw bytes outside the string pool; trailing 2 pad bits MUST be zero)",
-          "description": "Exact 43-character unpadded base64url encoding of the 32-byte symmetric decryption key (packed as 32 raw bytes outside the string pool; trailing 2 pad bits MUST be zero).",
-          "examples": [
-            "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
-          ],
-          "$ref": "#/$defs/Base64UrlKey32"
+        "valueCodeableConcept": {
+          "title": "Treatment intent `CodeableConcept` (SNOMED CT curative/adjuvant/neoadjuvant/palliative/maintenance or escape)",
+          "description": "Treatment intent `CodeableConcept` (SNOMED CT curative/adjuvant/neoadjuvant/palliative/maintenance or escape).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        }
+      },
+      "required": [
+        "url",
+        "valueCodeableConcept"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeRadiotherapyCourseSummary": {
+      "title": "Closed FHIR R4 `Procedure` (`shc2-oncology-mcode-radiotherapy-course-summary`, derived from `mcode-radiotherapy-course-summary`)",
+      "description": "Closed FHIR R4 `Procedure` (`shc2-oncology-mcode-radiotherapy-course-summary`, derived from `mcode-radiotherapy-course-summary`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Procedure\"`",
+          "description": "Always `\"Procedure\"`.",
+          "const": "Procedure"
         },
-        "exp": {
-          "title": "Optional expiration timestamp as UNIX epoch seconds (`0..=2^53 - 1`, ULEB128 on wire)",
-          "description": "Optional expiration timestamp as UNIX epoch seconds (`0..=2^53 - 1`, ULEB128 on wire). Omitted: no expiration encoded.",
-          "examples": [
-            1800000000
-          ],
-          "type": "number",
-          "minimum": 0
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
         },
-        "flag": {
-          "title": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 bits)",
-          "description": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 bits). Omitted: not recorded.",
-          "examples": [
-            "LP"
-          ],
-          "type": "string",
-          "maxLength": 16
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2OncologyMcodeResourceMeta"
         },
-        "label": {
-          "title": "Optional human-readable label (`1..=128` UTF-8 bytes)",
-          "description": "Optional human-readable label (`1..=128` UTF-8 bytes). Omitted: not recorded.",
-          "examples": [
-            "Full NGS Genomics & Tumor Board Packet"
+        "extension": {
+          "title": "Required 3 mCODE radiotherapy extensions: `mcode-radiotherapy-sessions`, `mcode-radiotherapy-dose-delivered-to-volume`, and `mcode-radiotherapy-modality-and-technique`",
+          "description": "Required 3 mCODE radiotherapy extensions: `mcode-radiotherapy-sessions`, `mcode-radiotherapy-dose-delivered-to-volume`, and `mcode-radiotherapy-modality-and-technique`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2OncologyMcodeRadiotherapyExtension"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "status": {
+          "title": "`\"completed\"` (when `performedPeriod.end` is present) or `\"in-progress\"` (when omitted)",
+          "description": "`\"completed\"` (when `performedPeriod.end` is present) or `\"in-progress\"` (when omitted).",
+          "$ref": "#/$defs/RadiotherapyStatus"
+        },
+        "category": {
+          "title": "Optional category (`SNOMED#108290001` Radiation oncology AND/OR radiotherapy)",
+          "description": "Optional category (`SNOMED#108290001` Radiation oncology AND/OR radiotherapy).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "code": {
+          "title": "Radiotherapy course code (`SNOMED#1217123003` Radiotherapy course of treatment + `text`)",
+          "description": "Radiotherapy course code (`SNOMED#1217123003` Radiotherapy course of treatment + `text`).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "subject": {
+          "title": "Reference to the `Patient` entry",
+          "description": "Reference to the `Patient` entry.",
+          "$ref": "#/$defs/Shc2OncologyMcodeReference"
+        },
+        "performedPeriod": {
+          "title": "Course treatment period (`start` required, `end` optional)",
+          "description": "Course treatment period (`start` required, `end` optional).",
+          "$ref": "#/$defs/Shc2OncologyMcodePeriod"
+        },
+        "reasonReference": {
+          "title": "Reference to `Shc2OncologyMcodePrimaryCancerCondition` (`1` entry)",
+          "description": "Reference to `Shc2OncologyMcodePrimaryCancerCondition` (`1` entry).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeReference"
+            }
           ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "bodySite": {
+          "title": "Optional target anatomic site (`1` entry whose `text` matches the paired `RadiotherapyVolume.description`)",
+          "description": "Optional target anatomic site (`1` entry whose `text` matches the paired `RadiotherapyVolume.description`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "note": {
+          "title": "Optional human-readable dose summary note (`\"Total dose: <Gy> Gy (<cGy> cGy) in <N> fractions (...).\"`)",
+          "description": "Optional human-readable dose summary note (`\"Total dose: <Gy> Gy (<cGy> cGy) in <N> fractions (...).\"`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeAnnotation"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "resourceType",
+        "extension",
+        "status",
+        "code",
+        "subject",
+        "performedPeriod",
+        "reasonReference"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeRadiotherapyExtension": {
+      "title": "Discriminated union of the 3 canonical mCODE 4.0.0 extensions on `Shc2OncologyMcodeRadiotherapyCourseSummary`",
+      "description": "Discriminated union of the 3 canonical mCODE 4.0.0 extensions on `Shc2OncologyMcodeRadiotherapyCourseSummary`.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Shc2OncologyMcodeRtSessionsExtension"
+        },
+        {
+          "$ref": "#/$defs/Shc2OncologyMcodeRtDoseExtension"
+        },
+        {
+          "$ref": "#/$defs/Shc2OncologyMcodeRtModalityAndTechniqueExtension"
+        }
+      ]
+    },
+    "Shc2OncologyMcodeRadiotherapyVolume": {
+      "title": "Closed FHIR R4 `BodyStructure` (`shc2-oncology-mcode-radiotherapy-volume`, derived from `mcode-radiotherapy-volume`)",
+      "description": "Closed FHIR R4 `BodyStructure` (`shc2-oncology-mcode-radiotherapy-volume`, derived from `mcode-radiotherapy-volume`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"BodyStructure\"`",
+          "description": "Always `\"BodyStructure\"`.",
+          "const": "BodyStructure"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2OncologyMcodeResourceMeta"
+        },
+        "description": {
+          "title": "Target anatomic volume description, `1..=128` UTF-8 bytes",
+          "description": "Target anatomic volume description, `1..=128` UTF-8 bytes.",
           "type": "string",
           "maxLength": 128
+        },
+        "patient": {
+          "title": "Reference to the `Patient` entry",
+          "description": "Reference to the `Patient` entry.",
+          "$ref": "#/$defs/Shc2OncologyMcodeReference"
+        }
+      },
+      "required": [
+        "resourceType",
+        "description",
+        "patient"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeReference": {
+      "title": "Closed FHIR `Reference` carrying only `reference`",
+      "description": "Closed FHIR `Reference` carrying only `reference`.",
+      "type": "object",
+      "properties": {
+        "reference": {
+          "title": "Internal Bundle reference (`fullUrl` such as `\"resource:0\"` / `\"urn:uuid:...\"` or `\"ResourceType/id\"`)",
+          "description": "Internal Bundle reference (`fullUrl` such as `\"resource:0\"` / `\"urn:uuid:...\"` or `\"ResourceType/id\"`).",
+          "type": "string",
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "reference"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeRelatedConditionExtension": {
+      "title": "Closed `condition-related` extension linking secondary cancer to primary cancer",
+      "description": "Closed `condition-related` extension linking secondary cancer to primary cancer.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Always `\"http://hl7.org/fhir/StructureDefinition/condition-related\"`",
+          "description": "Always `\"http://hl7.org/fhir/StructureDefinition/condition-related\"`.",
+          "const": "http://hl7.org/fhir/StructureDefinition/condition-related"
+        },
+        "valueReference": {
+          "title": "Reference to `Shc2OncologyMcodePrimaryCancerCondition`",
+          "description": "Reference to `Shc2OncologyMcodePrimaryCancerCondition`.",
+          "$ref": "#/$defs/Shc2OncologyMcodeReference"
+        }
+      },
+      "required": [
+        "url",
+        "valueReference"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeResourceMeta": {
+      "title": "Closed resource `Meta` carrying only `profile`",
+      "description": "Closed resource `Meta` carrying only `profile`.",
+      "type": "object",
+      "properties": {
+        "profile": {
+          "title": "Non-empty array of declared profile canonical URLs",
+          "description": "Non-empty array of declared profile canonical URLs.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "profile"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeRtDoseExtension": {
+      "title": "Closed `mcode-radiotherapy-dose-delivered-to-volume` complex extension",
+      "description": "Closed `mcode-radiotherapy-dose-delivered-to-volume` complex extension.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Always `\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-dose-delivered-to-volume\"`",
+          "description": "Always `\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-dose-delivered-to-volume\"`.",
+          "const": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-dose-delivered-to-volume"
+        },
+        "extension": {
+          "title": "Sub-extensions: required `volume`, required `totalDoseDelivered`, optional `fractionsDelivered`",
+          "description": "Sub-extensions: required `volume`, required `totalDoseDelivered`, optional `fractionsDelivered`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2OncologyMcodeRtDoseSubExtension"
+          },
+          "minItems": 2,
+          "maxItems": 3
+        }
+      },
+      "required": [
+        "url",
+        "extension"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeRtDoseSubExtension": {
+      "title": "Sub-extensions inside `mcode-radiotherapy-dose-delivered-to-volume`",
+      "description": "Sub-extensions inside `mcode-radiotherapy-dose-delivered-to-volume`.",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "url": {
+              "title": "Always `\"volume\"`",
+              "description": "Always `\"volume\"`.",
+              "const": "volume"
+            },
+            "valueReference": {
+              "title": "Reference to the paired `Shc2OncologyMcodeRadiotherapyVolume` (`BodyStructure`)",
+              "description": "Reference to the paired `Shc2OncologyMcodeRadiotherapyVolume` (`BodyStructure`).",
+              "$ref": "#/$defs/Shc2OncologyMcodeReference"
+            }
+          },
+          "required": [
+            "url",
+            "valueReference"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "url": {
+              "title": "Always `\"totalDoseDelivered\"`",
+              "description": "Always `\"totalDoseDelivered\"`.",
+              "const": "totalDoseDelivered"
+            },
+            "valueQuantity": {
+              "title": "Delivered physical radiation dose in UCUM `cGy` (`1..=50000`, per mCODE 4.0.0 `patternQuantity`)",
+              "description": "Delivered physical radiation dose in UCUM `cGy` (`1..=50000`, per mCODE 4.0.0 `patternQuantity`).",
+              "$ref": "#/$defs/Shc2OncologyMcodeCgyQuantity"
+            }
+          },
+          "required": [
+            "url",
+            "valueQuantity"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "url": {
+              "title": "Always `\"fractionsDelivered\"`",
+              "description": "Always `\"fractionsDelivered\"`.",
+              "const": "fractionsDelivered"
+            },
+            "valueUnsignedInt": {
+              "title": "Fractions delivered to this volume (`1..=100`, matching `mcode-radiotherapy-sessions`)",
+              "description": "Fractions delivered to this volume (`1..=100`, matching `mcode-radiotherapy-sessions`).",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "required": [
+            "url",
+            "valueUnsignedInt"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Shc2OncologyMcodeRtModTechSubExtension": {
+      "title": "Sub-extensions inside `mcode-radiotherapy-modality-and-technique`",
+      "description": "Sub-extensions inside `mcode-radiotherapy-modality-and-technique`.",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "url": {
+              "title": "Always `\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality\"`",
+              "description": "Always `\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality\"`.",
+              "const": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality"
+            },
+            "valueCodeableConcept": {
+              "title": "Radiotherapy modality `CodeableConcept` (`mcode-radiotherapy-modality-vs`)",
+              "description": "Radiotherapy modality `CodeableConcept` (`mcode-radiotherapy-modality-vs`).",
+              "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+            }
+          },
+          "required": [
+            "url",
+            "valueCodeableConcept"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "url": {
+              "title": "Always `\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-technique\"`",
+              "description": "Always `\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-technique\"`.",
+              "const": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-technique"
+            },
+            "valueCodeableConcept": {
+              "title": "Radiotherapy technique `CodeableConcept` (`mcode-radiotherapy-technique-vs`)",
+              "description": "Radiotherapy technique `CodeableConcept` (`mcode-radiotherapy-technique-vs`).",
+              "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+            }
+          },
+          "required": [
+            "url",
+            "valueCodeableConcept"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Shc2OncologyMcodeRtModalityAndTechniqueExtension": {
+      "title": "Closed `mcode-radiotherapy-modality-and-technique` complex extension",
+      "description": "Closed `mcode-radiotherapy-modality-and-technique` complex extension.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Always `\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality-and-technique\"`",
+          "description": "Always `\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality-and-technique\"`.",
+          "const": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality-and-technique"
+        },
+        "extension": {
+          "title": "Canonical full-URL sub-extensions (`mcode-radiotherapy-modality` and optional `mcode-radiotherapy-technique`)",
+          "description": "Canonical full-URL sub-extensions (`mcode-radiotherapy-modality` and optional `mcode-radiotherapy-technique`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2OncologyMcodeRtModTechSubExtension"
+          },
+          "minItems": 1,
+          "maxItems": 2
+        }
+      },
+      "required": [
+        "url",
+        "extension"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeRtSessionsExtension": {
+      "title": "Closed `mcode-radiotherapy-sessions` extension",
+      "description": "Closed `mcode-radiotherapy-sessions` extension.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Always `\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-sessions\"`",
+          "description": "Always `\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-sessions\"`.",
+          "const": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-sessions"
+        },
+        "valueUnsignedInt": {
+          "title": "Total number of radiotherapy treatment fractions (`1..=100`)",
+          "description": "Total number of radiotherapy treatment fractions (`1..=100`).",
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "url",
+        "valueUnsignedInt"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeSecondaryCancerCondition": {
+      "title": "Closed FHIR R4 `Condition` (`shc2-oncology-mcode-secondary-cancer-condition`, derived from `mcode-secondary-cancer-condition`)",
+      "description": "Closed FHIR R4 `Condition` (`shc2-oncology-mcode-secondary-cancer-condition`, derived from `mcode-secondary-cancer-condition`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Condition\"`",
+          "description": "Always `\"Condition\"`.",
+          "const": "Condition"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2OncologyMcodeResourceMeta"
+        },
+        "extension": {
+          "title": "Required `condition-related` extension referencing `Shc2OncologyMcodePrimaryCancerCondition`",
+          "description": "Required `condition-related` extension referencing `Shc2OncologyMcodePrimaryCancerCondition`.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeRelatedConditionExtension"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "clinicalStatus": {
+          "title": "Clinical status (`condition-clinical#active`)",
+          "description": "Clinical status (`condition-clinical#active`).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "verificationStatus": {
+          "title": "Verification status (`condition-ver-status#confirmed`)",
+          "description": "Verification status (`condition-ver-status#confirmed`).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "category": {
+          "title": "Category (`condition-category#problem-list-item`)",
+          "description": "Category (`condition-category#problem-list-item`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "code": {
+          "title": "Secondary neoplasm code (SNOMED CT `128462008` + optional ICD-10-CM + description `text`)",
+          "description": "Secondary neoplasm code (SNOMED CT `128462008` + optional ICD-10-CM + description `text`).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "bodySite": {
+          "title": "Metastatic anatomic body site (`1` entry with required `text` and optional SNOMED coding)",
+          "description": "Metastatic anatomic body site (`1` entry with required `text` and optional SNOMED coding).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "subject": {
+          "title": "Reference to the `Patient` entry",
+          "description": "Reference to the `Patient` entry.",
+          "$ref": "#/$defs/Shc2OncologyMcodeReference"
+        }
+      },
+      "required": [
+        "resourceType",
+        "extension",
+        "clinicalStatus",
+        "verificationStatus",
+        "category",
+        "code",
+        "bodySite",
+        "subject"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeSurgicalProcedure": {
+      "title": "Closed FHIR R4 `Procedure` (`shc2-oncology-mcode-surgical-procedure`, derived from `mcode-cancer-related-surgical-procedure`)",
+      "description": "Closed FHIR R4 `Procedure` (`shc2-oncology-mcode-surgical-procedure`, derived from `mcode-cancer-related-surgical-procedure`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Procedure\"`",
+          "description": "Always `\"Procedure\"`.",
+          "const": "Procedure"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2OncologyMcodeResourceMeta"
+        },
+        "status": {
+          "title": "Always `\"completed\"`",
+          "description": "Always `\"completed\"`.",
+          "const": "completed"
+        },
+        "category": {
+          "title": "Optional category (`SNOMED#387713003` Surgical procedure)",
+          "description": "Optional category (`SNOMED#387713003` Surgical procedure).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "code": {
+          "title": "Surgical procedure description/code (`CodeableConcept`, MUST NOT be `SNOMED#1217123003`)",
+          "description": "Surgical procedure description/code (`CodeableConcept`, MUST NOT be `SNOMED#1217123003`).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "subject": {
+          "title": "Reference to the `Patient` entry",
+          "description": "Reference to the `Patient` entry.",
+          "$ref": "#/$defs/Shc2OncologyMcodeReference"
+        },
+        "performedDateTime": {
+          "title": "Date of surgery (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`)",
+          "description": "Date of surgery (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`).",
+          "$ref": "#/$defs/OncologyDate"
+        },
+        "reasonReference": {
+          "title": "Reference to `Shc2OncologyMcodePrimaryCancerCondition` (`1` entry)",
+          "description": "Reference to `Shc2OncologyMcodePrimaryCancerCondition` (`1` entry).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeReference"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "outcome": {
+          "title": "Optional pathologic surgical margin outcome (SNOMED CT R0 `55182004`, R1 `1222639002`, R2 `1222640000`, unknown `261665006`, or escape)",
+          "description": "Optional pathologic surgical margin outcome (SNOMED CT R0 `55182004`, R1 `1222639002`, R2 `1222640000`, unknown `261665006`, or escape).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        }
+      },
+      "required": [
+        "resourceType",
+        "status",
+        "code",
+        "subject",
+        "performedDateTime",
+        "reasonReference"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeTextHumanName": {
+      "title": "Closed text-only `HumanName` for `Shc2OncologyMcodePractitioner`",
+      "description": "Closed text-only `HumanName` for `Shc2OncologyMcodePractitioner`.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "title": "Display name, `1..=128` UTF-8 bytes",
+          "description": "Display name, `1..=128` UTF-8 bytes.",
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeTnmCategoryObservation": {
+      "title": "Closed FHIR R4 `Observation` for individual T, N, or M category (`shc2-oncology-mcode-tnm-primary-tumor`, `shc2-oncology-mcode-tnm-regional-nodes`, or `shc2-oncology-mcode-tnm-distant-metastases`)",
+      "description": "Closed FHIR R4 `Observation` for individual T, N, or M category (`shc2-oncology-mcode-tnm-primary-tumor`, `shc2-oncology-mcode-tnm-regional-nodes`, or `shc2-oncology-mcode-tnm-distant-metastases`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Observation\"`",
+          "description": "Always `\"Observation\"`.",
+          "const": "Observation"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2OncologyMcodeResourceMeta"
+        },
+        "status": {
+          "title": "Always `\"final\"`",
+          "description": "Always `\"final\"`.",
+          "const": "final"
+        },
+        "category": {
+          "title": "Observation category (`observation-category#exam` / `imaging`)",
+          "description": "Observation category (`observation-category#exam` / `imaging`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "code": {
+          "title": "Clinical or pathologic T / N / M category SNOMED or LOINC code",
+          "description": "Clinical or pathologic T / N / M category SNOMED or LOINC code.",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "subject": {
+          "title": "Reference to the `Patient` entry",
+          "description": "Reference to the `Patient` entry.",
+          "$ref": "#/$defs/Shc2OncologyMcodeReference"
+        },
+        "focus": {
+          "title": "Optional reference to `Shc2OncologyMcodePrimaryCancerCondition` (`1` entry)",
+          "description": "Optional reference to `Shc2OncologyMcodePrimaryCancerCondition` (`1` entry).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeReference"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "effectiveDateTime": {
+          "title": "Optional staging date matching `TnmStageGroup.effectiveDateTime`",
+          "description": "Optional staging date matching `TnmStageGroup.effectiveDateTime`.",
+          "$ref": "#/$defs/OncologyDate"
+        },
+        "valueCodeableConcept": {
+          "title": "T, N, or M category value (e.g., `{ text: \"cT2b\" }` or AJCC SNOMED CT `CodeableConcept`)",
+          "description": "T, N, or M category value (e.g., `{ text: \"cT2b\" }` or AJCC SNOMED CT `CodeableConcept`).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "method": {
+          "title": "Staging method matching `TnmStageGroup.method`",
+          "description": "Staging method matching `TnmStageGroup.method`.",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        }
+      },
+      "required": [
+        "resourceType",
+        "status",
+        "category",
+        "code",
+        "subject",
+        "valueCodeableConcept",
+        "method"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeTnmStageGroup": {
+      "title": "Closed FHIR R4 `Observation` (`shc2-oncology-mcode-tnm-stage-group`, derived from `mcode-tnm-stage-group`)",
+      "description": "Closed FHIR R4 `Observation` (`shc2-oncology-mcode-tnm-stage-group`, derived from `mcode-tnm-stage-group`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Observation\"`",
+          "description": "Always `\"Observation\"`.",
+          "const": "Observation"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2OncologyMcodeResourceMeta"
+        },
+        "status": {
+          "title": "Always `\"final\"`",
+          "description": "Always `\"final\"`.",
+          "const": "final"
+        },
+        "category": {
+          "title": "Observation category (`observation-category#exam` / `imaging`)",
+          "description": "Observation category (`observation-category#exam` / `imaging`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "code": {
+          "title": "Clinical (`SNOMED#399537006` / `LOINC#21908-9`) or pathologic (`SNOMED#399588009` / `LOINC#21902-2`) TNM stage group code",
+          "description": "Clinical (`SNOMED#399537006` / `LOINC#21908-9`) or pathologic (`SNOMED#399588009` / `LOINC#21902-2`) TNM stage group code.",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "subject": {
+          "title": "Reference to the `Patient` entry",
+          "description": "Reference to the `Patient` entry.",
+          "$ref": "#/$defs/Shc2OncologyMcodeReference"
+        },
+        "focus": {
+          "title": "Reference to `Shc2OncologyMcodePrimaryCancerCondition` (`1` entry)",
+          "description": "Reference to `Shc2OncologyMcodePrimaryCancerCondition` (`1` entry).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeReference"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "effectiveDateTime": {
+          "title": "Optional staging determination date (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`)",
+          "description": "Optional staging determination date (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`).",
+          "$ref": "#/$defs/OncologyDate"
+        },
+        "valueCodeableConcept": {
+          "title": "Overall AJCC stage group `CodeableConcept` (verified AJCC SNOMED CT `1222xxx` or escape)",
+          "description": "Overall AJCC stage group `CodeableConcept` (verified AJCC SNOMED CT `1222xxx` or escape).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "method": {
+          "title": "Staging method (e.g., `SNOMED#897275008` AJCC 8th edition)",
+          "description": "Staging method (e.g., `SNOMED#897275008` AJCC 8th edition).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "hasMember": {
+          "title": "Optional references (`1..=3`) to individual T, N, and M category `Observation`s",
+          "description": "Optional references (`1..=3`) to individual T, N, and M category `Observation`s.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2OncologyMcodeReference"
+          },
+          "minItems": 1,
+          "maxItems": 3
+        }
+      },
+      "required": [
+        "resourceType",
+        "status",
+        "category",
+        "code",
+        "subject",
+        "focus",
+        "valueCodeableConcept",
+        "method"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2OncologyMcodeTumorMarkerTest": {
+      "title": "Closed FHIR R4 `Observation` (`shc2-oncology-mcode-tumor-marker-test`, derived from `mcode-tumor-marker-test`)",
+      "description": "Closed FHIR R4 `Observation` (`shc2-oncology-mcode-tumor-marker-test`, derived from `mcode-tumor-marker-test`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Observation\"`",
+          "description": "Always `\"Observation\"`.",
+          "const": "Observation"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2OncologyMcodeResourceMeta"
+        },
+        "status": {
+          "title": "Always `\"final\"`",
+          "description": "Always `\"final\"`.",
+          "const": "final"
+        },
+        "category": {
+          "title": "Category (`observation-category#laboratory`)",
+          "description": "Category (`observation-category#laboratory`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "code": {
+          "title": "Tumor marker LOINC code (`85337-4` ER, `85339-0` PR, `48676-1` HER2, `85147-7` PD-L1, `81695-9` MSI, `94076-7` TMB, or custom; NOT `69548-6`)",
+          "description": "Tumor marker LOINC code (`85337-4` ER, `85339-0` PR, `48676-1` HER2, `85147-7` PD-L1, `81695-9` MSI, `94076-7` TMB, or custom; NOT `69548-6`).",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "subject": {
+          "title": "Reference to the `Patient` entry",
+          "description": "Reference to the `Patient` entry.",
+          "$ref": "#/$defs/Shc2OncologyMcodeReference"
+        },
+        "focus": {
+          "title": "Optional reference to `Shc2OncologyMcodePrimaryCancerCondition` (`1` entry)",
+          "description": "Optional reference to `Shc2OncologyMcodePrimaryCancerCondition` (`1` entry).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeReference"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "effectiveDateTime": {
+          "title": "Optional assay date",
+          "description": "Optional assay date.",
+          "$ref": "#/$defs/OncologyDate"
+        },
+        "valueCodeableConcept": {
+          "title": "Qualitative/interpretive result `CodeableConcept`",
+          "description": "Qualitative/interpretive result `CodeableConcept`.",
+          "$ref": "#/$defs/Shc2OncologyMcodeCodeableConcept"
+        },
+        "note": {
+          "title": "Optional semi-quantitative or quantitative assay readout note (`1` entry, e.g. `\"TPS 70%\"`, `\"4.2 mut/Mb\"`)",
+          "description": "Optional semi-quantitative or quantitative assay readout note (`1` entry, e.g. `\"TPS 70%\"`, `\"4.2 mut/Mb\"`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2OncologyMcodeAnnotation"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "resourceType",
+        "status",
+        "category",
+        "code",
+        "subject",
+        "valueCodeableConcept"
+      ],
+      "additionalProperties": false
+    },
+    "ShlInput": {
+      "title": "Optional embedded SMART Health Link (`shlink`) pointing to full oncology records",
+      "description": "Optional embedded SMART Health Link (`shlink`) pointing to full oncology records.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "HTTPS manifest URL (`1..=256` UTF-8 bytes)",
+          "description": "HTTPS manifest URL (`1..=256` UTF-8 bytes).",
+          "type": "string",
+          "maxLength": 256
+        },
+        "key": {
+          "title": "32-byte AES-256-GCM key encoded as 43 unpadded base64url characters",
+          "description": "32-byte AES-256-GCM key encoded as 43 unpadded base64url characters.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$"
+        },
+        "exp": {
+          "title": "Optional Unix epoch expiration timestamp in seconds (`0..=9007199254740991`)",
+          "description": "Optional Unix epoch expiration timestamp in seconds (`0..=9007199254740991`).",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "flag": {
+          "title": "Optional SHL flag string (e.g., `\"L\"`, `\"P\"`, `\"LP\"`), `1..=8` bytes",
+          "description": "Optional SHL flag string (e.g., `\"L\"`, `\"P\"`, `\"LP\"`), `1..=8` bytes.",
+          "type": "string",
+          "maxLength": 8
+        },
+        "label": {
+          "title": "Optional human-readable label (`1..=80` UTF-8 bytes)",
+          "description": "Optional human-readable label (`1..=80` UTF-8 bytes).",
+          "type": "string",
+          "maxLength": 80
+        },
+        "v": {
+          "title": "Optional SHL protocol version (always `1` when present)",
+          "description": "Optional SHL protocol version (always `1` when present).",
+          "const": 1
         }
       },
       "required": [
@@ -1231,267 +2287,9 @@
       ],
       "additionalProperties": false
     },
-    "SnomedCode": {
-      "title": "SNOMED CT concept identifier (`1..=20` ASCII digits, `http://snomed.info/sct`)",
-      "description": "SNOMED CT concept identifier (`1..=20` ASCII digits, `http://snomed.info/sct`).",
-      "examples": [
-        "254637007"
-      ],
-      "type": "string",
-      "maxLength": 20
-    },
-    "StageGroup": {
-      "title": "AJCC cancer stage group (`http://snomed.info/sct`)",
-      "description": "AJCC cancer stage group (`http://snomed.info/sct`).",
-      "type": "string",
-      "oneOf": [
-        {
-          "const": "0",
-          "description": "Stage 0 (in situ).",
-          "$comment": "concept http://snomed.info/sct|258214002"
-        },
-        {
-          "const": "I",
-          "description": "Stage I.",
-          "$comment": "concept http://snomed.info/sct|258215001"
-        },
-        {
-          "const": "IA",
-          "description": "Stage IA.",
-          "$comment": "concept http://snomed.info/sct|261612004"
-        },
-        {
-          "const": "IB",
-          "description": "Stage IB.",
-          "$comment": "concept http://snomed.info/sct|261613009"
-        },
-        {
-          "const": "II",
-          "description": "Stage II.",
-          "$comment": "concept http://snomed.info/sct|258219007"
-        },
-        {
-          "const": "IIA",
-          "description": "Stage IIA.",
-          "$comment": "concept http://snomed.info/sct|261615002"
-        },
-        {
-          "const": "IIB",
-          "description": "Stage IIB.",
-          "$comment": "concept http://snomed.info/sct|261616001"
-        },
-        {
-          "const": "III",
-          "description": "Stage III.",
-          "$comment": "concept http://snomed.info/sct|258224005"
-        },
-        {
-          "const": "IIIA",
-          "description": "Stage IIIA.",
-          "$comment": "concept http://snomed.info/sct|261635004"
-        },
-        {
-          "const": "IIIB",
-          "description": "Stage IIIB.",
-          "$comment": "concept http://snomed.info/sct|261636003"
-        },
-        {
-          "const": "IIIC",
-          "description": "Stage IIIC.",
-          "$comment": "concept http://snomed.info/sct|261637007"
-        },
-        {
-          "const": "IV",
-          "description": "Stage IV.",
-          "$comment": "concept http://snomed.info/sct|2640006"
-        },
-        {
-          "const": "IVA",
-          "description": "Stage IVA.",
-          "$comment": "concept http://snomed.info/sct|261643003"
-        },
-        {
-          "const": "IVB",
-          "description": "Stage IVB.",
-          "$comment": "concept http://snomed.info/sct|261644009"
-        },
-        {
-          "const": "unknown",
-          "description": "Stage unknown / occult.",
-          "$comment": "concept http://snomed.info/sct|261665006"
-        }
-      ]
-    },
-    "StagingKind": {
-      "title": "Clinical vs pathologic TNM staging basis (`http://loinc.org`)",
-      "description": "Clinical vs pathologic TNM staging basis (`http://loinc.org`).",
-      "type": "string",
-      "oneOf": [
-        {
-          "const": "clinical",
-          "description": "Clinical staging (`Stage group.clinical Cancer`).",
-          "$comment": "concept http://loinc.org|21908-9"
-        },
-        {
-          "const": "pathologic",
-          "description": "Pathologic staging (`Stage group.pathology Cancer`).",
-          "$comment": "concept http://loinc.org|21902-2"
-        }
-      ]
-    },
-    "SurgicalMargins": {
-      "title": "Pathologic surgical resection margin status (`http://snomed.info/sct`, `Procedure.outcome`)",
-      "description": "Pathologic surgical resection margin status (`http://snomed.info/sct`, `Procedure.outcome`).",
-      "type": "string",
-      "oneOf": [
-        {
-          "const": "r0-clear",
-          "description": "Clear margins — no residual tumor (R0).",
-          "$comment": "concept http://snomed.info/sct|55182004"
-        },
-        {
-          "const": "r1-microscopic",
-          "description": "Microscopic residual tumor at margin (R1).",
-          "$comment": "concept http://snomed.info/sct|55183009"
-        },
-        {
-          "const": "r2-macroscopic",
-          "description": "Macroscopic residual tumor (R2).",
-          "$comment": "concept http://snomed.info/sct|396494001"
-        },
-        {
-          "const": "unknown",
-          "description": "Margin status unknown / not assessable.",
-          "$comment": "concept http://snomed.info/sct|261665006"
-        }
-      ]
-    },
-    "SystemicRegimen": {
-      "title": "Systemic antineoplastic therapy regimen mapped to FHIR R4 `MedicationStatement` (`mcode-cancer-related-medication-statement`)",
-      "description": "Systemic antineoplastic therapy regimen mapped to FHIR R4 `MedicationStatement` (`mcode-cancer-related-medication-statement`).",
-      "type": "object",
-      "properties": {
-        "name": {
-          "title": "Regimen or drug name (`MedicationStatement.medicationCodeableConcept.text`), `1..=160` UTF-8 bytes",
-          "description": "Regimen or drug name (`MedicationStatement.medicationCodeableConcept.text`), `1..=160` UTF-8 bytes.",
-          "examples": [
-            "Osimertinib 80 mg PO daily",
-            "AC-T (Doxorubicin + Cyclophosphamide -> Paclitaxel)"
-          ],
-          "type": "string",
-          "maxLength": 160
-        },
-        "intent": {
-          "title": "Clinical intent of systemic therapy (`mcode-procedure-intent` extension): built-in `TherapyIntent` slug or any FHIR R4 `CodeableConcept` escape",
-          "description": "Clinical intent of systemic therapy (`mcode-procedure-intent` extension): built-in `TherapyIntent` slug or any FHIR R4 `CodeableConcept` escape.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TherapyIntent"
-            },
-            {
-              "$ref": "#/$defs/CodeableConcept"
-            }
-          ]
-        },
-        "status": {
-          "title": "Current regimen status (`MedicationStatement.status`, full FHIR R4 `medication-statement-status` ValueSet)",
-          "description": "Current regimen status (`MedicationStatement.status`, full FHIR R4 `medication-statement-status` ValueSet).",
-          "$ref": "#/$defs/TherapyStatus"
-        },
-        "statusReason": {
-          "title": "Optional reason for stopping, holding, or not taking therapy (`MedicationStatement.statusReason[0]`): built-in `TherapyStopReason` slug or any FHIR R4 `CodeableConcept` escape",
-          "description": "Optional reason for stopping, holding, or not taking therapy (`MedicationStatement.statusReason[0]`): built-in `TherapyStopReason` slug or any FHIR R4 `CodeableConcept` escape. Omitted: `statusReason` is omitted.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TherapyStopReason"
-            },
-            {
-              "$ref": "#/$defs/CodeableConcept"
-            }
-          ]
-        },
-        "startDate": {
-          "title": "Regimen start date (`MedicationStatement.effectivePeriod.start`)",
-          "description": "Regimen start date (`MedicationStatement.effectivePeriod.start`).",
-          "$ref": "#/$defs/OncologyDate"
-        },
-        "endDate": {
-          "title": "Optional regimen end date (`MedicationStatement.effectivePeriod.end`)",
-          "description": "Optional regimen end date (`MedicationStatement.effectivePeriod.end`). Omitted: ongoing or not recorded.",
-          "$ref": "#/$defs/OncologyDate"
-        },
-        "cyclesCompleted": {
-          "title": "Optional number of therapy cycles completed (`0..=99`; formatted into `MedicationStatement.note`)",
-          "description": "Optional number of therapy cycles completed (`0..=99`; formatted into `MedicationStatement.note`). Omitted: not recorded.",
-          "type": "number",
-          "minimum": 0,
-          "maximum": 99
-        },
-        "cyclesPlanned": {
-          "title": "Optional number of therapy cycles planned (`0..=99`; formatted into `MedicationStatement.note`)",
-          "description": "Optional number of therapy cycles planned (`0..=99`; formatted into `MedicationStatement.note`). Omitted: not recorded.",
-          "type": "number",
-          "minimum": 0,
-          "maximum": 99
-        },
-        "cumulativeCardiotoxicNote": {
-          "title": "Optional cumulative cardiotoxic exposure note (e.g., lifetime anthracycline dose in mg/m2), `1..=160` UTF-8 bytes (`MedicationStatement.note`)",
-          "description": "Optional cumulative cardiotoxic exposure note (e.g., lifetime anthracycline dose in mg/m2), `1..=160` UTF-8 bytes (`MedicationStatement.note`). Omitted: not recorded.",
-          "examples": [
-            "Doxorubicin 240 mg/m2"
-          ],
-          "type": "string",
-          "maxLength": 160
-        },
-        "immunotherapyAlert": {
-          "title": "Flags immune checkpoint inhibitor exposure for emergency irAE triage",
-          "description": "Flags immune checkpoint inhibitor exposure for emergency irAE triage. When `true`, `shc_decode` synthesizes an active `codec-derived` FHIR `Flag` resource (`SNOMED#76334006`) warning emergency clinicians to evaluate for immune-related adverse events. Omitted: defaults to `false`.",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "name",
-        "intent",
-        "status",
-        "startDate"
-      ],
-      "additionalProperties": false
-    },
-    "TherapyIntent": {
-      "title": "Systemic therapy procedure intent (`http://snomed.info/sct`, mCODE `mcode-procedure-intent`)",
-      "description": "Systemic therapy procedure intent (`http://snomed.info/sct`, mCODE `mcode-procedure-intent`).",
-      "type": "string",
-      "oneOf": [
-        {
-          "const": "curative",
-          "description": "Curative intent.",
-          "$comment": "concept http://snomed.info/sct|373808002"
-        },
-        {
-          "const": "adjuvant",
-          "description": "Adjuvant (post-operative) intent.",
-          "$comment": "concept http://snomed.info/sct|373846009"
-        },
-        {
-          "const": "neoadjuvant",
-          "description": "Neoadjuvant (pre-operative) intent.",
-          "$comment": "concept http://snomed.info/sct|373847000"
-        },
-        {
-          "const": "palliative",
-          "description": "Palliative / non-curative disease control intent.",
-          "$comment": "concept http://snomed.info/sct|363676003"
-        },
-        {
-          "const": "maintenance",
-          "description": "Maintenance therapy intent.",
-          "$comment": "concept http://snomed.info/sct|399707004"
-        }
-      ]
-    },
     "TherapyStatus": {
-      "title": "Systemic therapy regimen status (`http://hl7.org/fhir/CodeSystem/medication-statement-status`, complete FHIR R4 `required` ValueSet for `MedicationStatement.status`)",
-      "description": "Systemic therapy regimen status (`http://hl7.org/fhir/CodeSystem/medication-statement-status`, complete FHIR R4 `required` ValueSet for `MedicationStatement.status`).",
+      "title": "Active/historical systemic therapy `MedicationStatement.status` (`http://hl7.org/fhir/CodeSystem/medication-statement-status`)",
+      "description": "Active/historical systemic therapy `MedicationStatement.status` (`http://hl7.org/fhir/CodeSystem/medication-statement-status`).",
       "type": "string",
       "oneOf": [
         {
@@ -1501,27 +2299,22 @@
         },
         {
           "const": "completed",
-          "description": "Completed planned course.",
+          "description": "Therapy course completed.",
           "$comment": "concept http://hl7.org/fhir/CodeSystem/medication-statement-status|completed"
         },
         {
-          "const": "entered-in-error",
-          "description": "Record entered in error.",
-          "$comment": "concept http://hl7.org/fhir/CodeSystem/medication-statement-status|entered-in-error"
-        },
-        {
           "const": "intended",
-          "description": "Intended / planned therapy not yet started.",
+          "description": "Planned or scheduled future therapy.",
           "$comment": "concept http://hl7.org/fhir/CodeSystem/medication-statement-status|intended"
         },
         {
           "const": "stopped",
-          "description": "Therapy stopped prior to planned completion.",
+          "description": "Discontinued before planned completion.",
           "$comment": "concept http://hl7.org/fhir/CodeSystem/medication-statement-status|stopped"
         },
         {
           "const": "on-hold",
-          "description": "Therapy temporarily held / paused.",
+          "description": "Temporarily held / paused.",
           "$comment": "concept http://hl7.org/fhir/CodeSystem/medication-statement-status|on-hold"
         },
         {
@@ -1531,40 +2324,8 @@
         },
         {
           "const": "not-taken",
-          "description": "Therapy not taken.",
+          "description": "Prescribed or planned therapy not taken.",
           "$comment": "concept http://hl7.org/fhir/CodeSystem/medication-statement-status|not-taken"
-        }
-      ]
-    },
-    "TherapyStopReason": {
-      "title": "Built-in systemic therapy stop / hold reason (`MedicationStatement.statusReason[0]`, SNOMED CT)",
-      "description": "Built-in systemic therapy stop / hold reason (`MedicationStatement.statusReason[0]`, SNOMED CT). Pair with `statusReason: TherapyStopReason | CodeableConcept` for custom or coded reasons.",
-      "type": "string",
-      "oneOf": [
-        {
-          "const": "toxicity",
-          "description": "Discontinued or held due to adverse reaction / toxicity.",
-          "$comment": "concept http://snomed.info/sct|281647001"
-        },
-        {
-          "const": "progression",
-          "description": "Discontinued due to disease progression / clinical worsening.",
-          "$comment": "concept http://snomed.info/sct|271299001"
-        },
-        {
-          "const": "patient-preference",
-          "description": "Discontinued or declined by patient preference.",
-          "$comment": "concept http://snomed.info/sct|182895007"
-        },
-        {
-          "const": "completed-protocol",
-          "description": "Completed planned treatment protocol.",
-          "$comment": "concept http://snomed.info/sct|182992009"
-        },
-        {
-          "const": "surgical-pause",
-          "description": "Temporarily held / paused for surgery or procedure.",
-          "$comment": "concept http://snomed.info/sct|385655000"
         }
       ]
     }

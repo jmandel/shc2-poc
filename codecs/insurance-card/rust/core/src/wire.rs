@@ -1,4 +1,4 @@
-//! Canonical bit-packed wire format v1 for `insurance-card` with shared `shc2-codec-kit::strpool`.
+//! Canonical bit-packed wire format for `insurance-card` with shared `shc2-codec-kit::strpool`.
 //! Wire layout: `[header byte (ver:4 | flags:4)][strpool section (Deflate8k)][MSB-first structured bitstream]`.
 
 use crate::model::*;
@@ -129,19 +129,59 @@ pub fn encode_wire<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) -> R
     let mut str_pool = StrPoolWriter::new(pool_raw);
     let mut w = BitWriter::new(m, 512)?;
 
+    // 0. Optional Bundle / C4DIC envelope metadata (4 bits)
+    w.write_bit(card.has_bundle_identifier)?;
+    w.write_bit(card.has_bundle_timestamp)?;
+    w.write_bit(card.has_custom_last_updated)?;
+    w.write_bit(card.has_member_id_system)?;
+    if card.has_bundle_identifier {
+        let has_sys = !card.bundle_ident_system.is_empty();
+        w.write_bit(has_sys)?;
+        if has_sys {
+            push_str(&mut str_pool, text_buf, card.bundle_ident_system, MAX_IDENT_SYSTEM_LEN)?;
+        }
+        push_str(&mut str_pool, text_buf, card.bundle_ident_value, MAX_IDENT_VALUE_LEN)?;
+    }
+    if card.has_bundle_timestamp {
+        let ts = text_buf.slice_ref(card.bundle_timestamp);
+        if !is_valid_fhir_instant(ts) {
+            return Err(malformed("invalid Bundle.timestamp instant"));
+        }
+        push_str(&mut str_pool, text_buf, card.bundle_timestamp, MAX_INSTANT_LEN)?;
+    }
+    if card.has_custom_last_updated {
+        let lu = text_buf.slice_ref(card.last_updated);
+        if !is_valid_fhir_instant(lu) {
+            return Err(malformed("invalid meta.lastUpdated instant"));
+        }
+        let mut def_lu = [0u8; 20];
+        format_default_last_updated(card.effective_start_days, &mut def_lu)?;
+        if lu == &def_lu[..] {
+            return Err(malformed("non-canonical explicit default meta.lastUpdated"));
+        }
+        push_str(&mut str_pool, text_buf, card.last_updated, MAX_INSTANT_LEN)?;
+    }
+    if card.has_member_id_system {
+        let sys = text_buf.slice_ref(card.member_id_system);
+        if sys == DEFAULT_MEMBER_ID_SYSTEM.as_bytes() {
+            return Err(malformed("non-canonical explicit default memberId system"));
+        }
+        push_str(&mut str_pool, text_buf, card.member_id_system, MAX_IDENT_SYSTEM_LEN)?;
+    }
+
     // 1. Member block
     let mem = &card.member;
     if mem.ngiven < 1 || mem.ngiven as usize > MAX_GIVEN {
-        return Err(malformed("member.given count out of range"));
+        return Err(malformed("Patient.name.given count out of range"));
     }
     if mem.gender > GENDER_UNKNOWN {
-        return Err(malformed("invalid member.gender"));
+        return Err(malformed("invalid Patient.gender"));
     }
-    if mem.relationship > REL_CUSTOM {
-        return Err(malformed("invalid member.relationship"));
+    if mem.relationship >= REL_BUILTIN_COUNT {
+        return Err(malformed("invalid Coverage.relationship"));
     }
     if mem.birth_days > MAX_DATE_DAYS {
-        return Err(malformed("member.birthDate out of range"));
+        return Err(malformed("Patient.birthDate out of range"));
     }
     let mem_id_bytes = text_buf.slice_ref(mem.member_id);
     let sub_id_bytes = text_buf.slice_ref(mem.subscriber_id);
@@ -166,25 +206,22 @@ pub fn encode_wire<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) -> R
     if has_sub_name {
         push_str(&mut str_pool, text_buf, mem.subscriber_name, MAX_SUBSCRIBER_NAME_LEN)?;
     }
-    if mem.relationship == REL_CUSTOM {
-        encode_custom_cc(&mut w, &mut str_pool, text_buf, &mem.relationship_cc)?;
-    }
 
     // 2. Payer & Plan block
     if card.plan_type >= PLAN_TYPE_COUNT && card.plan_type != PLAN_TYPE_CUSTOM {
-        return Err(malformed("invalid planType"));
+        return Err(malformed("invalid Coverage.type"));
     }
-    if card.status > STATUS_ENTERED_IN_ERROR {
-        return Err(malformed("invalid status"));
+    if card.status > STATUS_DRAFT {
+        return Err(malformed("invalid Coverage.status"));
     }
     if card.effective_start_days > MAX_DATE_DAYS {
-        return Err(malformed("effectiveStart out of range"));
+        return Err(malformed("Coverage.period.start out of range"));
     }
     if card.has_effective_end
         && (card.effective_end_days > MAX_DATE_DAYS
             || card.effective_end_days < card.effective_start_days)
     {
-        return Err(malformed("effectiveEnd out of range"));
+        return Err(malformed("Coverage.period.end out of range"));
     }
     let has_payer_id = !card.payer_id.is_empty();
     let has_group_name = !card.group_name.is_empty();
@@ -296,7 +333,7 @@ pub fn encode_wire<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) -> R
                     return Err(malformed("non-canonical costSharing ordering"));
                 }
             }
-            let _ = validate_cost_value(e.kind, e.value as u64)?;
+            validate_cost_entry(e.benefit, e.kind, e.value)?;
             let has_note = !e.note.is_empty();
 
             w.write_bits(e.benefit as u64, 4)?;
@@ -305,11 +342,17 @@ pub fn encode_wire<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) -> R
             w.write_bit(has_note)?;
             match e.kind {
                 KIND_NO_CHARGE => {}
-                KIND_COINSURANCE_PCT | KIND_DED_THEN_COINS => {
+                KIND_COINSURANCE | KIND_DED_THEN_COINS => {
                     w.write_bits(e.value as u64, 7)?;
                 }
-                KIND_COPAY_CENTS | KIND_AMOUNT_DOLLARS => {
-                    w.write_uleb(e.value as u64)?;
+                KIND_COPAY | KIND_AMOUNT => {
+                    let dollars = e.value / 100;
+                    let cents = e.value % 100;
+                    w.write_bit(cents != 0)?;
+                    w.write_uleb(dollars as u64)?;
+                    if cents != 0 {
+                        w.write_bits(cents as u64, 7)?;
+                    }
                 }
                 _ => return Err(malformed("invalid costSharing kind")),
             }
@@ -390,6 +433,41 @@ pub fn decode_wire<M: Mem>(
 
     let mut r = BitReader::new(rest);
 
+    // 0. Optional Bundle / C4DIC envelope metadata
+    let has_bundle_identifier = r.read_bit()?;
+    let has_bundle_timestamp = r.read_bit()?;
+    let has_custom_last_updated = r.read_bit()?;
+    let has_member_id_system = r.read_bit()?;
+    card.has_bundle_identifier = has_bundle_identifier;
+    card.has_bundle_timestamp = has_bundle_timestamp;
+    card.has_custom_last_updated = has_custom_last_updated;
+    card.has_member_id_system = has_member_id_system;
+    if has_bundle_identifier {
+        let has_sys = r.read_bit()?;
+        if has_sys {
+            card.bundle_ident_system = pull_str(m, &mut str_pool, text_buf, MAX_IDENT_SYSTEM_LEN)?;
+        }
+        card.bundle_ident_value = pull_str(m, &mut str_pool, text_buf, MAX_IDENT_VALUE_LEN)?;
+    }
+    if has_bundle_timestamp {
+        card.bundle_timestamp = pull_str(m, &mut str_pool, text_buf, MAX_INSTANT_LEN)?;
+        if !is_valid_fhir_instant(text_buf.slice_ref(card.bundle_timestamp)) {
+            return Err(malformed("invalid Bundle.timestamp instant"));
+        }
+    }
+    if has_custom_last_updated {
+        card.last_updated = pull_str(m, &mut str_pool, text_buf, MAX_INSTANT_LEN)?;
+        if !is_valid_fhir_instant(text_buf.slice_ref(card.last_updated)) {
+            return Err(malformed("invalid meta.lastUpdated instant"));
+        }
+    }
+    if has_member_id_system {
+        card.member_id_system = pull_str(m, &mut str_pool, text_buf, MAX_IDENT_SYSTEM_LEN)?;
+        if text_buf.slice_ref(card.member_id_system) == DEFAULT_MEMBER_ID_SYSTEM.as_bytes() {
+            return Err(malformed("non-canonical explicit default memberId system"));
+        }
+    }
+
     // 1. Member block
     let ngiven = (r.read_bits(2)? as u8) + 1;
     let gender = r.read_bits(3)? as u8;
@@ -397,6 +475,9 @@ pub fn decode_wire<M: Mem>(
         return Err(malformed("invalid gender enum"));
     }
     let relationship = r.read_bits(3)? as u8;
+    if relationship >= REL_BUILTIN_COUNT {
+        return Err(malformed("invalid relationship enum"));
+    }
     let sub_same = r.read_bit()?;
     let has_sub_name = r.read_bit()?;
     let birth_days = r.read_bits(17)? as u32;
@@ -427,9 +508,6 @@ pub fn decode_wire<M: Mem>(
         card.member.subscriber_name =
             pull_str(m, &mut str_pool, text_buf, MAX_SUBSCRIBER_NAME_LEN)?;
     }
-    if relationship == REL_CUSTOM {
-        card.member.relationship_cc = decode_custom_cc(m, &mut r, &mut str_pool, text_buf)?;
-    }
 
     // 2. Payer & Plan block
     let plan_type = r.read_bits(4)? as u8;
@@ -437,6 +515,9 @@ pub fn decode_wire<M: Mem>(
         return Err(malformed("invalid planType enum"));
     }
     let status = r.read_bits(2)? as u8;
+    if status > STATUS_DRAFT {
+        return Err(malformed("invalid Coverage.status enum"));
+    }
     let has_payer_id = r.read_bit()?;
     let has_group_name = r.read_bit()?;
     let has_effective_end = r.read_bit()?;
@@ -453,6 +534,13 @@ pub fn decode_wire<M: Mem>(
         eff_end = r.read_bits(17)? as u32;
         if eff_end > MAX_DATE_DAYS || eff_end < eff_start {
             return Err(malformed("effectiveEnd out of range"));
+        }
+    }
+    if has_custom_last_updated {
+        let mut def_lu = [0u8; 20];
+        format_default_last_updated(eff_start, &mut def_lu)?;
+        if text_buf.slice_ref(card.last_updated) == &def_lu[..] {
+            return Err(malformed("non-canonical explicit default meta.lastUpdated"));
         }
     }
 
@@ -555,13 +643,30 @@ pub fn decode_wire<M: Mem>(
                 return Err(malformed("invalid cost kind enum"));
             }
             let has_note = r.read_bit()?;
-            let raw_val = match kind {
-                KIND_NO_CHARGE => 0u64,
-                KIND_COINSURANCE_PCT | KIND_DED_THEN_COINS => r.read_bits(7)?,
-                KIND_COPAY_CENTS | KIND_AMOUNT_DOLLARS => r.read_uleb()?,
+            let value: u32 = match kind {
+                KIND_NO_CHARGE => 0,
+                KIND_COINSURANCE | KIND_DED_THEN_COINS => r.read_bits(7)? as u32,
+                KIND_COPAY | KIND_AMOUNT => {
+                    let has_cents = r.read_bit()?;
+                    let dollars = r.read_uleb()?;
+                    let cents = if has_cents {
+                        let c = r.read_bits(7)? as u32;
+                        if c == 0 || c >= 100 {
+                            return Err(malformed("invalid cents component"));
+                        }
+                        c
+                    } else {
+                        0
+                    };
+                    dollars
+                        .checked_mul(100)
+                        .and_then(|d| d.checked_add(cents as u64))
+                        .and_then(|t| u32::try_from(t).ok())
+                        .ok_or(malformed("USD amount overflow"))?
+                }
                 _ => return Err(malformed("invalid cost kind")),
             };
-            let value = validate_cost_value(kind, raw_val)?;
+            validate_cost_entry(benefit, kind, value)?;
             let note = if has_note {
                 pull_str(m, &mut str_pool, text_buf, MAX_COST_NOTE_LEN)?
             } else {

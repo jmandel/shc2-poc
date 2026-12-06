@@ -47,7 +47,11 @@ import type { GrowthChart } from "../codecs/growth-chart/model.d.ts";
 import { BUDGET_STEPS as PEDIGREE_STEPS, type GeneticPedigree } from "../codecs/genetic-pedigree/budget.ts";
 
 import { BUDGET_STEPS as ONC_STEPS } from "../codecs/oncology-mcode/budget.ts";
-import type { OncologySummary } from "../codecs/oncology-mcode/model.d.ts";
+import type {
+  Shc2OncologyMcodeBundleEntry,
+  Shc2OncologyMcodeCardContents,
+  Shc2OncologyMcodeMedicationStatement,
+} from "../codecs/oncology-mcode/model.d.ts";
 
 import { BUDGET_STEPS as GENERIC_STEPS } from "../codecs/fhir-generic/budget.ts";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
@@ -1140,7 +1144,7 @@ describe("codecs/oncology-mcode/budget.ts", () => {
   const encodeOnc = makeHashCardEncoder("oncology-mcode");
 
   test("universal invariants and savings on breast-cancer-survivorship and multi-regimen summary", async () => {
-    const breast = loadExample<OncologySummary>("oncology-mcode", "breast-cancer-survivorship.json");
+    const breast = loadExample<Shc2OncologyMcodeCardContents>("oncology-mcode", "breast-cancer-survivorship.json");
     await assertUniversalStepInvariants("oncology-mcode", ONC_STEPS, breast, encodeOnc);
 
     const evalBreast = await evaluateBudgetSteps(breast, ONC_STEPS, encodeOnc);
@@ -1149,30 +1153,57 @@ describe("codecs/oncology-mcode/budget.ts", () => {
     // [H2] drop-optional-notes MUST preserve lifetime cumulativeCardiotoxicNote safety alert
     const afterDropNotes = ONC_STEPS[0]!.apply(breast);
     expect(afterDropNotes.changed).toBe(true);
-    expect(afterDropNotes.model.regimens![0]!.cumulativeCardiotoxicNote).toBe("Doxorubicin 240 mg/m2");
-    expect(afterDropNotes.model.regimens![0]!.cyclesCompleted).toBeUndefined();
+    const medsAfterDrop = afterDropNotes.model.bundle.entry
+      .map((e) => e.resource)
+      .filter((r): r is Shc2OncologyMcodeMedicationStatement => r.resourceType === "MedicationStatement");
+    expect(medsAfterDrop[0]!.note?.some((n) => n.text === "Cardiotoxic cumulative dose: Doxorubicin 240 mg/m2")).toBe(
+      true,
+    );
+    expect(medsAfterDrop[0]!.note?.some((n) => /^Cycles/.test(n.text))).toBe(false);
 
-    const multiRegimen: OncologySummary = {
-      ...structuredClone(breast),
-      regimens: [
-        { name: "Regimen 1", intent: "neoadjuvant", status: "completed", startDate: "2021-01-01", endDate: "2021-05-01" },
-        { name: "Regimen 2", intent: "adjuvant", status: "stopped", startDate: "2021-06-01", endDate: "2021-09-01" },
-        { name: "Regimen 3", intent: "palliative", status: "completed", startDate: "2022-01-01", endDate: "2023-08-01" },
-        { name: "Regimen 4", intent: "maintenance", status: "active", startDate: "2024-01-01" },
-        { name: "Regimen 5", intent: "palliative", status: "on-hold", startDate: "2025-02-01" },
-        { name: "Regimen 6", intent: "adjuvant", status: "intended", startDate: "2026-06-01" },
-      ],
+    const multiRegimen = structuredClone(breast);
+    const templateMed = multiRegimen.bundle.entry.find(
+      (e): e is Shc2OncologyMcodeBundleEntry & { resource: Shc2OncologyMcodeMedicationStatement } =>
+        e.resource.resourceType === "MedicationStatement",
+    )!;
+    const nonMedEntries = multiRegimen.bundle.entry.filter(
+      (e) => e.resource.resourceType !== "MedicationStatement" && e.resource.resourceType !== "Flag",
+    );
+    const makeReg = (
+      idx: number,
+      name: string,
+      status: Shc2OncologyMcodeMedicationStatement["status"],
+      start: string,
+      end?: string,
+    ): Shc2OncologyMcodeBundleEntry => {
+      const res: Shc2OncologyMcodeMedicationStatement = {
+        ...structuredClone(templateMed.resource),
+        id: `regimen-${idx}`,
+        status,
+        medicationCodeableConcept: { text: name },
+        effectivePeriod: end ? { start, end } : { start },
+      };
+      delete res.note;
+      return { fullUrl: `urn:uuid:00000000-0000-4000-8000-0000000000a${idx}`, resource: res };
     };
+    multiRegimen.bundle.entry = [
+      ...nonMedEntries,
+      makeReg(1, "Regimen 1", "completed", "2021-01-01", "2021-05-01"),
+      makeReg(2, "Regimen 2", "stopped", "2021-06-01", "2021-09-01"),
+      makeReg(3, "Regimen 3", "completed", "2022-01-01", "2023-08-01"),
+      makeReg(4, "Regimen 4", "active", "2024-01-01"),
+      makeReg(5, "Regimen 5", "on-hold", "2025-02-01"),
+      makeReg(6, "Regimen 6", "intended", "2026-06-01"),
+    ];
     await assertUniversalStepInvariants("oncology-mcode-multi", ONC_STEPS, multiRegimen, encodeOnc);
     const narrowed = ONC_STEPS[1]!.apply(multiRegimen);
     expect(narrowed.changed).toBe(true);
     // [H2] intended regimen preserved alongside active, on-hold, and single most recent completed/stopped
-    expect(narrowed.model.regimens!.map((r) => r.name)).toEqual([
-      "Regimen 3",
-      "Regimen 4",
-      "Regimen 5",
-      "Regimen 6",
-    ]);
+    const keptNames = narrowed.model.bundle.entry
+      .map((e) => e.resource)
+      .filter((r): r is Shc2OncologyMcodeMedicationStatement => r.resourceType === "MedicationStatement")
+      .map((r) => r.medicationCodeableConcept.text);
+    expect(keptNames).toEqual(["Regimen 3", "Regimen 4", "Regimen 5", "Regimen 6"]);
   });
 });
 

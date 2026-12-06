@@ -1,0 +1,738 @@
+{
+  "resourceType": "Bundle",
+  "meta": {
+    "profile": [
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"
+    ]
+  },
+  "identifier": {
+    "system": "urn:ietf:rfc:3986",
+    "value": "urn:uuid:6b2a9b10-5c11-4d89-9a0b-3e4a1f8c2d01"
+  },
+  "type": "collection",
+  "timestamp": "2026-01-15T14:30:00Z",
+  "entry": [
+    {
+      "fullUrl": "resource:0",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "0",
+        "meta": {
+          "lastUpdated": "2026-01-15T14:30:00Z",
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient",
+            "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient"
+          ]
+        },
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                  "code": "MB",
+                  "display": "Member Number"
+                }
+              ]
+            },
+            "system": "urn:oid:2.16.840.1.113883.3.9999.1",
+            "value": "BPK-90218442-02"
+          }
+        ],
+        "name": [
+          {
+            "family": "Rivera",
+            "given": [
+              "Sofia",
+              "Elena"
+            ]
+          }
+        ],
+        "gender": "female",
+        "birthDate": "1991-08-19",
+        "generalPractitioner": [
+          {
+            "reference": "resource:4"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:1",
+      "resource": {
+        "resourceType": "Organization",
+        "id": "1",
+        "meta": {
+          "lastUpdated": "2026-01-15T14:30:00Z",
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization",
+            "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization"
+          ]
+        },
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICIdentifierType",
+                  "code": "payerid",
+                  "display": "Payer ID"
+                }
+              ]
+            },
+            "value": "60054"
+          }
+        ],
+        "active": true,
+        "type": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/organization-type",
+                "code": "pay",
+                "display": "Payer"
+              }
+            ]
+          }
+        ],
+        "name": "BluePeak Health Plans",
+        "contact": [
+          {
+            "purpose": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/contactentity-type",
+                  "code": "PATINF",
+                  "display": "Patient"
+                }
+              ]
+            },
+            "telecom": [
+              {
+                "system": "phone",
+                "value": "1-800-555-0140",
+                "use": "work"
+              },
+              {
+                "system": "url",
+                "value": "https://members.bluepeak.example.org",
+                "use": "work"
+              }
+            ]
+          },
+          {
+            "purpose": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS",
+                  "code": "provider",
+                  "display": "Provider Service"
+                }
+              ]
+            },
+            "telecom": [
+              {
+                "system": "phone",
+                "value": "1-800-555-0141",
+                "use": "work"
+              }
+            ]
+          },
+          {
+            "purpose": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS",
+                  "code": "pharma",
+                  "display": "Pharmacists"
+                }
+              ]
+            },
+            "telecom": [
+              {
+                "system": "phone",
+                "value": "1-800-555-0142",
+                "use": "work"
+              }
+            ]
+          },
+          {
+            "purpose": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-contact-purpose",
+                  "code": "behavioral-health",
+                  "display": "Behavioral Health"
+                }
+              ]
+            },
+            "telecom": [
+              {
+                "system": "phone",
+                "value": "1-800-555-0143",
+                "use": "work"
+              }
+            ]
+          },
+          {
+            "purpose": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS",
+                  "code": "virtual",
+                  "display": "Virtual Care Services"
+                }
+              ]
+            },
+            "telecom": [
+              {
+                "system": "phone",
+                "value": "1-800-555-0144",
+                "use": "work"
+              }
+            ]
+          },
+          {
+            "purpose": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/contactentity-type",
+                  "code": "PAYOR",
+                  "display": "Payor"
+                }
+              ]
+            },
+            "address": {
+              "use": "billing",
+              "type": "postal",
+              "text": "PO Box 981106, El Paso, TX 79998-1106"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:2",
+      "resource": {
+        "resourceType": "Coverage",
+        "id": "2",
+        "meta": {
+          "lastUpdated": "2026-01-15T14:30:00Z",
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage",
+            "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage"
+          ]
+        },
+        "extension": [
+          {
+            "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-AdditionalCardInformation-extension",
+            "valueAnnotation": {
+              "text": "Prior authorization required for non-emergency inpatient admissions."
+            }
+          }
+        ],
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                  "code": "MB",
+                  "display": "Member Number"
+                }
+              ]
+            },
+            "system": "urn:oid:2.16.840.1.113883.3.9999.1",
+            "value": "BPK-90218442-02",
+            "assigner": {
+              "reference": "resource:1"
+            }
+          }
+        ],
+        "status": "active",
+        "type": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+              "code": "PPO",
+              "display": "preferred provider organization policy"
+            },
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
+              "code": "ppo",
+              "display": "PPO"
+            }
+          ],
+          "text": "PPO"
+        },
+        "subscriber": {
+          "reference": "resource:3"
+        },
+        "subscriberId": "BPK-90218442-01",
+        "beneficiary": {
+          "reference": "resource:0"
+        },
+        "relationship": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/subscriber-relationship",
+              "code": "spouse",
+              "display": "Spouse"
+            }
+          ]
+        },
+        "period": {
+          "start": "2026-01-01",
+          "end": "2026-12-31"
+        },
+        "payor": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "class": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                  "code": "group",
+                  "display": "Group"
+                }
+              ]
+            },
+            "value": "GRP-884120",
+            "name": "Northwind Robotics Inc."
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                  "code": "plan",
+                  "display": "Plan"
+                }
+              ]
+            },
+            "value": "BluePeak Choice PPO 1500"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                  "code": "rxbin",
+                  "display": "RX BIN"
+                }
+              ]
+            },
+            "value": "610014",
+            "name": "OptumRx"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                  "code": "rxpcn",
+                  "display": "RX PCN"
+                }
+              ]
+            },
+            "value": "ADV"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                  "code": "rxgroup",
+                  "display": "RX Group"
+                }
+              ]
+            },
+            "value": "RX884120"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                  "code": "rxid",
+                  "display": "RX Id"
+                }
+              ]
+            },
+            "value": "RXM90218442"
+          }
+        ],
+        "costToBeneficiary": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                  "code": "gpvisit",
+                  "display": "GP Office Visit"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                  "code": "pcp",
+                  "display": "Primary Care Visit"
+                }
+              ],
+              "text": "Primary Care Visit"
+            },
+            "valueMoney": {
+              "value": 25,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                  "code": "spvisit",
+                  "display": "Specialist Office Visit"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                  "code": "specialist",
+                  "display": "Specialist Visit"
+                }
+              ],
+              "text": "Specialist Visit"
+            },
+            "valueMoney": {
+              "value": 50,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                  "code": "urgentcare",
+                  "display": "Urgent Care"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                  "code": "urgent-care",
+                  "display": "Urgent Care"
+                }
+              ],
+              "text": "Urgent Care"
+            },
+            "valueMoney": {
+              "value": 60,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                  "code": "emergency",
+                  "display": "Emergency"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                  "code": "er",
+                  "display": "Emergency Room"
+                }
+              ],
+              "text": "Emergency Room"
+            },
+            "valueMoney": {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension",
+                  "valueString": "$250 copay; Waived if admitted"
+                }
+              ]
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                  "code": "inpthosp",
+                  "display": "Inpatient Hospital"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                  "code": "inpatient",
+                  "display": "Inpatient Hospital"
+                }
+              ],
+              "text": "Inpatient Hospital"
+            },
+            "valueMoney": {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension",
+                  "valueString": "20% after deductible"
+                }
+              ]
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/davinci-drug-formulary/CodeSystem/usdf-DrugTierCS-TEMPORARY-TRIAL-USE",
+                  "code": "generic",
+                  "display": "Generic"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                  "code": "generic-rx",
+                  "display": "Generic Rx"
+                }
+              ],
+              "text": "Generic Rx"
+            },
+            "valueMoney": {
+              "value": 10,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/davinci-drug-formulary/CodeSystem/usdf-DrugTierCS-TEMPORARY-TRIAL-USE",
+                  "code": "preferred-brand",
+                  "display": "Preferred Brand"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                  "code": "preferred-rx",
+                  "display": "Preferred Brand Rx"
+                }
+              ],
+              "text": "Preferred Brand Rx"
+            },
+            "valueMoney": {
+              "value": 35,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/davinci-drug-formulary/CodeSystem/usdf-DrugTierCS-TEMPORARY-TRIAL-USE",
+                  "code": "specialty",
+                  "display": "Specialty"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                  "code": "specialty-rx",
+                  "display": "Specialty Rx"
+                }
+              ],
+              "text": "Specialty Rx"
+            },
+            "valueMoney": {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension",
+                  "valueString": "25% coinsurance; Max $250/fill"
+                }
+              ]
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                  "code": "preventive",
+                  "display": "Preventive Care"
+                }
+              ],
+              "text": "Preventive Care"
+            },
+            "valueMoney": {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension",
+                  "valueString": "$0 (No charge)"
+                }
+              ]
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                  "code": "mental-health",
+                  "display": "Mental Health"
+                }
+              ],
+              "text": "Mental Health"
+            },
+            "valueMoney": {
+              "value": 25,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "IndInDed",
+                  "display": "Individual In Network Deductible"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                  "code": "deductible-ind",
+                  "display": "Individual Deductible"
+                }
+              ],
+              "text": "Individual Deductible (In Network)"
+            },
+            "valueMoney": {
+              "value": 1500,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "IndOutDed"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                  "code": "deductible-ind",
+                  "display": "Individual Deductible"
+                }
+              ],
+              "text": "Individual Deductible (Out of Network)"
+            },
+            "valueMoney": {
+              "value": 3000,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "FamInDed",
+                  "display": "Family In Network Deductible"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                  "code": "deductible-fam",
+                  "display": "Family Deductible"
+                }
+              ],
+              "text": "Family Deductible (In Network)"
+            },
+            "valueMoney": {
+              "value": 3000,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "IndInMax",
+                  "display": "Individual In Network Out of Pocket Maximum"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                  "code": "oop-max-ind",
+                  "display": "Individual Out-of-Pocket Maximum"
+                }
+              ],
+              "text": "Individual Out-of-Pocket Maximum (In Network)"
+            },
+            "valueMoney": {
+              "value": 5000,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "FamInMax",
+                  "display": "Family In Network Out of Pocket Maximum"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                  "code": "oop-max-fam",
+                  "display": "Family Out-of-Pocket Maximum"
+                }
+              ],
+              "text": "Family Out-of-Pocket Maximum (In Network)"
+            },
+            "valueMoney": {
+              "value": 10000,
+              "currency": "USD"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:3",
+      "resource": {
+        "resourceType": "RelatedPerson",
+        "id": "3",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-subscriber"
+          ]
+        },
+        "patient": {
+          "reference": "resource:0"
+        },
+        "name": [
+          {
+            "text": "Carlos Rivera"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:4",
+      "resource": {
+        "resourceType": "Practitioner",
+        "id": "4",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-pcp"
+          ]
+        },
+        "name": [
+          {
+            "text": "Dr. Marcus Patel, MD"
+          }
+        ],
+        "telecom": [
+          {
+            "system": "phone",
+            "value": "1-512-555-0199",
+            "use": "work"
+          }
+        ]
+      }
+    }
+  ]
+}

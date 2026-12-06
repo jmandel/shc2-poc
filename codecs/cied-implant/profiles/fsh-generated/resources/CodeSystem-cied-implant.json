@@ -1,0 +1,160 @@
+{
+  "resourceType": "CodeSystem",
+  "status": "draft",
+  "content": "complete",
+  "name": "Shc2CiedImplantCS",
+  "id": "cied-implant",
+  "title": "SHC2 CIED Implant Supplemental Codes",
+  "description": "Supplemental codes emitted by cied-implant for MRI safety status/conditions, pacemaker dependence, tachycardia rate zones, CRT pacing modes, magnet response, implant site qualifiers, lead channel measurements, and supplemental lead statuses/chambers.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+  "concept": [
+    {
+      "code": "mri-safety-status",
+      "display": "MRI safety status"
+    },
+    {
+      "code": "mr-conditional",
+      "display": "MR Conditional"
+    },
+    {
+      "code": "mr-unsafe",
+      "display": "MR Unsafe"
+    },
+    {
+      "code": "mr-safe",
+      "display": "MR Safe"
+    },
+    {
+      "code": "mri-safety-unknown",
+      "display": "MRI Safety Information Unknown"
+    },
+    {
+      "code": "mri-max-static-field",
+      "display": "Maximum static magnetic field strength"
+    },
+    {
+      "code": "mri-whole-body-allowed",
+      "display": "Whole-body MRI scan allowed"
+    },
+    {
+      "code": "mri-max-whole-body-sar",
+      "display": "Maximum whole-body SAR"
+    },
+    {
+      "code": "mri-mode-required",
+      "display": "MRI programming mode required"
+    },
+    {
+      "code": "mri-abandoned-leads-present",
+      "display": "Abandoned leads present"
+    },
+    {
+      "code": "pacemaker-dependent",
+      "display": "Pacemaker dependent"
+    },
+    {
+      "code": "vt-detection-zone-rate",
+      "display": "VT detection zone rate"
+    },
+    {
+      "code": "vf-detection-zone-rate",
+      "display": "VF detection zone rate"
+    },
+    {
+      "code": "pacing-mode-crt-ddd",
+      "display": "CRT-DDD"
+    },
+    {
+      "code": "pacing-mode-crt-dddr",
+      "display": "CRT-DDDR"
+    },
+    {
+      "code": "magnet-async-pacing",
+      "display": "Asynchronous pacing"
+    },
+    {
+      "code": "magnet-tachy-inhibit",
+      "display": "Tachycardia therapy inhibited"
+    },
+    {
+      "code": "magnet-monitor-only",
+      "display": "Monitor only"
+    },
+    {
+      "code": "magnet-off",
+      "display": "Magnet response off"
+    },
+    {
+      "code": "site-left-pectoral",
+      "display": "Left pectoral"
+    },
+    {
+      "code": "site-right-pectoral",
+      "display": "Right pectoral"
+    },
+    {
+      "code": "site-abdominal",
+      "display": "Abdominal"
+    },
+    {
+      "code": "site-left-midaxillary",
+      "display": "Left midaxillary"
+    },
+    {
+      "code": "site-intracardiac-rv",
+      "display": "Intracardiac right ventricle"
+    },
+    {
+      "code": "chamber-his-bundle",
+      "display": "His bundle"
+    },
+    {
+      "code": "chamber-lbbap",
+      "display": "Left bundle branch area"
+    },
+    {
+      "code": "chamber-subcutaneous",
+      "display": "Subcutaneous"
+    },
+    {
+      "code": "lead-status-capped",
+      "display": "Capped"
+    },
+    {
+      "code": "lead-status-extracted",
+      "display": "Extracted"
+    },
+    {
+      "code": "lead-status-unknown",
+      "display": "Unknown"
+    },
+    {
+      "code": "polarity-integrated-bipolar",
+      "display": "Integrated bipolar"
+    },
+    {
+      "code": "lead-function-sensing-only",
+      "display": "Sensing-only lead"
+    },
+    {
+      "code": "lead-channel-measurements",
+      "display": "Lead channel electrical measurements"
+    },
+    {
+      "code": "lead-impedance",
+      "display": "Lead impedance"
+    },
+    {
+      "code": "lead-pacing-threshold",
+      "display": "Pacing capture threshold"
+    },
+    {
+      "code": "lead-sensing-amplitude",
+      "display": "Intrinsic sensing amplitude"
+    }
+  ],
+  "caseSensitive": true,
+  "experimental": false,
+  "count": 36
+}

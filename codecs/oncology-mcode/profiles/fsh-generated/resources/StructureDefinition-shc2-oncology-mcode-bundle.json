@@ -1,0 +1,518 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-oncology-mcode-bundle",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle",
+  "version": "0.1.0",
+  "name": "Shc2OncologyMcodeBundle",
+  "title": "SHC2 Oncology mCODE Closed Collection Bundle",
+  "status": "draft",
+  "description": "Strictly closed FHIR R4 collection Bundle profile derived from hl7.fhir.us.mcode#4.0.0 for oncology-mcode Full FHIR Lockdown.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Bundle",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Bundle",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Bundle",
+        "path": "Bundle",
+        "constraint": [
+          {
+            "key": "shc2-onc-bdl-unique-fullurl",
+            "severity": "error",
+            "human": "Every Bundle.entry.fullUrl must be unique",
+            "expression": "entry.fullUrl.isDistinct()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle"
+          },
+          {
+            "key": "shc2-onc-bdl-no-contained",
+            "severity": "error",
+            "human": "Contained resources are forbidden; use top-level Bundle entries instead",
+            "expression": "entry.resource.contained.empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle"
+          },
+          {
+            "key": "shc2-onc-bdl-no-ext",
+            "severity": "error",
+            "human": "No modifierExtensions anywhere, and no extensions except the exact mCODE 4.0.0 extensions emitted by oncology-mcode",
+            "expression": "descendants().modifierExtension.empty() and descendants().extension.where(url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-laterality-qualifier' and url != 'http://hl7.org/fhir/StructureDefinition/condition-related' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-sessions' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-dose-delivered-to-volume' and url != 'volume' and url != 'totalDoseDelivered' and url != 'fractionsDelivered' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality-and-technique' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-technique').empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle"
+          },
+          {
+            "key": "shc2-onc-bdl-refs-resolve",
+            "severity": "error",
+            "human": "Every internal Reference.reference must resolve to an entry in this Bundle (fullUrl or Type/id)",
+            "expression": "entry.resource.descendants().ofType(Reference).reference.all($this in %resource.entry.fullUrl or %resource.entry.where(resource.id.exists() and ($this = resource.type().name + '/' + resource.id)).exists())",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle"
+          }
+        ]
+      },
+      {
+        "id": "Bundle.meta.versionId",
+        "path": "Bundle.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.lastUpdated",
+        "path": "Bundle.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.source",
+        "path": "Bundle.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.security",
+        "path": "Bundle.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.tag",
+        "path": "Bundle.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.implicitRules",
+        "path": "Bundle.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.language",
+        "path": "Bundle.language",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.identifier",
+        "path": "Bundle.identifier",
+        "type": [
+          {
+            "code": "Identifier",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-identifier"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.type",
+        "path": "Bundle.type",
+        "fixedCode": "collection"
+      },
+      {
+        "id": "Bundle.total",
+        "path": "Bundle.total",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.link",
+        "path": "Bundle.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry",
+        "path": "Bundle.entry",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "profile",
+              "path": "resource"
+            }
+          ],
+          "rules": "closed",
+          "ordered": false
+        },
+        "min": 2
+      },
+      {
+        "id": "Bundle.entry.extension",
+        "path": "Bundle.entry.extension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.modifierExtension",
+        "path": "Bundle.entry.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.fullUrl",
+        "path": "Bundle.entry.fullUrl",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.resource",
+        "path": "Bundle.entry.resource",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.search",
+        "path": "Bundle.entry.search",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.request",
+        "path": "Bundle.entry.request",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.response",
+        "path": "Bundle.entry.response",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:patient",
+        "path": "Bundle.entry",
+        "sliceName": "patient",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:patient.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Patient",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:practitioner",
+        "path": "Bundle.entry",
+        "sliceName": "practitioner",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:practitioner.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Practitioner",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-practitioner"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:organization",
+        "path": "Bundle.entry",
+        "sliceName": "organization",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:organization.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Organization",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-organization"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:primaryCancer",
+        "path": "Bundle.entry",
+        "sliceName": "primaryCancer",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:primaryCancer.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Condition",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-primary-cancer-condition"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:secondaryCancer",
+        "path": "Bundle.entry",
+        "sliceName": "secondaryCancer",
+        "min": 0,
+        "max": "8"
+      },
+      {
+        "id": "Bundle.entry:secondaryCancer.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Condition",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-secondary-cancer-condition"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:tnmStageGroup",
+        "path": "Bundle.entry",
+        "sliceName": "tnmStageGroup",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:tnmStageGroup.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-stage-group"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:tnmPrimaryTumor",
+        "path": "Bundle.entry",
+        "sliceName": "tnmPrimaryTumor",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:tnmPrimaryTumor.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-primary-tumor"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:tnmRegionalNodes",
+        "path": "Bundle.entry",
+        "sliceName": "tnmRegionalNodes",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:tnmRegionalNodes.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-regional-nodes"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:tnmDistantMetastases",
+        "path": "Bundle.entry",
+        "sliceName": "tnmDistantMetastases",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:tnmDistantMetastases.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-distant-metastases"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:ecog",
+        "path": "Bundle.entry",
+        "sliceName": "ecog",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:ecog.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-ecog-performance-status"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:karnofsky",
+        "path": "Bundle.entry",
+        "sliceName": "karnofsky",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:karnofsky.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-karnofsky-performance-status"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:tumorMarker",
+        "path": "Bundle.entry",
+        "sliceName": "tumorMarker",
+        "min": 0,
+        "max": "24"
+      },
+      {
+        "id": "Bundle.entry:tumorMarker.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tumor-marker-test"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:genomicVariant",
+        "path": "Bundle.entry",
+        "sliceName": "genomicVariant",
+        "min": 0,
+        "max": "24"
+      },
+      {
+        "id": "Bundle.entry:genomicVariant.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-genomic-variant"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:medicationStatement",
+        "path": "Bundle.entry",
+        "sliceName": "medicationStatement",
+        "min": 0,
+        "max": "12"
+      },
+      {
+        "id": "Bundle.entry:medicationStatement.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "MedicationStatement",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-medication-statement"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:immunotherapyFlag",
+        "path": "Bundle.entry",
+        "sliceName": "immunotherapyFlag",
+        "min": 0,
+        "max": "12"
+      },
+      {
+        "id": "Bundle.entry:immunotherapyFlag.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Flag",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-immunotherapy-flag"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:radiotherapyVolume",
+        "path": "Bundle.entry",
+        "sliceName": "radiotherapyVolume",
+        "min": 0,
+        "max": "6"
+      },
+      {
+        "id": "Bundle.entry:radiotherapyVolume.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "BodyStructure",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-radiotherapy-volume"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:radiotherapyCourse",
+        "path": "Bundle.entry",
+        "sliceName": "radiotherapyCourse",
+        "min": 0,
+        "max": "6"
+      },
+      {
+        "id": "Bundle.entry:radiotherapyCourse.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Procedure",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-radiotherapy-course-summary"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:surgicalProcedure",
+        "path": "Bundle.entry",
+        "sliceName": "surgicalProcedure",
+        "min": 0,
+        "max": "6"
+      },
+      {
+        "id": "Bundle.entry:surgicalProcedure.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Procedure",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-surgical-procedure"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.signature",
+        "path": "Bundle.signature",
+        "max": "0"
+      }
+    ]
+  }
+}

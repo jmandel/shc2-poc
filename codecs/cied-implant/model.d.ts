@@ -1,850 +1,860 @@
 /**
- * cied-implant model: Cardiac Implantable Electronic Device (Pacemaker, ICD, CRT-D, CRT-P,
- * Leadless Pacemaker, S-ICD, and ILR) Wallet Card carrying device identity, leads, MRI safety
- * conditions, programmed pacing/tachycardia settings, latest interrogation telemetry, and an
- * optional embedded SMART Health Link (`shlink`).
+ * cied-implant model: closed FHIR R4 card-contents contract for Cardiac Implantable
+ * Electronic Device (CIED) wallet cards (Pacemaker, ICD, CRT-D, CRT-P, leadless pacemaker,
+ * S-ICD, and implantable loop recorder).
  *
- * Normative TypeScript definition of the JSON input encoded and decoded by `cied-implant.wasm`.
+ * Normative TypeScript definition of the JSON card contents encoded by `shc_encode` and emitted
+ * by `shc_decode` in `cied-implant.wasm`.
  * Published at https://lab.smarthealth.cards/codecs/cied-implant/model.d.ts
  *
  * Codec metadata
  * - Addressing: hash-addressed (`0x00 || sha256(wasm)`)
- * - FHIR target: FHIR R4 (4.0.1), `Bundle.type = "collection"` (CardX CIED STU1; US Core
- *   Implantable Device `http://hl7.org/fhir/us/core/StructureDefinition/us-core-implantable-device`;
- *   ISO/IEEE 11073-10101 `urn:iso:std:iso:11073:10101` `MDC_IDC_*` codes)
- * - Canonicality & exports: strictly canonical (`canonical: true`; `shc_decode` re-encodes
- *   and rejects non-canonical wire payloads); both `shc_encode` and `shc_decode` exported (`hasEncode: true`)
- * - Wire & precision: 1-byte version/section header + `shc2_codec_kit::strpool` (`Deflate8k`,
- *   max 4,096 B uncompressed pool) + MSB-first bit-packed structured stream (`MAX_CARD_BYTES = 4,096`).
- *   All measurements use exact integer or fixed-tenth integer quantities (zero floating-point arithmetic).
- * - Derived artifacts: none (all FHIR `Device`, `Organization`, `Practitioner`, and `Observation`
- *   resources map deterministically from the encoded card input).
- * - Entry type: `CiedImplant`.
- *   Decoded output (`shc_decode`): bare FHIR R4 `Bundle` when `shlink` is omitted, or
- *   `{ bundle: FhirBundle; shlink: ShlInput }` when `shlink` is present.
- * - Specifications: [`FORMAT.md`](./FORMAT.md) (wire layout) and [`MAPPING.md`](./MAPPING.md) (FHIR mapping)
+ * - FHIR target: FHIR R4 (4.0.1), `Bundle.type = "collection"`
+ *   (`https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-bundle`, closed
+ *   derivative of HL7 US Core STU7 `hl7.fhir.us.core#7.0.0`
+ *   `http://hl7.org/fhir/us/core/StructureDefinition/us-core-implantable-device`,
+ *   `http://hl7.org/fhir/us/core/StructureDefinition/us-core-patient`, and
+ *   `http://hl7.org/fhir/us/core/StructureDefinition/us-core-organization`, aligned with
+ *   ISO/IEEE 11073-10101 MDC IDC `urn:iso:std:iso:11073:10101` and SNOMED CT)
+ * - Canonicality: canonical (`canonical: true`; one wire encoding per dataset;
+ *   `shc_encode(shc_decode(wire)) === wire` bit-for-bit; non-canonical wire payloads rejected)
+ * - Wire & precision: MSB-first bit-packed struct + `shc2-codec-kit::strpool`
+ *   (`PoolProfile::Deflate8k`, `<= 4096` uncompressed bytes), max `4096` wire bytes; exact
+ *   zero-float decimal formatting for tenths quantities (`T`, `W/kg`, `a`, `V`, `mV`) and
+ *   exact integers (`beats/min`, `%`, `Ohm`, shock counts)
+ * - Entry type: `Shc2CiedImplantCardContents` (`shc_encode` accepts ONLY
+ *   `{ "bundle": Shc2CiedImplantBundle, "shlink"?: ShlInput }`; `shc_decode` ALWAYS emits
+ *   `{"bundle":<Bundle>}` or `{"bundle":<Bundle>,"shlink":<ShLink>}`)
+ * - Specifications: [`FORMAT.md`](./FORMAT.md) (wire layout), [`MAPPING.md`](./MAPPING.md)
+ *   (FHIR mapping), and [`profiles/`](./profiles/) (compiled closed FHIR R4 StructureDefinitions)
  *
  * Conventions
- * - Dates: `IsoDate` is strictly `YYYY-MM-DD` (exact 10 ASCII bytes) in the inclusive Gregorian
- *   calendar span `1900-01-01..=2155-12-31` (17-bit day offset since `1900-01-01`).
- * - Absence vs explicit values: Omitted optional fields mean "not recorded" (never "no" or `false`).
- *   Boolean safety flags (`wholeBodyAllowed`, `mriModeRequired`, `abandonedLeadsPresent`,
- *   `pacemakerDependent`) use 3-state encoding so explicit `false` is preserved distinct from omitted.
- * - Manufacturers & escapes: The 5 major CIED manufacturers (`"Medtronic"`, `"Abbott"`,
- *   `"Boston Scientific"`, `"Biotronik"`, `"MicroPort"`) pack into 3 bits; any other non-empty
- *   manufacturer string (`1..=64` UTF-8 bytes) escapes losslessly into the string pool.
- * - Numeric precision: All numeric fields MUST be canonical non-negative JSON integers (no decimals,
- *   no exponents, no leading zeros). Tenths fields (`maxFieldTeslaTenths`, `maxSarTenthWPerKg`,
- *   `batteryYearsRemainingTenths`, `thresholdTenthsV`, `sensingTenthsMv`) decode into exact decimal
- *   FHIR `Quantity.value` numbers (e.g., `15` -> `1.5`, `30` -> `3`, `8` -> `0.8`).
- * - Ordering & uniqueness: `leads[]` and `interrogation.leadMeasurements[]` preserve input order;
- *   `leadMeasurements[]` MUST have unique `chamber` values and MUST be omitted when empty.
- * - Strings & closed objects: All clinical text strings MUST be non-empty valid UTF-8 with no ASCII
- *   control bytes (`< 0x20` or `0x7F`). Objects accept only the fields listed here; unknown or
- *   duplicate keys are rejected.
- * - Tags: `@minimum` / `@maximum` bound numbers inclusively; `@minItems` / `@maxItems` bound
- *   arrays; `@maxLength` bounds strings in **UTF-8 bytes**; `@code` gives the canonical
- *   terminology binding (`<system>|<code>`).
- *
- * @example
- * ```json
- * {
- *   "patient": {
- *     "family": "Okafor",
- *     "given": ["Chidi"],
- *     "birthDate": "1952-11-04",
- *     "gender": "male"
- *   },
- *   "generator": {
- *     "deviceType": "leadless-pacemaker",
- *     "manufacturer": "Medtronic",
- *     "model": "Micra AV2 MC2AVR1",
- *     "serialNumber": "MCV2-884120",
- *     "implantDate": "2025-09-18",
- *     "implantSite": "intracardiac-rv"
- *   },
- *   "mriSafety": {
- *     "status": "conditional",
- *     "maxFieldTeslaTenths": 30,
- *     "wholeBodyAllowed": true,
- *     "mriModeRequired": true,
- *     "abandonedLeadsPresent": false
- *   },
- *   "leads": []
- * }
- * ```
+ * - Closed FHIR profiles: Every resource and complex datatype accepts ONLY the closed fields
+ *   declared in `codecs/cied-implant/profiles/input/fsh/*.fsh`. Contained resources,
+ *   `implicitRules`, `language`, `text` narratives, `modifierExtension`, primitive extensions
+ *   (`_*`), extensions, `meta.tag`, `entered-in-error` statuses, unknown keys, and dangling
+ *   references are strictly rejected.
+ * - Dates & timestamps: All clinical calendar dates (`Patient.birthDate`, `Device.manufactureDate`,
+ *   `Device.expirationDate`, implant dates, `Observation.effectiveDateTime`) are `YYYY-MM-DD` in
+ *   `1900-01-01..=2155-12-31`. Optional `Bundle.timestamp` is a FHIR R4 `instant`
+ *   (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)`).
+ * - Numeric grammar: Exact decimal quantities with at most 1 fractional digit for `T` (`0.1..=7.0`),
+ *   `W/kg` (`0.1..=10.0`), `a` (`0.0..=25.0`), `V` (`0.1..=10.0`), and `mV` (`0.1..=35.0`); exact
+ *   non-negative integers for `/min`, `%`, `Ohm` (`100..=3000`), shock counts (`0..=255`), and
+ *   `shlink.exp`.
+ * - Text encoding: Every string MUST be non-empty valid UTF-8 with no ASCII control characters
+ *   (`< 0x20` or `0x7F`). Duplicate JSON object keys are rejected.
  */
 
-/* ── Top-level record ── */
+/* ── Top-level card-contents envelope ── */
 
 /**
- * Root input model for a `cied-implant` Cardiac Implantable Electronic Device wallet card.
+ * Canonical CODEC-ABI v0.2 card-contents envelope accepted by `shc_encode` and emitted by
+ * `shc_decode` for `cied-implant`.
  *
- * Maps to a FHIR R4 `Bundle` (`type: "collection"`) containing `Patient` (`resource:0`),
- * pulse generator `Device` (`resource:1`), `0..=6` lead `Device` resources, optional
- * `Organization` / `Practitioner`, mandatory MRI safety `Observation`, and optional
- * programmed settings, pacemaker dependence, battery status, and lead measurement `Observation`s.
- * When `shlink` is present, `shc_decode` emits `{ bundle, shlink }`.
+ * Strictly requires `bundle` (`Shc2CiedImplantBundle`) and accepts an optional embedded SMART
+ * Health Link (`shlink`). Bare `{ "resourceType": "Bundle", ... }`, empty `{}`, link-only
+ * `{ "shlink": ... }`, and unknown keys are rejected.
  */
-export interface CiedImplant {
-  /** Patient identity and demographics (`Patient` at `resource:0`). Required. */
-  patient: CiedPatient;
-  /** Implanted pulse generator or cardiac monitor (`Device` at `resource:1`). Required. */
-  generator: PulseGenerator;
+export interface Shc2CiedImplantCardContents {
   /**
-   * Emergency MRI safety status and scanning conditions (`Observation` LOINC `75529-8` and
-   * generator `Device.property`). Required for every card.
+   * Closed FHIR R4 `collection` `Bundle` conforming to
+   * `https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-bundle`.
    */
-  mriSafety: MriSafety;
+  bundle: Shc2CiedImplantBundle;
   /**
-   * Implanted transvenous, epicardial, or subcutaneous leads (`0..=6` entries, emitted in input
-   * order as `Device` resources at `resource:2..`). Use `[]` for leadless pacemakers and ILRs.
-   * Active leads link `Device.parent` to `resource:1`; abandoned, capped, and extracted leads
-   * emit `status: "inactive"` without `parent`.
-   * @minItems 0
-   * @maxItems 6
-   */
-  leads: CiedLead[];
-  /**
-   * Optional programmed bradycardia and tachycardia therapy settings (`Observation`
-   * `MDC_IDC_SET_BRADY_MODE` plus optional pacemaker dependence `Observation`).
-   * Omitted: not recorded.
-   */
-  settings?: ProgrammedSettings;
-  /**
-   * Optional latest device interrogation telemetry (battery longevity, atrial burden, shock
-   * count, and per-chamber lead measurements). Omitted: not recorded.
-   */
-  interrogation?: LatestInterrogation;
-  /**
-   * Optional embedded SMART Health Link pointing to the full interrogation report PDF or
-   * longitudinal cardiology EHR record. When present, `shc_decode` emits `{ bundle, shlink }`.
-   * Omitted: bare FHIR `Bundle`.
+   * Optional embedded SMART Health Link pointing to a fuller remote clinical record
+   * (e.g., clinic interrogation PDF, intracardiac electrograms, or longitudinal cardiology chart).
    */
   shlink?: ShlInput;
 }
 
-/* ── Patient & header metadata ── */
-
-/** Patient demographics carried on the CIED wallet card (`Patient` at `resource:0`). */
-export interface CiedPatient {
-  /**
-   * Patient family (surname) name (`Patient.name[0].family`), `1..=64` UTF-8 bytes.
-   * No ASCII control characters (`< 0x20` or `0x7F`).
-   * @maxLength 64
-   * @example "Vance"
-   */
-  family: string;
-  /**
-   * Patient given (first/middle) names (`Patient.name[0].given[]`), `1..=4` entries,
-   * each `1..=64` UTF-8 bytes with no ASCII control characters.
-   * @minItems 1
-   * @maxItems 4
-   * @example ["Arthur", "James"]
-   */
-  given: string[];
-  /** Patient date of birth (`Patient.birthDate`, `1900-01-01..=2155-12-31`). */
-  birthDate: IsoDate;
-  /**
-   * Optional administrative gender (`Patient.gender`).
-   * Omitted: not recorded.
-   */
-  gender?: AdministrativeGender;
-}
-
-/** Electrophysiologist or cardiology device clinic follow-up contact (`Practitioner`). */
-export interface Electrophysiologist {
-  /**
-   * Clinician or follow-up clinic display name (`Practitioner.name[0].text`), `1..=64` UTF-8 bytes.
-   * No ASCII control characters.
-   * @maxLength 64
-   * @example "Dr. Elena Rostova, MD, FHRS"
-   */
-  name: string;
-  /**
-   * Optional 24/7 emergency cardiology or device clinic telephone number
-   * (`Practitioner.telecom[0]`, `system: "phone"`, `use: "work"`), `1..=32` UTF-8 bytes.
-   * Omitted: not recorded.
-   * @maxLength 32
-   * @example "+1-617-555-0192"
-   */
-  phone?: string;
-}
-
-/* ── Clinical payload structures ── */
+/* ── Closed FHIR R4 Bundle & Entry Envelope ── */
 
 /**
- * Implanted pulse generator or insertable cardiac monitor (`Device` at `resource:1`,
- * US Core Implantable Device profile).
+ * Closed FHIR R4 `collection` `Bundle` profile (`shc2-cied-implant-bundle`).
+ *
+ * Entry cardinalities enforced by `cied-implant.wasm` and `Shc2CiedImplantBundle`:
+ * - `Patient` (`Shc2CiedImplantPatient`, US Core Patient derivative): exactly `1`
+ * - `Device` pulse generator (`Shc2CiedImplantGenerator`, US Core Implantable Device derivative): exactly `1`
+ * - `Device` leads (`Shc2CiedImplantLead`, US Core Implantable Device derivative): `0..=6`
+ * - `Organization` implanting center (`Shc2CiedImplantOrganization`, US Core Organization derivative): `0..1`
+ * - `Practitioner` electrophysiologist (`Shc2CiedImplantPractitioner`): `0..1`
+ * - `Observation` MRI safety (`Shc2CiedImplantMriSafety`): exactly `1`
+ * - `Observation` programmed settings (`Shc2CiedImplantSettings`): `0..1`
+ * - `Observation` pacemaker dependence (`Shc2CiedImplantPacemakerDependence`, requires settings): `0..1`
+ * - `Observation` battery & interrogation summary (`Shc2CiedImplantBattery`): `0..1`
+ * - `Observation` per-chamber lead measurements (`Shc2CiedImplantLeadMeasurement`, requires battery): `0..=6`
  */
-export interface PulseGenerator {
-  /** CIED device class (`Device.type` SNOMED CT coding + human-readable text). */
-  deviceType: CiedDeviceType;
+export interface Shc2CiedImplantBundle {
+  /** Always `"Bundle"`. */
+  resourceType: "Bundle";
+  /** Optional FHIR logical ID (`[A-Za-z0-9\-\.]{1,64}`). */
+  id?: FhirId;
+  /** Optional closed Bundle metadata (`profile` only; `tag` forbidden). */
+  meta?: Shc2CiedImplantResourceMeta;
+  /** Optional FHIR R4 `Bundle.identifier`. */
+  identifier?: Shc2CiedImplantIdentifier;
+  /** Always `"collection"`. */
+  type: "collection";
+  /** Optional FHIR R4 `Bundle.timestamp` (`instant`). */
+  timestamp?: FhirInstant;
   /**
-   * Device manufacturer (`Device.manufacturer`). The 5 major manufacturers pack into 3 bits;
-   * any other non-empty string (`1..=64` UTF-8 bytes) escapes losslessly into the string pool.
+   * Closed list of Bundle entries (`3..=18`).
+   * @minItems 3
+   * @maxItems 18
+   */
+  entry: Shc2CiedImplantBundleEntry[];
+}
+
+/** Single closed `Bundle.entry` pairing a unique `fullUrl` with a closed resource. */
+export interface Shc2CiedImplantBundleEntry {
+  /**
+   * Unique entry URI (`resource:N`, `urn:uuid:...`, or absolute URL), `1..=512` UTF-8 bytes.
+   * Decoded output always uses sequential `"resource:N"`.
+   * @maxLength 512
+   * @example "resource:0"
+   */
+  fullUrl: string;
+  /** Closed FHIR R4 resource conforming to one of the 10 `Shc2CiedImplant*` entry profiles. */
+  resource: Shc2CiedImplantBundleResource;
+}
+
+/** Discriminated union of the 10 closed resource profiles permitted inside `Shc2CiedImplantBundle.entry[]`. */
+export type Shc2CiedImplantBundleResource =
+  | Shc2CiedImplantPatient
+  | Shc2CiedImplantGenerator
+  | Shc2CiedImplantLead
+  | Shc2CiedImplantOrganization
+  | Shc2CiedImplantPractitioner
+  | Shc2CiedImplantMriSafety
+  | Shc2CiedImplantSettings
+  | Shc2CiedImplantPacemakerDependence
+  | Shc2CiedImplantBattery
+  | Shc2CiedImplantLeadMeasurement;
+
+/* ── Closed Resource Profiles ── */
+
+/**
+ * Closed derivative of US Core `Patient` (`shc2-cied-implant-patient`), required exactly once.
+ */
+export interface Shc2CiedImplantPatient {
+  /** Always `"Patient"`. */
+  resourceType: "Patient";
+  /** Optional FHIR logical ID (`"0"` on decoded output). */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2CiedImplantResourceMeta;
+  /**
+   * Required patient identifier (`1` entry with both `system` and `value`, matching US Core Patient).
+   * @minItems 1
+   * @maxItems 1
+   */
+  identifier: Shc2CiedImplantRequiredIdentifier[];
+  /**
+   * Required patient name (`1` entry with `family` and `1..=4` `given` names).
+   * @minItems 1
+   * @maxItems 1
+   */
+  name: Shc2CiedImplantPatientName[];
+  /** Required patient administrative gender (`http://hl7.org/fhir/administrative-gender`). */
+  gender: AdministrativeGender;
+  /** Required patient date of birth (`YYYY-MM-DD`, `1900-01-01..=2155-12-31`). */
+  birthDate: IsoDate;
+}
+
+/**
+ * Closed derivative of US Core `Organization` (`shc2-cied-implant-organization`) representing
+ * the implanting hospital or heart center.
+ */
+export interface Shc2CiedImplantOrganization {
+  /** Always `"Organization"`. */
+  resourceType: "Organization";
+  /** Optional FHIR logical ID. */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2CiedImplantResourceMeta;
+  /** Always `true` (required by US Core Organization). */
+  active: true;
+  /**
+   * Implanting center or hospital name (`1..=96` UTF-8 bytes).
+   * @maxLength 96
+   * @example "Massachusetts General Hospital Heart Center"
+   */
+  name: string;
+}
+
+/**
+ * Closed FHIR R4 `Practitioner` (`shc2-cied-implant-practitioner`) representing the
+ * implanting or follow-up electrophysiologist.
+ */
+export interface Shc2CiedImplantPractitioner {
+  /** Always `"Practitioner"`. */
+  resourceType: "Practitioner";
+  /** Optional FHIR logical ID. */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2CiedImplantResourceMeta;
+  /**
+   * Required clinician display name (`1` `HumanName` carrying `text` only, `1..=64` UTF-8 bytes).
+   * @minItems 1
+   * @maxItems 1
+   */
+  name: Shc2CiedImplantTextName[];
+  /**
+   * Optional work telephone number (`1` `ContactPoint` with `system: "phone"`, `use: "work"`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  telecom?: Shc2CiedImplantWorkPhone[];
+}
+
+/**
+ * Closed derivative of US Core `Implantable Device` (`shc2-cied-implant-generator`) representing
+ * the implanted cardiac pulse generator (pacemaker, ICD, CRT-D, CRT-P, leadless pacemaker, S-ICD,
+ * or implantable loop recorder).
+ */
+export interface Shc2CiedImplantGenerator {
+  /** Always `"Device"`. */
+  resourceType: "Device";
+  /** Optional FHIR logical ID (`"1"` on decoded output). */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2CiedImplantResourceMeta;
+  /**
+   * Optional UDI carrier (`1` entry when present; requires `deviceIdentifier`, optional `carrierHRF`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  udiCarrier?: Shc2CiedImplantUdiCarrier[];
+  /** Always `"active"` (`@profile-fixed`, excludes `entered-in-error`). */
+  status: "active";
+  /**
+   * Optional US Core `distinctIdentifier` (`1..=64` UTF-8 bytes).
+   * @maxLength 64
+   */
+  distinctIdentifier?: string;
+  /**
+   * Required device manufacturer (`1..=64` UTF-8 bytes; known CIED manufacturers pack in 3 bits).
    * @maxLength 64
    * @example "Medtronic"
    */
-  manufacturer: CiedManufacturer;
+  manufacturer: string;
+  /** Optional device manufacture date (`YYYY-MM-DD`). */
+  manufactureDate?: IsoDate;
+  /** Optional device expiration date (`YYYY-MM-DD`). */
+  expirationDate?: IsoDate;
   /**
-   * Manufacturer model name or number (`Device.modelNumber`), `1..=64` UTF-8 bytes.
-   * @maxLength 64
-   * @example "Cobalt XT HF Quad CRT-D DTPA2QQ"
+   * Optional manufacturer lot or batch number (`1..=48` UTF-8 bytes).
+   * @maxLength 48
    */
-  model: string;
+  lotNumber?: string;
   /**
-   * Manufacturer serial number (`Device.serialNumber`), `1..=48` UTF-8 bytes.
+   * Required generator serial number (`1..=48` UTF-8 bytes).
    * @maxLength 48
    * @example "PZR704219S"
    */
   serialNumber: string;
   /**
-   * Optional FDA / GS1 UDI Device Identifier (`Device.udiCarrier[0].deviceIdentifier`),
-   * `1..=48` UTF-8 bytes. Omitted: not recorded.
-   * @maxLength 48
-   * @example "00643169769854"
+   * Required generator model name/number (`1..=64` UTF-8 bytes).
+   * @maxLength 64
+   * @example "Cobalt XT HF Quad CRT-D DTPA2QQ"
    */
-  udiDi?: string;
+  modelNumber: string;
   /**
-   * Optional full human-readable UDI carrier string (`Device.udiCarrier[0].carrierHRF`),
-   * `1..=128` UTF-8 bytes. Omitted: not recorded.
-   * @maxLength 128
-   * @example "(01)00643169769854(11)250312(21)PZR704219S"
+   * Required device type (`CodeableConcept`, SNOMED CT `http://hl7.org/fhir/ValueSet/device-kind`
+   * for built-ins or arbitrary lossless custom `CodeableConcept`).
    */
-  udiHr?: string;
-  /** Date of pulse generator implantation (`Device.property` `MDC_IDC_PG_IMPLANT_DT`). */
-  implantDate: IsoDate;
-  /** Anatomical implantation pocket or intracardiac site (`Device.property` SNOMED `363698007`). */
-  implantSite: ImplantSite;
+  type: Shc2CiedImplantCodeableConcept;
   /**
-   * Optional implanting hospital or device clinic name (emitted as `Organization` and linked
-   * via generator `Device.owner`), `1..=96` UTF-8 bytes. Omitted: not recorded.
-   * @maxLength 96
-   * @example "Massachusetts General Hospital Heart Center"
+   * Exactly 3 closed device properties: implant date (`MDC#720901`), implant site
+   * (`SCT#363698007`), and MRI safety status (`cied-implant#mri-safety-status`).
+   * @minItems 3
+   * @maxItems 3
    */
-  implantingCenter?: string;
-  /**
-   * Optional follow-up electrophysiologist and emergency clinic contact (emitted as
-   * `Practitioner` and referenced by `Observation.performer`). Omitted: not recorded.
-   */
-  electrophysiologist?: Electrophysiologist;
+  property: Shc2CiedImplantDeviceProperty[];
+  /** Reference resolving to the Bundle's `Patient`. */
+  patient: Shc2CiedImplantReference;
+  /** Optional reference resolving to the Bundle's implanting `Organization`. */
+  owner?: Shc2CiedImplantReference;
 }
 
 /**
- * Life-critical MRI safety classification and scanning conditions for the complete CIED system
- * (generator plus all active and abandoned leads).
- *
- * Maps to an `Observation` (`LOINC 75529-8`) with NCI Thesaurus `valueCodeableConcept` and
- * structured condition components, plus a summary `Device.property` on `resource:1`.
+ * Closed derivative of US Core `Implantable Device` (`shc2-cied-implant-lead`) representing an
+ * implanted, abandoned, capped, or extracted cardiac lead.
  */
-export interface MriSafety {
-  /** Overall system MRI safety status (takes into account generator, active leads, and any abandoned hardware). */
-  status: MriSafetyStatus;
+export interface Shc2CiedImplantLead {
+  /** Always `"Device"`. */
+  resourceType: "Device";
+  /** Optional FHIR logical ID. */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2CiedImplantResourceMeta;
   /**
-   * Optional maximum allowed static magnetic field strength in tenths of a Tesla
-   * (e.g., `15` = `1.5 T`, `30` = `3.0 T`). Decodes to `Observation.component` UCUM `T`.
-   * Omitted: not recorded.
-   * @minimum 1
-   * @maximum 70
-   * @example 15
-   * @example 30
+   * Optional UDI carrier (`1` entry when present).
+   * @minItems 1
+   * @maxItems 1
    */
-  maxFieldTeslaTenths?: number;
+  udiCarrier?: Shc2CiedImplantUdiCarrier[];
   /**
-   * Optional indicator of whether whole-body MRI scanning is permitted without an anatomical
-   * exclusion zone (`Observation.component.valueBoolean`). Omitted: not recorded.
+   * Lead FHIR device status (`"active"` for connected leads; `"inactive"` for abandoned, capped,
+   * or extracted leads; `"unknown"` otherwise). Excludes `"entered-in-error"`.
+   * @profile-fixed
    */
-  wholeBodyAllowed?: boolean;
+  status: LeadDeviceStatus;
   /**
-   * Optional maximum whole-body Specific Absorption Rate (SAR) in tenths of `W/kg`
-   * (e.g., `20` = `2.0 W/kg`, `40` = `4.0 W/kg`). Decodes to `Observation.component` UCUM `W/kg`.
-   * Omitted: not recorded.
-   * @minimum 1
-   * @maximum 100
-   * @example 20
-   * @example 40
+   * Optional US Core `distinctIdentifier` (`1..=64` UTF-8 bytes).
+   * @maxLength 64
    */
-  maxSarTenthWPerKg?: number;
+  distinctIdentifier?: string;
   /**
-   * Optional indicator of whether the device MUST be programmed into MRI-safe mode prior to
-   * scanning and restored afterward (`Observation.component.valueBoolean`). Omitted: not recorded.
-   */
-  mriModeRequired?: boolean;
-  /**
-   * Optional critical safety flag indicating whether abandoned or capped leads remain in situ
-   * (`Observation.component.valueBoolean`). Omitted: not recorded.
-   */
-  abandonedLeadsPresent?: boolean;
-  /**
-   * Optional free-text MRI safety conditions or warning note (`Observation.note[0].text`),
-   * `1..=160` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.
-   * @maxLength 160
-   * @example "MRI UNSAFE due to abandoned legacy RV lead; do not enter MRI Zone III/IV."
-   */
-  conditionsNote?: string;
-}
-
-/**
- * Single cardiac lead associated with the patient (`Device` at `resource:2..`,
- * US Core Implantable Device profile).
- */
-export interface CiedLead {
-  /** Anatomical chamber or placement location (`Device.property` `MDC_IDC_LEAD_LOCATION`). */
-  chamber: LeadChamber;
-  /** Electrical therapy/sensing function (`Device.type` SNOMED CT coding). */
-  function: LeadFunction;
-  /**
-   * Clinical status of the lead (`Device.property` `MDC_IDC_LEAD_STATUS`).
-   * `"active"` sets `Device.status = "active"` and links `Device.parent = resource:1`;
-   * `"abandoned"`, `"capped"`, and `"extracted"` set `Device.status = "inactive"` without `parent`.
-   */
-  status: LeadStatus;
-  /**
-   * Lead manufacturer (`Device.manufacturer`). The 5 major manufacturers pack into 3 bits;
-   * any other non-empty string (`1..=64` UTF-8 bytes) escapes into the string pool.
+   * Required lead manufacturer (`1..=64` UTF-8 bytes).
    * @maxLength 64
    * @example "Medtronic"
    */
-  manufacturer: CiedManufacturer;
+  manufacturer: string;
+  /** Optional lead manufacture date (`YYYY-MM-DD`). */
+  manufactureDate?: IsoDate;
+  /** Optional lead expiration date (`YYYY-MM-DD`). */
+  expirationDate?: IsoDate;
   /**
-   * Lead model name or number (`Device.modelNumber`), `1..=64` UTF-8 bytes.
-   * @maxLength 64
-   * @example "Sprint Quattro Secure MRI 6935M"
-   */
-  model: string;
-  /**
-   * Lead serial number (`Device.serialNumber`), `1..=48` UTF-8 bytes.
+   * Optional lead lot number (`1..=48` UTF-8 bytes).
    * @maxLength 48
-   * @example "TDG492011V"
+   */
+  lotNumber?: string;
+  /**
+   * Required lead serial number (`1..=48` UTF-8 bytes).
+   * @maxLength 48
    */
   serialNumber: string;
   /**
-   * Date the lead was implanted (`Device.property` `MDC_IDC_LEAD_IMPLANT_DT`).
-   * Packs into 1 bit on the wire when equal to `generator.implantDate`.
+   * Required lead model name/number (`1..=64` UTF-8 bytes).
+   * @maxLength 64
    */
-  implantDate: IsoDate;
+  modelNumber: string;
   /**
-   * Optional lead sensing/pacing polarity (`Device.property` `MDC_IDC_LEAD_POLARITY_TYPE`).
-   * Omitted: not recorded.
+   * Required lead type (`SCT#360129009`, `SCT#705939002`, sensing-only dual coding, or custom
+   * `CodeableConcept`).
    */
-  polarity?: LeadPolarity;
+  type: Shc2CiedImplantCodeableConcept;
+  /**
+   * Closed lead properties (`3..=4`): chamber (`MDC#720966`), lead status (`MDC#720970`),
+   * implant date (`MDC#720964`), and optional polarity (`MDC#720965`).
+   * @minItems 3
+   * @maxItems 4
+   */
+  property: Shc2CiedImplantDeviceProperty[];
+  /** Reference resolving to the Bundle's `Patient`. */
+  patient: Shc2CiedImplantReference;
+  /**
+   * Reference resolving to the Bundle's Generator `Device`. Required when `status === "active"`;
+   * forbidden when `status !== "active"`.
+   */
+  parent?: Shc2CiedImplantReference;
 }
 
 /**
- * Programmed bradycardia pacing and tachycardia detection settings
- * (`Observation` `MDC_IDC_SET_BRADY_MODE`, plus optional SNOMED `441509002` dependence `Observation`).
+ * Closed MRI Safety `Observation` (`shc2-cied-implant-mri-safety`), required exactly once.
  */
-export interface ProgrammedSettings {
-  /** Programmed bradycardia / CRT pacing mode (`Observation.valueCodeableConcept.text`). */
-  pacingMode: PacingMode;
+export interface Shc2CiedImplantMriSafety {
+  /** Always `"Observation"`. */
+  resourceType: "Observation";
+  /** Optional FHIR logical ID. */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2CiedImplantResourceMeta;
+  /** Always `"final"` (`@profile-fixed`). */
+  status: "final";
   /**
-   * Programmed lower rate limit in beats/min (`MDC_IDC_SET_BRADY_LOWRATE`, UCUM `/min`).
-   * @minimum 30
-   * @maximum 150
-   * @example 60
+   * Required `procedure` observation category (`1` entry).
+   * @minItems 1
+   * @maxItems 1
    */
-  lowerRateBpm: number;
+  category: Shc2CiedImplantCodeableConcept[];
+  /** Closed observation code carrying `cied-implant#mri-safety-status`. */
+  code: Shc2CiedImplantCodeableConcept;
+  /** Reference resolving to the Bundle's `Patient`. */
+  subject: Shc2CiedImplantReference;
+  /** Observation effective date (`YYYY-MM-DD`, matching interrogation date or generator implant date). */
+  effectiveDateTime: IsoDate;
   /**
-   * Optional upper tracking rate in beats/min (`MDC_IDC_SET_BRADY_MAX_TRACKING_RATE`, UCUM `/min`).
-   * Omitted: not recorded.
-   * @minimum 80
-   * @maximum 220
-   * @example 130
+   * Optional performer reference resolving to the Bundle's `Practitioner` (required iff present).
+   * @minItems 1
+   * @maxItems 1
    */
-  upperTrackBpm?: number;
+  performer?: Shc2CiedImplantReference[];
   /**
-   * Optional maximum sensor-driven rate in beats/min (`MDC_IDC_SET_BRADY_MAX_SENSOR_RATE`, UCUM `/min`).
-   * Omitted: not recorded.
-   * @minimum 80
-   * @maximum 220
-   * @example 130
+   * System MRI safety classification (`cied-implant#mr-conditional`, `#mr-unsafe`, `#mr-safe`,
+   * `#mri-safety-unknown`, or custom `CodeableConcept`). Must match the generator's `mriSafety` property.
    */
-  upperSensorBpm?: number;
+  valueCodeableConcept: Shc2CiedImplantCodeableConcept;
   /**
-   * Optional ventricular tachycardia (VT) detection zone threshold in beats/min
-   * (`MDC_IDC_SET_TACHYTHERAPY_VT`, UCUM `/min`). Omitted: not recorded.
-   * @minimum 100
-   * @maximum 260
-   * @example 171
+   * Optional conditional MRI safety instructions (`1` `Annotation`, `1..=160` UTF-8 bytes).
+   * @minItems 1
+   * @maxItems 1
    */
-  vtZoneBpm?: number;
+  note?: Shc2CiedImplantAnnotation[];
+  /** Reference resolving to the Bundle's Generator `Device`. */
+  device: Shc2CiedImplantReference;
   /**
-   * Optional ventricular fibrillation (VF) detection zone threshold in beats/min
-   * (`MDC_IDC_SET_TACHYTHERAPY_VF`, UCUM `/min`). Omitted: not recorded.
-   * @minimum 150
-   * @maximum 300
-   * @example 207
+   * Optional MRI scan condition components (`1..=5` when present): max static field (`T`),
+   * whole-body allowed (`boolean`), max SAR (`W/kg`), MRI mode required (`boolean`), and
+   * abandoned leads present (`boolean`).
+   * @minItems 1
+   * @maxItems 5
    */
-  vfZoneBpm?: number;
-  /**
-   * Optional clinical device behavior upon magnet application (`MDC_IDC_SET_MAGNET_RESPONSE`).
-   * Omitted: not recorded.
-   */
-  magnetResponse?: MagnetResponse;
-  /**
-   * Optional pacemaker dependence flag (emitted as dedicated `Observation` SNOMED CT `441509002`
-   * *Cardiac pacemaker dependency*, `valueBoolean`). Omitted: not recorded.
-   */
-  pacemakerDependent?: boolean;
+  component?: Shc2CiedImplantMriComponent[];
 }
 
 /**
- * Latest clinic or remote device interrogation snapshot (`Observation` `MDC_IDC_STAT_BATT_STATUS`
- * plus per-chamber lead measurement `Observation`s).
+ * Closed Programmed Pacing & Shock Settings `Observation` (`shc2-cied-implant-settings`).
  */
-export interface LatestInterrogation {
-  /** Date of the device interrogation (`Observation.effectiveDateTime`). */
-  date: IsoDate;
-  /** Battery service state (`MDC_IDC_STAT_BATT_STATUS` `valueCodeableConcept`). */
-  batteryStatus: BatteryStatus;
+export interface Shc2CiedImplantSettings {
+  /** Always `"Observation"`. */
+  resourceType: "Observation";
+  /** Optional FHIR logical ID. */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2CiedImplantResourceMeta;
+  /** Always `"final"` (`@profile-fixed`). */
+  status: "final";
   /**
-   * Optional remaining battery capacity percentage (`MDC_IDC_MSMT_BATTERY_REMAINING_PERCENTAGE`, UCUM `%`).
-   * Omitted: not recorded.
-   * @minimum 0
-   * @maximum 100
-   * @example 78
+   * Required `procedure` observation category (`1` entry).
+   * @minItems 1
+   * @maxItems 1
    */
-  batteryPct?: number;
+  category: Shc2CiedImplantCodeableConcept[];
+  /** Closed observation code carrying `urn:iso:std:iso:11073:10101#730752` (`MDC_IDC_SET_BRADY_MODE`). */
+  code: Shc2CiedImplantCodeableConcept;
+  /** Reference resolving to the Bundle's `Patient`. */
+  subject: Shc2CiedImplantReference;
+  /** Observation effective date (`YYYY-MM-DD`). */
+  effectiveDateTime: IsoDate;
   /**
-   * Optional estimated remaining battery longevity in tenths of years (e.g., `65` = `6.5 yr`;
-   * `MDC_IDC_STAT_BATT_REMAINING_LONGEVITY`, UCUM `a`). Omitted: not recorded.
-   * @minimum 0
-   * @maximum 250
-   * @example 65
+   * Optional performer reference resolving to the Bundle's `Practitioner`.
+   * @minItems 1
+   * @maxItems 1
    */
-  batteryYearsRemainingTenths?: number;
+  performer?: Shc2CiedImplantReference[];
+  /** Programmed bradycardia pacing mode (`MDC_IDC_ENUM_BRADY_MODE_*`, CRT modes, or custom `CodeableConcept`). */
+  valueCodeableConcept: Shc2CiedImplantCodeableConcept;
+  /** Reference resolving to the Bundle's Generator `Device`. */
+  device: Shc2CiedImplantReference;
   /**
-   * Optional percentage of time in atrial tachycardia / atrial fibrillation (AT/AF)
-   * (`MDC_IDC_STAT_AT_BURDEN_PERCENT`, UCUM `%`). Omitted: not recorded.
-   * @minimum 0
-   * @maximum 100
-   * @example 4
-   */
-  atrialBurdenPct?: number;
-  /**
-   * Optional count of defibrillation shocks delivered in the past 12 months
-   * (`MDC_IDC_STAT_TACHYTHERAPY_SHOCKS_DELIVERED_RECENT`, UCUM `{shocks}`). Omitted: not recorded.
-   * @minimum 0
-   * @maximum 255
-   * @example 0
-   */
-  shockCount12m?: number;
-  /**
-   * Optional per-chamber electrical lead measurements (`1..=6` entries when present; MUST be
-   * omitted when empty). Cross-field rule: `chamber` values MUST be unique across entries.
-   * Each entry decodes to a dedicated `Observation` referencing the matching active lead `Device`
-   * (or generator `resource:1` when no active lead matches that chamber).
+   * Programmed rate/zone/magnet components (`1..=6`; requires `MDC#730880` lower rate limit).
    * @minItems 1
    * @maxItems 6
    */
-  leadMeasurements?: LeadMeasurement[];
+  component: Shc2CiedImplantSettingsComponent[];
 }
 
 /**
- * Electrical interrogation measurements for one cardiac chamber (`Observation` `MDC_IDC_MSMT_LEADCHNL`).
- * Cross-field rule: at least one of `impedanceOhms`, `thresholdTenthsV`, or `sensingTenthsMv`
- * MUST be present.
+ * Closed Pacemaker Dependence `Observation` (`shc2-cied-implant-pacemaker-dependence`).
  */
-export interface LeadMeasurement {
-  /** Target cardiac chamber for these electrical measurements. */
-  chamber: LeadChamber;
+export interface Shc2CiedImplantPacemakerDependence {
+  /** Always `"Observation"`. */
+  resourceType: "Observation";
+  /** Optional FHIR logical ID. */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2CiedImplantResourceMeta;
+  /** Always `"final"` (`@profile-fixed`). */
+  status: "final";
   /**
-   * Optional lead pacing impedance in Ohms (`MDC_IDC_MSMT_LEADCHNL_IMPEDANCE_VALUE`, UCUM `Ohm`).
-   * Omitted: not recorded.
-   * @minimum 100
-   * @maximum 3000
-   * @example 540
+   * Required `exam` observation category (`1` entry).
+   * @minItems 1
+   * @maxItems 1
    */
-  impedanceOhms?: number;
+  category: Shc2CiedImplantCodeableConcept[];
+  /** Closed observation code carrying `cied-implant#pacemaker-dependent`. */
+  code: Shc2CiedImplantCodeableConcept;
+  /** Reference resolving to the Bundle's `Patient`. */
+  subject: Shc2CiedImplantReference;
+  /** Observation effective date (`YYYY-MM-DD`). */
+  effectiveDateTime: IsoDate;
   /**
-   * Optional pacing capture threshold amplitude in tenths of Volts (e.g., `8` = `0.8 V`;
-   * `MDC_IDC_MSMT_LEADCHNL_PACING_THRESHOLD_AMPLITUDE`, UCUM `V`). Omitted: not recorded.
-   * @minimum 1
-   * @maximum 100
-   * @example 8
+   * Optional performer reference resolving to the Bundle's `Practitioner`.
+   * @minItems 1
+   * @maxItems 1
    */
-  thresholdTenthsV?: number;
-  /**
-   * Optional intrinsic sensing amplitude in tenths of millivolts (e.g., `124` = `12.4 mV`;
-   * `MDC_IDC_MSMT_LEADCHNL_SENSING_INTR_AMPL_MEAN`, UCUM `mV`). Omitted: not recorded.
-   * @minimum 1
-   * @maximum 350
-   * @example 124
-   */
-  sensingTenthsMv?: number;
+  performer?: Shc2CiedImplantReference[];
+  /** Boolean pacemaker dependence status. */
+  valueBoolean: boolean;
+  /** Reference resolving to the Bundle's Generator `Device`. */
+  device: Shc2CiedImplantReference;
 }
 
-/* ── Coded concepts, enumerations & escapes ── */
+/**
+ * Closed Battery Status & Interrogation Summary `Observation` (`shc2-cied-implant-battery`).
+ */
+export interface Shc2CiedImplantBattery {
+  /** Always `"Observation"`. */
+  resourceType: "Observation";
+  /** Optional FHIR logical ID. */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2CiedImplantResourceMeta;
+  /** Always `"final"` (`@profile-fixed`). */
+  status: "final";
+  /**
+   * Required `procedure` observation category (`1` entry).
+   * @minItems 1
+   * @maxItems 1
+   */
+  category: Shc2CiedImplantCodeableConcept[];
+  /** Closed observation code carrying `urn:iso:std:iso:11073:10101#721280` (`MDC_IDC_MSMT_BATTERY_STATUS`). */
+  code: Shc2CiedImplantCodeableConcept;
+  /** Reference resolving to the Bundle's `Patient`. */
+  subject: Shc2CiedImplantReference;
+  /** Latest interrogation date (`YYYY-MM-DD`). */
+  effectiveDateTime: IsoDate;
+  /**
+   * Optional performer reference resolving to the Bundle's `Practitioner`.
+   * @minItems 1
+   * @maxItems 1
+   */
+  performer?: Shc2CiedImplantReference[];
+  /** Battery status (`MDC#754113` BOS, `MDC#754115` RRT/ERI, `MDC#754114` EOS/EOL, or custom `CodeableConcept`). */
+  valueCodeableConcept: Shc2CiedImplantCodeableConcept;
+  /** Reference resolving to the Bundle's Generator `Device`. */
+  device: Shc2CiedImplantReference;
+  /**
+   * Optional interrogation telemetry components (`1..=4` when present): battery %, longevity (`a`),
+   * AT/AF burden (`%`), and 12-month shocks (`1`).
+   * @minItems 1
+   * @maxItems 4
+   */
+  component?: Shc2CiedImplantQuantityComponent[];
+}
 
 /**
- * Standard FHIR R4 `Coding` carried inside a `CodeableConcept` escape hatch.
- *
- * Cross-field rule: At least one of `system`, `code`, or `display` MUST be present.
- * Never invent fake code-system URIs; use `{ text }` on `CodeableConcept` when no real
- * terminology system applies, and include offline-readable `display` whenever available.
+ * Closed Per-Chamber Lead Electrical Measurements `Observation` (`shc2-cied-implant-lead-measurement`).
  */
-export interface Coding {
+export interface Shc2CiedImplantLeadMeasurement {
+  /** Always `"Observation"`. */
+  resourceType: "Observation";
+  /** Optional FHIR logical ID. */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2CiedImplantResourceMeta;
+  /** Always `"final"` (`@profile-fixed`). */
+  status: "final";
   /**
-   * Code system URI (e.g., `"http://snomed.info/sct"`, `"urn:iso:std:iso:11073:10101"`,
-   * `"http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl"`), `1..=128` UTF-8 bytes.
+   * Required `procedure` observation category (`1` entry).
+   * @minItems 1
+   * @maxItems 1
+   */
+  category: Shc2CiedImplantCodeableConcept[];
+  /** Closed observation code carrying `cied-implant#lead-channel-measurements`. */
+  code: Shc2CiedImplantCodeableConcept;
+  /** Reference resolving to the Bundle's `Patient`. */
+  subject: Shc2CiedImplantReference;
+  /** Interrogation date (`YYYY-MM-DD`, must match Battery Observation's `effectiveDateTime`). */
+  effectiveDateTime: IsoDate;
+  /**
+   * Optional performer reference resolving to the Bundle's `Practitioner`.
+   * @minItems 1
+   * @maxItems 1
+   */
+  performer?: Shc2CiedImplantReference[];
+  /** Required chamber location (`MDC#753859` RA, `MDC#753860` RV, `MDC#753858` LV, supplemental, or custom). */
+  bodySite: Shc2CiedImplantCodeableConcept;
+  /** Reference resolving to the matching active Lead `Device` (or Generator `Device` when no active lead matches). */
+  device: Shc2CiedImplantReference;
+  /**
+   * Lead electrical measurements (`1..=3`): impedance (`Ohm`), capture threshold (`V`),
+   * and/or intrinsic sensing amplitude (`mV`).
+   * @minItems 1
+   * @maxItems 3
+   */
+  component: Shc2CiedImplantQuantityComponent[];
+}
+
+/* ── Closed FHIR R4 Supporting Datatypes ── */
+
+/** Closed resource `Meta` carrying only canonical `profile` URLs (`tag` forbidden). */
+export interface Shc2CiedImplantResourceMeta {
+  /**
+   * Non-empty list of canonical StructureDefinition profile URLs.
+   * @minItems 1
+   */
+  profile: string[];
+}
+
+/** Closed FHIR R4 `Reference` carrying only an internal Bundle reference (`resource:N`, `urn:uuid:...`, or `Type/id`). */
+export interface Shc2CiedImplantReference {
+  /**
+   * Internal Bundle reference URI (`1..=512` UTF-8 bytes).
+   * @maxLength 512
+   * @example "resource:0"
+   */
+  reference: string;
+}
+
+/** Closed FHIR R4 `Identifier` (`system` optional, `value` required). */
+export interface Shc2CiedImplantIdentifier {
+  /**
+   * Optional identifier system URI (`1..=128` UTF-8 bytes).
    * @maxLength 128
-   * @example "http://snomed.info/sct"
    */
   system?: string;
   /**
-   * Code symbol within `system`, `1..=64` UTF-8 bytes.
+   * Required identifier value (`1..=128` UTF-8 bytes).
+   * @maxLength 128
+   */
+  value: string;
+}
+
+/** Closed US Core `Patient.identifier` requiring both `system` and `value`. */
+export interface Shc2CiedImplantRequiredIdentifier {
+  /**
+   * Required identifier system URI (`1..=128` UTF-8 bytes).
+   * @maxLength 128
+   * @example "urn:oid:2.16.840.1.113883.19.5"
+   */
+  system: string;
+  /**
+   * Required identifier value (`1..=128` UTF-8 bytes).
+   * @maxLength 128
+   * @example "MGH-704219"
+   */
+  value: string;
+}
+
+/** Closed `HumanName` for `Patient` (`family` + `1..=4` `given` names). */
+export interface Shc2CiedImplantPatientName {
+  /**
+   * Family name (`1..=64` UTF-8 bytes).
    * @maxLength 64
-   * @example "72506001"
+   */
+  family: string;
+  /**
+   * Given names (`1..=4` entries, each `1..=64` UTF-8 bytes).
+   * @minItems 1
+   * @maxItems 4
+   */
+  given: string[];
+}
+
+/** Closed `HumanName` for `Practitioner` (`text` only). */
+export interface Shc2CiedImplantTextName {
+  /**
+   * Full clinician display name (`1..=64` UTF-8 bytes).
+   * @maxLength 64
+   * @example "Dr. Elena Rostova, MD, FHRS"
+   */
+  text: string;
+}
+
+/** Closed `ContactPoint` for `Practitioner` work telephone. */
+export interface Shc2CiedImplantWorkPhone {
+  /** Always `"phone"`. */
+  system: "phone";
+  /**
+   * Telephone number (`1..=32` UTF-8 bytes).
+   * @maxLength 32
+   * @example "+1-617-555-0192"
+   */
+  value: string;
+  /** Always `"work"`. */
+  use: "work";
+}
+
+/** Closed US Core `Device.udiCarrier` (`deviceIdentifier` required, `carrierHRF` optional). */
+export interface Shc2CiedImplantUdiCarrier {
+  /**
+   * Required FDA GUDID Device Identifier (`1..=48` UTF-8 bytes).
+   * @maxLength 48
+   * @example "00643169769854"
+   */
+  deviceIdentifier: string;
+  /**
+   * Optional human-readable UDI carrier string (`1..=128` UTF-8 bytes).
+   * @maxLength 128
+   * @example "(01)00643169769854(11)250312(21)PZR704219S"
+   */
+  carrierHRF?: string;
+}
+
+/** Closed `Device.property` carrying `type` and exactly 1 `valueCode` `CodeableConcept`. */
+export interface Shc2CiedImplantDeviceProperty {
+  /** Closed property type code. */
+  type: Shc2CiedImplantCodeableConcept;
+  /**
+   * Exactly 1 `CodeableConcept` value.
+   * @minItems 1
+   * @maxItems 1
+   */
+  valueCode: Shc2CiedImplantCodeableConcept[];
+}
+
+/** Closed FHIR R4 `Coding` (`system`, `code`, `display`; at least one required). */
+export interface Shc2CiedImplantCoding {
+  /**
+   * Optional CodeSystem URI (`1..=128` UTF-8 bytes).
+   * @maxLength 128
+   */
+  system?: string;
+  /**
+   * Optional code (`1..=64` UTF-8 bytes).
+   * @maxLength 64
    */
   code?: string;
   /**
-   * Human-readable offline display label, `1..=128` UTF-8 bytes.
+   * Optional display string (`1..=128` UTF-8 bytes).
    * @maxLength 128
-   * @example "Extravascular ICD (EV-ICD)"
    */
   display?: string;
 }
 
-/**
- * Standard FHIR R4 `CodeableConcept` escape hatch accepted on all 10 clinical CIED coded fields
- * when a device class, site, lead attribute, pacing mode, or telemetry status falls outside the
- * codec's compact built-in keyword table.
- *
- * Wire encoding: signalled by the field's highest sentinel code point (`2^k - 1`), followed by
- * `ncodings` (`3` bits, `0..=4`), `has_text` (`1` bit), per-coding `(has_system, has_code, has_display)`
- * flags, and pooled UTF-8 strings. Built-in keywords pay zero `CodeableConcept` wire overhead.
- *
- * Cross-field rule: At least one of non-empty `coding` (`1..=4` entries) or non-empty `text`
- * MUST be present. When `coding` is present, it MUST contain at least 1 entry.
- */
-export interface CodeableConcept {
+/** Closed FHIR R4 `CodeableConcept` (`0..=4` codings and/or `text`; at least one required). */
+export interface Shc2CiedImplantCodeableConcept {
   /**
-   * Optional coded representations (`1..=4` entries when present; omit when absent).
+   * Optional list of closed `Coding` entries (`1..=4` when present).
    * @minItems 1
    * @maxItems 4
    */
-  coding?: Coding[];
+  coding?: Shc2CiedImplantCoding[];
   /**
-   * Optional human-readable text preserved offline (`1..=240` UTF-8 bytes, no ASCII control
-   * characters).
+   * Optional display text (`1..=240` UTF-8 bytes).
    * @maxLength 240
-   * @example "Extravascular ICD (EV-ICD)"
    */
   text?: string;
 }
 
-/** HL7 FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`). */
-export type AdministrativeGender =
-  /** Male. @code http://hl7.org/fhir/administrative-gender|male */
-  | "male"
-  /** Female. @code http://hl7.org/fhir/administrative-gender|female */
-  | "female"
-  /** Other. @code http://hl7.org/fhir/administrative-gender|other */
-  | "other"
-  /** Unknown. @code http://hl7.org/fhir/administrative-gender|unknown */
-  | "unknown";
+/** Closed UCUM `Quantity` without comparator or extensions. */
+export interface Shc2CiedImplantQuantity {
+  /** Exact decimal or integer quantity value. */
+  value: number;
+  /**
+   * Human-readable unit (`1..=32` UTF-8 bytes).
+   * @maxLength 32
+   */
+  unit: string;
+  /** Always `"http://unitsofmeasure.org"`. */
+  system: "http://unitsofmeasure.org";
+  /**
+   * UCUM unit code (`1..=32` UTF-8 bytes, e.g., `"T"`, `"W/kg"`, `"/min"`, `"%"`, `"a"`, `"1"`, `"Ohm"`, `"V"`, `"mV"`).
+   * @maxLength 32
+   */
+  code: string;
+}
+
+/** Closed `Annotation` carrying only `text` (`1..=160` UTF-8 bytes). */
+export interface Shc2CiedImplantAnnotation {
+  /**
+   * Free-text clinical note (`1..=160` UTF-8 bytes).
+   * @maxLength 160
+   */
+  text: string;
+}
+
+/** Closed `Observation.component` carrying a UCUM `valueQuantity`. */
+export interface Shc2CiedImplantQuantityComponent {
+  /** Closed component code. */
+  code: Shc2CiedImplantCodeableConcept;
+  /** Closed UCUM quantity value. */
+  valueQuantity: Shc2CiedImplantQuantity;
+}
+
+/** Closed `Observation.component` carrying a `valueBoolean`. */
+export interface Shc2CiedImplantBooleanComponent {
+  /** Closed component code. */
+  code: Shc2CiedImplantCodeableConcept;
+  /** Boolean component value. */
+  valueBoolean: boolean;
+}
+
+/** Closed `Observation.component` carrying a `valueCodeableConcept`. */
+export interface Shc2CiedImplantCodeComponent {
+  /** Closed component code. */
+  code: Shc2CiedImplantCodeableConcept;
+  /** Closed coded component value. */
+  valueCodeableConcept: Shc2CiedImplantCodeableConcept;
+}
+
+/** Component union for `Shc2CiedImplantMriSafety` (`valueQuantity` or `valueBoolean`). */
+export type Shc2CiedImplantMriComponent =
+  | Shc2CiedImplantQuantityComponent
+  | Shc2CiedImplantBooleanComponent;
+
+/** Component union for `Shc2CiedImplantSettings` (`valueQuantity` or `valueCodeableConcept`). */
+export type Shc2CiedImplantSettingsComponent =
+  | Shc2CiedImplantQuantityComponent
+  | Shc2CiedImplantCodeComponent;
+
+/* ── Primitive Aliases & Required FHIR ValueSets ── */
 
 /**
- * CIED pulse generator / monitor type mapped to SNOMED CT (`http://snomed.info/sct`).
- * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., EV-ICD, CCM,
- * dual-chamber leadless pacemaker, wearable cardioverter-defibrillator).
+ * FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`, required).
  */
-export type CiedDeviceType =
-  /** Transvenous cardiac pacemaker. @code http://snomed.info/sct|14106009 */
-  | "pacemaker"
-  /** Transvenous implantable cardioverter-defibrillator. @code http://snomed.info/sct|72506001 */
-  | "icd"
-  /** Cardiac resynchronization therapy defibrillator. @code http://snomed.info/sct|704707009 */
-  | "crt-d"
-  /** Cardiac resynchronization therapy pacemaker. @code http://snomed.info/sct|704708004 */
-  | "crt-p"
-  /** Intracardiac leadless cardiac pacemaker. @code http://snomed.info/sct|14106009 */
-  | "leadless-pacemaker"
-  /** Subcutaneous implantable cardioverter-defibrillator. @code http://snomed.info/sct|72506001 */
-  | "s-icd"
-  /** Insertable cardiac monitor / implantable loop recorder. @code http://snomed.info/sct|468875000 */
-  | "ilr"
-  /** Custom coded or free-text CIED device type (emitted verbatim as generator `Device.type`). */
-  | CodeableConcept;
+export type AdministrativeGender = "male" | "female" | "other" | "unknown";
 
 /**
- * Five major CIED manufacturers encoded in 3 bits on the wire.
- * Any other manufacturer string (`1..=64` UTF-8 bytes) is carried losslessly via the string pool.
+ * Permitted FHIR `Device.status` values on `Shc2CiedImplantLead` (excludes `entered-in-error`).
+ * @profile-fixed
  */
-export type KnownCiedManufacturer =
-  /** Medtronic plc. */
-  | "Medtronic"
-  /** Abbott (formerly St. Jude Medical). */
-  | "Abbott"
-  /** Boston Scientific (formerly Guidant). */
-  | "Boston Scientific"
-  /** Biotronik SE & Co. KG. */
-  | "Biotronik"
-  /** MicroPort CRM (formerly Sorin / LivaNova). */
-  | "MicroPort";
+export type LeadDeviceStatus = "active" | "inactive" | "unknown";
 
 /**
- * CIED manufacturer name: one of the 5 bit-packed `KnownCiedManufacturer` literals or any
- * custom non-empty UTF-8 manufacturer name (`1..=64` UTF-8 bytes).
+ * FHIR R4 logical ID (`[A-Za-z0-9\-\.]{1,64}`).
+ * @pattern ^[A-Za-z0-9\-\.]{1,64}$
  * @maxLength 64
  */
-export type CiedManufacturer = KnownCiedManufacturer | (string & {});
+export type FhirId = string;
 
 /**
- * Anatomical pocket or intracardiac generator site mapped to SNOMED CT body structure.
- * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., intracardiac RA,
- * substernal, epicardial, submuscular pocket).
+ * ISO 8601 calendar date (`YYYY-MM-DD`, valid range `1900-01-01..=2155-12-31`).
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ * @example "2025-03-12"
  */
-export type ImplantSite =
-  /** Left pectoral / prepectoral pocket. @code http://snomed.info/sct|78904004 */
-  | "left-pectoral"
-  /** Right pectoral / prepectoral pocket. @code http://snomed.info/sct|78904004 */
-  | "right-pectoral"
-  /** Abdominal wall pocket. @code http://snomed.info/sct|818983003 */
-  | "abdominal"
-  /** Left midaxillary subcutaneous pocket (typical for S-ICD). @code http://snomed.info/sct|78904004 */
-  | "left-midaxillary"
-  /** Intracardiac right ventricular implant (leadless pacemaker). @code http://snomed.info/sct|53085002 */
-  | "intracardiac-rv"
-  /** Custom coded or free-text anatomical implant site (emitted verbatim in generator `Device.property`). */
-  | CodeableConcept;
+export type IsoDate = string;
 
 /**
- * MRI safety classification mapped to FDA GUDID / NCI Thesaurus
- * (`http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl`).
- * Accepts all 4 FDA GUDID built-in classes (`"conditional"`, `"unsafe"`, `"unknown"`, `"mr-safe"`)
- * or a `CodeableConcept` escape.
+ * FHIR R4 `instant` (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)`).
+ * @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$
+ * @maxLength 64
+ * @example "2025-09-18T14:30:00Z"
  */
-export type MriSafetyStatus =
-  /** MR Conditional — safe under documented field, SAR, and programming conditions. @code http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl|C106046 */
-  | "conditional"
-  /** MR Unsafe — MRI contraindicated (e.g., abandoned leads or non-conditional system). @code http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl|C106047 */
-  | "unsafe"
-  /** MRI safety status unknown or unverified. @code http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl|C113844 */
-  | "unknown"
-  /** MR Safe — poses no known hazards in any MRI environment. @code http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl|C106045 */
-  | "mr-safe"
-  /** Custom coded or free-text MRI safety classification (emitted verbatim on generator property and MRI `Observation`). */
-  | CodeableConcept;
+export type FhirInstant = string;
+
+/* ── Embedded SMART Health Link (`shlink`) ── */
 
 /**
- * Cardiac lead anatomical chamber or conduction-system location (`MDC_IDC_LEAD_LOCATION`).
- * Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., epicardial LV/RV/RA,
- * substernal, SVC/azygos defibrillation coil).
- */
-export type LeadChamber =
-  /** Right atrium. */
-  | "ra"
-  /** Right ventricle. */
-  | "rv"
-  /** Left ventricle via coronary sinus (CRT). */
-  | "lv-cs"
-  /** His bundle conduction-system pacing. */
-  | "his-bundle"
-  /** Left bundle branch area pacing (LBBAP). */
-  | "lbbap"
-  /** Extrathoracic / parasternal subcutaneous lead (S-ICD). */
-  | "subcutaneous"
-  /** Custom coded or free-text lead location (emitted in lead `Device.property` and measurement `Observation.bodySite`). */
-  | CodeableConcept;
-
-/**
- * Primary electrical lead function mapped to SNOMED CT (`http://snomed.info/sct`).
- * Accepts a compact built-in keyword or a `CodeableConcept` escape.
- */
-export type LeadFunction =
-  /** Bradycardia pacing and intrinsic sensing lead. @code http://snomed.info/sct|360129009 */
-  | "pacing-sensing"
-  /** High-voltage defibrillation / cardioversion lead (with pace/sense). @code http://snomed.info/sct|467060005 */
-  | "defibrillation"
-  /** Sensing-only lead. @code http://snomed.info/sct|360129009 */
-  | "sensing-only"
-  /** Custom coded or free-text lead function (emitted verbatim as lead `Device.type`). */
-  | CodeableConcept;
-
-/**
- * Clinical lead lifecycle status (`MDC_IDC_LEAD_STATUS`).
- * `"active"` sets `Device.status = "active"` and links `Device.parent = resource:1`;
- * `"abandoned"`, `"capped"`, and `"extracted"` set `Device.status = "inactive"` without `parent`;
- * `"unknown"` and custom `CodeableConcept` escapes (e.g., fractured, recalled) set `Device.status = "unknown"` without `parent`.
- */
-export type LeadStatus =
-  /** Connected to active generator and in clinical use (`Device.status = "active"`). */
-  | "active"
-  /** Disconnected lead left in situ (`Device.status = "inactive"`; major MRI safety hazard). */
-  | "abandoned"
-  /** Disconnected lead with terminal pin capped (`Device.status = "inactive"`). */
-  | "capped"
-  /** Previously implanted lead surgically extracted (`Device.status = "inactive"`). */
-  | "extracted"
-  /** Lead lifecycle status unknown (`Device.status = "unknown"`). */
-  | "unknown"
-  /** Custom coded or free-text lead status (e.g., fractured, recalled; `Device.status = "unknown"`, emitted verbatim in `MDC_IDC_LEAD_STATUS`). */
-  | CodeableConcept;
-
-/**
- * Lead electrode polarity configuration (`MDC_IDC_LEAD_POLARITY_TYPE`).
- * Accepts built-in keywords including `"quadripolar"` or a `CodeableConcept` escape.
- */
-export type LeadPolarity =
-  /** True bipolar (tip-to-ring). */
-  | "bipolar"
-  /** Unipolar (tip-to-can). */
-  | "unipolar"
-  /** Integrated bipolar (tip-to-RV defibrillation coil). */
-  | "integrated-bipolar"
-  /** Quadripolar multi-vector electrode (common on CRT LV coronary sinus leads). */
-  | "quadripolar"
-  /** Custom coded or free-text polarity configuration (emitted verbatim in `MDC_IDC_LEAD_POLARITY_TYPE`). */
-  | CodeableConcept;
-
-/**
- * NASPE/BPEG programmed bradycardia and CRT pacing modes (`MDC_IDC_SET_BRADY_MODE`).
- * Accepts built-in pacing modes or a `CodeableConcept` escape (e.g., `DDIR`, `VDD`, `VDDR`,
- * `AOO`, `OFF`, `CRT-VVI`).
- */
-export type PacingMode =
-  /** Dual-chamber pacing, dual sensing, dual response. */
-  | "DDD"
-  /** Dual-chamber pacing with rate-responsive sensor. */
-  | "DDDR"
-  /** Single-chamber ventricular inhibited pacing. */
-  | "VVI"
-  /** Single-chamber ventricular rate-responsive pacing. */
-  | "VVIR"
-  /** Single-chamber atrial inhibited pacing. */
-  | "AAI"
-  /** Single-chamber atrial rate-responsive pacing. */
-  | "AAIR"
-  /** Dual-chamber pacing, dual sensing, inhibited only (no atrial tracking). */
-  | "DDI"
-  /** Asynchronous ventricular pacing (e.g., fixed-rate MRI/OR mode). */
-  | "VOO"
-  /** Asynchronous dual-chamber pacing (e.g., fixed-rate MRI/OR mode). */
-  | "DOO"
-  /** Sensing/monitoring only (pacing off). */
-  | "ODO"
-  /** Biventricular cardiac resynchronization DDD mode. */
-  | "CRT-DDD"
-  /** Biventricular cardiac resynchronization rate-responsive DDDR mode. */
-  | "CRT-DDDR"
-  /** Custom coded or free-text pacing mode (emitted verbatim as `Observation.valueCodeableConcept`). */
-  | CodeableConcept;
-
-/**
- * Expected device behavior when a clinical magnet is placed over the pulse generator
- * (`MDC_IDC_SET_MAGNET_RESPONSE`).
- * Accepts built-in keywords including `"off"` or a `CodeableConcept` escape.
- */
-export type MagnetResponse =
-  /** Reverts to fixed-rate asynchronous pacing (typical pacemaker behavior). */
-  | "async-pacing"
-  /** Suspends tachycardia therapies/shocks without altering bradycardia pacing (typical ICD behavior). */
-  | "tachy-inhibit"
-  /** Monitor/telemetry response only without altering therapy. */
-  | "monitor-only"
-  /** Magnet response programmed off / disabled. */
-  | "off"
-  /** Custom coded or free-text magnet behavior (emitted verbatim in `MDC_IDC_SET_MAGNET_RESPONSE`). */
-  | CodeableConcept;
-
-/**
- * Pulse generator battery service status (`MDC_IDC_STAT_BATT_STATUS`).
- * Accepts built-in keywords (`"ok"`, `"eri"`, `"eol"`) or a `CodeableConcept` escape
- * (e.g., `MOS`, `RRT`, `unknown`).
- */
-export type BatteryStatus =
-  /** Normal battery capacity / Beginning of Service (`BOS`). @code urn:iso:std:iso:11073:10101|BOS */
-  | "ok"
-  /** Elective Replacement Indicator — generator replacement recommended (`ERI`). @code urn:iso:std:iso:11073:10101|ERI */
-  | "eri"
-  /** End of Life — urgent generator replacement required (`EOL`). @code urn:iso:std:iso:11073:10101|EOL */
-  | "eol"
-  /** Custom coded or free-text battery service status (emitted verbatim as `Observation.valueCodeableConcept`). */
-  | CodeableConcept;
-
-/* ── Embedded SMART Health Link ── */
-
-/**
- * Embedded SMART Health Link (`shlink`) carried alongside the CIED card to reference the
- * full interrogation PDF, intracardiac electrograms, or longitudinal cardiology EHR record.
- * Encoded via `shc2_codec_kit::shlink` (`https://` elision + raw 32-byte key + pooled text).
+ * Embedded SMART Health Link (`shlink`) encoded via `shc2-codec-kit::shlink`.
  */
 export interface ShlInput {
   /**
-   * Manifest or direct payload URL (`1..=512` UTF-8 bytes).
-   * Leading `https://` is elided to 1 bit on the wire and restored verbatim on decode.
+   * Manifest URL (`1..=512` UTF-8 bytes; `https://` prefix elided automatically on wire).
    * @maxLength 512
-   * @example "https://cardiology.example.org/shl/cied-interrogation-2026"
+   * @example "https://cardiology.example.org/shl/cied-vance-20260402"
    */
   url: string;
   /**
-   * 256-bit symmetric decryption key encoded as exactly 43 unpadded base64url characters
-   * (`A-Z`, `a-z`, `0-9`, `-`, `_`) with canonical zero trailing padding bits.
-   * @example "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+   * 32-byte symmetric key encoded as 43 unpadded base64url characters (`[A-Za-z0-9_-]{43}`).
+   * @pattern ^[A-Za-z0-9_-]{43}$
+   * @example "q83v_R7sT2uV4wX6yZ8aB0cD2eF4gH6iJ8kL0mN2oPA"
    */
-  key: Base64UrlKey;
+  key: string;
   /**
-   * Optional UNIX epoch expiration timestamp in seconds (unsigned 64-bit integer).
-   * Omitted: no expiration encoded.
+   * Optional UNIX epoch expiration timestamp in seconds (`0..=9007199254740991`).
    * @minimum 0
-   * @example 1893456000
+   * @maximum 9007199254740991
+   * @example 1806624000
    */
   exp?: number;
   /**
-   * Optional SMART Health Link flag string (`1..=16` UTF-8 bytes; `"L"`, `"P"`, and `"LP"` pack
-   * into 2 bits, any other value escapes into the string pool). Omitted: not recorded.
+   * Optional SMART Health Link flags (`1..=16` UTF-8 bytes, e.g., `"L"`, `"P"`, `"LP"`).
    * @maxLength 16
    * @example "L"
    */
   flag?: string;
   /**
-   * Optional human-readable link label (`1..=128` UTF-8 bytes). Omitted: not recorded.
+   * Optional human-readable link label (`1..=128` UTF-8 bytes).
    * @maxLength 128
    * @example "Full CRT-D Interrogation PDF & Electrograms"
    */
   label?: string;
+  /** Optional SMART Health Link specification version (must be `1` when present). */
+  v?: 1;
 }
-
-/* ── Shared scalar, date & code aliases ── */
-
-/**
- * Exact ISO 8601 calendar date (`YYYY-MM-DD`, 10 ASCII bytes) in the inclusive Gregorian
- * range `1900-01-01..=2155-12-31`.
- * @example "2026-04-12"
- */
-export type IsoDate = string;
-
-/**
- * 43-character unpadded base64url encoding of a 32-byte (256-bit) SMART Health Link key.
- * @example "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
- */
-export type Base64UrlKey = string;
-
-/* ── Helper, derived & host types (not part of codec input) ── */
-
-/**
- * Decoded FHIR R4 `Bundle` (`type: "collection"`).
- * Host output shape only; NOT accepted as codec input.
- */
-export interface FhirBundle {
-  /** Always `"Bundle"`. */
-  resourceType: "Bundle";
-  /** Always `"collection"`. */
-  type: "collection";
-  /** Sequential `resource:0`, `resource:1`, ... FHIR R4 entries. */
-  entry: Array<{
-    /** Sequential internal URI `"resource:N"`. */
-    fullUrl: string;
-    /** Decoded FHIR R4 resource object. */
-    resource: Record<string, unknown>;
-  }>;
-}
-
-/**
- * Decoded JSON output emitted by `cied-implant.wasm::shc_decode`.
- * Returns a bare `FhirBundle` when `shlink` is absent, or `{ bundle, shlink }` when `shlink` is present.
- * Host output shape only; NOT accepted as codec input.
- */
-export type CiedDecodedOutput = FhirBundle | { bundle: FhirBundle; shlink: ShlInput };

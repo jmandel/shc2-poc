@@ -1,0 +1,30 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-insurance-card-period",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-period",
+  "version": "0.1.0",
+  "name": "Shc2InsuranceCardPeriod",
+  "title": "SHC2 Insurance Card Closed Period",
+  "status": "draft",
+  "description": "Closed Period carrying required start date and optional end date.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Period",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Period",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Period.extension",
+        "path": "Period.extension",
+        "max": "0"
+      },
+      {
+        "id": "Period.start",
+        "path": "Period.start",
+        "min": 1
+      }
+    ]
+  }
+}

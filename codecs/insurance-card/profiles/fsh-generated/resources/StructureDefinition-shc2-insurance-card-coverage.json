@@ -1,0 +1,851 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-insurance-card-coverage",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage",
+  "version": "0.1.0",
+  "name": "Shc2InsuranceCardCoverage",
+  "title": "SHC2 Insurance Card Closed Coverage",
+  "status": "draft",
+  "description": "Closed derivative of C4DIC-Coverage carrying member ID, status (active|cancelled|draft), plan type, subscriber, relationship, period, payor, C4DIC class slices, optional C4DIC-AdditionalCardInformation-extension, and C4DIC costToBeneficiary.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Coverage",
+  "baseDefinition": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Coverage.meta.extension",
+        "path": "Coverage.meta.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.meta.versionId",
+        "path": "Coverage.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.meta.source",
+        "path": "Coverage.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.meta.profile",
+        "path": "Coverage.meta.profile",
+        "max": "2"
+      },
+      {
+        "id": "Coverage.meta.security",
+        "path": "Coverage.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.meta.tag",
+        "path": "Coverage.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.implicitRules",
+        "path": "Coverage.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.language",
+        "path": "Coverage.language",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.text",
+        "path": "Coverage.text",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.contained",
+        "path": "Coverage.contained",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.extension",
+        "path": "Coverage.extension",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "url"
+            }
+          ],
+          "ordered": false,
+          "rules": "closed"
+        }
+      },
+      {
+        "id": "Coverage.extension:C4DIC-PlanBeneficiaries-extension",
+        "path": "Coverage.extension",
+        "sliceName": "C4DIC-PlanBeneficiaries-extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.extension:C4DIC-AdditionalCardInformation-extension",
+        "path": "Coverage.extension",
+        "sliceName": "C4DIC-AdditionalCardInformation-extension",
+        "max": "1"
+      },
+      {
+        "id": "Coverage.extension:C4DIC-AdditionalCardInformation-extension.value[x].extension",
+        "path": "Coverage.extension.value[x].extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.extension:C4DIC-AdditionalCardInformation-extension.value[x].author[x]",
+        "path": "Coverage.extension.value[x].author[x]",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.extension:C4DIC-AdditionalCardInformation-extension.value[x].time",
+        "path": "Coverage.extension.value[x].time",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.extension:C4DIC-AdditionalCardInformation-extension.value[x].text",
+        "path": "Coverage.extension.value[x].text",
+        "maxLength": 200
+      },
+      {
+        "id": "Coverage.extension:C4DIC-ColorPalette-extension",
+        "path": "Coverage.extension",
+        "sliceName": "C4DIC-ColorPalette-extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.extension:C4DIC-Logo-extension",
+        "path": "Coverage.extension",
+        "sliceName": "C4DIC-Logo-extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.extension:C4DIC-QRCode-extension",
+        "path": "Coverage.extension",
+        "sliceName": "C4DIC-QRCode-extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.extension:C4DIC-Barcode-extension",
+        "path": "Coverage.extension",
+        "sliceName": "C4DIC-Barcode-extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.extension:C4DIC-SupportingImage-extension",
+        "path": "Coverage.extension",
+        "sliceName": "C4DIC-SupportingImage-extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.extension:C4DIC-CardIssueDate-extension",
+        "path": "Coverage.extension",
+        "sliceName": "C4DIC-CardIssueDate-extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.modifierExtension",
+        "path": "Coverage.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.identifier",
+        "path": "Coverage.identifier",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "pattern",
+              "path": "type"
+            }
+          ],
+          "description": "Slice based on $this pattern",
+          "ordered": false,
+          "rules": "closed"
+        },
+        "max": "1"
+      },
+      {
+        "id": "Coverage.identifier:memberid",
+        "path": "Coverage.identifier",
+        "sliceName": "memberid"
+      },
+      {
+        "id": "Coverage.identifier:memberid.extension",
+        "path": "Coverage.identifier.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.identifier:memberid.use",
+        "path": "Coverage.identifier.use",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.identifier:memberid.type",
+        "path": "Coverage.identifier.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Coverage.identifier:memberid.type.coding",
+        "path": "Coverage.identifier.type.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Coverage.identifier:memberid.type.text",
+        "path": "Coverage.identifier.type.text",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.identifier:memberid.system",
+        "path": "Coverage.identifier.system",
+        "maxLength": 160
+      },
+      {
+        "id": "Coverage.identifier:memberid.value",
+        "path": "Coverage.identifier.value",
+        "maxLength": 48
+      },
+      {
+        "id": "Coverage.identifier:memberid.period",
+        "path": "Coverage.identifier.period",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.identifier:memberid.assigner",
+        "path": "Coverage.identifier.assigner",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Coverage.identifier:memberid.assigner.extension",
+        "path": "Coverage.identifier.assigner.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.identifier:memberid.assigner.reference",
+        "path": "Coverage.identifier.assigner.reference",
+        "min": 1
+      },
+      {
+        "id": "Coverage.identifier:memberid.assigner.type",
+        "path": "Coverage.identifier.assigner.type",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.identifier:memberid.assigner.identifier",
+        "path": "Coverage.identifier.assigner.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.identifier:memberid.assigner.display",
+        "path": "Coverage.identifier.assigner.display",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.status",
+        "path": "Coverage.status",
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-insurance-coverage-status"
+        }
+      },
+      {
+        "id": "Coverage.type",
+        "path": "Coverage.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Coverage.policyHolder",
+        "path": "Coverage.policyHolder",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.subscriber",
+        "path": "Coverage.subscriber",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient",
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-subscriber"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Coverage.subscriber.extension",
+        "path": "Coverage.subscriber.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.subscriber.type",
+        "path": "Coverage.subscriber.type",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.subscriber.identifier",
+        "path": "Coverage.subscriber.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.subscriber.display",
+        "path": "Coverage.subscriber.display",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.subscriberId",
+        "path": "Coverage.subscriberId",
+        "maxLength": 48
+      },
+      {
+        "id": "Coverage.beneficiary",
+        "path": "Coverage.beneficiary",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Coverage.beneficiary.extension",
+        "path": "Coverage.beneficiary.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.beneficiary.type",
+        "path": "Coverage.beneficiary.type",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.beneficiary.identifier",
+        "path": "Coverage.beneficiary.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.beneficiary.display",
+        "path": "Coverage.beneficiary.display",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.dependent",
+        "path": "Coverage.dependent",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.relationship",
+        "path": "Coverage.relationship",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Coverage.period",
+        "path": "Coverage.period",
+        "min": 1,
+        "type": [
+          {
+            "code": "Period",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-period"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Coverage.payor",
+        "path": "Coverage.payor",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Coverage.payor.extension",
+        "path": "Coverage.payor.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.payor.reference",
+        "path": "Coverage.payor.reference",
+        "min": 1
+      },
+      {
+        "id": "Coverage.payor.type",
+        "path": "Coverage.payor.type",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.payor.identifier",
+        "path": "Coverage.payor.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.payor.display",
+        "path": "Coverage.payor.display",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class",
+        "path": "Coverage.class",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "pattern",
+              "path": "type"
+            }
+          ],
+          "description": "Slice based on value pattern",
+          "ordered": false,
+          "rules": "closed"
+        },
+        "min": 2,
+        "max": "6"
+      },
+      {
+        "id": "Coverage.class.extension",
+        "path": "Coverage.class.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class.modifierExtension",
+        "path": "Coverage.class.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class.type",
+        "path": "Coverage.class.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Coverage.class:group",
+        "path": "Coverage.class",
+        "sliceName": "group",
+        "min": 1
+      },
+      {
+        "id": "Coverage.class:group.extension",
+        "path": "Coverage.class.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:group.modifierExtension",
+        "path": "Coverage.class.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:group.type",
+        "path": "Coverage.class.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Coverage.class:group.value",
+        "path": "Coverage.class.value",
+        "maxLength": 48
+      },
+      {
+        "id": "Coverage.class:group.name",
+        "path": "Coverage.class.name",
+        "maxLength": 80
+      },
+      {
+        "id": "Coverage.class:plan",
+        "path": "Coverage.class",
+        "sliceName": "plan",
+        "min": 1
+      },
+      {
+        "id": "Coverage.class:plan.extension",
+        "path": "Coverage.class.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:plan.modifierExtension",
+        "path": "Coverage.class.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:plan.type",
+        "path": "Coverage.class.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Coverage.class:plan.value",
+        "path": "Coverage.class.value",
+        "maxLength": 96
+      },
+      {
+        "id": "Coverage.class:plan.name",
+        "path": "Coverage.class.name",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:division",
+        "path": "Coverage.class",
+        "sliceName": "division",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:division.extension",
+        "path": "Coverage.class.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:division.modifierExtension",
+        "path": "Coverage.class.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:division.type",
+        "path": "Coverage.class.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Coverage.class:network",
+        "path": "Coverage.class",
+        "sliceName": "network",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:network.extension",
+        "path": "Coverage.class.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:network.modifierExtension",
+        "path": "Coverage.class.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:network.type",
+        "path": "Coverage.class.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Coverage.class:rxbin",
+        "path": "Coverage.class",
+        "sliceName": "rxbin"
+      },
+      {
+        "id": "Coverage.class:rxbin.extension",
+        "path": "Coverage.class.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:rxbin.modifierExtension",
+        "path": "Coverage.class.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:rxbin.type",
+        "path": "Coverage.class.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Coverage.class:rxbin.value",
+        "path": "Coverage.class.value",
+        "maxLength": 6
+      },
+      {
+        "id": "Coverage.class:rxbin.name",
+        "path": "Coverage.class.name",
+        "maxLength": 64
+      },
+      {
+        "id": "Coverage.class:rxpcn",
+        "path": "Coverage.class",
+        "sliceName": "rxpcn"
+      },
+      {
+        "id": "Coverage.class:rxpcn.extension",
+        "path": "Coverage.class.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:rxpcn.modifierExtension",
+        "path": "Coverage.class.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:rxpcn.type",
+        "path": "Coverage.class.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Coverage.class:rxpcn.value",
+        "path": "Coverage.class.value",
+        "maxLength": 32
+      },
+      {
+        "id": "Coverage.class:rxpcn.name",
+        "path": "Coverage.class.name",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:rxgroup",
+        "path": "Coverage.class",
+        "sliceName": "rxgroup"
+      },
+      {
+        "id": "Coverage.class:rxgroup.extension",
+        "path": "Coverage.class.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:rxgroup.modifierExtension",
+        "path": "Coverage.class.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:rxgroup.type",
+        "path": "Coverage.class.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Coverage.class:rxgroup.value",
+        "path": "Coverage.class.value",
+        "maxLength": 32
+      },
+      {
+        "id": "Coverage.class:rxgroup.name",
+        "path": "Coverage.class.name",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:rxid",
+        "path": "Coverage.class",
+        "sliceName": "rxid"
+      },
+      {
+        "id": "Coverage.class:rxid.extension",
+        "path": "Coverage.class.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:rxid.modifierExtension",
+        "path": "Coverage.class.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:rxid.type",
+        "path": "Coverage.class.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Coverage.class:rxid.value",
+        "path": "Coverage.class.value",
+        "maxLength": 48
+      },
+      {
+        "id": "Coverage.class:rxid.name",
+        "path": "Coverage.class.name",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:rxiin",
+        "path": "Coverage.class",
+        "sliceName": "rxiin",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:rxiin.extension",
+        "path": "Coverage.class.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:rxiin.modifierExtension",
+        "path": "Coverage.class.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.class:rxiin.type",
+        "path": "Coverage.class.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Coverage.order",
+        "path": "Coverage.order",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.network",
+        "path": "Coverage.network",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.costToBeneficiary",
+        "path": "Coverage.costToBeneficiary",
+        "max": "16"
+      },
+      {
+        "id": "Coverage.costToBeneficiary.extension",
+        "path": "Coverage.costToBeneficiary.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.costToBeneficiary.modifierExtension",
+        "path": "Coverage.costToBeneficiary.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.costToBeneficiary.type",
+        "path": "Coverage.costToBeneficiary.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Coverage.costToBeneficiary.value[x]",
+        "path": "Coverage.costToBeneficiary.value[x]",
+        "constraint": [
+          {
+            "key": "shc2-ins-money-usd",
+            "severity": "error",
+            "human": "When Coverage.costToBeneficiary.valueMoney carries a currency, it must be USD",
+            "expression": "currency.empty() or currency = 'USD'",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage"
+          }
+        ]
+      },
+      {
+        "id": "Coverage.costToBeneficiary.value[x].extension",
+        "path": "Coverage.costToBeneficiary.value[x].extension",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "url"
+            }
+          ],
+          "description": "Extensions are always sliced by (at least) url",
+          "rules": "closed"
+        }
+      },
+      {
+        "id": "Coverage.costToBeneficiary.exception",
+        "path": "Coverage.costToBeneficiary.exception",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.subrogation",
+        "path": "Coverage.subrogation",
+        "max": "0"
+      },
+      {
+        "id": "Coverage.contract",
+        "path": "Coverage.contract",
+        "max": "0"
+      }
+    ]
+  }
+}

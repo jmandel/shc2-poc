@@ -1,37 +1,64 @@
 /**
- * test-helpers.ts — Reference FHIR R4 Bundle builder (`toBundle`, `toDecodedOutput`) and lossless
- * lifter (`fromBundle`) for `insurance-card`, matching `insurance-card.wasm` byte-for-byte.
+ * test-helpers.ts — Reference closed FHIR R4 C4DIC Bundle builder (`buildInsuranceCardContents`)
+ * for `insurance-card` tests, examples, and fixture generation, matching `insurance-card.wasm`
+ * byte-for-byte.
  */
 
 import type {
   AdministrativeGender,
-  BenefitType,
-  CodeableConcept,
-  Coding,
-  CostSharingEntry,
-  CostSharingKind,
   CoverageStatus,
-  DecodedInsuranceCardOutput,
-  FhirBundle,
-  InsuranceCard,
   NetworkTier,
-  PayerContacts,
-  PharmacyRouting,
-  PlanType,
-  ShLink,
+  Shc2InsuranceCardBundle,
+  Shc2InsuranceCardBundleEntry,
+  Shc2InsuranceCardCodeableConcept,
+  Shc2InsuranceCardContents,
+  Shc2InsuranceCardCostToBeneficiary,
+  Shc2InsuranceCardGeneralCost,
+  Shc2InsuranceCardOrgContact,
+  Shc2InsuranceCardSpecificCost,
+  ShlInput,
   SubscriberRelationship,
 } from "./model.d.ts";
 
-const C4DIC_PATIENT_PROFILE =
+export const SHC2_BUNDLE_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle";
+export const SHC2_PATIENT_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient";
+export const SHC2_ORG_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization";
+export const SHC2_COV_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage";
+export const SHC2_SUBSCRIBER_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-subscriber";
+export const SHC2_PCP_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-pcp";
+export const SHC2_PLAN_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-plan";
+
+export const C4DIC_PATIENT_PROFILE =
   "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient";
-const C4DIC_ORG_PROFILE =
+export const C4DIC_ORG_PROFILE =
   "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization";
-const C4DIC_COV_PROFILE =
+export const C4DIC_COV_PROFILE =
   "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage";
+
+export const EXT_C4DIC_ADDL_CARD_INFO =
+  "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-AdditionalCardInformation-extension";
+export const EXT_C4DIC_COST_STRING =
+  "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension";
+
+export const DEFAULT_MEMBER_ID_SYSTEM = "https://lab.smarthealth.cards/sid/member-id";
 
 const CS_V2_0203 = "http://terminology.hl7.org/CodeSystem/v2-0203";
 const CS_ORG_TYPE = "http://terminology.hl7.org/CodeSystem/organization-type";
 const CS_C4DIC_ID_TYPE = "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICIdentifierType";
+const CS_C4DIC_CONTACT_TYPE =
+  "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS";
+const CS_C4DIC_COPAY_TYPE =
+  "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS";
+const CS_USDF_DRUG_TIER =
+  "http://hl7.org/fhir/us/davinci-drug-formulary/CodeSystem/usdf-DrugTierCS-TEMPORARY-TRIAL-USE";
+const CS_CONTACT_ENTITY = "http://terminology.hl7.org/CodeSystem/contactentity-type";
 const CS_V3_ACT = "http://terminology.hl7.org/CodeSystem/v3-ActCode";
 const CS_SUB_REL = "http://terminology.hl7.org/CodeSystem/subscriber-relationship";
 const CS_COV_CLASS = "http://terminology.hl7.org/CodeSystem/coverage-class";
@@ -40,25 +67,106 @@ const CS_APPLICABILITY = "http://terminology.hl7.org/CodeSystem/applicability";
 const CS_UCUM = "http://unitsofmeasure.org";
 const CS_ISO_4217 = "urn:iso:std:iso:4217";
 
-const CS_PLAN_TYPE = "https://lab.smarthealth.cards/CodeSystem/insurance-plan-type";
-const CS_BENEFIT_TYPE = "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type";
-const CS_BENEFIT_CAT = "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-category";
-const CS_COST_KIND = "https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind";
+const CS_PLAN_TYPE = "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type";
+const CS_BENEFIT_TYPE = "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type";
+const CS_BENEFIT_CAT = "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-category";
+const CS_COST_KIND = "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind";
+const CS_CONTACT_PURPOSE =
+  "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-contact-purpose";
 
-const EXT_CONTACT_ROLE =
-  "https://lab.smarthealth.cards/StructureDefinition/insurance-contact-role";
-const EXT_SUBSCRIBER_NAME =
-  "https://lab.smarthealth.cards/StructureDefinition/insurance-subscriber-name";
-const EXT_PBM_NAME = "https://lab.smarthealth.cards/StructureDefinition/insurance-pbm-name";
-const EXT_PCP = "https://lab.smarthealth.cards/StructureDefinition/insurance-pcp";
-const EXT_CARD_NOTE = "https://lab.smarthealth.cards/StructureDefinition/insurance-card-note";
-const EXT_COST_NETWORK =
-  "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-network";
-const EXT_COST_KIND = "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-kind";
-const EXT_COST_NOTE = "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-note";
+export type BuiltinPlanType =
+  | "ppo"
+  | "hmo"
+  | "epo"
+  | "pos"
+  | "hdhp"
+  | "medicare-advantage"
+  | "medicaid"
+  | "tricare"
+  | "dental"
+  | "vision";
+
+export type BuiltinBenefitType =
+  | "pcp"
+  | "specialist"
+  | "urgent-care"
+  | "er"
+  | "inpatient"
+  | "generic-rx"
+  | "preferred-rx"
+  | "specialty-rx"
+  | "preventive"
+  | "mental-health"
+  | "deductible-ind"
+  | "deductible-fam"
+  | "oop-max-ind"
+  | "oop-max-fam";
+
+export type BuiltinCostKind =
+  | "copay"
+  | "coinsurance"
+  | "amount"
+  | "no-charge"
+  | "deductible-then-coinsurance";
+
+export interface CardSpecCostEntry {
+  benefit: BuiltinBenefitType | Shc2InsuranceCardCodeableConcept;
+  network: NetworkTier;
+  kind: BuiltinCostKind;
+  /** Exact USD dollars (e.g. 25, 12.5, 1500) for copay/amount, 0..=100 for coinsurance, 0 for no-charge. */
+  value: number;
+  note?: string;
+}
+
+export interface CardSpec {
+  bundleIdentifier?: { system?: string; value: string };
+  bundleTimestamp?: string;
+  lastUpdated?: string;
+  memberIdSystem?: string;
+  member: {
+    family: string;
+    given: string[];
+    birthDate: string;
+    gender?: AdministrativeGender;
+    memberId: string;
+    subscriberId: string;
+    relationship: SubscriberRelationship;
+    subscriberName?: string;
+  };
+  payerName: string;
+  payerId?: string;
+  planName: string;
+  planType: BuiltinPlanType | Shc2InsuranceCardCodeableConcept;
+  groupNumber: string;
+  groupName?: string;
+  effectiveStart: string;
+  effectiveEnd?: string;
+  status: CoverageStatus;
+  pharmacy?: {
+    rxBin: string;
+    rxPcn: string;
+    rxGroup: string;
+    rxId?: string;
+    pbmName?: string;
+  };
+  contacts?: {
+    memberServicesPhone?: string;
+    providerServicesPhone?: string;
+    pharmacyHelpPhone?: string;
+    behavioralHealthPhone?: string;
+    nurseLinePhone?: string;
+    claimsAddress?: string;
+    payerWebsite?: string;
+  };
+  costSharing?: CardSpecCostEntry[];
+  pcpName?: string;
+  pcpPhone?: string;
+  cardNote?: string;
+  shlink?: ShlInput;
+}
 
 const PLAN_TYPE_META: Record<
-  PlanType,
+  BuiltinPlanType,
   { disp: string; actCode: string; actDisp: string }
 > = {
   ppo: { disp: "PPO", actCode: "PPO", actDisp: "preferred provider organization policy" },
@@ -74,10 +182,10 @@ const PLAN_TYPE_META: Record<
   medicaid: { disp: "Medicaid", actCode: "SUBSIDIZ", actDisp: "subsidized health program" },
   tricare: { disp: "TRICARE", actCode: "MILITARY", actDisp: "military health program" },
   dental: { disp: "Dental", actCode: "DENTAL", actDisp: "dental care policy" },
-  vision: { disp: "Vision", actCode: "VISIONPOL", actDisp: "vision care policy" },
+  vision: { disp: "Vision", actCode: "VISPOL", actDisp: "vision care policy" },
 };
 
-const BENEFIT_ORDER: BenefitType[] = [
+const BENEFIT_ORDER: BuiltinBenefitType[] = [
   "pcp",
   "specialist",
   "urgent-care",
@@ -94,57 +202,24 @@ const BENEFIT_ORDER: BenefitType[] = [
   "oop-max-fam",
 ];
 
-const BENEFIT_META: Record<
-  BenefitType,
-  { idx: number; disp: string; stdCode?: string; stdDisp?: string }
-> = {
-  pcp: { idx: 0, disp: "Primary Care Visit", stdCode: "gpvisit", stdDisp: "GP Office Visit" },
-  specialist: {
-    idx: 1,
-    disp: "Specialist Visit",
-    stdCode: "spvisit",
-    stdDisp: "Specialist Office Visit",
-  },
-  "urgent-care": { idx: 2, disp: "Urgent Care", stdCode: "urgentcare", stdDisp: "Urgent Care" },
-  er: { idx: 3, disp: "Emergency Room", stdCode: "emergency", stdDisp: "Emergency" },
-  inpatient: {
-    idx: 4,
-    disp: "Inpatient Hospital",
-    stdCode: "inpthosp",
-    stdDisp: "Inpatient Hospital",
-  },
-  "generic-rx": { idx: 5, disp: "Generic Rx" },
-  "preferred-rx": { idx: 6, disp: "Preferred Brand Rx" },
-  "specialty-rx": { idx: 7, disp: "Specialty Rx" },
-  preventive: { idx: 8, disp: "Preventive Care" },
-  "mental-health": { idx: 9, disp: "Mental Health" },
-  "deductible-ind": {
-    idx: 10,
-    disp: "Individual Deductible",
-    stdCode: "deductible",
-    stdDisp: "Deductible",
-  },
-  "deductible-fam": {
-    idx: 11,
-    disp: "Family Deductible",
-    stdCode: "deductible",
-    stdDisp: "Deductible",
-  },
-  "oop-max-ind": {
-    idx: 12,
-    disp: "Individual Out-of-Pocket Maximum",
-    stdCode: "maxoutofpocket",
-    stdDisp: "Maximum out of pocket",
-  },
-  "oop-max-fam": {
-    idx: 13,
-    disp: "Family Out-of-Pocket Maximum",
-    stdCode: "maxoutofpocket",
-    stdDisp: "Maximum out of pocket",
-  },
+const BENEFIT_DISPLAY: Record<BuiltinBenefitType, string> = {
+  pcp: "Primary Care Visit",
+  specialist: "Specialist Visit",
+  "urgent-care": "Urgent Care",
+  er: "Emergency Room",
+  inpatient: "Inpatient Hospital",
+  "generic-rx": "Generic Rx",
+  "preferred-rx": "Preferred Brand Rx",
+  "specialty-rx": "Specialty Rx",
+  preventive: "Preventive Care",
+  "mental-health": "Mental Health",
+  "deductible-ind": "Individual Deductible",
+  "deductible-fam": "Family Deductible",
+  "oop-max-ind": "Individual Out-of-Pocket Maximum",
+  "oop-max-fam": "Family Out-of-Pocket Maximum",
 };
 
-const REL_DISP: Record<SubscriberRelationship, string> = {
+const REL_DISPLAY: Record<SubscriberRelationship, string> = {
   self: "Self",
   spouse: "Spouse",
   child: "Child",
@@ -154,648 +229,638 @@ const REL_DISP: Record<SubscriberRelationship, string> = {
   other: "Other",
 };
 
-const NETWORK_INDEX: Record<NetworkTier, number> = {
+const NET_ORDER: Record<NetworkTier, number> = {
   "in-network": 0,
   "out-of-network": 1,
   other: 2,
 };
 
-const NETWORK_DISP: Record<NetworkTier, string> = {
+const NET_DISPLAY: Record<NetworkTier, string> = {
   "in-network": "In Network",
   "out-of-network": "Out of Network",
   other: "Other",
 };
 
-const COST_KIND_DISP: Record<CostSharingKind, string> = {
-  "copay-cents": "Copay",
-  "coinsurance-pct": "Coinsurance",
-  "amount-dollars": "Amount",
+const KIND_DISPLAY: Record<BuiltinCostKind, string> = {
+  copay: "Copay",
+  coinsurance: "Coinsurance",
+  amount: "Amount",
   "no-charge": "No Charge",
   "deductible-then-coinsurance": "Deductible then Coinsurance",
 };
 
-const utf8Enc = new TextEncoder();
-
-function cmpOptStr(a: string | undefined, b: string | undefined): number {
-  if (a === undefined && b === undefined) return 0;
-  if (a === undefined) return -1;
-  if (b === undefined) return 1;
-  const ab = utf8Enc.encode(a);
-  const bb = utf8Enc.encode(b);
-  const len = Math.min(ab.length, bb.length);
-  for (let i = 0; i < len; i++) {
-    if (ab[i]! !== bb[i]!) return ab[i]! - bb[i]!;
-  }
-  return ab.length - bb.length;
+function isPlanLimit(b: BuiltinBenefitType | Shc2InsuranceCardCodeableConcept): boolean {
+  return (
+    typeof b === "string" &&
+    (b === "deductible-ind" ||
+      b === "deductible-fam" ||
+      b === "oop-max-ind" ||
+      b === "oop-max-fam")
+  );
 }
 
-function cmpCC(a: CodeableConcept, b: CodeableConcept): number {
-  const ac = a.coding ?? [];
-  const bc = b.coding ?? [];
-  const minN = Math.min(ac.length, bc.length);
+function cmpOptStr(a?: string, b?: string): number {
+  if (!a && !b) return 0;
+  if (!a) return -1;
+  if (!b) return 1;
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function cmpCC(a: Shc2InsuranceCardCodeableConcept, b: Shc2InsuranceCardCodeableConcept): number {
+  const ca = a.coding ?? [];
+  const cb = b.coding ?? [];
+  const minN = Math.min(ca.length, cb.length);
   for (let i = 0; i < minN; i++) {
-    const ca = ac[i]!;
-    const cb = bc[i]!;
     const o =
-      cmpOptStr(ca.system, cb.system) ||
-      cmpOptStr(ca.code, cb.code) ||
-      cmpOptStr(ca.display, cb.display);
+      cmpOptStr(ca[i]!.system, cb[i]!.system) ||
+      cmpOptStr(ca[i]!.code, cb[i]!.code) ||
+      cmpOptStr(ca[i]!.display, cb[i]!.display);
     if (o !== 0) return o;
   }
-  if (ac.length !== bc.length) return ac.length - bc.length;
-  return cmpOptStr(a.text, b.text);
+  return ca.length - cb.length || cmpOptStr(a.text, b.text);
 }
 
-function renderCustomCC(cc: CodeableConcept): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  if (cc.coding && cc.coding.length > 0) {
-    out.coding = cc.coding.map((c) => {
-      const obj: Record<string, unknown> = {};
-      if (c.system !== undefined) obj.system = c.system;
-      if (c.code !== undefined) obj.code = c.code;
-      if (c.display !== undefined) obj.display = c.display;
-      return obj;
-    });
+function cmpCostEntry(a: CardSpecCostEntry, b: CardSpecCostEntry): number {
+  const ai = typeof a.benefit === "string" ? BENEFIT_ORDER.indexOf(a.benefit) : 15;
+  const bi = typeof b.benefit === "string" ? BENEFIT_ORDER.indexOf(b.benefit) : 15;
+  if (ai !== bi) return ai - bi;
+  if (ai === 15) {
+    const o = cmpCC(
+      a.benefit as Shc2InsuranceCardCodeableConcept,
+      b.benefit as Shc2InsuranceCardCodeableConcept,
+    );
+    if (o !== 0) return o;
   }
-  if (cc.text !== undefined) out.text = cc.text;
-  return out;
-}
-
-function liftCustomCC(raw: any): CodeableConcept {
-  const cc: CodeableConcept = {};
-  if (Array.isArray(raw.coding) && raw.coding.length > 0) {
-    cc.coding = raw.coding.map((c: any) => {
-      const item: Coding = {};
-      if (c.system !== undefined) item.system = c.system;
-      if (c.code !== undefined) item.code = c.code;
-      if (c.display !== undefined) item.display = c.display;
-      return item;
-    });
-  }
-  if (raw.text !== undefined) cc.text = raw.text;
-  return cc;
-}
-
-function benefitIdx(benefit: BenefitType | CodeableConcept): number {
-  return typeof benefit === "string" ? BENEFIT_META[benefit].idx : 15;
+  return NET_ORDER[a.network] - NET_ORDER[b.network];
 }
 
 function sameBenefit(
-  a: BenefitType | CodeableConcept,
-  b: BenefitType | CodeableConcept,
+  a: BuiltinBenefitType | Shc2InsuranceCardCodeableConcept,
+  b: BuiltinBenefitType | Shc2InsuranceCardCodeableConcept,
 ): boolean {
   if (typeof a === "string" && typeof b === "string") return a === b;
   if (typeof a !== "string" && typeof b !== "string") return cmpCC(a, b) === 0;
   return false;
 }
 
-function centsToNumber(cents: number): number {
-  return Number((cents / 100).toFixed(2));
+function formatDollarText(val: number): string {
+  const cents = Math.round(val * 100);
+  const dollars = Math.floor(cents / 100);
+  const rem = cents % 100;
+  return rem === 0 ? `$${dollars}` : `$${dollars}.${String(rem).padStart(2, "0")}`;
 }
 
-function planTypeCC(planType: PlanType | CodeableConcept) {
-  if (typeof planType !== "string") {
-    return renderCustomCC(planType);
+function normalizeMoneyValue(val: number): number {
+  return Math.round(val * 100) / 100;
+}
+
+function formatC4dicCostString(e: CardSpecCostEntry): string {
+  let base: string;
+  switch (e.kind) {
+    case "copay":
+      base = `${formatDollarText(e.value)} copay`;
+      break;
+    case "amount":
+      base = formatDollarText(e.value);
+      break;
+    case "no-charge":
+      base = "$0 (No charge)";
+      break;
+    case "coinsurance":
+      base = `${e.value}% coinsurance`;
+      break;
+    case "deductible-then-coinsurance":
+      base = `${e.value}% after deductible`;
+      break;
   }
-  const m = PLAN_TYPE_META[planType];
+  return e.note ? `${base}; ${e.note}` : base;
+}
+
+function planTypeCC(
+  pt: BuiltinPlanType | Shc2InsuranceCardCodeableConcept,
+): Shc2InsuranceCardCodeableConcept {
+  if (typeof pt !== "string") return structuredClone(pt);
+  const m = PLAN_TYPE_META[pt];
   return {
     coding: [
       { system: CS_V3_ACT, code: m.actCode, display: m.actDisp },
-      { system: CS_PLAN_TYPE, code: planType, display: m.disp },
+      { system: CS_PLAN_TYPE, code: pt, display: m.disp },
     ],
     text: m.disp,
   };
 }
 
-function insurancePlanStatus(status: CoverageStatus): string {
-  if (status === "active") return "active";
-  if (status === "draft") return "draft";
-  return "retired";
-}
-
-function sortCostSharing(entries: CostSharingEntry[] | undefined): CostSharingEntry[] {
-  if (!entries || entries.length === 0) return [];
-  return [...entries].sort((a, b) => {
-    const ba = benefitIdx(a.benefit);
-    const bb = benefitIdx(b.benefit);
-    if (ba !== bb) return ba - bb;
-    if (ba === 15) {
-      const c = cmpCC(a.benefit as CodeableConcept, b.benefit as CodeableConcept);
-      if (c !== 0) return c;
-    }
-    return NETWORK_INDEX[a.network] - NETWORK_INDEX[b.network];
-  });
-}
-
-function emitsInsurancePlan(sorted: CostSharingEntry[]): boolean {
-  return sorted.some((e) => benefitIdx(e.benefit) >= 4 || e.network !== "in-network");
-}
-
-function costValueQuantity(e: CostSharingEntry) {
-  if (e.kind === "copay-cents") {
-    return { value: centsToNumber(e.value), unit: "USD", system: CS_ISO_4217, code: "USD" };
+function primaryBenefitCoding(
+  b: BuiltinBenefitType,
+  net: NetworkTier,
+): { system: string; code: string; display?: string } | null {
+  switch (b) {
+    case "pcp":
+      return { system: CS_COPAY_TYPE, code: "gpvisit", display: "GP Office Visit" };
+    case "specialist":
+      return { system: CS_COPAY_TYPE, code: "spvisit", display: "Specialist Office Visit" };
+    case "urgent-care":
+      return { system: CS_COPAY_TYPE, code: "urgentcare", display: "Urgent Care" };
+    case "er":
+      return { system: CS_COPAY_TYPE, code: "emergency", display: "Emergency" };
+    case "inpatient":
+      return { system: CS_COPAY_TYPE, code: "inpthosp", display: "Inpatient Hospital" };
+    case "generic-rx":
+      return { system: CS_USDF_DRUG_TIER, code: "generic", display: "Generic" };
+    case "preferred-rx":
+      return { system: CS_USDF_DRUG_TIER, code: "preferred-brand", display: "Preferred Brand" };
+    case "specialty-rx":
+      return { system: CS_USDF_DRUG_TIER, code: "specialty", display: "Specialty" };
+    case "deductible-ind":
+      if (net === "in-network")
+        return {
+          system: CS_C4DIC_COPAY_TYPE,
+          code: "IndInDed",
+          display: "Individual In Network Deductible",
+        };
+      if (net === "out-of-network") return { system: CS_C4DIC_COPAY_TYPE, code: "IndOutDed" };
+      return { system: CS_COPAY_TYPE, code: "deductible", display: "Deductible" };
+    case "deductible-fam":
+      if (net === "in-network")
+        return {
+          system: CS_C4DIC_COPAY_TYPE,
+          code: "FamInDed",
+          display: "Family In Network Deductible",
+        };
+      if (net === "out-of-network")
+        return {
+          system: CS_C4DIC_COPAY_TYPE,
+          code: "FamOutDed",
+          display: "Family Out of Network Deductible",
+        };
+      return { system: CS_COPAY_TYPE, code: "deductible", display: "Deductible" };
+    case "oop-max-ind":
+      if (net === "in-network")
+        return {
+          system: CS_C4DIC_COPAY_TYPE,
+          code: "IndInMax",
+          display: "Individual In Network Out of Pocket Maximum",
+        };
+      if (net === "out-of-network")
+        return {
+          system: CS_C4DIC_COPAY_TYPE,
+          code: "IndOutMax",
+          display: "Individual Out of Network Out of Pocket Maximum",
+        };
+      return { system: CS_COPAY_TYPE, code: "maxoutofpocket", display: "Maximum out of pocket" };
+    case "oop-max-fam":
+      if (net === "in-network")
+        return {
+          system: CS_C4DIC_COPAY_TYPE,
+          code: "FamInMax",
+          display: "Family In Network Out of Pocket Maximum",
+        };
+      if (net === "out-of-network")
+        return {
+          system: CS_C4DIC_COPAY_TYPE,
+          code: "FamOutMax",
+          display: "Family Out of Network Out of Pocket Maximum",
+        };
+      return { system: CS_COPAY_TYPE, code: "maxoutofpocket", display: "Maximum out of pocket" };
+    default:
+      return null;
   }
-  if (e.kind === "amount-dollars") {
-    return { value: e.value, unit: "USD", system: CS_ISO_4217, code: "USD" };
-  }
-  if (e.kind === "no-charge") {
-    return { value: 0, unit: "USD", system: CS_ISO_4217, code: "USD" };
-  }
-  return { value: e.value, unit: "%", system: CS_UCUM, code: "%" };
 }
 
-/** Deterministically maps an `InsuranceCard` to its exact FHIR R4 `Bundle` (byte-for-byte parity with WASM). */
-export function toBundle(card: InsuranceCard): FhirBundle {
-  const entry: FhirBundle["entry"] = [];
+function benefitTypeCC(
+  e: CardSpecCostEntry,
+  includeNetInText: boolean,
+): Shc2InsuranceCardCodeableConcept {
+  if (typeof e.benefit !== "string") return structuredClone(e.benefit);
+  const disp = BENEFIT_DISPLAY[e.benefit];
+  const coding: { system: string; code: string; display?: string }[] = [];
+  const prim = primaryBenefitCoding(e.benefit, e.network);
+  if (prim) coding.push(prim);
+  coding.push({ system: CS_BENEFIT_TYPE, code: e.benefit, display: disp });
+  return {
+    coding,
+    text: includeNetInText ? `${disp} (${NET_DISPLAY[e.network]})` : disp,
+  };
+}
 
-  // resource:0 — Patient
-  const patient: Record<string, unknown> = {
+/**
+ * Builds the canonical closed FHIR R4 `{ bundle, shlink? }` card-contents envelope matching
+ * `insurance-card.wasm`'s `shc_decode` output byte-for-byte.
+ */
+export function buildInsuranceCardContents(spec: CardSpec): Shc2InsuranceCardContents {
+  const lastUpdated = spec.lastUpdated ?? `${spec.effectiveStart}T00:00:00Z`;
+  const memberIdSystem = spec.memberIdSystem ?? DEFAULT_MEMBER_ID_SYSTEM;
+  const costs = [...(spec.costSharing ?? [])].sort(cmpCostEntry);
+
+  let nextIdx = 3;
+  const subIdx = spec.member.subscriberName ? nextIdx++ : null;
+  const pcpIdx = spec.pcpName || spec.pcpPhone ? nextIdx++ : null;
+  const planIdx = costs.length > 0 ? nextIdx++ : null;
+
+  const entry: Shc2InsuranceCardBundleEntry[] = [];
+
+  // 0: Patient
+  const patient: any = {
     resourceType: "Patient",
     id: "0",
-    meta: { profile: [C4DIC_PATIENT_PROFILE] },
+    meta: {
+      lastUpdated,
+      profile: [SHC2_PATIENT_PROFILE, C4DIC_PATIENT_PROFILE],
+    },
     identifier: [
       {
         type: {
           coding: [{ system: CS_V2_0203, code: "MB", display: "Member Number" }],
         },
-        value: card.member.memberId,
+        system: memberIdSystem,
+        value: spec.member.memberId,
       },
     ],
-    name: [{ family: card.member.family, given: [...card.member.given] }],
+    name: [{ family: spec.member.family, given: [...spec.member.given] }],
   };
-  if (card.member.gender !== undefined) {
-    patient.gender = card.member.gender;
+  if (spec.member.gender) patient.gender = spec.member.gender;
+  patient.birthDate = spec.member.birthDate;
+  if (pcpIdx !== null) {
+    patient.generalPractitioner = [{ reference: `resource:${pcpIdx}` }];
   }
-  patient.birthDate = card.member.birthDate;
   entry.push({ fullUrl: "resource:0", resource: patient });
 
-  // resource:1 — Organization (Payer)
-  const org: Record<string, unknown> = {
+  // 1: Organization
+  const org: any = {
     resourceType: "Organization",
     id: "1",
-    meta: { profile: [C4DIC_ORG_PROFILE] },
+    meta: {
+      lastUpdated,
+      profile: [SHC2_ORG_PROFILE, C4DIC_ORG_PROFILE],
+    },
   };
-  if (card.payerId !== undefined) {
+  if (spec.payerId) {
     org.identifier = [
       {
         type: {
           coding: [{ system: CS_C4DIC_ID_TYPE, code: "payerid", display: "Payer ID" }],
         },
-        value: card.payerId,
+        value: spec.payerId,
       },
     ];
   }
   org.active = true;
   org.type = [{ coding: [{ system: CS_ORG_TYPE, code: "pay", display: "Payer" }] }];
-  org.name = card.payerName;
+  org.name = spec.payerName;
 
-  if (card.contacts) {
-    const c = card.contacts;
-    const telecom: Record<string, unknown>[] = [];
-    const addTel = (role: string, system: "phone" | "url", value?: string) => {
-      if (value !== undefined) {
-        telecom.push({
-          extension: [{ url: EXT_CONTACT_ROLE, valueCode: role }],
-          system,
-          value,
-          use: "work",
-        });
+  const contacts: Shc2InsuranceCardOrgContact[] = [];
+  const c = spec.contacts;
+  if (c) {
+    if (c.memberServicesPhone || c.payerWebsite) {
+      const telecom: { system: "phone" | "url"; value: string; use: "work" }[] = [];
+      if (c.memberServicesPhone) {
+        telecom.push({ system: "phone", value: c.memberServicesPhone, use: "work" });
       }
-    };
-    addTel("member-services", "phone", c.memberServicesPhone);
-    addTel("provider-services", "phone", c.providerServicesPhone);
-    addTel("pharmacy-help", "phone", c.pharmacyHelpPhone);
-    addTel("behavioral-health", "phone", c.behavioralHealthPhone);
-    addTel("nurse-line", "phone", c.nurseLinePhone);
-    addTel("payer-website", "url", c.payerWebsite);
-    if (telecom.length > 0) org.telecom = telecom;
-    if (c.claimsAddress !== undefined) {
-      org.address = [{ use: "billing", text: c.claimsAddress }];
+      if (c.payerWebsite) {
+        telecom.push({ system: "url", value: c.payerWebsite, use: "work" });
+      }
+      contacts.push({
+        purpose: {
+          coding: [{ system: CS_CONTACT_ENTITY, code: "PATINF", display: "Patient" }],
+        },
+        telecom,
+      });
     }
-  }
-  entry.push({ fullUrl: "resource:1", resource: org });
-
-  // resource:2 — Coverage (C4DIC-Coverage)
-  const cov: Record<string, unknown> = {
-    resourceType: "Coverage",
-    id: "2",
-    meta: { profile: [C4DIC_COV_PROFILE] },
-  };
-  const covExt: Record<string, unknown>[] = [];
-  if (card.member.subscriberName !== undefined) {
-    covExt.push({ url: EXT_SUBSCRIBER_NAME, valueString: card.member.subscriberName });
-  }
-  if (card.pharmacy?.pbmName !== undefined) {
-    covExt.push({ url: EXT_PBM_NAME, valueString: card.pharmacy.pbmName });
-  }
-  if (card.pcpName !== undefined || card.pcpPhone !== undefined) {
-    const sub: Record<string, unknown>[] = [];
-    if (card.pcpName !== undefined) sub.push({ url: "name", valueString: card.pcpName });
-    if (card.pcpPhone !== undefined) sub.push({ url: "phone", valueString: card.pcpPhone });
-    covExt.push({ url: EXT_PCP, extension: sub });
-  }
-  if (card.cardNote !== undefined) {
-    covExt.push({ url: EXT_CARD_NOTE, valueString: card.cardNote });
-  }
-  if (covExt.length > 0) cov.extension = covExt;
-
-  cov.status = card.status;
-  cov.type = planTypeCC(card.planType);
-  cov.subscriberId = card.member.subscriberId;
-  cov.beneficiary = { reference: "resource:0" };
-  cov.relationship =
-    typeof card.member.relationship === "string"
-      ? {
+    if (c.providerServicesPhone) {
+      contacts.push({
+        purpose: {
+          coding: [
+            { system: CS_C4DIC_CONTACT_TYPE, code: "provider", display: "Provider Service" },
+          ],
+        },
+        telecom: [{ system: "phone", value: c.providerServicesPhone, use: "work" }],
+      });
+    }
+    if (c.pharmacyHelpPhone) {
+      contacts.push({
+        purpose: {
+          coding: [{ system: CS_C4DIC_CONTACT_TYPE, code: "pharma", display: "Pharmacists" }],
+        },
+        telecom: [{ system: "phone", value: c.pharmacyHelpPhone, use: "work" }],
+      });
+    }
+    if (c.behavioralHealthPhone) {
+      contacts.push({
+        purpose: {
           coding: [
             {
-              system: CS_SUB_REL,
-              code: card.member.relationship,
-              display: REL_DISP[card.member.relationship],
+              system: CS_CONTACT_PURPOSE,
+              code: "behavioral-health",
+              display: "Behavioral Health",
             },
           ],
-        }
-      : renderCustomCC(card.member.relationship);
-  const period: Record<string, unknown> = { start: card.effectiveStart };
-  if (card.effectiveEnd !== undefined) period.end = card.effectiveEnd;
-  cov.period = period;
+        },
+        telecom: [{ system: "phone", value: c.behavioralHealthPhone, use: "work" }],
+      });
+    }
+    if (c.nurseLinePhone) {
+      contacts.push({
+        purpose: {
+          coding: [
+            { system: CS_C4DIC_CONTACT_TYPE, code: "virtual", display: "Virtual Care Services" },
+          ],
+        },
+        telecom: [{ system: "phone", value: c.nurseLinePhone, use: "work" }],
+      });
+    }
+    if (c.claimsAddress) {
+      contacts.push({
+        purpose: {
+          coding: [{ system: CS_CONTACT_ENTITY, code: "PAYOR", display: "Payor" }],
+        },
+        address: { use: "billing", type: "postal", text: c.claimsAddress },
+      });
+    }
+  }
+  if (contacts.length > 0) org.contact = contacts;
+  entry.push({ fullUrl: "resource:1", resource: org });
+
+  // 2: Coverage
+  const cov: any = {
+    resourceType: "Coverage",
+    id: "2",
+    meta: {
+      lastUpdated,
+      profile: [SHC2_COV_PROFILE, C4DIC_COV_PROFILE],
+    },
+  };
+  if (spec.cardNote) {
+    cov.extension = [
+      {
+        url: EXT_C4DIC_ADDL_CARD_INFO,
+        valueAnnotation: { text: spec.cardNote },
+      },
+    ];
+  }
+  cov.identifier = [
+    {
+      type: {
+        coding: [{ system: CS_V2_0203, code: "MB", display: "Member Number" }],
+      },
+      system: memberIdSystem,
+      value: spec.member.memberId,
+      assigner: { reference: "resource:1" },
+    },
+  ];
+  cov.status = spec.status;
+  cov.type = planTypeCC(spec.planType);
+  cov.subscriber = { reference: `resource:${subIdx ?? 0}` };
+  cov.subscriberId = spec.member.subscriberId;
+  cov.beneficiary = { reference: "resource:0" };
+  cov.relationship = {
+    coding: [
+      {
+        system: CS_SUB_REL,
+        code: spec.member.relationship,
+        display: REL_DISPLAY[spec.member.relationship],
+      },
+    ],
+  };
+  cov.period = spec.effectiveEnd
+    ? { start: spec.effectiveStart, end: spec.effectiveEnd }
+    : { start: spec.effectiveStart };
   cov.payor = [{ reference: "resource:1" }];
 
-  const classes: Record<string, unknown>[] = [];
-  const addCls = (code: string, display: string, value: string, name?: string) => {
-    const item: Record<string, unknown> = {
-      type: { coding: [{ system: CS_COV_CLASS, code, display }] },
-      value,
-    };
-    if (name !== undefined) item.name = name;
-    classes.push(item);
-  };
-  addCls("group", "Group", card.groupNumber, card.groupName);
-  addCls("plan", "Plan", card.planName);
-  if (card.pharmacy) {
-    addCls("rxbin", "RX BIN", card.pharmacy.rxBin);
-    addCls("rxpcn", "RX PCN", card.pharmacy.rxPcn);
-    addCls("rxgroup", "RX Group", card.pharmacy.rxGroup);
-    if (card.pharmacy.rxId !== undefined) {
-      addCls("rxid", "RX Id", card.pharmacy.rxId);
+  const classes: any[] = [
+    {
+      type: { coding: [{ system: CS_COV_CLASS, code: "group", display: "Group" }] },
+      value: spec.groupNumber,
+      ...(spec.groupName ? { name: spec.groupName } : {}),
+    },
+    {
+      type: { coding: [{ system: CS_COV_CLASS, code: "plan", display: "Plan" }] },
+      value: spec.planName,
+    },
+  ];
+  if (spec.pharmacy) {
+    classes.push({
+      type: { coding: [{ system: CS_COV_CLASS, code: "rxbin", display: "RX BIN" }] },
+      value: spec.pharmacy.rxBin,
+      ...(spec.pharmacy.pbmName ? { name: spec.pharmacy.pbmName } : {}),
+    });
+    classes.push({
+      type: { coding: [{ system: CS_COV_CLASS, code: "rxpcn", display: "RX PCN" }] },
+      value: spec.pharmacy.rxPcn,
+    });
+    classes.push({
+      type: { coding: [{ system: CS_COV_CLASS, code: "rxgroup", display: "RX Group" }] },
+      value: spec.pharmacy.rxGroup,
+    });
+    if (spec.pharmacy.rxId) {
+      classes.push({
+        type: { coding: [{ system: CS_COV_CLASS, code: "rxid", display: "RX Id" }] },
+        value: spec.pharmacy.rxId,
+      });
     }
   }
   cov.class = classes;
 
-  const sortedCost = sortCostSharing(card.costSharing);
-  if (sortedCost.length > 0) {
-    cov.costToBeneficiary = sortedCost.map((e) => {
-      const exts: Record<string, unknown>[] = [
-        { url: EXT_COST_NETWORK, valueCode: e.network },
-        { url: EXT_COST_KIND, valueCode: e.kind },
-      ];
-      if (e.note !== undefined) exts.push({ url: EXT_COST_NOTE, valueString: e.note });
-
-      let typeObj: Record<string, unknown>;
-      if (typeof e.benefit === "string") {
-        const bm = BENEFIT_META[e.benefit];
-        const coding: Record<string, unknown>[] = [];
-        if (bm.stdCode && bm.stdDisp) {
-          coding.push({ system: CS_COPAY_TYPE, code: bm.stdCode, display: bm.stdDisp });
-        }
-        coding.push({ system: CS_BENEFIT_TYPE, code: e.benefit, display: bm.disp });
-        typeObj = { coding, text: bm.disp };
-      } else {
-        typeObj = renderCustomCC(e.benefit);
-      }
-
-      const item: Record<string, unknown> = {
-        extension: exts,
-        type: typeObj,
+  if (costs.length > 0) {
+    const ctb: Shc2InsuranceCardCostToBeneficiary[] = costs.map((e) => {
+      const directMoney = (e.kind === "copay" || e.kind === "amount") && !e.note;
+      return {
+        type: benefitTypeCC(e, isPlanLimit(e.benefit)),
+        valueMoney: directMoney
+          ? { value: normalizeMoneyValue(e.value), currency: "USD" }
+          : {
+              extension: [
+                {
+                  url: EXT_C4DIC_COST_STRING,
+                  valueString: formatC4dicCostString(e),
+                },
+              ],
+            },
       };
-      if (e.kind === "copay-cents") {
-        item.valueMoney = { value: centsToNumber(e.value), currency: "USD" };
-      } else if (e.kind === "amount-dollars") {
-        item.valueMoney = { value: e.value, currency: "USD" };
-      } else if (e.kind === "no-charge") {
-        item.valueMoney = { value: 0, currency: "USD" };
-      } else {
-        item.valueQuantity = { value: e.value, unit: "%", system: CS_UCUM, code: "%" };
-      }
-      return item;
     });
+    cov.costToBeneficiary = ctb;
   }
   entry.push({ fullUrl: "resource:2", resource: cov });
 
-  // resource:3 — Optional InsurancePlan (SBC Benefit Cost-Sharing Summary)
-  if (emitsInsurancePlan(sortedCost)) {
-    const planObj: Record<string, unknown> = {
-      identifier: [{ value: card.groupNumber }],
-      type: planTypeCC(card.planType),
-    };
-
-    const generalEntries = sortedCost.filter((e) => {
-      const idx = benefitIdx(e.benefit);
-      return idx >= 10 && idx < 15;
+  // Optional RelatedPerson
+  if (subIdx !== null && spec.member.subscriberName) {
+    entry.push({
+      fullUrl: `resource:${subIdx}`,
+      resource: {
+        resourceType: "RelatedPerson",
+        id: String(subIdx),
+        meta: { profile: [SHC2_SUBSCRIBER_PROFILE] },
+        patient: { reference: "resource:0" },
+        name: [{ text: spec.member.subscriberName }],
+      },
     });
-    if (generalEntries.length > 0) {
-      planObj.generalCost = generalEntries.map((e) => {
-        const ben = e.benefit as BenefitType;
-        const bm = BENEFIT_META[ben];
-        const nDisp = NETWORK_DISP[e.network];
-        const g: Record<string, unknown> = {
-          type: {
-            coding: [{ system: CS_BENEFIT_TYPE, code: ben, display: bm.disp }],
-            text: `${bm.disp} (${nDisp})`,
-          },
-        };
-        if (e.kind === "copay-cents" || e.kind === "amount-dollars" || e.kind === "no-charge") {
-          g.cost = {
-            value:
-              e.kind === "copay-cents"
-                ? centsToNumber(e.value)
-                : e.kind === "amount-dollars"
-                  ? e.value
-                  : 0,
-            currency: "USD",
-          };
-        }
-        g.comment = e.note !== undefined ? `${nDisp}; ${e.note}` : nDisp;
-        return g;
+  }
+
+  // Optional Practitioner (PCP)
+  if (pcpIdx !== null) {
+    const pcp: any = {
+      resourceType: "Practitioner",
+      id: String(pcpIdx),
+      meta: { profile: [SHC2_PCP_PROFILE] },
+    };
+    if (spec.pcpName) pcp.name = [{ text: spec.pcpName }];
+    if (spec.pcpPhone) {
+      pcp.telecom = [{ system: "phone", value: spec.pcpPhone, use: "work" }];
+    }
+    entry.push({ fullUrl: `resource:${pcpIdx}`, resource: pcp });
+  }
+
+  // Optional InsurancePlan
+  if (planIdx !== null) {
+    const generalCost: Shc2InsuranceCardGeneralCost[] = [];
+    for (const e of costs) {
+      if (!isPlanLimit(e.benefit)) continue;
+      const nDisp = NET_DISPLAY[e.network];
+      generalCost.push({
+        type: benefitTypeCC(e, true),
+        cost: {
+          value: e.kind === "no-charge" ? 0 : normalizeMoneyValue(e.value),
+          currency: "USD",
+        },
+        comment: e.note ? `${nDisp}; ${e.note}` : nDisp,
       });
     }
 
-    const specificEntries = sortedCost.filter((e) => {
-      const idx = benefitIdx(e.benefit);
-      return idx < 10 || idx === 15;
-    });
-    if (specificEntries.length > 0) {
-      const specificCost: Record<string, unknown>[] = [];
-      const cats: Array<{ code: string; disp: string; match: (idx: number) => boolean }> = [
-        { code: "medical", disp: "Medical", match: (idx) => idx <= 4 || idx === 8 || idx === 9 },
-        { code: "pharmacy", disp: "Pharmacy", match: (idx) => idx >= 5 && idx <= 7 },
-        { code: "other", disp: "Other", match: (idx) => idx === 15 },
-      ];
-      for (const cat of cats) {
-        const catEntries = specificEntries.filter((e) => cat.match(benefitIdx(e.benefit)));
-        if (catEntries.length === 0) continue;
-        const benefits: Record<string, unknown>[] = [];
-        let i = 0;
-        while (i < catEntries.length) {
-          const ben = catEntries[i]!.benefit;
-          const benType =
-            typeof ben === "string"
-              ? { coding: [{ system: CS_BENEFIT_TYPE, code: ben, display: BENEFIT_META[ben].disp }] }
-              : renderCustomCC(ben);
-          const costs: Record<string, unknown>[] = [];
-          while (i < catEntries.length && sameBenefit(catEntries[i]!.benefit, ben)) {
-            const ce = catEntries[i]!;
-            const nDisp = NETWORK_DISP[ce.network];
-            const cItem: Record<string, unknown> = {
+    const specificCost: Shc2InsuranceCardSpecificCost[] = [];
+    const catDefs: { code: "medical" | "pharmacy" | "other"; disp: string; match: (e: CardSpecCostEntry) => boolean }[] = [
+      {
+        code: "medical",
+        disp: "Medical",
+        match: (e) =>
+          typeof e.benefit === "string" &&
+          ["pcp", "specialist", "urgent-care", "er", "inpatient", "preventive", "mental-health"].includes(
+            e.benefit,
+          ),
+      },
+      {
+        code: "pharmacy",
+        disp: "Pharmacy",
+        match: (e) =>
+          typeof e.benefit === "string" &&
+          ["generic-rx", "preferred-rx", "specialty-rx"].includes(e.benefit),
+      },
+      {
+        code: "other",
+        disp: "Other",
+        match: (e) => typeof e.benefit !== "string",
+      },
+    ];
+
+    for (const cat of catDefs) {
+      const catEntries = costs.filter(cat.match);
+      if (catEntries.length === 0) continue;
+      const benefits: Shc2InsuranceCardSpecificCost["benefit"] = [];
+      let i = 0;
+      while (i < catEntries.length) {
+        const first = catEntries[i]!;
+        const group: CardSpecCostEntry[] = [first];
+        i++;
+        while (i < catEntries.length && sameBenefit(first.benefit, catEntries[i]!.benefit)) {
+          group.push(catEntries[i]!);
+          i++;
+        }
+        benefits.push({
+          type:
+            typeof first.benefit === "string"
+              ? {
+                  coding: [
+                    {
+                      system: CS_BENEFIT_TYPE,
+                      code: first.benefit,
+                      display: BENEFIT_DISPLAY[first.benefit],
+                    },
+                  ],
+                }
+              : structuredClone(first.benefit),
+          cost: group.map((ce) => {
+            const isPct = ce.kind === "coinsurance" || ce.kind === "deductible-then-coinsurance";
+            return {
               type: {
                 coding: [
-                  { system: CS_COST_KIND, code: ce.kind, display: COST_KIND_DISP[ce.kind] },
+                  {
+                    system: CS_COST_KIND,
+                    code: ce.kind,
+                    display: KIND_DISPLAY[ce.kind],
+                  },
                 ],
               },
               applicability: {
-                coding: [{ system: CS_APPLICABILITY, code: ce.network, display: nDisp }],
+                coding: [
+                  {
+                    system: CS_APPLICABILITY,
+                    code: ce.network,
+                    display: NET_DISPLAY[ce.network],
+                  },
+                ],
               },
+              ...(ce.note ? { qualifiers: [{ text: ce.note }] } : {}),
+              value: isPct
+                ? { value: ce.value, unit: "%", system: CS_UCUM, code: "%" }
+                : {
+                    value: ce.kind === "no-charge" ? 0 : normalizeMoneyValue(ce.value),
+                    unit: "USD",
+                    system: CS_ISO_4217,
+                    code: "USD",
+                  },
             };
-            if (ce.note !== undefined) {
-              cItem.qualifiers = [{ text: ce.note }];
-            }
-            cItem.value = costValueQuantity(ce);
-            costs.push(cItem);
-            i++;
-          }
-          benefits.push({
-            type: benType,
-            cost: costs,
-          });
-        }
-        specificCost.push({
-          category: {
-            coding: [
-              {
-                system: CS_BENEFIT_CAT,
-                code: cat.code,
-                display: cat.disp,
-              },
-            ],
-            text: cat.disp,
-          },
-          benefit: benefits,
+          }),
         });
       }
-      planObj.specificCost = specificCost;
+      specificCost.push({
+        category: {
+          coding: [{ system: CS_BENEFIT_CAT, code: cat.code, display: cat.disp }],
+          text: cat.disp,
+        },
+        benefit: benefits,
+      });
     }
 
-    const planPeriod: Record<string, unknown> = { start: card.effectiveStart };
-    if (card.effectiveEnd !== undefined) planPeriod.end = card.effectiveEnd;
-
-    const insPlan: Record<string, unknown> = {
-      resourceType: "InsurancePlan",
-      id: "3",
-      status: insurancePlanStatus(card.status),
-      type: [planTypeCC(card.planType)],
-      name: card.planName,
-      period: planPeriod,
-      ownedBy: { reference: "resource:1" },
-      plan: [planObj],
+    const planDetail: any = {
+      identifier: [{ value: spec.groupNumber }],
+      type: planTypeCC(spec.planType),
     };
-    entry.push({ fullUrl: "resource:3", resource: insPlan });
-  }
+    if (generalCost.length > 0) planDetail.generalCost = generalCost;
+    if (specificCost.length > 0) planDetail.specificCost = specificCost;
 
-  return { resourceType: "Bundle", type: "collection", entry };
-}
-
-/** Produces the exact top-level decoded JSON structure (`Bundle` or `{ bundle, shlink }`). */
-export function toDecodedOutput(card: InsuranceCard): DecodedInsuranceCardOutput {
-  const bundle = toBundle(card);
-  if (!card.shlink) return bundle;
-  const shlink: ShLink = { url: card.shlink.url, key: card.shlink.key };
-  if (card.shlink.exp !== undefined) shlink.exp = card.shlink.exp;
-  if (card.shlink.flag !== undefined) shlink.flag = card.shlink.flag;
-  if (card.shlink.label !== undefined) shlink.label = card.shlink.label;
-  return { bundle, shlink };
-}
-
-/** Losslessly lifts a decoded FHIR R4 `Bundle` (and optional `shlink`) back into a canonical `InsuranceCard`. */
-export function fromBundle(bundle: FhirBundle, shlink?: ShLink): InsuranceCard {
-  const patient = bundle.entry.find((e) => e.resource.resourceType === "Patient")?.resource as any;
-  const org = bundle.entry.find((e) => e.resource.resourceType === "Organization")?.resource as any;
-  const cov = bundle.entry.find((e) => e.resource.resourceType === "Coverage")?.resource as any;
-  if (!patient || !org || !cov) {
-    throw new Error("Bundle missing required Patient, Organization, or Coverage resource");
-  }
-
-  const findExt = (exts: any[] | undefined, url: string) =>
-    exts?.find((x: any) => x.url === url);
-
-  let relationship: SubscriberRelationship | CodeableConcept;
-  if (
-    cov.relationship.text === undefined &&
-    Array.isArray(cov.relationship.coding) &&
-    cov.relationship.coding.length === 1 &&
-    cov.relationship.coding[0].system === CS_SUB_REL &&
-    typeof cov.relationship.coding[0].code === "string" &&
-    cov.relationship.coding[0].code in REL_DISP &&
-    cov.relationship.coding[0].display === REL_DISP[cov.relationship.coding[0].code as SubscriberRelationship]
-  ) {
-    relationship = cov.relationship.coding[0].code as SubscriberRelationship;
-  } else {
-    relationship = liftCustomCC(cov.relationship);
-  }
-
-  const member: InsuranceCard["member"] = {
-    family: patient.name[0].family,
-    given: [...patient.name[0].given],
-    birthDate: patient.birthDate,
-    memberId: patient.identifier[0].value,
-    subscriberId: cov.subscriberId,
-    relationship,
-  };
-  if (patient.gender !== undefined) {
-    member.gender = patient.gender as AdministrativeGender;
-  }
-  const subNameExt = findExt(cov.extension, EXT_SUBSCRIBER_NAME);
-  if (subNameExt?.valueString !== undefined) {
-    member.subscriberName = subNameExt.valueString;
-  }
-
-  let planType: PlanType | CodeableConcept;
-  const planCoding = Array.isArray(cov.type.coding)
-    ? cov.type.coding.find((c: any) => c.system === CS_PLAN_TYPE)
-    : undefined;
-  if (
-    planCoding &&
-    typeof planCoding.code === "string" &&
-    planCoding.code in PLAN_TYPE_META &&
-    JSON.stringify(cov.type) === JSON.stringify(planTypeCC(planCoding.code as PlanType))
-  ) {
-    planType = planCoding.code as PlanType;
-  } else {
-    planType = liftCustomCC(cov.type);
-  }
-
-  const findClass = (code: string) =>
-    (cov.class as any[]).find((c) => c.type?.coding?.[0]?.code === code);
-  const groupCls = findClass("group");
-  const planCls = findClass("plan");
-
-  const card: InsuranceCard = {
-    member,
-    payerName: org.name,
-    planName: planCls.value,
-    planType,
-    groupNumber: groupCls.value,
-    effectiveStart: cov.period.start,
-    status: cov.status as CoverageStatus,
-  };
-
-  if (org.identifier?.[0]?.value !== undefined) {
-    card.payerId = org.identifier[0].value;
-  }
-  if (groupCls.name !== undefined) {
-    card.groupName = groupCls.name;
-  }
-  if (cov.period.end !== undefined) {
-    card.effectiveEnd = cov.period.end;
-  }
-
-  // Pharmacy
-  const rxbinCls = findClass("rxbin");
-  if (rxbinCls) {
-    const pharmacy: PharmacyRouting = {
-      rxBin: rxbinCls.value,
-      rxPcn: findClass("rxpcn").value,
-      rxGroup: findClass("rxgroup").value,
-    };
-    const rxidCls = findClass("rxid");
-    if (rxidCls) pharmacy.rxId = rxidCls.value;
-    const pbmExt = findExt(cov.extension, EXT_PBM_NAME);
-    if (pbmExt?.valueString !== undefined) pharmacy.pbmName = pbmExt.valueString;
-    card.pharmacy = pharmacy;
-  }
-
-  // Contacts
-  const contacts: PayerContacts = {};
-  let hasContacts = false;
-  if (Array.isArray(org.telecom)) {
-    for (const t of org.telecom) {
-      const role = findExt(t.extension, EXT_CONTACT_ROLE)?.valueCode;
-      if (role === "member-services") contacts.memberServicesPhone = t.value;
-      else if (role === "provider-services") contacts.providerServicesPhone = t.value;
-      else if (role === "pharmacy-help") contacts.pharmacyHelpPhone = t.value;
-      else if (role === "behavioral-health") contacts.behavioralHealthPhone = t.value;
-      else if (role === "nurse-line") contacts.nurseLinePhone = t.value;
-      else if (role === "payer-website") contacts.payerWebsite = t.value;
-      hasContacts = true;
-    }
-  }
-  if (org.address?.[0]?.text !== undefined) {
-    contacts.claimsAddress = org.address[0].text;
-    hasContacts = true;
-  }
-  if (hasContacts) card.contacts = contacts;
-
-  // Cost-Sharing
-  if (Array.isArray(cov.costToBeneficiary) && cov.costToBeneficiary.length > 0) {
-    card.costSharing = cov.costToBeneficiary.map((c: any): CostSharingEntry => {
-      const bCoding = Array.isArray(c.type.coding)
-        ? c.type.coding.find((x: any) => x.system === CS_BENEFIT_TYPE)
-        : undefined;
-      let benefit: BenefitType | CodeableConcept;
-      if (bCoding && typeof bCoding.code === "string" && bCoding.code in BENEFIT_META) {
-        const bm = BENEFIT_META[bCoding.code as BenefitType];
-        const expectedCodings: Record<string, unknown>[] = [];
-        if (bm.stdCode && bm.stdDisp) {
-          expectedCodings.push({ system: CS_COPAY_TYPE, code: bm.stdCode, display: bm.stdDisp });
-        }
-        expectedCodings.push({ system: CS_BENEFIT_TYPE, code: bCoding.code, display: bm.disp });
-        if (JSON.stringify(c.type) === JSON.stringify({ coding: expectedCodings, text: bm.disp })) {
-          benefit = bCoding.code as BenefitType;
-        } else {
-          benefit = liftCustomCC(c.type);
-        }
-      } else {
-        benefit = liftCustomCC(c.type);
-      }
-      const network = findExt(c.extension, EXT_COST_NETWORK).valueCode as NetworkTier;
-      const kind = findExt(c.extension, EXT_COST_KIND).valueCode as CostSharingKind;
-      const note = findExt(c.extension, EXT_COST_NOTE)?.valueString as string | undefined;
-      let value = 0;
-      if (kind === "copay-cents") {
-        value = Math.round(c.valueMoney.value * 100);
-      } else if (kind === "amount-dollars") {
-        value = c.valueMoney.value;
-      } else if (kind === "no-charge") {
-        value = 0;
-      } else {
-        value = c.valueQuantity.value;
-      }
-      const entry: CostSharingEntry = { benefit, network, kind, value };
-      if (note !== undefined) entry.note = note;
-      return entry;
+    entry.push({
+      fullUrl: `resource:${planIdx}`,
+      resource: {
+        resourceType: "InsurancePlan",
+        id: String(planIdx),
+        meta: { profile: [SHC2_PLAN_PROFILE] },
+        status:
+          spec.status === "active" ? "active" : spec.status === "draft" ? "draft" : "retired",
+        type: [planTypeCC(spec.planType)],
+        name: spec.planName,
+        period: spec.effectiveEnd
+          ? { start: spec.effectiveStart, end: spec.effectiveEnd }
+          : { start: spec.effectiveStart },
+        ownedBy: { reference: "resource:1" },
+        plan: [planDetail],
+      },
     });
   }
 
-  // PCP & Card note
-  const pcpExt = findExt(cov.extension, EXT_PCP);
-  if (pcpExt?.extension) {
-    const nm = findExt(pcpExt.extension, "name")?.valueString;
-    const ph = findExt(pcpExt.extension, "phone")?.valueString;
-    if (nm !== undefined) card.pcpName = nm;
-    if (ph !== undefined) card.pcpPhone = ph;
-  }
-  const noteExt = findExt(cov.extension, EXT_CARD_NOTE);
-  if (noteExt?.valueString !== undefined) {
-    card.cardNote = noteExt.valueString;
-  }
+  const bundle: Shc2InsuranceCardBundle = {
+    resourceType: "Bundle",
+    meta: { profile: [SHC2_BUNDLE_PROFILE] },
+    ...(spec.bundleIdentifier ? { identifier: spec.bundleIdentifier } : {}),
+    type: "collection",
+    ...(spec.bundleTimestamp ? { timestamp: spec.bundleTimestamp } : {}),
+    entry,
+  };
 
-  if (shlink) {
-    const copy: ShLink = { url: shlink.url, key: shlink.key };
-    if (shlink.exp !== undefined) copy.exp = shlink.exp;
-    if (shlink.flag !== undefined) copy.flag = shlink.flag;
-    if (shlink.label !== undefined) copy.label = shlink.label;
-    card.shlink = copy;
+  if (spec.shlink) {
+    const shl: ShlInput = { url: spec.shlink.url, key: spec.shlink.key };
+    if (spec.shlink.exp !== undefined) shl.exp = spec.shlink.exp;
+    if (spec.shlink.flag !== undefined) shl.flag = spec.shlink.flag;
+    if (spec.shlink.label !== undefined) shl.label = spec.shlink.label;
+    if (spec.shlink.v !== undefined) shl.v = spec.shlink.v;
+    return { bundle, shlink: shl };
   }
-
-  return card;
+  return { bundle };
 }
-
-export { BENEFIT_ORDER };

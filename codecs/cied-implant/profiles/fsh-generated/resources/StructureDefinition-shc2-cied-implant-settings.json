@@ -1,0 +1,620 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-cied-implant-settings",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-settings",
+  "version": "0.1.0",
+  "name": "Shc2CiedImplantSettings",
+  "title": "SHC2 CIED Implant Closed Programmed Settings Observation",
+  "status": "draft",
+  "description": "Closed Observation capturing programmed bradycardia pacing mode (MDC 730752), rate limits, VT/VF detection zone rates, and magnet response.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Observation",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Observation",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Observation.meta.versionId",
+        "path": "Observation.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Observation.meta.lastUpdated",
+        "path": "Observation.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Observation.meta.source",
+        "path": "Observation.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Observation.meta.security",
+        "path": "Observation.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Observation.meta.tag",
+        "path": "Observation.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Observation.implicitRules",
+        "path": "Observation.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Observation.language",
+        "path": "Observation.language",
+        "max": "0"
+      },
+      {
+        "id": "Observation.text",
+        "path": "Observation.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.contained",
+        "path": "Observation.contained",
+        "max": "0"
+      },
+      {
+        "id": "Observation.extension",
+        "path": "Observation.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.modifierExtension",
+        "path": "Observation.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.identifier",
+        "path": "Observation.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Observation.basedOn",
+        "path": "Observation.basedOn",
+        "max": "0"
+      },
+      {
+        "id": "Observation.partOf",
+        "path": "Observation.partOf",
+        "max": "0"
+      },
+      {
+        "id": "Observation.status",
+        "path": "Observation.status",
+        "fixedCode": "final"
+      },
+      {
+        "id": "Observation.category",
+        "path": "Observation.category",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "procedure",
+              "system": "http://terminology.hl7.org/CodeSystem/observation-category"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.code",
+        "path": "Observation.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "730752",
+              "system": "urn:iso:std:iso:11073:10101"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.subject",
+        "path": "Observation.subject",
+        "min": 1,
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.subject.reference",
+        "path": "Observation.subject.reference",
+        "min": 1
+      },
+      {
+        "id": "Observation.subject.type",
+        "path": "Observation.subject.type",
+        "max": "0"
+      },
+      {
+        "id": "Observation.subject.identifier",
+        "path": "Observation.subject.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Observation.subject.display",
+        "path": "Observation.subject.display",
+        "max": "0"
+      },
+      {
+        "id": "Observation.focus",
+        "path": "Observation.focus",
+        "max": "0"
+      },
+      {
+        "id": "Observation.encounter",
+        "path": "Observation.encounter",
+        "max": "0"
+      },
+      {
+        "id": "Observation.effective[x]",
+        "path": "Observation.effective[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "dateTime"
+          }
+        ]
+      },
+      {
+        "id": "Observation.issued",
+        "path": "Observation.issued",
+        "max": "0"
+      },
+      {
+        "id": "Observation.performer",
+        "path": "Observation.performer",
+        "max": "1",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-practitioner"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.performer.reference",
+        "path": "Observation.performer.reference",
+        "min": 1
+      },
+      {
+        "id": "Observation.performer.type",
+        "path": "Observation.performer.type",
+        "max": "0"
+      },
+      {
+        "id": "Observation.performer.identifier",
+        "path": "Observation.performer.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Observation.performer.display",
+        "path": "Observation.performer.display",
+        "max": "0"
+      },
+      {
+        "id": "Observation.value[x]",
+        "path": "Observation.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.dataAbsentReason",
+        "path": "Observation.dataAbsentReason",
+        "max": "0"
+      },
+      {
+        "id": "Observation.interpretation",
+        "path": "Observation.interpretation",
+        "max": "0"
+      },
+      {
+        "id": "Observation.note",
+        "path": "Observation.note",
+        "max": "0"
+      },
+      {
+        "id": "Observation.bodySite",
+        "path": "Observation.bodySite",
+        "max": "0"
+      },
+      {
+        "id": "Observation.method",
+        "path": "Observation.method",
+        "max": "0"
+      },
+      {
+        "id": "Observation.specimen",
+        "path": "Observation.specimen",
+        "max": "0"
+      },
+      {
+        "id": "Observation.device",
+        "path": "Observation.device",
+        "min": 1,
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-generator"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.device.reference",
+        "path": "Observation.device.reference",
+        "min": 1
+      },
+      {
+        "id": "Observation.device.type",
+        "path": "Observation.device.type",
+        "max": "0"
+      },
+      {
+        "id": "Observation.device.identifier",
+        "path": "Observation.device.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Observation.device.display",
+        "path": "Observation.device.display",
+        "max": "0"
+      },
+      {
+        "id": "Observation.referenceRange",
+        "path": "Observation.referenceRange",
+        "max": "0"
+      },
+      {
+        "id": "Observation.hasMember",
+        "path": "Observation.hasMember",
+        "max": "0"
+      },
+      {
+        "id": "Observation.derivedFrom",
+        "path": "Observation.derivedFrom",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component",
+        "path": "Observation.component",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "pattern",
+              "path": "code"
+            }
+          ],
+          "rules": "closed",
+          "ordered": false
+        },
+        "min": 1,
+        "max": "6"
+      },
+      {
+        "id": "Observation.component.extension",
+        "path": "Observation.component.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component.dataAbsentReason",
+        "path": "Observation.component.dataAbsentReason",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component.interpretation",
+        "path": "Observation.component.interpretation",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component.referenceRange",
+        "path": "Observation.component.referenceRange",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:lowerRate",
+        "path": "Observation.component",
+        "sliceName": "lowerRate",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:lowerRate.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "730880",
+              "system": "urn:iso:std:iso:11073:10101"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:lowerRate.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:lowerRate.value[x].code",
+        "path": "Observation.component.value[x].code",
+        "fixedCode": "/min"
+      },
+      {
+        "id": "Observation.component:upperTrackRate",
+        "path": "Observation.component",
+        "sliceName": "upperTrackRate",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:upperTrackRate.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "731136",
+              "system": "urn:iso:std:iso:11073:10101"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:upperTrackRate.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:upperTrackRate.value[x].code",
+        "path": "Observation.component.value[x].code",
+        "fixedCode": "/min"
+      },
+      {
+        "id": "Observation.component:upperSensorRate",
+        "path": "Observation.component",
+        "sliceName": "upperSensorRate",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:upperSensorRate.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "731200",
+              "system": "urn:iso:std:iso:11073:10101"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:upperSensorRate.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:upperSensorRate.value[x].code",
+        "path": "Observation.component.value[x].code",
+        "fixedCode": "/min"
+      },
+      {
+        "id": "Observation.component:vtZone",
+        "path": "Observation.component",
+        "sliceName": "vtZone",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:vtZone.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "vt-detection-zone-rate",
+              "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:vtZone.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:vtZone.value[x].code",
+        "path": "Observation.component.value[x].code",
+        "fixedCode": "/min"
+      },
+      {
+        "id": "Observation.component:vfZone",
+        "path": "Observation.component",
+        "sliceName": "vfZone",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:vfZone.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "vf-detection-zone-rate",
+              "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:vfZone.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:vfZone.value[x].code",
+        "path": "Observation.component.value[x].code",
+        "fixedCode": "/min"
+      },
+      {
+        "id": "Observation.component:magnetResponse",
+        "path": "Observation.component",
+        "sliceName": "magnetResponse",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:magnetResponse.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "729472",
+              "system": "urn:iso:std:iso:11073:10101"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Observation.component:magnetResponse.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-codeable-concept"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

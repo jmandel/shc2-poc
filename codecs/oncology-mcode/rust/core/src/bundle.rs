@@ -1,11 +1,31 @@
-//! Deterministic FHIR R4 `Bundle` (`type: "collection"`) and optional `shlink` card contents
-//! emitter for `oncology-mcode` (HL7 mCODE, CodeX Radiation Therapy, HL7 Genomics Reporting).
+//! Deterministic FHIR R4 `Bundle` (`type: "collection"`) and canonical card-contents envelope
+//! (`{"bundle":<Bundle>}` or `{"bundle":<Bundle>,"shlink":<ShLink>}`) emitter for `oncology-mcode`,
+//! conforming to `hl7.fhir.us.mcode#4.0.0` and our closed `Shc2OncologyMcode*` derivative profiles.
 
 use crate::model::*;
 use crate::tables::*;
-use shc2_codec_kit::{emit_shlink_json, limit, Buf, Decimal, Mem, R};
+use shc2_codec_kit::fhir_bundle::emit_card_contents_with_shl;
+use shc2_codec_kit::{limit, Buf, Decimal, Mem, R};
 
-const PROVENANCE_TAG_JSON: &[u8] = br#"{"tag":[{"system":"https://lab.smarthealth.cards/CodeSystem/codec-provenance","code":"codec-derived","display":"Synthesized by deterministic WASM codec for immune checkpoint inhibitor safety"}]}"#;
+const P_BUNDLE: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle";
+const P_PATIENT: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-patient";
+const P_PRACTITIONER: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-practitioner";
+const P_ORGANIZATION: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-organization";
+const P_PRIMARY: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-primary-cancer-condition";
+const P_SECONDARY: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-secondary-cancer-condition";
+const P_TNM_GROUP: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-stage-group";
+const P_TNM_T: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-primary-tumor";
+const P_TNM_N: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-regional-nodes";
+const P_TNM_M: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-distant-metastases";
+const P_ECOG: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-ecog-performance-status";
+const P_KPS: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-karnofsky-performance-status";
+const P_TUMOR_MARKER: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tumor-marker-test";
+const P_GENOMIC_VARIANT: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-genomic-variant";
+const P_MED_STMT: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-medication-statement";
+const P_FLAG: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-immunotherapy-flag";
+const P_RT_VOL: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-radiotherapy-volume";
+const P_RT_COURSE: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-radiotherapy-course-summary";
+const P_SURGERY: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-surgical-procedure";
 
 fn start_entry<M: Mem>(m: &mut M, out: &mut Buf, idx: &mut u32) -> u32 {
     let cur = *idx;
@@ -21,6 +41,12 @@ fn start_entry<M: Mem>(m: &mut M, out: &mut Buf, idx: &mut u32) -> u32 {
 
 fn end_entry<M: Mem>(m: &mut M, out: &mut Buf) {
     out.wb(m, b'}');
+}
+
+fn write_meta_profile<M: Mem>(m: &mut M, out: &mut Buf, profile: &[u8]) {
+    out.ws(m, b"\"meta\":{\"profile\":[");
+    out.wjstr(m, profile);
+    out.ws(m, b"]}");
 }
 
 fn write_date_json<M: Mem>(m: &mut M, out: &mut Buf, d: OncDate) {
@@ -85,16 +111,29 @@ fn write_codeable_concept<M: Mem>(m: &mut M, out: &mut Buf, cc: &CodeableConcept
     out.wb(m, b'}');
 }
 
-fn write_laterality_extension<M: Mem>(m: &mut M, out: &mut Buf, pc: &PrimaryCancer, text: &Buf) {
-    out.ws(m, b"\"extension\":[{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-laterality-qualifier\",\"valueCodeableConcept\":");
-    if pc.laterality == LATERALITY_CC_CODE {
-        write_codeable_concept(m, out, &pc.laterality_cc, text);
-    } else if let Some(lat) = LATERALITIES.get((pc.laterality - 1) as usize) {
-        out.ws(m, b"{\"coding\":[");
+fn write_laterality_extension<M: Mem>(m: &mut M, out: &mut Buf, laterality: u8) {
+    if let Some(lat) = LATERALITIES.get((laterality - 1) as usize) {
+        out.ws(m, b"\"extension\":[{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-laterality-qualifier\",\"valueCodeableConcept\":{\"coding\":[");
         write_coding(m, out, b"http://snomed.info/sct", lat.code, lat.display);
+        out.ws(m, b"]}}]");
+    }
+}
+
+fn write_tnm_method<M: Mem>(m: &mut M, out: &mut Buf, st: &Staging, text: &Buf) {
+    out.ws(m, b",\"method\":");
+    if st.has_custom_method {
+        write_codeable_concept(m, out, &st.method_cc, text);
+    } else {
+        out.ws(m, b"{\"coding\":[");
+        write_coding(
+            m,
+            out,
+            b"http://snomed.info/sct",
+            DEFAULT_TNM_METHOD_CODE,
+            DEFAULT_TNM_METHOD_DISPLAY,
+        );
         out.ws(m, b"]}");
     }
-    out.ws(m, b"}]");
 }
 
 fn write_gy_from_cgy<M: Mem>(m: &mut M, out: &mut Buf, cgy: u32) {
@@ -109,22 +148,24 @@ pub fn render_output<M: Mem>(
     sum: &OncologySummary,
     text: &Buf,
 ) -> R<&'static [u8]> {
-    let mut out = Buf::new(m, 4096)?;
-
-    if sum.shlink.present {
-        out.ws(m, b"{\"bundle\":");
-    }
-
-    render_bundle_into(m, &mut out, sum, text);
-
-    if sum.shlink.present {
-        out.ws(m, b",\"shlink\":");
-        emit_shlink_json(m, &mut out, text, &sum.shlink);
-        out.wb(m, b'}');
-    }
-
-    if out.oom {
+    let mut bundle_buf = Buf::new(m, 4096)?;
+    render_bundle_into(m, &mut bundle_buf, sum, text);
+    if bundle_buf.oom {
         return Err(limit("out of memory while rendering FHIR Bundle"));
+    }
+    let bundle_bytes = bundle_buf.into_slice();
+
+    let cap = bundle_bytes.len().saturating_add(512);
+    let mut out = Buf::new(m, cap)?;
+    emit_card_contents_with_shl(
+        m,
+        &mut out,
+        Some(bundle_bytes),
+        text,
+        if sum.shlink.present { Some(&sum.shlink) } else { None },
+    )?;
+    if out.oom {
+        return Err(limit("out of memory while rendering card contents"));
     }
     Ok(out.into_slice())
 }
@@ -135,15 +176,31 @@ fn render_bundle_into<M: Mem>(
     sum: &OncologySummary,
     text: &Buf,
 ) {
-    out.ws(m, b"{\"resourceType\":\"Bundle\",\"type\":\"collection\",\"entry\":[");
+    out.ws(m, b"{\"resourceType\":\"Bundle\",");
+    write_meta_profile(m, out, P_BUNDLE);
+    out.ws(m, b",\"type\":\"collection\",\"entry\":[");
 
     let mut idx = 0u32;
 
+    // Precompute deterministic entry indices for Practitioner & Organization
+    let prac_idx = if sum.practitioner.present { Some(1u32) } else { None };
+    let org_idx = if sum.organization.present {
+        Some(1u32 + u32::from(sum.practitioner.present))
+    } else {
+        None
+    };
+
     // -----------------------------------------------------------------------
-    // 1. resource:0 — Patient (mCODE Cancer Patient)
+    // 1. resource:0 — Patient (Shc2OncologyMcodePatient -> mcode-cancer-patient)
     // -----------------------------------------------------------------------
     let _pat_idx = start_entry(m, out, &mut idx);
-    out.ws(m, b"{\"resourceType\":\"Patient\",\"id\":\"0\",\"meta\":{\"profile\":[\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-patient\"]},\"name\":[{\"family\":");
+    out.ws(m, b"{\"resourceType\":\"Patient\",\"id\":\"0\",");
+    write_meta_profile(m, out, P_PATIENT);
+    out.ws(m, b",\"identifier\":[{\"system\":");
+    out.wjstr(m, text.slice_ref(sum.patient.id_system));
+    out.ws(m, b",\"value\":");
+    out.wjstr(m, text.slice_ref(sum.patient.id_value));
+    out.ws(m, b"}],\"name\":[{\"family\":");
     out.wjstr(m, text.slice_ref(sum.patient.family));
     out.ws(m, b",\"given\":[");
     for i in 0..sum.patient.given_len as usize {
@@ -154,68 +211,63 @@ fn render_bundle_into<M: Mem>(
             out.wjstr(m, text.slice_ref(g));
         }
     }
-    out.ws(m, b"]}]");
-    if sum.patient.has_gender {
-        if let Some(&g) = GENDERS.get(sum.patient.gender as usize) {
-            out.ws(m, b",\"gender\":");
-            out.wjstr(m, g);
-        }
-    }
+    out.ws(m, b"]}],\"gender\":");
+    let g_bytes = GENDERS.get(sum.patient.gender as usize).copied().unwrap_or(b"unknown");
+    out.wjstr(m, g_bytes);
     out.ws(m, b",\"birthDate\":");
     write_date_json(m, out, sum.patient.birth_date);
+    if let Some(oid) = org_idx {
+        out.ws(m, b",\"managingOrganization\":");
+        write_ref_obj(m, out, oid);
+    }
     out.wb(m, b'}');
     end_entry(m, out);
 
     // -----------------------------------------------------------------------
-    // 2. Optional Practitioner and/or Organization (Oncologist / Cancer Center)
+    // 2. Optional Practitioner (Oncologist)
     // -----------------------------------------------------------------------
-    let mut recorder_ref: Option<u32> = None;
-    if sum.oncologist.present {
-        let has_name = !sum.oncologist.name.is_empty();
-        let has_center = !sum.oncologist.center_name.is_empty();
-        let has_phone = !sum.oncologist.phone.is_empty();
-
-        if has_name {
-            let pid = start_entry(m, out, &mut idx);
-            recorder_ref = Some(pid);
-            out.ws(m, b"{\"resourceType\":\"Practitioner\",\"id\":\"");
-            out.wu(m, pid as u64);
-            out.ws(m, b"\",\"name\":[{\"text\":");
-            out.wjstr(m, text.slice_ref(sum.oncologist.name));
+    if sum.practitioner.present {
+        let pid = start_entry(m, out, &mut idx);
+        out.ws(m, b"{\"resourceType\":\"Practitioner\",\"id\":\"");
+        out.wu(m, pid as u64);
+        out.ws(m, b"\",");
+        write_meta_profile(m, out, P_PRACTITIONER);
+        out.ws(m, b",\"name\":[{\"text\":");
+        out.wjstr(m, text.slice_ref(sum.practitioner.name));
+        out.ws(m, b"}]");
+        if !sum.practitioner.phone.is_empty() {
+            out.ws(m, b",\"telecom\":[{\"system\":\"phone\",\"value\":");
+            out.wjstr(m, text.slice_ref(sum.practitioner.phone));
             out.ws(m, b"}]");
-            if has_phone && !has_center {
-                out.ws(m, b",\"telecom\":[{\"system\":\"phone\",\"value\":");
-                out.wjstr(m, text.slice_ref(sum.oncologist.phone));
-                out.ws(m, b"}]");
-            }
-            out.wb(m, b'}');
-            end_entry(m, out);
         }
-
-        if has_center || (has_phone && !has_name) {
-            let oid = start_entry(m, out, &mut idx);
-            if recorder_ref.is_none() {
-                recorder_ref = Some(oid);
-            }
-            out.ws(m, b"{\"resourceType\":\"Organization\",\"id\":\"");
-            out.wu(m, oid as u64);
-            out.wb(m, b'"');
-            if has_center {
-                out.ws(m, b",\"name\":");
-                out.wjstr(m, text.slice_ref(sum.oncologist.center_name));
-            }
-            if has_phone {
-                out.ws(m, b",\"telecom\":[{\"system\":\"phone\",\"value\":");
-                out.wjstr(m, text.slice_ref(sum.oncologist.phone));
-                out.ws(m, b"}]");
-            }
-            out.wb(m, b'}');
-            end_entry(m, out);
-        }
+        out.wb(m, b'}');
+        end_entry(m, out);
     }
 
     // -----------------------------------------------------------------------
-    // 3. Primary Cancer Condition (mCODE Primary Cancer Condition)
+    // 3. Optional Organization (Cancer Center)
+    // -----------------------------------------------------------------------
+    if sum.organization.present {
+        let oid = start_entry(m, out, &mut idx);
+        out.ws(m, b"{\"resourceType\":\"Organization\",\"id\":\"");
+        out.wu(m, oid as u64);
+        out.ws(m, b"\",");
+        write_meta_profile(m, out, P_ORGANIZATION);
+        out.ws(m, b",\"name\":");
+        out.wjstr(m, text.slice_ref(sum.organization.name));
+        if !sum.organization.phone.is_empty() {
+            out.ws(m, b",\"telecom\":[{\"system\":\"phone\",\"value\":");
+            out.wjstr(m, text.slice_ref(sum.organization.phone));
+            out.ws(m, b"}]");
+        }
+        out.wb(m, b'}');
+        end_entry(m, out);
+    }
+
+    let flag_author_ref = prac_idx.or(org_idx);
+
+    // -----------------------------------------------------------------------
+    // 4. Primary Cancer Condition (mcode-primary-cancer-condition)
     // -----------------------------------------------------------------------
     let pc = &sum.primary_cancer;
     let site_spec = CANCER_SITES
@@ -226,7 +278,8 @@ fn render_bundle_into<M: Mem>(
 
     out.ws(m, b"{\"resourceType\":\"Condition\",\"id\":\"");
     out.wu(m, primary_idx as u64);
-    out.ws(m, b"\",\"meta\":{\"profile\":[\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-primary-cancer-condition\"]}");
+    out.ws(m, b"\",");
+    write_meta_profile(m, out, P_PRIMARY);
 
     if let Some(cs) = CLINICAL_STATUSES.get(pc.clinical_status as usize) {
         out.ws(m, b",\"clinicalStatus\":{\"coding\":[");
@@ -257,7 +310,7 @@ fn render_bundle_into<M: Mem>(
     );
     out.ws(m, b"]}]");
 
-    // code: built-in site defaults or CodeableConcept escape (+ optional snomed/icd10/histology)
+    // code
     if pc.site == SITE_CC_CODE {
         let has_codings = pc.site_cc.coding_len > 0 || !pc.snomed.is_empty() || !pc.icd10.is_empty();
         let text_slice = if !pc.histology.is_empty() {
@@ -326,7 +379,7 @@ fn render_bundle_into<M: Mem>(
         write_coding(m, out, b"http://snomed.info/sct", snomed_code, site_spec.display);
         if !icd10_code.is_empty() {
             out.wb(m, b',');
-            write_coding(m, out, b"http://hl7.org/fhir/sid/icd-10-cm", icd10_code, cond_text);
+            write_coding(m, out, b"http://hl7.org/fhir/sid/icd-10-cm", icd10_code, b"");
         }
         out.ws(m, b"],\"text\":");
         out.wjstr(m, cond_text);
@@ -338,7 +391,7 @@ fn render_bundle_into<M: Mem>(
         out.ws(m, b",\"bodySite\":[{");
         let mut need_comma = false;
         if pc.laterality > 0 {
-            write_laterality_extension(m, out, pc, text);
+            write_laterality_extension(m, out, pc.laterality);
             need_comma = true;
         }
         if pc.body_site_cc.coding_len > 0 {
@@ -365,7 +418,7 @@ fn render_bundle_into<M: Mem>(
             out.ws(m, b",\"bodySite\":[{");
             let mut need_comma = false;
             if pc.laterality > 0 {
-                write_laterality_extension(m, out, pc, text);
+                write_laterality_extension(m, out, pc.laterality);
                 need_comma = true;
             }
             if has_default_body {
@@ -386,9 +439,7 @@ fn render_bundle_into<M: Mem>(
             if need_comma {
                 out.wb(m, b',');
             }
-            let lat_label: &[u8] = if pc.laterality == LATERALITY_CC_CODE {
-                pc.laterality_cc.label(text)
-            } else if pc.laterality > 0 {
+            let lat_label: &[u8] = if pc.laterality > 0 {
                 LATERALITIES
                     .get((pc.laterality - 1) as usize)
                     .map(|l| l.display)
@@ -415,16 +466,15 @@ fn render_bundle_into<M: Mem>(
     out.ws(m, b",\"subject\":{\"reference\":\"resource:0\"},\"onsetDateTime\":");
     write_date_json(m, out, pc.diagnosis_date);
 
-    if let Some(rec) = recorder_ref {
+    // Condition.recorder ONLY allows Practitioner | PractitionerRole | Patient | RelatedPerson (NOT Organization!)
+    if let Some(rec) = prac_idx {
         out.ws(m, b",\"recorder\":");
         write_ref_obj(m, out, rec);
     }
 
     if pc.staging.present {
         let st = &pc.staging;
-        let has_tnm = !st.t_category.is_empty()
-            || !st.n_category.is_empty()
-            || !st.m_category.is_empty();
+        let has_tnm = st.has_t || st.has_n || st.has_m;
         if st.stage_group == STAGE_GROUP_CC_CODE {
             out.ws(m, b",\"stage\":[{\"summary\":{");
             let mut need_comma = false;
@@ -440,28 +490,7 @@ fn render_bundle_into<M: Mem>(
                 }
                 out.ws(m, b"\"text\":\"");
                 write_json_escaped_inner(m, out, st.stage_group_cc.label(text));
-                if has_tnm {
-                    out.ws(m, b" (");
-                    let mut sp = false;
-                    if !st.t_category.is_empty() {
-                        write_json_escaped_inner(m, out, text.slice_ref(st.t_category));
-                        sp = true;
-                    }
-                    if !st.n_category.is_empty() {
-                        if sp {
-                            out.wb(m, b' ');
-                        }
-                        write_json_escaped_inner(m, out, text.slice_ref(st.n_category));
-                        sp = true;
-                    }
-                    if !st.m_category.is_empty() {
-                        if sp {
-                            out.wb(m, b' ');
-                        }
-                        write_json_escaped_inner(m, out, text.slice_ref(st.m_category));
-                    }
-                    out.wb(m, b')');
-                }
+                write_tnm_suffix_text(m, out, st, text);
                 out.wb(m, b'"');
             }
             out.ws(m, b"},\"assessment\":[");
@@ -470,32 +499,9 @@ fn render_bundle_into<M: Mem>(
         } else if let Some(sg) = STAGE_GROUPS.get(st.stage_group as usize) {
             out.ws(m, b",\"stage\":[{\"summary\":{\"coding\":[");
             write_coding(m, out, b"http://snomed.info/sct", sg.code, sg.display);
-            out.ws(m, b"],\"text\":");
-            // Build concise summary string e.g. "Stage IIIB (T2 N2 M0)"
-            out.wb(m, b'"');
-            out.ws(m, sg.display);
-            if has_tnm {
-                out.ws(m, b" (");
-                let mut sp = false;
-                if !st.t_category.is_empty() {
-                    write_json_escaped_inner(m, out, text.slice_ref(st.t_category));
-                    sp = true;
-                }
-                if !st.n_category.is_empty() {
-                    if sp {
-                        out.wb(m, b' ');
-                    }
-                    write_json_escaped_inner(m, out, text.slice_ref(st.n_category));
-                    sp = true;
-                }
-                if !st.m_category.is_empty() {
-                    if sp {
-                        out.wb(m, b' ');
-                    }
-                    write_json_escaped_inner(m, out, text.slice_ref(st.m_category));
-                }
-                out.wb(m, b')');
-            }
+            out.ws(m, b"],\"text\":\"Stage ");
+            write_json_escaped_inner(m, out, sg.slug);
+            write_tnm_suffix_text(m, out, st, text);
             out.ws(m, b"\"},\"assessment\":[");
             write_ref_obj(m, out, stage_obs_idx);
             out.ws(m, b"]}]");
@@ -506,40 +512,64 @@ fn render_bundle_into<M: Mem>(
     end_entry(m, out);
 
     // -----------------------------------------------------------------------
-    // 4. TNM Clinical / Pathologic Stage Group Observation
+    // 5. TNM Stage Group Observation + hasMember[] T/N/M Category Observations
     // -----------------------------------------------------------------------
     if pc.staging.present {
         let st = &pc.staging;
         let sid = start_entry(m, out, &mut idx);
         let is_path = st.staging_kind != 0;
-        let (stage_loinc, stage_disp, t_loinc, t_disp, n_loinc, n_disp, m_loinc, m_disp) =
-            if is_path {
-                (
-                    &b"21902-2"[..],
-                    &b"Stage group.pathology Cancer"[..],
-                    &b"21899-0"[..],
-                    &b"Primary tumor.pathology [Class] Cancer"[..],
-                    &b"21900-6"[..],
-                    &b"Regional lymph nodes.pathology [Class] Cancer"[..],
-                    &b"21901-4"[..],
-                    &b"Distant metastases.pathology [Class] Cancer"[..],
-                )
-            } else {
-                (
-                    &b"21908-9"[..],
-                    &b"Stage group.clinical Cancer"[..],
-                    &b"21905-5"[..],
-                    &b"Primary tumor.clinical [Class] Cancer"[..],
-                    &b"21906-3"[..],
-                    &b"Regional lymph nodes.clinical [Class] Cancer"[..],
-                    &b"21907-1"[..],
-                    &b"Distant metastases.clinical [Class] Cancer"[..],
-                )
-            };
+        let (stage_sct, stage_disp, t_sct, t_disp, n_sct, n_disp, m_sct, m_disp) = if is_path {
+            (
+                &b"399588009"[..],
+                &b"Pathologic TNM stage grouping"[..],
+                &b"384625004"[..],
+                &b"pT category"[..],
+                &b"371494008"[..],
+                &b"pN category"[..],
+                &b"371497001"[..],
+                &b"pM category"[..],
+            )
+        } else {
+            (
+                &b"399537006"[..],
+                &b"Clinical TNM stage grouping"[..],
+                &b"399504009"[..],
+                &b"cT category"[..],
+                &b"399534004"[..],
+                &b"cN category"[..],
+                &b"399387003"[..],
+                &b"cM category"[..],
+            )
+        };
+
+        // Precompute exact entry indices for T, N, M member Observations emitted immediately after sid
+        let mut next_member = sid + 1;
+        let t_idx = if st.has_t {
+            let x = next_member;
+            next_member += 1;
+            Some(x)
+        } else {
+            None
+        };
+        let n_idx = if st.has_n {
+            let x = next_member;
+            next_member += 1;
+            Some(x)
+        } else {
+            None
+        };
+        let m_idx = if st.has_m {
+            let x = next_member;
+            Some(x)
+        } else {
+            None
+        };
 
         out.ws(m, b"{\"resourceType\":\"Observation\",\"id\":\"");
         out.wu(m, sid as u64);
-        out.ws(m, b"\",\"meta\":{\"profile\":[\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-tnm-stage-group\"]},\"status\":\"final\",\"category\":[{\"coding\":[");
+        out.ws(m, b"\",");
+        write_meta_profile(m, out, P_TNM_GROUP);
+        out.ws(m, b",\"status\":\"final\",\"category\":[{\"coding\":[");
         write_coding(
             m,
             out,
@@ -548,7 +578,7 @@ fn render_bundle_into<M: Mem>(
             b"Exam",
         );
         out.ws(m, b"]}],\"code\":{\"coding\":[");
-        write_coding(m, out, b"http://loinc.org", stage_loinc, stage_disp);
+        write_coding(m, out, b"http://snomed.info/sct", stage_sct, stage_disp);
         out.ws(m, b"]},\"subject\":{\"reference\":\"resource:0\"},\"focus\":[");
         write_ref_obj(m, out, primary_idx);
         out.wb(m, b']');
@@ -569,45 +599,90 @@ fn render_bundle_into<M: Mem>(
             out.wb(m, b'}');
         }
 
-        let has_comp = !st.t_category.is_empty()
-            || !st.n_category.is_empty()
-            || !st.m_category.is_empty();
-        if has_comp {
-            out.ws(m, b",\"component\":[");
+        write_tnm_method(m, out, st, text);
+
+        if t_idx.is_some() || n_idx.is_some() || m_idx.is_some() {
+            out.ws(m, b",\"hasMember\":[");
             let mut first = true;
-            if !st.t_category.is_empty() {
+            if let Some(ti) = t_idx {
                 first = false;
-                write_tnm_component(m, out, t_loinc, t_disp, text.slice_ref(st.t_category));
+                write_ref_obj(m, out, ti);
             }
-            if !st.n_category.is_empty() {
+            if let Some(ni) = n_idx {
                 if !first {
                     out.wb(m, b',');
                 }
                 first = false;
-                write_tnm_component(m, out, n_loinc, n_disp, text.slice_ref(st.n_category));
+                write_ref_obj(m, out, ni);
             }
-            if !st.m_category.is_empty() {
+            if let Some(mi) = m_idx {
                 if !first {
                     out.wb(m, b',');
                 }
-                write_tnm_component(m, out, m_loinc, m_disp, text.slice_ref(st.m_category));
+                write_ref_obj(m, out, mi);
             }
             out.wb(m, b']');
         }
 
         out.wb(m, b'}');
         end_entry(m, out);
+
+        // Emit individual T / N / M category Observations (mcode-tnm-*-category)
+        if st.has_t {
+            write_tnm_category_obs(
+                m,
+                out,
+                &mut idx,
+                P_TNM_T,
+                t_sct,
+                t_disp,
+                primary_idx,
+                st,
+                &st.t_cc,
+                text,
+            );
+        }
+        if st.has_n {
+            write_tnm_category_obs(
+                m,
+                out,
+                &mut idx,
+                P_TNM_N,
+                n_sct,
+                n_disp,
+                primary_idx,
+                st,
+                &st.n_cc,
+                text,
+            );
+        }
+        if st.has_m {
+            write_tnm_category_obs(
+                m,
+                out,
+                &mut idx,
+                P_TNM_M,
+                m_sct,
+                m_disp,
+                primary_idx,
+                st,
+                &st.m_cc,
+                text,
+            );
+        }
     }
 
     // -----------------------------------------------------------------------
-    // 5. Secondary / Metastatic Cancer Conditions
+    // 6. Secondary / Metastatic Cancer Conditions
     // -----------------------------------------------------------------------
     for i in 0..pc.metastatic_len as usize {
         if let Some(ms) = pc.metastatic.get(i) {
             let mid = start_entry(m, out, &mut idx);
             out.ws(m, b"{\"resourceType\":\"Condition\",\"id\":\"");
             out.wu(m, mid as u64);
-            out.ws(m, b"\",\"meta\":{\"profile\":[\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-secondary-cancer-condition\"]},\"extension\":[{\"url\":\"http://hl7.org/fhir/StructureDefinition/condition-related\",\"valueReference\":");
+            out.ws(m, b"\",");
+            write_meta_profile(m, out, P_SECONDARY);
+            out.ws(m, b",\"extension\":[{\"url\":\"http://hl7.org/fhir/StructureDefinition/condition-related\",\"valueReference\":");
             write_ref_obj(m, out, primary_idx);
             out.ws(m, b"}],\"clinicalStatus\":{\"coding\":[");
             write_coding(
@@ -639,7 +714,7 @@ fn render_bundle_into<M: Mem>(
                 out,
                 b"http://snomed.info/sct",
                 b"128462008",
-                b"Secondary malignant neoplastic disease",
+                b"Metastatic malignant neoplasm",
             );
             let site_text = if ms.code < METASTATIC_CUSTOM_CODE {
                 if let Some(spec) = METASTATIC_SITES.get(ms.code as usize) {
@@ -649,7 +724,7 @@ fn render_bundle_into<M: Mem>(
                         out,
                         b"http://hl7.org/fhir/sid/icd-10-cm",
                         spec.icd10,
-                        spec.body_display,
+                        b"",
                     );
                     spec.slug
                 } else {
@@ -682,19 +757,21 @@ fn render_bundle_into<M: Mem>(
     }
 
     // -----------------------------------------------------------------------
-    // 6. Performance Status Observations (ECOG & Karnofsky)
+    // 7. Performance Status Observations (ECOG & Karnofsky)
     // -----------------------------------------------------------------------
     if sum.has_ecog {
         let eid = start_entry(m, out, &mut idx);
         out.ws(m, b"{\"resourceType\":\"Observation\",\"id\":\"");
         out.wu(m, eid as u64);
-        out.ws(m, b"\",\"meta\":{\"profile\":[\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-ecog-performance-status\"]},\"status\":\"final\",\"category\":[{\"coding\":[");
+        out.ws(m, b"\",");
+        write_meta_profile(m, out, P_ECOG);
+        out.ws(m, b",\"status\":\"final\",\"category\":[{\"coding\":[");
         write_coding(
             m,
             out,
             b"http://terminology.hl7.org/CodeSystem/observation-category",
-            b"survey",
-            b"Survey",
+            b"exam",
+            b"Exam",
         );
         out.ws(m, b"]}],\"code\":{\"coding\":[");
         write_coding(m, out, b"http://loinc.org", b"89247-1", b"ECOG Performance Status score");
@@ -718,13 +795,15 @@ fn render_bundle_into<M: Mem>(
         let kid = start_entry(m, out, &mut idx);
         out.ws(m, b"{\"resourceType\":\"Observation\",\"id\":\"");
         out.wu(m, kid as u64);
-        out.ws(m, b"\",\"meta\":{\"profile\":[\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-karnofsky-performance-status\"]},\"status\":\"final\",\"category\":[{\"coding\":[");
+        out.ws(m, b"\",");
+        write_meta_profile(m, out, P_KPS);
+        out.ws(m, b",\"status\":\"final\",\"category\":[{\"coding\":[");
         write_coding(
             m,
             out,
             b"http://terminology.hl7.org/CodeSystem/observation-category",
-            b"survey",
-            b"Survey",
+            b"exam",
+            b"Exam",
         );
         out.ws(m, b"]}],\"code\":{\"coding\":[");
         write_coding(
@@ -735,9 +814,9 @@ fn render_bundle_into<M: Mem>(
             b"Karnofsky Performance Status score",
         );
         out.ws(m, b"]},\"subject\":{\"reference\":\"resource:0\"}");
-        if sum.ecog_date.is_present() {
+        if sum.karnofsky_date.is_present() {
             out.ws(m, b",\"effectiveDateTime\":");
-            write_date_json(m, out, sum.ecog_date);
+            write_date_json(m, out, sum.karnofsky_date);
         }
         out.ws(m, b",\"valueInteger\":");
         out.wu(m, sum.karnofsky as u64);
@@ -746,37 +825,16 @@ fn render_bundle_into<M: Mem>(
     }
 
     // -----------------------------------------------------------------------
-    // 7. Tumor Marker / Somatic Variant Observations
+    // 8. Biomarkers: TumorMarkerTest & GenomicVariant Observations
     // -----------------------------------------------------------------------
     for i in 0..sum.biomarkers_len as usize {
         if let Some(b) = sum.biomarkers.get(i) {
             let bid = start_entry(m, out, &mut idx);
-            let (marker_name, hgnc_id, hgnc_sym, loinc_code, loinc_disp) =
-                if b.marker_code < BIOMARKER_CUSTOM_CODE {
-                    if let Some(spec) = BIOMARKERS.get(b.marker_code as usize) {
-                        (
-                            spec.name,
-                            spec.hgnc_id,
-                            spec.hgnc_symbol,
-                            spec.loinc_code,
-                            spec.loinc_display,
-                        )
-                    } else {
-                        (&b""[..], &b""[..], &b""[..], &b"69548-6"[..], &b"Genetic variant assessment"[..])
-                    }
-                } else {
-                    (
-                        text.slice_ref(b.custom_marker),
-                        &b""[..],
-                        &b""[..],
-                        &b"69548-6"[..],
-                        &b"Genetic variant assessment"[..],
-                    )
-                };
-
             out.ws(m, b"{\"resourceType\":\"Observation\",\"id\":\"");
             out.wu(m, bid as u64);
-            out.ws(m, b"\",\"meta\":{\"profile\":[\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-tumor-marker-test\"]},\"status\":\"final\",\"category\":[{\"coding\":[");
+            out.ws(m, b"\",");
+            write_meta_profile(m, out, if b.is_variant { P_GENOMIC_VARIANT } else { P_TUMOR_MARKER });
+            out.ws(m, b",\"status\":\"final\",\"category\":[{\"coding\":[");
             write_coding(
                 m,
                 out,
@@ -784,19 +842,45 @@ fn render_bundle_into<M: Mem>(
                 b"laboratory",
                 b"Laboratory",
             );
-            out.ws(m, b"]},{\"coding\":[");
-            write_coding(
-                m,
-                out,
-                b"http://terminology.hl7.org/CodeSystem/v2-0074",
-                b"GE",
-                b"Genetics",
-            );
-            out.ws(m, b"]}],\"code\":{\"coding\":[");
-            write_coding(m, out, b"http://loinc.org", loinc_code, loinc_disp);
-            out.ws(m, b"],\"text\":");
-            out.wjstr(m, marker_name);
-            out.ws(m, b"},\"subject\":{\"reference\":\"resource:0\"},\"focus\":[");
+            out.ws(m, b"]}],\"code\":");
+
+            if b.is_variant {
+                out.ws(m, b"{\"coding\":[");
+                write_coding(
+                    m,
+                    out,
+                    b"http://loinc.org",
+                    b"69548-6",
+                    b"Genetic variant assessment",
+                );
+                let gene_label = if b.marker_code < BIOMARKER_CUSTOM_CODE {
+                    BIOMARKERS
+                        .get(b.marker_code as usize)
+                        .map(|s| s.name)
+                        .unwrap_or(b"")
+                } else {
+                    b.custom_cc.label(text)
+                };
+                if !gene_label.is_empty() {
+                    out.ws(m, b"],\"text\":");
+                    out.wjstr(m, gene_label);
+                    out.wb(m, b'}');
+                } else {
+                    out.ws(m, b"]}");
+                }
+            } else if b.marker_code < BIOMARKER_CUSTOM_CODE {
+                if let Some(spec) = BIOMARKERS.get(b.marker_code as usize) {
+                    out.ws(m, b"{\"coding\":[");
+                    write_coding(m, out, b"http://loinc.org", spec.loinc_code, spec.loinc_display);
+                    out.ws(m, b"],\"text\":");
+                    out.wjstr(m, spec.name);
+                    out.wb(m, b'}');
+                }
+            } else {
+                write_codeable_concept(m, out, &b.custom_cc, text);
+            }
+
+            out.ws(m, b",\"subject\":{\"reference\":\"resource:0\"},\"focus\":[");
             write_ref_obj(m, out, primary_idx);
             out.wb(m, b']');
 
@@ -805,10 +889,21 @@ fn render_bundle_into<M: Mem>(
                 write_date_json(m, out, b.test_date);
             }
 
-            if b.status == BIOMARKER_STATUS_CC_CODE {
+            if b.is_variant {
+                if let Some(st) = VARIANT_STATUSES.get(b.status as usize) {
+                    out.ws(m, b",\"valueCodeableConcept\":{\"coding\":[");
+                    write_coding(m, out, b"http://loinc.org", st.code, st.display);
+                    out.wb(m, b']');
+                    if !b.status_text.is_empty() {
+                        out.ws(m, b",\"text\":");
+                        out.wjstr(m, text.slice_ref(b.status_text));
+                    }
+                    out.wb(m, b'}');
+                }
+            } else if b.status == BIOMARKER_STATUS_CC_CODE {
                 out.ws(m, b",\"valueCodeableConcept\":");
                 write_codeable_concept(m, out, &b.status_cc, text);
-            } else if let Some(st) = BIOMARKER_STATUSES.get(b.status as usize) {
+            } else if let Some(st) = TUMOR_MARKER_STATUSES.get(b.status as usize) {
                 out.ws(m, b",\"valueCodeableConcept\":{\"coding\":[");
                 write_coding(m, out, st.system, st.code, st.display);
                 out.ws(m, b"],\"text\":");
@@ -816,44 +911,34 @@ fn render_bundle_into<M: Mem>(
                 out.wb(m, b'}');
             }
 
-            let has_hgnc = !hgnc_id.is_empty();
-            let has_var = !b.variant_or_value.is_empty();
-            if has_hgnc || has_var {
-                out.ws(m, b",\"component\":[");
-                let mut first = true;
-                if has_hgnc {
-                    first = false;
-                    out.ws(m, b"{\"code\":{\"coding\":[");
-                    write_coding(m, out, b"http://loinc.org", b"48018-6", b"Gene studied [ID]");
-                    out.ws(m, b"]},\"valueCodeableConcept\":{\"coding\":[");
-                    write_coding(
-                        m,
-                        out,
-                        b"http://www.genenames.org/geneId",
-                        hgnc_id,
-                        hgnc_sym,
-                    );
-                    out.ws(m, b"],\"text\":");
-                    out.wjstr(m, marker_name);
-                    out.ws(m, b"}}");
-                }
-                if has_var {
-                    if !first {
-                        out.wb(m, b',');
+            if !b.note.is_empty() {
+                out.ws(m, b",\"note\":[{\"text\":");
+                out.wjstr(m, text.slice_ref(b.note));
+                out.ws(m, b"}]");
+            }
+
+            if b.is_variant {
+                out.ws(m, b",\"component\":[{\"code\":{\"coding\":[");
+                write_coding(m, out, b"http://loinc.org", b"48018-6", b"Gene studied [ID]");
+                out.ws(m, b"]},\"valueCodeableConcept\":");
+                if b.marker_code < BIOMARKER_CUSTOM_CODE {
+                    if let Some(spec) = BIOMARKERS.get(b.marker_code as usize) {
+                        out.ws(m, b"{\"coding\":[");
+                        write_coding(
+                            m,
+                            out,
+                            b"http://www.genenames.org",
+                            spec.hgnc_id,
+                            spec.hgnc_symbol,
+                        );
+                        out.ws(m, b"],\"text\":");
+                        out.wjstr(m, spec.name);
+                        out.wb(m, b'}');
                     }
-                    out.ws(m, b"{\"code\":{\"coding\":[");
-                    write_coding(
-                        m,
-                        out,
-                        b"http://loinc.org",
-                        b"48005-3",
-                        b"Amino acid change (pHGVS) / Biomarker detail",
-                    );
-                    out.ws(m, b"]},\"valueString\":");
-                    out.wjstr(m, text.slice_ref(b.variant_or_value));
-                    out.wb(m, b'}');
+                } else {
+                    write_codeable_concept(m, out, &b.custom_cc, text);
                 }
-                out.wb(m, b']');
+                out.ws(m, b"}]");
             }
 
             out.wb(m, b'}');
@@ -862,15 +947,20 @@ fn render_bundle_into<M: Mem>(
     }
 
     // -----------------------------------------------------------------------
-    // 8. Systemic Therapy Regimens (MedicationStatement) + Emergency irAE Flag
+    // 9. Systemic Therapy Regimens (MedicationStatement) + Emergency irAE Flag
     // -----------------------------------------------------------------------
     for i in 0..sum.regimens_len as usize {
         if let Some(reg) = sum.regimens.get(i) {
             let rid = start_entry(m, out, &mut idx);
-            let reg_name = text.slice_ref(reg.name);
+            let reg_label = if reg.has_med_cc {
+                reg.med_cc.label(text)
+            } else {
+                text.slice_ref(reg.name)
+            };
             out.ws(m, b"{\"resourceType\":\"MedicationStatement\",\"id\":\"");
             out.wu(m, rid as u64);
-            out.ws(m, b"\",\"meta\":{\"profile\":[\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-related-medication-statement\"]}");
+            out.ws(m, b"\",");
+            write_meta_profile(m, out, P_MED_STMT);
 
             if reg.intent == THERAPY_INTENT_CC_CODE {
                 out.ws(m, b",\"extension\":[{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent\",\"valueCodeableConcept\":");
@@ -905,9 +995,15 @@ fn render_bundle_into<M: Mem>(
                 }
             }
 
-            out.ws(m, b",\"medicationCodeableConcept\":{\"text\":");
-            out.wjstr(m, reg_name);
-            out.ws(m, b"},\"subject\":{\"reference\":\"resource:0\"},\"effectivePeriod\":{\"start\":");
+            out.ws(m, b",\"medicationCodeableConcept\":");
+            if reg.has_med_cc {
+                write_codeable_concept(m, out, &reg.med_cc, text);
+            } else {
+                out.ws(m, b"{\"text\":");
+                out.wjstr(m, reg_label);
+                out.wb(m, b'}');
+            }
+            out.ws(m, b",\"subject\":{\"reference\":\"resource:0\"},\"effectivePeriod\":{\"start\":");
             write_date_json(m, out, reg.start_date);
             if reg.end_date.is_present() {
                 out.ws(m, b",\"end\":");
@@ -958,9 +1054,9 @@ fn render_bundle_into<M: Mem>(
                 let fid = start_entry(m, out, &mut idx);
                 out.ws(m, b"{\"resourceType\":\"Flag\",\"id\":\"");
                 out.wu(m, fid as u64);
-                out.ws(m, b"\",\"meta\":");
-                out.ws(m, PROVENANCE_TAG_JSON);
-                out.ws(m, b",\"status\":\"active\",\"category\":[{\"coding\":[");
+                out.ws(m, b"\",\"meta\":{\"profile\":[");
+                out.wjstr(m, P_FLAG);
+                out.ws(m, b"],\"tag\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/codec-provenance\",\"code\":\"codec-derived\",\"display\":\"Synthesized by deterministic WASM codec for immune checkpoint inhibitor safety\"}]},\"status\":\"active\",\"category\":[{\"coding\":[");
                 write_coding(
                     m,
                     out,
@@ -977,7 +1073,7 @@ fn render_bundle_into<M: Mem>(
                     b"Immunological therapy",
                 );
                 out.ws(m, b"],\"text\":\"IMMUNOTHERAPY ALERT (irAE risk): ");
-                write_json_escaped_inner(m, out, reg_name);
+                write_json_escaped_inner(m, out, reg_label);
                 out.ws(m, b" - Evaluate for immune-related adverse events (colitis, pneumonitis, myocarditis, hepatitis, endocrinopathy); consult oncology urgently.\"},\"subject\":{\"reference\":\"resource:0\"},\"period\":{\"start\":");
                 write_date_json(m, out, reg.start_date);
                 if reg.end_date.is_present() {
@@ -985,9 +1081,9 @@ fn render_bundle_into<M: Mem>(
                     write_date_json(m, out, reg.end_date);
                 }
                 out.wb(m, b'}');
-                if let Some(rec) = recorder_ref {
+                if let Some(auth) = flag_author_ref {
                     out.ws(m, b",\"author\":");
-                    write_ref_obj(m, out, rec);
+                    write_ref_obj(m, out, auth);
                 }
                 out.wb(m, b'}');
                 end_entry(m, out);
@@ -996,41 +1092,79 @@ fn render_bundle_into<M: Mem>(
     }
 
     // -----------------------------------------------------------------------
-    // 9. Radiation Courses (CodeX RT Procedure)
+    // 10. Radiotherapy Volumes (BodyStructure) & Course Summaries (Procedure)
     // -----------------------------------------------------------------------
     for i in 0..sum.radiation_len as usize {
         if let Some(rad) = sum.radiation.get(i) {
-            let rid = start_entry(m, out, &mut idx);
             let target = text.slice_ref(rad.target_site);
+
+            // 10a. BodyStructure (mcode-radiotherapy-volume)
+            let vol_idx = start_entry(m, out, &mut idx);
+            out.ws(m, b"{\"resourceType\":\"BodyStructure\",\"id\":\"");
+            out.wu(m, vol_idx as u64);
+            out.ws(m, b"\",");
+            write_meta_profile(m, out, P_RT_VOL);
+            out.ws(m, b",\"description\":");
+            out.wjstr(m, target);
+            out.ws(m, b",\"patient\":{\"reference\":\"resource:0\"}}");
+            end_entry(m, out);
+
+            // 10b. Procedure (mcode-radiotherapy-course-summary)
+            let rid = start_entry(m, out, &mut idx);
             let is_mod_cc = rad.modality == RADIATION_MODALITY_CC_CODE;
             let mod_spec = RADIATION_MODALITIES
                 .get(rad.modality as usize)
                 .unwrap_or(&RADIATION_MODALITIES[0]);
             let mod_display = if is_mod_cc {
-                rad.modality_cc.label(text)
+                if rad.has_technique_cc {
+                    rad.technique_cc.label(text)
+                } else {
+                    rad.modality_cc.label(text)
+                }
             } else {
-                mod_spec.display
+                mod_spec.label
             };
             let mod_slug = if is_mod_cc {
-                rad.modality_cc.label(text)
+                mod_display
             } else {
                 mod_spec.slug
             };
 
             out.ws(m, b"{\"resourceType\":\"Procedure\",\"id\":\"");
             out.wu(m, rid as u64);
-            out.ws(m, b"\",\"meta\":{\"profile\":[\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-course-summary\"]},\"extension\":[{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-sessions\",\"valueUnsignedInt\":");
+            out.ws(m, b"\",");
+            write_meta_profile(m, out, P_RT_COURSE);
+            out.ws(m, b",\"extension\":[{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-sessions\",\"valueUnsignedInt\":");
             out.wu(m, rad.fractions as u64);
-            out.ws(m, b"},{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-dose-delivered-to-volume\",\"extension\":[{\"url\":\"totalDoseDelivered\",\"valueQuantity\":{\"value\":");
+            out.ws(m, b"},{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-dose-delivered-to-volume\",\"extension\":[{\"url\":\"volume\",\"valueReference\":");
+            write_ref_obj(m, out, vol_idx);
+            out.ws(m, b"},{\"url\":\"totalDoseDelivered\",\"valueQuantity\":{\"value\":");
             out.wu(m, rad.total_dose_cgy as u64);
-            out.ws(m, b",\"unit\":\"cGy\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"cGy\"}}]},{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality-and-technique\",\"extension\":[{\"url\":\"mcode-radiotherapy-modality\",\"valueCodeableConcept\":");
+            out.ws(m, b",\"unit\":\"cGy\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"cGy\"}},{\"url\":\"fractionsDelivered\",\"valueUnsignedInt\":");
+            out.wu(m, rad.fractions as u64);
+            out.ws(m, b"}]},{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality-and-technique\",\"extension\":[{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality\",\"valueCodeableConcept\":");
             if is_mod_cc {
                 write_codeable_concept(m, out, &rad.modality_cc, text);
+                if rad.has_technique_cc {
+                    out.ws(m, b"},{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-technique\",\"valueCodeableConcept\":");
+                    write_codeable_concept(m, out, &rad.technique_cc, text);
+                }
             } else {
                 out.ws(m, b"{\"coding\":[");
-                write_coding(m, out, b"http://snomed.info/sct", mod_spec.code, mod_spec.display);
-                out.ws(m, b"],\"text\":");
-                out.wjstr(m, mod_spec.slug);
+                write_coding(m, out, mod_spec.mod_system, mod_spec.mod_code, mod_spec.mod_display);
+                out.ws(m, b"]}},{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-technique\",\"valueCodeableConcept\":{\"coding\":[");
+                write_coding(
+                    m,
+                    out,
+                    mod_spec.tech_system,
+                    mod_spec.tech_code,
+                    mod_spec.tech_display,
+                );
+                out.wb(m, b']');
+                if !mod_spec.tech_text.is_empty() {
+                    out.ws(m, b",\"text\":");
+                    out.wjstr(m, mod_spec.tech_text);
+                }
                 out.wb(m, b'}');
             }
             out.ws(m, b"}]}],\"status\":");
@@ -1052,8 +1186,8 @@ fn render_bundle_into<M: Mem>(
                 m,
                 out,
                 b"http://snomed.info/sct",
-                b"1287742003",
-                b"Radiotherapy course of treatment (regime/therapy)",
+                b"1217123003",
+                b"Radiotherapy course of treatment",
             );
             out.ws(m, b"],\"text\":\"");
             write_json_escaped_inner(m, out, mod_display);
@@ -1083,14 +1217,16 @@ fn render_bundle_into<M: Mem>(
     }
 
     // -----------------------------------------------------------------------
-    // 10. Cancer Surgeries (mCODE Cancer-Related Surgical Procedure)
+    // 11. Cancer Surgeries (mcode-cancer-related-surgical-procedure)
     // -----------------------------------------------------------------------
     for i in 0..sum.surgeries_len as usize {
         if let Some(surg) = sum.surgeries.get(i) {
             let sid = start_entry(m, out, &mut idx);
             out.ws(m, b"{\"resourceType\":\"Procedure\",\"id\":\"");
             out.wu(m, sid as u64);
-            out.ws(m, b"\",\"meta\":{\"profile\":[\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-related-surgical-procedure\"]},\"status\":\"completed\",\"category\":{\"coding\":[");
+            out.ws(m, b"\",");
+            write_meta_profile(m, out, P_SURGERY);
+            out.ws(m, b",\"status\":\"completed\",\"category\":{\"coding\":[");
             write_coding(
                 m,
                 out,
@@ -1098,9 +1234,15 @@ fn render_bundle_into<M: Mem>(
                 b"387713003",
                 b"Surgical procedure",
             );
-            out.ws(m, b"]},\"code\":{\"text\":");
-            out.wjstr(m, text.slice_ref(surg.procedure));
-            out.ws(m, b"},\"subject\":{\"reference\":\"resource:0\"},\"performedDateTime\":");
+            out.ws(m, b"]},\"code\":");
+            if surg.has_proc_cc {
+                write_codeable_concept(m, out, &surg.proc_cc, text);
+            } else {
+                out.ws(m, b"{\"text\":");
+                out.wjstr(m, text.slice_ref(surg.procedure));
+                out.wb(m, b'}');
+            }
+            out.ws(m, b",\"subject\":{\"reference\":\"resource:0\"},\"performedDateTime\":");
             write_date_json(m, out, surg.date);
             out.ws(m, b",\"reasonReference\":[");
             write_ref_obj(m, out, primary_idx);
@@ -1125,18 +1267,72 @@ fn render_bundle_into<M: Mem>(
     out.ws(m, b"]}");
 }
 
-fn write_tnm_component<M: Mem>(
+fn write_tnm_suffix_text<M: Mem>(m: &mut M, out: &mut Buf, st: &Staging, text: &Buf) {
+    if !st.has_t && !st.has_n && !st.has_m {
+        return;
+    }
+    out.ws(m, b" (");
+    let mut sp = false;
+    if st.has_t {
+        write_json_escaped_inner(m, out, st.t_cc.label(text));
+        sp = true;
+    }
+    if st.has_n {
+        if sp {
+            out.wb(m, b' ');
+        }
+        write_json_escaped_inner(m, out, st.n_cc.label(text));
+        sp = true;
+    }
+    if st.has_m {
+        if sp {
+            out.wb(m, b' ');
+        }
+        write_json_escaped_inner(m, out, st.m_cc.label(text));
+    }
+    out.wb(m, b')');
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_tnm_category_obs<M: Mem>(
     m: &mut M,
     out: &mut Buf,
-    loinc_code: &[u8],
-    loinc_disp: &[u8],
-    cat_val: &[u8],
+    idx: &mut u32,
+    profile: &[u8],
+    sct_code: &[u8],
+    sct_disp: &[u8],
+    primary_idx: u32,
+    st: &Staging,
+    val_cc: &CodeableConcept,
+    text: &Buf,
 ) {
-    out.ws(m, b"{\"code\":{\"coding\":[");
-    write_coding(m, out, b"http://loinc.org", loinc_code, loinc_disp);
-    out.ws(m, b"]},\"valueCodeableConcept\":{\"text\":");
-    out.wjstr(m, cat_val);
-    out.ws(m, b"}}");
+    let cid = start_entry(m, out, idx);
+    out.ws(m, b"{\"resourceType\":\"Observation\",\"id\":\"");
+    out.wu(m, cid as u64);
+    out.ws(m, b"\",");
+    write_meta_profile(m, out, profile);
+    out.ws(m, b",\"status\":\"final\",\"category\":[{\"coding\":[");
+    write_coding(
+        m,
+        out,
+        b"http://terminology.hl7.org/CodeSystem/observation-category",
+        b"exam",
+        b"Exam",
+    );
+    out.ws(m, b"]}],\"code\":{\"coding\":[");
+    write_coding(m, out, b"http://snomed.info/sct", sct_code, sct_disp);
+    out.ws(m, b"]},\"subject\":{\"reference\":\"resource:0\"},\"focus\":[");
+    write_ref_obj(m, out, primary_idx);
+    out.wb(m, b']');
+    if st.staging_date.is_present() {
+        out.ws(m, b",\"effectiveDateTime\":");
+        write_date_json(m, out, st.staging_date);
+    }
+    out.ws(m, b",\"valueCodeableConcept\":");
+    write_codeable_concept(m, out, val_cc, text);
+    write_tnm_method(m, out, st, text);
+    out.wb(m, b'}');
+    end_entry(m, out);
 }
 
 fn write_json_escaped_inner<M: Mem>(m: &mut M, out: &mut Buf, xs: &[u8]) {

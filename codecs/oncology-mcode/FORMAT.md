@@ -24,7 +24,7 @@ Every valid `oncology-mcode` codec input is a non-empty byte sequence of length 
 
 Immediately after Byte 0 is a byte-aligned `shc2-codec-kit::strpool` section using profile `PoolProfile::Deflate8k` (`MAX_STR_POOL_BYTES = 4096` uncompressed bytes):
 
-- `0x00`: Empty pool (`0` strings; never produced by valid `oncology-mcode` records because `patient.family` and `patient.given[0]` are required).
+- `0x00`: Empty pool (`0` strings; never produced by valid `oncology-mcode` records because `Patient.identifier`, `family`, and `given[0]` are required).
 - Non-empty lead byte `(mode << 6) | low6`:
   - `mode = 0`: Raw `\0`-terminated UTF-8.
   - `mode = 1`: Static Order-0 Canonical Huffman (257 symbols, MSB-first).
@@ -35,34 +35,34 @@ Immediately after Byte 0 is a byte-aligned `shc2-codec-kit::strpool` section usi
 
 Every string in the pool MUST be non-empty valid UTF-8 containing no ASCII control characters (`< 0x20` or `0x7F`). Strings are pushed and pulled in exact traversal order:
 
-1. `patient.family` (`1..=128` B)
-2. `patient.given[0..given_len]` (`1..=6` strings, `1..=64` B each)
-3. Optional `oncologist.name` (`1..=128` B), `centerName` (`1..=160` B), `phone` (`1..=40` B)
-4. `primaryCancer`:
+1. `Patient`: `identifier[0].system` (`1..=128` B URI), `identifier[0].value` (`1..=64` B), `family` (`1..=128` B), `given[0..given_len]` (`1..=6` strings, `1..=64` B each)
+2. Optional `Practitioner`: `name` (`1..=128` B), optional `phone` (`1..=40` B)
+3. Optional `Organization`: `name` (`1..=160` B), optional `phone` (`1..=40` B)
+4. `PrimaryCancerCondition`:
    - `site` `CodeableConcept` strings when `site == 31`
-   - `laterality` `CodeableConcept` strings when `laterality == 7`
-   - Optional `icd10Code` (`1..=16` B), `snomedCode` (`1..=20` ASCII digits), `histology` (`1..=160` B)
+   - Optional `icd10` (`1..=16` B), `snomed` (`1..=20` ASCII digits), `histology` (`1..=160` B)
    - Optional `bodySite` `CodeableConcept` strings when `has_body_site == 1`
-5. Optional `staging`:
+5. Optional TNM Staging:
    - `stageGroup` `CodeableConcept` strings when `stageGroup == 15`
-   - Optional `tCategory`, `nCategory`, `mCategory` (`1..=16` B each)
+   - Optional custom `method` `CodeableConcept` strings when `has_custom_method == 1`
+   - Optional T, N, and M category `CodeableConcept` strings (`has_t`, `has_n`, `has_m`)
 6. Custom `metastaticSites[]` entries where `code == 9` (`1..=64` B each; MUST NOT match a built-in slug)
-7. Per biomarker: custom `geneOrMarker` where `marker_code == 20` (`1..=64` B; MUST NOT match a built-in biomarker name), `status` `CodeableConcept` strings where `status == 15`, and optional `variantOrValue` (`1..=80` B)
-8. Per systemic regimen: `name` (`1..=160` B), `intent` `CodeableConcept` strings where `intent == 7`, `statusReason` `CodeableConcept` strings where `has_status_reason == 1` and `statusReason == 7`, and optional `cumulativeCardiotoxicNote` (`1..=160` B)
-9. Per radiation course: `targetSite` (`1..=128` B) and `modality` `CodeableConcept` strings where `modality == 7`
-10. Per surgery: `procedure` (`1..=160` B) and `margins` `CodeableConcept` strings where `margins == 7`
+7. Per biomarker/variant: custom `code` `CodeableConcept` when `marker_code == 20`, variant status text (if `is_variant && has_status_text`) or tumor-marker `status` `CodeableConcept` (if `!is_variant && status == 15`), and optional `note` (`1..=128` B)
+8. Per systemic regimen: medication `CodeableConcept` (if `has_med_cc == 1`) or `name` (`1..=160` B), `intent` `CodeableConcept` (when `intent == 7`), `statusReason` `CodeableConcept` (when `has_status_reason == 1 && statusReason == 7`), and optional `cardiotoxicNote` (`1..=160` B)
+9. Per radiation course: `targetSite` (`1..=128` B), and when `modality == 7`: `modality` `CodeableConcept` + optional `technique` `CodeableConcept`
+10. Per surgery: procedure `CodeableConcept` (if `has_proc_cc == 1`) or `procedure` (`1..=160` B), and `margins` `CodeableConcept` (when `margins == 7`)
 11. Optional `shlink`: `url` suffix (or full URL when non-HTTPS, `1..=512` B), custom `flag` when `flag_kind == 3` (`1..=16` B), and optional `label` (`1..=128` B).
 
 `shlink.key` (32 raw bytes) is **never** placed in the string pool. After decoding structured fields, `str_pool.finish()` rejects any unconsumed bytes as `MALFORMED`.
 
 ### 2.1 `CodeableConcept` Escape Encoding
 
-Whenever a coded field carries its `CodeableConcept` escape sentinel (or `primaryCancer.bodySite` is present), its structured bits and pooled strings are written/read in lockstep:
+Whenever a coded field carries its `CodeableConcept` escape sentinel (or an inline `CodeableConcept` is present), its structured bits and pooled strings are written/read in lockstep:
 
 - `has_text` (1 bit)
 - `coding_len` (3 bits, `0..=4`; `5..=7` -> `MALFORMED`; `has_text == 0 && coding_len == 0` -> `MALFORMED`)
 - For each coding (`0..coding_len`):
-  - `system_kind` (3 bits): `0`=custom URI string in pool (`1..=128` B, no ASCII spaces, MUST NOT match a built-in URI), `1`=`http://snomed.info/sct`, `2`=`http://loinc.org`, `3`=`http://hl7.org/fhir/sid/icd-10-cm`, `4`=`http://hl7.org/fhir/sid/icd-o-3`, `5`=`http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl`, `6`=`http://www.nlm.nih.gov/research/umls/rxnorm`, `7`=`http://www.ama-assn.org/go/cpt`.
+  - `system_kind` (3 bits): `0`=custom URI string in pool (`1..=128` B, no ASCII spaces, MUST NOT match a built-in URI), `1`=`http://snomed.info/sct`, `2`=`http://loinc.org`, `3`=`http://hl7.org/fhir/sid/icd-10-cm`, `4`=`http://hl7.org/fhir/sid/icd-o-3`, `5`=`http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl`, `6`=`http://www.nlm.nih.gov/research/umls/rxnorm`, `7`=`http://www.genenames.org`.
   - `has_display` (1 bit)
   - Pool strings in order: custom `system` (if `system_kind == 0`), `code` (`1..=64` B), `display` (`1..=160` B, if `has_display == 1`).
 - Pool string `text` (`1..=160` B, if `has_text == 1`).
@@ -75,62 +75,63 @@ Fields are packed consecutively in MSB-first order:
 
 | Bit | Field | Meaning |
 |---:|---|---|
-| 0 | `has_gender` | `1` if `patient.gender` is present |
-| 1 | `has_oncologist` | `1` if `oncologist` block is present |
-| 2 | `has_staging` | `1` if `primaryCancer.staging` is present |
-| 3 | `has_metastatic` | `1` if `primaryCancer.metastaticSites` has `1..=8` entries |
-| 4 | `has_ecog` | `1` if `ecog` is present |
-| 5 | `has_karnofsky` | `1` if `karnofsky` is present |
-| 6 | `has_ecog_date` | `1` if `ecogDate` is present (MUST be `0` when both `has_ecog` and `has_karnofsky` are `0`) |
-| 7 | `has_shlink` | `1` if an embedded SMART Health Link follows |
+| 0 | `has_practitioner` | `1` if `Practitioner` is present |
+| 1 | `has_organization` | `1` if `Organization` is present |
+| 2 | `has_staging` | `1` if TNM Stage Group Observation is present |
+| 3 | `has_metastatic` | `1` if `1..=8` Secondary Cancer Conditions are present |
+| 4 | `has_ecog` | `1` if ECOG Performance Status Observation is present |
+| 5 | `has_karnofsky` | `1` if Karnofsky Performance Status Observation is present |
+| 6 | `has_shlink` | `1` if an embedded SMART Health Link follows |
+| 7 | `reserved` | Must be `0` (`MALFORMED` if `1`) |
 
-### 3.2 Patient & Oncologist
+### 3.2 Patient, Practitioner & Organization
 
-1. `given_len - 1` (3 bits, `0..=5` representing `1..=6`; `6..=7` -> `MALFORMED`).
-2. `patient.birthDate` (`OncDate`).
-3. If `has_gender`: `gender` (2 bits: `0`=`male`, `1`=`female`, `2`=`other`, `3`=`unknown`).
-4. If `has_oncologist`: 3 presence bits (`has_name`, `has_center`, `has_phone`; `000` -> `MALFORMED`).
+1. `Patient`: `given_len - 1` (3 bits, `0..=5` representing `1..=6`; `6..=7` -> `MALFORMED`), `birthDate` (`OncDate`), `gender` (2 bits: `0`=`male`, `1`=`female`, `2`=`other`, `3`=`unknown`).
+2. If `has_practitioner`: `has_phone` (1 bit).
+3. If `has_organization`: `has_phone` (1 bit).
 
 ### 3.3 Primary Cancer, Staging & Metastatic Sites
 
-1. `site` (5 bits, `0..=23` built-in, `31`=`CodeableConcept` escape; `24..=30` -> `MALFORMED`): `0`=`breast`, `1`=`lung-nsclc`, `2`=`lung-sclc`, `3`=`colorectal`, `4`=`prostate`, `5`=`melanoma`, `6`=`pancreatic`, `7`=`ovarian`, `8`=`endometrial`, `9`=`bladder`, `10`=`renal`, `11`=`thyroid`, `12`=`lymphoma-dlbcl`, `13`=`lymphoma-hodgkin`, `14`=`leukemia-aml`, `15`=`leukemia-cll`, `16`=`myeloma`, `17`=`glioblastoma`, `18`=`head-neck`, `19`=`gastric`, `20`=`esophageal`, `21`=`hepatocellular`, `22`=`sarcoma`, `23`=`other`, `31`=`CodeableConcept` (followed inline by `CodeableConcept` escape).
+1. `site` (5 bits, `0..=23` built-in, `31`=`CodeableConcept` escape; `24..=30` -> `MALFORMED`).
 2. `clinicalStatus` (3 bits, `0..=5`; `6..=7` -> `MALFORMED`): `0`=`active`, `1`=`recurrence`, `2`=`relapse`, `3`=`inactive`, `4`=`remission`, `5`=`resolved`.
-3. `laterality` (3 bits: `0`=none, `1`=`left`, `2`=`right`, `3`=`bilateral`, `4`=`midline`, `7`=`CodeableConcept` escape; `5..=6` -> `MALFORMED`). If `7`, followed inline by `CodeableConcept` escape.
-4. 4 presence bits: `has_icd10`, `has_snomed`, `has_histology`, `has_body_site`. If `has_body_site`, followed by `CodeableConcept` escape for `bodySite`.
+3. `laterality` (3 bits: `0`=none, `1`=`left`, `2`=`right`, `3`=`bilateral`, `4`=`midline`; `5..=7` -> `MALFORMED`).
+4. 4 presence bits: `has_icd10`, `has_snomed`, `has_histology`, `has_body_site` (if `has_body_site`, followed inline by `bodySite` `CodeableConcept`).
 5. `diagnosisDate` (`OncDate`).
 6. If `has_staging`:
-   - `stageGroup` (4 bits: `0..=14` for `0`, `I`, `IA`, `IB`, `II`, `IIA`, `IIB`, `III`, `IIIA`, `IIIB`, `IIIC`, `IV`, `IVA`, `IVB`, `unknown`; `15`=`CodeableConcept` escape, followed inline by `CodeableConcept` escape).
+   - `stageGroup` (4 bits: `0..=14` built-in AJCC SNOMED stage group, `15`=`CodeableConcept` escape).
    - `stagingKind` (1 bit: `0`=`clinical`, `1`=`pathologic`).
-   - 4 presence bits: `has_t`, `has_n`, `has_m`, `has_staging_date`.
-   - If `has_staging_date`: `stagingDate` (`OncDate`).
+   - 5 presence bits: `has_custom_method`, `has_t`, `has_n`, `has_m`, `has_staging_date`.
+   - Inline `CodeableConcept` blocks for `method` (if `has_custom_method`), `t` (if `has_t`), `n` (if `has_n`), `m` (if `has_m`), then `stagingDate` (`OncDate`, if `has_staging_date`).
 7. If `has_metastatic`:
    - `metastatic_len - 1` (3 bits, `0..=7` representing `1..=8`).
-   - Per site: 4-bit `code` (`0`=`bone`, `1`=`liver`, `2`=`brain`, `3`=`lung`, `4`=`adrenal`, `5`=`lymph-node`, `6`=`pleura`, `7`=`peritoneum`, `8`=`skin`, `9`=custom string in pool; `10..=15` -> `MALFORMED`). Duplicate sites return `MALFORMED`.
+   - Per site: 4-bit `code` (`0..=8` built-in, `9`=custom string in pool; `10..=15` -> `MALFORMED`). Duplicates return `MALFORMED`.
 
 ### 3.4 Performance Status
 
-- If `has_ecog`: `ecog` (3 bits, `0..=4`; `5..=7` -> `MALFORMED`).
-- If `has_karnofsky`: `(karnofsky / 10) - 1` (4 bits, `0..=9` representing `10..=100`; `10..=15` -> `MALFORMED`).
-- If `has_ecog_date`: `ecogDate` (`OncDate`).
+- If `has_ecog`: `ecog` (3 bits, `0..=4`; `5..=7` -> `MALFORMED`), `has_ecog_date` (1 bit), optional `ecogDate` (`OncDate`).
+- If `has_karnofsky`: `(karnofsky / 10) - 1` (4 bits, `0..=9` representing `10..=100`; `10..=15` -> `MALFORMED`), `has_karnofsky_date` (1 bit), optional `karnofskyDate` (`OncDate`).
 
-### 3.5 Biomarkers (`0..=24`)
+### 3.5 Biomarkers & Genomic Variants (`0..=24`)
 
 - `biomarkers_len` (5 bits, `0..=24`; `25..=31` -> `MALFORMED`).
-- Per biomarker:
-  - `marker_code` (5 bits: `0..=19` built-in markers in table order `EGFR`, `ALK`, `KRAS`, `BRAF`, `BRCA1`, `BRCA2`, `ERBB2/HER2`, `ER`, `PR`, `PD-L1`, `MSI`, `TMB`, `NTRK`, `ROS1`, `RET`, `MET`, `PIK3CA`, `TP53`, `IDH1`, `MGMT`; `20`=custom string in pool; `21..=31` -> `MALFORMED`).
-  - `status` (4 bits: `0..=14` for `positive`, `negative`, `amplified`, `mutated`, `fusion`, `high`, `low`, `equivocal`, `not-detected`, `wild-type`, `methylated`, `unmethylated`, `mss`, `dmmr`, `pmmr`; `15`=`CodeableConcept` escape).
-  - 2 presence bits: `has_variant`, `has_test_date`.
-  - If `status == 15`: `CodeableConcept` escape.
+- Per item:
+  - `is_variant` (1 bit: `1`=`mcode-genomic-variant`, `0`=`mcode-tumor-marker-test`).
+  - `marker_code` (5 bits: `0..=19` built-in table; `20`=custom `CodeableConcept`; `21..=31` -> `MALFORMED`).
+  - 2 flags: `has_note`, `has_test_date`.
+  - If `marker_code == 20`: custom `CodeableConcept`.
+  - If `is_variant`: `variant_status` (2 bits: `0`=`LA9633-4` Present, `1`=`LA9634-2` Absent, `2`=`LA11884-6` Indeterminate, `3`=`LA18198-4` No call), `has_status_text` (1 bit).
+  - If `!is_variant`: `tumor_marker_status` (4 bits: `0..=14` built-in, `15`=`CodeableConcept` escape).
   - If `has_test_date`: `testDate` (`OncDate`).
 
 ### 3.6 Systemic Therapy Regimens (`0..=12`)
 
 - `regimens_len` (4 bits, `0..=12`; `13..=15` -> `MALFORMED`).
 - Per regimen:
-  - `intent` (3 bits: `0..=4` for `curative`, `adjuvant`, `neoadjuvant`, `palliative`, `maintenance`; `7`=`CodeableConcept` escape; `5..=6` -> `MALFORMED`). If `7`, followed inline by `CodeableConcept` escape.
-  - `status` (3 bits: `0`=`active`, `1`=`completed`, `2`=`entered-in-error`, `3`=`intended`, `4`=`stopped`, `5`=`on-hold`, `6`=`unknown`, `7`=`not-taken`).
+  - `has_med_cc` (1 bit; if `1`, inline `CodeableConcept`, else medication text in pool).
+  - `intent` (3 bits: `0..=4` built-in, `7`=`CodeableConcept` escape; `5..=6` -> `MALFORMED`).
+  - `status` (3 bits: `0`=`active`, `1`=`completed`, `2`=`intended`, `3`=`stopped`, `4`=`on-hold`, `5`=`unknown`, `6`=`not-taken`; `7` -> `MALFORMED`, `entered-in-error` excluded).
   - 6 flags: `has_status_reason`, `has_end_date`, `has_cycles_completed`, `has_cycles_planned`, `has_cardiotoxic_note`, `immunotherapy_alert`.
-  - If `has_status_reason`: `statusReason` (3 bits: `0`=`toxicity`, `1`=`progression`, `2`=`patient-preference`, `3`=`completed-protocol`, `4`=`surgical-pause`, `7`=`CodeableConcept` escape; `5..=6` -> `MALFORMED`). If `7`, followed inline by `CodeableConcept` escape.
+  - If `has_status_reason`: `statusReason` (3 bits: `0..=4` built-in, `7`=`CodeableConcept` escape; `5..=6` -> `MALFORMED`).
   - `startDate` (`OncDate`); if `has_end_date`: `endDate` (`OncDate`).
   - If `has_cycles_completed`: `cyclesCompleted` (7 bits, `0..=99`; `100..=127` -> `MALFORMED`).
   - If `has_cycles_planned`: `cyclesPlanned` (7 bits, `0..=99`; `100..=127` -> `MALFORMED`).
@@ -138,13 +139,14 @@ Fields are packed consecutively in MSB-first order:
 ### 3.7 Radiation Courses (`0..=6`) & Cancer Surgeries (`0..=6`)
 
 - **Radiation:** `radiation_len` (3 bits, `0..=6`; `7` -> `MALFORMED`). Per course:
-  - `modality` (3 bits: `0..=4` for `external-beam-imrt`, `sbrt`, `proton`, `brachytherapy`, `radiopharmaceutical`; `7`=`CodeableConcept` escape; `5..=6` -> `MALFORMED`). If `7`, followed inline by `CodeableConcept` escape.
+  - `modality` (3 bits: `0..=4` built-in modality+technique pairs, `7`=`CodeableConcept` escape + `has_technique_cc` bit + optional `technique` `CodeableConcept`; `5..=6` -> `MALFORMED`).
   - `has_end_date` (1 bit).
   - `totalDoseCgy - 1` (16 bits, `0..=49999` representing `1..=50000` cGy; `50000..=65535` -> `MALFORMED`).
   - `fractions - 1` (7 bits, `0..=99` representing `1..=100`; `100..=127` -> `MALFORMED`).
   - `startDate` (`OncDate`); if `has_end_date`: `endDate` (`OncDate`).
 - **Surgeries:** `surgeries_len` (3 bits, `0..=6`; `7` -> `MALFORMED`). Per surgery:
-  - `margins` (3 bits: `0`=none, `1`=`r0-clear`, `2`=`r1-microscopic`, `3`=`r2-macroscopic`, `4`=`unknown`, `7`=`CodeableConcept` escape; `5..=6` -> `MALFORMED`). If `7`, followed inline by `CodeableConcept` escape.
+  - `has_proc_cc` (1 bit; if `1`, inline `CodeableConcept`, else procedure text in pool).
+  - `margins` (3 bits: `0`=none, `1`=`r0-clear`, `2`=`r1-microscopic`, `3`=`r2-macroscopic`, `4`=`unknown`, `7`=`CodeableConcept` escape; `5..=6` -> `MALFORMED`).
   - `date` (`OncDate`).
 
 ### 3.8 Optional Embedded SMART Health Link (`has_shlink == 1`)

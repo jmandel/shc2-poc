@@ -1,41 +1,235 @@
 {
-  "description": "Minimal medical + pharmacy routing card (3 FHIR entries, no InsurancePlan, no shlink) plus negative wire rejection vectors.",
+  "description": "Minimal medical + pharmacy routing card (3 C4DIC FHIR entries, no InsurancePlan, no shlink) plus negative wire rejection vectors.",
   "vectors": [
     {
       "name": "minimal-pharmacy-card",
       "description": "Minimal EPO medical + pharmacy routing card exercising subscriberId == memberId deduplication and 20-bit RxBIN packing.",
       "codec": "insurance-card",
       "model": {
-        "member": {
-          "family": "Tanaka",
-          "given": [
-            "Kenji"
-          ],
-          "birthDate": "1995-05-15",
-          "memberId": "PRN-772104",
-          "subscriberId": "PRN-772104",
-          "relationship": "self"
-        },
-        "payerName": "Pacific Rim Health",
-        "planName": "Pacific EPO Basic",
-        "planType": "epo",
-        "groupNumber": "G-10492",
-        "effectiveStart": "2026-01-01",
-        "status": "active",
-        "pharmacy": {
-          "rxBin": "015581",
-          "rxPcn": "PRX01",
-          "rxGroup": "GRP10492"
+        "bundle": {
+          "resourceType": "Bundle",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"
+            ]
+          },
+          "type": "collection",
+          "entry": [
+            {
+              "fullUrl": "resource:0",
+              "resource": {
+                "resourceType": "Patient",
+                "id": "0",
+                "meta": {
+                  "lastUpdated": "2026-01-01T00:00:00Z",
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient",
+                    "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient"
+                  ]
+                },
+                "identifier": [
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                          "code": "MB",
+                          "display": "Member Number"
+                        }
+                      ]
+                    },
+                    "system": "https://lab.smarthealth.cards/sid/member-id",
+                    "value": "PRN-772104"
+                  }
+                ],
+                "name": [
+                  {
+                    "family": "Tanaka",
+                    "given": [
+                      "Kenji"
+                    ]
+                  }
+                ],
+                "birthDate": "1995-05-15"
+              }
+            },
+            {
+              "fullUrl": "resource:1",
+              "resource": {
+                "resourceType": "Organization",
+                "id": "1",
+                "meta": {
+                  "lastUpdated": "2026-01-01T00:00:00Z",
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization",
+                    "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization"
+                  ]
+                },
+                "active": true,
+                "type": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/organization-type",
+                        "code": "pay",
+                        "display": "Payer"
+                      }
+                    ]
+                  }
+                ],
+                "name": "Pacific Rim Health"
+              }
+            },
+            {
+              "fullUrl": "resource:2",
+              "resource": {
+                "resourceType": "Coverage",
+                "id": "2",
+                "meta": {
+                  "lastUpdated": "2026-01-01T00:00:00Z",
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage",
+                    "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage"
+                  ]
+                },
+                "identifier": [
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                          "code": "MB",
+                          "display": "Member Number"
+                        }
+                      ]
+                    },
+                    "system": "https://lab.smarthealth.cards/sid/member-id",
+                    "value": "PRN-772104",
+                    "assigner": {
+                      "reference": "resource:1"
+                    }
+                  }
+                ],
+                "status": "active",
+                "type": {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+                      "code": "EHCPOL",
+                      "display": "extended healthcare"
+                    },
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
+                      "code": "epo",
+                      "display": "EPO"
+                    }
+                  ],
+                  "text": "EPO"
+                },
+                "subscriber": {
+                  "reference": "resource:0"
+                },
+                "subscriberId": "PRN-772104",
+                "beneficiary": {
+                  "reference": "resource:0"
+                },
+                "relationship": {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/subscriber-relationship",
+                      "code": "self",
+                      "display": "Self"
+                    }
+                  ]
+                },
+                "period": {
+                  "start": "2026-01-01"
+                },
+                "payor": [
+                  {
+                    "reference": "resource:1"
+                  }
+                ],
+                "class": [
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                          "code": "group",
+                          "display": "Group"
+                        }
+                      ]
+                    },
+                    "value": "G-10492"
+                  },
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                          "code": "plan",
+                          "display": "Plan"
+                        }
+                      ]
+                    },
+                    "value": "Pacific EPO Basic"
+                  },
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                          "code": "rxbin",
+                          "display": "RX BIN"
+                        }
+                      ]
+                    },
+                    "value": "015581"
+                  },
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                          "code": "rxpcn",
+                          "display": "RX PCN"
+                        }
+                      ]
+                    },
+                    "value": "PRX01"
+                  },
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                          "code": "rxgroup",
+                          "display": "RX Group"
+                        }
+                      ]
+                    },
+                    "value": "GRP10492"
+                  }
+                ]
+              }
+            }
+          ]
         }
       },
-      "inputHex": "18bf010b0166a8ec4406efd4bcac4c50b5a56b6e6e64686002cc94c9c09c9fac1094990b1bdc8309b9028b25a74460266770d7052ab53402ea8b303004e6b7000817000091020400b3c503cdd0",
-      "cardHex": "006df415e000bbc499646394c96a7c39ed743e15f763d44f242b760b404cbd056918bf010b0166a8ec4406efd4bcac4c50b5a56b6e6e64686002cc94c9c09c9fac1094990b1bdc8309b9028b25a74460266770d7052ab53402ea8b303004e6b7000817000091020400b3c503cdd087d1",
-      "qrText": "shc2:/00120895106449595553377518817631783496658913237963928099459068687883180987732327855990029357562193005201952546837777488511288516174408722702467545705692444943708509506331620685726582402934708150086254203901454332633606795135635964908666960647392689717350450600640959776721",
+      "inputHex": "18bf010b0166a8ec4406efd4bcac4c50b5a56b6e6e64686002cc94c9c09c9fac1094990b1bdc8309b9028b25a74460266770d7052ab53402ea8b303004e6b70008170000091020400b3c503cdd00",
+      "cardHex": "00193a2a5d13808f5fa6e750f2ff91384d359a8f55416e898f4dda8d258706500f18bf010b0166a8ec4406efd4bcac4c50b5a56b6e6e64686002cc94c9c09c9fac1094990b1bdc8309b9028b25a74460266770d7052ab53402ea8b303004e6b70008170000091020400b3c503cdd004b46",
+      "qrText": "shc2:/00027737609540480403560921196756474087577588600405318417410580011661105630353210144630029357562193005201952546837777488511288516174408722702467545705692444943708509506331620685726582402934708150086254203901454332633606795135635964908666960647392461639686403162540059983947070",
       "expectedAuthKind": "none",
       "expectedStatus": "OK",
       "expectedEntries": 3,
       "expectedBundle": {
         "resourceType": "Bundle",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"
+          ]
+        },
         "type": "collection",
         "entry": [
           {
@@ -44,7 +238,9 @@
               "resourceType": "Patient",
               "id": "0",
               "meta": {
+                "lastUpdated": "2026-01-01T00:00:00Z",
                 "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient",
                   "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient"
                 ]
               },
@@ -59,6 +255,7 @@
                       }
                     ]
                   },
+                  "system": "https://lab.smarthealth.cards/sid/member-id",
                   "value": "PRN-772104"
                 }
               ],
@@ -79,7 +276,9 @@
               "resourceType": "Organization",
               "id": "1",
               "meta": {
+                "lastUpdated": "2026-01-01T00:00:00Z",
                 "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization",
                   "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization"
                 ]
               },
@@ -104,10 +303,30 @@
               "resourceType": "Coverage",
               "id": "2",
               "meta": {
+                "lastUpdated": "2026-01-01T00:00:00Z",
                 "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage",
                   "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage"
                 ]
               },
+              "identifier": [
+                {
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                        "code": "MB",
+                        "display": "Member Number"
+                      }
+                    ]
+                  },
+                  "system": "https://lab.smarthealth.cards/sid/member-id",
+                  "value": "PRN-772104",
+                  "assigner": {
+                    "reference": "resource:1"
+                  }
+                }
+              ],
               "status": "active",
               "type": {
                 "coding": [
@@ -117,12 +336,15 @@
                     "display": "extended healthcare"
                   },
                   {
-                    "system": "https://lab.smarthealth.cards/CodeSystem/insurance-plan-type",
+                    "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
                     "code": "epo",
                     "display": "EPO"
                   }
                 ],
                 "text": "EPO"
+              },
+              "subscriber": {
+                "reference": "resource:0"
               },
               "subscriberId": "PRN-772104",
               "beneficiary": {
@@ -216,28 +438,28 @@
       "name": "version-zero-malformed",
       "description": "Header version nibble 0 must be rejected as MALFORMED.",
       "codec": "insurance-card",
-      "inputHex": "08bf010b0166a8ec4406efd4bcac4c50b5a56b6e6e64686002cc94c9c09c9fac1094990b1bdc8309b9028b25a74460266770d7052ab53402ea8b303004e6b7000817000091020400b3c503cdd0",
+      "inputHex": "08bf010b0166a8ec4406efd4bcac4c50b5a56b6e6e64686002cc94c9c09c9fac1094990b1bdc8309b9028b25a74460266770d7052ab53402ea8b303004e6b70008170000091020400b3c503cdd00",
       "expectedStatus": "MALFORMED"
     },
     {
       "name": "unsupported-version-2",
       "description": "Header version nibble 2 must be rejected as UNSUPPORTED.",
       "codec": "insurance-card",
-      "inputHex": "28bf010b0166a8ec4406efd4bcac4c50b5a56b6e6e64686002cc94c9c09c9fac1094990b1bdc8309b9028b25a74460266770d7052ab53402ea8b303004e6b7000817000091020400b3c503cdd0",
+      "inputHex": "28bf010b0166a8ec4406efd4bcac4c50b5a56b6e6e64686002cc94c9c09c9fac1094990b1bdc8309b9028b25a74460266770d7052ab53402ea8b303004e6b70008170000091020400b3c503cdd00",
       "expectedStatus": "UNSUPPORTED"
     },
     {
       "name": "trailing-byte",
       "description": "Extra trailing byte after structured bitstream must be rejected as MALFORMED.",
       "codec": "insurance-card",
-      "inputHex": "18bf010b0166a8ec4406efd4bcac4c50b5a56b6e6e64686002cc94c9c09c9fac1094990b1bdc8309b9028b25a74460266770d7052ab53402ea8b303004e6b7000817000091020400b3c503cdd000",
+      "inputHex": "18bf010b0166a8ec4406efd4bcac4c50b5a56b6e6e64686002cc94c9c09c9fac1094990b1bdc8309b9028b25a74460266770d7052ab53402ea8b303004e6b70008170000091020400b3c503cdd0000",
       "expectedStatus": "MALFORMED"
     },
     {
       "name": "reserved-pool-mode-3",
       "description": "Reserved strpool compression mode 3 must be rejected as UNSUPPORTED.",
       "codec": "insurance-card",
-      "inputHex": "18c261000b0166a8ec4406efd4bcac4c50b5a56b6e6e64686002cc94c9c09c9fac1094990b1bdc8309b9028b25a74460266770d7052ab53402ea8b303004e6b7000817000091020400b3c503cdd0",
+      "inputHex": "18c261010b0166a8ec4406efd4bcac4c50b5a56b6e6e64686002cc94c9c09c9fac1094990b1bdc8309b9028b25a74460266770d7052ab53402ea8b303004e6b70008170000091020400b3c503cdd00",
       "expectedStatus": "UNSUPPORTED"
     }
   ]

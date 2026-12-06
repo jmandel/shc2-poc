@@ -1,0 +1,35 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-oncology-mcode-period",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-period",
+  "version": "0.1.0",
+  "name": "Shc2OncologyMcodePeriod",
+  "title": "SHC2 Oncology mCODE Closed Period",
+  "status": "draft",
+  "description": "Closed Period requiring start and optional end without extensions.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Period",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Period",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Period.id",
+        "path": "Period.id",
+        "max": "0"
+      },
+      {
+        "id": "Period.extension",
+        "path": "Period.extension",
+        "max": "0"
+      },
+      {
+        "id": "Period.start",
+        "path": "Period.start",
+        "min": 1
+      }
+    ]
+  }
+}

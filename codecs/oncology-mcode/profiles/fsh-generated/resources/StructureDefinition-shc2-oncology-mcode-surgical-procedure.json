@@ -1,0 +1,322 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-oncology-mcode-surgical-procedure",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-surgical-procedure",
+  "version": "0.1.0",
+  "name": "Shc2OncologyMcodeSurgicalProcedure",
+  "title": "SHC2 Oncology mCODE Closed Cancer-Related Surgical Procedure",
+  "status": "draft",
+  "description": "Closed derivative of mcode-cancer-related-surgical-procedure carrying surgical procedure code, performedDateTime, primary cancer reasonReference, and optional pathologic margin outcome.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Procedure",
+  "baseDefinition": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-related-surgical-procedure",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Procedure",
+        "path": "Procedure",
+        "constraint": [
+          {
+            "key": "shc2-onc-surgery-not-rt",
+            "severity": "error",
+            "human": "Surgical procedure must not use radiotherapy course code SNOMED 1217123003",
+            "expression": "code.coding.where(system = 'http://snomed.info/sct' and code = '1217123003').empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-surgical-procedure"
+          }
+        ]
+      },
+      {
+        "id": "Procedure.meta.versionId",
+        "path": "Procedure.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.meta.lastUpdated",
+        "path": "Procedure.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.meta.source",
+        "path": "Procedure.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.meta.security",
+        "path": "Procedure.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.meta.tag",
+        "path": "Procedure.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.implicitRules",
+        "path": "Procedure.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.language",
+        "path": "Procedure.language",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.text",
+        "path": "Procedure.text",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.contained",
+        "path": "Procedure.contained",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.extension",
+        "path": "Procedure.extension",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.extension:treatmentIntent",
+        "path": "Procedure.extension",
+        "sliceName": "treatmentIntent",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.modifierExtension",
+        "path": "Procedure.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.identifier",
+        "path": "Procedure.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.instantiatesCanonical",
+        "path": "Procedure.instantiatesCanonical",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.instantiatesUri",
+        "path": "Procedure.instantiatesUri",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.basedOn",
+        "path": "Procedure.basedOn",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.partOf",
+        "path": "Procedure.partOf",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.status",
+        "path": "Procedure.status",
+        "fixedCode": "completed"
+      },
+      {
+        "id": "Procedure.statusReason",
+        "path": "Procedure.statusReason",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.category",
+        "path": "Procedure.category",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Procedure.code",
+        "path": "Procedure.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Procedure.subject",
+        "path": "Procedure.subject",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Procedure.subject.reference",
+        "path": "Procedure.subject.reference",
+        "min": 1
+      },
+      {
+        "id": "Procedure.subject.type",
+        "path": "Procedure.subject.type",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.subject.identifier",
+        "path": "Procedure.subject.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.subject.display",
+        "path": "Procedure.subject.display",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.encounter",
+        "path": "Procedure.encounter",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.performed[x]",
+        "path": "Procedure.performed[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "dateTime",
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/elementdefinition-type-must-support",
+                "valueBoolean": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Procedure.recorder",
+        "path": "Procedure.recorder",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.asserter",
+        "path": "Procedure.asserter",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.performer",
+        "path": "Procedure.performer",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.location",
+        "path": "Procedure.location",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.reasonCode",
+        "path": "Procedure.reasonCode",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.reasonReference",
+        "path": "Procedure.reasonReference",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-primary-cancer-condition"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Procedure.reasonReference.reference",
+        "path": "Procedure.reasonReference.reference",
+        "min": 1
+      },
+      {
+        "id": "Procedure.reasonReference.type",
+        "path": "Procedure.reasonReference.type",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.reasonReference.identifier",
+        "path": "Procedure.reasonReference.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.reasonReference.display",
+        "path": "Procedure.reasonReference.display",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.bodySite",
+        "path": "Procedure.bodySite",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.outcome",
+        "path": "Procedure.outcome",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Procedure.report",
+        "path": "Procedure.report",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.complication",
+        "path": "Procedure.complication",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.complicationDetail",
+        "path": "Procedure.complicationDetail",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.followUp",
+        "path": "Procedure.followUp",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.note",
+        "path": "Procedure.note",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.focalDevice",
+        "path": "Procedure.focalDevice",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.usedReference",
+        "path": "Procedure.usedReference",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.usedCode",
+        "path": "Procedure.usedCode",
+        "max": "0"
+      }
+    ]
+  }
+}

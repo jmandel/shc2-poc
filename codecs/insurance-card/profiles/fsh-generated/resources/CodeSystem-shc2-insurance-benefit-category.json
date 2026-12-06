@@ -1,0 +1,31 @@
+{
+  "resourceType": "CodeSystem",
+  "status": "draft",
+  "content": "complete",
+  "name": "Shc2InsuranceBenefitCategoryCS",
+  "id": "shc2-insurance-benefit-category",
+  "title": "SHC2 Insurance Benefit Category CodeSystem",
+  "description": "Benefit grouping categories used in InsurancePlan.plan.specificCost.category.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-category",
+  "concept": [
+    {
+      "code": "medical",
+      "display": "Medical",
+      "definition": "Medical benefits"
+    },
+    {
+      "code": "pharmacy",
+      "display": "Pharmacy",
+      "definition": "Pharmacy benefits"
+    },
+    {
+      "code": "other",
+      "display": "Other",
+      "definition": "Other or custom coded benefits"
+    }
+  ],
+  "experimental": false,
+  "caseSensitive": true,
+  "count": 3
+}

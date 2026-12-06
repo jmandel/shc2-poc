@@ -1,0 +1,86 @@
+{
+  "resourceType": "CodeSystem",
+  "status": "draft",
+  "content": "complete",
+  "name": "Shc2InsuranceBenefitTypeCS",
+  "id": "shc2-insurance-benefit-type",
+  "title": "SHC2 Insurance Benefit Type CodeSystem",
+  "description": "Built-in health insurance benefit and plan-limit codes for compact digital insurance card cost-sharing schedules.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+  "concept": [
+    {
+      "code": "pcp",
+      "display": "Primary Care Visit",
+      "definition": "Primary care office visit"
+    },
+    {
+      "code": "specialist",
+      "display": "Specialist Visit",
+      "definition": "Specialist office visit"
+    },
+    {
+      "code": "urgent-care",
+      "display": "Urgent Care",
+      "definition": "Urgent care center visit"
+    },
+    {
+      "code": "er",
+      "display": "Emergency Room",
+      "definition": "Emergency department visit"
+    },
+    {
+      "code": "inpatient",
+      "display": "Inpatient Hospital",
+      "definition": "Inpatient hospital admission"
+    },
+    {
+      "code": "generic-rx",
+      "display": "Generic Rx",
+      "definition": "Generic prescription drug tier"
+    },
+    {
+      "code": "preferred-rx",
+      "display": "Preferred Brand Rx",
+      "definition": "Preferred brand prescription drug tier"
+    },
+    {
+      "code": "specialty-rx",
+      "display": "Specialty Rx",
+      "definition": "Specialty prescription drug tier"
+    },
+    {
+      "code": "preventive",
+      "display": "Preventive Care",
+      "definition": "Preventive care services"
+    },
+    {
+      "code": "mental-health",
+      "display": "Mental Health",
+      "definition": "Mental health / behavioral health visit"
+    },
+    {
+      "code": "deductible-ind",
+      "display": "Individual Deductible",
+      "definition": "Annual individual deductible"
+    },
+    {
+      "code": "deductible-fam",
+      "display": "Family Deductible",
+      "definition": "Annual family deductible"
+    },
+    {
+      "code": "oop-max-ind",
+      "display": "Individual Out-of-Pocket Maximum",
+      "definition": "Annual individual out-of-pocket maximum"
+    },
+    {
+      "code": "oop-max-fam",
+      "display": "Family Out-of-Pocket Maximum",
+      "definition": "Annual family out-of-pocket maximum"
+    }
+  ],
+  "experimental": false,
+  "caseSensitive": true,
+  "count": 14
+}

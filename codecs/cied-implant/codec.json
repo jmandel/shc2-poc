@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/cied-implant/cied-implant.wasm",
-  "sha256": "5b92d2f97a00cdd8a8e0e8073806974cfec5396633c7e16be398db1f1a0679e4",
-  "wasmBytes": 100701,
-  "brotliBytes": 39990,
+  "sha256": "e9c254614fac3da0b0b212a631958fb96cc954b3898f02e851d322b7431d9521",
+  "wasmBytes": 150252,
+  "brotliBytes": 53933,
   "exports": [
     "memory",
     "shc_alloc",
@@ -28,7 +28,9 @@
     "canonical": true,
     "hasEncode": true,
     "profileHints": [
-      "http://hl7.org/fhir/us/core/StructureDefinition/us-core-implantable-device"
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-bundle",
+      "http://hl7.org/fhir/us/core/StructureDefinition/us-core-implantable-device",
+      "http://hl7.org/fhir/us/core/StructureDefinition/us-core-patient"
     ],
     "maxMemoryPages": 256
   },

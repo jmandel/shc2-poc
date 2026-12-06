@@ -2,19 +2,22 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { deflateRawSync } from "node:zlib";
 import { pack, parse } from "../../src/card.ts";
-import { callCodecExport, CodecError, encodeCodec, hex, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
+import {
+  callCodecExport,
+  CodecError,
+  encodeCodec,
+  hex,
+  readCodecInfo,
+  runCodec,
+  sha256,
+  validateBundle,
+} from "../../src/host.ts";
 import { fromQrText, toQr, toQrText } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
-import type {
-  BiomarkerStatus,
-  CancerClinicalStatus,
-  CancerSite,
-  OncologySummary,
-  StageGroup,
-  TherapyStatus,
-  TherapyStopReason,
-} from "./model.d.ts";
+import { BUDGET_STEPS } from "./budget.ts";
+import { oncologyMcodePlugin } from "../../viewer/src/plugins/oncology-mcode.ts";
+import type { Shc2OncologyMcodeCardContents } from "./model.d.ts";
 
 const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 };
 const WASM_BYTES = new Uint8Array(await Bun.file(new URL("./oncology-mcode.wasm", import.meta.url)).arrayBuffer());
@@ -22,14 +25,23 @@ const WASM_MOD = await WebAssembly.compile(WASM_BYTES);
 const WASM_HASH = await sha256(WASM_BYTES);
 const WASM_SHA256 = hex(WASM_HASH);
 
+const P = (slug: string) => `https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-${slug}`;
+const SNOMED = "http://snomed.info/sct";
+const LOINC = "http://loinc.org";
+const HGNC = "http://www.genenames.org";
+
 const callWasm = (fn: "shc_encode" | "shc_decode", input: Uint8Array | string) =>
   callCodecExport(WASM_MOD, fn, input);
-const encodeModelWasm = (summary: OncologySummary | string) =>
-  callCodecExport(WASM_MOD, "shc_encode", typeof summary === "string" ? summary : JSON.stringify(summary));
+const encodeCardWasm = (card: Shc2OncologyMcodeCardContents | string) =>
+  callCodecExport(WASM_MOD, "shc_encode", typeof card === "string" ? card : JSON.stringify(card));
 const decodeWireWasm = (wire: Uint8Array) => callCodecExport(WASM_MOD, "shc_decode", wire);
 
-async function packSha256Card(summary: OncologySummary) {
-  const { bytes: wire } = await encodeCodec(WASM_MOD, summary);
+async function encodeWire(card: Shc2OncologyMcodeCardContents): Promise<Uint8Array> {
+  return (await encodeCodec(WASM_MOD, card)).bytes;
+}
+
+async function packSha256Card(cardInput: Shc2OncologyMcodeCardContents) {
+  const { bytes: wire } = await encodeCodec(WASM_MOD, cardInput);
   const card = pack({ codec: { sha256: WASM_HASH }, input: wire });
   const qrText = toQrText(card);
   const qrL = toQr(card, { ecLevel: "L", maxVersion: 40 });
@@ -53,22 +65,28 @@ const EXAMPLE_IDS = [
   "minimal-early-prostate",
 ] as const;
 
-function loadExample(id: string): OncologySummary {
+function loadExample(id: string): Shc2OncologyMcodeCardContents {
   const url = new URL(`./examples/${id}.json`, import.meta.url);
-  return JSON.parse(readFileSync(url, "utf8")) as OncologySummary;
+  return JSON.parse(readFileSync(url, "utf8")) as Shc2OncologyMcodeCardContents;
 }
 
-const encodeSummaryWasm = async (summary: OncologySummary): Promise<Uint8Array> =>
-  (await encodeCodec(WASM_MOD, summary)).bytes;
+function deepClone<T>(x: T): T {
+  return JSON.parse(JSON.stringify(x));
+}
 
 describe("oncology-mcode WASM static audit & CODEC-ABI v0.2 compliance", () => {
-  test("auditWasm reports 0 violations, 0 imports, integer-only ops, declared max memory 256 pages", () => {
+  test("auditWasm reports 0 violations, 0 imports, integer-only ops, 0 host paths, declared max memory 256 pages", () => {
     const res = auditWasm(WASM_BYTES, { mode: "codec" });
     expect(res.violations).toEqual([]);
     expect(res.memoryMaxPages).toBe(256);
     expect(WebAssembly.Module.imports(WASM_MOD)).toEqual([]);
     const exports = WebAssembly.Module.exports(WASM_MOD).map((e) => e.name).sort();
     expect(exports).toEqual(["memory", "shc_alloc", "shc_decode", "shc_encode", "shc_info"]);
+
+    // Verify no developer host paths leaked into WASM binary
+    const latin1 = new TextDecoder("latin1").decode(WASM_BYTES);
+    expect(latin1).not.toContain("/home/");
+    expect(latin1).not.toContain("/Users/");
   });
 
   test("shc_info() returns exact CODEC-ABI v0.2 metadata from static .rodata", async () => {
@@ -81,15 +99,16 @@ describe("oncology-mcode WASM static audit & CODEC-ABI v0.2 compliance", () => {
       bundleType: "collection",
       canonical: true,
       profileHints: [
+        P("bundle"),
         "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-primary-cancer-condition",
-        "http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genomics-report",
+        "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-genomic-variant",
       ],
       maxMemoryPages: 256,
       hasEncode: true,
     });
   });
 
-  test("codec.json matches compiled WASM SHA-256 and size", async () => {
+  test("codec.json matches compiled WASM SHA-256 and size", () => {
     const manifest = JSON.parse(readFileSync(new URL("./codec.json", import.meta.url), "utf8"));
     expect(manifest.name).toBe("oncology-mcode");
     expect(manifest.addressing).toBe("hash-addressed");
@@ -101,7 +120,7 @@ describe("oncology-mcode WASM static audit & CODEC-ABI v0.2 compliance", () => {
   });
 
   test("docs & model.d.ts contain 0 retired protocol terms", () => {
-    const files = ["README.md", "FORMAT.md", "MAPPING.md", "model.d.ts"];
+    const files = ["README.md", "FORMAT.md", "MAPPING.md", "model.d.ts", "profiles/README.md"];
     for (const f of files) {
       const text = readFileSync(new URL(`./${f}`, import.meta.url), "utf8");
       expect(checkSpecRetiredTerms(text)).toEqual([]);
@@ -109,17 +128,17 @@ describe("oncology-mcode WASM static audit & CODEC-ABI v0.2 compliance", () => {
   });
 });
 
-describe("oncology-mcode 4 showcase examples: round-trip, determinism, FHIR mCODE mapping", () => {
+describe("oncology-mcode 4 showcase examples: Full FHIR Lockdown round-trip, bit-for-bit idempotence, mCODE 4.0.0 conformance", () => {
   for (const id of EXAMPLE_IDS) {
-    test(`${id}: hash-addressed card round-trips deterministically through runCodec`, async () => {
-      const model = loadExample(id);
-      const wire = await encodeSummaryWasm(model);
+    test(`${id}: direct shc_encode({ bundle, shlink? }) -> shc_decode -> re-encode is bit-for-bit idempotent`, async () => {
+      const cardInput = loadExample(id);
+      const wire = await encodeWire(cardInput);
 
-      // Re-encode identical model -> byte-identical wire payload (canonical determinism)
-      expect(await encodeSummaryWasm(model)).toEqual(wire);
+      // Re-encode identical input -> byte-identical wire payload
+      expect(await encodeWire(cardInput)).toEqual(wire);
 
       // Hash-addressed card pack -> QR text -> parse -> runCodec
-      const packed = await packSha256Card(model);
+      const packed = await packSha256Card(cardInput);
       expect(packed.card[0]).toBe(0x00);
       expect(hex(packed.card.subarray(1, 33))).toBe(WASM_SHA256);
       expect(packed.qrVersionL).toBeLessThanOrEqual(20);
@@ -128,9 +147,23 @@ describe("oncology-mcode 4 showcase examples: round-trip, determinism, FHIR mCOD
       const run2 = await runCodec(WASM_MOD, wire);
       expect(run2.text).toBe(decoded.text);
 
+      // Full FHIR Lockdown: shc_decode ALWAYS emits {"bundle":...} or {"bundle":...,"shlink":...}
+      expect(decoded.text.startsWith('{"bundle":{"resourceType":"Bundle"')).toBe(true);
+      const env = JSON.parse(decoded.text) as { bundle: any; shlink?: any };
+      expect(cardInput.shlink ? Object.keys(env) : Object.keys(env)).toEqual(
+        cardInput.shlink ? ["bundle", "shlink"] : ["bundle"],
+      );
+
+      // Bit-for-bit idempotence: shc_encode(shc_decode(wire)) === wire
+      const reEnc = await callWasm("shc_encode", decoded.text);
+      expect(reEnc.status).toBe(0);
+      expect(reEnc.bytes).toEqual(wire);
+
       const bundle = decoded.bundle;
+      expect(() => validateBundle(bundle)).not.toThrow();
       expect(bundle.resourceType).toBe("Bundle");
       expect(bundle.type).toBe("collection");
+      expect(bundle.meta.profile).toEqual([P("bundle")]);
 
       // Strict sequential fullUrl: "resource:N" & id: "N"
       const entries = bundle.entry as any[];
@@ -142,102 +175,128 @@ describe("oncology-mcode 4 showcase examples: round-trip, determinism, FHIR mCOD
       // Patient at resource:0
       const pat = entries[0].resource;
       expect(pat.resourceType).toBe("Patient");
-      expect(pat.name[0].family).toBe(model.patient.family);
-      expect(pat.name[0].given).toEqual(model.patient.given);
-      expect(pat.birthDate).toBe(model.patient.birthDate);
-      if (model.patient.gender) expect(pat.gender).toBe(model.patient.gender);
+      expect(pat.meta.profile).toEqual([P("patient")]);
 
-      // SHLink presence matches model
-      if (model.shlink) {
-        expect(decoded.shlink).toEqual(model.shlink);
-        expect(decoded.text.startsWith('{"bundle":{"resourceType":"Bundle"')).toBe(true);
+      if (cardInput.shlink) {
+        expect(decoded.shlink).toEqual(cardInput.shlink);
       } else {
         expect(decoded.shlink).toBeUndefined();
-        expect(decoded.text.startsWith('{"resourceType":"Bundle"')).toBe(true);
       }
     });
   }
 
-  test("nsclc-egfr-targeted: verifies mCODE NSCLC, clinical TNM, metastases, EGFR/PD-L1/TMB, irAE Flag, SBRT, and SHLink", async () => {
-    const model = loadExample("nsclc-egfr-targeted");
-    const wire = await encodeSummaryWasm(model);
+  test("nsclc-egfr-targeted: mCODE 4.0.0 TNM hasMember[], GenomicVariant vs TumorMarkerTest, BodyStructure SBRT, irAE Flag, SHLink", async () => {
+    const cardInput = loadExample("nsclc-egfr-targeted");
+    const wire = await encodeWire(cardInput);
     const { bundle, shlink } = await runCodec(WASM_MOD, wire);
     const resources = bundle.entry.map((e: any) => e.resource);
+    const byUrl = new Map<string, any>(bundle.entry.map((e: any) => [e.fullUrl, e.resource]));
 
-    expect(shlink).toEqual(model.shlink);
+    expect(shlink).toEqual(cardInput.shlink);
 
-    // Practitioner & Organization
-    expect(resources.find((r: any) => r.resourceType === "Practitioner").name[0].text).toBe("Dr. Elena Vasquez, MD");
+    // Separate Practitioner and Organization
+    const prac = resources.find((r: any) => r.resourceType === "Practitioner");
     const org = resources.find((r: any) => r.resourceType === "Organization");
+    expect(prac.meta.profile).toEqual([P("practitioner")]);
+    expect(prac.name[0].text).toBe("Dr. Elena Vasquez, MD");
+    expect(org.meta.profile).toEqual([P("organization")]);
     expect(org.name).toBe("Pacific Thoracic Oncology Center");
     expect(org.telecom[0].value).toBe("+1-206-555-0148");
 
     // Primary cancer condition
-    const primary = resources.find((r: any) =>
-      r.resourceType === "Condition" &&
-      r.meta?.profile?.includes("http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-primary-cancer-condition"),
-    );
+    const primary = resources.find((r: any) => r.meta?.profile?.includes(P("primary-cancer-condition")));
     expect(primary.code.coding.some((c: any) => c.code === "C34.11")).toBe(true);
     expect(primary.code.coding.some((c: any) => c.code === "254637007")).toBe(true);
     expect(primary.code.text).toBe("Lung adenocarcinoma, acinar-predominant");
-    expect(primary.stage[0].summary.text).toBe("Stage IVA (cT2b cN2 cM1b)");
+    expect(primary.recorder.reference).toBe("resource:1"); // Practitioner only
 
-    // Clinical TNM Stage Group Observation (LOINC 21908-9 + 21905-5 / 21906-3 / 21907-1)
-    const tnm = resources.find((r: any) => r.resourceType === "Observation" && r.code.coding[0].code === "21908-9");
+    // Clinical TNM Stage Group Observation with hasMember[] (NOT component[])
+    const tnm = resources.find((r: any) => r.meta?.profile?.includes(P("tnm-stage-group")));
     expect(tnm).toBeDefined();
+    expect(tnm.code.coding[0].code).toBe("399537006");
+    expect(tnm.method.coding[0].code).toBe("897275008");
+    expect(tnm.method.coding[0].display).toContain("American Joint Committee on Cancer");
+    expect(tnm.valueCodeableConcept.coding[0].code).toBe("1222838008");
     expect(tnm.valueCodeableConcept.text).toBe("IVA");
-    expect(tnm.component.map((c: any) => c.code.coding[0].code)).toEqual(["21905-5", "21906-3", "21907-1"]);
-    expect(tnm.component.map((c: any) => c.valueCodeableConcept.text)).toEqual(["cT2b", "cN2", "cM1b"]);
+    expect(tnm.component).toBeUndefined();
+    expect(tnm.hasMember.length).toBe(3);
+
+    const memberObs = tnm.hasMember.map((m: any) => byUrl.get(m.reference));
+    expect(memberObs.map((o: any) => o.meta.profile[0])).toEqual([
+      P("tnm-primary-tumor"),
+      P("tnm-regional-nodes"),
+      P("tnm-distant-metastases"),
+    ]);
+    expect(memberObs.map((o: any) => o.valueCodeableConcept.text)).toEqual(["cT2b", "cN2", "cM1b"]);
 
     // Metastatic Conditions (bone, brain)
-    const secondary = resources.filter((r: any) =>
-      r.resourceType === "Condition" &&
-      r.meta?.profile?.includes("http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-secondary-cancer-condition"),
-    );
+    const secondary = resources.filter((r: any) => r.meta?.profile?.includes(P("secondary-cancer-condition")));
     expect(secondary.length).toBe(2);
     expect(secondary.map((s: any) => s.bodySite[0].text)).toEqual(["bone", "brain"]);
 
-    // ECOG & Karnofsky
-    const ecog = resources.find((r: any) => r.resourceType === "Observation" && r.code.coding[0].code === "89247-1");
+    // ECOG & Karnofsky with category=exam and exact LOINC LL529-9 display
+    const ecog = resources.find((r: any) => r.meta?.profile?.includes(P("ecog-performance-status")));
+    expect(ecog.category[0].coding[0].code).toBe("exam");
     expect(ecog.valueInteger).toBe(1);
-    const kps = resources.find((r: any) => r.resourceType === "Observation" && r.code.coding[0].code === "89243-0");
+    expect(ecog.interpretation[0].coding[0].code).toBe("LA9623-5");
+    expect(ecog.interpretation[0].coding[0].display).toContain("light house work, office work");
+    const kps = resources.find((r: any) => r.meta?.profile?.includes(P("karnofsky-performance-status")));
+    expect(kps.category[0].coding[0].code).toBe("exam");
     expect(kps.valueInteger).toBe(80);
 
-    // Biomarkers (EGFR 69548-6, PD-L1 85147-7, TMB 94076-7, ALK, KRAS)
-    const markers = resources.filter((r: any) =>
-      r.resourceType === "Observation" &&
-      r.meta?.profile?.includes("http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-tumor-marker-test"),
-    );
-    expect(markers.length).toBe(5);
-    const egfr = markers.find((m: any) => m.code.text === "EGFR");
+    // Genomic Variants (EGFR, ALK, KRAS) vs Tumor Marker Tests (PD-L1, TMB)
+    const variants = resources.filter((r: any) => r.meta?.profile?.includes(P("genomic-variant")));
+    const markers = resources.filter((r: any) => r.meta?.profile?.includes(P("tumor-marker-test")));
+    expect(variants.length).toBe(3);
+    expect(markers.length).toBe(2);
+
+    const egfr = variants.find((v: any) => v.code.text === "EGFR");
     expect(egfr.code.coding[0].code).toBe("69548-6");
+    expect(egfr.valueCodeableConcept.coding[0].code).toBe("LA9633-4");
+    expect(egfr.component[0].code.coding[0].code).toBe("48018-6");
+    expect(egfr.component[0].valueCodeableConcept.coding[0].system).toBe(HGNC);
     expect(egfr.component[0].valueCodeableConcept.coding[0].code).toBe("HGNC:3236");
-    expect(egfr.component[1].valueString).toBe("p.L858R (exon 21)");
+    expect(egfr.note[0].text).toBe("p.L858R (exon 21)");
+
     expect(markers.find((m: any) => m.code.text === "PD-L1").code.coding[0].code).toBe("85147-7");
     expect(markers.find((m: any) => m.code.text === "TMB").code.coding[0].code).toBe("94076-7");
 
     // Emergency immunotherapy Flag (codec-derived)
     const flags = resources.filter((r: any) => r.resourceType === "Flag");
     expect(flags.length).toBe(1);
+    expect(flags[0].meta.profile).toEqual([P("immunotherapy-flag")]);
     expect(flags[0].meta.tag[0].code).toBe("codec-derived");
     expect(flags[0].code.text).toContain("IMMUNOTHERAPY ALERT");
     expect(flags[0].code.text).toContain("Pembrolizumab + Carboplatin + Pemetrexed");
 
-    // Cranial SBRT Procedure (2700 cGy = 27 Gy in 3 fractions)
-    const rad = resources.find((r: any) =>
-      r.resourceType === "Procedure" && r.code.coding?.[0]?.code === "1287742003",
+    // Cranial SBRT Procedure (SNOMED#1217123003, BodyStructure volume, 2700 cGy + 27 Gy note)
+    const rad = resources.find((r: any) => r.meta?.profile?.includes(P("radiotherapy-course-summary")));
+    expect(rad.code.coding[0].code).toBe("1217123003");
+    const doseExt = rad.extension.find((e: any) =>
+      e.url.endsWith("mcode-radiotherapy-dose-delivered-to-volume"),
     );
-    expect(rad.note[0].text).toContain("27 Gy (2700 cGy) in 3 fractions (sbrt)");
+    const volSub = doseExt.extension.find((e: any) => e.url === "volume");
+    const totalDoseSub = doseExt.extension.find((e: any) => e.url === "totalDoseDelivered");
+    expect(totalDoseSub.valueQuantity).toEqual({ value: 2700, unit: "cGy", system: "http://unitsofmeasure.org", code: "cGy" });
+    const volRes = byUrl.get(volSub.valueReference.reference);
+    expect(volRes.resourceType).toBe("BodyStructure");
+    expect(volRes.meta.profile).toEqual([P("radiotherapy-volume")]);
+    expect(rad.note[0].text).toContain("27 Gy (2700 cGy) in 3 fractions");
   });
 
-  test("breast-cancer-survivorship: verifies pathologic staging (21902-2), ER/PR/HER2, cardiotoxic note, IMRT 50 Gy, R0 surgery", async () => {
-    const model = loadExample("breast-cancer-survivorship");
-    const { bundle } = await runCodec(WASM_MOD, await encodeSummaryWasm(model));
+  test("breast-cancer-survivorship: pathologic TNM hasMember[], ER/PR/HER2, cardiotoxic note, IMRT 50 Gy, R0 surgery", async () => {
+    const cardInput = loadExample("breast-cancer-survivorship");
+    const { bundle } = await runCodec(WASM_MOD, await encodeWire(cardInput));
     const resources = bundle.entry.map((e: any) => e.resource);
+    const byUrl = new Map<string, any>(bundle.entry.map((e: any) => [e.fullUrl, e.resource]));
 
-    const tnm = resources.find((r: any) => r.resourceType === "Observation" && r.code.coding[0].code === "21902-2");
-    expect(tnm).toBeDefined();
-    expect(tnm.component.map((c: any) => c.code.coding[0].code)).toEqual(["21899-0", "21900-6", "21901-4"]);
+    const tnm = resources.find((r: any) => r.meta?.profile?.includes(P("tnm-stage-group")));
+    expect(tnm.code.coding[0].code).toBe("399588009"); // pathologic
+    expect(tnm.hasMember.map((m: any) => byUrl.get(m.reference).code.coding[0].code)).toEqual([
+      "384625004",
+      "371494008",
+      "371497001",
+    ]);
 
     const er = resources.find((r: any) => r.resourceType === "Observation" && r.code.coding[0].code === "85337-4");
     const pr = resources.find((r: any) => r.resourceType === "Observation" && r.code.coding[0].code === "85339-0");
@@ -250,25 +309,26 @@ describe("oncology-mcode 4 showcase examples: round-trip, determinism, FHIR mCOD
     expect(act.note.some((n: any) => n.text.includes("Doxorubicin 240 mg/m2"))).toBe(true);
     expect(resources.filter((r: any) => r.resourceType === "Flag").length).toBe(0);
 
-    const imrt = resources.find((r: any) => r.resourceType === "Procedure" && r.code.coding?.[0]?.code === "1287742003");
-    expect(imrt.note[0].text).toContain("50 Gy (5000 cGy) in 25 fractions (external-beam-imrt)");
+    const imrt = resources.find((r: any) => r.meta?.profile?.includes(P("radiotherapy-course-summary")));
+    expect(imrt.note[0].text).toContain("50 Gy (5000 cGy) in 25 fractions");
 
-    const surg = resources.find((r: any) => r.resourceType === "Procedure" && r.category?.coding?.[0]?.code === "387713003");
+    const surg = resources.find((r: any) => r.meta?.profile?.includes(P("surgical-procedure")));
     expect(surg.outcome.coding[0].code).toBe("55182004");
     expect(surg.outcome.text).toBe("r0-clear");
   });
 
-  test("colorectal-msi-h-immunotherapy: verifies MSI 81695-9, BRAF V600E, stopped + toxicity statusReason, active irAE Flag", async () => {
-    const model = loadExample("colorectal-msi-h-immunotherapy");
-    const { bundle } = await runCodec(WASM_MOD, await encodeSummaryWasm(model));
+  test("colorectal-msi-h-immunotherapy: MSI 81695-9, BRAF genomic variant, stopped + toxicity, active irAE Flag", async () => {
+    const cardInput = loadExample("colorectal-msi-h-immunotherapy");
+    const { bundle } = await runCodec(WASM_MOD, await encodeWire(cardInput));
     const resources = bundle.entry.map((e: any) => e.resource);
 
     const msi = resources.find((r: any) => r.resourceType === "Observation" && r.code.coding[0].code === "81695-9");
-    expect(msi.valueCodeableConcept.text).toBe("high");
+    expect(msi.valueCodeableConcept.coding[0].code).toBe("LA26203-2");
+    expect(msi.valueCodeableConcept.text).toBe("msi-h");
 
     const folfox = resources.find((r: any) => r.resourceType === "MedicationStatement" && r.medicationCodeableConcept.text.startsWith("FOLFOX"));
     expect(folfox.status).toBe("stopped");
-    expect(folfox.statusReason[0].coding[0].code).toBe("281647001");
+    expect(folfox.statusReason[0].coding[0].code).toBe("407563006");
     expect(folfox.statusReason[0].text).toBe("toxicity");
 
     const flags = resources.filter((r: any) => r.resourceType === "Flag");
@@ -277,440 +337,229 @@ describe("oncology-mcode 4 showcase examples: round-trip, determinism, FHIR mCOD
   });
 });
 
-describe("oncology-mcode edge cases: all sites, custom escapes, fractional Gy, partial dates, UTF-8", () => {
-  test("all 24 cancer sites and all 15 stage groups encode and decode cleanly", async () => {
-    const sites: CancerSite[] = [
-      "breast", "lung-nsclc", "lung-sclc", "colorectal", "prostate", "melanoma",
-      "pancreatic", "ovarian", "endometrial", "bladder", "renal", "thyroid",
-      "lymphoma-dlbcl", "lymphoma-hodgkin", "leukemia-aml", "leukemia-cll",
-      "myeloma", "glioblastoma", "head-neck", "gastric", "esophageal",
-      "hepatocellular", "sarcoma", "other",
-    ];
-    const stages: StageGroup[] = [
-      "0", "I", "IA", "IB", "II", "IIA", "IIB", "III", "IIIA", "IIIB", "IIIC",
-      "IV", "IVA", "IVB", "unknown",
-    ];
-    for (let i = 0; i < sites.length; i++) {
-      const summary: OncologySummary = {
-        patient: { family: "Test", given: ["Alex"], birthDate: "1980" },
-        primaryCancer: {
-          site: sites[i]!,
-          diagnosisDate: i % 2 === 0 ? "2025-06" : "2025-06-15",
-          clinicalStatus: "active",
-          staging: {
-            stageGroup: stages[i % stages.length]!,
-            stagingKind: i % 2 === 0 ? "clinical" : "pathologic",
-          },
-        },
-      };
-      const wire = await encodeSummaryWasm(summary);
-      const { bundle } = await runCodec(WASM_MOD, wire);
-      expect(bundle.entry.length).toBe(3);
-    }
+describe("oncology-mcode Full FHIR Lockdown strict rejection & edge-case coverage", () => {
+  test("accepts optional Bundle.identifier and Bundle.timestamp, folds them cleanly, and round-trips bit-for-bit", async () => {
+    const card = deepClone(loadExample("minimal-early-prostate"));
+    card.bundle.identifier = { system: "urn:ietf:rfc:3986", value: "urn:uuid:11111111-2222-4333-8444-555555555555" };
+    card.bundle.timestamp = "2026-03-04T15:30:00Z";
+
+    const enc = await encodeCardWasm(card);
+    expect(enc.status).toBe(ST.OK);
+    const dec = await decodeWireWasm(enc.bytes);
+    expect(dec.status).toBe(ST.OK);
+    const out = JSON.parse(dec.text) as Shc2OncologyMcodeCardContents;
+    expect(out.bundle.identifier).toBeUndefined();
+    expect(out.bundle.timestamp).toBeUndefined();
+
+    const reEnc = await encodeCardWasm(dec.text);
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(enc.bytes);
   });
 
-  test("custom escapes (other site + custom biomarker + custom metastatic site), fractional Gy, and UTF-8 names", async () => {
-    const summary: OncologySummary = {
-      patient: { family: "García-Müller", given: ["José", "Renée"], birthDate: "1974-02-28", gender: "other" },
-      oncologist: { phone: "+41-44-555-0199" },
-      primaryCancer: {
-        site: "other",
-        icd10Code: "C45.0",
-        snomedCode: "62064005",
-        histology: "Epithelioid pleural mesothelioma",
-        laterality: "bilateral",
-        diagnosisDate: "2024-09",
-        clinicalStatus: "recurrence",
-        metastaticSites: ["pleura", "chest wall (custom)"],
-      },
-      biomarkers: [
-        { geneOrMarker: "BAP1", status: "mutated", variantOrValue: "loss of nuclear expression" },
-        { geneOrMarker: "NTRK", status: "fusion", variantOrValue: "ETV6-NTRK3" },
-      ],
-      regimens: [
-        {
-          name: "Nivolumab + Ipilimumab",
-          intent: "palliative",
-          status: "stopped",
-          statusReason: "progression",
-          startDate: "2024-10",
-          endDate: "2025-04",
-          immunotherapyAlert: true,
-        },
-      ],
-      radiation: [
-        {
-          targetSite: "Right hemithorax",
-          modality: "proton",
-          totalDoseCgy: 5040,
-          fractions: 28,
-          startDate: "2025-05-01",
-        },
-      ],
-      surgeries: [
-        { procedure: "Pleurectomy/decortication", date: "2024-09-20", margins: "r1-microscopic" },
-      ],
+  test("handles UTF-8 names, fractional Gy (5040 cGy -> 50.4 Gy), custom CodeableConcept escapes, and R1/R2 margins", async () => {
+    const card = deepClone(loadExample("breast-cancer-survivorship"));
+    const pat = card.bundle.entry[0]!.resource as any;
+    pat.name = [{ family: "García-Müller", given: ["José", "Renée"] }];
+    pat.gender = "other";
+
+    // Fractional Gy radiation (5040 cGy = 50.4 Gy, ongoing without end date)
+    const rad = card.bundle.entry.find((e) => e.resource.meta?.profile?.includes(P("radiotherapy-course-summary")))!.resource as any;
+    rad.status = "in-progress";
+    rad.performedPeriod = { start: "2025-05-01" };
+    const doseExt = rad.extension.find((e: any) => e.url.endsWith("mcode-radiotherapy-dose-delivered-to-volume"));
+    doseExt.extension.find((e: any) => e.url === "totalDoseDelivered").valueQuantity.value = 5040;
+    doseExt.extension.find((e: any) => e.url === "fractionsDelivered").valueUnsignedInt = 28;
+    rad.extension.find((e: any) => e.url.endsWith("mcode-radiotherapy-sessions")).valueUnsignedInt = 28;
+    delete rad.note;
+
+    // R1 surgical margin (1222639002)
+    const surg = card.bundle.entry.find((e) => e.resource.meta?.profile?.includes(P("surgical-procedure")))!.resource as any;
+    surg.outcome = { coding: [{ system: SNOMED, code: "1222639002", display: "R1 (AJCC)" }], text: "r1-microscopic" };
+
+    const enc = await encodeCardWasm(card);
+    expect(enc.status, enc.text).toBe(ST.OK);
+    const dec = await decodeWireWasm(enc.bytes);
+    expect(dec.status).toBe(ST.OK);
+    const out = JSON.parse(dec.text) as Shc2OncologyMcodeCardContents;
+    const outPat = out.bundle.entry[0]!.resource as any;
+    expect(outPat.name[0].family).toBe("García-Müller");
+    expect(outPat.name[0].given).toEqual(["José", "Renée"]);
+    const outRad = out.bundle.entry.find((e) => e.resource.meta?.profile?.includes(P("radiotherapy-course-summary")))!.resource as any;
+    expect(outRad.status).toBe("in-progress");
+    expect(outRad.note[0].text).toContain("50.4 Gy (5040 cGy) in 28 fractions");
+    const outSurg = out.bundle.entry.find((e) => e.resource.meta?.profile?.includes(P("surgical-procedure")))!.resource as any;
+    expect(outSurg.outcome.coding[0].code).toBe("1222639002");
+
+    // Bit-for-bit idempotence
+    const reEnc = await encodeCardWasm(dec.text);
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(enc.bytes);
+  });
+
+  test("rejects bare Bundle, empty {}, link-only, unknown keys, duplicate keys, entered-in-error, contained, primitive ext, tampered Flag", async () => {
+    const base = loadExample("minimal-early-prostate");
+    const nsclc = loadExample("nsclc-egfr-targeted");
+
+    // 1. Bare Bundle (not wrapped in { bundle })
+    expect((await encodeCardWasm(JSON.stringify(base.bundle))).status).toBe(ST.MALFORMED);
+    // 2. Empty object & malformed JSON
+    for (const bad of ["", "{", "{}", "[]", "null"]) {
+      expect((await encodeCardWasm(bad)).status).toBe(ST.MALFORMED);
+    }
+    // 3. Link-only envelope (bundle is required)
+    expect((await encodeCardWasm(JSON.stringify({ shlink: nsclc.shlink }))).status).toBe(ST.MALFORMED);
+    // 4. Unknown top-level key
+    expect((await encodeCardWasm(JSON.stringify({ ...base, extra: true }))).status).toBe(ST.MALFORMED);
+    // 5. Duplicate JSON key
+    const dupJson = JSON.stringify(base).replace('"type":"collection"', '"type":"collection","type":"collection"');
+    expect((await encodeCardWasm(dupJson)).status).toBe(ST.MALFORMED);
+
+    // 6. entered-in-error MedicationStatement
+    const errMed = deepClone(nsclc);
+    const med = errMed.bundle.entry.find((e) => e.resource.resourceType === "MedicationStatement")!.resource as any;
+    med.status = "entered-in-error";
+    expect((await encodeCardWasm(errMed)).status).toBe(ST.MALFORMED);
+
+    // 7. Contained resource
+    const withContained = deepClone(base);
+    (withContained.bundle.entry[0]!.resource as any).contained = [{ resourceType: "Patient", id: "c1" }];
+    expect((await encodeCardWasm(withContained)).status).toBe(ST.MALFORMED);
+
+    // 8. Primitive extension (_birthDate)
+    const withPrimExt = deepClone(base);
+    (withPrimExt.bundle.entry[0]!.resource as any)._birthDate = {
+      extension: [{ url: "http://hl7.org/fhir/StructureDefinition/data-absent-reason", valueCode: "unknown" }],
     };
-    const wire = await encodeSummaryWasm(summary);
-    const { bundle } = await runCodec(WASM_MOD, wire);
-    const resources = bundle.entry.map((e: any) => e.resource);
+    expect((await encodeCardWasm(withPrimExt)).status).toBe(ST.MALFORMED);
 
-    expect(resources[0].name[0].family).toBe("García-Müller");
-    const rad = resources.find((r: any) => r.resourceType === "Procedure" && r.code.coding?.[0]?.code === "1287742003");
-    expect(rad.status).toBe("in-progress");
-    expect(rad.note[0].text).toContain("50.4 Gy (5040 cGy) in 28 fractions (proton)");
+    // 9. Unauthorized extension
+    const withExt = deepClone(base);
+    (withExt.bundle.entry[0]!.resource as any).extension = [
+      { url: "https://lab.smarthealth.cards/StructureDefinition/unknown-ext", valueString: "x" },
+    ];
+    expect((await encodeCardWasm(withExt)).status).toBe(ST.MALFORMED);
 
-    const bap1 = resources.find((r: any) => r.resourceType === "Observation" && r.code.text === "BAP1");
-    expect(bap1.code.coding[0].code).toBe("69548-6");
+    // 10. Tampered codec-derived Flag (wrong subject)
+    const badFlag = deepClone(nsclc);
+    const flag = badFlag.bundle.entry.find((e) => e.resource.resourceType === "Flag")!.resource as any;
+    flag.subject = { reference: "resource:1" };
+    expect((await encodeCardWasm(badFlag)).status).toBe(ST.MALFORMED);
 
-    const reg = resources.find((r: any) => r.resourceType === "MedicationStatement");
-    expect(reg.status).toBe("stopped");
-    expect(reg.statusReason[0].coding[0].code).toBe("271299001");
-    expect(reg.statusReason[0].text).toBe("progression");
+    // 11. Tampered codec-derived Flag (wrong text)
+    const badFlagText = deepClone(nsclc);
+    const flag2 = badFlagText.bundle.entry.find((e) => e.resource.resourceType === "Flag")!.resource as any;
+    flag2.code.text = "Tampered alert text";
+    expect((await encodeCardWasm(badFlagText)).status).toBe(ST.MALFORMED);
+
+    // 12. Condition.recorder pointing to Organization (FHIR R4 forbids Organization on Condition.recorder)
+    const badRecorder = deepClone(nsclc);
+    const prim = badRecorder.bundle.entry.find((e) => e.resource.meta?.profile?.includes(P("primary-cancer-condition")))!.resource as any;
+    prim.recorder = { reference: "resource:2" }; // Organization
+    expect((await encodeCardWasm(badRecorder)).status).toBe(ST.MALFORMED);
+
+    // 13. Non-cGy doseDeliveredToVolume
+    const badDoseUnit = deepClone(nsclc);
+    const rad = badDoseUnit.bundle.entry.find((e) => e.resource.meta?.profile?.includes(P("radiotherapy-course-summary")))!.resource as any;
+    const doseExt = rad.extension.find((e: any) => e.url.endsWith("mcode-radiotherapy-dose-delivered-to-volume"));
+    doseExt.extension.find((e: any) => e.url === "totalDoseDelivered").valueQuantity.code = "Gy";
+    expect((await encodeCardWasm(badDoseUnit)).status).toBe(ST.MALFORMED);
+  });
+});
+
+describe("oncology-mcode budget policy (Track 1C clinical safety invariants)", () => {
+  test("drop-optional-notes strips cycle counts while strictly preserving cumulative cardiotoxic notes", async () => {
+    const breast = loadExample("breast-cancer-survivorship");
+    const step = BUDGET_STEPS.find((s) => s.id === "drop-optional-notes")!;
+    expect(step).toBeDefined();
+    const res = step.apply(breast);
+    expect(res.changed).toBe(true);
+
+    const act = res.model.bundle.entry.find(
+      (e) => e.resource.resourceType === "MedicationStatement" && (e.resource as any).medicationCodeableConcept.text.startsWith("AC-T"),
+    )!.resource as any;
+    expect(act.note.length).toBe(1);
+    expect(act.note[0].text).toContain("Cardiotoxic cumulative dose:");
+    expect(act.note[0].text).toContain("Doxorubicin 240 mg/m2");
+
+    // Reduced bundle MUST remain valid closed FHIR and encode cleanly
+    const enc = await encodeCardWasm(res.model);
+    expect(enc.status, enc.text).toBe(ST.OK);
   });
 
-  test("Bucket A: complete FHIR R4 condition-clinical (6 codes), medication-statement-status (8 codes), statusReason (5 built-in + CC), and 15 BiomarkerStatus codes", async () => {
-    const clinicalStatuses: CancerClinicalStatus[] = [
-      "active", "recurrence", "relapse", "inactive", "remission", "resolved",
-    ];
-    for (const cs of clinicalStatuses) {
-      const summary: OncologySummary = {
-        patient: { family: "StatusTest", given: ["Pat"], birthDate: "1970-01-01" },
-        primaryCancer: { site: "breast", diagnosisDate: "2024-01-01", clinicalStatus: cs },
-      };
-      const wire = await encodeSummaryWasm(summary);
-      expect(await encodeSummaryWasm(summary)).toEqual(wire);
-      const { bundle } = await runCodec(WASM_MOD, wire);
-      const cond = bundle.entry[1].resource;
-      expect(cond.clinicalStatus.coding[0].system).toBe("http://terminology.hl7.org/CodeSystem/condition-clinical");
-      expect(cond.clinicalStatus.coding[0].code).toBe(cs);
-    }
-
-    const therapyStatuses: TherapyStatus[] = [
-      "active", "completed", "entered-in-error", "intended", "stopped", "on-hold", "unknown", "not-taken",
-    ];
-    const stopReasons: TherapyStopReason[] = [
-      "toxicity", "progression", "patient-preference", "completed-protocol", "surgical-pause",
-    ];
-    const expectedReasonCodes = ["281647001", "271299001", "182895007", "182992009", "385655000"];
-
-    const bioStatuses: BiomarkerStatus[] = [
-      "positive", "negative", "amplified", "mutated", "fusion", "high", "low", "equivocal", "not-detected",
-      "wild-type", "methylated", "unmethylated", "mss", "dmmr", "pmmr",
-    ];
-
-    const summary: OncologySummary = {
-      patient: { family: "CompleteR4", given: ["Jordan"], birthDate: "1968-05-12" },
-      primaryCancer: { site: "glioblastoma", diagnosisDate: "2025-01-10", clinicalStatus: "relapse" },
-      biomarkers: bioStatuses.map((status, idx) => ({
-        geneOrMarker: idx === 10 ? "MGMT" : idx === 12 ? "MSI" : idx === 9 ? "KRAS" : `M${idx}`,
-        status,
-      })),
-      regimens: [
-        ...therapyStatuses.map((status, idx) => ({
-          name: `Drug-${status}`,
-          intent: "palliative" as const,
+  test("keep-active-and-recent-regimens preserves active, on-hold, intended + most recent historical regimen and prunes orphaned Flags", async () => {
+    const nsclc = deepClone(loadExample("nsclc-egfr-targeted"));
+    const primEntry = nsclc.bundle.entry.find((e) => e.resource.meta?.profile?.includes(P("primary-cancer-condition")))!;
+    // Add an intended future regimen and an older historical regimen (total = 4 regimens -> triggers > 3 pruning)
+    const addMed = (status: string, name: string, start: string, end?: string) => {
+      const idx = nsclc.bundle.entry.length;
+      nsclc.bundle.entry.push({
+        fullUrl: `resource:${idx}`,
+        resource: {
+          resourceType: "MedicationStatement",
+          id: String(idx),
+          meta: { profile: [P("medication-statement")] },
+          extension: [
+            {
+              url: "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent",
+              valueCodeableConcept: { coding: [{ system: SNOMED, code: "363676003", display: "Palliative - procedure intent" }], text: "palliative" },
+            },
+          ],
           status,
-          statusReason: idx < stopReasons.length ? stopReasons[idx] : undefined,
-          startDate: "2025-02-01",
-        })),
-        {
-          name: "Drug-CC-Reason-Coded",
-          intent: "adjuvant",
-          status: "on-hold",
-          statusReason: {
-            coding: [{ system: "http://snomed.info/sct", code: "407563006", display: "Treatment not tolerated" }],
-            text: "Grade 3 neutropenia",
-          },
-          startDate: "2025-03-01",
-        },
-        {
-          name: "Drug-CC-Reason-TextOnly",
-          intent: "maintenance",
-          status: "not-taken",
-          statusReason: { text: "Deferred pending dental clearance" },
-          startDate: "2025-04-01",
-        },
-      ],
+          medicationCodeableConcept: { text: name },
+          subject: { reference: "resource:0" },
+          effectivePeriod: end ? { start, end } : { start },
+          reasonReference: [{ reference: primEntry.fullUrl }],
+        } as any,
+      });
     };
+    addMed("completed", "Old Prior Chemo", "2023-01-01", "2023-06-01");
+    addMed("intended", "Amivantamab + Lazertinib (planned next-line)", "2026-06-01");
 
-    const wire = await encodeSummaryWasm(summary);
-    expect(await encodeSummaryWasm(summary)).toEqual(wire);
-    const { bundle } = await runCodec(WASM_MOD, wire);
-    const resources = bundle.entry.map((e: any) => e.resource);
+    const step = BUDGET_STEPS.find((s) => s.id === "keep-active-and-recent-regimens")!;
+    const res = step.apply(nsclc);
+    expect(res.changed).toBe(true);
+    const meds = res.model.bundle.entry
+      .filter((e) => e.resource.resourceType === "MedicationStatement")
+      .map((e) => e.resource as any);
+    expect(meds.length).toBe(3);
+    expect(meds.some((m) => m.status === "active")).toBe(true);
+    expect(meds.some((m) => m.status === "intended")).toBe(true);
+    expect(meds.some((m) => m.medicationCodeableConcept.text.startsWith("Pembrolizumab"))).toBe(true);
+    expect(meds.some((m) => m.medicationCodeableConcept.text === "Old Prior Chemo")).toBe(false);
 
-    const cond = resources.find((r: any) => r.resourceType === "Condition");
-    expect(cond.clinicalStatus.coding[0].code).toBe("relapse");
-
-    const markers = resources.filter((r: any) => r.resourceType === "Observation");
-    expect(markers.length).toBe(15);
-    expect(markers.map((m: any) => m.valueCodeableConcept.text)).toEqual(bioStatuses);
-    expect(markers[9].valueCodeableConcept.coding[0].code).toBe("C62195"); // wild-type
-    expect(markers[10].valueCodeableConcept.coding[0].code).toBe("LA6576-8"); // methylated
-    expect(markers[11].valueCodeableConcept.coding[0].code).toBe("LA6577-6"); // unmethylated
-    expect(markers[12].valueCodeableConcept.coding[0].code).toBe("LA14122-8"); // mss
-    expect(markers[13].valueCodeableConcept.coding[0].code).toBe("C136712"); // dmmr
-    expect(markers[14].valueCodeableConcept.coding[0].code).toBe("17621005"); // pmmr
-
-    const meds = resources.filter((r: any) => r.resourceType === "MedicationStatement");
-    expect(meds.length).toBe(10);
-    expect(meds.slice(0, 8).map((m: any) => m.status)).toEqual(therapyStatuses);
-    for (let i = 0; i < stopReasons.length; i++) {
-      expect(meds[i].statusReason[0].coding[0].code).toBe(expectedReasonCodes[i]);
-      expect(meds[i].statusReason[0].text).toBe(stopReasons[i]);
-    }
-    expect(meds[5].statusReason).toBeUndefined();
-    // Coded statusReason escape
-    expect(meds[8].status).toBe("on-hold");
-    expect(meds[8].statusReason[0]).toEqual({
-      coding: [{ system: "http://snomed.info/sct", code: "407563006", display: "Treatment not tolerated" }],
-      text: "Grade 3 neutropenia",
-    });
-    // Text-only statusReason escape (zero fake URIs, no coding array)
-    expect(meds[9].status).toBe("not-taken");
-    expect(meds[9].statusReason[0]).toEqual({ text: "Deferred pending dental clearance" });
-    expect(meds[9].statusReason[0].coding).toBeUndefined();
+    const enc = await encodeCardWasm(res.model);
+    expect(enc.status, enc.text).toBe(ST.OK);
   });
+});
 
-  test("Bucket B: coded AND text-only CodeableConcept escapes across ALL 7 fields (+ bodySite) with zero fake URIs", async () => {
-    // 1. Coded CodeableConcept escapes on all 7 fields + bodySite
-    const codedSummary: OncologySummary = {
-      patient: { family: "EscapeCoded", given: ["Maya"], birthDate: "1979-10-03", gender: "female" },
-      primaryCancer: {
-        site: {
-          coding: [
-            { system: "http://snomed.info/sct", code: "253001006", display: "Merkel cell carcinoma" },
-            { system: "http://hl7.org/fhir/sid/icd-10-cm", code: "C4A.39", display: "Merkel cell carcinoma of other parts of face" },
-            { system: "http://hl7.org/fhir/sid/icd-o-3", code: "8247/3", display: "Merkel cell carcinoma" },
-            { system: "https://example.org/local-registry", code: "MCC-01" },
-          ],
-          text: "Merkel cell carcinoma",
-        },
-        bodySite: {
-          coding: [
-            { system: "http://snomed.info/sct", code: "73897004", display: "Skin structure of face" },
-            { system: "http://hl7.org/fhir/sid/icd-o-3", code: "C44.3", display: "Skin of other and unspecified parts of face" },
-          ],
-          text: "Left malar cheek skin",
-        },
-        laterality: {
-          coding: [{ system: "http://snomed.info/sct", code: "66459002", display: "Unilateral" }],
-          text: "Unilateral (left cheek)",
-        },
-        diagnosisDate: "2025-07-01",
-        clinicalStatus: "inactive",
-        staging: {
-          stageGroup: {
-            coding: [{ system: "http://snomed.info/sct", code: "1222749003", display: "Stage IA1" }],
-            text: "IA1",
-          },
-          tCategory: "pT1a1",
-          nCategory: "pN0",
-          mCategory: "cM0",
-          stagingKind: "pathologic",
-        },
-      },
-      biomarkers: [
-        {
-          geneOrMarker: "MCPyV",
-          status: {
-            coding: [{ system: "http://loinc.org", code: "LA26203-2", display: "MSI-H" }],
-            text: "Strongly positive (IHC 3+)",
-          },
-        },
-      ],
-      regimens: [
-        {
-          name: "Avelumab 800 mg IV q2w",
-          intent: {
-            coding: [{ system: "http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl", code: "C15675", display: "Consolidation Therapy" }],
-            text: "Consolidation",
-          },
-          status: "active",
-          startDate: "2025-08-01",
-          immunotherapyAlert: true,
-        },
-      ],
-      radiation: [
-        {
-          targetSite: "Left cheek surgical bed",
-          modality: {
-            coding: [{ system: "http://snomed.info/sct", code: "1156505006", display: "External beam radiation therapy using electrons" }],
-            text: "Electron beam therapy",
-          },
-          totalDoseCgy: 5400,
-          fractions: 27,
-          startDate: "2025-08-15",
-          endDate: "2025-09-22",
-        },
-      ],
-      surgeries: [
-        {
-          procedure: "Wide local excision of left cheek lesion",
-          date: "2025-07-14",
-          margins: {
-            coding: [{ system: "http://snomed.info/sct", code: "395707006", display: "Surgical margin close to tumor" }],
-            text: "Close (< 1 mm)",
-          },
-        },
-      ],
-    };
+describe("viewer/src/plugins/oncology-mcode.ts rendering & XSS invariants", () => {
+  test("renders mCODE 4.0.0 hasMember[] TNM, GenomicVariant/TumorMarkerTest, RT Gy dose, and escapes hostile HTML/URLs", async () => {
+    const nsclc = loadExample("nsclc-egfr-targeted");
+    const { bundle } = await runCodec(WASM_MOD, await encodeWire(nsclc));
 
-    const wire1 = await encodeSummaryWasm(codedSummary);
-    expect(await encodeSummaryWasm(codedSummary)).toEqual(wire1);
-    const { bundle: b1 } = await runCodec(WASM_MOD, wire1);
-    const r1 = b1.entry.map((e: any) => e.resource);
+    expect(oncologyMcodePlugin.canRender(bundle)).toBeGreaterThan(0);
+    const view = oncologyMcodePlugin.render({ bundle, metaLine: "oncology-mcode" } as any);
+    expect(view.html).toContain("Stage IVA");
+    expect(view.html).toContain("cT2b · cN2 · cM1b");
+    expect(view.html).toContain("EGFR");
+    expect(view.html).toContain("p.L858R (exon 21)");
+    expect(view.html).toContain("27 Gy");
+    expect(view.html).toContain("IMMUNOTHERAPY ALERT");
 
-    const cond1 = r1.find((r: any) => r.resourceType === "Condition");
-    expect(cond1.clinicalStatus.coding[0].code).toBe("inactive");
-    expect(cond1.code).toEqual({
-      coding: [
-        { system: "http://snomed.info/sct", code: "253001006", display: "Merkel cell carcinoma" },
-        { system: "http://hl7.org/fhir/sid/icd-10-cm", code: "C4A.39", display: "Merkel cell carcinoma of other parts of face" },
-        { system: "http://hl7.org/fhir/sid/icd-o-3", code: "8247/3", display: "Merkel cell carcinoma" },
-        { system: "https://example.org/local-registry", code: "MCC-01" },
-      ],
-      text: "Merkel cell carcinoma",
-    });
-    expect(cond1.bodySite[0]).toEqual({
-      extension: [{
-        url: "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-laterality-qualifier",
-        valueCodeableConcept: {
-          coding: [{ system: "http://snomed.info/sct", code: "66459002", display: "Unilateral" }],
-          text: "Unilateral (left cheek)",
-        },
-      }],
-      coding: [
-        { system: "http://snomed.info/sct", code: "73897004", display: "Skin structure of face" },
-        { system: "http://hl7.org/fhir/sid/icd-o-3", code: "C44.3", display: "Skin of other and unspecified parts of face" },
-      ],
-      text: "Left malar cheek skin",
-    });
-    expect(cond1.stage[0].summary).toEqual({
-      coding: [{ system: "http://snomed.info/sct", code: "1222749003", display: "Stage IA1" }],
-      text: "IA1 (pT1a1 pN0 cM0)",
-    });
+    // XSS injection test: hostile patient name, histology, and javascript: phone
+    const hostile = deepClone(bundle);
+    hostile.entry[0].resource.name[0].family = '<script>alert("xss")</script>';
+    const org = hostile.entry.find((e: any) => e.resource.resourceType === "Organization").resource;
+    org.telecom[0].value = "javascript:alert(1)";
+    const prim = hostile.entry.find((e: any) => e.resource.meta?.profile?.includes(P("primary-cancer-condition"))).resource;
+    prim.code.text = '<img src=x onerror="alert(2)">';
 
-    const tnm1 = r1.find((r: any) => r.resourceType === "Observation" && r.code.coding[0].code === "21902-2");
-    expect(tnm1.valueCodeableConcept).toEqual({
-      coding: [{ system: "http://snomed.info/sct", code: "1222749003", display: "Stage IA1" }],
-      text: "IA1",
-    });
-
-    const bio1 = r1.find((r: any) => r.resourceType === "Observation" && r.code.text === "MCPyV");
-    expect(bio1.valueCodeableConcept).toEqual({
-      coding: [{ system: "http://loinc.org", code: "LA26203-2", display: "MSI-H" }],
-      text: "Strongly positive (IHC 3+)",
-    });
-
-    const med1 = r1.find((r: any) => r.resourceType === "MedicationStatement");
-    expect(med1.extension[0].valueCodeableConcept).toEqual({
-      coding: [{ system: "http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl", code: "C15675", display: "Consolidation Therapy" }],
-      text: "Consolidation",
-    });
-
-    const rad1 = r1.find((r: any) => r.resourceType === "Procedure" && r.code.coding?.[0]?.code === "1287742003");
-    expect(rad1.extension[2].extension[0].valueCodeableConcept).toEqual({
-      coding: [{ system: "http://snomed.info/sct", code: "1156505006", display: "External beam radiation therapy using electrons" }],
-      text: "Electron beam therapy",
-    });
-    expect(rad1.note[0].text).toContain("54 Gy (5400 cGy) in 27 fractions (Electron beam therapy).");
-
-    const surg1 = r1.find((r: any) => r.resourceType === "Procedure" && r.category?.coding?.[0]?.code === "387713003");
-    expect(surg1.outcome).toEqual({
-      coding: [{ system: "http://snomed.info/sct", code: "395707006", display: "Surgical margin close to tumor" }],
-      text: "Close (< 1 mm)",
-    });
-
-    // 2. Text-only { text } CodeableConcept escapes on all 7 fields + bodySite (zero fake URIs!)
-    const textOnlySummary: OncologySummary = {
-      patient: { family: "EscapeTextOnly", given: ["Sam"], birthDate: "1985-03-15" },
-      primaryCancer: {
-        site: { text: "Primary mediastinal large B-cell lymphoma" },
-        bodySite: { text: "Anterior mediastinum" },
-        laterality: { text: "Central mediastinal" },
-        diagnosisDate: "2025-05-01",
-        clinicalStatus: "active",
-        staging: {
-          stageGroup: { text: "Lugano Stage IIE" },
-          stagingKind: "clinical",
-        },
-      },
-      biomarkers: [
-        { geneOrMarker: "MYC/BCL2", status: { text: "Double-expressor (IHC)" } },
-      ],
-      regimens: [
-        {
-          name: "DA-EPOCH-R",
-          intent: { text: "Curative induction" },
-          status: "completed",
-          statusReason: { text: "Completed 6 cycles per protocol" },
-          startDate: "2025-05-10",
-          endDate: "2025-09-15",
-        },
-      ],
-      radiation: [
-        {
-          targetSite: "Anterior mediastinum",
-          modality: { text: "MR-Linac adaptive photons" },
-          totalDoseCgy: 3600,
-          fractions: 18,
-          startDate: "2025-10-01",
-        },
-      ],
-      surgeries: [
-        { procedure: "Mediastinoscopy excisional biopsy", date: "2025-04-25", margins: { text: "Biopsy only (not applicable)" } },
-      ],
-    };
-
-    const wire2 = await encodeSummaryWasm(textOnlySummary);
-    expect(await encodeSummaryWasm(textOnlySummary)).toEqual(wire2);
-    const { bundle: b2 } = await runCodec(WASM_MOD, wire2);
-    const r2 = b2.entry.map((e: any) => e.resource);
-
-    const cond2 = r2.find((r: any) => r.resourceType === "Condition");
-    expect(cond2.code).toEqual({ text: "Primary mediastinal large B-cell lymphoma" });
-    expect(cond2.code.coding).toBeUndefined();
-    expect(cond2.bodySite[0]).toEqual({
-      extension: [{
-        url: "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-laterality-qualifier",
-        valueCodeableConcept: { text: "Central mediastinal" },
-      }],
-      text: "Anterior mediastinum",
-    });
-    expect(cond2.bodySite[0].coding).toBeUndefined();
-    expect(cond2.stage[0].summary).toEqual({ text: "Lugano Stage IIE" });
-    expect(cond2.stage[0].summary.coding).toBeUndefined();
-
-    const tnm2 = r2.find((r: any) => r.resourceType === "Observation" && r.code.coding[0].code === "21908-9");
-    expect(tnm2.valueCodeableConcept).toEqual({ text: "Lugano Stage IIE" });
-    expect(tnm2.valueCodeableConcept.coding).toBeUndefined();
-
-    const bio2 = r2.find((r: any) => r.resourceType === "Observation" && r.code.text === "MYC/BCL2");
-    expect(bio2.valueCodeableConcept).toEqual({ text: "Double-expressor (IHC)" });
-    expect(bio2.valueCodeableConcept.coding).toBeUndefined();
-
-    const med2 = r2.find((r: any) => r.resourceType === "MedicationStatement");
-    expect(med2.extension[0].valueCodeableConcept).toEqual({ text: "Curative induction" });
-    expect(med2.statusReason[0]).toEqual({ text: "Completed 6 cycles per protocol" });
-
-    const rad2 = r2.find((r: any) => r.resourceType === "Procedure" && r.code.coding?.[0]?.code === "1287742003");
-    expect(rad2.extension[2].extension[0].valueCodeableConcept).toEqual({ text: "MR-Linac adaptive photons" });
-
-    const surg2 = r2.find((r: any) => r.resourceType === "Procedure" && r.category?.coding?.[0]?.code === "387713003");
-    expect(surg2.outcome).toEqual({ text: "Biopsy only (not applicable)" });
-
-    // Truncation & bit-flip safety on CodeableConcept-heavy wire payload
-    for (let len = 0; len < wire1.length; len += 5) {
-      const res = await decodeWireWasm(wire1.subarray(0, len));
-      expect([ST.MALFORMED, ST.UNSUPPORTED]).toContain(res.status);
-    }
-    for (let i = 0; i < wire1.length; i += 7) {
-      const flipped = wire1.slice();
-      flipped[i]! ^= 1 << (i % 8);
-      const res = await decodeWireWasm(flipped);
-      expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
-    }
+    const hostileView = oncologyMcodePlugin.render({ bundle: hostile, metaLine: "oncology-mcode" } as any);
+    expect(hostileView.html).not.toContain("<script>");
+    expect(hostileView.html).not.toContain("<img ");
+    expect(hostileView.html).not.toContain('href="javascript:');
+    expect(hostileView.html).not.toContain('href="tel:javascript');
+    expect(hostileView.html).toContain("&lt;script&gt;");
   });
 });
 
@@ -729,6 +578,10 @@ describe("oncology-mcode checked test vectors", () => {
           if (vec.expectedShlink) expect(decoded.shlink).toEqual(vec.expectedShlink);
           const direct = await runCodec(WASM_MOD, inputBytes);
           expect(direct.bundle).toEqual(vec.expectedBundle);
+          // Bit-for-bit idempotence
+          const reEnc = await callWasm("shc_encode", direct.text);
+          expect(reEnc.status).toBe(ST.OK);
+          expect(reEnc.bytes).toEqual(inputBytes);
         } else {
           const res = await decodeWireWasm(inputBytes);
           const wantCode = vec.expectedStatus === "UNSUPPORTED" ? ST.UNSUPPORTED : ST.MALFORMED;
@@ -741,7 +594,7 @@ describe("oncology-mcode checked test vectors", () => {
 
 describe("oncology-mcode negative, truncation, bit-flip, malformed & PRNG fuzz tests (0 WASM traps)", () => {
   test("every truncated prefix returns clean MALFORMED", async () => {
-    const valid = await encodeSummaryWasm(loadExample("nsclc-egfr-targeted"));
+    const valid = await encodeWire(loadExample("nsclc-egfr-targeted"));
     for (let len = 0; len < valid.length; len++) {
       const res = await decodeWireWasm(valid.subarray(0, len));
       expect([ST.MALFORMED, ST.UNSUPPORTED]).toContain(res.status);
@@ -749,7 +602,7 @@ describe("oncology-mcode negative, truncation, bit-flip, malformed & PRNG fuzz t
   });
 
   test("single-bit flips across wire payload never trap and never silently decode to original", async () => {
-    const valid = await encodeSummaryWasm(loadExample("breast-cancer-survivorship"));
+    const valid = await encodeWire(loadExample("breast-cancer-survivorship"));
     const origOut = (await decodeWireWasm(valid)).text;
     for (let i = 0; i < valid.length; i += 3) {
       const flipped = valid.slice();
@@ -763,7 +616,7 @@ describe("oncology-mcode negative, truncation, bit-flip, malformed & PRNG fuzz t
   });
 
   test("trailing byte, bad version, reserved pool mode, and card-level check detection", async () => {
-    const valid = await encodeSummaryWasm(loadExample("minimal-early-prostate"));
+    const valid = await encodeWire(loadExample("minimal-early-prostate"));
 
     const trailing = new Uint8Array(valid.length + 1);
     trailing.set(valid);
@@ -784,61 +637,6 @@ describe("oncology-mcode negative, truncation, bit-flip, malformed & PRNG fuzz t
     expect(() => parse(flipCard)).toThrow();
   });
 
-  test("shc_encode rejects malformed JSON, duplicate keys, unknown keys, and invalid clinical bounds", async () => {
-    const base = loadExample("minimal-early-prostate");
-    const badInputs = [
-      "",
-      "{",
-      "{}",
-      JSON.stringify({ ...base, extra: true }),
-      JSON.stringify({ ...base, ecog: 5 }),
-      JSON.stringify({ ...base, karnofsky: 75 }),
-      JSON.stringify({ ...base, ecog: undefined, ecogDate: "2026-01-01" }),
-      JSON.stringify({ ...base, oncologist: {} }),
-      JSON.stringify({ ...base, patient: { ...base.patient, given: [] } }),
-      JSON.stringify({ ...base, patient: { ...base.patient, birthDate: "2025-02-29" } }),
-      JSON.stringify({ ...base, primaryCancer: { ...base.primaryCancer, site: "unknown-site" } }),
-      JSON.stringify({ ...base, primaryCancer: { ...base.primaryCancer, snomedCode: "ABC123" } }),
-      JSON.stringify({ ...base, primaryCancer: { ...base.primaryCancer, metastaticSites: ["bone", "bone"] } }),
-      JSON.stringify({ ...base, radiation: [{ targetSite: "Chest", modality: "sbrt", totalDoseCgy: 0, fractions: 3, startDate: "2025-01-01" }] }),
-      JSON.stringify({ ...base, shlink: { url: "https://example.org/a", key: "too-short" } }),
-      // Removed legacy compound statuses
-      JSON.stringify({ ...base, regimens: [{ name: "Drug", intent: "adjuvant", status: "stopped-toxicity", startDate: "2025-01-01" }] }),
-      JSON.stringify({ ...base, regimens: [{ name: "Drug", intent: "adjuvant", status: "stopped-progression", startDate: "2025-01-01" }] }),
-      // Invalid CodeableConcept escapes
-      JSON.stringify({ ...base, primaryCancer: { ...base.primaryCancer, site: {} } }),
-      JSON.stringify({ ...base, primaryCancer: { ...base.primaryCancer, site: { coding: [] } } }),
-      JSON.stringify({ ...base, primaryCancer: { ...base.primaryCancer, site: { coding: [], text: "Empty coding" } } }),
-      JSON.stringify({ ...base, primaryCancer: { ...base.primaryCancer, site: { coding: [{ system: "http://snomed.info/sct" }] } } }),
-      JSON.stringify({ ...base, primaryCancer: { ...base.primaryCancer, site: { coding: [{ code: "123" }] } } }),
-      JSON.stringify({ ...base, primaryCancer: { ...base.primaryCancer, site: { coding: [{ system: "http://example.org/bad uri", code: "1" }] } } }),
-      JSON.stringify({ ...base, primaryCancer: { ...base.primaryCancer, bodySite: {} } }),
-      JSON.stringify({ ...base, primaryCancer: { ...base.primaryCancer, laterality: { extra: "nope", text: "left" } } }),
-      // Duplicate key
-      '{"patient":{"family":"A","family":"B","given":["C"],"birthDate":"1980-01-01"},"primaryCancer":{"site":"breast","diagnosisDate":"2025-01-01","clinicalStatus":"active"}}',
-    ];
-    for (const s of badInputs) {
-      expect((await encodeModelWasm(s)).status).toBe(ST.MALFORMED);
-    }
-    // > 4 codings in CodeableConcept returns LIMIT
-    const tooManyCodings = JSON.stringify({
-      ...base,
-      primaryCancer: {
-        ...base.primaryCancer,
-        site: {
-          coding: [
-            { system: "http://snomed.info/sct", code: "1" },
-            { system: "http://loinc.org", code: "2" },
-            { system: "http://hl7.org/fhir/sid/icd-10-cm", code: "3" },
-            { system: "http://hl7.org/fhir/sid/icd-o-3", code: "4" },
-            { system: "https://example.org/5", code: "5" },
-          ],
-        },
-      },
-    });
-    expect((await encodeModelWasm(tooManyCodings)).status).toBe(ST.LIMIT);
-  });
-
   test("deterministic PRNG fuzzing (600 random wire buffers + 200 random JSON inputs): 0 traps", async () => {
     let seed = 0x5eedcafe;
     const nextByte = () => {
@@ -849,7 +647,7 @@ describe("oncology-mcode negative, truncation, bit-flip, malformed & PRNG fuzz t
       const len = nextByte() % 140;
       const buf = new Uint8Array(len);
       for (let j = 0; j < len; j++) buf[j] = nextByte();
-      if (i % 3 === 0 && len > 0) buf[0] = 1; // force version 1 to exercise strpool & bitreader deeply
+      if (i % 3 === 0 && len > 0) buf[0] = 1;
       const res = await decodeWireWasm(buf);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
     }
@@ -871,8 +669,8 @@ describe("oncology-mcode size & compression benchmarks", () => {
   test("prints exact benchmark table across all 4 examples", async () => {
     const rows: Record<string, string | number>[] = [];
     for (const id of EXAMPLE_IDS) {
-      const model = loadExample(id);
-      const wire = await encodeSummaryWasm(model);
+      const cardInput = loadExample(id);
+      const wire = await encodeWire(cardInput);
       const { bundle, shlink, text, outputBytes, milliseconds } = await runCodec(WASM_MOD, wire);
       const rawBytes = new TextEncoder().encode(text);
       const deflateBytes = deflateRawSync(rawBytes, { level: 9 }).length;

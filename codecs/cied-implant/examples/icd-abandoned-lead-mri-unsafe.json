@@ -1,72 +1,847 @@
 {
-  "patient": {
-    "family": "Alvarez",
-    "given": ["Roberto"],
-    "birthDate": "1949-01-30",
-    "gender": "male"
-  },
-  "generator": {
-    "deviceType": "icd",
-    "manufacturer": "Boston Scientific",
-    "model": "Resonate EL VR ICD D432",
-    "serialNumber": "BSX881420D",
-    "udiDi": "00802526598120",
-    "implantDate": "2023-08-22",
-    "implantSite": "left-pectoral",
-    "implantingCenter": "Texas Heart Institute",
-    "electrophysiologist": {
-      "name": "Dr. Priya Nair, MD",
-      "phone": "+1-713-555-0183"
-    }
-  },
-  "mriSafety": {
-    "status": "unsafe",
-    "wholeBodyAllowed": false,
-    "abandonedLeadsPresent": true,
-    "conditionsNote": "MRI UNSAFE: abandoned 2011 legacy RV defibrillation lead remains in situ. Do not enter MRI Zone III/IV."
-  },
-  "leads": [
-    {
-      "chamber": "rv",
-      "function": "defibrillation",
-      "status": "active",
-      "manufacturer": "Boston Scientific",
-      "model": "RELIANCE 4-FRONT 0673",
-      "serialNumber": "BSL602944N",
-      "implantDate": "2023-08-22",
-      "polarity": "integrated-bipolar"
+  "bundle": {
+    "resourceType": "Bundle",
+    "meta": {
+      "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-bundle"]
     },
-    {
-      "chamber": "rv",
-      "function": "defibrillation",
-      "status": "abandoned",
-      "manufacturer": "Abbott",
-      "model": "Durata 7120Q",
-      "serialNumber": "SJM109283X",
-      "implantDate": "2011-05-11",
-      "polarity": "bipolar"
-    }
-  ],
-  "settings": {
-    "pacingMode": "VVI",
-    "lowerRateBpm": 45,
-    "vtZoneBpm": 180,
-    "vfZoneBpm": 214,
-    "magnetResponse": "tachy-inhibit",
-    "pacemakerDependent": false
-  },
-  "interrogation": {
-    "date": "2026-02-10",
-    "batteryStatus": "ok",
-    "batteryPct": 72,
-    "batteryYearsRemainingTenths": 64,
-    "shockCount12m": 1,
-    "leadMeasurements": [
+    "type": "collection",
+    "entry": [
       {
-        "chamber": "rv",
-        "impedanceOhms": 495,
-        "thresholdTenthsV": 10,
-        "sensingTenthsMv": 104
+        "fullUrl": "resource:0",
+        "resource": {
+          "resourceType": "Patient",
+          "id": "0",
+          "meta": {
+            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-patient"]
+          },
+          "identifier": [
+            {
+              "system": "urn:oid:2.16.840.1.113883.19.5",
+              "value": "THI-881420"
+            }
+          ],
+          "name": [
+            {
+              "family": "Alvarez",
+              "given": ["Roberto"]
+            }
+          ],
+          "gender": "male",
+          "birthDate": "1949-01-30"
+        }
+      },
+      {
+        "fullUrl": "resource:1",
+        "resource": {
+          "resourceType": "Device",
+          "id": "1",
+          "meta": {
+            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-generator"]
+          },
+          "udiCarrier": [
+            {
+              "deviceIdentifier": "00802526598120"
+            }
+          ],
+          "status": "active",
+          "manufacturer": "Boston Scientific",
+          "serialNumber": "BSX881420D",
+          "modelNumber": "Resonate EL VR ICD D432",
+          "type": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "72506001",
+                "display": "Implantable defibrillator"
+              }
+            ],
+            "text": "Implantable cardioverter-defibrillator (ICD)"
+          },
+          "property": [
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "720901",
+                    "display": "MDC_IDC_DEV_IMPLANT_DT"
+                  }
+                ],
+                "text": "Implant date"
+              },
+              "valueCode": [{ "text": "2023-08-22" }]
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "363698007",
+                    "display": "Finding site"
+                  }
+                ],
+                "text": "Implant site"
+              },
+              "valueCode": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "78904004",
+                      "display": "Chest wall structure"
+                    },
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                      "code": "site-left-pectoral",
+                      "display": "Left pectoral"
+                    }
+                  ],
+                  "text": "Left pectoral"
+                }
+              ]
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                    "code": "mri-safety-status",
+                    "display": "MRI safety status"
+                  }
+                ],
+                "text": "MRI safety status"
+              },
+              "valueCode": [
+                {
+                  "coding": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                      "code": "mr-unsafe",
+                      "display": "MR Unsafe"
+                    }
+                  ],
+                  "text": "MR Unsafe"
+                }
+              ]
+            }
+          ],
+          "patient": { "reference": "resource:0" },
+          "owner": { "reference": "resource:4" }
+        }
+      },
+      {
+        "fullUrl": "resource:2",
+        "resource": {
+          "resourceType": "Device",
+          "id": "2",
+          "meta": {
+            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead"]
+          },
+          "status": "active",
+          "manufacturer": "Boston Scientific",
+          "serialNumber": "BSL602944N",
+          "modelNumber": "RELIANCE 4-FRONT 0673",
+          "type": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "705939002",
+                "display": "Internal defibrillator electrode"
+              }
+            ],
+            "text": "Defibrillation lead"
+          },
+          "property": [
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "720966",
+                    "display": "MDC_IDC_LEAD_LOCATION"
+                  }
+                ],
+                "text": "Chamber"
+              },
+              "valueCode": [
+                {
+                  "coding": [
+                    {
+                      "system": "urn:iso:std:iso:11073:10101",
+                      "code": "753860",
+                      "display": "MDC_IDC_ENUM_LEAD_LOCATION_CHAMBER_RV"
+                    }
+                  ],
+                  "text": "Right ventricle (RV)"
+                }
+              ]
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "720970",
+                    "display": "MDC_IDC_LEAD_CONNECTION_STATUS"
+                  }
+                ],
+                "text": "Lead status"
+              },
+              "valueCode": [
+                {
+                  "coding": [
+                    {
+                      "system": "urn:iso:std:iso:11073:10101",
+                      "code": "753985",
+                      "display": "MDC_IDC_ENUM_LEAD_STATUS_Connected"
+                    }
+                  ],
+                  "text": "active"
+                }
+              ]
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "720964",
+                    "display": "MDC_IDC_LEAD_IMPLANT_DT"
+                  }
+                ],
+                "text": "Implant date"
+              },
+              "valueCode": [{ "text": "2023-08-22" }]
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "720965",
+                    "display": "MDC_IDC_LEAD_POLARITY_TYPE"
+                  }
+                ],
+                "text": "Polarity"
+              },
+              "valueCode": [
+                {
+                  "coding": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                      "code": "polarity-integrated-bipolar",
+                      "display": "Integrated bipolar"
+                    }
+                  ],
+                  "text": "integrated-bipolar"
+                }
+              ]
+            }
+          ],
+          "patient": { "reference": "resource:0" },
+          "parent": { "reference": "resource:1" }
+        }
+      },
+      {
+        "fullUrl": "resource:3",
+        "resource": {
+          "resourceType": "Device",
+          "id": "3",
+          "meta": {
+            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead"]
+          },
+          "status": "inactive",
+          "manufacturer": "Abbott",
+          "serialNumber": "SJM109283X",
+          "modelNumber": "Durata 7120Q",
+          "type": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "705939002",
+                "display": "Internal defibrillator electrode"
+              }
+            ],
+            "text": "Defibrillation lead"
+          },
+          "property": [
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "720966",
+                    "display": "MDC_IDC_LEAD_LOCATION"
+                  }
+                ],
+                "text": "Chamber"
+              },
+              "valueCode": [
+                {
+                  "coding": [
+                    {
+                      "system": "urn:iso:std:iso:11073:10101",
+                      "code": "753860",
+                      "display": "MDC_IDC_ENUM_LEAD_LOCATION_CHAMBER_RV"
+                    }
+                  ],
+                  "text": "Right ventricle (RV)"
+                }
+              ]
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "720970",
+                    "display": "MDC_IDC_LEAD_CONNECTION_STATUS"
+                  }
+                ],
+                "text": "Lead status"
+              },
+              "valueCode": [
+                {
+                  "coding": [
+                    {
+                      "system": "urn:iso:std:iso:11073:10101",
+                      "code": "753986",
+                      "display": "MDC_IDC_ENUM_LEAD_STATUS_Abandoned"
+                    }
+                  ],
+                  "text": "abandoned"
+                }
+              ]
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "720964",
+                    "display": "MDC_IDC_LEAD_IMPLANT_DT"
+                  }
+                ],
+                "text": "Implant date"
+              },
+              "valueCode": [{ "text": "2011-05-11" }]
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "720965",
+                    "display": "MDC_IDC_LEAD_POLARITY_TYPE"
+                  }
+                ],
+                "text": "Polarity"
+              },
+              "valueCode": [
+                {
+                  "coding": [
+                    {
+                      "system": "urn:iso:std:iso:11073:10101",
+                      "code": "753794",
+                      "display": "MDC_IDC_ENUM_LEAD_POLARITY_TYPE_BI"
+                    }
+                  ],
+                  "text": "bipolar"
+                }
+              ]
+            }
+          ],
+          "patient": { "reference": "resource:0" }
+        }
+      },
+      {
+        "fullUrl": "resource:4",
+        "resource": {
+          "resourceType": "Organization",
+          "id": "4",
+          "meta": {
+            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-organization"]
+          },
+          "active": true,
+          "name": "Texas Heart Institute"
+        }
+      },
+      {
+        "fullUrl": "resource:5",
+        "resource": {
+          "resourceType": "Practitioner",
+          "id": "5",
+          "meta": {
+            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-practitioner"]
+          },
+          "name": [{ "text": "Dr. Priya Nair, MD" }],
+          "telecom": [
+            {
+              "system": "phone",
+              "value": "+1-713-555-0183",
+              "use": "work"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:6",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "6",
+          "meta": {
+            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-mri-safety"]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "procedure",
+                  "display": "Procedure"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                "code": "mri-safety-status",
+                "display": "MRI safety status"
+              }
+            ],
+            "text": "CIED MRI Safety Status"
+          },
+          "subject": { "reference": "resource:0" },
+          "effectiveDateTime": "2026-02-10",
+          "performer": [{ "reference": "resource:5" }],
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                "code": "mr-unsafe",
+                "display": "MR Unsafe"
+              }
+            ],
+            "text": "MR Unsafe"
+          },
+          "note": [
+            {
+              "text": "MRI UNSAFE: abandoned 2011 prior RV defibrillation lead remains in situ. Do not enter MRI Zone III/IV."
+            }
+          ],
+          "device": { "reference": "resource:1" },
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                    "code": "mri-whole-body-allowed",
+                    "display": "Whole-body MRI scan allowed"
+                  }
+                ],
+                "text": "Whole-body MRI scan allowed"
+              },
+              "valueBoolean": false
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                    "code": "mri-abandoned-leads-present",
+                    "display": "Abandoned leads present"
+                  }
+                ],
+                "text": "Abandoned leads present"
+              },
+              "valueBoolean": true
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:7",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "7",
+          "meta": {
+            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-settings"]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "procedure",
+                  "display": "Procedure"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "urn:iso:std:iso:11073:10101",
+                "code": "730752",
+                "display": "MDC_IDC_SET_BRADY_MODE"
+              }
+            ],
+            "text": "Programmed pacing mode and rate settings"
+          },
+          "subject": { "reference": "resource:0" },
+          "effectiveDateTime": "2026-02-10",
+          "performer": [{ "reference": "resource:5" }],
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "urn:iso:std:iso:11073:10101",
+                "code": "754773",
+                "display": "MDC_IDC_ENUM_BRADY_MODE_VVI"
+              }
+            ],
+            "text": "VVI"
+          },
+          "device": { "reference": "resource:1" },
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "730880",
+                    "display": "MDC_IDC_SET_BRADY_LOWRATE"
+                  }
+                ],
+                "text": "Lower rate limit"
+              },
+              "valueQuantity": {
+                "value": 45,
+                "unit": "beats/min",
+                "system": "http://unitsofmeasure.org",
+                "code": "/min"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                    "code": "vt-detection-zone-rate",
+                    "display": "VT detection zone rate"
+                  }
+                ],
+                "text": "VT detection zone rate"
+              },
+              "valueQuantity": {
+                "value": 180,
+                "unit": "beats/min",
+                "system": "http://unitsofmeasure.org",
+                "code": "/min"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                    "code": "vf-detection-zone-rate",
+                    "display": "VF detection zone rate"
+                  }
+                ],
+                "text": "VF detection zone rate"
+              },
+              "valueQuantity": {
+                "value": 214,
+                "unit": "beats/min",
+                "system": "http://unitsofmeasure.org",
+                "code": "/min"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "729472",
+                    "display": "MDC_IDC_SET_MAGNET_RESP"
+                  }
+                ],
+                "text": "Magnet response"
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                    "code": "magnet-tachy-inhibit",
+                    "display": "Tachycardia therapy inhibited"
+                  }
+                ],
+                "text": "Tachycardia therapy inhibited"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:8",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "8",
+          "meta": {
+            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-pacemaker-dependence"]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                "code": "pacemaker-dependent",
+                "display": "Pacemaker dependent"
+              }
+            ],
+            "text": "Pacemaker dependent"
+          },
+          "subject": { "reference": "resource:0" },
+          "effectiveDateTime": "2026-02-10",
+          "performer": [{ "reference": "resource:5" }],
+          "valueBoolean": false,
+          "device": { "reference": "resource:1" }
+        }
+      },
+      {
+        "fullUrl": "resource:9",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "9",
+          "meta": {
+            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-battery"]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "procedure",
+                  "display": "Procedure"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "urn:iso:std:iso:11073:10101",
+                "code": "721280",
+                "display": "MDC_IDC_MSMT_BATTERY_STATUS"
+              }
+            ],
+            "text": "CIED Battery Status and Interrogation Summary"
+          },
+          "subject": { "reference": "resource:0" },
+          "effectiveDateTime": "2026-02-10",
+          "performer": [{ "reference": "resource:5" }],
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "urn:iso:std:iso:11073:10101",
+                "code": "754113",
+                "display": "MDC_IDC_ENUM_BATTERY_STATUS_BOS"
+              }
+            ],
+            "text": "BOS (OK)"
+          },
+          "device": { "reference": "resource:1" },
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "721536",
+                    "display": "MDC_IDC_MSMT_BATTERY_REMAINING_PERCENTAGE"
+                  }
+                ],
+                "text": "Battery remaining percentage"
+              },
+              "valueQuantity": {
+                "value": 72,
+                "unit": "%",
+                "system": "http://unitsofmeasure.org",
+                "code": "%"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "721472",
+                    "display": "MDC_IDC_MSMT_BATTERY_REMAINING_LONGEVITY"
+                  }
+                ],
+                "text": "Estimated battery longevity remaining"
+              },
+              "valueQuantity": {
+                "value": 6.4,
+                "unit": "yr",
+                "system": "http://unitsofmeasure.org",
+                "code": "a"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "737824",
+                    "display": "MDC_IDC_STAT_TACHYTHERAPY_SHOCKS_DELIVERED_RECENT"
+                  }
+                ],
+                "text": "Defibrillation shocks delivered (12 months)"
+              },
+              "valueQuantity": {
+                "value": 1,
+                "unit": "shocks",
+                "system": "http://unitsofmeasure.org",
+                "code": "1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:10",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "10",
+          "meta": {
+            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead-measurement"]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "procedure",
+                  "display": "Procedure"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                "code": "lead-channel-measurements",
+                "display": "Lead channel electrical measurements"
+              }
+            ],
+            "text": "Lead channel electrical measurements"
+          },
+          "subject": { "reference": "resource:0" },
+          "effectiveDateTime": "2026-02-10",
+          "performer": [{ "reference": "resource:5" }],
+          "bodySite": {
+            "coding": [
+              {
+                "system": "urn:iso:std:iso:11073:10101",
+                "code": "753860",
+                "display": "MDC_IDC_ENUM_LEAD_LOCATION_CHAMBER_RV"
+              }
+            ],
+            "text": "Right ventricle (RV)"
+          },
+          "device": { "reference": "resource:2" },
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "722433",
+                    "display": "MDC_IDC_MSMT_LEADCHNL_RV_IMPEDANCE_VALUE"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                    "code": "lead-impedance",
+                    "display": "Lead impedance"
+                  }
+                ],
+                "text": "Lead impedance"
+              },
+              "valueQuantity": {
+                "value": 495,
+                "unit": "Ohm",
+                "system": "http://unitsofmeasure.org",
+                "code": "Ohm"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "722177",
+                    "display": "MDC_IDC_MSMT_LEADCHNL_RV_PACING_THRESHOLD_AMPLITUDE"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                    "code": "lead-pacing-threshold",
+                    "display": "Pacing capture threshold"
+                  }
+                ],
+                "text": "Pacing capture threshold"
+              },
+              "valueQuantity": {
+                "value": 1,
+                "unit": "V",
+                "system": "http://unitsofmeasure.org",
+                "code": "V"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "722055",
+                    "display": "MDC_IDC_MSMT_LEADCHNL_RV_SENSING_INTR_AMPL_MEAN"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                    "code": "lead-sensing-amplitude",
+                    "display": "Intrinsic sensing amplitude"
+                  }
+                ],
+                "text": "Intrinsic sensing amplitude"
+              },
+              "valueQuantity": {
+                "value": 10.4,
+                "unit": "mV",
+                "system": "http://unitsofmeasure.org",
+                "code": "mV"
+              }
+            }
+          ]
+        }
       }
     ]
   }

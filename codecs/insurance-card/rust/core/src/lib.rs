@@ -19,7 +19,7 @@ pub fn encode<M: Mem>(m: &mut M, input: &[u8]) -> Out {
         Err(e) => return fail(m, e),
     };
     let mut card = model::InsuranceCard::empty();
-    match json::parse_model_json(m, input, &mut text_buf, &mut card)
+    match json::parse_card_json(m, input, &mut text_buf, &mut card)
         .and_then(|()| wire::encode_wire(m, &text_buf, &card))
     {
         Ok(bytes) => Out { status: St::Ok as u32, data: bytes },
@@ -34,7 +34,7 @@ pub fn decode<M: Mem>(m: &mut M, input: &[u8]) -> Out {
     };
     let mut card = model::InsuranceCard::empty();
     match wire::decode_wire(m, input, &mut text_buf, &mut card)
-        .and_then(|()| bundle::render_bundle(m, &text_buf, &card))
+        .and_then(|()| bundle::render_card_contents(m, &text_buf, &card))
     {
         Ok(json_bytes) => Out { status: St::Ok as u32, data: json_bytes },
         Err(e) => fail(m, e),

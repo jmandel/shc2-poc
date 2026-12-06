@@ -1,0 +1,56 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-oncology-mcode-identifier",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-identifier",
+  "version": "0.1.0",
+  "name": "Shc2OncologyMcodeIdentifier",
+  "title": "SHC2 Oncology mCODE Closed Identifier",
+  "status": "draft",
+  "description": "Closed Identifier carrying optional system and required value.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Identifier",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Identifier",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Identifier.extension",
+        "path": "Identifier.extension",
+        "max": "0"
+      },
+      {
+        "id": "Identifier.use",
+        "path": "Identifier.use",
+        "max": "0"
+      },
+      {
+        "id": "Identifier.type",
+        "path": "Identifier.type",
+        "max": "0"
+      },
+      {
+        "id": "Identifier.system",
+        "path": "Identifier.system",
+        "maxLength": 128
+      },
+      {
+        "id": "Identifier.value",
+        "path": "Identifier.value",
+        "min": 1,
+        "maxLength": 128
+      },
+      {
+        "id": "Identifier.period",
+        "path": "Identifier.period",
+        "max": "0"
+      },
+      {
+        "id": "Identifier.assigner",
+        "path": "Identifier.assigner",
+        "max": "0"
+      }
+    ]
+  }
+}

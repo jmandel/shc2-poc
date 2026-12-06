@@ -1,0 +1,433 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-oncology-mcode-radiotherapy-course-summary",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-radiotherapy-course-summary",
+  "version": "0.1.0",
+  "name": "Shc2OncologyMcodeRadiotherapyCourseSummary",
+  "title": "SHC2 Oncology mCODE Closed Radiotherapy Course Summary",
+  "status": "draft",
+  "description": "Closed derivative of mcode-radiotherapy-course-summary (SNOMED 1217123003) with canonical mCODE sessions, doseDeliveredToVolume (cGy per mCODE 4.0.0 patternQuantity + BodyStructure volume), and modalityAndTechnique extensions.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Procedure",
+  "baseDefinition": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-course-summary",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Procedure.meta.versionId",
+        "path": "Procedure.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.meta.lastUpdated",
+        "path": "Procedure.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.meta.source",
+        "path": "Procedure.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.meta.security",
+        "path": "Procedure.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.meta.tag",
+        "path": "Procedure.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.implicitRules",
+        "path": "Procedure.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.language",
+        "path": "Procedure.language",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.text",
+        "path": "Procedure.text",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.contained",
+        "path": "Procedure.contained",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.extension",
+        "path": "Procedure.extension",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "url"
+            }
+          ],
+          "ordered": false,
+          "rules": "closed"
+        },
+        "min": 3
+      },
+      {
+        "id": "Procedure.extension:treatmentIntent",
+        "path": "Procedure.extension",
+        "sliceName": "treatmentIntent",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.extension:terminationReason",
+        "path": "Procedure.extension",
+        "sliceName": "terminationReason",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.extension:modalityAndTechnique",
+        "path": "Procedure.extension",
+        "sliceName": "modalityAndTechnique",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Procedure.extension:actualNumberOfSessions",
+        "path": "Procedure.extension",
+        "sliceName": "actualNumberOfSessions",
+        "min": 1
+      },
+      {
+        "id": "Procedure.extension:doseDeliveredToVolume",
+        "path": "Procedure.extension",
+        "sliceName": "doseDeliveredToVolume",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Procedure.extension:doseDeliveredToVolume.extension",
+        "path": "Procedure.extension.extension",
+        "min": 2
+      },
+      {
+        "id": "Procedure.extension:doseDeliveredToVolume.extension:volume",
+        "path": "Procedure.extension.extension",
+        "sliceName": "volume"
+      },
+      {
+        "id": "Procedure.extension:doseDeliveredToVolume.extension:volume.value[x]",
+        "path": "Procedure.extension.extension.value[x]",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-radiotherapy-volume"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Procedure.extension:doseDeliveredToVolume.extension:totalDoseDelivered",
+        "path": "Procedure.extension.extension",
+        "sliceName": "totalDoseDelivered",
+        "min": 1
+      },
+      {
+        "id": "Procedure.extension:doseDeliveredToVolume.extension:totalDoseDelivered.value[x].value",
+        "path": "Procedure.extension.extension.value[x].value",
+        "min": 1
+      },
+      {
+        "id": "Procedure.extension:doseDeliveredToVolume.extension:totalDoseDelivered.value[x].unit",
+        "path": "Procedure.extension.extension.value[x].unit",
+        "min": 1,
+        "fixedString": "cGy"
+      },
+      {
+        "id": "Procedure.extension:doseDeliveredToVolume.extension:totalDoseDelivered.value[x].system",
+        "path": "Procedure.extension.extension.value[x].system",
+        "min": 1,
+        "fixedUri": "http://unitsofmeasure.org"
+      },
+      {
+        "id": "Procedure.extension:doseDeliveredToVolume.extension:totalDoseDelivered.value[x].code",
+        "path": "Procedure.extension.extension.value[x].code",
+        "min": 1,
+        "fixedCode": "cGy"
+      },
+      {
+        "id": "Procedure.modifierExtension",
+        "path": "Procedure.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.identifier",
+        "path": "Procedure.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.instantiatesCanonical",
+        "path": "Procedure.instantiatesCanonical",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.instantiatesUri",
+        "path": "Procedure.instantiatesUri",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.basedOn",
+        "path": "Procedure.basedOn",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.partOf",
+        "path": "Procedure.partOf",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.status",
+        "path": "Procedure.status",
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-oncology-mcode-rt-status"
+        }
+      },
+      {
+        "id": "Procedure.statusReason",
+        "path": "Procedure.statusReason",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.category",
+        "path": "Procedure.category",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Procedure.code",
+        "path": "Procedure.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Procedure.subject",
+        "path": "Procedure.subject",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Procedure.subject.reference",
+        "path": "Procedure.subject.reference",
+        "min": 1
+      },
+      {
+        "id": "Procedure.subject.type",
+        "path": "Procedure.subject.type",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.subject.identifier",
+        "path": "Procedure.subject.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.subject.display",
+        "path": "Procedure.subject.display",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.encounter",
+        "path": "Procedure.encounter",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.performed[x]",
+        "path": "Procedure.performed[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Period",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-period"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Procedure.recorder",
+        "path": "Procedure.recorder",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.asserter",
+        "path": "Procedure.asserter",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.performer",
+        "path": "Procedure.performer",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.location",
+        "path": "Procedure.location",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.reasonCode",
+        "path": "Procedure.reasonCode",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.reasonReference",
+        "path": "Procedure.reasonReference",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-primary-cancer-condition"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Procedure.reasonReference.reference",
+        "path": "Procedure.reasonReference.reference",
+        "min": 1
+      },
+      {
+        "id": "Procedure.reasonReference.type",
+        "path": "Procedure.reasonReference.type",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.reasonReference.identifier",
+        "path": "Procedure.reasonReference.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.reasonReference.display",
+        "path": "Procedure.reasonReference.display",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.bodySite",
+        "path": "Procedure.bodySite",
+        "max": "1"
+      },
+      {
+        "id": "Procedure.bodySite.extension",
+        "path": "Procedure.bodySite.extension",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.bodySite.extension:locationQualifier",
+        "path": "Procedure.bodySite.extension",
+        "sliceName": "locationQualifier",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.bodySite.extension:lateralityQualifier",
+        "path": "Procedure.bodySite.extension",
+        "sliceName": "lateralityQualifier",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.bodySite.coding",
+        "path": "Procedure.bodySite.coding",
+        "max": "4",
+        "type": [
+          {
+            "code": "Coding",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-coding"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Procedure.bodySite.text",
+        "path": "Procedure.bodySite.text",
+        "min": 1,
+        "maxLength": 128
+      },
+      {
+        "id": "Procedure.outcome",
+        "path": "Procedure.outcome",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.report",
+        "path": "Procedure.report",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.complication",
+        "path": "Procedure.complication",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.complicationDetail",
+        "path": "Procedure.complicationDetail",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.followUp",
+        "path": "Procedure.followUp",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.note",
+        "path": "Procedure.note",
+        "max": "1",
+        "type": [
+          {
+            "code": "Annotation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-annotation"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Procedure.focalDevice",
+        "path": "Procedure.focalDevice",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.usedReference",
+        "path": "Procedure.usedReference",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.usedCode",
+        "path": "Procedure.usedCode",
+        "max": "0"
+      }
+    ]
+  }
+}

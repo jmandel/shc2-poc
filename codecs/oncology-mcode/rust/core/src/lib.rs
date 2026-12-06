@@ -1,5 +1,5 @@
 //! `#![no_std]`, zero-float, zero-panic core for `oncology-mcode`
-//! (Cancer Treatment, Biomarker & Survivorship Passports — HL7 mCODE, CodeX RT, HL7 Genomics Reporting).
+//! (Cancer Treatment, Biomarker & Survivorship Passports — HL7 mCODE 4.0.0 Full FHIR Lockdown).
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -12,7 +12,8 @@ pub mod wire;
 
 pub use shc2_codec_kit::{fail, Mem, Out, Pod};
 
-/// Encode an `OncologySummary` JSON document into a canonical `oncology-mcode` wire payload.
+/// Encode a closed `{ "bundle": Shc2OncologyMcodeBundle, "shlink"?: ShlInput }` JSON envelope
+/// into a canonical `oncology-mcode` wire payload.
 pub fn encode<M: Mem>(m: &mut M, input: &[u8]) -> Out {
     match encode_inner(m, input) {
         Ok(bytes) => Out { status: 0, data: bytes },
@@ -27,7 +28,8 @@ fn encode_inner<M: Mem>(m: &mut M, input: &[u8]) -> shc2_codec_kit::R<&'static [
     wire::encode_wire(m, &summary, &text)
 }
 
-/// Decode a canonical `oncology-mcode` wire payload into a FHIR R4 `Bundle` (or card contents with `shlink`).
+/// Decode a canonical `oncology-mcode` wire payload into a canonical card-contents envelope
+/// (`{"bundle":<Bundle>}` or `{"bundle":<Bundle>,"shlink":<ShLink>}`).
 pub fn decode<M: Mem>(m: &mut M, input: &[u8]) -> Out {
     match decode_inner(m, input) {
         Ok(json_bytes) => Out { status: 0, data: json_bytes },

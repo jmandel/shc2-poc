@@ -1,104 +1,1307 @@
 {
-  "name": "nsclc-egfr-with-shlink",
-  "description": "Stage IVA EGFR L858R lung adenocarcinoma with brain/bone metastases, osimertinib + prior chemo-immunotherapy (synthesizing a codec-derived irAE Flag), cranial SBRT, and an embedded SMART Health Link.",
+  "name": "nsclc-egfr-targeted",
+  "description": "Stage IVA EGFR p.L858R lung adenocarcinoma with TNM hasMember[] staging, brain/bone metastases, GenomicVariant/TumorMarkerTest split, BodyStructure SBRT, irAE Flag, and embedded SHLink.",
   "codec": "oncology-mcode",
   "model": {
-    "patient": {
-      "family": "Nakamura",
-      "given": [
-        "Kenji"
-      ],
-      "birthDate": "1962-08-24",
-      "gender": "male"
-    },
-    "oncologist": {
-      "name": "Dr. Elena Vasquez, MD",
-      "centerName": "Pacific Thoracic Oncology Center",
-      "phone": "+1-206-555-0148"
-    },
-    "primaryCancer": {
-      "site": "lung-nsclc",
-      "icd10Code": "C34.11",
-      "histology": "Lung adenocarcinoma, acinar-predominant",
-      "laterality": "right",
-      "diagnosisDate": "2025-02-14",
-      "clinicalStatus": "active",
-      "staging": {
-        "stageGroup": "IVA",
-        "tCategory": "cT2b",
-        "nCategory": "cN2",
-        "mCategory": "cM1b",
-        "stagingKind": "clinical",
-        "stagingDate": "2025-02-20"
+    "bundle": {
+      "resourceType": "Bundle",
+      "meta": {
+        "profile": [
+          "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle"
+        ]
       },
-      "metastaticSites": [
-        "bone",
-        "brain"
+      "type": "collection",
+      "entry": [
+        {
+          "fullUrl": "resource:0",
+          "resource": {
+            "resourceType": "Patient",
+            "id": "0",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-patient"
+              ]
+            },
+            "identifier": [
+              {
+                "system": "urn:oid:2.16.840.1.113883.19.5.101",
+                "value": "PT-88421"
+              }
+            ],
+            "name": [
+              {
+                "family": "Nakamura",
+                "given": [
+                  "Kenji"
+                ]
+              }
+            ],
+            "gender": "male",
+            "birthDate": "1962-08-24",
+            "managingOrganization": {
+              "reference": "resource:2"
+            }
+          }
+        },
+        {
+          "fullUrl": "resource:1",
+          "resource": {
+            "resourceType": "Practitioner",
+            "id": "1",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-practitioner"
+              ]
+            },
+            "name": [
+              {
+                "text": "Dr. Elena Vasquez, MD"
+              }
+            ]
+          }
+        },
+        {
+          "fullUrl": "resource:2",
+          "resource": {
+            "resourceType": "Organization",
+            "id": "2",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-organization"
+              ]
+            },
+            "name": "Pacific Thoracic Oncology Center",
+            "telecom": [
+              {
+                "system": "phone",
+                "value": "+1-206-555-0148"
+              }
+            ]
+          }
+        },
+        {
+          "fullUrl": "resource:3",
+          "resource": {
+            "resourceType": "Condition",
+            "id": "3",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-primary-cancer-condition"
+              ]
+            },
+            "clinicalStatus": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                  "code": "active",
+                  "display": "Active"
+                }
+              ]
+            },
+            "verificationStatus": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                  "code": "confirmed",
+                  "display": "Confirmed"
+                }
+              ]
+            },
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                    "code": "problem-list-item",
+                    "display": "Problem List Item"
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "254637007",
+                  "display": "Non-small cell lung cancer"
+                },
+                {
+                  "system": "http://hl7.org/fhir/sid/icd-10-cm",
+                  "code": "C34.11"
+                }
+              ],
+              "text": "Lung adenocarcinoma, acinar-predominant"
+            },
+            "bodySite": [
+              {
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-laterality-qualifier",
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://snomed.info/sct",
+                          "code": "24028007",
+                          "display": "Right"
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "39607008",
+                    "display": "Lung structure"
+                  }
+                ],
+                "text": "Right Lung structure"
+              }
+            ],
+            "subject": {
+              "reference": "resource:0"
+            },
+            "onsetDateTime": "2025-02-14",
+            "recorder": {
+              "reference": "resource:1"
+            },
+            "stage": [
+              {
+                "summary": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "1222838008",
+                      "display": "IVA (AJCC)"
+                    }
+                  ],
+                  "text": "Stage IVA (cT2b cN2 cM1b)"
+                },
+                "assessment": [
+                  {
+                    "reference": "resource:4"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "fullUrl": "resource:4",
+          "resource": {
+            "resourceType": "Observation",
+            "id": "4",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-stage-group"
+              ]
+            },
+            "status": "final",
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                    "code": "exam",
+                    "display": "Exam"
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "399537006",
+                  "display": "Clinical TNM stage grouping"
+                }
+              ]
+            },
+            "subject": {
+              "reference": "resource:0"
+            },
+            "focus": [
+              {
+                "reference": "resource:3"
+              }
+            ],
+            "effectiveDateTime": "2025-02-20",
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "1222838008",
+                  "display": "IVA (AJCC)"
+                }
+              ],
+              "text": "IVA"
+            },
+            "method": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "897275008",
+                  "display": "American Joint Committee on Cancer, Cancer Staging Manual, 8th edition neoplasm staging system"
+                }
+              ]
+            },
+            "hasMember": [
+              {
+                "reference": "resource:5"
+              },
+              {
+                "reference": "resource:6"
+              },
+              {
+                "reference": "resource:7"
+              }
+            ]
+          }
+        },
+        {
+          "fullUrl": "resource:5",
+          "resource": {
+            "resourceType": "Observation",
+            "id": "5",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-primary-tumor"
+              ]
+            },
+            "status": "final",
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                    "code": "exam",
+                    "display": "Exam"
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "399504009",
+                  "display": "cT category"
+                }
+              ]
+            },
+            "subject": {
+              "reference": "resource:0"
+            },
+            "focus": [
+              {
+                "reference": "resource:3"
+              }
+            ],
+            "effectiveDateTime": "2025-02-20",
+            "valueCodeableConcept": {
+              "text": "cT2b"
+            },
+            "method": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "897275008",
+                  "display": "American Joint Committee on Cancer, Cancer Staging Manual, 8th edition neoplasm staging system"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "fullUrl": "resource:6",
+          "resource": {
+            "resourceType": "Observation",
+            "id": "6",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-regional-nodes"
+              ]
+            },
+            "status": "final",
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                    "code": "exam",
+                    "display": "Exam"
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "399534004",
+                  "display": "cN category"
+                }
+              ]
+            },
+            "subject": {
+              "reference": "resource:0"
+            },
+            "focus": [
+              {
+                "reference": "resource:3"
+              }
+            ],
+            "effectiveDateTime": "2025-02-20",
+            "valueCodeableConcept": {
+              "text": "cN2"
+            },
+            "method": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "897275008",
+                  "display": "American Joint Committee on Cancer, Cancer Staging Manual, 8th edition neoplasm staging system"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "fullUrl": "resource:7",
+          "resource": {
+            "resourceType": "Observation",
+            "id": "7",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-distant-metastases"
+              ]
+            },
+            "status": "final",
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                    "code": "exam",
+                    "display": "Exam"
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "399387003",
+                  "display": "cM category"
+                }
+              ]
+            },
+            "subject": {
+              "reference": "resource:0"
+            },
+            "focus": [
+              {
+                "reference": "resource:3"
+              }
+            ],
+            "effectiveDateTime": "2025-02-20",
+            "valueCodeableConcept": {
+              "text": "cM1b"
+            },
+            "method": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "897275008",
+                  "display": "American Joint Committee on Cancer, Cancer Staging Manual, 8th edition neoplasm staging system"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "fullUrl": "resource:8",
+          "resource": {
+            "resourceType": "Condition",
+            "id": "8",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-secondary-cancer-condition"
+              ]
+            },
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/condition-related",
+                "valueReference": {
+                  "reference": "resource:3"
+                }
+              }
+            ],
+            "clinicalStatus": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                  "code": "active",
+                  "display": "Active"
+                }
+              ]
+            },
+            "verificationStatus": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                  "code": "confirmed",
+                  "display": "Confirmed"
+                }
+              ]
+            },
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                    "code": "problem-list-item",
+                    "display": "Problem List Item"
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "128462008",
+                  "display": "Metastatic malignant neoplasm"
+                },
+                {
+                  "system": "http://hl7.org/fhir/sid/icd-10-cm",
+                  "code": "C79.51"
+                }
+              ],
+              "text": "Metastatic neoplasm of bone"
+            },
+            "bodySite": [
+              {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "272673000",
+                    "display": "Bone structure"
+                  }
+                ],
+                "text": "bone"
+              }
+            ],
+            "subject": {
+              "reference": "resource:0"
+            }
+          }
+        },
+        {
+          "fullUrl": "resource:9",
+          "resource": {
+            "resourceType": "Condition",
+            "id": "9",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-secondary-cancer-condition"
+              ]
+            },
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/condition-related",
+                "valueReference": {
+                  "reference": "resource:3"
+                }
+              }
+            ],
+            "clinicalStatus": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                  "code": "active",
+                  "display": "Active"
+                }
+              ]
+            },
+            "verificationStatus": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                  "code": "confirmed",
+                  "display": "Confirmed"
+                }
+              ]
+            },
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                    "code": "problem-list-item",
+                    "display": "Problem List Item"
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "128462008",
+                  "display": "Metastatic malignant neoplasm"
+                },
+                {
+                  "system": "http://hl7.org/fhir/sid/icd-10-cm",
+                  "code": "C79.31"
+                }
+              ],
+              "text": "Metastatic neoplasm of brain"
+            },
+            "bodySite": [
+              {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "12738006",
+                    "display": "Brain structure"
+                  }
+                ],
+                "text": "brain"
+              }
+            ],
+            "subject": {
+              "reference": "resource:0"
+            }
+          }
+        },
+        {
+          "fullUrl": "resource:10",
+          "resource": {
+            "resourceType": "Observation",
+            "id": "10",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-ecog-performance-status"
+              ]
+            },
+            "status": "final",
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                    "code": "exam",
+                    "display": "Exam"
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "89247-1",
+                  "display": "ECOG Performance Status score"
+                }
+              ]
+            },
+            "subject": {
+              "reference": "resource:0"
+            },
+            "effectiveDateTime": "2026-03-04",
+            "valueInteger": 1,
+            "interpretation": [
+              {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "LA9623-5",
+                    "display": "Restricted in physically strenuous activity but ambulatory and able to carry out work of a light or sedentary nature, e.g., light house work, office work"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "fullUrl": "resource:11",
+          "resource": {
+            "resourceType": "Observation",
+            "id": "11",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-karnofsky-performance-status"
+              ]
+            },
+            "status": "final",
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                    "code": "exam",
+                    "display": "Exam"
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "89243-0",
+                  "display": "Karnofsky Performance Status score"
+                }
+              ]
+            },
+            "subject": {
+              "reference": "resource:0"
+            },
+            "effectiveDateTime": "2026-03-04",
+            "valueInteger": 80
+          }
+        },
+        {
+          "fullUrl": "resource:12",
+          "resource": {
+            "resourceType": "Observation",
+            "id": "12",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-genomic-variant"
+              ]
+            },
+            "status": "final",
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                    "code": "laboratory",
+                    "display": "Laboratory"
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "69548-6",
+                  "display": "Genetic variant assessment"
+                }
+              ],
+              "text": "EGFR"
+            },
+            "subject": {
+              "reference": "resource:0"
+            },
+            "focus": [
+              {
+                "reference": "resource:3"
+              }
+            ],
+            "effectiveDateTime": "2025-02-25",
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "LA9633-4",
+                  "display": "Present"
+                }
+              ],
+              "text": "mutated"
+            },
+            "note": [
+              {
+                "text": "p.L858R (exon 21)"
+              }
+            ],
+            "component": [
+              {
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "48018-6",
+                      "display": "Gene studied [ID]"
+                    }
+                  ]
+                },
+                "valueCodeableConcept": {
+                  "coding": [
+                    {
+                      "system": "http://www.genenames.org",
+                      "code": "HGNC:3236",
+                      "display": "EGFR"
+                    }
+                  ],
+                  "text": "EGFR"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "fullUrl": "resource:13",
+          "resource": {
+            "resourceType": "Observation",
+            "id": "13",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tumor-marker-test"
+              ]
+            },
+            "status": "final",
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                    "code": "laboratory",
+                    "display": "Laboratory"
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "85147-7",
+                  "display": "PD-L1 by clone 22C3 in Tissue by Immune stain Report"
+                }
+              ],
+              "text": "PD-L1"
+            },
+            "subject": {
+              "reference": "resource:0"
+            },
+            "focus": [
+              {
+                "reference": "resource:3"
+              }
+            ],
+            "effectiveDateTime": "2025-02-22",
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "75540009",
+                  "display": "High"
+                }
+              ],
+              "text": "high"
+            },
+            "note": [
+              {
+                "text": "TPS 70%"
+              }
+            ]
+          }
+        },
+        {
+          "fullUrl": "resource:14",
+          "resource": {
+            "resourceType": "Observation",
+            "id": "14",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tumor-marker-test"
+              ]
+            },
+            "status": "final",
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                    "code": "laboratory",
+                    "display": "Laboratory"
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "94076-7",
+                  "display": "Mutations/Megabase [# Ratio] in Tumor"
+                }
+              ],
+              "text": "TMB"
+            },
+            "subject": {
+              "reference": "resource:0"
+            },
+            "focus": [
+              {
+                "reference": "resource:3"
+              }
+            ],
+            "effectiveDateTime": "2025-02-25",
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "62482003",
+                  "display": "Low"
+                }
+              ],
+              "text": "low"
+            },
+            "note": [
+              {
+                "text": "4.2 mut/Mb"
+              }
+            ]
+          }
+        },
+        {
+          "fullUrl": "resource:15",
+          "resource": {
+            "resourceType": "Observation",
+            "id": "15",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-genomic-variant"
+              ]
+            },
+            "status": "final",
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                    "code": "laboratory",
+                    "display": "Laboratory"
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "69548-6",
+                  "display": "Genetic variant assessment"
+                }
+              ],
+              "text": "ALK"
+            },
+            "subject": {
+              "reference": "resource:0"
+            },
+            "focus": [
+              {
+                "reference": "resource:3"
+              }
+            ],
+            "effectiveDateTime": "2025-02-25",
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "LA9634-2",
+                  "display": "Absent"
+                }
+              ],
+              "text": "not-detected"
+            },
+            "component": [
+              {
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "48018-6",
+                      "display": "Gene studied [ID]"
+                    }
+                  ]
+                },
+                "valueCodeableConcept": {
+                  "coding": [
+                    {
+                      "system": "http://www.genenames.org",
+                      "code": "HGNC:427",
+                      "display": "ALK"
+                    }
+                  ],
+                  "text": "ALK"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "fullUrl": "resource:16",
+          "resource": {
+            "resourceType": "Observation",
+            "id": "16",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-genomic-variant"
+              ]
+            },
+            "status": "final",
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                    "code": "laboratory",
+                    "display": "Laboratory"
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "69548-6",
+                  "display": "Genetic variant assessment"
+                }
+              ],
+              "text": "KRAS"
+            },
+            "subject": {
+              "reference": "resource:0"
+            },
+            "focus": [
+              {
+                "reference": "resource:3"
+              }
+            ],
+            "effectiveDateTime": "2025-02-25",
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "LA9634-2",
+                  "display": "Absent"
+                }
+              ],
+              "text": "not-detected"
+            },
+            "component": [
+              {
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "48018-6",
+                      "display": "Gene studied [ID]"
+                    }
+                  ]
+                },
+                "valueCodeableConcept": {
+                  "coding": [
+                    {
+                      "system": "http://www.genenames.org",
+                      "code": "HGNC:6407",
+                      "display": "KRAS"
+                    }
+                  ],
+                  "text": "KRAS"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "fullUrl": "resource:17",
+          "resource": {
+            "resourceType": "MedicationStatement",
+            "id": "17",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-medication-statement"
+              ]
+            },
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent",
+                "valueCodeableConcept": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "363676003",
+                      "display": "Palliative - procedure intent"
+                    }
+                  ],
+                  "text": "palliative"
+                }
+              }
+            ],
+            "status": "active",
+            "medicationCodeableConcept": {
+              "text": "Osimertinib 80 mg PO daily"
+            },
+            "subject": {
+              "reference": "resource:0"
+            },
+            "effectivePeriod": {
+              "start": "2025-06-02"
+            },
+            "reasonReference": [
+              {
+                "reference": "resource:3"
+              }
+            ],
+            "note": [
+              {
+                "text": "Cycles completed: 10"
+              }
+            ]
+          }
+        },
+        {
+          "fullUrl": "resource:18",
+          "resource": {
+            "resourceType": "MedicationStatement",
+            "id": "18",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-medication-statement"
+              ]
+            },
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent",
+                "valueCodeableConcept": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "363676003",
+                      "display": "Palliative - procedure intent"
+                    }
+                  ],
+                  "text": "palliative"
+                }
+              }
+            ],
+            "status": "stopped",
+            "statusReason": [
+              {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "407563006",
+                    "display": "Treatment not tolerated"
+                  }
+                ],
+                "text": "toxicity"
+              }
+            ],
+            "medicationCodeableConcept": {
+              "text": "Pembrolizumab + Carboplatin + Pemetrexed"
+            },
+            "subject": {
+              "reference": "resource:0"
+            },
+            "effectivePeriod": {
+              "start": "2025-03-05",
+              "end": "2025-05-12"
+            },
+            "reasonReference": [
+              {
+                "reference": "resource:3"
+              }
+            ],
+            "note": [
+              {
+                "text": "Cycles: 3/4"
+              }
+            ]
+          }
+        },
+        {
+          "fullUrl": "resource:19",
+          "resource": {
+            "resourceType": "Flag",
+            "id": "19",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-immunotherapy-flag"
+              ],
+              "tag": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                  "code": "codec-derived",
+                  "display": "Synthesized by deterministic WASM codec for immune checkpoint inhibitor safety"
+                }
+              ]
+            },
+            "status": "active",
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/flag-category",
+                    "code": "drug",
+                    "display": "Drug"
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "76334006",
+                  "display": "Immunological therapy"
+                }
+              ],
+              "text": "IMMUNOTHERAPY ALERT (irAE risk): Pembrolizumab + Carboplatin + Pemetrexed - Evaluate for immune-related adverse events (colitis, pneumonitis, myocarditis, hepatitis, endocrinopathy); consult oncology urgently."
+            },
+            "subject": {
+              "reference": "resource:0"
+            },
+            "period": {
+              "start": "2025-03-05",
+              "end": "2025-05-12"
+            },
+            "author": {
+              "reference": "resource:1"
+            }
+          }
+        },
+        {
+          "fullUrl": "resource:20",
+          "resource": {
+            "resourceType": "BodyStructure",
+            "id": "20",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-radiotherapy-volume"
+              ]
+            },
+            "description": "Right parietal brain oligometastasis",
+            "patient": {
+              "reference": "resource:0"
+            }
+          }
+        },
+        {
+          "fullUrl": "resource:21",
+          "resource": {
+            "resourceType": "Procedure",
+            "id": "21",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-radiotherapy-course-summary"
+              ]
+            },
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-sessions",
+                "valueUnsignedInt": 3
+              },
+              {
+                "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-dose-delivered-to-volume",
+                "extension": [
+                  {
+                    "url": "volume",
+                    "valueReference": {
+                      "reference": "resource:20"
+                    }
+                  },
+                  {
+                    "url": "totalDoseDelivered",
+                    "valueQuantity": {
+                      "value": 2700,
+                      "unit": "cGy",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "cGy"
+                    }
+                  },
+                  {
+                    "url": "fractionsDelivered",
+                    "valueUnsignedInt": 3
+                  }
+                ]
+              },
+              {
+                "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality-and-technique",
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality",
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://snomed.info/sct",
+                          "code": "1156506007",
+                          "display": "External beam radiation therapy using photons"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-technique",
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://terminology.hl7.org/CodeSystem/v3-NullFlavor",
+                          "code": "UNC",
+                          "display": "un-encoded"
+                        }
+                      ],
+                      "text": "Stereotactic body radiation therapy (SBRT)"
+                    }
+                  }
+                ]
+              }
+            ],
+            "status": "completed",
+            "category": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "108290001",
+                  "display": "Radiation oncology AND/OR radiotherapy"
+                }
+              ]
+            },
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "1217123003",
+                  "display": "Radiotherapy course of treatment"
+                }
+              ],
+              "text": "Stereotactic body radiation therapy (SBRT) to Right parietal brain oligometastasis"
+            },
+            "subject": {
+              "reference": "resource:0"
+            },
+            "performedPeriod": {
+              "start": "2025-03-18",
+              "end": "2025-03-22"
+            },
+            "reasonReference": [
+              {
+                "reference": "resource:3"
+              }
+            ],
+            "bodySite": [
+              {
+                "text": "Right parietal brain oligometastasis"
+              }
+            ],
+            "note": [
+              {
+                "text": "Total dose: 27 Gy (2700 cGy) in 3 fractions (sbrt)."
+              }
+            ]
+          }
+        }
       ]
     },
-    "ecog": 1,
-    "ecogDate": "2026-03-04",
-    "karnofsky": 80,
-    "biomarkers": [
-      {
-        "geneOrMarker": "EGFR",
-        "status": "mutated",
-        "variantOrValue": "p.L858R (exon 21)",
-        "testDate": "2025-02-25"
-      },
-      {
-        "geneOrMarker": "PD-L1",
-        "status": "high",
-        "variantOrValue": "TPS 70%",
-        "testDate": "2025-02-22"
-      },
-      {
-        "geneOrMarker": "TMB",
-        "status": "low",
-        "variantOrValue": "4.2 mut/Mb",
-        "testDate": "2025-02-25"
-      },
-      {
-        "geneOrMarker": "ALK",
-        "status": "not-detected",
-        "testDate": "2025-02-25"
-      },
-      {
-        "geneOrMarker": "KRAS",
-        "status": "not-detected",
-        "testDate": "2025-02-25"
-      }
-    ],
-    "regimens": [
-      {
-        "name": "Osimertinib 80 mg PO daily",
-        "intent": "palliative",
-        "status": "active",
-        "startDate": "2025-06-02",
-        "cyclesCompleted": 10
-      },
-      {
-        "name": "Pembrolizumab + Carboplatin + Pemetrexed",
-        "intent": "palliative",
-        "status": "stopped",
-        "statusReason": "toxicity",
-        "startDate": "2025-03-05",
-        "endDate": "2025-05-12",
-        "cyclesCompleted": 3,
-        "cyclesPlanned": 4,
-        "immunotherapyAlert": true
-      }
-    ],
-    "radiation": [
-      {
-        "targetSite": "Right parietal brain oligometastasis",
-        "modality": "sbrt",
-        "totalDoseCgy": 2700,
-        "fractions": 3,
-        "startDate": "2025-03-18",
-        "endDate": "2025-03-22"
-      }
-    ],
     "shlink": {
       "url": "https://lab.smarthealth.cards/demo-shl/nsclc-ngs-tumor-board.jwe",
       "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
@@ -107,14 +1310,19 @@
       "label": "Full NGS Genomics Panel & Tumor Board Notes"
     }
   },
-  "inputHex": "017fd101ea1ee1a59861f4c93e638686e30e7992087b86bf3d8bdfe60e9d10d6313de710edbd5862710eb48acd6ec4339239343ed9cbc59793e2e2f47a3d1c5c9cbe7f4c33fc3e7e3e5e586ab25c03224588b44d1683e60189a0b7160c525a1a0a3c23db977423d59611e9e5dd0c38f57a7d1e9d81e42f0540cbcbe5876ebda1f4793eaa1e7e3ca14b3e4e9dd0eba9d099cd0f707a79029706beb0909cf186b2a6e6599fbed41dc1f6c0ce2db97098b9a07db0359509d8bc0a50d8775ee180b1938cc37309a02ccee5a138d5c6a7584c7771d682cf790cdefe388b4ab924545e2adf3c8958ce3c4975789ed456e2dca2d2e3f9bbca1ebb4e61d5ecda1ec245a1c6a1ac50a61ff9876da8ac1cca2d20ea572ac3c4ff03e7b9c2151f45b8f3e8cc81173f10ca03cfa384ae7d1aadb3e8e0309f470284fa3826083ea84539e83e910fa8b061098545823e944fa551000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1ff8175b1b80d0",
-  "cardHex": "00a250c9b4b37240f222d9d6beee4fce49b98a56f4d88b38a9ce52d445551544af017fd101ea1ee1a59861f4c93e638686e30e7992087b86bf3d8bdfe60e9d10d6313de710edbd5862710eb48acd6ec4339239343ed9cbc59793e2e2f47a3d1c5c9cbe7f4c33fc3e7e3e5e586ab25c03224588b44d1683e60189a0b7160c525a1a0a3c23db977423d59611e9e5dd0c38f57a7d1e9d81e42f0540cbcbe5876ebda1f4793eaa1e7e3ca14b3e4e9dd0eba9d099cd0f707a79029706beb0909cf186b2a6e6599fbed41dc1f6c0ce2db97098b9a07db0359509d8bc0a50d8775ee180b1938cc37309a02ccee5a138d5c6a7584c7771d682cf790cdefe388b4ab924545e2adf3c8958ce3c4975789ed456e2dca2d2e3f9bbca1ebb4e61d5ecda1ec245a1c6a1ac50a61ff9876da8ac1cca2d20ea572ac3c4ff03e7b9c2151f45b8f3e8cc81173f10ca03cfa384ae7d1aadb3e8e0309f470284fa3826083ea84539e83e910fa8b061098545823e944fa551000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1ff8175b1b80d0eb73",
-  "qrText": "shc2:/00178467865146226182806300070212942246333920092747660951670452802260195153232280293115883037518460661627572217913247366639107350171800385382939151787996504739106607665389532959504251424105782415918355077217690917772694498638821505850646045362021084143577417555182396267523096466026509820196474093526195150023180015977636827426304187393684256470081423169804508617430505948480573636069523941456881320436645842845400202229436651477986300530156743406131985846696044175657192056409449643395385893765803411968365200035378116269037756029036404129713924998330366158684812612384622958022471034065553875225839841636687681121032713962007263170395131128241813395163203324227459360406846185147220626196130771861959964788105642209000084333702172569075646893370275544948767298408508802384946449537065432658056191073734654926754301663103855432467706158044155486057536537098735076566502679808374772815465324316160171560141400215290113103392053753942290053701053549834490734815695602482406574098147765107",
+  "inputHex": "017f8f02b327a94e5eacbc7cbf171fa7cfc9c7cbc7cbcbf0fa7d3f0f1f2fd2e3f471f2f272c35f6f17a7d3e7cbcb0ea1ee1a59861f4c93e638686e30e7992087b86bf3d8bdfe60e9d10d6313de710edbd5862710eb48acd6ec4339239343ed9cbc59793e2e2f47a3d1c5c9cbe7f4c33fc3e7e3e5e586ab25c03224588b44d1683e60189a0b7160c525a1a0a3c23db977423d59611e9e5dd0a59c5ca50c38f57a7d1e9d81e42f0540cbcbe5876ebda1f4793eaa1e7e3ca14b3e4e9dd0457e2913945ca50457e2913945ca50eba9d099cd0f707a79029706beb0909cf186b2a6e6599fbed41dc1f6c0ce2db97098b9a07db0359509d8bc0a50d8775ee180b1938cc37309a02ccee5a138d5c6a7584c7771d682cf790cdefe388b4ab924545e2adf3c8958ce3c4975789ed456e2dca2d2e3f9bbca1ebb4e61d5ecda1ec245a1c6a1ac50a61ff9876da8ac1cca2d20ea572ac3c4fe03e7b8842a3e8b70f8883e8cc8119f886f3f10cb064fa382723e8d4bccfa388567d1c44b3e8e08c107d508a37e83e910fa8b061098545823e944fa551000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1ff8175b1b80d00",
+  "cardHex": "008725acfd5764dc791847b78a39bfbdf32c577440d7006ac46421e887a3fdd4c4017f8f02b327a94e5eacbc7cbf171fa7cfc9c7cbc7cbcbf0fa7d3f0f1f2fd2e3f471f2f272c35f6f17a7d3e7cbcb0ea1ee1a59861f4c93e638686e30e7992087b86bf3d8bdfe60e9d10d6313de710edbd5862710eb48acd6ec4339239343ed9cbc59793e2e2f47a3d1c5c9cbe7f4c33fc3e7e3e5e586ab25c03224588b44d1683e60189a0b7160c525a1a0a3c23db977423d59611e9e5dd0a59c5ca50c38f57a7d1e9d81e42f0540cbcbe5876ebda1f4793eaa1e7e3ca14b3e4e9dd0457e2913945ca50457e2913945ca50eba9d099cd0f707a79029706beb0909cf186b2a6e6599fbed41dc1f6c0ce2db97098b9a07db0359509d8bc0a50d8775ee180b1938cc37309a02ccee5a138d5c6a7584c7771d682cf790cdefe388b4ab924545e2adf3c8958ce3c4975789ed456e2dca2d2e3f9bbca1ebb4e61d5ecda1ec245a1c6a1ac50a61ff9876da8ac1cca2d20ea572ac3c4fe03e7b8842a3e8b70f8883e8cc8119f886f3f10cb064fa382723e8d4bccfa388567d1c44b3e8e08c107d508a37e83e910fa8b061098545823e944fa551000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1ff8175b1b80d0022ef",
+  "qrText": "shc2:/001485958858238446205764006573112953970572670366784605175785542210323817943244760716740253890157432414486209399621631115848718013364935567829410246369071593603841325103225499255120146122357362683978979929377520606385419283101601870279672830385934734090473588429893187955346187779205738784848650006222676883191200808702753901299983366630752957394458706035687641475936829536641411371154779786417557107335983456554919465270482535220399707228598244576197033352357034403266936910373656116259840301964606679364400249176384964997041391753788826710788105511150183929826408768435328726175871590116219148100729005178261660679835712496828475371346984833863812870267201757309495985101326735462275600534139716941531592652988460582363258084246152485387384524052734072624069380938521128154671921243865971460731429644706515958670034641694046585311502753828598938067745535868933416479702361742519902181270256480883603671498937852504638392492345027821520496048293485383501776413547052685213359983154564655525182747828250359963668334635280705216023421471601010810665179955204538991236898928361878168535574726783664247021601727427874048946625590767576374112560218112751",
   "expectedAuthKind": "none",
   "expectedStatus": "OK",
-  "expectedEntries": 18,
+  "expectedEntries": 22,
   "expectedBundle": {
     "resourceType": "Bundle",
+    "meta": {
+      "profile": [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle"
+      ]
+    },
     "type": "collection",
     "entry": [
       {
@@ -124,9 +1332,15 @@
           "id": "0",
           "meta": {
             "profile": [
-              "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-patient"
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-patient"
             ]
           },
+          "identifier": [
+            {
+              "system": "urn:oid:2.16.840.1.113883.19.5.101",
+              "value": "PT-88421"
+            }
+          ],
           "name": [
             {
               "family": "Nakamura",
@@ -136,7 +1350,10 @@
             }
           ],
           "gender": "male",
-          "birthDate": "1962-08-24"
+          "birthDate": "1962-08-24",
+          "managingOrganization": {
+            "reference": "resource:2"
+          }
         }
       },
       {
@@ -144,6 +1361,11 @@
         "resource": {
           "resourceType": "Practitioner",
           "id": "1",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-practitioner"
+            ]
+          },
           "name": [
             {
               "text": "Dr. Elena Vasquez, MD"
@@ -156,6 +1378,11 @@
         "resource": {
           "resourceType": "Organization",
           "id": "2",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-organization"
+            ]
+          },
           "name": "Pacific Thoracic Oncology Center",
           "telecom": [
             {
@@ -172,7 +1399,7 @@
           "id": "3",
           "meta": {
             "profile": [
-              "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-primary-cancer-condition"
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-primary-cancer-condition"
             ]
           },
           "clinicalStatus": {
@@ -213,8 +1440,7 @@
               },
               {
                 "system": "http://hl7.org/fhir/sid/icd-10-cm",
-                "code": "C34.11",
-                "display": "Lung adenocarcinoma, acinar-predominant"
+                "code": "C34.11"
               }
             ],
             "text": "Lung adenocarcinoma, acinar-predominant"
@@ -258,8 +1484,8 @@
                 "coding": [
                   {
                     "system": "http://snomed.info/sct",
-                    "code": "261643003",
-                    "display": "Stage IVA"
+                    "code": "1222838008",
+                    "display": "IVA (AJCC)"
                   }
                 ],
                 "text": "Stage IVA (cT2b cN2 cM1b)"
@@ -280,7 +1506,7 @@
           "id": "4",
           "meta": {
             "profile": [
-              "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-tnm-stage-group"
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-stage-group"
             ]
           },
           "status": "final",
@@ -298,9 +1524,9 @@
           "code": {
             "coding": [
               {
-                "system": "http://loinc.org",
-                "code": "21908-9",
-                "display": "Stage group.clinical Cancer"
+                "system": "http://snomed.info/sct",
+                "code": "399537006",
+                "display": "Clinical TNM stage grouping"
               }
             ]
           },
@@ -317,54 +1543,30 @@
             "coding": [
               {
                 "system": "http://snomed.info/sct",
-                "code": "261643003",
-                "display": "Stage IVA"
+                "code": "1222838008",
+                "display": "IVA (AJCC)"
               }
             ],
             "text": "IVA"
           },
-          "component": [
-            {
-              "code": {
-                "coding": [
-                  {
-                    "system": "http://loinc.org",
-                    "code": "21905-5",
-                    "display": "Primary tumor.clinical [Class] Cancer"
-                  }
-                ]
-              },
-              "valueCodeableConcept": {
-                "text": "cT2b"
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "897275008",
+                "display": "American Joint Committee on Cancer, Cancer Staging Manual, 8th edition neoplasm staging system"
               }
+            ]
+          },
+          "hasMember": [
+            {
+              "reference": "resource:5"
             },
             {
-              "code": {
-                "coding": [
-                  {
-                    "system": "http://loinc.org",
-                    "code": "21906-3",
-                    "display": "Regional lymph nodes.clinical [Class] Cancer"
-                  }
-                ]
-              },
-              "valueCodeableConcept": {
-                "text": "cN2"
-              }
+              "reference": "resource:6"
             },
             {
-              "code": {
-                "coding": [
-                  {
-                    "system": "http://loinc.org",
-                    "code": "21907-1",
-                    "display": "Distant metastases.clinical [Class] Cancer"
-                  }
-                ]
-              },
-              "valueCodeableConcept": {
-                "text": "cM1b"
-              }
+              "reference": "resource:7"
             }
           ]
         }
@@ -372,11 +1574,173 @@
       {
         "fullUrl": "resource:5",
         "resource": {
-          "resourceType": "Condition",
+          "resourceType": "Observation",
           "id": "5",
           "meta": {
             "profile": [
-              "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-secondary-cancer-condition"
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-primary-tumor"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "399504009",
+                "display": "cT category"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "focus": [
+            {
+              "reference": "resource:3"
+            }
+          ],
+          "effectiveDateTime": "2025-02-20",
+          "valueCodeableConcept": {
+            "text": "cT2b"
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "897275008",
+                "display": "American Joint Committee on Cancer, Cancer Staging Manual, 8th edition neoplasm staging system"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:6",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "6",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-regional-nodes"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "399534004",
+                "display": "cN category"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "focus": [
+            {
+              "reference": "resource:3"
+            }
+          ],
+          "effectiveDateTime": "2025-02-20",
+          "valueCodeableConcept": {
+            "text": "cN2"
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "897275008",
+                "display": "American Joint Committee on Cancer, Cancer Staging Manual, 8th edition neoplasm staging system"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:7",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "7",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-distant-metastases"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "399387003",
+                "display": "cM category"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "focus": [
+            {
+              "reference": "resource:3"
+            }
+          ],
+          "effectiveDateTime": "2025-02-20",
+          "valueCodeableConcept": {
+            "text": "cM1b"
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "897275008",
+                "display": "American Joint Committee on Cancer, Cancer Staging Manual, 8th edition neoplasm staging system"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:8",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "8",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-secondary-cancer-condition"
             ]
           },
           "extension": [
@@ -421,12 +1785,11 @@
               {
                 "system": "http://snomed.info/sct",
                 "code": "128462008",
-                "display": "Secondary malignant neoplastic disease"
+                "display": "Metastatic malignant neoplasm"
               },
               {
                 "system": "http://hl7.org/fhir/sid/icd-10-cm",
-                "code": "C79.51",
-                "display": "Bone structure"
+                "code": "C79.51"
               }
             ],
             "text": "Metastatic neoplasm of bone"
@@ -449,13 +1812,13 @@
         }
       },
       {
-        "fullUrl": "resource:6",
+        "fullUrl": "resource:9",
         "resource": {
           "resourceType": "Condition",
-          "id": "6",
+          "id": "9",
           "meta": {
             "profile": [
-              "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-secondary-cancer-condition"
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-secondary-cancer-condition"
             ]
           },
           "extension": [
@@ -500,12 +1863,11 @@
               {
                 "system": "http://snomed.info/sct",
                 "code": "128462008",
-                "display": "Secondary malignant neoplastic disease"
+                "display": "Metastatic malignant neoplasm"
               },
               {
                 "system": "http://hl7.org/fhir/sid/icd-10-cm",
-                "code": "C79.31",
-                "display": "Brain structure"
+                "code": "C79.31"
               }
             ],
             "text": "Metastatic neoplasm of brain"
@@ -528,13 +1890,13 @@
         }
       },
       {
-        "fullUrl": "resource:7",
+        "fullUrl": "resource:10",
         "resource": {
           "resourceType": "Observation",
-          "id": "7",
+          "id": "10",
           "meta": {
             "profile": [
-              "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-ecog-performance-status"
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-ecog-performance-status"
             ]
           },
           "status": "final",
@@ -543,8 +1905,8 @@
               "coding": [
                 {
                   "system": "http://terminology.hl7.org/CodeSystem/observation-category",
-                  "code": "survey",
-                  "display": "Survey"
+                  "code": "exam",
+                  "display": "Exam"
                 }
               ]
             }
@@ -569,7 +1931,7 @@
                 {
                   "system": "http://loinc.org",
                   "code": "LA9623-5",
-                  "display": "Restricted in physically strenuous activity but ambulatory and able to carry out work of a light or sedentary nature"
+                  "display": "Restricted in physically strenuous activity but ambulatory and able to carry out work of a light or sedentary nature, e.g., light house work, office work"
                 }
               ]
             }
@@ -577,13 +1939,13 @@
         }
       },
       {
-        "fullUrl": "resource:8",
+        "fullUrl": "resource:11",
         "resource": {
           "resourceType": "Observation",
-          "id": "8",
+          "id": "11",
           "meta": {
             "profile": [
-              "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-karnofsky-performance-status"
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-karnofsky-performance-status"
             ]
           },
           "status": "final",
@@ -592,8 +1954,8 @@
               "coding": [
                 {
                   "system": "http://terminology.hl7.org/CodeSystem/observation-category",
-                  "code": "survey",
-                  "display": "Survey"
+                  "code": "exam",
+                  "display": "Exam"
                 }
               ]
             }
@@ -615,13 +1977,13 @@
         }
       },
       {
-        "fullUrl": "resource:9",
+        "fullUrl": "resource:12",
         "resource": {
           "resourceType": "Observation",
-          "id": "9",
+          "id": "12",
           "meta": {
             "profile": [
-              "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-tumor-marker-test"
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-genomic-variant"
             ]
           },
           "status": "final",
@@ -632,15 +1994,6 @@
                   "system": "http://terminology.hl7.org/CodeSystem/observation-category",
                   "code": "laboratory",
                   "display": "Laboratory"
-                }
-              ]
-            },
-            {
-              "coding": [
-                {
-                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
-                  "code": "GE",
-                  "display": "Genetics"
                 }
               ]
             }
@@ -674,6 +2027,11 @@
             ],
             "text": "mutated"
           },
+          "note": [
+            {
+              "text": "p.L858R (exon 21)"
+            }
+          ],
           "component": [
             {
               "code": {
@@ -688,37 +2046,25 @@
               "valueCodeableConcept": {
                 "coding": [
                   {
-                    "system": "http://www.genenames.org/geneId",
+                    "system": "http://www.genenames.org",
                     "code": "HGNC:3236",
                     "display": "EGFR"
                   }
                 ],
                 "text": "EGFR"
               }
-            },
-            {
-              "code": {
-                "coding": [
-                  {
-                    "system": "http://loinc.org",
-                    "code": "48005-3",
-                    "display": "Amino acid change (pHGVS) / Biomarker detail"
-                  }
-                ]
-              },
-              "valueString": "p.L858R (exon 21)"
             }
           ]
         }
       },
       {
-        "fullUrl": "resource:10",
+        "fullUrl": "resource:13",
         "resource": {
           "resourceType": "Observation",
-          "id": "10",
+          "id": "13",
           "meta": {
             "profile": [
-              "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-tumor-marker-test"
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tumor-marker-test"
             ]
           },
           "status": "final",
@@ -731,15 +2077,6 @@
                   "display": "Laboratory"
                 }
               ]
-            },
-            {
-              "coding": [
-                {
-                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
-                  "code": "GE",
-                  "display": "Genetics"
-                }
-              ]
             }
           ],
           "code": {
@@ -747,7 +2084,7 @@
               {
                 "system": "http://loinc.org",
                 "code": "85147-7",
-                "display": "PD-L1 by clone 22C3 [Interpretation] in Tissue by Immune stain"
+                "display": "PD-L1 by clone 22C3 in Tissue by Immune stain Report"
               }
             ],
             "text": "PD-L1"
@@ -764,58 +2101,28 @@
           "valueCodeableConcept": {
             "coding": [
               {
-                "system": "http://loinc.org",
-                "code": "LA6626-1",
+                "system": "http://snomed.info/sct",
+                "code": "75540009",
                 "display": "High"
               }
             ],
             "text": "high"
           },
-          "component": [
+          "note": [
             {
-              "code": {
-                "coding": [
-                  {
-                    "system": "http://loinc.org",
-                    "code": "48018-6",
-                    "display": "Gene studied [ID]"
-                  }
-                ]
-              },
-              "valueCodeableConcept": {
-                "coding": [
-                  {
-                    "system": "http://www.genenames.org/geneId",
-                    "code": "HGNC:17635",
-                    "display": "CD274"
-                  }
-                ],
-                "text": "PD-L1"
-              }
-            },
-            {
-              "code": {
-                "coding": [
-                  {
-                    "system": "http://loinc.org",
-                    "code": "48005-3",
-                    "display": "Amino acid change (pHGVS) / Biomarker detail"
-                  }
-                ]
-              },
-              "valueString": "TPS 70%"
+              "text": "TPS 70%"
             }
           ]
         }
       },
       {
-        "fullUrl": "resource:11",
+        "fullUrl": "resource:14",
         "resource": {
           "resourceType": "Observation",
-          "id": "11",
+          "id": "14",
           "meta": {
             "profile": [
-              "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-tumor-marker-test"
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tumor-marker-test"
             ]
           },
           "status": "final",
@@ -826,15 +2133,6 @@
                   "system": "http://terminology.hl7.org/CodeSystem/observation-category",
                   "code": "laboratory",
                   "display": "Laboratory"
-                }
-              ]
-            },
-            {
-              "coding": [
-                {
-                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
-                  "code": "GE",
-                  "display": "Genetics"
                 }
               ]
             }
@@ -861,37 +2159,28 @@
           "valueCodeableConcept": {
             "coding": [
               {
-                "system": "http://loinc.org",
-                "code": "LA6627-9",
+                "system": "http://snomed.info/sct",
+                "code": "62482003",
                 "display": "Low"
               }
             ],
             "text": "low"
           },
-          "component": [
+          "note": [
             {
-              "code": {
-                "coding": [
-                  {
-                    "system": "http://loinc.org",
-                    "code": "48005-3",
-                    "display": "Amino acid change (pHGVS) / Biomarker detail"
-                  }
-                ]
-              },
-              "valueString": "4.2 mut/Mb"
+              "text": "4.2 mut/Mb"
             }
           ]
         }
       },
       {
-        "fullUrl": "resource:12",
+        "fullUrl": "resource:15",
         "resource": {
           "resourceType": "Observation",
-          "id": "12",
+          "id": "15",
           "meta": {
             "profile": [
-              "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-tumor-marker-test"
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-genomic-variant"
             ]
           },
           "status": "final",
@@ -902,15 +2191,6 @@
                   "system": "http://terminology.hl7.org/CodeSystem/observation-category",
                   "code": "laboratory",
                   "display": "Laboratory"
-                }
-              ]
-            },
-            {
-              "coding": [
-                {
-                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
-                  "code": "GE",
-                  "display": "Genetics"
                 }
               ]
             }
@@ -958,7 +2238,7 @@
               "valueCodeableConcept": {
                 "coding": [
                   {
-                    "system": "http://www.genenames.org/geneId",
+                    "system": "http://www.genenames.org",
                     "code": "HGNC:427",
                     "display": "ALK"
                   }
@@ -970,13 +2250,13 @@
         }
       },
       {
-        "fullUrl": "resource:13",
+        "fullUrl": "resource:16",
         "resource": {
           "resourceType": "Observation",
-          "id": "13",
+          "id": "16",
           "meta": {
             "profile": [
-              "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-tumor-marker-test"
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-genomic-variant"
             ]
           },
           "status": "final",
@@ -987,15 +2267,6 @@
                   "system": "http://terminology.hl7.org/CodeSystem/observation-category",
                   "code": "laboratory",
                   "display": "Laboratory"
-                }
-              ]
-            },
-            {
-              "coding": [
-                {
-                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
-                  "code": "GE",
-                  "display": "Genetics"
                 }
               ]
             }
@@ -1043,7 +2314,7 @@
               "valueCodeableConcept": {
                 "coding": [
                   {
-                    "system": "http://www.genenames.org/geneId",
+                    "system": "http://www.genenames.org",
                     "code": "HGNC:6407",
                     "display": "KRAS"
                   }
@@ -1055,13 +2326,13 @@
         }
       },
       {
-        "fullUrl": "resource:14",
+        "fullUrl": "resource:17",
         "resource": {
           "resourceType": "MedicationStatement",
-          "id": "14",
+          "id": "17",
           "meta": {
             "profile": [
-              "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-related-medication-statement"
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-medication-statement"
             ]
           },
           "extension": [
@@ -1102,13 +2373,13 @@
         }
       },
       {
-        "fullUrl": "resource:15",
+        "fullUrl": "resource:18",
         "resource": {
           "resourceType": "MedicationStatement",
-          "id": "15",
+          "id": "18",
           "meta": {
             "profile": [
-              "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-related-medication-statement"
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-medication-statement"
             ]
           },
           "extension": [
@@ -1132,8 +2403,8 @@
               "coding": [
                 {
                   "system": "http://snomed.info/sct",
-                  "code": "281647001",
-                  "display": "Adverse reaction"
+                  "code": "407563006",
+                  "display": "Treatment not tolerated"
                 }
               ],
               "text": "toxicity"
@@ -1162,11 +2433,14 @@
         }
       },
       {
-        "fullUrl": "resource:16",
+        "fullUrl": "resource:19",
         "resource": {
           "resourceType": "Flag",
-          "id": "16",
+          "id": "19",
           "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-immunotherapy-flag"
+            ],
             "tag": [
               {
                 "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
@@ -1210,13 +2484,29 @@
         }
       },
       {
-        "fullUrl": "resource:17",
+        "fullUrl": "resource:20",
         "resource": {
-          "resourceType": "Procedure",
-          "id": "17",
+          "resourceType": "BodyStructure",
+          "id": "20",
           "meta": {
             "profile": [
-              "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-course-summary"
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-radiotherapy-volume"
+            ]
+          },
+          "description": "Right parietal brain oligometastasis",
+          "patient": {
+            "reference": "resource:0"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:21",
+        "resource": {
+          "resourceType": "Procedure",
+          "id": "21",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-radiotherapy-course-summary"
             ]
           },
           "extension": [
@@ -1228,6 +2518,12 @@
               "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-dose-delivered-to-volume",
               "extension": [
                 {
+                  "url": "volume",
+                  "valueReference": {
+                    "reference": "resource:20"
+                  }
+                },
+                {
                   "url": "totalDoseDelivered",
                   "valueQuantity": {
                     "value": 2700,
@@ -1235,6 +2531,10 @@
                     "system": "http://unitsofmeasure.org",
                     "code": "cGy"
                   }
+                },
+                {
+                  "url": "fractionsDelivered",
+                  "valueUnsignedInt": 3
                 }
               ]
             },
@@ -1242,16 +2542,28 @@
               "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality-and-technique",
               "extension": [
                 {
-                  "url": "mcode-radiotherapy-modality",
+                  "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality",
                   "valueCodeableConcept": {
                     "coding": [
                       {
                         "system": "http://snomed.info/sct",
-                        "code": "445432005",
-                        "display": "Stereotactic body radiation therapy"
+                        "code": "1156506007",
+                        "display": "External beam radiation therapy using photons"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "url": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-technique",
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/v3-NullFlavor",
+                        "code": "UNC",
+                        "display": "un-encoded"
                       }
                     ],
-                    "text": "sbrt"
+                    "text": "Stereotactic body radiation therapy (SBRT)"
                   }
                 }
               ]
@@ -1271,11 +2583,11 @@
             "coding": [
               {
                 "system": "http://snomed.info/sct",
-                "code": "1287742003",
-                "display": "Radiotherapy course of treatment (regime/therapy)"
+                "code": "1217123003",
+                "display": "Radiotherapy course of treatment"
               }
             ],
-            "text": "Stereotactic body radiation therapy to Right parietal brain oligometastasis"
+            "text": "Stereotactic body radiation therapy (SBRT) to Right parietal brain oligometastasis"
           },
           "subject": {
             "reference": "resource:0"

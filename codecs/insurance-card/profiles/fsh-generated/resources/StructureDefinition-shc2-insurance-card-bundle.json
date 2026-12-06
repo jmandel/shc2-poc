@@ -1,0 +1,309 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-insurance-card-bundle",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle",
+  "version": "0.1.0",
+  "name": "Shc2InsuranceCardBundle",
+  "title": "SHC2 Insurance Card Closed Collection Bundle",
+  "status": "draft",
+  "description": "Strictly closed FHIR R4 collection Bundle profile derived from CARIN Digital Insurance Card STU1.1 (hl7.fhir.us.insurance-card#1.1.0).",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Bundle",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Bundle",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Bundle",
+        "path": "Bundle",
+        "constraint": [
+          {
+            "key": "shc2-ins-bdl-unique-fullurl",
+            "severity": "error",
+            "human": "Every Bundle.entry.fullUrl must be unique",
+            "expression": "entry.fullUrl.isDistinct()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"
+          },
+          {
+            "key": "shc2-ins-bdl-no-contained",
+            "severity": "error",
+            "human": "Contained resources are forbidden; use top-level Bundle entries instead",
+            "expression": "entry.resource.contained.empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"
+          },
+          {
+            "key": "shc2-ins-bdl-no-ext",
+            "severity": "error",
+            "human": "No modifierExtensions anywhere, and no extensions except official C4DIC-AdditionalCardInformation-extension and C4DIC-BeneficiaryCostString-extension",
+            "expression": "descendants().modifierExtension.empty() and descendants().extension.where(url != 'http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-AdditionalCardInformation-extension' and url != 'http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension').empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"
+          },
+          {
+            "key": "shc2-ins-bdl-refs-resolve",
+            "severity": "error",
+            "human": "Every internal Reference.reference must resolve to an entry in this Bundle (fullUrl or Type/id)",
+            "expression": "entry.resource.descendants().ofType(Reference).reference.all($this in %resource.entry.fullUrl or %resource.entry.where(resource.id.exists() and ($this = resource.type().name + '/' + resource.id)).exists())",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"
+          },
+          {
+            "key": "shc2-ins-bdl-cost-pair",
+            "severity": "error",
+            "human": "Coverage.costToBeneficiary and InsurancePlan must be present or absent together",
+            "expression": "entry.resource.ofType(Coverage).costToBeneficiary.exists() = entry.resource.ofType(InsurancePlan).exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"
+          }
+        ]
+      },
+      {
+        "id": "Bundle.meta.extension",
+        "path": "Bundle.meta.extension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.versionId",
+        "path": "Bundle.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.lastUpdated",
+        "path": "Bundle.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.source",
+        "path": "Bundle.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.profile",
+        "path": "Bundle.meta.profile",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.meta.security",
+        "path": "Bundle.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.tag",
+        "path": "Bundle.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.implicitRules",
+        "path": "Bundle.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.language",
+        "path": "Bundle.language",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.identifier",
+        "path": "Bundle.identifier",
+        "type": [
+          {
+            "code": "Identifier",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-identifier"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.type",
+        "path": "Bundle.type",
+        "fixedCode": "collection"
+      },
+      {
+        "id": "Bundle.total",
+        "path": "Bundle.total",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.link",
+        "path": "Bundle.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry",
+        "path": "Bundle.entry",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "profile",
+              "path": "resource"
+            }
+          ],
+          "rules": "closed",
+          "ordered": false
+        },
+        "min": 3,
+        "max": "6"
+      },
+      {
+        "id": "Bundle.entry.extension",
+        "path": "Bundle.entry.extension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.modifierExtension",
+        "path": "Bundle.entry.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.fullUrl",
+        "path": "Bundle.entry.fullUrl",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.resource",
+        "path": "Bundle.entry.resource",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.search",
+        "path": "Bundle.entry.search",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.request",
+        "path": "Bundle.entry.request",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.response",
+        "path": "Bundle.entry.response",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:patient",
+        "path": "Bundle.entry",
+        "sliceName": "patient",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:patient.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Patient",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:organization",
+        "path": "Bundle.entry",
+        "sliceName": "organization",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:organization.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Organization",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:coverage",
+        "path": "Bundle.entry",
+        "sliceName": "coverage",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:coverage.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Coverage",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:subscriber",
+        "path": "Bundle.entry",
+        "sliceName": "subscriber",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:subscriber.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "RelatedPerson",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-subscriber"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:pcp",
+        "path": "Bundle.entry",
+        "sliceName": "pcp",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:pcp.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Practitioner",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-pcp"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:plan",
+        "path": "Bundle.entry",
+        "sliceName": "plan",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:plan.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "InsurancePlan",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-plan"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.signature",
+        "path": "Bundle.signature",
+        "max": "0"
+      }
+    ]
+  }
+}

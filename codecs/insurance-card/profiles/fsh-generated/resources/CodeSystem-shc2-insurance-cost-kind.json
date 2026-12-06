@@ -1,0 +1,41 @@
+{
+  "resourceType": "CodeSystem",
+  "status": "draft",
+  "content": "complete",
+  "name": "Shc2InsuranceCostKindCS",
+  "id": "shc2-insurance-cost-kind",
+  "title": "SHC2 Insurance Cost-Sharing Kind CodeSystem",
+  "description": "Cost-sharing valuation kinds used in InsurancePlan.plan.specificCost.benefit.cost.type.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+  "concept": [
+    {
+      "code": "copay",
+      "display": "Copay",
+      "definition": "Fixed USD copayment"
+    },
+    {
+      "code": "coinsurance",
+      "display": "Coinsurance",
+      "definition": "Percentage coinsurance"
+    },
+    {
+      "code": "amount",
+      "display": "Amount",
+      "definition": "Fixed USD amount or annual limit"
+    },
+    {
+      "code": "no-charge",
+      "display": "No Charge",
+      "definition": "Covered at $0 member cost"
+    },
+    {
+      "code": "deductible-then-coinsurance",
+      "display": "Deductible then Coinsurance",
+      "definition": "Percentage coinsurance after annual deductible"
+    }
+  ],
+  "experimental": false,
+  "caseSensitive": true,
+  "count": 5
+}

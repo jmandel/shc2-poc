@@ -1,4 +1,5 @@
-//! Static clinical terminology lookup tables for HL7 mCODE, CodeX RT, and HL7 Genomics Reporting.
+//! Static clinical terminology lookup tables verified against `hl7.fhir.us.mcode#4.0.0`
+//! and live `tx.fhir.org` (SNOMED CT, LOINC, ICD-10-CM, HGNC, HL7 v3-NullFlavor).
 
 pub struct CancerSiteSpec {
     pub slug: &'static [u8],
@@ -17,9 +18,9 @@ pub const BUILTIN_SYSTEMS: [&[u8]; 7] = [
     b"http://loinc.org",
     b"http://hl7.org/fhir/sid/icd-10-cm",
     b"http://hl7.org/fhir/sid/icd-o-3",
-    b"http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl",
+    b"http://www.genenames.org",
     b"http://www.nlm.nih.gov/research/umls/rxnorm",
-    b"http://www.ama-assn.org/go/cpt",
+    b"http://terminology.hl7.org/CodeSystem/v3-NullFlavor",
 ];
 
 pub fn lookup_builtin_system(s: &[u8]) -> Option<u8> {
@@ -68,7 +69,7 @@ pub const CANCER_SITES: [CancerSiteSpec; 24] = [
     },
     CancerSiteSpec {
         slug: b"prostate",
-        display: b"Malignant tumor of prostate",
+        display: b"Malignant neoplasm of prostate",
         snomed: b"399068003",
         icd10: b"C61",
         body_snomed: b"41216001",
@@ -84,7 +85,7 @@ pub const CANCER_SITES: [CancerSiteSpec; 24] = [
     },
     CancerSiteSpec {
         slug: b"pancreatic",
-        display: b"Malignant tumor of pancreas",
+        display: b"Malignant neoplasm of pancreas",
         snomed: b"363418001",
         icd10: b"C25.9",
         body_snomed: b"15776009",
@@ -92,7 +93,7 @@ pub const CANCER_SITES: [CancerSiteSpec; 24] = [
     },
     CancerSiteSpec {
         slug: b"ovarian",
-        display: b"Malignant tumor of ovary",
+        display: b"Malignant neoplasm of ovary",
         snomed: b"363443007",
         icd10: b"C56.9",
         body_snomed: b"15497006",
@@ -108,7 +109,7 @@ pub const CANCER_SITES: [CancerSiteSpec; 24] = [
     },
     CancerSiteSpec {
         slug: b"bladder",
-        display: b"Malignant tumor of urinary bladder",
+        display: b"Malignant neoplasm of urinary bladder",
         snomed: b"399326009",
         icd10: b"C67.9",
         body_snomed: b"89837001",
@@ -124,7 +125,7 @@ pub const CANCER_SITES: [CancerSiteSpec; 24] = [
     },
     CancerSiteSpec {
         slug: b"thyroid",
-        display: b"Malignant tumor of thyroid gland",
+        display: b"Malignant neoplasm of thyroid gland",
         snomed: b"363478007",
         icd10: b"C73",
         body_snomed: b"69748006",
@@ -132,7 +133,7 @@ pub const CANCER_SITES: [CancerSiteSpec; 24] = [
     },
     CancerSiteSpec {
         slug: b"lymphoma-dlbcl",
-        display: b"Diffuse large B-cell lymphoma",
+        display: b"B-cell lymphoma",
         snomed: b"109979007",
         icd10: b"C83.30",
         body_snomed: b"59441001",
@@ -140,7 +141,7 @@ pub const CANCER_SITES: [CancerSiteSpec; 24] = [
     },
     CancerSiteSpec {
         slug: b"lymphoma-hodgkin",
-        display: b"Hodgkin lymphoma",
+        display: b"Hodgkin's disease",
         snomed: b"118599009",
         icd10: b"C81.90",
         body_snomed: b"59441001",
@@ -148,7 +149,7 @@ pub const CANCER_SITES: [CancerSiteSpec; 24] = [
     },
     CancerSiteSpec {
         slug: b"leukemia-aml",
-        display: b"Acute myeloid leukemia",
+        display: b"Acute myeloid leukemia, disease",
         snomed: b"91861009",
         icd10: b"C92.00",
         body_snomed: b"14016003",
@@ -156,7 +157,7 @@ pub const CANCER_SITES: [CancerSiteSpec; 24] = [
     },
     CancerSiteSpec {
         slug: b"leukemia-cll",
-        display: b"Chronic lymphocytic leukemia",
+        display: b"B-cell chronic lymphocytic leukemia/small lymphocytic lymphoma",
         snomed: b"51092000",
         icd10: b"C91.10",
         body_snomed: b"14016003",
@@ -180,7 +181,7 @@ pub const CANCER_SITES: [CancerSiteSpec; 24] = [
     },
     CancerSiteSpec {
         slug: b"head-neck",
-        display: b"Malignant tumor of head and/or neck",
+        display: b"Malignant neoplasm of head and/or neck",
         snomed: b"255056009",
         icd10: b"C76.0",
         body_snomed: b"774007",
@@ -188,7 +189,7 @@ pub const CANCER_SITES: [CancerSiteSpec; 24] = [
     },
     CancerSiteSpec {
         slug: b"gastric",
-        display: b"Malignant tumor of stomach",
+        display: b"Malignant neoplasm of stomach",
         snomed: b"363349007",
         icd10: b"C16.9",
         body_snomed: b"69695003",
@@ -196,7 +197,7 @@ pub const CANCER_SITES: [CancerSiteSpec; 24] = [
     },
     CancerSiteSpec {
         slug: b"esophageal",
-        display: b"Malignant tumor of esophagus",
+        display: b"Malignant neoplasm of esophagus",
         snomed: b"363402007",
         icd10: b"C15.9",
         body_snomed: b"32849002",
@@ -212,7 +213,7 @@ pub const CANCER_SITES: [CancerSiteSpec; 24] = [
     },
     CancerSiteSpec {
         slug: b"sarcoma",
-        display: b"Soft tissue sarcoma",
+        display: b"Sarcoma",
         snomed: b"424413001",
         icd10: b"C49.9",
         body_snomed: b"87784001",
@@ -228,11 +229,11 @@ pub const CANCER_SITES: [CancerSiteSpec; 24] = [
     },
 ];
 
-pub fn lookup_cancer_site(s: &[u8]) -> Option<u8> {
+pub fn lookup_cancer_site_by_snomed(code: &[u8]) -> Option<u8> {
     let mut i = 0usize;
     while i < CANCER_SITES.len() {
         if let Some(spec) = CANCER_SITES.get(i) {
-            if spec.slug == s {
+            if spec.snomed == code {
                 return Some(i as u8);
             }
         }
@@ -260,21 +261,20 @@ pub struct CodeSpec {
     pub display: &'static [u8],
 }
 
-pub const LATERALITY_CC_CODE: u8 = 7;
-
+/// Exact `hl7.fhir.us.mcode#4.0.0` `mcode-laterality-qualifier-vs` (required binding).
 pub const LATERALITIES: [CodeSpec; 4] = [
     CodeSpec { slug: b"left", code: b"7771000", display: b"Left" },
     CodeSpec { slug: b"right", code: b"24028007", display: b"Right" },
-    CodeSpec { slug: b"bilateral", code: b"51440002", display: b"Bilateral" },
-    CodeSpec { slug: b"midline", code: b"260528009", display: b"Midline" },
+    CodeSpec { slug: b"bilateral", code: b"51440002", display: b"Right and left" },
+    CodeSpec { slug: b"midline", code: b"399488007", display: b"Midline" },
 ];
 
-pub fn lookup_laterality(s: &[u8]) -> Option<u8> {
+pub fn lookup_laterality_by_code(code: &[u8]) -> Option<u8> {
     let mut i = 0usize;
     while i < LATERALITIES.len() {
         if let Some(c) = LATERALITIES.get(i) {
-            if c.slug == s {
-                return Some((i + 1) as u8); // 1..=4 (0 = absent, 7 = CodeableConcept)
+            if c.code == code {
+                return Some((i + 1) as u8); // 1..=4 (0 = absent)
             }
         }
         i += 1;
@@ -295,7 +295,7 @@ pub fn lookup_clinical_status(s: &[u8]) -> Option<u8> {
     let mut i = 0usize;
     while i < CLINICAL_STATUSES.len() {
         if let Some(c) = CLINICAL_STATUSES.get(i) {
-            if c.slug == s {
+            if c.code == s {
                 return Some(i as u8);
             }
         }
@@ -306,29 +306,30 @@ pub fn lookup_clinical_status(s: &[u8]) -> Option<u8> {
 
 pub const STAGE_GROUP_CC_CODE: u8 = 15;
 
+/// Verified AJCC SNOMED CT stage group codes (`descendent-of 1222592004`, `mcode-tnm-stage-group-vs`).
 pub const STAGE_GROUPS: [CodeSpec; 15] = [
-    CodeSpec { slug: b"0", code: b"258214002", display: b"Stage 0" },
-    CodeSpec { slug: b"I", code: b"258215001", display: b"Stage I" },
-    CodeSpec { slug: b"IA", code: b"261612004", display: b"Stage IA" },
-    CodeSpec { slug: b"IB", code: b"261613009", display: b"Stage IB" },
-    CodeSpec { slug: b"II", code: b"258219007", display: b"Stage II" },
-    CodeSpec { slug: b"IIA", code: b"261615002", display: b"Stage IIA" },
-    CodeSpec { slug: b"IIB", code: b"261616001", display: b"Stage IIB" },
-    CodeSpec { slug: b"III", code: b"258224005", display: b"Stage III" },
-    CodeSpec { slug: b"IIIA", code: b"261635004", display: b"Stage IIIA" },
-    CodeSpec { slug: b"IIIB", code: b"261636003", display: b"Stage IIIB" },
-    CodeSpec { slug: b"IIIC", code: b"261637007", display: b"Stage IIIC" },
-    CodeSpec { slug: b"IV", code: b"2640006", display: b"Stage IV" },
-    CodeSpec { slug: b"IVA", code: b"261643003", display: b"Stage IVA" },
-    CodeSpec { slug: b"IVB", code: b"261644009", display: b"Stage IVB" },
-    CodeSpec { slug: b"unknown", code: b"261665006", display: b"Stage unknown" },
+    CodeSpec { slug: b"0", code: b"1222605001", display: b"0 (AJCC)" },
+    CodeSpec { slug: b"I", code: b"1222723001", display: b"I (AJCC)" },
+    CodeSpec { slug: b"IA", code: b"1222724007", display: b"IA (AJCC)" },
+    CodeSpec { slug: b"IB", code: b"1222728005", display: b"IB (AJCC)" },
+    CodeSpec { slug: b"II", code: b"1222765007", display: b"II (AJCC)" },
+    CodeSpec { slug: b"IIA", code: b"1222766008", display: b"IIA (AJCC)" },
+    CodeSpec { slug: b"IIB", code: b"1222769001", display: b"IIB (AJCC)" },
+    CodeSpec { slug: b"III", code: b"1222801008", display: b"III (AJCC)" },
+    CodeSpec { slug: b"IIIA", code: b"1222802001", display: b"IIIA (AJCC)" },
+    CodeSpec { slug: b"IIIB", code: b"1222805004", display: b"IIIB (AJCC)" },
+    CodeSpec { slug: b"IIIC", code: b"1222806003", display: b"IIIC (AJCC)" },
+    CodeSpec { slug: b"IV", code: b"1222837003", display: b"IV (AJCC)" },
+    CodeSpec { slug: b"IVA", code: b"1222838008", display: b"IVA (AJCC)" },
+    CodeSpec { slug: b"IVB", code: b"1222841004", display: b"IVB (AJCC)" },
+    CodeSpec { slug: b"Occult", code: b"1356744002", display: b"Occult carcinoma (AJCC)" },
 ];
 
-pub fn lookup_stage_group(s: &[u8]) -> Option<u8> {
+pub fn lookup_stage_group_by_code(code: &[u8]) -> Option<u8> {
     let mut i = 0usize;
     while i < STAGE_GROUPS.len() {
         if let Some(c) = STAGE_GROUPS.get(i) {
-            if c.slug == s {
+            if c.code == code {
                 return Some(i as u8);
             }
         }
@@ -336,6 +337,10 @@ pub fn lookup_stage_group(s: &[u8]) -> Option<u8> {
     }
     None
 }
+
+pub const DEFAULT_TNM_METHOD_CODE: &[u8] = b"897275008";
+pub const DEFAULT_TNM_METHOD_DISPLAY: &[u8] =
+    b"American Joint Committee on Cancer, Cancer Staging Manual, 8th edition neoplasm staging system";
 
 pub struct MetastaticSiteSpec {
     pub slug: &'static [u8],
@@ -354,7 +359,7 @@ pub const METASTATIC_SITES: [MetastaticSiteSpec; 9] = [
     MetastaticSiteSpec { slug: b"adrenal", icd10: b"C79.70", body_snomed: b"23451007", body_display: b"Adrenal structure" },
     MetastaticSiteSpec { slug: b"lymph-node", icd10: b"C77.9", body_snomed: b"59441001", body_display: b"Structure of lymph node" },
     MetastaticSiteSpec { slug: b"pleura", icd10: b"C78.2", body_snomed: b"3120008", body_display: b"Pleural structure" },
-    MetastaticSiteSpec { slug: b"peritoneum", icd10: b"C78.6", body_snomed: b"15425007", body_display: b"Peritoneum structure" },
+    MetastaticSiteSpec { slug: b"peritoneum", icd10: b"C78.6", body_snomed: b"15425007", body_display: b"Structure of serous membrane of peritoneum" },
     MetastaticSiteSpec { slug: b"skin", icd10: b"C79.2", body_snomed: b"39937001", body_display: b"Skin structure" },
 ];
 
@@ -378,14 +383,15 @@ pub struct EcogSpec {
 
 pub const ECOG_GRADES: [EcogSpec; 5] = [
     EcogSpec { loinc_answer: b"LA9622-7", display: b"Fully active, able to carry on all pre-disease performance without restriction" },
-    EcogSpec { loinc_answer: b"LA9623-5", display: b"Restricted in physically strenuous activity but ambulatory and able to carry out work of a light or sedentary nature" },
-    EcogSpec { loinc_answer: b"LA9624-3", display: b"Ambulatory and capable of all selfcare but unable to carry out any work activities; up and about more than 50% of waking hours" },
-    EcogSpec { loinc_answer: b"LA9625-0", display: b"Capable of only limited selfcare; confined to bed or chair more than 50% of waking hours" },
-    EcogSpec { loinc_answer: b"LA9626-8", display: b"Completely disabled; cannot carry on any selfcare; totally confined to bed or chair" },
+    EcogSpec { loinc_answer: b"LA9623-5", display: b"Restricted in physically strenuous activity but ambulatory and able to carry out work of a light or sedentary nature, e.g., light house work, office work" },
+    EcogSpec { loinc_answer: b"LA9624-3", display: b"Ambulatory and capable of all selfcare but unable to carry out any work activities. Up and about more than 50% of waking hours" },
+    EcogSpec { loinc_answer: b"LA9625-0", display: b"Capable of only limited selfcare, confined to bed or chair more than 50% of waking hours" },
+    EcogSpec { loinc_answer: b"LA9626-8", display: b"Completely disabled. Cannot carry on any selfcare. Totally confined to bed or chair" },
 ];
 
 pub struct BiomarkerSpec {
     pub name: &'static [u8],
+    pub is_variant: bool,
     pub hgnc_id: &'static [u8],
     pub hgnc_symbol: &'static [u8],
     pub loinc_code: &'static [u8],
@@ -394,34 +400,75 @@ pub struct BiomarkerSpec {
 
 pub const BIOMARKER_CUSTOM_CODE: u8 = 20;
 
+/// Built-in oncology biomarkers cleanly partitioned into:
+/// - `is_variant: true` -> `mcode-genomic-variant` (`LOINC#69548-6` + `gene-studied` `LOINC#48018-6` HGNC)
+/// - `is_variant: false` -> `mcode-tumor-marker-test` (specific LOINC code in `mcode-tumor-marker-test-vs`)
 pub const BIOMARKERS: [BiomarkerSpec; 20] = [
-    BiomarkerSpec { name: b"EGFR", hgnc_id: b"HGNC:3236", hgnc_symbol: b"EGFR", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
-    BiomarkerSpec { name: b"ALK", hgnc_id: b"HGNC:427", hgnc_symbol: b"ALK", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
-    BiomarkerSpec { name: b"KRAS", hgnc_id: b"HGNC:6407", hgnc_symbol: b"KRAS", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
-    BiomarkerSpec { name: b"BRAF", hgnc_id: b"HGNC:1097", hgnc_symbol: b"BRAF", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
-    BiomarkerSpec { name: b"BRCA1", hgnc_id: b"HGNC:1100", hgnc_symbol: b"BRCA1", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
-    BiomarkerSpec { name: b"BRCA2", hgnc_id: b"HGNC:1101", hgnc_symbol: b"BRCA2", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
-    BiomarkerSpec { name: b"ERBB2/HER2", hgnc_id: b"HGNC:3430", hgnc_symbol: b"ERBB2", loinc_code: b"48676-1", loinc_display: b"HER2 [Interpretation] in Tissue" },
-    BiomarkerSpec { name: b"ER", hgnc_id: b"HGNC:3467", hgnc_symbol: b"ESR1", loinc_code: b"85337-4", loinc_display: b"Estrogen receptor Ag [Presence] in Breast cancer specimen by Immune stain" },
-    BiomarkerSpec { name: b"PR", hgnc_id: b"HGNC:8910", hgnc_symbol: b"PGR", loinc_code: b"85339-0", loinc_display: b"Progesterone receptor Ag [Presence] in Breast cancer specimen by Immune stain" },
-    BiomarkerSpec { name: b"PD-L1", hgnc_id: b"HGNC:17635", hgnc_symbol: b"CD274", loinc_code: b"85147-7", loinc_display: b"PD-L1 by clone 22C3 [Interpretation] in Tissue by Immune stain" },
-    BiomarkerSpec { name: b"MSI", hgnc_id: b"", hgnc_symbol: b"", loinc_code: b"81695-9", loinc_display: b"Microsatellite instability [Interpretation] in Cancer specimen Qualitative" },
-    BiomarkerSpec { name: b"TMB", hgnc_id: b"", hgnc_symbol: b"", loinc_code: b"94076-7", loinc_display: b"Mutations/Megabase [# Ratio] in Tumor" },
-    BiomarkerSpec { name: b"NTRK", hgnc_id: b"HGNC:8031", hgnc_symbol: b"NTRK1", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
-    BiomarkerSpec { name: b"ROS1", hgnc_id: b"HGNC:10261", hgnc_symbol: b"ROS1", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
-    BiomarkerSpec { name: b"RET", hgnc_id: b"HGNC:9967", hgnc_symbol: b"RET", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
-    BiomarkerSpec { name: b"MET", hgnc_id: b"HGNC:7029", hgnc_symbol: b"MET", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
-    BiomarkerSpec { name: b"PIK3CA", hgnc_id: b"HGNC:8975", hgnc_symbol: b"PIK3CA", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
-    BiomarkerSpec { name: b"TP53", hgnc_id: b"HGNC:11998", hgnc_symbol: b"TP53", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
-    BiomarkerSpec { name: b"IDH1", hgnc_id: b"HGNC:5382", hgnc_symbol: b"IDH1", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
-    BiomarkerSpec { name: b"MGMT", hgnc_id: b"HGNC:7059", hgnc_symbol: b"MGMT", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
+    BiomarkerSpec { name: b"EGFR", is_variant: true, hgnc_id: b"HGNC:3236", hgnc_symbol: b"EGFR", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
+    BiomarkerSpec { name: b"ALK", is_variant: true, hgnc_id: b"HGNC:427", hgnc_symbol: b"ALK", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
+    BiomarkerSpec { name: b"KRAS", is_variant: true, hgnc_id: b"HGNC:6407", hgnc_symbol: b"KRAS", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
+    BiomarkerSpec { name: b"BRAF", is_variant: true, hgnc_id: b"HGNC:1097", hgnc_symbol: b"BRAF", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
+    BiomarkerSpec { name: b"BRCA1", is_variant: true, hgnc_id: b"HGNC:1100", hgnc_symbol: b"BRCA1", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
+    BiomarkerSpec { name: b"BRCA2", is_variant: true, hgnc_id: b"HGNC:1101", hgnc_symbol: b"BRCA2", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
+    BiomarkerSpec { name: b"ERBB2/HER2", is_variant: false, hgnc_id: b"", hgnc_symbol: b"", loinc_code: b"48676-1", loinc_display: b"HER2 Ag [Interpretation] in Tissue" },
+    BiomarkerSpec { name: b"ER", is_variant: false, hgnc_id: b"", hgnc_symbol: b"", loinc_code: b"85337-4", loinc_display: b"Estrogen receptor Ag [Presence] in Breast cancer specimen by Immune stain" },
+    BiomarkerSpec { name: b"PR", is_variant: false, hgnc_id: b"", hgnc_symbol: b"", loinc_code: b"85339-0", loinc_display: b"Progesterone receptor Ag [Presence] in Breast cancer specimen by Immune stain" },
+    BiomarkerSpec { name: b"PD-L1", is_variant: false, hgnc_id: b"", hgnc_symbol: b"", loinc_code: b"85147-7", loinc_display: b"PD-L1 by clone 22C3 in Tissue by Immune stain Report" },
+    BiomarkerSpec { name: b"MSI", is_variant: false, hgnc_id: b"", hgnc_symbol: b"", loinc_code: b"81695-9", loinc_display: b"Microsatellite instability [Interpretation] in Cancer specimen Qualitative" },
+    BiomarkerSpec { name: b"TMB", is_variant: false, hgnc_id: b"", hgnc_symbol: b"", loinc_code: b"94076-7", loinc_display: b"Mutations/Megabase [# Ratio] in Tumor" },
+    BiomarkerSpec { name: b"NTRK", is_variant: true, hgnc_id: b"HGNC:8031", hgnc_symbol: b"NTRK1", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
+    BiomarkerSpec { name: b"ROS1", is_variant: true, hgnc_id: b"HGNC:10261", hgnc_symbol: b"ROS1", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
+    BiomarkerSpec { name: b"RET", is_variant: true, hgnc_id: b"HGNC:9967", hgnc_symbol: b"RET", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
+    BiomarkerSpec { name: b"MET", is_variant: true, hgnc_id: b"HGNC:7029", hgnc_symbol: b"MET", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
+    BiomarkerSpec { name: b"PIK3CA", is_variant: true, hgnc_id: b"HGNC:8975", hgnc_symbol: b"PIK3CA", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
+    BiomarkerSpec { name: b"TP53", is_variant: true, hgnc_id: b"HGNC:11998", hgnc_symbol: b"TP53", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
+    BiomarkerSpec { name: b"IDH1", is_variant: true, hgnc_id: b"HGNC:5382", hgnc_symbol: b"IDH1", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
+    BiomarkerSpec { name: b"MGMT", is_variant: true, hgnc_id: b"HGNC:7059", hgnc_symbol: b"MGMT", loinc_code: b"69548-6", loinc_display: b"Genetic variant assessment" },
 ];
 
-pub fn lookup_biomarker(s: &[u8]) -> Option<u8> {
+pub fn lookup_tumor_marker_by_loinc(loinc: &[u8], text: Option<&[u8]>) -> Option<u8> {
     let mut i = 0usize;
     while i < BIOMARKERS.len() {
         if let Some(b) = BIOMARKERS.get(i) {
-            if b.name == s {
+            if !b.is_variant && b.loinc_code == loinc {
+                if text.is_none() || text == Some(b.name) {
+                    return Some(i as u8);
+                }
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+pub fn lookup_variant_by_hgnc(hgnc: &[u8], text: Option<&[u8]>) -> Option<u8> {
+    let mut i = 0usize;
+    while i < BIOMARKERS.len() {
+        if let Some(b) = BIOMARKERS.get(i) {
+            if b.is_variant && b.hgnc_id == hgnc {
+                if text.is_none() || text == Some(b.name) || text == Some(b.hgnc_symbol) {
+                    return Some(i as u8);
+                }
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Required LOINC Answer List `http://loinc.org/vs/LL1971-2` for `mcode-genomic-variant.valueCodeableConcept`.
+pub const VARIANT_STATUSES: [CodeSpec; 4] = [
+    CodeSpec { slug: b"present", code: b"LA9633-4", display: b"Present" },
+    CodeSpec { slug: b"absent", code: b"LA9634-2", display: b"Absent" },
+    CodeSpec { slug: b"indeterminate", code: b"LA11884-6", display: b"Indeterminate" },
+    CodeSpec { slug: b"no-call", code: b"LA18198-4", display: b"No call" },
+];
+
+pub fn lookup_variant_status_by_code(code: &[u8]) -> Option<u8> {
+    let mut i = 0usize;
+    while i < VARIANT_STATUSES.len() {
+        if let Some(s) = VARIANT_STATUSES.get(i) {
+            if s.code == code {
                 return Some(i as u8);
             }
         }
@@ -439,29 +486,24 @@ pub struct BiomarkerStatusSpec {
 
 pub const BIOMARKER_STATUS_CC_CODE: u8 = 15;
 
-pub const BIOMARKER_STATUSES: [BiomarkerStatusSpec; 15] = [
+/// Verified SNOMED CT / LOINC statuses for `mcode-tumor-marker-test.valueCodeableConcept`.
+pub const TUMOR_MARKER_STATUSES: [BiomarkerStatusSpec; 9] = [
     BiomarkerStatusSpec { slug: b"positive", system: b"http://loinc.org", code: b"LA6576-8", display: b"Positive" },
     BiomarkerStatusSpec { slug: b"negative", system: b"http://loinc.org", code: b"LA6577-6", display: b"Negative" },
-    BiomarkerStatusSpec { slug: b"amplified", system: b"http://snomed.info/sct", code: b"405825005", display: b"Gene amplification" },
-    BiomarkerStatusSpec { slug: b"mutated", system: b"http://loinc.org", code: b"LA9633-4", display: b"Present" },
-    BiomarkerStatusSpec { slug: b"fusion", system: b"http://snomed.info/sct", code: b"444729009", display: b"Gene fusion" },
-    BiomarkerStatusSpec { slug: b"high", system: b"http://loinc.org", code: b"LA6626-1", display: b"High" },
-    BiomarkerStatusSpec { slug: b"low", system: b"http://loinc.org", code: b"LA6627-9", display: b"Low" },
-    BiomarkerStatusSpec { slug: b"equivocal", system: b"http://loinc.org", code: b"LA11884-6", display: b"Indeterminate" },
-    BiomarkerStatusSpec { slug: b"not-detected", system: b"http://loinc.org", code: b"LA9634-2", display: b"Absent" },
-    BiomarkerStatusSpec { slug: b"wild-type", system: b"http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl", code: b"C62195", display: b"Wild Type" },
-    BiomarkerStatusSpec { slug: b"methylated", system: b"http://loinc.org", code: b"LA6576-8", display: b"Positive" },
-    BiomarkerStatusSpec { slug: b"unmethylated", system: b"http://loinc.org", code: b"LA6577-6", display: b"Negative" },
+    BiomarkerStatusSpec { slug: b"high", system: b"http://snomed.info/sct", code: b"75540009", display: b"High" },
+    BiomarkerStatusSpec { slug: b"low", system: b"http://snomed.info/sct", code: b"62482003", display: b"Low" },
+    BiomarkerStatusSpec { slug: b"equivocal", system: b"http://snomed.info/sct", code: b"42425007", display: b"Equivocal" },
+    BiomarkerStatusSpec { slug: b"msi-h", system: b"http://loinc.org", code: b"LA26203-2", display: b"MSI-H" },
     BiomarkerStatusSpec { slug: b"mss", system: b"http://loinc.org", code: b"LA14122-8", display: b"Stable" },
-    BiomarkerStatusSpec { slug: b"dmmr", system: b"http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl", code: b"C136712", display: b"Mismatch Repair Deficiency" },
     BiomarkerStatusSpec { slug: b"pmmr", system: b"http://snomed.info/sct", code: b"17621005", display: b"Normal" },
+    BiomarkerStatusSpec { slug: b"dmmr", system: b"http://snomed.info/sct", code: b"10828004", display: b"Positive" },
 ];
 
-pub fn lookup_biomarker_status(s: &[u8]) -> Option<u8> {
+pub fn lookup_tumor_marker_status(system: &[u8], code: &[u8], text: Option<&[u8]>) -> Option<u8> {
     let mut i = 0usize;
-    while i < BIOMARKER_STATUSES.len() {
-        if let Some(st) = BIOMARKER_STATUSES.get(i) {
-            if st.slug == s {
+    while i < TUMOR_MARKER_STATUSES.len() {
+        if let Some(st) = TUMOR_MARKER_STATUSES.get(i) {
+            if st.system == system && st.code == code && text == Some(st.slug) {
                 return Some(i as u8);
             }
         }
@@ -475,16 +517,16 @@ pub const THERAPY_INTENT_CC_CODE: u8 = 7;
 pub const THERAPY_INTENTS: [CodeSpec; 5] = [
     CodeSpec { slug: b"curative", code: b"373808002", display: b"Curative - procedure intent" },
     CodeSpec { slug: b"adjuvant", code: b"373846009", display: b"Adjuvant - intent" },
-    CodeSpec { slug: b"neoadjuvant", code: b"373847000", display: b"Neo-adjuvant - intent" },
+    CodeSpec { slug: b"neoadjuvant", code: b"373847000", display: b"Neoadjuvant intent" },
     CodeSpec { slug: b"palliative", code: b"363676003", display: b"Palliative - procedure intent" },
-    CodeSpec { slug: b"maintenance", code: b"399707004", display: b"Maintenance - procedure intent" },
+    CodeSpec { slug: b"maintenance", code: b"399707004", display: b"Supportive - procedure intent" },
 ];
 
-pub fn lookup_therapy_intent(s: &[u8]) -> Option<u8> {
+pub fn lookup_therapy_intent_by_code(code: &[u8], text: Option<&[u8]>) -> Option<u8> {
     let mut i = 0usize;
     while i < THERAPY_INTENTS.len() {
         if let Some(t) = THERAPY_INTENTS.get(i) {
-            if t.slug == s {
+            if t.code == code && (text.is_none() || text == Some(t.slug)) {
                 return Some(i as u8);
             }
         }
@@ -493,10 +535,10 @@ pub fn lookup_therapy_intent(s: &[u8]) -> Option<u8> {
     None
 }
 
-pub const THERAPY_STATUSES: [&[u8]; 8] = [
+/// Active/historical FHIR R4 MedicationStatement statuses (excludes `entered-in-error`).
+pub const THERAPY_STATUSES: [&[u8]; 7] = [
     b"active",
     b"completed",
-    b"entered-in-error",
     b"intended",
     b"stopped",
     b"on-hold",
@@ -517,19 +559,20 @@ pub fn lookup_therapy_status(s: &[u8]) -> Option<u8> {
 
 pub const STATUS_REASON_CC_CODE: u8 = 7;
 
+/// Verified SNOMED CT treatment termination reasons aligned with `mcode-treatment-termination-reason-vs`.
 pub const THERAPY_STOP_REASONS: [CodeSpec; 5] = [
-    CodeSpec { slug: b"toxicity", code: b"281647001", display: b"Adverse reaction" },
-    CodeSpec { slug: b"progression", code: b"271299001", display: b"Patient's condition worsened" },
-    CodeSpec { slug: b"patient-preference", code: b"182895007", display: b"Drug declined by patient" },
+    CodeSpec { slug: b"toxicity", code: b"407563006", display: b"Treatment not tolerated" },
+    CodeSpec { slug: b"progression", code: b"266721009", display: b"Absent response to treatment" },
+    CodeSpec { slug: b"patient-preference", code: b"105480006", display: b"Refusal of treatment by patient" },
     CodeSpec { slug: b"completed-protocol", code: b"182992009", display: b"Treatment completed" },
     CodeSpec { slug: b"surgical-pause", code: b"385655000", display: b"Suspended" },
 ];
 
-pub fn lookup_therapy_stop_reason(s: &[u8]) -> Option<u8> {
+pub fn lookup_therapy_stop_reason_by_code(code: &[u8], text: Option<&[u8]>) -> Option<u8> {
     let mut i = 0usize;
     while i < THERAPY_STOP_REASONS.len() {
         if let Some(r) = THERAPY_STOP_REASONS.get(i) {
-            if r.slug == s {
+            if r.code == code && (text.is_none() || text == Some(r.slug)) {
                 return Some(i as u8);
             }
         }
@@ -538,22 +581,103 @@ pub fn lookup_therapy_stop_reason(s: &[u8]) -> Option<u8> {
     None
 }
 
+pub struct RadiotherapyModTechSpec {
+    pub slug: &'static [u8],
+    pub label: &'static [u8],
+    pub mod_system: &'static [u8],
+    pub mod_code: &'static [u8],
+    pub mod_display: &'static [u8],
+    pub tech_system: &'static [u8],
+    pub tech_code: &'static [u8],
+    pub tech_display: &'static [u8],
+    pub tech_text: &'static [u8],
+}
+
 pub const RADIATION_MODALITY_CC_CODE: u8 = 7;
 
-pub const RADIATION_MODALITIES: [CodeSpec; 5] = [
-    CodeSpec { slug: b"external-beam-imrt", code: b"1156506007", display: b"External beam radiation therapy using photons (IMRT)" },
-    CodeSpec { slug: b"sbrt", code: b"445432005", display: b"Stereotactic body radiation therapy" },
-    CodeSpec { slug: b"proton", code: b"10611004", display: b"External beam radiation therapy using protons" },
-    CodeSpec { slug: b"brachytherapy", code: b"152198000", display: b"Brachytherapy" },
-    CodeSpec { slug: b"radiopharmaceutical", code: b"399315003", display: b"Radionuclide therapy" },
+/// Verified `hl7.fhir.us.mcode#4.0.0` `mcode-radiotherapy-modality-and-technique` pairs
+/// satisfying every modality->technique FHIRPath invariant in `hl7.fhir.us.mcode#4.0.0`.
+pub const RADIATION_MODALITIES: [RadiotherapyModTechSpec; 5] = [
+    RadiotherapyModTechSpec {
+        slug: b"external-beam-imrt",
+        label: b"External beam radiation therapy using photons (IMRT)",
+        mod_system: b"http://snomed.info/sct",
+        mod_code: b"1156506007",
+        mod_display: b"External beam radiation therapy using photons",
+        tech_system: b"http://snomed.info/sct",
+        tech_code: b"441799006",
+        tech_display: b"Intensity modulated radiation therapy",
+        tech_text: b"",
+    },
+    RadiotherapyModTechSpec {
+        slug: b"sbrt",
+        label: b"Stereotactic body radiation therapy (SBRT)",
+        mod_system: b"http://snomed.info/sct",
+        mod_code: b"1156506007",
+        mod_display: b"External beam radiation therapy using photons",
+        tech_system: b"http://terminology.hl7.org/CodeSystem/v3-NullFlavor",
+        tech_code: b"UNC",
+        tech_display: b"un-encoded",
+        tech_text: b"Stereotactic body radiation therapy (SBRT)",
+    },
+    RadiotherapyModTechSpec {
+        slug: b"proton",
+        label: b"External beam radiation therapy using protons",
+        mod_system: b"http://snomed.info/sct",
+        mod_code: b"10611004",
+        mod_display: b"External beam radiation therapy protons",
+        tech_system: b"http://snomed.info/sct",
+        tech_code: b"1156528007",
+        tech_display: b"External beam radiation therapy using particle spot scanning technique",
+        tech_text: b"",
+    },
+    RadiotherapyModTechSpec {
+        slug: b"brachytherapy",
+        label: b"High dose brachytherapy",
+        mod_system: b"http://snomed.info/sct",
+        mod_code: b"394902000",
+        mod_display: b"High dose brachytherapy",
+        tech_system: b"http://snomed.info/sct",
+        tech_code: b"384692006",
+        tech_display: b"Intracavitary brachytherapy",
+        tech_text: b"",
+    },
+    RadiotherapyModTechSpec {
+        slug: b"radiopharmaceutical",
+        label: b"Administration of radiopharmaceutical",
+        mod_system: b"http://snomed.info/sct",
+        mod_code: b"440252007",
+        mod_display: b"Administration of radiopharmaceutical",
+        tech_system: b"http://snomed.info/sct",
+        tech_code: b"16560241000119104",
+        tech_display: b"Oral radionuclide therapy",
+        tech_text: b"",
+    },
 ];
 
-pub fn lookup_radiation_modality(s: &[u8]) -> Option<u8> {
+pub fn lookup_radiation_mod_tech(
+    mod_sys: &[u8],
+    mod_code: &[u8],
+    tech_sys: &[u8],
+    tech_code: &[u8],
+    tech_text: Option<&[u8]>,
+) -> Option<u8> {
     let mut i = 0usize;
     while i < RADIATION_MODALITIES.len() {
         if let Some(m) = RADIATION_MODALITIES.get(i) {
-            if m.slug == s {
-                return Some(i as u8);
+            if m.mod_system == mod_sys
+                && m.mod_code == mod_code
+                && m.tech_system == tech_sys
+                && m.tech_code == tech_code
+            {
+                let text_ok = if m.tech_text.is_empty() {
+                    tech_text.is_none()
+                } else {
+                    tech_text == Some(m.tech_text)
+                };
+                if text_ok {
+                    return Some(i as u8);
+                }
             }
         }
         i += 1;
@@ -563,18 +687,19 @@ pub fn lookup_radiation_modality(s: &[u8]) -> Option<u8> {
 
 pub const SURGERY_MARGINS_CC_CODE: u8 = 7;
 
+/// Verified SNOMED CT surgical margin outcome codes (R0/R1/R2/Unknown).
 pub const SURGERY_MARGINS: [CodeSpec; 4] = [
-    CodeSpec { slug: b"r0-clear", code: b"55182004", display: b"Surgical margin uninvolved by tumor (R0)" },
-    CodeSpec { slug: b"r1-microscopic", code: b"55183009", display: b"Microscopic residual tumor (R1)" },
-    CodeSpec { slug: b"r2-macroscopic", code: b"396494001", display: b"Macroscopic residual tumor (R2)" },
+    CodeSpec { slug: b"r0-clear", code: b"55182004", display: b"Surgical margin uninvolved by tumor" },
+    CodeSpec { slug: b"r1-microscopic", code: b"1222639002", display: b"R1 (AJCC)" },
+    CodeSpec { slug: b"r2-macroscopic", code: b"1222640000", display: b"R2 (AJCC)" },
     CodeSpec { slug: b"unknown", code: b"261665006", display: b"Unknown" },
 ];
 
-pub fn lookup_surgery_margins(s: &[u8]) -> Option<u8> {
+pub fn lookup_surgery_margins_by_code(code: &[u8], text: Option<&[u8]>) -> Option<u8> {
     let mut i = 0usize;
     while i < SURGERY_MARGINS.len() {
         if let Some(m) = SURGERY_MARGINS.get(i) {
-            if m.slug == s {
+            if m.code == code && (text.is_none() || text == Some(m.slug)) {
                 return Some((i + 1) as u8); // 1..=4 (0 = absent, 7 = CodeableConcept)
             }
         }

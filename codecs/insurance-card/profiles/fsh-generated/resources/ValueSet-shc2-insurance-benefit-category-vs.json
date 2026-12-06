@@ -1,0 +1,18 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2InsuranceBenefitCategoryVS",
+  "id": "shc2-insurance-benefit-category-vs",
+  "title": "SHC2 Insurance Benefit Category ValueSet",
+  "description": "Closed set of InsurancePlan.plan.specificCost.category codes.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-insurance-benefit-category-vs",
+  "experimental": false,
+  "compose": {
+    "include": [
+      {
+        "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-category"
+      }
+    ]
+  }
+}

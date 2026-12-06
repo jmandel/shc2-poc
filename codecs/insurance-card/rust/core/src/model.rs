@@ -1,12 +1,14 @@
-//! Domain model, enums, bounds, and pure-integer calendar / validation helpers for `insurance-card`.
+//! Domain model, enums, bounds, and pure-integer calendar / decimal / validation helpers for `insurance-card`.
 
 use shc2_codec_kit::{
-    at, civil_from_days, days_from_civil, days_in_month, is_valid_utf8, malformed, put, ShlInput,
-    StrRef, R,
+    at, civil_from_days, days_from_civil, days_in_month, is_valid_utf8, malformed, put, Decimal,
+    ShlInput, StrRef, R,
 };
 
 pub const DAYS_1900: i64 = days_from_civil(1900, 1, 1);
 pub const MAX_DATE_DAYS: u32 = (days_from_civil(2155, 12, 31) - DAYS_1900) as u32; // 93501
+
+pub const DEFAULT_MEMBER_ID_SYSTEM: &str = "https://lab.smarthealth.cards/sid/member-id";
 
 pub const MAX_GIVEN: usize = 4;
 pub const MAX_COST_SHARING: usize = 16;
@@ -32,10 +34,13 @@ pub const MAX_CODING_SYSTEM_LEN: usize = 160;
 pub const MAX_CODING_CODE_LEN: usize = 64;
 pub const MAX_CODING_DISPLAY_LEN: usize = 128;
 pub const MAX_CC_TEXT_LEN: usize = 128;
+pub const MAX_IDENT_SYSTEM_LEN: usize = 160;
+pub const MAX_IDENT_VALUE_LEN: usize = 128;
+pub const MAX_INSTANT_LEN: usize = 48;
 
 pub const MAX_RX_BIN: u32 = 999_999;
-pub const MAX_COPAY_CENTS: u32 = 10_000_000;
-pub const MAX_AMOUNT_DOLLARS: u32 = 1_000_000;
+pub const MAX_COPAY_CENTS: u32 = 10_000_000; // $100,000.00
+pub const MAX_AMOUNT_CENTS: u32 = 100_000_000; // $1,000,000.00
 pub const MAX_COINSURANCE_PCT: u32 = 100;
 
 pub const PLAN_TYPE_COUNT: u8 = 10;
@@ -58,20 +63,18 @@ pub const REL_COMMON: u8 = 4;
 pub const REL_INJURED: u8 = 5;
 pub const REL_OTHER: u8 = 6;
 pub const REL_BUILTIN_COUNT: u8 = 7;
-pub const REL_CUSTOM: u8 = 7;
 
 pub const STATUS_ACTIVE: u8 = 0;
 pub const STATUS_CANCELLED: u8 = 1;
 pub const STATUS_DRAFT: u8 = 2;
-pub const STATUS_ENTERED_IN_ERROR: u8 = 3;
 
 pub const NET_IN: u8 = 0;
 pub const NET_OUT: u8 = 1;
 pub const NET_OTHER: u8 = 2;
 
-pub const KIND_COPAY_CENTS: u8 = 0;
-pub const KIND_COINSURANCE_PCT: u8 = 1;
-pub const KIND_AMOUNT_DOLLARS: u8 = 2;
+pub const KIND_COPAY: u8 = 0;
+pub const KIND_COINSURANCE: u8 = 1;
+pub const KIND_AMOUNT: u8 = 2;
 pub const KIND_NO_CHARGE: u8 = 3;
 pub const KIND_DED_THEN_COINS: u8 = 4;
 
@@ -148,8 +151,7 @@ pub struct Member {
     pub gender: u8, // 0=none, 1=male, 2=female, 3=other, 4=unknown
     pub member_id: StrRef,
     pub subscriber_id: StrRef,
-    pub relationship: u8, // 0..=6 built-in, 7=custom CodeableConcept
-    pub relationship_cc: CustomCC,
+    pub relationship: u8, // 0..=6 required FHIR subscriber-relationship
     pub subscriber_name: StrRef,
 }
 
@@ -212,8 +214,15 @@ pub struct CostSharingEntry {
     pub benefit_cc: CustomCC,
     pub network: u8, // 0=in-network, 1=out-of-network, 2=other
     pub kind: u8,    // 0..=4
+    /// For KIND_COPAY / KIND_AMOUNT: exact integer USD cents (0..=10_000_000 / 0..=100_000_000).
+    /// For KIND_COINSURANCE / KIND_DED_THEN_COINS: integer percentage (0..=100).
+    /// For KIND_NO_CHARGE: 0.
     pub value: u32,
     pub note: StrRef,
+}
+
+pub fn is_plan_limit_benefit(benefit: u8) -> bool {
+    (10..=13).contains(&benefit)
 }
 
 pub fn cmp_cost_entry(
@@ -250,6 +259,15 @@ pub fn same_cost_benefit(
 
 #[derive(Clone, Copy)]
 pub struct InsuranceCard {
+    pub has_bundle_identifier: bool,
+    pub bundle_ident_system: StrRef,
+    pub bundle_ident_value: StrRef,
+    pub has_bundle_timestamp: bool,
+    pub bundle_timestamp: StrRef,
+    pub has_custom_last_updated: bool,
+    pub last_updated: StrRef,
+    pub has_member_id_system: bool,
+    pub member_id_system: StrRef,
     pub member: Member,
     pub payer_name: StrRef,
     pub payer_id: StrRef,
@@ -261,7 +279,7 @@ pub struct InsuranceCard {
     pub effective_start_days: u32,
     pub has_effective_end: bool,
     pub effective_end_days: u32,
-    pub status: u8, // 0=active, 1=cancelled, 2=draft, 3=entered-in-error
+    pub status: u8, // 0=active, 1=cancelled, 2=draft
     pub pharmacy: Pharmacy,
     pub contacts: Contacts,
     pub ncost: u8, // 0..=16
@@ -275,6 +293,15 @@ pub struct InsuranceCard {
 impl InsuranceCard {
     pub fn empty() -> Self {
         Self {
+            has_bundle_identifier: false,
+            bundle_ident_system: StrRef::EMPTY,
+            bundle_ident_value: StrRef::EMPTY,
+            has_bundle_timestamp: false,
+            bundle_timestamp: StrRef::EMPTY,
+            has_custom_last_updated: false,
+            last_updated: StrRef::EMPTY,
+            has_member_id_system: false,
+            member_id_system: StrRef::EMPTY,
             member: Member::default(),
             payer_name: StrRef::EMPTY,
             payer_id: StrRef::EMPTY,
@@ -298,19 +325,16 @@ impl InsuranceCard {
         }
     }
 
-    /// True iff `resource:3` (`InsurancePlan` SBC cost-sharing summary) should be emitted.
-    /// Emitted whenever `costSharing` includes any deductible, out-of-pocket max, tiered Rx,
-    /// inpatient, preventive, mental-health, custom benefit, or non-in-network entry.
+    pub fn has_subscriber_resource(&self) -> bool {
+        !self.member.subscriber_name.is_empty()
+    }
+
+    pub fn has_pcp_resource(&self) -> bool {
+        !self.pcp_name.is_empty() || !self.pcp_phone.is_empty()
+    }
+
     pub fn emits_insurance_plan(&self) -> bool {
-        let mut i = 0usize;
-        while i < self.ncost as usize {
-            let e = at_cost(&self.cost_sharing, i);
-            if e.benefit >= 4 || e.network != NET_IN {
-                return true;
-            }
-            i += 1;
-        }
-        false
+        self.ncost > 0
     }
 }
 
@@ -372,6 +396,99 @@ pub fn format_iso_date(days: u32, out: &mut [u8; 10]) -> R<()> {
     Ok(())
 }
 
+/// Formats default `meta.lastUpdated` (`<effectiveStart>T00:00:00Z`) into 20 bytes.
+pub fn format_default_last_updated(days: u32, out: &mut [u8; 20]) -> R<()> {
+    let mut d = [0u8; 10];
+    format_iso_date(days, &mut d)?;
+    for i in 0..10 {
+        put(out, i, at(&d, i));
+    }
+    let suffix = b"T00:00:00Z";
+    for i in 0..10 {
+        put(out, 10 + i, at(suffix, i));
+    }
+    Ok(())
+}
+
+/// Validates a FHIR R4 `instant`: `YYYY-MM-DDTHH:MM:SS(.frac)?(Z|[+-]HH:MM)`.
+pub fn is_valid_fhir_instant(s: &[u8]) -> bool {
+    if s.len() < 20 || s.len() > MAX_INSTANT_LEN {
+        return false;
+    }
+    if at(s, 4) != b'-'
+        || at(s, 7) != b'-'
+        || at(s, 10) != b'T'
+        || at(s, 13) != b':'
+        || at(s, 16) != b':'
+    {
+        return false;
+    }
+    let Ok(y) = parse_fixed_digits(s.get(0..4).unwrap_or(&[])) else {
+        return false;
+    };
+    let Ok(mo) = parse_fixed_digits(s.get(5..7).unwrap_or(&[])) else {
+        return false;
+    };
+    let Ok(d) = parse_fixed_digits(s.get(8..10).unwrap_or(&[])) else {
+        return false;
+    };
+    if y < 1900 || y > 2155 || !(1..=12).contains(&mo) || d < 1 || d > days_in_month(y, mo) {
+        return false;
+    }
+    let Ok(hh) = parse_fixed_digits(s.get(11..13).unwrap_or(&[])) else {
+        return false;
+    };
+    let Ok(mm) = parse_fixed_digits(s.get(14..16).unwrap_or(&[])) else {
+        return false;
+    };
+    let Ok(ss) = parse_fixed_digits(s.get(17..19).unwrap_or(&[])) else {
+        return false;
+    };
+    if hh > 23 || mm > 59 || ss > 59 {
+        return false;
+    }
+    let mut pos = 19usize;
+    if pos < s.len() && at(s, pos) == b'.' {
+        pos += 1;
+        let frac_start = pos;
+        while pos < s.len() && at(s, pos).is_ascii_digit() {
+            pos += 1;
+        }
+        if pos == frac_start || pos - frac_start > 9 {
+            return false;
+        }
+    }
+    if pos >= s.len() {
+        return false;
+    }
+    match at(s, pos) {
+        b'Z' => pos + 1 == s.len(),
+        b'+' | b'-' => {
+            if pos + 6 != s.len() || at(s, pos + 3) != b':' {
+                return false;
+            }
+            let Ok(th) = parse_fixed_digits(s.get(pos + 1..pos + 3).unwrap_or(&[])) else {
+                return false;
+            };
+            let Ok(tm) = parse_fixed_digits(s.get(pos + 4..pos + 6).unwrap_or(&[])) else {
+                return false;
+            };
+            if tm > 59 {
+                return false;
+            }
+            if at(s, pos) == b'-' {
+                if th == 0 && tm == 0 {
+                    return false; // reject -00:00
+                }
+                th < 12 || (th == 12 && tm == 0)
+            } else {
+                th < 14 || (th == 14 && tm == 0)
+            }
+        }
+        _ => false,
+    }
+}
+
 pub fn parse_fixed_digits(s: &[u8]) -> R<u32> {
     if s.is_empty() {
         return Err(malformed("expected digits"));
@@ -389,9 +506,44 @@ pub fn parse_fixed_digits(s: &[u8]) -> R<u32> {
     Ok(v)
 }
 
+/// Converts a zero-float [`Decimal`] USD amount (at most 2 fractional digits, non-negative)
+/// into exact integer cents bounded by `max_cents`.
+pub fn parse_usd_cents(dec: Decimal, max_cents: u32) -> R<u32> {
+    if dec.neg {
+        return Err(malformed("negative USD amount not allowed"));
+    }
+    let scaled: u128 = if dec.scale == 0 {
+        (dec.mantissa as u128)
+            .checked_mul(100)
+            .ok_or(malformed("USD amount overflow"))?
+    } else if dec.scale == 1 {
+        (dec.mantissa as u128)
+            .checked_mul(10)
+            .ok_or(malformed("USD amount overflow"))?
+    } else if dec.scale == 2 {
+        dec.mantissa as u128
+    } else {
+        // Check if trailing fractional digits beyond 2 decimal places are zero
+        let mut m = dec.mantissa as u128;
+        let mut s = dec.scale;
+        while s > 2 {
+            if m % 10 != 0 {
+                return Err(malformed("USD amount has more than 2 decimal places"));
+            }
+            m /= 10;
+            s -= 1;
+        }
+        m
+    };
+    if scaled > max_cents as u128 {
+        return Err(malformed("USD amount out of range"));
+    }
+    Ok(scaled as u32)
+}
+
 pub fn parse_rx_bin(s: &[u8]) -> R<u32> {
     if s.len() != 6 {
-        return Err(malformed("pharmacy.rxBin must be exactly 6 ASCII digits"));
+        return Err(malformed("rxbin must be exactly 6 ASCII digits"));
     }
     parse_fixed_digits(s)
 }
@@ -415,7 +567,7 @@ pub fn parse_gender(s: &[u8]) -> R<u8> {
         b"female" => Ok(GENDER_FEMALE),
         b"other" => Ok(GENDER_OTHER),
         b"unknown" => Ok(GENDER_UNKNOWN),
-        _ => Err(malformed("invalid member.gender")),
+        _ => Err(malformed("invalid Patient.gender")),
     }
 }
 
@@ -437,7 +589,7 @@ pub fn parse_relationship(s: &[u8]) -> R<u8> {
         b"common" => Ok(REL_COMMON),
         b"injured" => Ok(REL_INJURED),
         b"other" => Ok(REL_OTHER),
-        _ => Err(malformed("invalid member.relationship")),
+        _ => Err(malformed("invalid Coverage.relationship")),
     }
 }
 
@@ -458,8 +610,7 @@ pub fn parse_status(s: &[u8]) -> R<u8> {
         b"active" => Ok(STATUS_ACTIVE),
         b"cancelled" => Ok(STATUS_CANCELLED),
         b"draft" => Ok(STATUS_DRAFT),
-        b"entered-in-error" => Ok(STATUS_ENTERED_IN_ERROR),
-        _ => Err(malformed("invalid status")),
+        _ => Err(malformed("invalid Coverage.status (must be active, cancelled, or draft)")),
     }
 }
 
@@ -467,12 +618,11 @@ pub fn status_str(code: u8) -> &'static [u8] {
     match code {
         STATUS_ACTIVE => b"active",
         STATUS_CANCELLED => b"cancelled",
-        STATUS_DRAFT => b"draft",
-        _ => b"entered-in-error",
+        _ => b"draft",
     }
 }
 
-/// Maps `CoverageStatus` (`fm-status`) to valid FHIR R4 `InsurancePlan.status` (`publication-status`).
+/// Maps `Coverage.status` (`active | cancelled | draft`) to FHIR R4 `InsurancePlan.status`.
 pub fn insurance_plan_status_str(code: u8) -> &'static [u8] {
     match code {
         STATUS_ACTIVE => b"active",
@@ -509,7 +659,7 @@ pub fn plan_type_meta(code: u8) -> (&'static [u8], &'static [u8], &'static [u8],
         6 => (b"medicaid", b"Medicaid", b"SUBSIDIZ", b"subsidized health program"),
         7 => (b"tricare", b"TRICARE", b"MILITARY", b"military health program"),
         8 => (b"dental", b"Dental", b"DENTAL", b"dental care policy"),
-        _ => (b"vision", b"Vision", b"VISIONPOL", b"vision care policy"),
+        _ => (b"vision", b"Vision", b"VISPOL", b"vision care policy"),
     }
 }
 
@@ -529,27 +679,27 @@ pub fn parse_benefit(s: &[u8]) -> R<u8> {
         b"deductible-fam" => Ok(11),
         b"oop-max-ind" => Ok(12),
         b"oop-max-fam" => Ok(13),
-        _ => Err(malformed("invalid costSharing.benefit")),
+        _ => Err(malformed("invalid benefit type")),
     }
 }
 
-/// Returns `(slug, display, optional_std_copay_code, optional_std_copay_display)`.
-pub fn benefit_meta(code: u8) -> (&'static [u8], &'static [u8], &'static [u8], &'static [u8]) {
+/// Returns `(slug, display)`.
+pub fn benefit_meta(code: u8) -> (&'static [u8], &'static [u8]) {
     match code {
-        0 => (b"pcp", b"Primary Care Visit", b"gpvisit", b"GP Office Visit"),
-        1 => (b"specialist", b"Specialist Visit", b"spvisit", b"Specialist Office Visit"),
-        2 => (b"urgent-care", b"Urgent Care", b"urgentcare", b"Urgent Care"),
-        3 => (b"er", b"Emergency Room", b"emergency", b"Emergency"),
-        4 => (b"inpatient", b"Inpatient Hospital", b"inpthosp", b"Inpatient Hospital"),
-        5 => (b"generic-rx", b"Generic Rx", b"", b""),
-        6 => (b"preferred-rx", b"Preferred Brand Rx", b"", b""),
-        7 => (b"specialty-rx", b"Specialty Rx", b"", b""),
-        8 => (b"preventive", b"Preventive Care", b"", b""),
-        9 => (b"mental-health", b"Mental Health", b"", b""),
-        10 => (b"deductible-ind", b"Individual Deductible", b"deductible", b"Deductible"),
-        11 => (b"deductible-fam", b"Family Deductible", b"deductible", b"Deductible"),
-        12 => (b"oop-max-ind", b"Individual Out-of-Pocket Maximum", b"maxoutofpocket", b"Maximum out of pocket"),
-        _ => (b"oop-max-fam", b"Family Out-of-Pocket Maximum", b"maxoutofpocket", b"Maximum out of pocket"),
+        0 => (b"pcp", b"Primary Care Visit"),
+        1 => (b"specialist", b"Specialist Visit"),
+        2 => (b"urgent-care", b"Urgent Care"),
+        3 => (b"er", b"Emergency Room"),
+        4 => (b"inpatient", b"Inpatient Hospital"),
+        5 => (b"generic-rx", b"Generic Rx"),
+        6 => (b"preferred-rx", b"Preferred Brand Rx"),
+        7 => (b"specialty-rx", b"Specialty Rx"),
+        8 => (b"preventive", b"Preventive Care"),
+        9 => (b"mental-health", b"Mental Health"),
+        10 => (b"deductible-ind", b"Individual Deductible"),
+        11 => (b"deductible-fam", b"Family Deductible"),
+        12 => (b"oop-max-ind", b"Individual Out-of-Pocket Maximum"),
+        _ => (b"oop-max-fam", b"Family Out-of-Pocket Maximum"),
     }
 }
 
@@ -558,7 +708,7 @@ pub fn parse_network(s: &[u8]) -> R<u8> {
         b"in-network" => Ok(NET_IN),
         b"out-of-network" => Ok(NET_OUT),
         b"other" => Ok(NET_OTHER),
-        _ => Err(malformed("invalid costSharing.network")),
+        _ => Err(malformed("invalid network applicability")),
     }
 }
 
@@ -572,51 +722,54 @@ pub fn network_code_display(code: u8) -> (&'static [u8], &'static [u8]) {
 
 pub fn parse_cost_kind(s: &[u8]) -> R<u8> {
     match s {
-        b"copay-cents" => Ok(KIND_COPAY_CENTS),
-        b"coinsurance-pct" => Ok(KIND_COINSURANCE_PCT),
-        b"amount-dollars" => Ok(KIND_AMOUNT_DOLLARS),
+        b"copay" => Ok(KIND_COPAY),
+        b"coinsurance" => Ok(KIND_COINSURANCE),
+        b"amount" => Ok(KIND_AMOUNT),
         b"no-charge" => Ok(KIND_NO_CHARGE),
         b"deductible-then-coinsurance" => Ok(KIND_DED_THEN_COINS),
-        _ => Err(malformed("invalid costSharing.kind")),
+        _ => Err(malformed("invalid cost kind")),
     }
 }
 
 pub fn cost_kind_code_display(code: u8) -> (&'static [u8], &'static [u8]) {
     match code {
-        KIND_COPAY_CENTS => (b"copay-cents", b"Copay"),
-        KIND_COINSURANCE_PCT => (b"coinsurance-pct", b"Coinsurance"),
-        KIND_AMOUNT_DOLLARS => (b"amount-dollars", b"Amount"),
+        KIND_COPAY => (b"copay", b"Copay"),
+        KIND_COINSURANCE => (b"coinsurance", b"Coinsurance"),
+        KIND_AMOUNT => (b"amount", b"Amount"),
         KIND_NO_CHARGE => (b"no-charge", b"No Charge"),
         _ => (b"deductible-then-coinsurance", b"Deductible then Coinsurance"),
     }
 }
 
-pub fn validate_cost_value(kind: u8, value: u64) -> R<u32> {
+pub fn validate_cost_entry(benefit: u8, kind: u8, value: u32) -> R<()> {
+    if is_plan_limit_benefit(benefit) && !matches!(kind, KIND_AMOUNT | KIND_NO_CHARGE) {
+        return Err(malformed("plan limit benefits (deductible/oop-max) must use amount or no-charge"));
+    }
     match kind {
-        KIND_COPAY_CENTS => {
-            if value > MAX_COPAY_CENTS as u64 {
-                return Err(malformed("copay-cents value out of range"));
+        KIND_COPAY => {
+            if value > MAX_COPAY_CENTS {
+                return Err(malformed("copay value out of range"));
             }
-            Ok(value as u32)
+            Ok(())
         }
-        KIND_COINSURANCE_PCT | KIND_DED_THEN_COINS => {
-            if value > MAX_COINSURANCE_PCT as u64 {
+        KIND_COINSURANCE | KIND_DED_THEN_COINS => {
+            if value > MAX_COINSURANCE_PCT {
                 return Err(malformed("coinsurance percentage must be 0..=100"));
             }
-            Ok(value as u32)
+            Ok(())
         }
-        KIND_AMOUNT_DOLLARS => {
-            if value > MAX_AMOUNT_DOLLARS as u64 {
-                return Err(malformed("amount-dollars value out of range"));
+        KIND_AMOUNT => {
+            if value > MAX_AMOUNT_CENTS {
+                return Err(malformed("amount value out of range"));
             }
-            Ok(value as u32)
+            Ok(())
         }
         KIND_NO_CHARGE => {
             if value != 0 {
                 return Err(malformed("no-charge value must be 0"));
             }
-            Ok(0)
+            Ok(())
         }
-        _ => Err(malformed("invalid costSharing.kind")),
+        _ => Err(malformed("invalid cost kind")),
     }
 }

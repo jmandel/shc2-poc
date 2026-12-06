@@ -1,32 +1,391 @@
 {
-  "patient": {
-    "family": "Okafor",
-    "given": ["Chidi"],
-    "birthDate": "1952-11-04",
-    "gender": "male"
-  },
-  "generator": {
-    "deviceType": "leadless-pacemaker",
-    "manufacturer": "Medtronic",
-    "model": "Micra VR2 MC2VR01",
-    "serialNumber": "MCV2884120",
-    "implantDate": "2025-09-18",
-    "implantSite": "intracardiac-rv"
-  },
-  "mriSafety": {
-    "status": "conditional",
-    "maxFieldTeslaTenths": 30,
-    "wholeBodyAllowed": true,
-    "maxSarTenthWPerKg": 40,
-    "mriModeRequired": true,
-    "abandonedLeadsPresent": false
-  },
-  "leads": [],
-  "settings": {
-    "pacingMode": "VVIR",
-    "lowerRateBpm": 60,
-    "upperSensorBpm": 120,
-    "magnetResponse": "monitor-only",
-    "pacemakerDependent": false
+  "bundle": {
+    "resourceType": "Bundle",
+    "meta": {
+      "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-bundle"]
+    },
+    "type": "collection",
+    "entry": [
+      {
+        "fullUrl": "resource:0",
+        "resource": {
+          "resourceType": "Patient",
+          "id": "0",
+          "meta": {
+            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-patient"]
+          },
+          "identifier": [
+            {
+              "system": "urn:oid:2.16.840.1.113883.19.5",
+              "value": "P-288412"
+            }
+          ],
+          "name": [
+            {
+              "family": "Okafor",
+              "given": ["Chidi"]
+            }
+          ],
+          "gender": "male",
+          "birthDate": "1952-11-04"
+        }
+      },
+      {
+        "fullUrl": "resource:1",
+        "resource": {
+          "resourceType": "Device",
+          "id": "1",
+          "meta": {
+            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-generator"]
+          },
+          "status": "active",
+          "manufacturer": "Medtronic",
+          "serialNumber": "MCV2884120",
+          "modelNumber": "Micra VR2 MC2VR01",
+          "type": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1204291003",
+                "display": "Leadless implantable cardiac pacemaker"
+              }
+            ],
+            "text": "Leadless cardiac pacemaker"
+          },
+          "property": [
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "720901",
+                    "display": "MDC_IDC_DEV_IMPLANT_DT"
+                  }
+                ],
+                "text": "Implant date"
+              },
+              "valueCode": [{ "text": "2025-09-18" }]
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "363698007",
+                    "display": "Finding site"
+                  }
+                ],
+                "text": "Implant site"
+              },
+              "valueCode": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "53085002",
+                      "display": "Right cardiac ventricular structure"
+                    },
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                      "code": "site-intracardiac-rv",
+                      "display": "Intracardiac right ventricle"
+                    }
+                  ],
+                  "text": "Intracardiac right ventricle"
+                }
+              ]
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                    "code": "mri-safety-status",
+                    "display": "MRI safety status"
+                  }
+                ],
+                "text": "MRI safety status"
+              },
+              "valueCode": [
+                {
+                  "coding": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                      "code": "mr-conditional",
+                      "display": "MR Conditional"
+                    }
+                  ],
+                  "text": "MR Conditional"
+                }
+              ]
+            }
+          ],
+          "patient": { "reference": "resource:0" }
+        }
+      },
+      {
+        "fullUrl": "resource:2",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "2",
+          "meta": {
+            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-mri-safety"]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "procedure",
+                  "display": "Procedure"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                "code": "mri-safety-status",
+                "display": "MRI safety status"
+              }
+            ],
+            "text": "CIED MRI Safety Status"
+          },
+          "subject": { "reference": "resource:0" },
+          "effectiveDateTime": "2025-09-18",
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                "code": "mr-conditional",
+                "display": "MR Conditional"
+              }
+            ],
+            "text": "MR Conditional"
+          },
+          "device": { "reference": "resource:1" },
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                    "code": "mri-max-static-field",
+                    "display": "Maximum static magnetic field strength"
+                  }
+                ],
+                "text": "Maximum static magnetic field strength"
+              },
+              "valueQuantity": {
+                "value": 3,
+                "unit": "T",
+                "system": "http://unitsofmeasure.org",
+                "code": "T"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                    "code": "mri-whole-body-allowed",
+                    "display": "Whole-body MRI scan allowed"
+                  }
+                ],
+                "text": "Whole-body MRI scan allowed"
+              },
+              "valueBoolean": true
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                    "code": "mri-max-whole-body-sar",
+                    "display": "Maximum whole-body SAR"
+                  }
+                ],
+                "text": "Maximum whole-body SAR"
+              },
+              "valueQuantity": {
+                "value": 4,
+                "unit": "W/kg",
+                "system": "http://unitsofmeasure.org",
+                "code": "W/kg"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                    "code": "mri-mode-required",
+                    "display": "MRI programming mode required"
+                  }
+                ],
+                "text": "MRI programming mode required"
+              },
+              "valueBoolean": true
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                    "code": "mri-abandoned-leads-present",
+                    "display": "Abandoned leads present"
+                  }
+                ],
+                "text": "Abandoned leads present"
+              },
+              "valueBoolean": false
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:3",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "3",
+          "meta": {
+            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-settings"]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "procedure",
+                  "display": "Procedure"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "urn:iso:std:iso:11073:10101",
+                "code": "730752",
+                "display": "MDC_IDC_SET_BRADY_MODE"
+              }
+            ],
+            "text": "Programmed pacing mode and rate settings"
+          },
+          "subject": { "reference": "resource:0" },
+          "effectiveDateTime": "2025-09-18",
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "urn:iso:std:iso:11073:10101",
+                "code": "754774",
+                "display": "MDC_IDC_ENUM_BRADY_MODE_VVIR"
+              }
+            ],
+            "text": "VVIR"
+          },
+          "device": { "reference": "resource:1" },
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "730880",
+                    "display": "MDC_IDC_SET_BRADY_LOWRATE"
+                  }
+                ],
+                "text": "Lower rate limit"
+              },
+              "valueQuantity": {
+                "value": 60,
+                "unit": "beats/min",
+                "system": "http://unitsofmeasure.org",
+                "code": "/min"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "731200",
+                    "display": "MDC_IDC_SET_BRADY_MAX_SENSOR_RATE"
+                  }
+                ],
+                "text": "Upper sensor rate"
+              },
+              "valueQuantity": {
+                "value": 120,
+                "unit": "beats/min",
+                "system": "http://unitsofmeasure.org",
+                "code": "/min"
+              }
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "729472",
+                    "display": "MDC_IDC_SET_MAGNET_RESP"
+                  }
+                ],
+                "text": "Magnet response"
+              },
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                    "code": "magnet-monitor-only",
+                    "display": "Monitor only"
+                  }
+                ],
+                "text": "Monitor only"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:4",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "4",
+          "meta": {
+            "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-pacemaker-dependence"]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                "code": "pacemaker-dependent",
+                "display": "Pacemaker dependent"
+              }
+            ],
+            "text": "Pacemaker dependent"
+          },
+          "subject": { "reference": "resource:0" },
+          "effectiveDateTime": "2025-09-18",
+          "valueBoolean": false,
+          "device": { "reference": "resource:1" }
+        }
+      }
+    ]
   }
 }

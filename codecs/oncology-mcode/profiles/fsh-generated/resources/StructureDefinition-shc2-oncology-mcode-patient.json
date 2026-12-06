@@ -1,0 +1,264 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-oncology-mcode-patient",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-patient",
+  "version": "0.1.0",
+  "name": "Shc2OncologyMcodePatient",
+  "title": "SHC2 Oncology mCODE Closed Cancer Patient",
+  "status": "draft",
+  "description": "Closed derivative of mcode-cancer-patient carrying identifier, family/given name, gender, birthDate, and optional managingOrganization.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Patient",
+  "baseDefinition": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-patient",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Patient.meta.versionId",
+        "path": "Patient.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Patient.meta.lastUpdated",
+        "path": "Patient.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Patient.meta.source",
+        "path": "Patient.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Patient.meta.security",
+        "path": "Patient.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Patient.meta.tag",
+        "path": "Patient.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Patient.implicitRules",
+        "path": "Patient.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Patient.language",
+        "path": "Patient.language",
+        "max": "0"
+      },
+      {
+        "id": "Patient.text",
+        "path": "Patient.text",
+        "max": "0"
+      },
+      {
+        "id": "Patient.contained",
+        "path": "Patient.contained",
+        "max": "0"
+      },
+      {
+        "id": "Patient.extension",
+        "path": "Patient.extension",
+        "max": "0"
+      },
+      {
+        "id": "Patient.extension:race",
+        "path": "Patient.extension",
+        "sliceName": "race",
+        "max": "0"
+      },
+      {
+        "id": "Patient.extension:ethnicity",
+        "path": "Patient.extension",
+        "sliceName": "ethnicity",
+        "max": "0"
+      },
+      {
+        "id": "Patient.extension:tribalAffiliation",
+        "path": "Patient.extension",
+        "sliceName": "tribalAffiliation",
+        "max": "0"
+      },
+      {
+        "id": "Patient.extension:birthsex",
+        "path": "Patient.extension",
+        "sliceName": "birthsex",
+        "max": "0"
+      },
+      {
+        "id": "Patient.extension:sex",
+        "path": "Patient.extension",
+        "sliceName": "sex",
+        "max": "0"
+      },
+      {
+        "id": "Patient.extension:genderIdentity",
+        "path": "Patient.extension",
+        "sliceName": "genderIdentity",
+        "max": "0"
+      },
+      {
+        "id": "Patient.modifierExtension",
+        "path": "Patient.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Patient.identifier",
+        "path": "Patient.identifier",
+        "max": "1",
+        "type": [
+          {
+            "code": "Identifier",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-patient-identifier"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Patient.active",
+        "path": "Patient.active",
+        "max": "0"
+      },
+      {
+        "id": "Patient.name",
+        "path": "Patient.name",
+        "max": "1"
+      },
+      {
+        "id": "Patient.name.extension",
+        "path": "Patient.name.extension",
+        "max": "0"
+      },
+      {
+        "id": "Patient.name.use",
+        "path": "Patient.name.use",
+        "max": "0"
+      },
+      {
+        "id": "Patient.name.text",
+        "path": "Patient.name.text",
+        "max": "0"
+      },
+      {
+        "id": "Patient.name.family",
+        "path": "Patient.name.family",
+        "min": 1,
+        "maxLength": 128
+      },
+      {
+        "id": "Patient.name.given",
+        "path": "Patient.name.given",
+        "min": 1,
+        "max": "6",
+        "maxLength": 64
+      },
+      {
+        "id": "Patient.name.prefix",
+        "path": "Patient.name.prefix",
+        "max": "0"
+      },
+      {
+        "id": "Patient.name.suffix",
+        "path": "Patient.name.suffix",
+        "max": "0"
+      },
+      {
+        "id": "Patient.name.period",
+        "path": "Patient.name.period",
+        "max": "0"
+      },
+      {
+        "id": "Patient.telecom",
+        "path": "Patient.telecom",
+        "max": "0"
+      },
+      {
+        "id": "Patient.birthDate",
+        "path": "Patient.birthDate",
+        "min": 1
+      },
+      {
+        "id": "Patient.deceased[x]",
+        "path": "Patient.deceased[x]",
+        "max": "0"
+      },
+      {
+        "id": "Patient.address",
+        "path": "Patient.address",
+        "max": "0"
+      },
+      {
+        "id": "Patient.maritalStatus",
+        "path": "Patient.maritalStatus",
+        "max": "0"
+      },
+      {
+        "id": "Patient.multipleBirth[x]",
+        "path": "Patient.multipleBirth[x]",
+        "max": "0"
+      },
+      {
+        "id": "Patient.photo",
+        "path": "Patient.photo",
+        "max": "0"
+      },
+      {
+        "id": "Patient.contact",
+        "path": "Patient.contact",
+        "max": "0"
+      },
+      {
+        "id": "Patient.communication",
+        "path": "Patient.communication",
+        "max": "0"
+      },
+      {
+        "id": "Patient.generalPractitioner",
+        "path": "Patient.generalPractitioner",
+        "max": "0"
+      },
+      {
+        "id": "Patient.managingOrganization",
+        "path": "Patient.managingOrganization",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-organization"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Patient.managingOrganization.reference",
+        "path": "Patient.managingOrganization.reference",
+        "min": 1
+      },
+      {
+        "id": "Patient.managingOrganization.type",
+        "path": "Patient.managingOrganization.type",
+        "max": "0"
+      },
+      {
+        "id": "Patient.managingOrganization.identifier",
+        "path": "Patient.managingOrganization.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Patient.managingOrganization.display",
+        "path": "Patient.managingOrganization.display",
+        "max": "0"
+      },
+      {
+        "id": "Patient.link",
+        "path": "Patient.link",
+        "max": "0"
+      }
+    ]
+  }
+}

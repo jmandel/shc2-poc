@@ -2,9 +2,10 @@
 
 > Standing: Explanation · Codec overview
 
-`insurance-card` is a hash-addressed, canonical WebAssembly codec conforming to CODEC-ABI v0.2. It packs structured digital health insurance wallet cards (`InsuranceCard`) — including member & subscriber identity, payer & plan identifiers, NCPDP pharmacy routing (`RxBIN`, `RxPCN`, `RxGroup`, `RxId`, PBM), payer service contacts & claims address, a 0–16 item benefit cost-sharing summary, optional assigned PCP, and an optional embedded SMART Health Link to the full Summary of Benefits & Coverage (SBC) — into a compact QR code and decodes them deterministically into a FHIR R4 `collection` `Bundle` aligned with the CARIN Digital Insurance Card IG (`hl7.fhir.us.insurance-card` STU1.1 `C4DIC-Coverage`) plus an optional SBC `InsurancePlan`.
+`insurance-card` is a hash-addressed, canonical WebAssembly codec conforming to CODEC-ABI v0.2 with direct closed FHIR R4 input and output (`{ "bundle": Shc2InsuranceCardBundle, "shlink"?: ShlInput }`). It packs digital health insurance wallet cards — derived directly from **CARIN Digital Insurance Card STU1.1 (`hl7.fhir.us.insurance-card#1.1.0`)** (`C4DIC-Patient`, `C4DIC-Organization`, `C4DIC-Coverage`, plus optional closed `RelatedPerson` subscriber, `Practitioner` PCP, SBC `InsurancePlan`, and embedded SMART Health Link) — into an ultra-compact QR payload with zero custom extensions and bit-for-bit idempotent round-trips (`shc_encode(shc_decode(wire)) === wire`).
 
-- **Input model:** [`model.d.ts`](./model.d.ts)
+- **Input & output contract:** [`model.d.ts`](./model.d.ts) ([`model.schema.json`](./model.schema.json))
+- **Closed FHIR R4 profiles (FSH + compiled IG):** [`profiles/`](./profiles/)
 - **Wire format (normative):** [`FORMAT.md`](./FORMAT.md)
 - **FHIR R4 mapping (normative):** [`MAPPING.md`](./MAPPING.md)
 - **Sample records:** [`examples/`](./examples/)
@@ -18,8 +19,8 @@
 | Name | `insurance-card` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/insurance-card/insurance-card.wasm` |
-| SHA-256 | `6df415e000bbc499646394c96a7c39ed743e15f763d44f242b760b404cbd0569` |
-| Module size | `84,915` B (`35,212` B brotli) |
+| SHA-256 | `193a2a5d13808f5fa6e750f2ff91384d359a8f55416e898f4dda8d258706500f` |
+| Module size | `139,695` B (`52,052` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `256` pages (`16` MiB) |
 | Canonical | `true` |
@@ -32,26 +33,26 @@ The Rust core (`insurance_card_core`) is `#![no_std]` and `#![forbid(unsafe_code
 
 ## Scope & Design Notes
 
-- **Exact integer financial & routing representation:** Copayments (`copay-cents`), whole-dollar deductibles/OOP maximums (`amount-dollars`), coinsurance percentages (`0..=100`), `$0` no-charge items, 6-digit NCPDP `RxBIN` values (`20`-bit unsigned integer), and Gregorian dates (`17`-bit day offset since `1900-01-01`) are parsed, bit-packed, and formatted in pure integer arithmetic with zero floating-point operations.
-- **Shared clinical string pool & canonical deduplication:** All member, payer, plan, pharmacy, contact, and benefit note strings compress through `shc2-codec-kit::strpool` (`PoolProfile::Deflate8k`), with 1-bit `subscriberId == memberId` deduplication and canonical `(benefit, network)` cost-sharing sorting.
-- **CARIN C4DIC + SBC `InsurancePlan` + optional embedded link:** Decodes to `Patient` (`resource:0`), `Organization` (`resource:1`), `Coverage` (`resource:2`), and optional `InsurancePlan` (`resource:3`) when deductible, out-of-pocket max, tiered Rx, inpatient, preventive, mental-health, or out-of-network benefits are present. When `shlink` is included, `shc_decode` returns card contents `{"bundle": <Bundle>, "shlink": <ShLink>}` linking to the full SBC or real-time eligibility endpoint.
+- **Official CARIN C4DIC STU1.1 alignment (zero custom extensions):** Uses official C4DIC `Organization.contact[]` purposes (`PATINF`, `PAYOR`, `provider`, `pharma`, `virtual`), `Coverage.identifier:memberid` (`v2-0203#MB` + `system` + `assigner`), `Coverage.class[]` slices (`group`, `plan`, `rxbin` with PBM `name`, `rxpcn`, `rxgroup`, `rxid`), `C4DIC-AdditionalCardInformation-extension`, `C4DIC-BeneficiaryCostString-extension`, `C4DICExtendedCopayTypeCS` / DaVinci drug tiers, standard R4 `RelatedPerson` (`Coverage.subscriber`), and standard R4 `Practitioner` (`Patient.generalPractitioner`).
+- **Exact decimal financial & routing arithmetic:** Exact USD decimals (whole dollars plus optional 2-digit cents, zero floats), integer coinsurance percentages (`0..=100`), 6-digit NCPDP `RxBIN` values (`20`-bit unsigned integer), and Gregorian dates (`17`-bit day offset since `1900-01-01`) are parsed, bit-packed, and formatted in pure integer arithmetic.
+- **Shared clinical string pool & canonical deduplication:** All member, payer, plan, pharmacy, contact, and benefit strings compress through `shc2-codec-kit::strpool` (`PoolProfile::Deflate8k`), with 1-bit `subscriberId == memberId` deduplication, 0-byte default `meta.lastUpdated` and `memberId` system URI, and canonical `(benefit, network)` cost-sharing sorting.
 
 ## Showcase Samples & Measurements
 
 Four showcase sample records live in [`examples/`](./examples/):
 
-- `family-ppo-full`: Full family PPO card with `RxBIN`/`RxPCN`/`RxGroup`/`RxId`, payer service directory, claims address, 15 in-network and out-of-network cost-sharing rows, and an embedded SMART Health Link to the 2026 SBC.
+- `family-ppo-full`: Full family PPO card with `RxBIN`/`RxPCN`/`RxGroup`/`RxId`, PBM (`OptumRx`), C4DIC payer contact directory, claims address, non-self subscriber `RelatedPerson`, 15 in-network and out-of-network cost-sharing rows, and an embedded SMART Health Link to the 2026 SBC.
 - `hdhp-hsa-individual`: Individual HSA-eligible high-deductible health plan with deductible-then-coinsurance tiers and `$0` ACA preventive care.
-- `medicare-advantage-hmo`: Medicare Advantage HMO card with assigned PCP name/phone, low copays, and Part D pharmacy routing.
-- `minimal-pharmacy-card`: Minimal medical and pharmacy routing card without a cost-sharing schedule (`3` FHIR resources).
+- `medicare-advantage-hmo`: Medicare Advantage HMO card with assigned PCP `Practitioner`, low copays, and Part D pharmacy routing.
+- `minimal-pharmacy-card`: Minimal medical and pharmacy routing card without a cost-sharing schedule (`3` C4DIC FHIR resources).
 
 <!-- gen:sizes:insurance-card -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `family-ppo-full` | 4 | 20,484 | 2,353 | Version 36-L | 392 | 427 | 48.0× | Version 15-L / Version 17-M |
-| `hdhp-hsa-individual` | 4 | 12,779 | 1,757 | Version 31-L | 234 | 269 | 47.5× | Version 11-L / Version 13-M |
-| `medicare-advantage-hmo` | 4 | 11,713 | 1,712 | Version 31-L | 246 | 281 | 41.7× | Version 12-L / Version 13-M |
-| `minimal-pharmacy-card` | 3 | 2,213 | 672 | Version 19-L | 77 | 112 | 19.8× | Version 7-L / Version 8-M |
+| `family-ppo-full` | 5 | 19,999 | 2,603 | Version 38-L | 387 | 422 | 47.4× | Version 15-L / Version 17-M |
+| `hdhp-hsa-individual` | 4 | 12,838 | 1,908 | Version 33-L | 235 | 270 | 47.5× | Version 11-L / Version 13-M |
+| `medicare-advantage-hmo` | 5 | 12,208 | 1,934 | Version 33-L | 244 | 279 | 43.8× | Version 11-L / Version 13-M |
+| `minimal-pharmacy-card` | 3 | 3,029 | 757 | Version 20-L | 78 | 113 | 26.8× | Version 7-L / Version 9-M |
 <!-- /gen -->
 
 ## Build & Test
@@ -60,6 +61,9 @@ Four showcase sample records live in [`examples/`](./examples/):
 # Rebuild insurance-card.wasm (requires rustup stable + wasm32-unknown-unknown target)
 bash codecs/insurance-card/rust/build.sh
 
-# Run full audit, round-trip, canonicality, fuzz, and benchmark suite
-bun test codecs/insurance-card/insurance-card.test.ts
+# Run full audit, round-trip, canonicality, lockdown, fuzz, and viewer tests
+bun test codecs/insurance-card/
+
+# Run 5-stage SUSHI + HL7 FHIR Validator conformance check (offline & online tx.fhir.org)
+FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts insurance-card --compile --tx online
 ```

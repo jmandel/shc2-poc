@@ -12,7 +12,10 @@ import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from ".
 
 /* ---------- Pure FHIR Bundle scorer (zero codec internals) ---------- */
 
-const TNM_STAGE_LOINC = new Set(["21908-9", "21902-2"]);
+const TNM_STAGE_CODES = new Set(["21908-9", "21902-2", "399537006", "399588009"]);
+const TNM_T_CODES = new Set(["21905-5", "21899-0", "399504009", "384625004"]);
+const TNM_N_CODES = new Set(["21906-3", "21900-6", "399534004", "371494008"]);
+const TNM_M_CODES = new Set(["21907-1", "21901-4", "399387003", "371497001"]);
 const PERF_STATUS_LOINC = new Set(["89247-1", "89243-0"]);
 const TUMOR_MARKER_SPECIFIC_LOINC = new Set(["85337-4", "85339-0", "48676-1", "85147-7", "81695-9", "94076-7"]);
 
@@ -24,18 +27,30 @@ export function scoreOncologyMcode(bundle: any): number {
   let hasTumorMarker = false;
   let hasRadiotherapy = false;
 
+  if (profilesOf(bundle).some((p) => p.includes("shc2-oncology-mcode-bundle"))) {
+    return 100;
+  }
+
   for (const r of resources) {
-    if (profilesOf(r).some((p) => p.includes("hl7.org/fhir/us/mcode/StructureDefinition/mcode-"))) {
+    if (
+      profilesOf(r).some(
+        (p) =>
+          p.includes("hl7.org/fhir/us/mcode/StructureDefinition/mcode-") ||
+          p.includes("lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-"),
+      )
+    ) {
       return 100;
     }
     if (r.resourceType === "Observation") {
       const codes = codingsOf(r.code);
-      if (codes.some((c) => TNM_STAGE_LOINC.has(c.code))) hasTnm = true;
+      if (codes.some((c) => TNM_STAGE_CODES.has(c.code))) hasTnm = true;
       if (codes.some((c) => PERF_STATUS_LOINC.has(c.code))) hasPerf = true;
       if (codes.some((c) => TUMOR_MARKER_SPECIFIC_LOINC.has(c.code))) hasTumorMarker = true;
     } else if (r.resourceType === "Procedure") {
       const codes = codingsOf(r.code);
-      if (codes.some((c) => c.system.includes("snomed.info") && c.code === "1287742003")) hasRadiotherapy = true;
+      if (codes.some((c) => c.system.includes("snomed.info") && (c.code === "1217123003" || c.code === "1287742003"))) {
+        hasRadiotherapy = true;
+      }
     }
   }
 
@@ -231,6 +246,15 @@ function ecogMeaning(score: number): string {
 
 function parseOncologyBundle(bundle: any): OncologyModel {
   const resources = bundleResources(bundle);
+  const byRef = new Map<string, any>();
+  for (const entry of Array.isArray(bundle?.entry) ? bundle.entry : []) {
+    const res = entry?.resource;
+    if (!res) continue;
+    if (typeof entry.fullUrl === "string" && entry.fullUrl) byRef.set(entry.fullUrl, res);
+    if (res.resourceType && res.id) byRef.set(`${res.resourceType}/${res.id}`, res);
+  }
+  const resolveRef = (ref?: string): any => (ref ? byRef.get(ref) ?? null : null);
+
   const model: OncologyModel = {
     patient: { name: "", birthDate: "", gender: "" },
     oncologist: { name: "", phone: "" },
@@ -313,28 +337,63 @@ function parseOncologyBundle(bundle: any): OncologyModel {
       const effDate = r.effectiveDateTime ? String(r.effectiveDateTime) : "";
       trackDate(effDate);
 
-      // TNM Stage Group
-      if (profs.some((p) => p.includes("mcode-tnm-stage-group")) || codes.some((c) => TNM_STAGE_LOINC.has(c.code))) {
-        const kind: "Clinical" | "Pathologic" | "Staged" = codeSet.has("21902-2")
-          ? "Pathologic"
-          : codeSet.has("21908-9")
-            ? "Clinical"
-            : "Staged";
-        const group = String(r.valueCodeableConcept?.text || codingsOf(r.valueCodeableConcept)[0]?.display || "").replace(/^Stage\s+/i, "");
-        let t = "", n = "", m = "";
+      // TNM Stage Group (mcode-tnm-stage-group: hasMember[] referencing T/N/M Observations + component[] fallback)
+      if (
+        profs.some((p) => p.includes("tnm-stage-group")) ||
+        codes.some((c) => TNM_STAGE_CODES.has(c.code))
+      ) {
+        const kind: "Clinical" | "Pathologic" | "Staged" =
+          codeSet.has("21902-2") || codeSet.has("399588009")
+            ? "Pathologic"
+            : codeSet.has("21908-9") || codeSet.has("399537006")
+              ? "Clinical"
+              : "Staged";
+        const group = String(
+          r.valueCodeableConcept?.text || codingsOf(r.valueCodeableConcept)[0]?.display || "",
+        )
+          .replace(/^Stage\s+/i, "")
+          .replace(/\s*\(AJCC\)$/i, "");
+        let t = "",
+          n = "",
+          m = "";
+        for (const memberRef of Array.isArray(r.hasMember) ? r.hasMember : []) {
+          const member = resolveRef(memberRef?.reference);
+          if (!member || member.resourceType !== "Observation") continue;
+          const mc = new Set(codingsOf(member.code).map((c) => c.code));
+          const mp = profilesOf(member);
+          const v = String(
+            member.valueCodeableConcept?.text || codingsOf(member.valueCodeableConcept)[0]?.display || "",
+          );
+          if (mp.some((p) => p.includes("primary-tumor")) || [...mc].some((c) => TNM_T_CODES.has(c))) t = v;
+          else if (mp.some((p) => p.includes("regional-nodes")) || [...mc].some((c) => TNM_N_CODES.has(c))) n = v;
+          else if (mp.some((p) => p.includes("distant-metastases")) || [...mc].some((c) => TNM_M_CODES.has(c))) m = v;
+        }
         for (const comp of Array.isArray(r.component) ? r.component : []) {
           const cc = new Set(codingsOf(comp?.code).map((c) => c.code));
           const v = String(comp?.valueCodeableConcept?.text || codingsOf(comp?.valueCodeableConcept)[0]?.display || "");
-          if (cc.has("21905-5") || cc.has("21899-0")) t = v;
-          else if (cc.has("21906-3") || cc.has("21900-6")) n = v;
-          else if (cc.has("21907-1") || cc.has("21901-4")) m = v;
+          if (!t && [...cc].some((c) => TNM_T_CODES.has(c))) t = v;
+          else if (!n && [...cc].some((c) => TNM_N_CODES.has(c))) n = v;
+          else if (!m && [...cc].some((c) => TNM_M_CODES.has(c))) m = v;
         }
         model.stage = { group: group || "Staged", kind, t, n, m, date: effDate };
         continue;
       }
 
+      // Standalone TNM T/N/M Category Observations (already rolled into TNM Stage Group via hasMember[])
+      if (
+        profs.some(
+          (p) =>
+            p.includes("tnm-primary-tumor") ||
+            p.includes("tnm-regional-nodes") ||
+            p.includes("tnm-distant-metastases"),
+        ) ||
+        codes.some((c) => TNM_T_CODES.has(c.code) || TNM_N_CODES.has(c.code) || TNM_M_CODES.has(c.code))
+      ) {
+        continue;
+      }
+
       // ECOG
-      if (profs.some((p) => p.includes("mcode-ecog")) || codeSet.has("89247-1")) {
+      if (profs.some((p) => p.includes("ecog")) || codeSet.has("89247-1")) {
         const val = isFiniteNum(r.valueInteger) ? r.valueInteger : isFiniteNum(r.valueQuantity?.value) ? r.valueQuantity.value : null;
         if (val != null) {
           const desc = codingsOf(r.interpretation?.[0])[0]?.display || ecogMeaning(val);
@@ -344,7 +403,7 @@ function parseOncologyBundle(bundle: any): OncologyModel {
       }
 
       // Karnofsky
-      if (profs.some((p) => p.includes("mcode-karnofsky")) || codeSet.has("89243-0")) {
+      if (profs.some((p) => p.includes("karnofsky")) || codeSet.has("89243-0")) {
         const val = isFiniteNum(r.valueInteger) ? r.valueInteger : isFiniteNum(r.valueQuantity?.value) ? r.valueQuantity.value : null;
         if (val != null) {
           model.karnofsky = { score: val, date: effDate };
@@ -352,28 +411,33 @@ function parseOncologyBundle(bundle: any): OncologyModel {
         continue;
       }
 
-      // Tumor Marker / Somatic Biomarker
+      // Tumor Marker / Somatic Genomic Variant
       if (
-        profs.some((p) => p.includes("mcode-tumor-marker-test")) ||
+        profs.some((p) => p.includes("tumor-marker-test") || p.includes("genomic-variant")) ||
         codes.some((c) => TUMOR_MARKER_SPECIFIC_LOINC.has(c.code) || c.code === "69548-6")
       ) {
         const comps = Array.isArray(r.component) ? r.component : [];
         let hgncId = "";
         let hgncSymbol = "";
-        let detail = "";
+        let detail = String(r.note?.[0]?.text ?? "");
         for (const comp of comps) {
           const cc = new Set(codingsOf(comp?.code).map((c) => c.code));
           if (cc.has("48018-6")) {
             const c0 = codingsOf(comp?.valueCodeableConcept)[0];
             if (c0?.code) hgncId = c0.code;
             if (c0?.display) hgncSymbol = c0.display;
-          } else if (cc.has("48005-3") || comp?.valueString) {
+            else if (comp?.valueCodeableConcept?.text) hgncSymbol = String(comp.valueCodeableConcept.text);
+          } else if (!detail && (cc.has("48005-3") || comp?.valueString)) {
             if (comp?.valueString) detail = String(comp.valueString);
           }
         }
         const marker = String(r.code?.text || hgncSymbol || codes[0]?.display || "Biomarker");
         const vcc0 = codingsOf(r.valueCodeableConcept)[0];
-        const statusText = String(r.valueCodeableConcept?.text || vcc0?.display || (isFiniteNum(r.valueQuantity?.value) ? `${r.valueQuantity.value} ${r.valueQuantity.unit ?? ""}`.trim() : "Recorded"));
+        const statusText = String(
+          r.valueCodeableConcept?.text ||
+            vcc0?.display ||
+            (isFiniteNum(r.valueQuantity?.value) ? `${r.valueQuantity.value} ${r.valueQuantity.unit ?? ""}`.trim() : "Recorded"),
+        );
         const statusTone = classifyBiomarkerTone(statusText, vcc0?.code ?? "");
         model.biomarkers.push({
           marker,
@@ -456,8 +520,8 @@ function parseOncologyBundle(bundle: any): OncologyModel {
     } else if (r.resourceType === "Procedure") {
       const codes = codingsOf(r.code);
       const isRad =
-        profs.some((p) => p.includes("mcode-radiotherapy")) ||
-        codes.some((c) => c.code === "1287742003") ||
+        profs.some((p) => p.includes("radiotherapy")) ||
+        codes.some((c) => c.code === "1217123003" || c.code === "1287742003") ||
         codingsOf(r.category).some((c) => c.code === "108290001");
 
       if (isRad) {
@@ -465,23 +529,38 @@ function parseOncologyBundle(bundle: any): OncologyModel {
         let fractions: number | null = null;
         let totalDoseCgy: number | null = null;
         let modality = "";
+        let volSite = "";
         for (const ex of exts) {
           const url = String(ex?.url ?? "");
           if (url.includes("radiotherapy-sessions") && isFiniteNum(ex.valueUnsignedInt ?? ex.valueInteger)) {
             fractions = Number(ex.valueUnsignedInt ?? ex.valueInteger);
           } else if (url.includes("dose-delivered-to-volume")) {
-            const sub = Array.isArray(ex.extension) ? ex.extension.find((s: any) => s?.url === "totalDoseDelivered") : null;
-            const v = sub?.valueQuantity?.value;
+            const subDose = Array.isArray(ex.extension) ? ex.extension.find((s: any) => s?.url === "totalDoseDelivered") : null;
+            const v = subDose?.valueQuantity?.value;
             if (isFiniteNum(v)) {
-              const unit = String(sub?.valueQuantity?.code ?? sub?.valueQuantity?.unit ?? "cGy").toLowerCase();
+              const unit = String(subDose?.valueQuantity?.code ?? subDose?.valueQuantity?.unit ?? "cGy").toLowerCase();
               totalDoseCgy = unit === "gy" ? Math.round(v * 100) : v;
             }
+            const subVol = Array.isArray(ex.extension) ? ex.extension.find((s: any) => s?.url === "volume") : null;
+            const volRes = resolveRef(subVol?.valueReference?.reference);
+            if (volRes?.description) volSite = String(volRes.description);
           } else if (url.includes("modality-and-technique")) {
-            const sub = Array.isArray(ex.extension) ? ex.extension.find((s: any) => String(s?.url ?? "").includes("modality")) : null;
-            modality = String(codingsOf(sub?.valueCodeableConcept)[0]?.display || sub?.valueCodeableConcept?.text || "");
+            const subTech = Array.isArray(ex.extension)
+              ? ex.extension.find((s: any) => String(s?.url ?? "").includes("radiotherapy-technique"))
+              : null;
+            const subMod = Array.isArray(ex.extension)
+              ? ex.extension.find((s: any) => String(s?.url ?? "").includes("radiotherapy-modality"))
+              : null;
+            const techLabel = String(
+              subTech?.valueCodeableConcept?.text || codingsOf(subTech?.valueCodeableConcept)[0]?.display || "",
+            );
+            const modLabel = String(
+              subMod?.valueCodeableConcept?.text || codingsOf(subMod?.valueCodeableConcept)[0]?.display || "",
+            );
+            modality = techLabel && !/^un-encoded$/i.test(techLabel) ? techLabel : modLabel;
           }
         }
-        const site = String(r.bodySite?.[0]?.text || codingsOf(r.bodySite?.[0])[0]?.display || r.code?.text || "Target volume");
+        const site = String(r.bodySite?.[0]?.text || volSite || codingsOf(r.bodySite?.[0])[0]?.display || r.code?.text || "Target volume");
         const start = r.performedPeriod?.start ? String(r.performedPeriod.start) : "";
         const end = r.performedPeriod?.end ? String(r.performedPeriod.end) : "";
         trackDate(end || start);
@@ -505,15 +584,15 @@ function parseOncologyBundle(bundle: any): OncologyModel {
         let marginCode = "";
         let marginLabel = "Not recorded";
         let marginTone: "ok" | "caut" | "alert" | "neu" = "neu";
-        if (outC0?.code === "55182004" || /r0/i.test(outText)) {
+        if (outC0?.code === "55182004" || outC0?.code === "1222638005" || /r0/i.test(outText)) {
           marginCode = "R0";
           marginLabel = "R0 — Clear margins";
           marginTone = "ok";
-        } else if (outC0?.code === "55183009" || /r1/i.test(outText)) {
+        } else if (outC0?.code === "1222639002" || /r1/i.test(outText)) {
           marginCode = "R1";
           marginLabel = "R1 — Microscopic residual";
           marginTone = "caut";
-        } else if (outC0?.code === "396494001" || /r2/i.test(outText)) {
+        } else if (outC0?.code === "1222640000" || /r2/i.test(outText)) {
           marginCode = "R2";
           marginLabel = "R2 — Macroscopic residual";
           marginTone = "alert";

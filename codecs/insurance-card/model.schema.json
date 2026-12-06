@@ -3,12 +3,12 @@
   "$id": "https://lab.smarthealth.cards/codecs/insurance-card/model.schema.json",
   "$comment": "Derived from codecs/insurance-card/model.d.ts by tools/gen-schema.ts. Do not edit by hand; model.d.ts is normative.",
   "title": "insurance-card model",
-  "description": "Root input model for an `insurance-card` card: a complete scannable digital health insurance wallet card covering medical, pharmacy, dental, or vision coverage.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`) containing: - `resource:0`: `Patient` (`C4DIC-Patient`) - `resource:1`: `Organization` (Payer, `C4DIC-Organization`) - `resource:2`: `Coverage` (`C4DIC-Coverage`) - Optional `resource:3`: `InsurancePlan` (SBC benefit cost-sharing summary, emitted whenever `costSharing` includes any deductible, out-of-pocket max, tiered Rx, inpatient, preventive, mental-health, or out-of-network entry)",
-  "$ref": "#/$defs/InsuranceCard",
+  "description": "Canonical CODEC-ABI v0.2 card-contents envelope accepted by `shc_encode` and emitted by `shc_decode` for `insurance-card`.\n\nStrictly requires `bundle` (`Shc2InsuranceCardBundle`) and accepts an optional embedded SMART Health Link (`shlink`). Bare `{ \"resourceType\": \"Bundle\", ... }`, empty `{}`, link-only `{ \"shlink\": ... }`, and unknown keys are rejected.",
+  "$ref": "#/$defs/Shc2InsuranceCardContents",
   "$defs": {
     "AdministrativeGender": {
-      "title": "FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`)",
-      "description": "FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`).",
+      "title": "FHIR R4 `administrative-gender` (`http://hl7.org/fhir/administrative-gender`, `required`)",
+      "description": "FHIR R4 `administrative-gender` (`http://hl7.org/fhir/administrative-gender`, `required`).",
       "type": "string",
       "oneOf": [
         {
@@ -33,775 +33,1710 @@
         }
       ]
     },
-    "Base64UrlKey": {
-      "title": "43-character unpadded base64url encoding of a 32-byte key (canonical zero trailing bits)",
-      "description": "43-character unpadded base64url encoding of a 32-byte key (canonical zero trailing bits).",
-      "examples": [
-        "k7vM2pQ9rT4xW8yZ1aB3cD5eF6gH7iJ8kL9mN0oP1qQ"
+    "C4dicAdditionalCardInfoExt": {
+      "title": "Official C4DIC `C4DIC-AdditionalCardInformation-extension` (`valueAnnotation.text`)",
+      "description": "Official C4DIC `C4DIC-AdditionalCardInformation-extension` (`valueAnnotation.text`).",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Fixed C4DIC extension URL",
+          "description": "Fixed C4DIC extension URL.",
+          "const": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-AdditionalCardInformation-extension"
+        },
+        "valueAnnotation": {
+          "title": "Annotation carrying card note text (`1..=200` UTF-8 bytes)",
+          "description": "Annotation carrying card note text (`1..=200` UTF-8 bytes).",
+          "type": "object",
+          "properties": {
+            "text": {
+              "title": "Card note text",
+              "description": "Card note text.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "url",
+        "valueAnnotation"
       ],
-      "type": "string"
+      "additionalProperties": false
     },
-    "BenefitType": {
-      "title": "Benefit service category or plan accumulator (`https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type`, paired with HL7 `http://terminology.hl7.org/CodeSystem/coverage-copay-type` where defined)",
-      "description": "Benefit service category or plan accumulator (`https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type`, paired with HL7 `http://terminology.hl7.org/CodeSystem/coverage-copay-type` where defined).",
+    "CoverageStatus": {
+      "title": "Allowed `Coverage.status` codes (`http://hl7.org/fhir/fm-status`, restricted to exclude `entered-in-error` in `Shc2InsuranceCoverageStatusVS`)",
+      "description": "Allowed `Coverage.status` codes (`http://hl7.org/fhir/fm-status`, restricted to exclude `entered-in-error` in `Shc2InsuranceCoverageStatusVS`).",
       "type": "string",
       "oneOf": [
         {
-          "const": "pcp",
-          "description": "Primary care provider office visit (`coverage-copay-type#gpvisit`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type|pcp"
+          "const": "active",
+          "description": "Active coverage.",
+          "$comment": "concept http://hl7.org/fhir/fm-status|active"
         },
         {
-          "const": "specialist",
-          "description": "Specialist office visit (`coverage-copay-type#spvisit`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type|specialist"
+          "const": "cancelled",
+          "description": "Cancelled coverage.",
+          "$comment": "concept http://hl7.org/fhir/fm-status|cancelled"
         },
         {
-          "const": "urgent-care",
-          "description": "Urgent care center visit (`coverage-copay-type#urgentcare`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type|urgent-care"
-        },
-        {
-          "const": "er",
-          "description": "Emergency room visit (`coverage-copay-type#emergency`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type|er"
-        },
-        {
-          "const": "inpatient",
-          "description": "Inpatient hospital admission (`coverage-copay-type#inpthosp`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type|inpatient"
-        },
-        {
-          "const": "generic-rx",
-          "description": "Tier 1 generic prescription drug.",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type|generic-rx"
-        },
-        {
-          "const": "preferred-rx",
-          "description": "Tier 2 preferred brand prescription drug.",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type|preferred-rx"
-        },
-        {
-          "const": "specialty-rx",
-          "description": "Specialty tier prescription drug.",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type|specialty-rx"
-        },
-        {
-          "const": "preventive",
-          "description": "ACA / routine preventive care services.",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type|preventive"
-        },
-        {
-          "const": "mental-health",
-          "description": "Outpatient behavioral / mental health visit.",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type|mental-health"
-        },
-        {
-          "const": "deductible-ind",
-          "description": "Annual individual deductible (`coverage-copay-type#deductible`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type|deductible-ind"
-        },
-        {
-          "const": "deductible-fam",
-          "description": "Annual family deductible (`coverage-copay-type#deductible`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type|deductible-fam"
-        },
-        {
-          "const": "oop-max-ind",
-          "description": "Annual individual out-of-pocket maximum (`coverage-copay-type#maxoutofpocket`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type|oop-max-ind"
-        },
-        {
-          "const": "oop-max-fam",
-          "description": "Annual family out-of-pocket maximum (`coverage-copay-type#maxoutofpocket`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type|oop-max-fam"
+          "const": "draft",
+          "description": "Draft coverage.",
+          "$comment": "concept http://hl7.org/fhir/fm-status|draft"
         }
       ]
     },
-    "CodeableConcept": {
-      "title": "FHIR R4 `CodeableConcept` escape hatch for `member.relationship`, `planType`, and `costSharing[].benefit` (supports `0..=4` codings and/or free-text `text`, with zero synthetic URIs)",
-      "description": "FHIR R4 `CodeableConcept` escape hatch for `member.relationship`, `planType`, and `costSharing[].benefit` (supports `0..=4` codings and/or free-text `text`, with zero synthetic URIs).\n\nCross-field rule: at least one of non-empty `coding` or non-empty `text` MUST be present.",
+    "FhirId": {
+      "title": "FHIR R4 logical ID (`[A-Za-z0-9\\-\\.]{1,64}`)",
+      "description": "FHIR R4 logical ID (`[A-Za-z0-9\\-\\.]{1,64}`).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9\\-\\.]{1,64}$"
+    },
+    "FhirInstant": {
+      "title": "FHIR R4 `instant` (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)`)",
+      "description": "FHIR R4 `instant` (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)`).",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "InsurancePlanStatus": {
+      "title": "Allowed `InsurancePlan.status` codes (`http://hl7.org/fhir/publication-status`, restricted to `active | draft | retired` in `Shc2InsurancePlanStatusVS`)",
+      "description": "Allowed `InsurancePlan.status` codes (`http://hl7.org/fhir/publication-status`, restricted to `active | draft | retired` in `Shc2InsurancePlanStatusVS`).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "active",
+          "description": "Active plan.",
+          "$comment": "concept http://hl7.org/fhir/publication-status|active"
+        },
+        {
+          "const": "draft",
+          "description": "Draft plan.",
+          "$comment": "concept http://hl7.org/fhir/publication-status|draft"
+        },
+        {
+          "const": "retired",
+          "description": "Retired plan (maps from `cancelled` coverage).",
+          "$comment": "concept http://hl7.org/fhir/publication-status|retired"
+        }
+      ]
+    },
+    "IsoDate": {
+      "title": "ISO 8601 calendar date `YYYY-MM-DD` in `1900-01-01..=2155-12-31`",
+      "description": "ISO 8601 calendar date `YYYY-MM-DD` in `1900-01-01..=2155-12-31`.",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "NetworkTier": {
+      "title": "FHIR R4 `applicability` (`http://terminology.hl7.org/CodeSystem/applicability`, `required`)",
+      "description": "FHIR R4 `applicability` (`http://terminology.hl7.org/CodeSystem/applicability`, `required`).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "in-network",
+          "description": "In Network.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/applicability|in-network"
+        },
+        {
+          "const": "out-of-network",
+          "description": "Out of Network.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/applicability|out-of-network"
+        },
+        {
+          "const": "other",
+          "description": "Other.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/applicability|other"
+        }
+      ]
+    },
+    "Shc2InsuranceCardApplicabilityCC": {
+      "title": "Closed `applicability` `CodeableConcept` bound to FHIR R4 `insuranceplan-applicability`",
+      "description": "Closed `applicability` `CodeableConcept` bound to FHIR R4 `insuranceplan-applicability`.",
       "type": "object",
       "properties": {
         "coding": {
-          "title": "Optional coded representations (`1..=4` entries; empty array `[]` is rejected)",
-          "description": "Optional coded representations (`1..=4` entries; empty array `[]` is rejected).",
+          "title": "Single coding from `http://terminology.hl7.org/CodeSystem/applicability`",
+          "description": "Single coding from `http://terminology.hl7.org/CodeSystem/applicability`.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "object",
+              "properties": {
+                "system": {
+                  "title": "Always `\"http://terminology.hl7.org/CodeSystem/applicability\"`",
+                  "description": "Always `\"http://terminology.hl7.org/CodeSystem/applicability\"`.",
+                  "const": "http://terminology.hl7.org/CodeSystem/applicability"
+                },
+                "code": {
+                  "title": "Network tier code",
+                  "description": "Network tier code.",
+                  "$ref": "#/$defs/NetworkTier"
+                },
+                "display": {
+                  "title": "Optional display name",
+                  "description": "Optional display name.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "system",
+                "code"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "text": {
+          "title": "Optional text",
+          "description": "Optional text.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "coding"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardBaseMeta": {
+      "title": "Closed `meta` for non-C4DIC resources (`RelatedPerson`, `Practitioner`, `InsurancePlan`)",
+      "description": "Closed `meta` for non-C4DIC resources (`RelatedPerson`, `Practitioner`, `InsurancePlan`).",
+      "type": "object",
+      "properties": {
+        "profile": {
+          "title": "Single closed `shc2-insurance-card-*` profile URL",
+          "description": "Single closed `shc2-insurance-card-*` profile URL.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "string"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "profile"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardBillingAddress": {
+      "title": "Closed billing `Address` for `Organization.contact[PAYOR].address`",
+      "description": "Closed billing `Address` for `Organization.contact[PAYOR].address`.",
+      "type": "object",
+      "properties": {
+        "use": {
+          "title": "Address use (`\"billing\"` or `\"work\"`)",
+          "description": "Address use (`\"billing\"` or `\"work\"`).",
+          "type": "string",
+          "enum": [
+            "billing",
+            "work"
+          ]
+        },
+        "type": {
+          "title": "Address type (`\"postal\"`, `\"physical\"`, or `\"both\"`)",
+          "description": "Address type (`\"postal\"`, `\"physical\"`, or `\"both\"`).",
+          "type": "string",
+          "enum": [
+            "postal",
+            "physical",
+            "both"
+          ]
+        },
+        "text": {
+          "title": "Single-line claims mailing address",
+          "description": "Single-line claims mailing address.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardBundle": {
+      "title": "Closed FHIR R4 `collection` `Bundle` profile (`shc2-insurance-card-bundle`)",
+      "description": "Closed FHIR R4 `collection` `Bundle` profile (`shc2-insurance-card-bundle`).\n\nEntry cardinalities enforced by `insurance-card.wasm` and `Shc2InsuranceCardBundle`: - `Patient` (`Shc2InsuranceCardPatient` / `C4DIC-Patient`): exactly `1` - `Organization` (`Shc2InsuranceCardOrganization` / `C4DIC-Organization`): exactly `1` - `Coverage` (`Shc2InsuranceCardCoverage` / `C4DIC-Coverage`): exactly `1` - `RelatedPerson` (`Shc2InsuranceCardSubscriber`, non-self policy subscriber): `0..1` - `Practitioner` (`Shc2InsuranceCardPcp`, Primary Care Provider): `0..1` - `InsurancePlan` (`Shc2InsuranceCardPlan`, SBC cost-sharing summary): `0..1` (present if and only if `Coverage.costToBeneficiary` is present)",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Bundle\"`",
+          "description": "Always `\"Bundle\"`.",
+          "const": "Bundle"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID (`[A-Za-z0-9\\-\\.]{1,64}`)",
+          "description": "Optional FHIR logical ID (`[A-Za-z0-9\\-\\.]{1,64}`).",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed Bundle metadata (`profile` only; `tag` forbidden on Bundle)",
+          "description": "Optional closed Bundle metadata (`profile` only; `tag` forbidden on Bundle).",
+          "$ref": "#/$defs/Shc2InsuranceCardBundleMeta"
+        },
+        "identifier": {
+          "title": "Optional FHIR R4 `Bundle.identifier`",
+          "description": "Optional FHIR R4 `Bundle.identifier`.",
+          "$ref": "#/$defs/Shc2InsuranceCardIdentifier"
+        },
+        "type": {
+          "title": "Always `\"collection\"`",
+          "description": "Always `\"collection\"`.",
+          "const": "collection"
+        },
+        "timestamp": {
+          "title": "Optional FHIR R4 `Bundle.timestamp` (`instant`)",
+          "description": "Optional FHIR R4 `Bundle.timestamp` (`instant`).",
+          "$ref": "#/$defs/FhirInstant"
+        },
+        "entry": {
+          "title": "Closed list of Bundle entries (`3..=6`)",
+          "description": "Closed list of Bundle entries (`3..=6`).",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/Coding"
+            "$ref": "#/$defs/Shc2InsuranceCardBundleEntry"
+          },
+          "minItems": 3,
+          "maxItems": 6
+        }
+      },
+      "required": [
+        "resourceType",
+        "type",
+        "entry"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardBundleEntry": {
+      "title": "Single closed `Bundle.entry` pairing a unique `fullUrl` with a closed resource",
+      "description": "Single closed `Bundle.entry` pairing a unique `fullUrl` with a closed resource.",
+      "type": "object",
+      "properties": {
+        "fullUrl": {
+          "title": "Unique entry URI within the Bundle (`resource:N`, `urn:uuid:...`, or `https://...`)",
+          "description": "Unique entry URI within the Bundle (`resource:N`, `urn:uuid:...`, or `https://...`).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "resource": {
+          "title": "Closed FHIR R4 resource conforming to one of the 6 `shc2-insurance-card-*` profiles",
+          "description": "Closed FHIR R4 resource conforming to one of the 6 `shc2-insurance-card-*` profiles.",
+          "$ref": "#/$defs/Shc2InsuranceCardResource"
+        }
+      },
+      "required": [
+        "fullUrl",
+        "resource"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardBundleMeta": {
+      "title": "Closed `Bundle.meta` (`profile` only)",
+      "description": "Closed `Bundle.meta` (`profile` only).",
+      "type": "object",
+      "properties": {
+        "profile": {
+          "title": "Single Bundle profile URL",
+          "description": "Single Bundle profile URL.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "const": "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "profile"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardC4dicMeta": {
+      "title": "Closed C4DIC `meta` required on `Patient`, `Organization`, and `Coverage`",
+      "description": "Closed C4DIC `meta` required on `Patient`, `Organization`, and `Coverage`.",
+      "type": "object",
+      "properties": {
+        "lastUpdated": {
+          "title": "Required FHIR R4 `instant` (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)`), uniform across Patient, Organization, and Coverage",
+          "description": "Required FHIR R4 `instant` (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)`), uniform across Patient, Organization, and Coverage.",
+          "$ref": "#/$defs/FhirInstant"
+        },
+        "profile": {
+          "title": "Profile URLs (`1..=2`): MUST include the corresponding `C4DIC-*` profile and may include the corresponding `shc2-insurance-card-*` profile",
+          "description": "Profile URLs (`1..=2`): MUST include the corresponding `C4DIC-*` profile and may include the corresponding `shc2-insurance-card-*` profile.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 2
+        }
+      },
+      "required": [
+        "lastUpdated",
+        "profile"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardCodeableConcept": {
+      "title": "Closed FHIR `CodeableConcept` (`0..=4` codings and/or `text`; at least one required)",
+      "description": "Closed FHIR `CodeableConcept` (`0..=4` codings and/or `text`; at least one required).",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "title": "Up to 4 codings",
+          "description": "Up to 4 codings.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2InsuranceCardCoding"
           },
           "minItems": 1,
           "maxItems": 4
         },
         "text": {
-          "title": "Optional plain-text representation (`1..=128` UTF-8 bytes, no ASCII control characters)",
-          "description": "Optional plain-text representation (`1..=128` UTF-8 bytes, no ASCII control characters).",
-          "examples": [
-            "Original Medicare (Part A & B)"
-          ],
+          "title": "Human-readable text",
+          "description": "Human-readable text.",
           "type": "string",
+          "minLength": 1,
           "maxLength": 128
         }
       },
       "additionalProperties": false
     },
-    "Coding": {
-      "title": "FHIR R4 `Coding` used inside custom `CodeableConcept` escapes (`member.relationship`, `planType`, and `costSharing[].benefit`)",
-      "description": "FHIR R4 `Coding` used inside custom `CodeableConcept` escapes (`member.relationship`, `planType`, and `costSharing[].benefit`).\n\nCross-field rule: at least one of `system`, `code`, or `display` MUST be present.",
+    "Shc2InsuranceCardCoding": {
+      "title": "Closed FHIR `Coding` (`system`, `code`, `display`; at least one required)",
+      "description": "Closed FHIR `Coding` (`system`, `code`, `display`; at least one required).",
       "type": "object",
       "properties": {
         "system": {
-          "title": "Optional CodeSystem URI (`1..=160` UTF-8 bytes, no ASCII control characters)",
-          "description": "Optional CodeSystem URI (`1..=160` UTF-8 bytes, no ASCII control characters).",
-          "examples": [
-            "http://terminology.hl7.org/CodeSystem/v3-ActCode"
-          ],
+          "title": "Terminology system URI",
+          "description": "Terminology system URI.",
           "type": "string",
+          "minLength": 1,
           "maxLength": 160
         },
         "code": {
-          "title": "Optional code symbol within `system` (`1..=64` UTF-8 bytes, no ASCII control characters)",
-          "description": "Optional code symbol within `system` (`1..=64` UTF-8 bytes, no ASCII control characters).",
-          "examples": [
-            "PUBLICPOL"
-          ],
+          "title": "Concept code",
+          "description": "Concept code.",
           "type": "string",
+          "minLength": 1,
           "maxLength": 64
         },
         "display": {
-          "title": "Optional human-readable display string (`1..=128` UTF-8 bytes, no ASCII control characters)",
-          "description": "Optional human-readable display string (`1..=128` UTF-8 bytes, no ASCII control characters).",
-          "examples": [
-            "public healthcare"
-          ],
+          "title": "Human-readable concept display",
+          "description": "Human-readable concept display.",
           "type": "string",
+          "minLength": 1,
           "maxLength": 128
         }
       },
       "additionalProperties": false
     },
-    "CostSharingEntry": {
-      "title": "One benefit cost-sharing row mapped to `Coverage.costToBeneficiary[]` and (when SBC summary is emitted) `InsurancePlan.plan[0].generalCost[]` or `specificCost[]`",
-      "description": "One benefit cost-sharing row mapped to `Coverage.costToBeneficiary[]` and (when SBC summary is emitted) `InsurancePlan.plan[0].generalCost[]` or `specificCost[]`.",
+    "Shc2InsuranceCardContactPoint": {
+      "title": "Closed `ContactPoint` for payer telecoms (`phone` or `url`)",
+      "description": "Closed `ContactPoint` for payer telecoms (`phone` or `url`).",
       "type": "object",
       "properties": {
-        "benefit": {
-          "title": "Benefit service category or accumulator (deductible / out-of-pocket maximum), or a custom FHIR `CodeableConcept` escape (e.g., labs, imaging, outpatient surgery, telehealth, dental, vision, Tier 3/4 Rx, ambulance, DME, or `{ text }`)",
-          "description": "Benefit service category or accumulator (deductible / out-of-pocket maximum), or a custom FHIR `CodeableConcept` escape (e.g., labs, imaging, outpatient surgery, telehealth, dental, vision, Tier 3/4 Rx, ambulance, DME, or `{ text }`). Combined with `network`, MUST be unique within `costSharing[]`.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/BenefitType"
-            },
-            {
-              "$ref": "#/$defs/CodeableConcept"
-            }
+        "system": {
+          "title": "ContactPoint system (`\"phone\"` or `\"url\"`)",
+          "description": "ContactPoint system (`\"phone\"` or `\"url\"`).",
+          "type": "string",
+          "enum": [
+            "phone",
+            "url"
           ]
         },
-        "network": {
-          "title": "Provider network tier (`\"in-network\"`, `\"out-of-network\"`, or `\"other\"`)",
-          "description": "Provider network tier (`\"in-network\"`, `\"out-of-network\"`, or `\"other\"`).",
-          "$ref": "#/$defs/NetworkTier"
-        },
-        "kind": {
-          "title": "Cost-sharing valuation mode determining the units and valid bounds of `value`",
-          "description": "Cost-sharing valuation mode determining the units and valid bounds of `value`.",
-          "$ref": "#/$defs/CostSharingKind"
-        },
         "value": {
-          "title": "Exact non-negative integer cost amount interpreted according to `kind`: - `\"copay-cents\"`: integer USD cents (`0..=10000000`, e.g., `2500` = `$25.00`) - `\"coinsurance-pct\"`: integer percentage (`0..=100`, e.g., `20` = `20%`) - `\"amount-dollars\"`: integer whole USD dollars (`0..=1000000`, e.g., `1500` = `$1,500`) - `\"no-charge\"`: MUST be `0` (omitted on wire; `$0` no charge) - `\"deductible-then-coinsurance\"`: integer coinsurance percentage after deductible (`0..=100`, e.g., `20` = `Deductible then 20%`)",
-          "description": "Exact non-negative integer cost amount interpreted according to `kind`: - `\"copay-cents\"`: integer USD cents (`0..=10000000`, e.g., `2500` = `$25.00`) - `\"coinsurance-pct\"`: integer percentage (`0..=100`, e.g., `20` = `20%`) - `\"amount-dollars\"`: integer whole USD dollars (`0..=1000000`, e.g., `1500` = `$1,500`) - `\"no-charge\"`: MUST be `0` (omitted on wire; `$0` no charge) - `\"deductible-then-coinsurance\"`: integer coinsurance percentage after deductible (`0..=100`, e.g., `20` = `Deductible then 20%`)",
-          "examples": [
-            2500,
-            20,
-            1500
-          ],
-          "type": "number",
-          "minimum": 0,
-          "maximum": 10000000
-        },
-        "note": {
-          "title": "Optional qualifier or limitation note (e.g., `\"Waived if admitted\"`, `\"30-day supply\"`), mapped to `insurance-cost-note` on `Coverage.costToBeneficiary` and `qualifiers[0].text` / `comment` on `InsurancePlan`",
-          "description": "Optional qualifier or limitation note (e.g., `\"Waived if admitted\"`, `\"30-day supply\"`), mapped to `insurance-cost-note` on `Coverage.costToBeneficiary` and `qualifiers[0].text` / `comment` on `InsurancePlan`. `1..=96` UTF-8 bytes. Omitted: not recorded.",
-          "examples": [
-            "Waived if admitted"
-          ],
+          "title": "Phone number (`1..=32` UTF-8 bytes) or HTTPS URL (`1..=160` UTF-8 bytes)",
+          "description": "Phone number (`1..=32` UTF-8 bytes) or HTTPS URL (`1..=160` UTF-8 bytes).",
           "type": "string",
-          "maxLength": 96
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "use": {
+          "title": "Optional ContactPoint use (`\"work\"`)",
+          "description": "Optional ContactPoint use (`\"work\"`).",
+          "const": "work"
         }
       },
       "required": [
-        "benefit",
-        "network",
-        "kind",
+        "system",
         "value"
       ],
       "additionalProperties": false
     },
-    "CostSharingKind": {
-      "title": "Cost-sharing valuation mode (`https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind`)",
-      "description": "Cost-sharing valuation mode (`https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind`).",
-      "type": "string",
-      "oneOf": [
-        {
-          "const": "copay-cents",
-          "description": "Fixed copayment in exact USD cents (`0..=10000000`, e.g., `2500` = `$25.00`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind|copay-cents"
-        },
-        {
-          "const": "coinsurance-pct",
-          "description": "Percentage coinsurance (`0..=100`, e.g., `20` = `20%`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind|coinsurance-pct"
-        },
-        {
-          "const": "amount-dollars",
-          "description": "Whole-dollar accumulator or fixed amount (`0..=1000000`, e.g., `1500` = `$1,500`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind|amount-dollars"
-        },
-        {
-          "const": "no-charge",
-          "description": "Covered in full at `$0` (`value` MUST be `0`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind|no-charge"
-        },
-        {
-          "const": "deductible-then-coinsurance",
-          "description": "Deductible applies first, then percentage coinsurance (`0..=100`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind|deductible-then-coinsurance"
-        }
-      ]
-    },
-    "CoverageStatus": {
-      "title": "Coverage status — all 4 FHIR R4 `required` `fm-status` codes (`http://hl7.org/fhir/fm-status`)",
-      "description": "Coverage status — all 4 FHIR R4 `required` `fm-status` codes (`http://hl7.org/fhir/fm-status`).",
-      "type": "string",
-      "oneOf": [
-        {
-          "const": "active",
-          "description": "Coverage is active (`InsurancePlan.status = \"active\"`).",
-          "$comment": "concept http://hl7.org/fhir/fm-status|active"
-        },
-        {
-          "const": "cancelled",
-          "description": "Coverage has been cancelled (`InsurancePlan.status = \"retired\"`).",
-          "$comment": "concept http://hl7.org/fhir/fm-status|cancelled"
-        },
-        {
-          "const": "draft",
-          "description": "Coverage is in draft (`InsurancePlan.status = \"draft\"`).",
-          "$comment": "concept http://hl7.org/fhir/fm-status|draft"
-        },
-        {
-          "const": "entered-in-error",
-          "description": "Coverage was entered in error (`InsurancePlan.status = \"retired\"`).",
-          "$comment": "concept http://hl7.org/fhir/fm-status|entered-in-error"
-        }
-      ]
-    },
-    "InsuranceCard": {
-      "title": "Root input model for an `insurance-card` card: a complete scannable digital health insurance wallet card covering medical, pharmacy, dental, or vision coverage",
-      "description": "Root input model for an `insurance-card` card: a complete scannable digital health insurance wallet card covering medical, pharmacy, dental, or vision coverage.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`) containing: - `resource:0`: `Patient` (`C4DIC-Patient`) - `resource:1`: `Organization` (Payer, `C4DIC-Organization`) - `resource:2`: `Coverage` (`C4DIC-Coverage`) - Optional `resource:3`: `InsurancePlan` (SBC benefit cost-sharing summary, emitted whenever `costSharing` includes any deductible, out-of-pocket max, tiered Rx, inpatient, preventive, mental-health, or out-of-network entry)",
+    "Shc2InsuranceCardContents": {
+      "title": "Canonical CODEC-ABI v0.2 card-contents envelope accepted by `shc_encode` and emitted by `shc_decode` for `insurance-card`",
+      "description": "Canonical CODEC-ABI v0.2 card-contents envelope accepted by `shc_encode` and emitted by `shc_decode` for `insurance-card`.\n\nStrictly requires `bundle` (`Shc2InsuranceCardBundle`) and accepts an optional embedded SMART Health Link (`shlink`). Bare `{ \"resourceType\": \"Bundle\", ... }`, empty `{}`, link-only `{ \"shlink\": ... }`, and unknown keys are rejected.",
       "type": "object",
       "properties": {
-        "member": {
-          "title": "Covered member / beneficiary identity mapped to `Patient` (`resource:0`) and subscriber fields on `Coverage` (`resource:2`)",
-          "description": "Covered member / beneficiary identity mapped to `Patient` (`resource:0`) and subscriber fields on `Coverage` (`resource:2`).",
-          "$ref": "#/$defs/InsuranceMember"
-        },
-        "payerName": {
-          "title": "Health plan payer / issuer organization display name (`Organization.name` at `resource:1`), `1..=80` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
-          "description": "Health plan payer / issuer organization display name (`Organization.name` at `resource:1`), `1..=80` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`).",
-          "examples": [
-            "BluePeak Health Plans"
-          ],
-          "type": "string",
-          "maxLength": 80
-        },
-        "payerId": {
-          "title": "Optional electronic payer identifier or NAIC company code (`Organization.identifier[0].value` with type `C4DICIdentifierType#payerid`), `1..=32` UTF-8 bytes",
-          "description": "Optional electronic payer identifier or NAIC company code (`Organization.identifier[0].value` with type `C4DICIdentifierType#payerid`), `1..=32` UTF-8 bytes. Omitted: no `Organization.identifier` emitted.",
-          "examples": [
-            "60054",
-            "BCBSIL"
-          ],
-          "type": "string",
-          "maxLength": 32
-        },
-        "planName": {
-          "title": "Plan marketing or benefit package name (`Coverage.class[plan].value` and `InsurancePlan.name`), `1..=96` UTF-8 bytes, no ASCII control characters",
-          "description": "Plan marketing or benefit package name (`Coverage.class[plan].value` and `InsurancePlan.name`), `1..=96` UTF-8 bytes, no ASCII control characters.",
-          "examples": [
-            "BluePeak Choice PPO 1500"
-          ],
-          "type": "string",
-          "maxLength": 96
-        },
-        "planType": {
-          "title": "Coverage product / network type mapped to `Coverage.type` (`v3-ActCode` + `insurance-plan-type` for built-in slugs, or a custom FHIR `CodeableConcept` verbatim) and `InsurancePlan.type`",
-          "description": "Coverage product / network type mapped to `Coverage.type` (`v3-ActCode` + `insurance-plan-type` for built-in slugs, or a custom FHIR `CodeableConcept` verbatim) and `InsurancePlan.type`.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/PlanType"
-            },
-            {
-              "$ref": "#/$defs/CodeableConcept"
-            }
-          ]
-        },
-        "groupNumber": {
-          "title": "Employer or policy group number (`Coverage.class[group].value` and `InsurancePlan.plan[0].identifier[0].value`), `1..=48` UTF-8 bytes, no ASCII control characters",
-          "description": "Employer or policy group number (`Coverage.class[group].value` and `InsurancePlan.plan[0].identifier[0].value`), `1..=48` UTF-8 bytes, no ASCII control characters.",
-          "examples": [
-            "GRP-884120"
-          ],
-          "type": "string",
-          "maxLength": 48
-        },
-        "groupName": {
-          "title": "Optional employer or sponsor group display name (`Coverage.class[group].name`), `1..=80` UTF-8 bytes",
-          "description": "Optional employer or sponsor group display name (`Coverage.class[group].name`), `1..=80` UTF-8 bytes. Omitted: `Coverage.class[group].name` is omitted.",
-          "examples": [
-            "Northwind Robotics Inc."
-          ],
-          "type": "string",
-          "maxLength": 80
-        },
-        "effectiveStart": {
-          "title": "Coverage effective start date (`Coverage.period.start` and `InsurancePlan.period.start`) as `YYYY-MM-DD` in `1900-01-01..=2155-12-31`",
-          "description": "Coverage effective start date (`Coverage.period.start` and `InsurancePlan.period.start`) as `YYYY-MM-DD` in `1900-01-01..=2155-12-31`.",
-          "$ref": "#/$defs/InsuranceDate"
-        },
-        "effectiveEnd": {
-          "title": "Optional coverage effective end date (`Coverage.period.end` and `InsurancePlan.period.end`) as `YYYY-MM-DD` in `1900-01-01..=2155-12-31`",
-          "description": "Optional coverage effective end date (`Coverage.period.end` and `InsurancePlan.period.end`) as `YYYY-MM-DD` in `1900-01-01..=2155-12-31`. Cross-field rule: MUST satisfy `effectiveEnd >= effectiveStart`. Omitted: open-ended coverage (`period.end` omitted).",
-          "$ref": "#/$defs/InsuranceDate"
-        },
-        "status": {
-          "title": "Coverage status mapped directly to `Coverage.status` (`\"active\"` | `\"cancelled\"` | `\"draft\"` | `\"entered-in-error\"`) and `InsurancePlan.status` (`\"active\"` -> `\"active\"`, `\"draft\"` -> `\"draft\"`, `\"cancelled\"` / `\"entered-in-error\"` -> `\"retired\"`)",
-          "description": "Coverage status mapped directly to `Coverage.status` (`\"active\"` | `\"cancelled\"` | `\"draft\"` | `\"entered-in-error\"`) and `InsurancePlan.status` (`\"active\"` -> `\"active\"`, `\"draft\"` -> `\"draft\"`, `\"cancelled\"` / `\"entered-in-error\"` -> `\"retired\"`).",
-          "$ref": "#/$defs/CoverageStatus"
-        },
-        "pharmacy": {
-          "title": "Optional pharmacy benefit routing block (`RxBIN`, `RxPCN`, `RxGroup`, optional `RxId`, optional `pbmName`) mapped to `Coverage.class[]` (`rxbin`, `rxpcn`, `rxgroup`, `rxid`) and `insurance-pbm-name` extension",
-          "description": "Optional pharmacy benefit routing block (`RxBIN`, `RxPCN`, `RxGroup`, optional `RxId`, optional `pbmName`) mapped to `Coverage.class[]` (`rxbin`, `rxpcn`, `rxgroup`, `rxid`) and `insurance-pbm-name` extension. Omitted: no pharmacy routing classes emitted.",
-          "$ref": "#/$defs/PharmacyRouting"
-        },
-        "contacts": {
-          "title": "Optional payer service phone numbers, claims mailing address, and member portal URL mapped to `Organization.telecom[]` and `Organization.address[0]`",
-          "description": "Optional payer service phone numbers, claims mailing address, and member portal URL mapped to `Organization.telecom[]` and `Organization.address[0]`. Cross-field rule: if provided, at least one property MUST be present. Omitted: no `Organization.telecom` or `Organization.address` emitted.",
-          "$ref": "#/$defs/PayerContacts"
-        },
-        "costSharing": {
-          "title": "Optional benefit cost-sharing summary (`0..=16` entries) mapped to `Coverage.costToBeneficiary[]` and (when deductible, OOP-max, tiered Rx, inpatient, preventive, mental-health, custom `CodeableConcept` benefit, or non-in-network entries are present) `InsurancePlan` at `resource:3`",
-          "description": "Optional benefit cost-sharing summary (`0..=16` entries) mapped to `Coverage.costToBeneficiary[]` and (when deductible, OOP-max, tiered Rx, inpatient, preventive, mental-health, custom `CodeableConcept` benefit, or non-in-network entries are present) `InsurancePlan` at `resource:3`. Cross-field rules: - Each `(benefit, network)` pair MUST be unique within `costSharing`. - Input order is free; canonicalized on encode into ascending `(benefit, network)` order. - Omitted or empty `[]` both encode as `0` entries.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/CostSharingEntry"
-          },
-          "minItems": 0,
-          "maxItems": 16
-        },
-        "pcpName": {
-          "title": "Optional assigned Primary Care Provider (PCP) name, emitted inside extension `https://lab.smarthealth.cards/StructureDefinition/insurance-pcp` (`name`) on `Coverage`",
-          "description": "Optional assigned Primary Care Provider (PCP) name, emitted inside extension `https://lab.smarthealth.cards/StructureDefinition/insurance-pcp` (`name`) on `Coverage`. `1..=80` UTF-8 bytes. Omitted: not recorded.",
-          "examples": [
-            "Dr. Elena Morales, MD"
-          ],
-          "type": "string",
-          "maxLength": 80
-        },
-        "pcpPhone": {
-          "title": "Optional assigned Primary Care Provider (PCP) office phone number, emitted inside extension `https://lab.smarthealth.cards/StructureDefinition/insurance-pcp` (`phone`) on `Coverage`",
-          "description": "Optional assigned Primary Care Provider (PCP) office phone number, emitted inside extension `https://lab.smarthealth.cards/StructureDefinition/insurance-pcp` (`phone`) on `Coverage`. `1..=32` UTF-8 bytes. Omitted: not recorded.",
-          "examples": [
-            "1-503-555-0194"
-          ],
-          "type": "string",
-          "maxLength": 32
-        },
-        "cardNote": {
-          "title": "Optional free-text card footer or benefit instruction note, emitted as extension `https://lab.smarthealth.cards/StructureDefinition/insurance-card-note` on `Coverage`",
-          "description": "Optional free-text card footer or benefit instruction note, emitted as extension `https://lab.smarthealth.cards/StructureDefinition/insurance-card-note` on `Coverage`. `1..=200` UTF-8 bytes. Omitted: not recorded.",
-          "examples": [
-            "Prior authorization required for non-emergency inpatient admissions."
-          ],
-          "type": "string",
-          "maxLength": 200
+        "bundle": {
+          "title": "Closed FHIR R4 `collection` `Bundle` conforming to `https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle`",
+          "description": "Closed FHIR R4 `collection` `Bundle` conforming to `https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle`.",
+          "$ref": "#/$defs/Shc2InsuranceCardBundle"
         },
         "shlink": {
-          "title": "Optional embedded SMART Health Link pointing to the full Summary of Benefits & Coverage (SBC) PDF/FHIR bundle or real-time eligibility endpoint",
-          "description": "Optional embedded SMART Health Link pointing to the full Summary of Benefits & Coverage (SBC) PDF/FHIR bundle or real-time eligibility endpoint. Omitted: `shc_decode` emits a bare FHIR R4 `Bundle`. Present: `shc_decode` emits a card contents object `{\"bundle\": <Bundle>, \"shlink\": <ShLink>}`.",
-          "$ref": "#/$defs/ShLink"
+          "title": "Optional embedded SMART Health Link pointing to the full Summary of Benefits and Coverage (SBC) document, formulary PDF, or live eligibility endpoint",
+          "description": "Optional embedded SMART Health Link pointing to the full Summary of Benefits and Coverage (SBC) document, formulary PDF, or live eligibility endpoint.",
+          "$ref": "#/$defs/ShlInput"
         }
       },
       "required": [
-        "member",
-        "payerName",
-        "planName",
-        "planType",
-        "groupNumber",
-        "effectiveStart",
-        "status"
+        "bundle"
       ],
       "additionalProperties": false
     },
-    "InsuranceDate": {
-      "title": "ISO 8601 calendar date (`YYYY-MM-DD`) in `1900-01-01..=2155-12-31` (packed as 17-bit day offset `0..=93501` since `1900-01-01`)",
-      "description": "ISO 8601 calendar date (`YYYY-MM-DD`) in `1900-01-01..=2155-12-31` (packed as 17-bit day offset `0..=93501` since `1900-01-01`).",
-      "examples": [
-        "2026-01-01",
-        "1985-09-14"
+    "Shc2InsuranceCardCostQuantity": {
+      "title": "Closed `Quantity` for USD dollar amounts or integer percentages",
+      "description": "Closed `Quantity` for USD dollar amounts or integer percentages.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "title": "Exact decimal USD value (`0..=1000000`) or integer percentage (`0..=100`)",
+          "description": "Exact decimal USD value (`0..=1000000`) or integer percentage (`0..=100`).",
+          "type": "number",
+          "minimum": 0
+        },
+        "unit": {
+          "title": "Unit string (`\"USD\"` or `\"%\"`)",
+          "description": "Unit string (`\"USD\"` or `\"%\"`).",
+          "type": "string",
+          "enum": [
+            "USD",
+            "%"
+          ]
+        },
+        "system": {
+          "title": "Unit CodeSystem (`\"urn:iso:std:iso:4217\"` or `\"http://unitsofmeasure.org\"`)",
+          "description": "Unit CodeSystem (`\"urn:iso:std:iso:4217\"` or `\"http://unitsofmeasure.org\"`).",
+          "type": "string",
+          "enum": [
+            "urn:iso:std:iso:4217",
+            "http://unitsofmeasure.org"
+          ]
+        },
+        "code": {
+          "title": "Unit code (`\"USD\"` or `\"%\"`)",
+          "description": "Unit code (`\"USD\"` or `\"%\"`).",
+          "type": "string",
+          "enum": [
+            "USD",
+            "%"
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "unit",
+        "system",
+        "code"
       ],
-      "type": "string"
+      "additionalProperties": false
     },
-    "InsuranceMember": {
-      "title": "Covered member / beneficiary identity mapped to `Patient` (`resource:0`) and subscriber fields on `Coverage` (`resource:2`)",
-      "description": "Covered member / beneficiary identity mapped to `Patient` (`resource:0`) and subscriber fields on `Coverage` (`resource:2`).",
+    "Shc2InsuranceCardCostStringMoney": {
+      "title": "Official C4DIC `C4DIC-BeneficiaryCostString-extension` wrapper on `Coverage.costToBeneficiary.valueMoney`",
+      "description": "Official C4DIC `C4DIC-BeneficiaryCostString-extension` wrapper on `Coverage.costToBeneficiary.valueMoney`.",
+      "type": "object",
+      "properties": {
+        "extension": {
+          "title": "Single `C4DIC-BeneficiaryCostString-extension`",
+          "description": "Single `C4DIC-BeneficiaryCostString-extension`.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "title": "Fixed C4DIC extension URL",
+                  "description": "Fixed C4DIC extension URL.",
+                  "const": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension"
+                },
+                "valueString": {
+                  "title": "Canonical human-readable cost-sharing display string (e.g., `\"20% after deductible\"`, `\"$250 copay; Waived if admitted\"`, `\"$0 (No charge)\"`)",
+                  "description": "Canonical human-readable cost-sharing display string (e.g., `\"20% after deductible\"`, `\"$250 copay; Waived if admitted\"`, `\"$0 (No charge)\"`).",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 192
+                }
+              },
+              "required": [
+                "url",
+                "valueString"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "extension"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardCostToBeneficiary": {
+      "title": "Closed C4DIC `Coverage.costToBeneficiary` entry",
+      "description": "Closed C4DIC `Coverage.costToBeneficiary` entry.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "title": "Benefit type (`C4DICCopayTypeVS` + `shc2-insurance-benefit-type`, or custom `CodeableConcept`)",
+          "description": "Benefit type (`C4DICCopayTypeVS` + `shc2-insurance-benefit-type`, or custom `CodeableConcept`).",
+          "$ref": "#/$defs/Shc2InsuranceCardCodeableConcept"
+        },
+        "valueMoney": {
+          "title": "C4DIC `valueMoney`: EITHER exact `{ value, currency: \"USD\" }` OR official `C4DIC-BeneficiaryCostString-extension` (satisfies `ValueMoney-details-or-extension`)",
+          "description": "C4DIC `valueMoney`: EITHER exact `{ value, currency: \"USD\" }` OR official `C4DIC-BeneficiaryCostString-extension` (satisfies `ValueMoney-details-or-extension`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Shc2InsuranceCardUsdMoney"
+            },
+            {
+              "$ref": "#/$defs/Shc2InsuranceCardCostStringMoney"
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "valueMoney"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardCoverage": {
+      "title": "Closed derivative of `http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage` (`https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage`)",
+      "description": "Closed derivative of `http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage` (`https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Coverage\"`",
+          "description": "Always `\"Coverage\"`.",
+          "const": "Coverage"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Required C4DIC metadata (`lastUpdated` + `profile` containing `C4DIC-Coverage`)",
+          "description": "Required C4DIC metadata (`lastUpdated` + `profile` containing `C4DIC-Coverage`).",
+          "$ref": "#/$defs/Shc2InsuranceCardC4dicMeta"
+        },
+        "extension": {
+          "title": "Optional single official C4DIC `C4DIC-AdditionalCardInformation-extension` carrying a concise card note",
+          "description": "Optional single official C4DIC `C4DIC-AdditionalCardInformation-extension` carrying a concise card note.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/C4dicAdditionalCardInfoExt"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "identifier": {
+          "title": "Required single `C4DIC-Coverage` `identifier:memberid` slice (`v2-0203#MB`, `system`, `value`, `assigner`)",
+          "description": "Required single `C4DIC-Coverage` `identifier:memberid` slice (`v2-0203#MB`, `system`, `value`, `assigner`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2InsuranceCardCoverageIdentifier"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "status": {
+          "title": "Coverage status (`\"active\"`, `\"cancelled\"`, or `\"draft\"`; `\"entered-in-error\"` forbidden)",
+          "description": "Coverage status (`\"active\"`, `\"cancelled\"`, or `\"draft\"`; `\"entered-in-error\"` forbidden).",
+          "$ref": "#/$defs/CoverageStatus"
+        },
+        "type": {
+          "title": "Plan type `CodeableConcept` (built-in `v3-ActCode` + `shc2-insurance-plan-type` coding or custom `CodeableConcept` escape)",
+          "description": "Plan type `CodeableConcept` (built-in `v3-ActCode` + `shc2-insurance-plan-type` coding or custom `CodeableConcept` escape).",
+          "$ref": "#/$defs/Shc2InsuranceCardCodeableConcept"
+        },
+        "subscriber": {
+          "title": "Reference to the policy subscriber (`RelatedPerson` entry when distinct subscriber name is present, otherwise `Patient` entry)",
+          "description": "Reference to the policy subscriber (`RelatedPerson` entry when distinct subscriber name is present, otherwise `Patient` entry).",
+          "$ref": "#/$defs/Shc2InsuranceCardReference"
+        },
+        "subscriberId": {
+          "title": "Policy subscriber ID (may equal `memberId`; deduplicated to 1 bit on wire when equal)",
+          "description": "Policy subscriber ID (may equal `memberId`; deduplicated to 1 bit on wire when equal).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "beneficiary": {
+          "title": "Reference to the covered beneficiary (`Patient` entry)",
+          "description": "Reference to the covered beneficiary (`Patient` entry).",
+          "$ref": "#/$defs/Shc2InsuranceCardReference"
+        },
+        "relationship": {
+          "title": "Relationship of the beneficiary to the subscriber (required FHIR R4 `subscriber-relationship` binding)",
+          "description": "Relationship of the beneficiary to the subscriber (required FHIR R4 `subscriber-relationship` binding).",
+          "$ref": "#/$defs/Shc2InsuranceCardRelationshipCC"
+        },
+        "period": {
+          "title": "Coverage effective period (`start` required, optional `end >= start`)",
+          "description": "Coverage effective period (`start` required, optional `end >= start`).",
+          "$ref": "#/$defs/Shc2InsuranceCardPeriod"
+        },
+        "payor": {
+          "title": "Single reference to the payer `Organization` entry",
+          "description": "Single reference to the payer `Organization` entry.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2InsuranceCardReference"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "class": {
+          "title": "Closed C4DIC `Coverage.class` slices (`group` and `plan` required; optional pharmacy set `rxbin` + `rxpcn` + `rxgroup` + optional `rxid`, with optional PBM name on `rxbin.name`)",
+          "description": "Closed C4DIC `Coverage.class` slices (`group` and `plan` required; optional pharmacy set `rxbin` + `rxpcn` + `rxgroup` + optional `rxid`, with optional PBM name on `rxbin.name`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2InsuranceCardCoverageClass"
+          },
+          "minItems": 2,
+          "maxItems": 6
+        },
+        "costToBeneficiary": {
+          "title": "Optional C4DIC `costToBeneficiary` summary (`1..=16` entries, paired with `InsurancePlan`)",
+          "description": "Optional C4DIC `costToBeneficiary` summary (`1..=16` entries, paired with `InsurancePlan`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2InsuranceCardCostToBeneficiary"
+          },
+          "minItems": 1,
+          "maxItems": 16
+        }
+      },
+      "required": [
+        "resourceType",
+        "meta",
+        "identifier",
+        "status",
+        "type",
+        "subscriber",
+        "subscriberId",
+        "beneficiary",
+        "relationship",
+        "period",
+        "payor",
+        "class"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardCoverageClass": {
+      "title": "Closed C4DIC `Coverage.class` slice (`group`, `plan`, `rxbin`, `rxpcn`, `rxgroup`, or `rxid`)",
+      "description": "Closed C4DIC `Coverage.class` slice (`group`, `plan`, `rxbin`, `rxpcn`, `rxgroup`, or `rxid`).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "title": "Coverage class type (`http://terminology.hl7.org/CodeSystem/coverage-class`)",
+          "description": "Coverage class type (`http://terminology.hl7.org/CodeSystem/coverage-class`).",
+          "$ref": "#/$defs/Shc2InsuranceCardCodeableConcept"
+        },
+        "value": {
+          "title": "Class value (group number, plan name, 6-digit RxBIN, RxPCN, RxGroup, or RxID)",
+          "description": "Class value (group number, plan name, 6-digit RxBIN, RxPCN, RxGroup, or RxID).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96
+        },
+        "name": {
+          "title": "Optional human-readable class name: employer/group name on `group`, or PBM name on `rxbin`",
+          "description": "Optional human-readable class name: employer/group name on `group`, or PBM name on `rxbin`.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "type",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardCoverageIdentifier": {
+      "title": "Closed `Coverage.identifier[memberid]` required by `C4DIC-Coverage`",
+      "description": "Closed `Coverage.identifier[memberid]` required by `C4DIC-Coverage`.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "title": "Fixed `v2-0203#MB` (*Member Number*) `CodeableConcept`",
+          "description": "Fixed `v2-0203#MB` (*Member Number*) `CodeableConcept`.",
+          "$ref": "#/$defs/Shc2InsuranceCardCodeableConcept"
+        },
+        "system": {
+          "title": "Member ID namespace URI (default `\"https://lab.smarthealth.cards/sid/member-id\"` costs 0 extra wire bytes)",
+          "description": "Member ID namespace URI (default `\"https://lab.smarthealth.cards/sid/member-id\"` costs 0 extra wire bytes).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "value": {
+          "title": "Member ID value",
+          "description": "Member ID value.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "assigner": {
+          "title": "Reference to the assigning payer `Organization` entry",
+          "description": "Reference to the assigning payer `Organization` entry.",
+          "$ref": "#/$defs/Shc2InsuranceCardReference"
+        }
+      },
+      "required": [
+        "type",
+        "system",
+        "value",
+        "assigner"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardGeneralCost": {
+      "title": "Annual plan limit entry in `InsurancePlan.plan[].generalCost[]`",
+      "description": "Annual plan limit entry in `InsurancePlan.plan[].generalCost[]`.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "title": "Plan limit benefit type (`C4DICExtendedCopayTypeCS` + `shc2-insurance-benefit-type`)",
+          "description": "Plan limit benefit type (`C4DICExtendedCopayTypeCS` + `shc2-insurance-benefit-type`).",
+          "$ref": "#/$defs/Shc2InsuranceCardCodeableConcept"
+        },
+        "cost": {
+          "title": "Exact USD `Money` limit (`0..=1000000`, at most 2 fractional digits)",
+          "description": "Exact USD `Money` limit (`0..=1000000`, at most 2 fractional digits).",
+          "$ref": "#/$defs/Shc2InsuranceCardUsdMoney"
+        },
+        "comment": {
+          "title": "Network applicability label (`\"In Network\"`, `\"Out of Network\"`, or `\"Other\"`), optionally followed by `\"; <note>\"`",
+          "description": "Network applicability label (`\"In Network\"`, `\"Out of Network\"`, or `\"Other\"`), optionally followed by `\"; <note>\"`.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "type",
+        "cost",
+        "comment"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardGroupIdentifier": {
+      "title": "Closed group identifier inside `InsurancePlan.plan[].identifier[]`",
+      "description": "Closed group identifier inside `InsurancePlan.plan[].identifier[]`.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "title": "Group number matching `Coverage.class[group].value`",
+          "description": "Group number matching `Coverage.class[group].value`.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardIdentifier": {
+      "title": "Closed FHIR `Identifier` for `Bundle.identifier`",
+      "description": "Closed FHIR `Identifier` for `Bundle.identifier`.",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "Optional identifier system URI",
+          "description": "Optional identifier system URI.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "value": {
+          "title": "Identifier value",
+          "description": "Identifier value.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardMemberIdentifier": {
+      "title": "Closed `Patient.identifier` (`v2-0203#MB`)",
+      "description": "Closed `Patient.identifier` (`v2-0203#MB`).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "title": "Fixed `v2-0203#MB` (*Member Number*) `CodeableConcept`",
+          "description": "Fixed `v2-0203#MB` (*Member Number*) `CodeableConcept`.",
+          "$ref": "#/$defs/Shc2InsuranceCardCodeableConcept"
+        },
+        "system": {
+          "title": "Optional member ID namespace URI (when present, MUST match `Coverage.identifier[0].system`)",
+          "description": "Optional member ID namespace URI (when present, MUST match `Coverage.identifier[0].system`).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "value": {
+          "title": "Member ID printed on the insurance card",
+          "description": "Member ID printed on the insurance card.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        }
+      },
+      "required": [
+        "type",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardOrgContact": {
+      "title": "Closed `Organization.contact` item (`C4DIC-Organization`)",
+      "description": "Closed `Organization.contact` item (`C4DIC-Organization`).",
+      "type": "object",
+      "properties": {
+        "purpose": {
+          "title": "Contact purpose (`contactentity-type#PATINF|PAYOR`, `C4DICExtendedContactTypeCS#provider|pharma|virtual`, or `shc2-insurance-contact-purpose#behavioral-health`)",
+          "description": "Contact purpose (`contactentity-type#PATINF|PAYOR`, `C4DICExtendedContactTypeCS#provider|pharma|virtual`, or `shc2-insurance-contact-purpose#behavioral-health`).",
+          "$ref": "#/$defs/Shc2InsuranceCardCodeableConcept"
+        },
+        "telecom": {
+          "title": "Contact phone and/or website URL (`1..=2` for `PATINF`, `1` phone for `provider`/`pharma`/`virtual`/`behavioral-health`, omitted for `PAYOR`)",
+          "description": "Contact phone and/or website URL (`1..=2` for `PATINF`, `1` phone for `provider`/`pharma`/`virtual`/`behavioral-health`, omitted for `PAYOR`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2InsuranceCardContactPoint"
+          },
+          "minItems": 1,
+          "maxItems": 2
+        },
+        "address": {
+          "title": "Claims billing postal address (only for `PAYOR`)",
+          "description": "Claims billing postal address (only for `PAYOR`).",
+          "$ref": "#/$defs/Shc2InsuranceCardBillingAddress"
+        }
+      },
+      "required": [
+        "purpose"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardOrganization": {
+      "title": "Closed derivative of `http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization` (`https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization`)",
+      "description": "Closed derivative of `http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization` (`https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Organization\"`",
+          "description": "Always `\"Organization\"`.",
+          "const": "Organization"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Required C4DIC metadata (`lastUpdated` + `profile` containing `C4DIC-Organization`)",
+          "description": "Required C4DIC metadata (`lastUpdated` + `profile` containing `C4DIC-Organization`).",
+          "$ref": "#/$defs/Shc2InsuranceCardC4dicMeta"
+        },
+        "identifier": {
+          "title": "Optional single Payer ID identifier (`C4DICIdentifierType#payerid`, e.g., EDI / NAIC Payer ID)",
+          "description": "Optional single Payer ID identifier (`C4DICIdentifierType#payerid`, e.g., EDI / NAIC Payer ID).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2InsuranceCardPayerIdentifier"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "active": {
+          "title": "Always `true`",
+          "description": "Always `true`.",
+          "const": true
+        },
+        "type": {
+          "title": "Fixed `organization-type#pay` (*Payer*) classification",
+          "description": "Fixed `organization-type#pay` (*Payer*) classification.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2InsuranceCardCodeableConcept"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "name": {
+          "title": "Payer / insurer display name",
+          "description": "Payer / insurer display name.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "contact": {
+          "title": "Optional role-tagged C4DIC payer contacts and claims billing address (`1..=6` unique purposes: `PATINF`, `provider`, `pharma`, `behavioral-health`, `virtual`, `PAYOR`)",
+          "description": "Optional role-tagged C4DIC payer contacts and claims billing address (`1..=6` unique purposes: `PATINF`, `provider`, `pharma`, `behavioral-health`, `virtual`, `PAYOR`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2InsuranceCardOrgContact"
+          },
+          "minItems": 1,
+          "maxItems": 6
+        }
+      },
+      "required": [
+        "resourceType",
+        "meta",
+        "active",
+        "type",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardPatient": {
+      "title": "Closed derivative of `http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient` (`https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient`)",
+      "description": "Closed derivative of `http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient` (`https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient`).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Patient\"`",
+          "description": "Always `\"Patient\"`.",
+          "const": "Patient"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Required C4DIC metadata (`lastUpdated` + `profile` containing `C4DIC-Patient`)",
+          "description": "Required C4DIC metadata (`lastUpdated` + `profile` containing `C4DIC-Patient`).",
+          "$ref": "#/$defs/Shc2InsuranceCardC4dicMeta"
+        },
+        "identifier": {
+          "title": "Single Member Number identifier (`v2-0203#MB`); value MUST match `Coverage.identifier[0].value`",
+          "description": "Single Member Number identifier (`v2-0203#MB`); value MUST match `Coverage.identifier[0].value`.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2InsuranceCardMemberIdentifier"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "name": {
+          "title": "Single structured `HumanName` (`family` + `1..=4` `given` names)",
+          "description": "Single structured `HumanName` (`family` + `1..=4` `given` names).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2InsuranceCardPatientName"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "gender": {
+          "title": "Optional administrative gender",
+          "description": "Optional administrative gender.",
+          "$ref": "#/$defs/AdministrativeGender"
+        },
+        "birthDate": {
+          "title": "Member date of birth (`YYYY-MM-DD`, `1900-01-01..=2155-12-31`)",
+          "description": "Member date of birth (`YYYY-MM-DD`, `1900-01-01..=2155-12-31`).",
+          "$ref": "#/$defs/IsoDate"
+        },
+        "generalPractitioner": {
+          "title": "Optional single reference to the assigned Primary Care Provider (`Practitioner` entry)",
+          "description": "Optional single reference to the assigned Primary Care Provider (`Practitioner` entry).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2InsuranceCardReference"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "resourceType",
+        "meta",
+        "identifier",
+        "name",
+        "birthDate"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardPatientName": {
+      "title": "Closed `HumanName` for `Shc2InsuranceCardPatient`",
+      "description": "Closed `HumanName` for `Shc2InsuranceCardPatient`.",
       "type": "object",
       "properties": {
         "family": {
-          "title": "Member family (last) name (`Patient.name[0].family`), `1..=64` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
-          "description": "Member family (last) name (`Patient.name[0].family`), `1..=64` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`).",
-          "examples": [
-            "Rivera"
-          ],
+          "title": "Family (last) name",
+          "description": "Family (last) name.",
           "type": "string",
+          "minLength": 1,
           "maxLength": 64
         },
         "given": {
-          "title": "Member given (first/middle) names (`Patient.name[0].given`), `1..=4` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters",
-          "description": "Member given (first/middle) names (`Patient.name[0].given`), `1..=4` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters. Preserves input order.",
+          "title": "Ordered given (first and optional middle) names (`1..=4`)",
+          "description": "Ordered given (first and optional middle) names (`1..=4`).",
           "type": "array",
           "items": {
             "type": "string"
           },
           "minItems": 1,
           "maxItems": 4
-        },
-        "birthDate": {
-          "title": "Member date of birth (`Patient.birthDate`) as `YYYY-MM-DD` in `1900-01-01..=2155-12-31`",
-          "description": "Member date of birth (`Patient.birthDate`) as `YYYY-MM-DD` in `1900-01-01..=2155-12-31`.",
-          "$ref": "#/$defs/InsuranceDate"
-        },
-        "gender": {
-          "title": "Optional administrative gender (`Patient.gender`)",
-          "description": "Optional administrative gender (`Patient.gender`). Omitted: `Patient.gender` is omitted.",
-          "$ref": "#/$defs/AdministrativeGender"
-        },
-        "memberId": {
-          "title": "Member / beneficiary ID printed on the insurance card (`Patient.identifier[0].value` with type `v2-0203#MB`), `1..=48` UTF-8 bytes, no ASCII control characters",
-          "description": "Member / beneficiary ID printed on the insurance card (`Patient.identifier[0].value` with type `v2-0203#MB`), `1..=48` UTF-8 bytes, no ASCII control characters.",
-          "examples": [
-            "BPK-90218442-02"
-          ],
-          "type": "string",
-          "maxLength": 48
-        },
-        "subscriberId": {
-          "title": "Policy subscriber ID (`Coverage.subscriberId`), `1..=48` UTF-8 bytes, no ASCII control characters",
-          "description": "Policy subscriber ID (`Coverage.subscriberId`), `1..=48` UTF-8 bytes, no ASCII control characters. When equal to `memberId`, compressed via a 1-bit wire deduplication flag without duplicating bytes in the string pool.",
-          "examples": [
-            "BPK-90218442-01"
-          ],
-          "type": "string",
-          "maxLength": 48
-        },
-        "relationship": {
-          "title": "Member's relationship to the policy subscriber (`Coverage.relationship`, `http://terminology.hl7.org/CodeSystem/subscriber-relationship` for built-in slugs, or a custom FHIR `CodeableConcept` escape)",
-          "description": "Member's relationship to the policy subscriber (`Coverage.relationship`, `http://terminology.hl7.org/CodeSystem/subscriber-relationship` for built-in slugs, or a custom FHIR `CodeableConcept` escape).",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SubscriberRelationship"
-            },
-            {
-              "$ref": "#/$defs/CodeableConcept"
-            }
-          ]
-        },
-        "subscriberName": {
-          "title": "Optional policy subscriber full name (typically recorded for dependents when `relationship !== \"self\"`), emitted as extension `https://lab.smarthealth.cards/StructureDefinition/insurance-subscriber-name` on `Coverage`",
-          "description": "Optional policy subscriber full name (typically recorded for dependents when `relationship !== \"self\"`), emitted as extension `https://lab.smarthealth.cards/StructureDefinition/insurance-subscriber-name` on `Coverage`. `1..=80` UTF-8 bytes. Omitted: not recorded.",
-          "examples": [
-            "Carlos Rivera"
-          ],
-          "type": "string",
-          "maxLength": 80
         }
       },
       "required": [
         "family",
-        "given",
-        "birthDate",
-        "memberId",
-        "subscriberId",
-        "relationship"
+        "given"
       ],
       "additionalProperties": false
     },
-    "NetworkTier": {
-      "title": "Provider network tier — all 3 FHIR R4 `required` `insuranceplan-applicability` codes (`http://terminology.hl7.org/CodeSystem/applicability`)",
-      "description": "Provider network tier — all 3 FHIR R4 `required` `insuranceplan-applicability` codes (`http://terminology.hl7.org/CodeSystem/applicability`).",
-      "type": "string",
-      "oneOf": [
-        {
-          "const": "in-network",
-          "description": "In-network participating provider.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/applicability|in-network"
-        },
-        {
-          "const": "out-of-network",
-          "description": "Out-of-network non-participating provider.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/applicability|out-of-network"
-        },
-        {
-          "const": "other",
-          "description": "Other network tier / applicability.",
-          "$comment": "concept http://terminology.hl7.org/CodeSystem/applicability|other"
-        }
-      ]
-    },
-    "PayerContacts": {
-      "title": "Payer contact directory printed on the back of the insurance card, mapped to `Organization.telecom[]` (tagged with `insurance-contact-role`) and `Organization.address[0]`",
-      "description": "Payer contact directory printed on the back of the insurance card, mapped to `Organization.telecom[]` (tagged with `insurance-contact-role`) and `Organization.address[0]`.\n\nCross-field rule: when `contacts` is present, at least one property MUST be provided.",
+    "Shc2InsuranceCardPayerIdentifier": {
+      "title": "Closed `Organization.identifier[payerid]`",
+      "description": "Closed `Organization.identifier[payerid]`.",
       "type": "object",
       "properties": {
-        "memberServicesPhone": {
-          "title": "Member services / customer support phone number (`role: \"member-services\"`), `1..=32` UTF-8 bytes",
-          "description": "Member services / customer support phone number (`role: \"member-services\"`), `1..=32` UTF-8 bytes.",
-          "examples": [
-            "1-800-555-0140"
-          ],
+        "type": {
+          "title": "Fixed `C4DICIdentifierType#payerid` `CodeableConcept`",
+          "description": "Fixed `C4DICIdentifierType#payerid` `CodeableConcept`.",
+          "$ref": "#/$defs/Shc2InsuranceCardCodeableConcept"
+        },
+        "value": {
+          "title": "Electronic claims Payer ID / NAIC code",
+          "description": "Electronic claims Payer ID / NAIC code.",
           "type": "string",
+          "minLength": 1,
           "maxLength": 32
-        },
-        "providerServicesPhone": {
-          "title": "Provider services / eligibility & prior-auth phone number (`role: \"provider-services\"`), `1..=32` UTF-8 bytes",
-          "description": "Provider services / eligibility & prior-auth phone number (`role: \"provider-services\"`), `1..=32` UTF-8 bytes.",
-          "examples": [
-            "1-800-555-0141"
-          ],
-          "type": "string",
-          "maxLength": 32
-        },
-        "pharmacyHelpPhone": {
-          "title": "Pharmacy / pharmacist help desk phone number (`role: \"pharmacy-help\"`), `1..=32` UTF-8 bytes",
-          "description": "Pharmacy / pharmacist help desk phone number (`role: \"pharmacy-help\"`), `1..=32` UTF-8 bytes.",
-          "examples": [
-            "1-800-555-0142"
-          ],
-          "type": "string",
-          "maxLength": 32
-        },
-        "behavioralHealthPhone": {
-          "title": "Behavioral health / substance use helpline phone number (`role: \"behavioral-health\"`), `1..=32` UTF-8 bytes",
-          "description": "Behavioral health / substance use helpline phone number (`role: \"behavioral-health\"`), `1..=32` UTF-8 bytes.",
-          "examples": [
-            "1-800-555-0143"
-          ],
-          "type": "string",
-          "maxLength": 32
-        },
-        "nurseLinePhone": {
-          "title": "24/7 nurse advice line phone number (`role: \"nurse-line\"`), `1..=32` UTF-8 bytes",
-          "description": "24/7 nurse advice line phone number (`role: \"nurse-line\"`), `1..=32` UTF-8 bytes.",
-          "examples": [
-            "1-800-555-0144"
-          ],
-          "type": "string",
-          "maxLength": 32
-        },
-        "claimsAddress": {
-          "title": "Paper claims mailing address (`Organization.address[0].text`, `use: \"billing\"`), `1..=160` UTF-8 bytes",
-          "description": "Paper claims mailing address (`Organization.address[0].text`, `use: \"billing\"`), `1..=160` UTF-8 bytes.",
-          "examples": [
-            "PO Box 981106, El Paso, TX 79998-1106"
-          ],
-          "type": "string",
-          "maxLength": 160
-        },
-        "payerWebsite": {
-          "title": "Payer member portal or benefits URL (`role: \"payer-website\"`, `system: \"url\"`), `1..=160` UTF-8 bytes",
-          "description": "Payer member portal or benefits URL (`role: \"payer-website\"`, `system: \"url\"`), `1..=160` UTF-8 bytes.",
-          "examples": [
-            "https://members.bluepeak.example.org"
-          ],
-          "type": "string",
-          "maxLength": 160
-        }
-      },
-      "additionalProperties": false
-    },
-    "PharmacyRouting": {
-      "title": "Pharmacy benefit routing numbers (NCPDP telecom billing fields) mapped to CARIN C4DIC `Coverage.class[]` (`rxbin`, `rxpcn`, `rxgroup`, optional `rxid`) and optional PBM name extension",
-      "description": "Pharmacy benefit routing numbers (NCPDP telecom billing fields) mapped to CARIN C4DIC `Coverage.class[]` (`rxbin`, `rxpcn`, `rxgroup`, optional `rxid`) and optional PBM name extension.",
-      "type": "object",
-      "properties": {
-        "rxBin": {
-          "title": "Exact 6-digit NCPDP Processor Identification Number (`RxBIN`), mapped to `Coverage.class[rxbin].value`",
-          "description": "Exact 6-digit NCPDP Processor Identification Number (`RxBIN`), mapped to `Coverage.class[rxbin].value`. Packed as a 20-bit unsigned integer (`0..=999999`) on the wire.",
-          "examples": [
-            "610014",
-            "003858"
-          ],
-          "$ref": "#/$defs/RxBinNumber"
-        },
-        "rxPcn": {
-          "title": "NCPDP Processor Control Number (`RxPCN`), mapped to `Coverage.class[rxpcn].value`, `1..=32` UTF-8 bytes, no ASCII control characters",
-          "description": "NCPDP Processor Control Number (`RxPCN`), mapped to `Coverage.class[rxpcn].value`, `1..=32` UTF-8 bytes, no ASCII control characters.",
-          "examples": [
-            "ADV"
-          ],
-          "type": "string",
-          "maxLength": 32
-        },
-        "rxGroup": {
-          "title": "Pharmacy benefit group identifier (`RxGroup`), mapped to `Coverage.class[rxgroup].value`, `1..=32` UTF-8 bytes, no ASCII control characters",
-          "description": "Pharmacy benefit group identifier (`RxGroup`), mapped to `Coverage.class[rxgroup].value`, `1..=32` UTF-8 bytes, no ASCII control characters.",
-          "examples": [
-            "RX884120"
-          ],
-          "type": "string",
-          "maxLength": 32
-        },
-        "rxId": {
-          "title": "Optional separate pharmacy member ID (`RxId`), mapped to `Coverage.class[rxid].value`, `1..=48` UTF-8 bytes",
-          "description": "Optional separate pharmacy member ID (`RxId`), mapped to `Coverage.class[rxid].value`, `1..=48` UTF-8 bytes. Omitted: `rxid` class omitted (memberId/subscriberId applies).",
-          "examples": [
-            "RXM90218442"
-          ],
-          "type": "string",
-          "maxLength": 48
-        },
-        "pbmName": {
-          "title": "Optional Pharmacy Benefit Manager (PBM) display name, emitted as extension `https://lab.smarthealth.cards/StructureDefinition/insurance-pbm-name` on `Coverage`",
-          "description": "Optional Pharmacy Benefit Manager (PBM) display name, emitted as extension `https://lab.smarthealth.cards/StructureDefinition/insurance-pbm-name` on `Coverage`. `1..=64` UTF-8 bytes. Omitted: not recorded.",
-          "examples": [
-            "OptumRx"
-          ],
-          "type": "string",
-          "maxLength": 64
         }
       },
       "required": [
-        "rxBin",
-        "rxPcn",
-        "rxGroup"
+        "type",
+        "value"
       ],
       "additionalProperties": false
     },
-    "PlanType": {
-      "title": "Health insurance plan product type (`https://lab.smarthealth.cards/CodeSystem/insurance-plan-type`, paired with HL7 `http://terminology.hl7.org/CodeSystem/v3-ActCode` on decode)",
-      "description": "Health insurance plan product type (`https://lab.smarthealth.cards/CodeSystem/insurance-plan-type`, paired with HL7 `http://terminology.hl7.org/CodeSystem/v3-ActCode` on decode).",
-      "type": "string",
-      "oneOf": [
+    "Shc2InsuranceCardPcp": {
+      "title": "Closed `Practitioner` profile (`https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-pcp`) carrying the member's assigned Primary Care Provider (PCP) name and/or phone number",
+      "description": "Closed `Practitioner` profile (`https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-pcp`) carrying the member's assigned Primary Care Provider (PCP) name and/or phone number.",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"Practitioner\"`",
+          "description": "Always `\"Practitioner\"`.",
+          "const": "Practitioner"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed profile metadata",
+          "description": "Optional closed profile metadata.",
+          "$ref": "#/$defs/Shc2InsuranceCardBaseMeta"
+        },
+        "name": {
+          "title": "Optional single `HumanName` carrying `text` (PCP name)",
+          "description": "Optional single `HumanName` carrying `text` (PCP name).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2InsuranceCardTextName"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "telecom": {
+          "title": "Optional single work phone `ContactPoint`",
+          "description": "Optional single work phone `ContactPoint`.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2InsuranceCardPhonePoint"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "resourceType"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardPeriod": {
+      "title": "Closed FHIR `Period` (`start` required, optional `end >= start`)",
+      "description": "Closed FHIR `Period` (`start` required, optional `end >= start`).",
+      "type": "object",
+      "properties": {
+        "start": {
+          "title": "Start date (`YYYY-MM-DD`, `1900-01-01..=2155-12-31`)",
+          "description": "Start date (`YYYY-MM-DD`, `1900-01-01..=2155-12-31`).",
+          "$ref": "#/$defs/IsoDate"
+        },
+        "end": {
+          "title": "Optional end date (`YYYY-MM-DD`, `>= start`)",
+          "description": "Optional end date (`YYYY-MM-DD`, `>= start`).",
+          "$ref": "#/$defs/IsoDate"
+        }
+      },
+      "required": [
+        "start"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardPhonePoint": {
+      "title": "Closed phone `ContactPoint` for `Shc2InsuranceCardPcp`",
+      "description": "Closed phone `ContactPoint` for `Shc2InsuranceCardPcp`.",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "Always `\"phone\"`",
+          "description": "Always `\"phone\"`.",
+          "const": "phone"
+        },
+        "value": {
+          "title": "Phone number",
+          "description": "Phone number.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "use": {
+          "title": "Optional use (`\"work\"`)",
+          "description": "Optional use (`\"work\"`).",
+          "const": "work"
+        }
+      },
+      "required": [
+        "system",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardPlan": {
+      "title": "Closed `InsurancePlan` profile (`https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-plan`) carrying structured SBC annual plan limits (`generalCost`) and medical/pharmacy/other cost-sharing tiers (`specificCost`)",
+      "description": "Closed `InsurancePlan` profile (`https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-plan`) carrying structured SBC annual plan limits (`generalCost`) and medical/pharmacy/other cost-sharing tiers (`specificCost`). Present if and only if `Coverage.costToBeneficiary` is present.",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"InsurancePlan\"`",
+          "description": "Always `\"InsurancePlan\"`.",
+          "const": "InsurancePlan"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed profile metadata",
+          "description": "Optional closed profile metadata.",
+          "$ref": "#/$defs/Shc2InsuranceCardBaseMeta"
+        },
+        "status": {
+          "title": "Publication status derived from `Coverage.status` (`active -> active`, `draft -> draft`, `cancelled -> retired`)",
+          "description": "Publication status derived from `Coverage.status` (`active -> active`, `draft -> draft`, `cancelled -> retired`).",
+          "$ref": "#/$defs/InsurancePlanStatus"
+        },
+        "type": {
+          "title": "Single plan type `CodeableConcept` matching `Coverage.type`",
+          "description": "Single plan type `CodeableConcept` matching `Coverage.type`.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2InsuranceCardCodeableConcept"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "name": {
+          "title": "Plan name matching `Coverage.class[plan].value`",
+          "description": "Plan name matching `Coverage.class[plan].value`.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96
+        },
+        "period": {
+          "title": "Effective period matching `Coverage.period`",
+          "description": "Effective period matching `Coverage.period`.",
+          "$ref": "#/$defs/Shc2InsuranceCardPeriod"
+        },
+        "ownedBy": {
+          "title": "Reference to the payer `Organization` entry",
+          "description": "Reference to the payer `Organization` entry.",
+          "$ref": "#/$defs/Shc2InsuranceCardReference"
+        },
+        "plan": {
+          "title": "Single structured plan cost schedule",
+          "description": "Single structured plan cost schedule.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2InsuranceCardPlanDetail"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "resourceType",
+        "status",
+        "type",
+        "name",
+        "period",
+        "ownedBy",
+        "plan"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardPlanDetail": {
+      "title": "Single structured plan entry inside `InsurancePlan.plan[]`",
+      "description": "Single structured plan entry inside `InsurancePlan.plan[]`.",
+      "type": "object",
+      "properties": {
+        "identifier": {
+          "title": "Single identifier carrying `value = groupNumber`",
+          "description": "Single identifier carrying `value = groupNumber`.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2InsuranceCardGroupIdentifier"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "type": {
+          "title": "Plan type `CodeableConcept` matching `Coverage.type`",
+          "description": "Plan type `CodeableConcept` matching `Coverage.type`.",
+          "$ref": "#/$defs/Shc2InsuranceCardCodeableConcept"
+        },
+        "generalCost": {
+          "title": "Optional annual deductible and out-of-pocket maximum limits (`deductible-ind`, `deductible-fam`, `oop-max-ind`, `oop-max-fam`)",
+          "description": "Optional annual deductible and out-of-pocket maximum limits (`deductible-ind`, `deductible-fam`, `oop-max-ind`, `oop-max-fam`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2InsuranceCardGeneralCost"
+          },
+          "minItems": 1,
+          "maxItems": 16
+        },
+        "specificCost": {
+          "title": "Optional categorized medical, pharmacy, and custom benefit cost-sharing tiers (`1..=3` categories)",
+          "description": "Optional categorized medical, pharmacy, and custom benefit cost-sharing tiers (`1..=3` categories).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2InsuranceCardSpecificCost"
+          },
+          "minItems": 1,
+          "maxItems": 3
+        }
+      },
+      "required": [
+        "identifier",
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardQualifier": {
+      "title": "Single free-text qualifier note inside `InsurancePlan.plan[].specificCost[].benefit[].cost[].qualifiers[]`",
+      "description": "Single free-text qualifier note inside `InsurancePlan.plan[].specificCost[].benefit[].cost[].qualifiers[]`.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "title": "Concise cost-sharing qualifier note (e.g., `\"Waived if admitted\"`)",
+          "description": "Concise cost-sharing qualifier note (e.g., `\"Waived if admitted\"`).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardReference": {
+      "title": "Closed FHIR `Reference` carrying only `reference`",
+      "description": "Closed FHIR `Reference` carrying only `reference`.",
+      "type": "object",
+      "properties": {
+        "reference": {
+          "title": "Relative (`ResourceType/id`) or `fullUrl` (`resource:N`, `urn:uuid:...`) reference resolving to an entry in this Bundle",
+          "description": "Relative (`ResourceType/id`) or `fullUrl` (`resource:N`, `urn:uuid:...`) reference resolving to an entry in this Bundle.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "reference"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardRelationshipCC": {
+      "title": "Closed `Coverage.relationship` `CodeableConcept` bound to FHIR R4 `subscriber-relationship`",
+      "description": "Closed `Coverage.relationship` `CodeableConcept` bound to FHIR R4 `subscriber-relationship`.",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "title": "Single coding from `http://terminology.hl7.org/CodeSystem/subscriber-relationship`",
+          "description": "Single coding from `http://terminology.hl7.org/CodeSystem/subscriber-relationship`.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "object",
+              "properties": {
+                "system": {
+                  "title": "Always `\"http://terminology.hl7.org/CodeSystem/subscriber-relationship\"`",
+                  "description": "Always `\"http://terminology.hl7.org/CodeSystem/subscriber-relationship\"`.",
+                  "const": "http://terminology.hl7.org/CodeSystem/subscriber-relationship"
+                },
+                "code": {
+                  "title": "Subscriber relationship code",
+                  "description": "Subscriber relationship code.",
+                  "$ref": "#/$defs/SubscriberRelationship"
+                },
+                "display": {
+                  "title": "Optional display name",
+                  "description": "Optional display name.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "system",
+                "code"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "text": {
+          "title": "Optional text",
+          "description": "Optional text.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "coding"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardResource": {
+      "title": "Discriminated union of the 6 closed FHIR R4 resource profiles permitted in `Shc2InsuranceCardBundle`",
+      "description": "Discriminated union of the 6 closed FHIR R4 resource profiles permitted in `Shc2InsuranceCardBundle`.",
+      "anyOf": [
         {
-          "const": "ppo",
-          "description": "Preferred Provider Organization (`v3-ActCode#PPO`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-plan-type|ppo"
+          "$ref": "#/$defs/Shc2InsuranceCardPatient"
         },
         {
-          "const": "hmo",
-          "description": "Health Maintenance Organization (`v3-ActCode#HMO`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-plan-type|hmo"
+          "$ref": "#/$defs/Shc2InsuranceCardOrganization"
         },
         {
-          "const": "epo",
-          "description": "Exclusive Provider Organization (`v3-ActCode#EHCPOL`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-plan-type|epo"
+          "$ref": "#/$defs/Shc2InsuranceCardCoverage"
         },
         {
-          "const": "pos",
-          "description": "Point of Service (`v3-ActCode#POS`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-plan-type|pos"
+          "$ref": "#/$defs/Shc2InsuranceCardSubscriber"
         },
         {
-          "const": "hdhp",
-          "description": "High-Deductible Health Plan / HSA-eligible (`v3-ActCode#HIP`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-plan-type|hdhp"
+          "$ref": "#/$defs/Shc2InsuranceCardPcp"
         },
         {
-          "const": "medicare-advantage",
-          "description": "Medicare Advantage / Part C (`v3-ActCode#MCPOL`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-plan-type|medicare-advantage"
-        },
-        {
-          "const": "medicaid",
-          "description": "Medicaid managed care or state program (`v3-ActCode#SUBSIDIZ`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-plan-type|medicaid"
-        },
-        {
-          "const": "tricare",
-          "description": "TRICARE military health program (`v3-ActCode#MILITARY`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-plan-type|tricare"
-        },
-        {
-          "const": "dental",
-          "description": "Standalone dental plan (`v3-ActCode#DENTAL`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-plan-type|dental"
-        },
-        {
-          "const": "vision",
-          "description": "Standalone vision plan (`v3-ActCode#VISIONPOL`).",
-          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/insurance-plan-type|vision"
+          "$ref": "#/$defs/Shc2InsuranceCardPlan"
         }
       ]
     },
-    "RxBinNumber": {
-      "title": "Exact 6-digit NCPDP RxBIN string (`\"000000\"`..`\"999999\"`), packed into 20 bits on the wire",
-      "description": "Exact 6-digit NCPDP RxBIN string (`\"000000\"`..`\"999999\"`), packed into 20 bits on the wire.",
-      "examples": [
-        "610014",
-        "003858"
+    "Shc2InsuranceCardSpecificBenefit": {
+      "title": "Single benefit within `InsurancePlan.plan[].specificCost[].benefit[]`",
+      "description": "Single benefit within `InsurancePlan.plan[].specificCost[].benefit[]`.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "title": "Benefit `CodeableConcept` (`shc2-insurance-benefit-type` or custom `CodeableConcept`)",
+          "description": "Benefit `CodeableConcept` (`shc2-insurance-benefit-type` or custom `CodeableConcept`).",
+          "$ref": "#/$defs/Shc2InsuranceCardCodeableConcept"
+        },
+        "cost": {
+          "title": "Network-specific cost rows (`1..=3`: `in-network`, `out-of-network`, `other`)",
+          "description": "Network-specific cost rows (`1..=3`: `in-network`, `out-of-network`, `other`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2InsuranceCardSpecificBenefitCost"
+          },
+          "minItems": 1,
+          "maxItems": 3
+        }
+      },
+      "required": [
+        "type",
+        "cost"
       ],
-      "type": "string"
+      "additionalProperties": false
     },
-    "ShLink": {
-      "title": "Embedded SMART Health Link carried inside card contents alongside the offline FHIR R4 `Bundle` (for linking to the full Summary of Benefits & Coverage PDF/FHIR bundle or live eligibility endpoint)",
-      "description": "Embedded SMART Health Link carried inside card contents alongside the offline FHIR R4 `Bundle` (for linking to the full Summary of Benefits & Coverage PDF/FHIR bundle or live eligibility endpoint).\n\nEncoded via `shc2_codec_kit::shlink` (`https://` elision + raw 32-byte key + pooled text).",
+    "Shc2InsuranceCardSpecificBenefitCost": {
+      "title": "Single cost row inside `InsurancePlan.plan[].specificCost[].benefit[].cost[]`",
+      "description": "Single cost row inside `InsurancePlan.plan[].specificCost[].benefit[].cost[]`.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "title": "Cost-sharing kind (`https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind`)",
+          "description": "Cost-sharing kind (`https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind`).",
+          "$ref": "#/$defs/Shc2InsuranceCardCodeableConcept"
+        },
+        "applicability": {
+          "title": "Network applicability (`http://terminology.hl7.org/CodeSystem/applicability`)",
+          "description": "Network applicability (`http://terminology.hl7.org/CodeSystem/applicability`).",
+          "$ref": "#/$defs/Shc2InsuranceCardApplicabilityCC"
+        },
+        "qualifiers": {
+          "title": "Optional single qualifier note (`[{\"text\": \"...\"}]`)",
+          "description": "Optional single qualifier note (`[{\"text\": \"...\"}]`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2InsuranceCardQualifier"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "value": {
+          "title": "Exact USD (`urn:iso:std:iso:4217#USD`) or percentage (`http://unitsofmeasure.org#%`) `Quantity`",
+          "description": "Exact USD (`urn:iso:std:iso:4217#USD`) or percentage (`http://unitsofmeasure.org#%`) `Quantity`.",
+          "$ref": "#/$defs/Shc2InsuranceCardCostQuantity"
+        }
+      },
+      "required": [
+        "type",
+        "applicability",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardSpecificCost": {
+      "title": "Category group (`medical`, `pharmacy`, or `other`) inside `InsurancePlan.plan[].specificCost[]`",
+      "description": "Category group (`medical`, `pharmacy`, or `other`) inside `InsurancePlan.plan[].specificCost[]`.",
+      "type": "object",
+      "properties": {
+        "category": {
+          "title": "Category `CodeableConcept` (`https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-category`)",
+          "description": "Category `CodeableConcept` (`https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-category`).",
+          "$ref": "#/$defs/Shc2InsuranceCardCodeableConcept"
+        },
+        "benefit": {
+          "title": "Benefits in this category (`1..=16`)",
+          "description": "Benefits in this category (`1..=16`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2InsuranceCardSpecificBenefit"
+          },
+          "minItems": 1,
+          "maxItems": 16
+        }
+      },
+      "required": [
+        "category",
+        "benefit"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardSubscriber": {
+      "title": "Closed `RelatedPerson` profile (`https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-subscriber`) carrying a non-self policy subscriber's display name",
+      "description": "Closed `RelatedPerson` profile (`https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-subscriber`) carrying a non-self policy subscriber's display name.",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"RelatedPerson\"`",
+          "description": "Always `\"RelatedPerson\"`.",
+          "const": "RelatedPerson"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed profile metadata",
+          "description": "Optional closed profile metadata.",
+          "$ref": "#/$defs/Shc2InsuranceCardBaseMeta"
+        },
+        "patient": {
+          "title": "Reference to the covered beneficiary `Patient` entry",
+          "description": "Reference to the covered beneficiary `Patient` entry.",
+          "$ref": "#/$defs/Shc2InsuranceCardReference"
+        },
+        "name": {
+          "title": "Single `HumanName` carrying `text` (subscriber's full name)",
+          "description": "Single `HumanName` carrying `text` (subscriber's full name).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2InsuranceCardTextName"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "resourceType",
+        "patient",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardTextName": {
+      "title": "Closed `HumanName` carrying only `text`",
+      "description": "Closed `HumanName` carrying only `text`.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "title": "Display name text",
+          "description": "Display name text.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2InsuranceCardUsdMoney": {
+      "title": "Closed FHIR `Money` in exact decimal USD",
+      "description": "Closed FHIR `Money` in exact decimal USD.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "title": "Exact non-negative USD decimal (`0..=1000000`, at most 2 fractional digits)",
+          "description": "Exact non-negative USD decimal (`0..=1000000`, at most 2 fractional digits).",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "currency": {
+          "title": "Fixed ISO 4217 currency `\"USD\"`",
+          "description": "Fixed ISO 4217 currency `\"USD\"`.",
+          "const": "USD"
+        }
+      },
+      "required": [
+        "value",
+        "currency"
+      ],
+      "additionalProperties": false
+    },
+    "ShlInput": {
+      "title": "Optional embedded SMART Health Link (`shlink`) input encoded alongside the FHIR `Bundle`",
+      "description": "Optional embedded SMART Health Link (`shlink`) input encoded alongside the FHIR `Bundle`.",
       "type": "object",
       "properties": {
         "url": {
-          "title": "SMART Health Link manifest URL (`1..=512` UTF-8 bytes, no ASCII control characters)",
-          "description": "SMART Health Link manifest URL (`1..=512` UTF-8 bytes, no ASCII control characters). Leading `https://` is elided to a 1-bit wire flag.",
-          "examples": [
-            "https://sbc.bluepeak.example.org/shl/ppo-2026-884120"
-          ],
+          "title": "Manifest or direct resource URL (leading `\"https://\"` compressed to 1 bit on wire)",
+          "description": "Manifest or direct resource URL (leading `\"https://\"` compressed to 1 bit on wire).",
           "type": "string",
-          "maxLength": 512
+          "minLength": 1,
+          "maxLength": 2048
         },
         "key": {
-          "title": "32-byte symmetric decryption key encoded as exactly 43 unpadded base64url characters (canonical zero trailing padding bits)",
-          "description": "32-byte symmetric decryption key encoded as exactly 43 unpadded base64url characters (canonical zero trailing padding bits).",
-          "examples": [
-            "k7vM2pQ9rT4xW8yZ1aB3cD5eF6gH7iJ8kL9mN0oP1qQ"
-          ],
-          "$ref": "#/$defs/Base64UrlKey"
+          "title": "32-byte symmetric encryption key as 43-character unpadded base64url",
+          "description": "32-byte symmetric encryption key as 43-character unpadded base64url.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$"
         },
         "exp": {
-          "title": "Optional link expiration timestamp in integer UNIX epoch seconds (`0..=2^64-1`)",
-          "description": "Optional link expiration timestamp in integer UNIX epoch seconds (`0..=2^64-1`). Omitted: no expiration set.",
-          "examples": [
-            1798761599
-          ],
-          "$ref": "#/$defs/UnixEpochSeconds",
-          "minimum": 0
+          "title": "Optional expiration time as UNIX epoch seconds (`0..=9007199254740991`)",
+          "description": "Optional expiration time as UNIX epoch seconds (`0..=9007199254740991`).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
         },
         "flag": {
-          "title": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 bits; any other non-empty ASCII/UTF-8 string uses the string pool)",
-          "description": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 bits; any other non-empty ASCII/UTF-8 string uses the string pool).",
-          "examples": [
-            "L",
-            "LP"
-          ],
+          "title": "Optional SMART Health Link flags (e.g., `\"L\"`, `\"P\"`, `\"LP\"`)",
+          "description": "Optional SMART Health Link flags (e.g., `\"L\"`, `\"P\"`, `\"LP\"`).",
           "type": "string",
+          "minLength": 1,
           "maxLength": 16
         },
         "label": {
-          "title": "Optional short human-readable label for the linked resource (`1..=128` UTF-8 bytes)",
-          "description": "Optional short human-readable label for the linked resource (`1..=128` UTF-8 bytes).",
-          "examples": [
-            "2026 Summary of Benefits & Coverage (SBC)"
-          ],
+          "title": "Optional human-readable label (e.g., `\"2026 Summary of Benefits & Coverage (SBC)\"`)",
+          "description": "Optional human-readable label (e.g., `\"2026 Summary of Benefits & Coverage (SBC)\"`).",
           "type": "string",
-          "maxLength": 128
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "v": {
+          "title": "Optional SMART Health Link protocol version (always `1` when present)",
+          "description": "Optional SMART Health Link protocol version (always `1` when present).",
+          "const": 1,
+          "minimum": 1,
+          "maximum": 1
         }
       },
       "required": [
@@ -811,55 +1746,46 @@
       "additionalProperties": false
     },
     "SubscriberRelationship": {
-      "title": "Member relationship to the policy subscriber — all 7 HL7 R4 codes (`http://terminology.hl7.org/CodeSystem/subscriber-relationship`)",
-      "description": "Member relationship to the policy subscriber — all 7 HL7 R4 codes (`http://terminology.hl7.org/CodeSystem/subscriber-relationship`).",
+      "title": "FHIR R4 `subscriber-relationship` (`http://terminology.hl7.org/CodeSystem/subscriber-relationship`, `required` in `C4DIC-Coverage`)",
+      "description": "FHIR R4 `subscriber-relationship` (`http://terminology.hl7.org/CodeSystem/subscriber-relationship`, `required` in `C4DIC-Coverage`).",
       "type": "string",
       "oneOf": [
         {
           "const": "self",
-          "description": "Policy subscriber / self.",
+          "description": "Self.",
           "$comment": "concept http://terminology.hl7.org/CodeSystem/subscriber-relationship|self"
         },
         {
           "const": "spouse",
-          "description": "Spouse of subscriber.",
+          "description": "Spouse.",
           "$comment": "concept http://terminology.hl7.org/CodeSystem/subscriber-relationship|spouse"
         },
         {
           "const": "child",
-          "description": "Dependent child of subscriber.",
+          "description": "Child.",
           "$comment": "concept http://terminology.hl7.org/CodeSystem/subscriber-relationship|child"
         },
         {
           "const": "parent",
-          "description": "Parent of subscriber.",
+          "description": "Parent.",
           "$comment": "concept http://terminology.hl7.org/CodeSystem/subscriber-relationship|parent"
         },
         {
           "const": "common",
-          "description": "Common law spouse of subscriber.",
+          "description": "Common Law Spouse.",
           "$comment": "concept http://terminology.hl7.org/CodeSystem/subscriber-relationship|common"
         },
         {
           "const": "injured",
-          "description": "Injured party.",
+          "description": "Injured Party.",
           "$comment": "concept http://terminology.hl7.org/CodeSystem/subscriber-relationship|injured"
         },
         {
           "const": "other",
-          "description": "Other covered dependent relationship.",
+          "description": "Other.",
           "$comment": "concept http://terminology.hl7.org/CodeSystem/subscriber-relationship|other"
         }
       ]
-    },
-    "UnixEpochSeconds": {
-      "title": "Non-negative integer UNIX timestamp in seconds since `1970-01-01T00:00:00Z`",
-      "description": "Non-negative integer UNIX timestamp in seconds since `1970-01-01T00:00:00Z`.",
-      "examples": [
-        1798761599
-      ],
-      "type": "number",
-      "minimum": 0
     }
   }
 }

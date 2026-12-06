@@ -8,5 +8,5 @@ shc2_codec_kit::export_shc_codec! {
     max_pages: 256,
     decode: oncology_mcode_core::decode,
     encode: oncology_mcode_core::encode,
-    info: br#"{"abi":"0.2","name":"oncology-mcode","version":"0.1.0","fhirVersion":"4.0.1","bundleType":"collection","canonical":true,"profileHints":["http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-primary-cancer-condition","http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genomics-report"],"maxMemoryPages":256,"hasEncode":true}"#,
+    info: br#"{"abi":"0.2","name":"oncology-mcode","version":"0.1.0","fhirVersion":"4.0.1","bundleType":"collection","canonical":true,"profileHints":["https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle","http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-primary-cancer-condition","http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-genomic-variant"],"maxMemoryPages":256,"hasEncode":true}"#,
 }

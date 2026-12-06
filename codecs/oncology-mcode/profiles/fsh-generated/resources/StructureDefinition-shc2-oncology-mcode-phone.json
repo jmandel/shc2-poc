@@ -1,0 +1,52 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-oncology-mcode-phone",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-phone",
+  "version": "0.1.0",
+  "name": "Shc2OncologyMcodePhoneContactPoint",
+  "title": "SHC2 Oncology mCODE Closed Phone ContactPoint",
+  "status": "draft",
+  "description": "Closed ContactPoint restricted to phone system and value.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "ContactPoint",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/ContactPoint",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "ContactPoint.extension",
+        "path": "ContactPoint.extension",
+        "max": "0"
+      },
+      {
+        "id": "ContactPoint.system",
+        "path": "ContactPoint.system",
+        "min": 1,
+        "fixedCode": "phone"
+      },
+      {
+        "id": "ContactPoint.value",
+        "path": "ContactPoint.value",
+        "min": 1,
+        "maxLength": 40
+      },
+      {
+        "id": "ContactPoint.use",
+        "path": "ContactPoint.use",
+        "max": "0"
+      },
+      {
+        "id": "ContactPoint.rank",
+        "path": "ContactPoint.rank",
+        "max": "0"
+      },
+      {
+        "id": "ContactPoint.period",
+        "path": "ContactPoint.period",
+        "max": "0"
+      }
+    ]
+  }
+}

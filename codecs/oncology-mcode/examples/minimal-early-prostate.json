@@ -1,24 +1,414 @@
 {
-  "patient": {
-    "family": "Chen",
-    "given": ["David"],
-    "birthDate": "1957-04-18",
-    "gender": "male"
-  },
-  "primaryCancer": {
-    "site": "prostate",
-    "histology": "Prostate acinar adenocarcinoma, Gleason 3+3 (Grade Group 1)",
-    "diagnosisDate": "2025-09-12",
-    "clinicalStatus": "active",
-    "staging": {
-      "stageGroup": "IA",
-      "tCategory": "cT1c",
-      "nCategory": "cN0",
-      "mCategory": "cM0",
-      "stagingKind": "clinical",
-      "stagingDate": "2025-09-12"
-    }
-  },
-  "ecog": 0,
-  "ecogDate": "2026-01-20"
+  "bundle": {
+    "resourceType": "Bundle",
+    "meta": {
+      "profile": [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle"
+      ]
+    },
+    "type": "collection",
+    "entry": [
+      {
+        "fullUrl": "resource:0",
+        "resource": {
+          "resourceType": "Patient",
+          "id": "0",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-patient"
+            ]
+          },
+          "identifier": [
+            {
+              "system": "urn:oid:2.16.840.1.113883.19.5",
+              "value": "ONC-1001"
+            }
+          ],
+          "name": [
+            {
+              "family": "Chen",
+              "given": [
+                "David"
+              ]
+            }
+          ],
+          "gender": "male",
+          "birthDate": "1957-04-18"
+        }
+      },
+      {
+        "fullUrl": "resource:1",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "1",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-primary-cancer-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active",
+                "display": "Active"
+              }
+            ]
+          },
+          "verificationStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                "code": "confirmed",
+                "display": "Confirmed"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "399068003",
+                "display": "Malignant neoplasm of prostate"
+              },
+              {
+                "system": "http://hl7.org/fhir/sid/icd-10-cm",
+                "code": "C61"
+              }
+            ],
+            "text": "Prostate acinar adenocarcinoma, Gleason 3+3 (Grade Group 1)"
+          },
+          "bodySite": [
+            {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "41216001",
+                  "display": "Prostatic structure"
+                }
+              ],
+              "text": "Prostatic structure"
+            }
+          ],
+          "subject": {
+            "reference": "resource:0"
+          },
+          "onsetDateTime": "2025-09-12",
+          "stage": [
+            {
+              "summary": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "1222724007",
+                    "display": "IA (AJCC)"
+                  }
+                ],
+                "text": "Stage IA (cT1c cN0 cM0)"
+              },
+              "assessment": [
+                {
+                  "reference": "resource:2"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:2",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "2",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-stage-group"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "399537006",
+                "display": "Clinical TNM stage grouping"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "focus": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "effectiveDateTime": "2025-09-12",
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1222724007",
+                "display": "IA (AJCC)"
+              }
+            ],
+            "text": "IA"
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "897275008",
+                "display": "American Joint Committee on Cancer, Cancer Staging Manual, 8th edition neoplasm staging system"
+              }
+            ]
+          },
+          "hasMember": [
+            {
+              "reference": "resource:3"
+            },
+            {
+              "reference": "resource:4"
+            },
+            {
+              "reference": "resource:5"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:3",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "3",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-primary-tumor"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "399504009",
+                "display": "cT category"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "focus": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "effectiveDateTime": "2025-09-12",
+          "valueCodeableConcept": {
+            "text": "cT1c"
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "897275008",
+                "display": "American Joint Committee on Cancer, Cancer Staging Manual, 8th edition neoplasm staging system"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:4",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "4",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-regional-nodes"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "399534004",
+                "display": "cN category"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "focus": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "effectiveDateTime": "2025-09-12",
+          "valueCodeableConcept": {
+            "text": "cN0"
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "897275008",
+                "display": "American Joint Committee on Cancer, Cancer Staging Manual, 8th edition neoplasm staging system"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:5",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "5",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-distant-metastases"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "399387003",
+                "display": "cM category"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "focus": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "effectiveDateTime": "2025-09-12",
+          "valueCodeableConcept": {
+            "text": "cM0"
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "897275008",
+                "display": "American Joint Committee on Cancer, Cancer Staging Manual, 8th edition neoplasm staging system"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:6",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "6",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-ecog-performance-status"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "89247-1",
+                "display": "ECOG Performance Status score"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-01-20",
+          "valueInteger": 0,
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "LA9622-7",
+                  "display": "Fully active, able to carry on all pre-disease performance without restriction"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
 }

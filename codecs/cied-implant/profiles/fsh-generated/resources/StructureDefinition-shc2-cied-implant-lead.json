@@ -1,0 +1,449 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-cied-implant-lead",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead",
+  "version": "0.1.0",
+  "name": "Shc2CiedImplantLead",
+  "title": "SHC2 CIED Implant Closed Lead Device",
+  "status": "draft",
+  "description": "Closed derivative of US Core Implantable Device for an implanted or abandoned/capped/extracted cardiac lead.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Device",
+  "baseDefinition": "http://hl7.org/fhir/us/core/StructureDefinition/us-core-implantable-device",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Device",
+        "path": "Device",
+        "constraint": [
+          {
+            "key": "shc2-cied-lead-parent-active",
+            "severity": "error",
+            "human": "Active leads must reference the generator via Device.parent; inactive or unknown leads must omit Device.parent",
+            "expression": "(status = 'active' and parent.exists()) or (status != 'active' and parent.empty())",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead"
+          }
+        ]
+      },
+      {
+        "id": "Device.meta.versionId",
+        "path": "Device.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Device.meta.lastUpdated",
+        "path": "Device.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Device.meta.source",
+        "path": "Device.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Device.meta.security",
+        "path": "Device.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Device.meta.tag",
+        "path": "Device.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Device.implicitRules",
+        "path": "Device.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Device.language",
+        "path": "Device.language",
+        "max": "0"
+      },
+      {
+        "id": "Device.text",
+        "path": "Device.text",
+        "max": "0"
+      },
+      {
+        "id": "Device.contained",
+        "path": "Device.contained",
+        "max": "0"
+      },
+      {
+        "id": "Device.extension",
+        "path": "Device.extension",
+        "max": "0"
+      },
+      {
+        "id": "Device.modifierExtension",
+        "path": "Device.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Device.identifier",
+        "path": "Device.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Device.definition",
+        "path": "Device.definition",
+        "max": "0"
+      },
+      {
+        "id": "Device.udiCarrier.extension",
+        "path": "Device.udiCarrier.extension",
+        "max": "0"
+      },
+      {
+        "id": "Device.udiCarrier.deviceIdentifier",
+        "path": "Device.udiCarrier.deviceIdentifier",
+        "maxLength": 48
+      },
+      {
+        "id": "Device.udiCarrier.issuer",
+        "path": "Device.udiCarrier.issuer",
+        "max": "0"
+      },
+      {
+        "id": "Device.udiCarrier.jurisdiction",
+        "path": "Device.udiCarrier.jurisdiction",
+        "max": "0"
+      },
+      {
+        "id": "Device.udiCarrier.carrierAIDC",
+        "path": "Device.udiCarrier.carrierAIDC",
+        "max": "0"
+      },
+      {
+        "id": "Device.udiCarrier.carrierHRF",
+        "path": "Device.udiCarrier.carrierHRF",
+        "maxLength": 128
+      },
+      {
+        "id": "Device.udiCarrier.entryType",
+        "path": "Device.udiCarrier.entryType",
+        "max": "0"
+      },
+      {
+        "id": "Device.status",
+        "path": "Device.status",
+        "min": 1,
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-cied-implant-lead-device-status"
+        }
+      },
+      {
+        "id": "Device.statusReason",
+        "path": "Device.statusReason",
+        "max": "0"
+      },
+      {
+        "id": "Device.distinctIdentifier",
+        "path": "Device.distinctIdentifier",
+        "maxLength": 64
+      },
+      {
+        "id": "Device.manufacturer",
+        "path": "Device.manufacturer",
+        "min": 1,
+        "maxLength": 64
+      },
+      {
+        "id": "Device.lotNumber",
+        "path": "Device.lotNumber",
+        "maxLength": 48
+      },
+      {
+        "id": "Device.serialNumber",
+        "path": "Device.serialNumber",
+        "min": 1,
+        "maxLength": 48
+      },
+      {
+        "id": "Device.deviceName",
+        "path": "Device.deviceName",
+        "max": "0"
+      },
+      {
+        "id": "Device.modelNumber",
+        "path": "Device.modelNumber",
+        "min": 1,
+        "maxLength": 64
+      },
+      {
+        "id": "Device.partNumber",
+        "path": "Device.partNumber",
+        "max": "0"
+      },
+      {
+        "id": "Device.type",
+        "path": "Device.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Device.specialization",
+        "path": "Device.specialization",
+        "max": "0"
+      },
+      {
+        "id": "Device.version",
+        "path": "Device.version",
+        "max": "0"
+      },
+      {
+        "id": "Device.property",
+        "path": "Device.property",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "pattern",
+              "path": "type"
+            }
+          ],
+          "rules": "closed",
+          "ordered": false
+        },
+        "min": 3,
+        "max": "4"
+      },
+      {
+        "id": "Device.property.extension",
+        "path": "Device.property.extension",
+        "max": "0"
+      },
+      {
+        "id": "Device.property.valueQuantity",
+        "path": "Device.property.valueQuantity",
+        "max": "0"
+      },
+      {
+        "id": "Device.property.valueCode",
+        "path": "Device.property.valueCode",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Device.property:chamber",
+        "path": "Device.property",
+        "sliceName": "chamber",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Device.property:chamber.type",
+        "path": "Device.property.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "720966",
+              "system": "urn:iso:std:iso:11073:10101"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Device.property:leadStatus",
+        "path": "Device.property",
+        "sliceName": "leadStatus",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Device.property:leadStatus.type",
+        "path": "Device.property.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "720970",
+              "system": "urn:iso:std:iso:11073:10101"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Device.property:implantDate",
+        "path": "Device.property",
+        "sliceName": "implantDate",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Device.property:implantDate.type",
+        "path": "Device.property.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "720964",
+              "system": "urn:iso:std:iso:11073:10101"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Device.property:polarity",
+        "path": "Device.property",
+        "sliceName": "polarity",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Device.property:polarity.type",
+        "path": "Device.property.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "720965",
+              "system": "urn:iso:std:iso:11073:10101"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Device.patient",
+        "path": "Device.patient",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Device.patient.reference",
+        "path": "Device.patient.reference",
+        "min": 1
+      },
+      {
+        "id": "Device.patient.type",
+        "path": "Device.patient.type",
+        "max": "0"
+      },
+      {
+        "id": "Device.patient.identifier",
+        "path": "Device.patient.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Device.patient.display",
+        "path": "Device.patient.display",
+        "max": "0"
+      },
+      {
+        "id": "Device.owner",
+        "path": "Device.owner",
+        "max": "0"
+      },
+      {
+        "id": "Device.contact",
+        "path": "Device.contact",
+        "max": "0"
+      },
+      {
+        "id": "Device.location",
+        "path": "Device.location",
+        "max": "0"
+      },
+      {
+        "id": "Device.url",
+        "path": "Device.url",
+        "max": "0"
+      },
+      {
+        "id": "Device.note",
+        "path": "Device.note",
+        "max": "0"
+      },
+      {
+        "id": "Device.safety",
+        "path": "Device.safety",
+        "max": "0"
+      },
+      {
+        "id": "Device.parent",
+        "path": "Device.parent",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-generator"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Device.parent.reference",
+        "path": "Device.parent.reference",
+        "min": 1
+      },
+      {
+        "id": "Device.parent.type",
+        "path": "Device.parent.type",
+        "max": "0"
+      },
+      {
+        "id": "Device.parent.identifier",
+        "path": "Device.parent.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Device.parent.display",
+        "path": "Device.parent.display",
+        "max": "0"
+      }
+    ]
+  }
+}

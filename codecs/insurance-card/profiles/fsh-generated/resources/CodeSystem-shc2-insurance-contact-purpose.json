@@ -1,0 +1,21 @@
+{
+  "resourceType": "CodeSystem",
+  "status": "draft",
+  "content": "complete",
+  "name": "Shc2InsuranceContactPurposeCS",
+  "id": "shc2-insurance-contact-purpose",
+  "title": "SHC2 Insurance Contact Purpose CodeSystem",
+  "description": "Additional payer contact purpose codes not covered by C4DICContactTypeVS.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-contact-purpose",
+  "concept": [
+    {
+      "code": "behavioral-health",
+      "display": "Behavioral Health",
+      "definition": "Behavioral health member services phone line"
+    }
+  ],
+  "experimental": false,
+  "caseSensitive": true,
+  "count": 1
+}

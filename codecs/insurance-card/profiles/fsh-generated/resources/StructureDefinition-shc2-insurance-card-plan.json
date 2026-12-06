@@ -1,0 +1,493 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-insurance-card-plan",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-plan",
+  "version": "0.1.0",
+  "name": "Shc2InsuranceCardPlan",
+  "title": "SHC2 Insurance Card Closed SBC InsurancePlan",
+  "status": "draft",
+  "description": "Closed InsurancePlan profile carrying structured SBC annual plan limits (generalCost) and medical/pharmacy/other cost-sharing schedules (specificCost).",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "InsurancePlan",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/InsurancePlan",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "InsurancePlan.meta.extension",
+        "path": "InsurancePlan.meta.extension",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.meta.versionId",
+        "path": "InsurancePlan.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.meta.lastUpdated",
+        "path": "InsurancePlan.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.meta.source",
+        "path": "InsurancePlan.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.meta.profile",
+        "path": "InsurancePlan.meta.profile",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "InsurancePlan.meta.security",
+        "path": "InsurancePlan.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.meta.tag",
+        "path": "InsurancePlan.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.implicitRules",
+        "path": "InsurancePlan.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.language",
+        "path": "InsurancePlan.language",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.text",
+        "path": "InsurancePlan.text",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.contained",
+        "path": "InsurancePlan.contained",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.extension",
+        "path": "InsurancePlan.extension",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.modifierExtension",
+        "path": "InsurancePlan.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.identifier",
+        "path": "InsurancePlan.identifier",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.status",
+        "path": "InsurancePlan.status",
+        "min": 1,
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-insurance-plan-status"
+        }
+      },
+      {
+        "id": "InsurancePlan.type",
+        "path": "InsurancePlan.type",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "InsurancePlan.name",
+        "path": "InsurancePlan.name",
+        "min": 1,
+        "maxLength": 96
+      },
+      {
+        "id": "InsurancePlan.alias",
+        "path": "InsurancePlan.alias",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.period",
+        "path": "InsurancePlan.period",
+        "min": 1,
+        "type": [
+          {
+            "code": "Period",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-period"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "InsurancePlan.ownedBy",
+        "path": "InsurancePlan.ownedBy",
+        "min": 1,
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "InsurancePlan.ownedBy.extension",
+        "path": "InsurancePlan.ownedBy.extension",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.ownedBy.reference",
+        "path": "InsurancePlan.ownedBy.reference",
+        "min": 1
+      },
+      {
+        "id": "InsurancePlan.ownedBy.type",
+        "path": "InsurancePlan.ownedBy.type",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.ownedBy.identifier",
+        "path": "InsurancePlan.ownedBy.identifier",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.ownedBy.display",
+        "path": "InsurancePlan.ownedBy.display",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.administeredBy",
+        "path": "InsurancePlan.administeredBy",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.coverageArea",
+        "path": "InsurancePlan.coverageArea",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.contact",
+        "path": "InsurancePlan.contact",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.endpoint",
+        "path": "InsurancePlan.endpoint",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.network",
+        "path": "InsurancePlan.network",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.coverage",
+        "path": "InsurancePlan.coverage",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.plan",
+        "path": "InsurancePlan.plan",
+        "min": 1,
+        "max": "1",
+        "constraint": [
+          {
+            "key": "shc2-ins-plan-has-cost",
+            "severity": "error",
+            "human": "InsurancePlan.plan must carry at least one generalCost or specificCost entry",
+            "expression": "generalCost.exists() or specificCost.exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-plan"
+          }
+        ]
+      },
+      {
+        "id": "InsurancePlan.plan.extension",
+        "path": "InsurancePlan.plan.extension",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.plan.modifierExtension",
+        "path": "InsurancePlan.plan.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.plan.identifier",
+        "path": "InsurancePlan.plan.identifier",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "Identifier",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-identifier"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "InsurancePlan.plan.identifier.system",
+        "path": "InsurancePlan.plan.identifier.system",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.plan.identifier.value",
+        "path": "InsurancePlan.plan.identifier.value",
+        "maxLength": 48
+      },
+      {
+        "id": "InsurancePlan.plan.type",
+        "path": "InsurancePlan.plan.type",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "InsurancePlan.plan.coverageArea",
+        "path": "InsurancePlan.plan.coverageArea",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.plan.network",
+        "path": "InsurancePlan.plan.network",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.plan.generalCost",
+        "path": "InsurancePlan.plan.generalCost",
+        "max": "16"
+      },
+      {
+        "id": "InsurancePlan.plan.generalCost.extension",
+        "path": "InsurancePlan.plan.generalCost.extension",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.plan.generalCost.modifierExtension",
+        "path": "InsurancePlan.plan.generalCost.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.plan.generalCost.type",
+        "path": "InsurancePlan.plan.generalCost.type",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "InsurancePlan.plan.generalCost.groupSize",
+        "path": "InsurancePlan.plan.generalCost.groupSize",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.plan.generalCost.cost",
+        "path": "InsurancePlan.plan.generalCost.cost",
+        "min": 1,
+        "type": [
+          {
+            "code": "Money",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-money"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "InsurancePlan.plan.generalCost.comment",
+        "path": "InsurancePlan.plan.generalCost.comment",
+        "min": 1,
+        "maxLength": 128
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost",
+        "path": "InsurancePlan.plan.specificCost",
+        "max": "3"
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.extension",
+        "path": "InsurancePlan.plan.specificCost.extension",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.modifierExtension",
+        "path": "InsurancePlan.plan.specificCost.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.category",
+        "path": "InsurancePlan.plan.specificCost.category",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ],
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-insurance-benefit-category-vs"
+        }
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.benefit",
+        "path": "InsurancePlan.plan.specificCost.benefit",
+        "min": 1,
+        "max": "16"
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.benefit.extension",
+        "path": "InsurancePlan.plan.specificCost.benefit.extension",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.benefit.modifierExtension",
+        "path": "InsurancePlan.plan.specificCost.benefit.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.benefit.type",
+        "path": "InsurancePlan.plan.specificCost.benefit.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.benefit.cost",
+        "path": "InsurancePlan.plan.specificCost.benefit.cost",
+        "min": 1,
+        "max": "3"
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.benefit.cost.extension",
+        "path": "InsurancePlan.plan.specificCost.benefit.cost.extension",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.benefit.cost.modifierExtension",
+        "path": "InsurancePlan.plan.specificCost.benefit.cost.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.benefit.cost.type",
+        "path": "InsurancePlan.plan.specificCost.benefit.cost.type",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ],
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-insurance-cost-kind-vs"
+        }
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.benefit.cost.applicability",
+        "path": "InsurancePlan.plan.specificCost.benefit.cost.applicability",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.benefit.cost.qualifiers",
+        "path": "InsurancePlan.plan.specificCost.benefit.cost.qualifiers",
+        "max": "1",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.benefit.cost.qualifiers.coding",
+        "path": "InsurancePlan.plan.specificCost.benefit.cost.qualifiers.coding",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.benefit.cost.qualifiers.text",
+        "path": "InsurancePlan.plan.specificCost.benefit.cost.qualifiers.text",
+        "min": 1,
+        "maxLength": 96
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.benefit.cost.value",
+        "path": "InsurancePlan.plan.specificCost.benefit.cost.value",
+        "min": 1
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.benefit.cost.value.extension",
+        "path": "InsurancePlan.plan.specificCost.benefit.cost.value.extension",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.benefit.cost.value.value",
+        "path": "InsurancePlan.plan.specificCost.benefit.cost.value.value",
+        "min": 1
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.benefit.cost.value.comparator",
+        "path": "InsurancePlan.plan.specificCost.benefit.cost.value.comparator",
+        "max": "0"
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.benefit.cost.value.unit",
+        "path": "InsurancePlan.plan.specificCost.benefit.cost.value.unit",
+        "min": 1
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.benefit.cost.value.system",
+        "path": "InsurancePlan.plan.specificCost.benefit.cost.value.system",
+        "min": 1
+      },
+      {
+        "id": "InsurancePlan.plan.specificCost.benefit.cost.value.code",
+        "path": "InsurancePlan.plan.specificCost.benefit.cost.value.code",
+        "min": 1
+      }
+    ]
+  }
+}

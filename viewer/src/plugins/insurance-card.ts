@@ -1,11 +1,13 @@
 /**
  * insurance-card.ts — Digital Health Insurance & Benefit Cost-Sharing Card viewer plugin.
  *
- * Pure FHIR R4 Bundle consumer (CARIN C4DIC / FHIR Coverage & InsurancePlan): parses
- * Patient (member ID), Organization (payer name, Payer ID, role-tagged contact phones,
- * website, billing address), Coverage (status, plan type, subscriber/group/plan IDs,
- * pharmacy RxBIN/RxPCN/RxGroup/RxID routing, PCP & PBM extensions, costToBeneficiary),
- * and optional InsurancePlan (SBC deductible, out-of-pocket max, medical & pharmacy tiers).
+ * Pure FHIR R4 Bundle consumer (CARIN Digital Insurance Card STU1.1 `hl7.fhir.us.insurance-card#1.1.0`
+ * + SBC `InsurancePlan`): parses `Patient` (member ID, `generalPractitioner` PCP),
+ * `Organization` (payer name, Payer ID, C4DIC `contact[]` phones, website, claims address),
+ * `Coverage` (status, plan type, `subscriber` `RelatedPerson`/ID, `class[]` group/plan/RxBIN+PBM/
+ * RxPCN/RxGroup/RxID, `C4DIC-AdditionalCardInformation-extension`, `costToBeneficiary`),
+ * `RelatedPerson`, `Practitioner`, and optional `InsurancePlan` (SBC deductibles, out-of-pocket
+ * maxes, medical & pharmacy cost-sharing tiers).
  */
 import { bundleResources, codingsOf, esc, fmtDate, pluginCssFor, profilesOf } from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
@@ -69,8 +71,9 @@ interface InsuranceModel {
 
 /**
  * Pure FHIR Bundle scorer for Digital Health Insurance Cards.
- * - 100: CARIN C4DIC profile (`hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC`)
- *   or canonical insurance plan/benefit CodeSystem.
+ * - 100: CARIN C4DIC profile (`hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC`),
+ *   SHC2 closed insurance-card profile (`StructureDefinition/shc2-insurance-card`),
+ *   or canonical insurance plan CodeSystem.
  * - 85: Standard FHIR `Coverage` or `InsurancePlan` resource present.
  * - 0: All other Bundles.
  */
@@ -80,9 +83,25 @@ export function scoreInsuranceCard(bundle: any): number {
 
   let score = 0;
   for (const r of resources) {
-    if (profilesOf(r).some((p) => p.includes("insurance-card/StructureDefinition/C4DIC"))) return 100;
+    if (
+      profilesOf(r).some(
+        (p) =>
+          p.includes("insurance-card/StructureDefinition/C4DIC") ||
+          p.includes("StructureDefinition/shc2-insurance-card"),
+      )
+    ) {
+      return 100;
+    }
     if (r.resourceType === "Coverage" || r.resourceType === "InsurancePlan") {
-      if (codingsOf(r.type).some((c) => c.system.includes("CodeSystem/insurance-plan-type"))) return 100;
+      if (
+        codingsOf(r.type).some(
+          (c) =>
+            c.system.includes("CodeSystem/shc2-insurance-plan-type") ||
+            c.system.includes("CodeSystem/insurance-plan-type"),
+        )
+      ) {
+        return 100;
+      }
       score = Math.max(score, 85);
     }
   }
@@ -147,62 +166,85 @@ function findExt(obj: any, suffix: string): any {
   return exts.find((x) => typeof x?.url === "string" && x.url.endsWith(suffix));
 }
 
-function contactRoleLabel(role: string): string {
+function contactPurposeLabel(code: string, sys: ContactEntry["system"]): string {
   const map: Record<string, string> = {
+    PATINF: sys === "url" ? "Member Portal / Website" : "Member Services",
+    provider: "Provider Services",
+    pharma: "Pharmacy Help Desk",
+    rxmailorder: "Mail Order Pharmacy",
+    "behavioral-health": "Behavioral Health",
+    virtual: "24/7 Nurse Line / Virtual Care",
+    PAYOR: "Claims / Payor",
     "member-services": "Member Services",
     "provider-services": "Provider Services",
     "pharmacy-help": "Pharmacy Help Desk",
-    "behavioral-health": "Behavioral Health",
     "nurse-line": "24/7 Nurse Line",
     "payer-website": "Member Portal / Website",
   };
-  return map[role] ?? (role || "Payer Contact");
+  return map[code] ?? (sys === "url" ? "Member Portal / Website" : code || "Payer Contact");
 }
 
 function benefitCategoryFor(key: string): BenefitRow["category"] {
-  if (/deductible|oop-max|maxoutofpocket/.test(key)) return "Plan Limit";
-  if (/rx|pharmacy|drug/.test(key)) return "Pharmacy";
+  if (/deductible|oop-max|maxoutofpocket|inded|outded|inmax|outmax/.test(key)) return "Plan Limit";
+  if (/rx|pharmacy|drug|generic|preferred-brand|specialty/.test(key)) return "Pharmacy";
   if (/pcp|gpvisit|specialist|spvisit|urgent|er|emergency|inpatient|inpthosp|preventive|mental/.test(key)) return "Medical";
   return "Other";
 }
 
-function formatCostCell(item: any): CostCell {
-  const kindExt = findExt(item, "insurance-cost-kind");
-  const kind = String(kindExt?.valueCode ?? "");
-  const noteExt = findExt(item, "insurance-cost-note");
-  const note = String(noteExt?.valueString ?? "");
+function parseC4dicCopayKey(codings: { system: string; code: string; display: string }[], text: string): {
+  key: string;
+  label: string;
+  netHint: "in-network" | "out-of-network" | null;
+} {
+  const shc2 = codings.find((c) => c.system.includes("insurance-benefit-type"));
+  const c4dic = codings.find((c) => c.system.includes("C4DICExtendedCopayTypeCS"));
+  let netHint: "in-network" | "out-of-network" | null = null;
+  if (c4dic) {
+    if (c4dic.code.includes("Out")) netHint = "out-of-network";
+    else if (c4dic.code.includes("In")) netHint = "in-network";
+  }
+  if (shc2) {
+    return { key: shc2.code, label: shc2.display || text || shc2.code, netHint };
+  }
+  if (c4dic) {
+    const map: Record<string, { key: string; label: string }> = {
+      IndInDed: { key: "deductible-ind", label: "Individual Deductible" },
+      IndOutDed: { key: "deductible-ind", label: "Individual Deductible" },
+      FamInDed: { key: "deductible-fam", label: "Family Deductible" },
+      FamOutDed: { key: "deductible-fam", label: "Family Deductible" },
+      IndInMax: { key: "oop-max-ind", label: "Individual Out-of-Pocket Maximum" },
+      IndOutMax: { key: "oop-max-ind", label: "Individual Out-of-Pocket Maximum" },
+      FamInMax: { key: "oop-max-fam", label: "Family Out-of-Pocket Maximum" },
+      FamOutMax: { key: "oop-max-fam", label: "Family Out-of-Pocket Maximum" },
+    };
+    const m = map[c4dic.code];
+    if (m) return { key: m.key, label: m.label, netHint };
+  }
+  const c0 = codings[0];
+  const key = c0?.code || text || "benefit";
+  const label = text || c0?.display || key;
+  return { key, label, netHint };
+}
+
+function formatPlanCostCell(item: any): CostCell {
+  const kind = codingsOf(item?.type)[0]?.code ?? "";
+  const qualifiers: any[] = Array.isArray(item?.qualifiers) ? item.qualifiers : [];
+  const note = String(qualifiers[0]?.text ?? "");
 
   if (kind === "no-charge") {
     return { formatted: "$0 (No charge)", dollars: 0, note };
-  }
-
-  if (item?.valueMoney && typeof item.valueMoney.value === "number" && Number.isFinite(item.valueMoney.value)) {
-    const v = item.valueMoney.value;
-    const suffix = kind === "copay-cents" ? " copay" : "";
-    return { formatted: `${fmtUsd(v)}${suffix}`, dollars: v, note };
-  }
-
-  if (item?.valueQuantity && typeof item.valueQuantity.value === "number" && Number.isFinite(item.valueQuantity.value)) {
-    const v = item.valueQuantity.value;
-    const unit = String(item.valueQuantity.unit || item.valueQuantity.code || "");
-    if (unit === "%") {
-      const suffix = kind === "deductible-then-coinsurance" ? " after deductible" : " coinsurance";
-      return { formatted: `${v}%${suffix}`, dollars: null, note };
-    }
-    if (unit === "USD") {
-      return { formatted: fmtUsd(v), dollars: v, note };
-    }
-    return { formatted: `${v} ${unit}`.trim(), dollars: null, note };
   }
 
   if (item?.value && typeof item.value.value === "number" && Number.isFinite(item.value.value)) {
     const v = item.value.value;
     const code = String(item.value.code || item.value.unit || "");
     if (code === "USD" || item.value.system?.includes("4217")) {
-      return { formatted: fmtUsd(v), dollars: v, note };
+      const suffix = kind === "copay" ? " copay" : "";
+      return { formatted: `${fmtUsd(v)}${suffix}`, dollars: v, note };
     }
     if (code === "%") {
-      return { formatted: `${v}%`, dollars: null, note };
+      const suffix = kind === "deductible-then-coinsurance" ? " after deductible" : " coinsurance";
+      return { formatted: `${v}%${suffix}`, dollars: null, note };
     }
     return { formatted: `${v} ${code}`.trim(), dollars: null, note };
   }
@@ -210,8 +252,49 @@ function formatCostCell(item: any): CostCell {
   return { formatted: "Recorded", dollars: null, note };
 }
 
+function formatCoverageCostCell(item: any): CostCell {
+  const vm = item?.valueMoney;
+  if (vm) {
+    if (typeof vm.value === "number" && Number.isFinite(vm.value)) {
+      return { formatted: fmtUsd(vm.value), dollars: vm.value, note: "" };
+    }
+    const costStrExt = findExt(vm, "C4DIC-BeneficiaryCostString-extension");
+    if (typeof costStrExt?.valueString === "string" && costStrExt.valueString.trim()) {
+      const raw = costStrExt.valueString.trim();
+      const semi = raw.indexOf("; ");
+      if (semi > 0) {
+        return { formatted: raw.slice(0, semi), dollars: null, note: raw.slice(semi + 2) };
+      }
+      return { formatted: raw, dollars: null, note: "" };
+    }
+  }
+  if (item?.valueQuantity && typeof item.valueQuantity.value === "number" && Number.isFinite(item.valueQuantity.value)) {
+    const v = item.valueQuantity.value;
+    const unit = String(item.valueQuantity.unit || item.valueQuantity.code || "");
+    if (unit === "%") return { formatted: `${v}% coinsurance`, dollars: null, note: "" };
+    if (unit === "USD") return { formatted: fmtUsd(v), dollars: v, note: "" };
+    return { formatted: `${v} ${unit}`.trim(), dollars: null, note: "" };
+  }
+  return { formatted: "Recorded", dollars: null, note: "" };
+}
+
+function indexBundleEntries(bundle: any): Map<string, any> {
+  const map = new Map<string, any>();
+  const entries: any[] = Array.isArray(bundle?.entry) ? bundle.entry : [];
+  for (const e of entries) {
+    const res = e?.resource;
+    if (!res || typeof res !== "object") continue;
+    if (typeof e.fullUrl === "string" && e.fullUrl) map.set(e.fullUrl, res);
+    if (typeof res.resourceType === "string" && typeof res.id === "string") {
+      map.set(`${res.resourceType}/${res.id}`, res);
+    }
+  }
+  return map;
+}
+
 function parseBundle(bundle: any): InsuranceModel {
   const resources = bundleResources(bundle);
+  const byRef = indexBundleEntries(bundle);
 
   let memberName = "";
   let birthDate = "";
@@ -258,6 +341,7 @@ function parseBundle(bundle: any): InsuranceModel {
     return row;
   };
 
+  // First pass: Patient, Organization, RelatedPerson, Practitioner, InsurancePlan
   for (const r of resources) {
     if (r.resourceType === "Patient") {
       if (!memberName) memberName = formatPersonName(r);
@@ -266,83 +350,59 @@ function parseBundle(bundle: any): InsuranceModel {
       const ids: any[] = Array.isArray(r.identifier) ? r.identifier : [];
       const mb = ids.find((id) => codingsOf(id?.type).some((c) => c.code === "MB")) ?? ids[0];
       if (mb?.value && !memberId) memberId = String(mb.value);
+
+      const gps: any[] = Array.isArray(r.generalPractitioner) ? r.generalPractitioner : [];
+      for (const gp of gps) {
+        const ref = typeof gp?.reference === "string" ? gp.reference : "";
+        const prac = ref ? byRef.get(ref) : null;
+        if (prac?.resourceType === "Practitioner") {
+          if (!pcpName) pcpName = formatPersonName(prac);
+          const ptel = Array.isArray(prac.telecom) ? prac.telecom.find((t: any) => t?.system === "phone" && t?.value) : null;
+          if (!pcpPhone && ptel?.value) pcpPhone = String(ptel.value);
+        }
+      }
     } else if (r.resourceType === "Organization") {
       if (r.name && !payerName) payerName = String(r.name);
       const ids: any[] = Array.isArray(r.identifier) ? r.identifier : [];
       const pid = ids.find((id) => codingsOf(id?.type).some((c) => c.code === "payerid")) ?? ids[0];
       if (pid?.value && !payerId) payerId = String(pid.value);
 
-      const telecoms: any[] = Array.isArray(r.telecom) ? r.telecom : [];
-      for (const t of telecoms) {
+      // Official C4DIC Organization.contact[]
+      const orgContacts: any[] = Array.isArray(r.contact) ? r.contact : [];
+      for (const oc of orgContacts) {
+        const pCode = codingsOf(oc?.purpose)[0]?.code ?? "";
+        const telecoms: any[] = Array.isArray(oc?.telecom) ? oc.telecom : [];
+        for (const t of telecoms) {
+          if (!t?.value) continue;
+          const sys: ContactEntry["system"] = t.system === "phone" ? "phone" : t.system === "url" ? "url" : "other";
+          contacts.push({
+            role: pCode,
+            label: contactPurposeLabel(pCode, sys),
+            system: sys,
+            value: String(t.value),
+          });
+        }
+        if (oc?.address && !claimsAddress) {
+          const a = oc.address;
+          claimsAddress = String(a.text || [a.line?.join(", "), a.city, a.state, a.postalCode].filter(Boolean).join(", "));
+        }
+      }
+
+      // Graceful fallback for third-party Organizations using top-level telecom/address
+      const topTelecoms: any[] = Array.isArray(r.telecom) ? r.telecom : [];
+      for (const t of topTelecoms) {
         if (!t?.value) continue;
-        const role = String(findExt(t, "insurance-contact-role")?.valueCode ?? "");
         const sys: ContactEntry["system"] = t.system === "phone" ? "phone" : t.system === "url" ? "url" : "other";
         contacts.push({
-          role,
-          label: contactRoleLabel(role || (sys === "url" ? "payer-website" : "member-services")),
+          role: "",
+          label: contactPurposeLabel("", sys),
           system: sys,
           value: String(t.value),
         });
       }
-
       const addr0 = Array.isArray(r.address) ? r.address[0] : null;
       if (addr0 && !claimsAddress) {
         claimsAddress = String(addr0.text || [addr0.line?.join(", "), addr0.city, addr0.state, addr0.postalCode].filter(Boolean).join(", "));
-      }
-    } else if (r.resourceType === "Coverage") {
-      if (r.status) coverageStatus = String(r.status);
-      const tCodes = codingsOf(r.type);
-      planType = String(r.type?.text || tCodes.find((c) => c.system.includes("insurance-plan-type"))?.display || tCodes[0]?.display || "");
-      if (r.subscriberId) subscriberId = String(r.subscriberId);
-      const rel0 = codingsOf(r.relationship)[0];
-      if (rel0) relationship = String(r.relationship?.text || rel0.display || rel0.code);
-      if (r.period?.start) periodStart = String(r.period.start).slice(0, 10);
-      if (r.period?.end) periodEnd = String(r.period.end).slice(0, 10);
-
-      const subNameExt = findExt(r, "insurance-subscriber-name");
-      if (subNameExt?.valueString) subscriberName = String(subNameExt.valueString);
-      const pbmExt = findExt(r, "insurance-pbm-name");
-      if (pbmExt?.valueString) pbmName = String(pbmExt.valueString);
-      const noteExt = findExt(r, "insurance-card-note");
-      if (noteExt?.valueString) cardNote = String(noteExt.valueString);
-      const pcpExt = findExt(r, "insurance-pcp");
-      if (pcpExt && Array.isArray(pcpExt.extension)) {
-        const pn = pcpExt.extension.find((x: any) => x?.url === "name")?.valueString;
-        const pp = pcpExt.extension.find((x: any) => x?.url === "phone")?.valueString;
-        if (pn) pcpName = String(pn);
-        if (pp) pcpPhone = String(pp);
-      }
-
-      const classes: any[] = Array.isArray(r.class) ? r.class : [];
-      for (const cl of classes) {
-        const cCode = codingsOf(cl?.type)[0]?.code?.toLowerCase() ?? "";
-        const val = String(cl?.value ?? "");
-        if (cCode === "group") {
-          groupNumber = val;
-          if (cl?.name) groupName = String(cl.name);
-        } else if (cCode === "plan") {
-          planName = val || String(cl?.name ?? "");
-        } else if (cCode === "rxbin") {
-          rxBin = val;
-        } else if (cCode === "rxpcn") {
-          rxPcn = val;
-        } else if (cCode === "rxgroup") {
-          rxGroup = val;
-        } else if (cCode === "rxid") {
-          rxId = val;
-        }
-      }
-
-      const costs: any[] = Array.isArray(r.costToBeneficiary) ? r.costToBeneficiary : [];
-      for (const c of costs) {
-        const tCodesC = codingsOf(c?.type);
-        const keyCode = tCodesC.find((x) => x.system.includes("insurance-benefit-type"))?.code || tCodesC[0]?.code || String(c?.type?.text ?? "benefit");
-        const label = String(c?.type?.text || tCodesC.find((x) => x.system.includes("insurance-benefit-type"))?.display || tCodesC[0]?.display || keyCode);
-        const net = String(findExt(c, "insurance-cost-network")?.valueCode ?? "in-network");
-        const row = ensureBenefit(keyCode, label);
-        const cell = formatCostCell(c);
-        if (net === "out-of-network") row.outOfNetwork = cell;
-        else row.inNetwork = cell;
       }
     } else if (r.resourceType === "InsurancePlan") {
       if (!planName && r.name) planName = String(r.name);
@@ -353,15 +413,16 @@ function parseBundle(bundle: any): InsuranceModel {
       if (p0) {
         const genCosts: any[] = Array.isArray(p0.generalCost) ? p0.generalCost : [];
         for (const gc of genCosts) {
-          const tCodesG = codingsOf(gc?.type);
-          const key = tCodesG[0]?.code || String(gc?.type?.text ?? "limit");
-          const label = String(gc?.type?.text || tCodesG[0]?.display || key);
-          const comment = String(gc?.comment ?? "").toLowerCase();
-          const isOon = comment.includes("out-of-network") || comment.includes("out of network");
-          const row = ensureBenefit(key, label, "Plan Limit");
+          const parsed = parseC4dicCopayKey(codingsOf(gc?.type), String(gc?.type?.text ?? ""));
+          const rawComment = String(gc?.comment ?? "");
+          const lc = rawComment.toLowerCase();
+          const isOon = parsed.netHint === "out-of-network" || lc.startsWith("out-of-network") || lc.startsWith("out of network");
+          const semi = rawComment.indexOf("; ");
+          const note = semi > 0 ? rawComment.slice(semi + 2) : "";
+          const row = ensureBenefit(parsed.key, parsed.label, "Plan Limit");
           const val = gc?.cost?.value;
           if (typeof val === "number" && Number.isFinite(val)) {
-            const cell: CostCell = { formatted: fmtUsd(val), dollars: val, note: "" };
+            const cell: CostCell = { formatted: fmtUsd(val), dollars: val, note };
             if (isOon && !row.outOfNetwork) row.outOfNetwork = cell;
             else if (!isOon && !row.inNetwork) row.inNetwork = cell;
           }
@@ -373,19 +434,88 @@ function parseBundle(bundle: any): InsuranceModel {
           const cat: BenefitRow["category"] = catCode === "pharmacy" ? "Pharmacy" : catCode === "medical" ? "Medical" : "Other";
           const bens: any[] = Array.isArray(sc?.benefit) ? sc.benefit : [];
           for (const b of bens) {
-            const bCodes = codingsOf(b?.type);
-            const key = bCodes[0]?.code || String(b?.type?.text ?? "benefit");
-            const label = String(b?.type?.text || bCodes[0]?.display || key);
-            const row = ensureBenefit(key, label, cat);
+            const parsed = parseC4dicCopayKey(codingsOf(b?.type), String(b?.type?.text ?? ""));
+            const row = ensureBenefit(parsed.key, parsed.label, cat);
             const costArr: any[] = Array.isArray(b?.cost) ? b.cost : [];
             for (const c of costArr) {
               const app = codingsOf(c?.applicability)[0]?.code ?? "in-network";
-              const cell = formatCostCell(c);
+              const cell = formatPlanCostCell(c);
               if (app === "out-of-network" && !row.outOfNetwork) row.outOfNetwork = cell;
               else if (app !== "out-of-network" && !row.inNetwork) row.inNetwork = cell;
             }
           }
         }
+      }
+    }
+  }
+
+  // Second pass: Coverage (populates header + fills any costToBeneficiary not already covered by InsurancePlan)
+  for (const r of resources) {
+    if (r.resourceType !== "Coverage") continue;
+    if (r.status) coverageStatus = String(r.status);
+    const tCodes = codingsOf(r.type);
+    planType = String(
+      r.type?.text ||
+        tCodes.find((c) => c.system.includes("insurance-plan-type"))?.display ||
+        tCodes[0]?.display ||
+        "",
+    );
+    if (r.subscriberId) subscriberId = String(r.subscriberId);
+    if (!memberId) {
+      const cids: any[] = Array.isArray(r.identifier) ? r.identifier : [];
+      const mb = cids.find((id) => codingsOf(id?.type).some((c) => c.code === "MB")) ?? cids[0];
+      if (mb?.value) memberId = String(mb.value);
+    }
+
+    const subRef = typeof r.subscriber?.reference === "string" ? r.subscriber.reference : "";
+    if (subRef) {
+      const subRes = byRef.get(subRef);
+      if (subRes?.resourceType === "RelatedPerson" && !subscriberName) {
+        subscriberName = formatPersonName(subRes);
+      }
+    }
+
+    const rel0 = codingsOf(r.relationship)[0];
+    if (rel0) relationship = String(r.relationship?.text || rel0.display || rel0.code);
+    if (r.period?.start) periodStart = String(r.period.start).slice(0, 10);
+    if (r.period?.end) periodEnd = String(r.period.end).slice(0, 10);
+
+    // Official C4DIC-AdditionalCardInformation-extension
+    const addlExt = findExt(r, "C4DIC-AdditionalCardInformation-extension");
+    if (addlExt?.valueAnnotation?.text && !cardNote) {
+      cardNote = String(addlExt.valueAnnotation.text);
+    }
+
+    const classes: any[] = Array.isArray(r.class) ? r.class : [];
+    for (const cl of classes) {
+      const cCode = codingsOf(cl?.type)[0]?.code?.toLowerCase() ?? "";
+      const val = String(cl?.value ?? "");
+      if (cCode === "group") {
+        groupNumber = val;
+        if (cl?.name) groupName = String(cl.name);
+      } else if (cCode === "plan") {
+        planName = val || String(cl?.name ?? "");
+      } else if (cCode === "rxbin") {
+        rxBin = val;
+        if (cl?.name && !pbmName) pbmName = String(cl.name);
+      } else if (cCode === "rxpcn") {
+        rxPcn = val;
+      } else if (cCode === "rxgroup") {
+        rxGroup = val;
+      } else if (cCode === "rxid") {
+        rxId = val;
+      }
+    }
+
+    const costs: any[] = Array.isArray(r.costToBeneficiary) ? r.costToBeneficiary : [];
+    for (const c of costs) {
+      const parsed = parseC4dicCopayKey(codingsOf(c?.type), String(c?.type?.text ?? ""));
+      const row = ensureBenefit(parsed.key, parsed.label);
+      const cell = formatCoverageCostCell(c);
+      if (parsed.netHint === "out-of-network") {
+        if (!row.outOfNetwork) row.outOfNetwork = cell;
+      } else {
+        if (!row.inNetwork) row.inNetwork = cell;
       }
     }
   }
@@ -586,7 +716,9 @@ ${whoBits.length ? `<p class="ins-who">${whoBits.join(" · ")}</p>` : ""}
   const pcpTelHref = m.pcpPhone ? safeTelHref(m.pcpPhone) : null;
   const pcpValHtml = m.pcpName
     ? `${esc(m.pcpName)}${m.pcpPhone ? `<span class="sub">${pcpTelHref ? `<a href="${esc(pcpTelHref)}">☎ ${esc(m.pcpPhone)}</a>` : esc(m.pcpPhone)}</span>` : ""}`
-    : "";
+    : m.pcpPhone
+      ? `${pcpTelHref ? `<a href="${esc(pcpTelHref)}">☎ ${esc(m.pcpPhone)}</a>` : esc(m.pcpPhone)}`
+      : "";
 
   const hasRx = Boolean(m.rxBin || m.rxPcn || m.rxGroup || m.rxId || m.pbmName);
   const rxStripHtml = `<div class="ins-rx-strip">

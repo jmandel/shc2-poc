@@ -1,0 +1,367 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-cied-implant-bundle",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-bundle",
+  "version": "0.1.0",
+  "name": "Shc2CiedImplantBundle",
+  "title": "SHC2 CIED Implant Closed Collection Bundle",
+  "status": "draft",
+  "description": "Strictly closed FHIR R4 collection Bundle profile derived from US Core Implantable Device & US Core Patient for cied-implant.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Bundle",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Bundle",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Bundle",
+        "path": "Bundle",
+        "constraint": [
+          {
+            "key": "shc2-cied-bdl-unique-fullurl",
+            "severity": "error",
+            "human": "Every Bundle.entry.fullUrl must be unique",
+            "expression": "entry.fullUrl.isDistinct()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-bundle"
+          },
+          {
+            "key": "shc2-cied-bdl-no-contained",
+            "severity": "error",
+            "human": "Contained resources are forbidden; use top-level Bundle entries instead",
+            "expression": "entry.resource.contained.empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-bundle"
+          },
+          {
+            "key": "shc2-cied-bdl-no-ext",
+            "severity": "error",
+            "human": "Extensions and modifierExtensions are forbidden anywhere in the closed CIED Bundle",
+            "expression": "descendants().modifierExtension.empty() and descendants().extension.empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-bundle"
+          },
+          {
+            "key": "shc2-cied-bdl-refs-resolve",
+            "severity": "error",
+            "human": "Every internal Reference.reference must resolve to an entry in this Bundle (fullUrl or Type/id)",
+            "expression": "entry.resource.descendants().ofType(Reference).reference.all($this in %resource.entry.fullUrl or %resource.entry.where(resource.id.exists() and ($this = resource.type().name + '/' + resource.id)).exists())",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-bundle"
+          }
+        ]
+      },
+      {
+        "id": "Bundle.meta.versionId",
+        "path": "Bundle.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.lastUpdated",
+        "path": "Bundle.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.source",
+        "path": "Bundle.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.security",
+        "path": "Bundle.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.tag",
+        "path": "Bundle.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.implicitRules",
+        "path": "Bundle.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.language",
+        "path": "Bundle.language",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.identifier",
+        "path": "Bundle.identifier",
+        "type": [
+          {
+            "code": "Identifier",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-identifier"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.type",
+        "path": "Bundle.type",
+        "fixedCode": "collection"
+      },
+      {
+        "id": "Bundle.total",
+        "path": "Bundle.total",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.link",
+        "path": "Bundle.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry",
+        "path": "Bundle.entry",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "profile",
+              "path": "resource"
+            }
+          ],
+          "rules": "closed",
+          "ordered": false
+        },
+        "min": 3,
+        "max": "18"
+      },
+      {
+        "id": "Bundle.entry.extension",
+        "path": "Bundle.entry.extension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.modifierExtension",
+        "path": "Bundle.entry.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.fullUrl",
+        "path": "Bundle.entry.fullUrl",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.resource",
+        "path": "Bundle.entry.resource",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.search",
+        "path": "Bundle.entry.search",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.request",
+        "path": "Bundle.entry.request",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.response",
+        "path": "Bundle.entry.response",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:patient",
+        "path": "Bundle.entry",
+        "sliceName": "patient",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:patient.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Patient",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:generator",
+        "path": "Bundle.entry",
+        "sliceName": "generator",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:generator.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Device",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-generator"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:lead",
+        "path": "Bundle.entry",
+        "sliceName": "lead",
+        "min": 0,
+        "max": "6"
+      },
+      {
+        "id": "Bundle.entry:lead.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Device",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:organization",
+        "path": "Bundle.entry",
+        "sliceName": "organization",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:organization.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Organization",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-organization"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:practitioner",
+        "path": "Bundle.entry",
+        "sliceName": "practitioner",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:practitioner.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Practitioner",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-practitioner"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:mriSafety",
+        "path": "Bundle.entry",
+        "sliceName": "mriSafety",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:mriSafety.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-mri-safety"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:settings",
+        "path": "Bundle.entry",
+        "sliceName": "settings",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:settings.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-settings"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:pacemakerDependence",
+        "path": "Bundle.entry",
+        "sliceName": "pacemakerDependence",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:pacemakerDependence.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-pacemaker-dependence"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:battery",
+        "path": "Bundle.entry",
+        "sliceName": "battery",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:battery.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-battery"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:leadMeasurement",
+        "path": "Bundle.entry",
+        "sliceName": "leadMeasurement",
+        "min": 0,
+        "max": "6"
+      },
+      {
+        "id": "Bundle.entry:leadMeasurement.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead-measurement"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.signature",
+        "path": "Bundle.signature",
+        "max": "0"
+      }
+    ]
+  }
+}

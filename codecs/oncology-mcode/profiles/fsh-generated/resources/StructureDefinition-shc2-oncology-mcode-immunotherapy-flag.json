@@ -1,0 +1,218 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-oncology-mcode-immunotherapy-flag",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-immunotherapy-flag",
+  "version": "0.1.0",
+  "name": "Shc2OncologyMcodeImmunotherapyFlag",
+  "title": "SHC2 Oncology mCODE Closed Emergency Immunotherapy irAE Flag",
+  "status": "draft",
+  "description": "Closed active Flag warning clinicians to evaluate for immune-related adverse events (irAE) following immune checkpoint inhibitor therapy.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Flag",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Flag",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Flag.meta.versionId",
+        "path": "Flag.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Flag.meta.lastUpdated",
+        "path": "Flag.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Flag.meta.source",
+        "path": "Flag.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Flag.meta.security",
+        "path": "Flag.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Flag.meta.tag",
+        "path": "Flag.meta.tag",
+        "max": "1",
+        "type": [
+          {
+            "code": "Coding",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-coding"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Flag.implicitRules",
+        "path": "Flag.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Flag.language",
+        "path": "Flag.language",
+        "max": "0"
+      },
+      {
+        "id": "Flag.text",
+        "path": "Flag.text",
+        "max": "0"
+      },
+      {
+        "id": "Flag.contained",
+        "path": "Flag.contained",
+        "max": "0"
+      },
+      {
+        "id": "Flag.extension",
+        "path": "Flag.extension",
+        "max": "0"
+      },
+      {
+        "id": "Flag.modifierExtension",
+        "path": "Flag.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Flag.identifier",
+        "path": "Flag.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Flag.status",
+        "path": "Flag.status",
+        "fixedCode": "active"
+      },
+      {
+        "id": "Flag.category",
+        "path": "Flag.category",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "drug",
+              "system": "http://terminology.hl7.org/CodeSystem/flag-category"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Flag.code",
+        "path": "Flag.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "76334006",
+              "system": "http://snomed.info/sct"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Flag.subject",
+        "path": "Flag.subject",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Flag.subject.reference",
+        "path": "Flag.subject.reference",
+        "min": 1
+      },
+      {
+        "id": "Flag.subject.type",
+        "path": "Flag.subject.type",
+        "max": "0"
+      },
+      {
+        "id": "Flag.subject.identifier",
+        "path": "Flag.subject.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Flag.subject.display",
+        "path": "Flag.subject.display",
+        "max": "0"
+      },
+      {
+        "id": "Flag.period",
+        "path": "Flag.period",
+        "min": 1,
+        "type": [
+          {
+            "code": "Period",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-period"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Flag.encounter",
+        "path": "Flag.encounter",
+        "max": "0"
+      },
+      {
+        "id": "Flag.author",
+        "path": "Flag.author",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-practitioner",
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-organization"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Flag.author.reference",
+        "path": "Flag.author.reference",
+        "min": 1
+      },
+      {
+        "id": "Flag.author.type",
+        "path": "Flag.author.type",
+        "max": "0"
+      },
+      {
+        "id": "Flag.author.identifier",
+        "path": "Flag.author.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Flag.author.display",
+        "path": "Flag.author.display",
+        "max": "0"
+      }
+    ]
+  }
+}

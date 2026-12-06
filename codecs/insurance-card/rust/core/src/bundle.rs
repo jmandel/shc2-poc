@@ -1,53 +1,71 @@
-//! Deterministic FHIR R4 Bundle JSON renderer for `insurance-card`
-//! (CARIN Digital Insurance Card STU1.1 `C4DICCoverage` + SBC `InsurancePlan`).
-//! Pure integer formatting, zero floats, zero panics, fixed key order.
+//! Deterministic closed FHIR R4 Bundle JSON renderer for `insurance-card`
+//! (CARIN Digital Insurance Card STU1.1 `hl7.fhir.us.insurance-card#1.1.0` + SBC `InsurancePlan`).
+//! Pure integer formatting, zero floats, zero panics, fixed key order, always wrapped in
+//! canonical `{ "bundle": <Bundle>[, "shlink": <ShLink>] }`.
 
 use crate::model::*;
-use shc2_codec_kit::{at, emit_shlink_json, limit, Buf, Mem, R};
+use shc2_codec_kit::fhir_bundle::emit_card_contents_with_shl;
+use shc2_codec_kit::{at, limit, Buf, Mem, R};
 
-const C4DIC_PATIENT_PROFILE: &[u8] =
+pub const SHC2_BUNDLE_PROFILE: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle";
+pub const SHC2_PATIENT_PROFILE: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient";
+pub const SHC2_ORG_PROFILE: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization";
+pub const SHC2_COV_PROFILE: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage";
+pub const SHC2_SUBSCRIBER_PROFILE: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-subscriber";
+pub const SHC2_PCP_PROFILE: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-pcp";
+pub const SHC2_PLAN_PROFILE: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-plan";
+
+pub const C4DIC_PATIENT_PROFILE: &[u8] =
     b"http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient";
-const C4DIC_ORG_PROFILE: &[u8] =
+pub const C4DIC_ORG_PROFILE: &[u8] =
     b"http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization";
-const C4DIC_COV_PROFILE: &[u8] =
+pub const C4DIC_COV_PROFILE: &[u8] =
     b"http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage";
 
-const CS_V2_0203: &[u8] = b"http://terminology.hl7.org/CodeSystem/v2-0203";
-const CS_ORG_TYPE: &[u8] = b"http://terminology.hl7.org/CodeSystem/organization-type";
-const CS_C4DIC_ID_TYPE: &[u8] =
+pub const EXT_C4DIC_ADDL_CARD_INFO: &[u8] =
+    b"http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-AdditionalCardInformation-extension";
+pub const EXT_C4DIC_COST_STRING: &[u8] =
+    b"http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension";
+
+pub const CS_V2_0203: &[u8] = b"http://terminology.hl7.org/CodeSystem/v2-0203";
+pub const CS_ORG_TYPE: &[u8] = b"http://terminology.hl7.org/CodeSystem/organization-type";
+pub const CS_C4DIC_ID_TYPE: &[u8] =
     b"http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICIdentifierType";
-const CS_V3_ACT: &[u8] = b"http://terminology.hl7.org/CodeSystem/v3-ActCode";
-const CS_SUB_REL: &[u8] = b"http://terminology.hl7.org/CodeSystem/subscriber-relationship";
-const CS_COV_CLASS: &[u8] = b"http://terminology.hl7.org/CodeSystem/coverage-class";
-const CS_COPAY_TYPE: &[u8] = b"http://terminology.hl7.org/CodeSystem/coverage-copay-type";
-const CS_APPLICABILITY: &[u8] = b"http://terminology.hl7.org/CodeSystem/applicability";
-const CS_UCUM: &[u8] = b"http://unitsofmeasure.org";
-const CS_ISO_4217: &[u8] = b"urn:iso:std:iso:4217";
+pub const CS_C4DIC_CONTACT_TYPE: &[u8] =
+    b"http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS";
+pub const CS_C4DIC_COPAY_TYPE: &[u8] =
+    b"http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS";
+pub const CS_USDF_DRUG_TIER: &[u8] =
+    b"http://hl7.org/fhir/us/davinci-drug-formulary/CodeSystem/usdf-DrugTierCS-TEMPORARY-TRIAL-USE";
+pub const CS_CONTACT_ENTITY: &[u8] = b"http://terminology.hl7.org/CodeSystem/contactentity-type";
+pub const CS_V3_ACT: &[u8] = b"http://terminology.hl7.org/CodeSystem/v3-ActCode";
+pub const CS_SUB_REL: &[u8] = b"http://terminology.hl7.org/CodeSystem/subscriber-relationship";
+pub const CS_COV_CLASS: &[u8] = b"http://terminology.hl7.org/CodeSystem/coverage-class";
+pub const CS_COPAY_TYPE: &[u8] = b"http://terminology.hl7.org/CodeSystem/coverage-copay-type";
+pub const CS_APPLICABILITY: &[u8] = b"http://terminology.hl7.org/CodeSystem/applicability";
+pub const CS_UCUM: &[u8] = b"http://unitsofmeasure.org";
+pub const CS_ISO_4217: &[u8] = b"urn:iso:std:iso:4217";
 
-const CS_PLAN_TYPE: &[u8] = b"https://lab.smarthealth.cards/CodeSystem/insurance-plan-type";
-const CS_BENEFIT_TYPE: &[u8] = b"https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type";
-const CS_BENEFIT_CAT: &[u8] =
-    b"https://lab.smarthealth.cards/CodeSystem/insurance-benefit-category";
-const CS_COST_KIND: &[u8] = b"https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind";
-
-const EXT_CONTACT_ROLE: &[u8] =
-    b"https://lab.smarthealth.cards/StructureDefinition/insurance-contact-role";
-const EXT_SUBSCRIBER_NAME: &[u8] =
-    b"https://lab.smarthealth.cards/StructureDefinition/insurance-subscriber-name";
-const EXT_PBM_NAME: &[u8] =
-    b"https://lab.smarthealth.cards/StructureDefinition/insurance-pbm-name";
-const EXT_PCP: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/insurance-pcp";
-const EXT_CARD_NOTE: &[u8] =
-    b"https://lab.smarthealth.cards/StructureDefinition/insurance-card-note";
-const EXT_COST_NETWORK: &[u8] =
-    b"https://lab.smarthealth.cards/StructureDefinition/insurance-cost-network";
-const EXT_COST_KIND: &[u8] =
-    b"https://lab.smarthealth.cards/StructureDefinition/insurance-cost-kind";
-const EXT_COST_NOTE: &[u8] =
-    b"https://lab.smarthealth.cards/StructureDefinition/insurance-cost-note";
+pub const CS_PLAN_TYPE: &[u8] =
+    b"https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type";
+pub const CS_BENEFIT_TYPE: &[u8] =
+    b"https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type";
+pub const CS_BENEFIT_CAT: &[u8] =
+    b"https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-category";
+pub const CS_COST_KIND: &[u8] =
+    b"https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind";
+pub const CS_CONTACT_PURPOSE: &[u8] =
+    b"https://lab.smarthealth.cards/CodeSystem/shc2-insurance-contact-purpose";
 
 #[inline(never)]
-fn emit_cents_decimal<M: Mem>(m: &mut M, b: &mut Buf, cents_total: u32) {
+pub fn emit_cents_decimal<M: Mem>(m: &mut M, b: &mut Buf, cents_total: u32) {
     let dollars = cents_total / 100;
     let rem = cents_total % 100;
     b.wu(m, dollars as u64);
@@ -59,6 +77,115 @@ fn emit_cents_decimal<M: Mem>(m: &mut M, b: &mut Buf, cents_total: u32) {
             b.wb(m, b'0' + (rem / 10) as u8);
             b.wb(m, b'0' + (rem % 10) as u8);
         }
+    }
+}
+
+#[inline(never)]
+fn emit_dollar_text<M: Mem>(m: &mut M, b: &mut Buf, cents_total: u32) {
+    b.wb(m, b'$');
+    let dollars = cents_total / 100;
+    let rem = cents_total % 100;
+    b.wu(m, dollars as u64);
+    if rem != 0 {
+        b.wb(m, b'.');
+        b.wb(m, b'0' + (rem / 10) as u8);
+        b.wb(m, b'0' + (rem % 10) as u8);
+    }
+}
+
+/// Returns true iff `Coverage.costToBeneficiary.valueMoney` emits `{ "value": ..., "currency": "USD" }`
+/// instead of `C4DIC-BeneficiaryCostString-extension`.
+pub fn cost_uses_direct_money(e: &CostSharingEntry) -> bool {
+    matches!(e.kind, KIND_COPAY | KIND_AMOUNT) && e.note.is_empty()
+}
+
+/// Formats the canonical `C4DIC-BeneficiaryCostString-extension.valueString` for entries that
+/// use coinsurance, deductible-then-coinsurance, no-charge, or carry a qualifier note.
+#[inline(never)]
+pub fn format_c4dic_cost_string<M: Mem>(
+    m: &mut M,
+    out: &mut Buf,
+    text_buf: &Buf,
+    e: &CostSharingEntry,
+) {
+    match e.kind {
+        KIND_COPAY => {
+            emit_dollar_text(m, out, e.value);
+            out.ws(m, b" copay");
+        }
+        KIND_AMOUNT => {
+            emit_dollar_text(m, out, e.value);
+        }
+        KIND_NO_CHARGE => {
+            out.ws(m, b"$0 (No charge)");
+        }
+        KIND_COINSURANCE => {
+            out.wu(m, e.value as u64);
+            out.ws(m, b"% coinsurance");
+        }
+        _ => {
+            out.wu(m, e.value as u64);
+            out.ws(m, b"% after deductible");
+        }
+    }
+    if !e.note.is_empty() {
+        out.ws(m, b"; ");
+        out.ws(m, text_buf.slice_ref(e.note));
+    }
+}
+
+/// Returns `(system, code, optional_display)` for the official C4DIC / THO primary coding of a built-in benefit.
+pub fn c4dic_primary_benefit_coding(
+    benefit: u8,
+    network: u8,
+) -> Option<(&'static [u8], &'static [u8], &'static [u8])> {
+    match benefit {
+        0 => Some((CS_COPAY_TYPE, b"gpvisit", b"GP Office Visit")),
+        1 => Some((CS_COPAY_TYPE, b"spvisit", b"Specialist Office Visit")),
+        2 => Some((CS_COPAY_TYPE, b"urgentcare", b"Urgent Care")),
+        3 => Some((CS_COPAY_TYPE, b"emergency", b"Emergency")),
+        4 => Some((CS_COPAY_TYPE, b"inpthosp", b"Inpatient Hospital")),
+        5 => Some((CS_USDF_DRUG_TIER, b"generic", b"Generic")),
+        6 => Some((CS_USDF_DRUG_TIER, b"preferred-brand", b"Preferred Brand")),
+        7 => Some((CS_USDF_DRUG_TIER, b"specialty", b"Specialty")),
+        10 => match network {
+            NET_IN => Some((CS_C4DIC_COPAY_TYPE, b"IndInDed", b"Individual In Network Deductible")),
+            // C4DIC 1.1.0 CodeSystem defines display with typo "Invidual"; omit display on this coding.
+            NET_OUT => Some((CS_C4DIC_COPAY_TYPE, b"IndOutDed", b"")),
+            _ => Some((CS_COPAY_TYPE, b"deductible", b"Deductible")),
+        },
+        11 => match network {
+            NET_IN => Some((CS_C4DIC_COPAY_TYPE, b"FamInDed", b"Family In Network Deductible")),
+            NET_OUT => Some((CS_C4DIC_COPAY_TYPE, b"FamOutDed", b"Family Out of Network Deductible")),
+            _ => Some((CS_COPAY_TYPE, b"deductible", b"Deductible")),
+        },
+        12 => match network {
+            NET_IN => Some((
+                CS_C4DIC_COPAY_TYPE,
+                b"IndInMax",
+                b"Individual In Network Out of Pocket Maximum",
+            )),
+            NET_OUT => Some((
+                CS_C4DIC_COPAY_TYPE,
+                b"IndOutMax",
+                b"Individual Out of Network Out of Pocket Maximum",
+            )),
+            _ => Some((CS_COPAY_TYPE, b"maxoutofpocket", b"Maximum out of pocket")),
+        },
+        13 => match network {
+            NET_IN => Some((
+                CS_C4DIC_COPAY_TYPE,
+                b"FamInMax",
+                b"Family In Network Out of Pocket Maximum",
+            )),
+            NET_OUT => Some((
+                CS_C4DIC_COPAY_TYPE,
+                b"FamOutMax",
+                b"Family Out of Network Out of Pocket Maximum",
+            )),
+            _ => Some((CS_COPAY_TYPE, b"maxoutofpocket", b"Maximum out of pocket")),
+        },
+        _ => None,
     }
 }
 
@@ -141,27 +268,70 @@ fn emit_plan_type_cc<M: Mem>(
 }
 
 #[inline(never)]
-fn emit_telecom_item<M: Mem>(
+fn emit_benefit_type_cc<M: Mem>(
+    m: &mut M,
+    b: &mut Buf,
+    text_buf: &Buf,
+    e: &CostSharingEntry,
+    include_network_in_text: bool,
+) {
+    if e.benefit == BENEFIT_CUSTOM {
+        emit_custom_cc(m, b, text_buf, &e.benefit_cc);
+        return;
+    }
+    let (b_slug, b_disp) = benefit_meta(e.benefit);
+    b.ws(m, b"{\"coding\":[");
+    if let Some((sys, code, disp)) = c4dic_primary_benefit_coding(e.benefit, e.network) {
+        b.ws(m, b"{\"system\":\"");
+        b.ws(m, sys);
+        b.ws(m, b"\",\"code\":\"");
+        b.ws(m, code);
+        if !disp.is_empty() {
+            b.ws(m, b"\",\"display\":\"");
+            b.ws(m, disp);
+        }
+        b.ws(m, b"\"},");
+    }
+    b.ws(m, b"{\"system\":\"");
+    b.ws(m, CS_BENEFIT_TYPE);
+    b.ws(m, b"\",\"code\":\"");
+    b.ws(m, b_slug);
+    b.ws(m, b"\",\"display\":\"");
+    b.ws(m, b_disp);
+    b.ws(m, b"\"}],\"text\":\"");
+    b.ws(m, b_disp);
+    if include_network_in_text {
+        let (_, n_disp) = network_code_display(e.network);
+        b.ws(m, b" (");
+        b.ws(m, n_disp);
+        b.wb(m, b')');
+    }
+    b.ws(m, b"\"}");
+}
+
+#[inline(never)]
+fn emit_org_contact_phone<M: Mem>(
     m: &mut M,
     b: &mut Buf,
     first: &mut bool,
-    role: &[u8],
-    system: &[u8],
-    value: &[u8],
+    purpose_sys: &[u8],
+    purpose_code: &[u8],
+    purpose_disp: &[u8],
+    phone: &[u8],
 ) {
     if !*first {
         b.wb(m, b',');
     }
     *first = false;
-    b.ws(m, b"{\"extension\":[{\"url\":\"");
-    b.ws(m, EXT_CONTACT_ROLE);
-    b.ws(m, b"\",\"valueCode\":\"");
-    b.ws(m, role);
-    b.ws(m, b"\"}],\"system\":\"");
-    b.ws(m, system);
-    b.ws(m, b"\",\"value\":");
-    b.wjstr(m, value);
-    b.ws(m, b",\"use\":\"work\"}");
+    b.ws(m, b"{\"purpose\":{\"coding\":[{\"system\":\"");
+    b.ws(m, purpose_sys);
+    b.ws(m, b"\",\"code\":\"");
+    b.ws(m, purpose_code);
+    b.ws(m, b"\",\"display\":\"");
+    b.ws(m, purpose_disp);
+    b.ws(m, b"\"}]},\"telecom\":[{\"system\":\"phone\",\"value\":");
+    b.wjstr(m, phone);
+    b.ws(m, b",\"use\":\"work\"}]}");
 }
 
 #[inline(never)]
@@ -196,16 +366,9 @@ fn emit_cov_class<M: Mem>(
 #[inline(never)]
 fn emit_cost_value_quantity<M: Mem>(m: &mut M, b: &mut Buf, e: &CostSharingEntry) {
     match e.kind {
-        KIND_COPAY_CENTS => {
+        KIND_COPAY | KIND_AMOUNT => {
             b.ws(m, b"{\"value\":");
             emit_cents_decimal(m, b, e.value);
-            b.ws(m, b",\"unit\":\"USD\",\"system\":\"");
-            b.ws(m, CS_ISO_4217);
-            b.ws(m, b"\",\"code\":\"USD\"}");
-        }
-        KIND_AMOUNT_DOLLARS => {
-            b.ws(m, b"{\"value\":");
-            b.wu(m, e.value as u64);
             b.ws(m, b",\"unit\":\"USD\",\"system\":\"");
             b.ws(m, CS_ISO_4217);
             b.ws(m, b"\",\"code\":\"USD\"}");
@@ -242,7 +405,6 @@ fn emit_specific_cost_category<M: Mem>(
     cat_kind: u8,
     first_cat: &mut bool,
 ) {
-    // Check if any entry belongs to this category
     let mut has_any = false;
     for i in 0..card.ncost as usize {
         let e = at_cost(&card.cost_sharing, i);
@@ -276,7 +438,6 @@ fn emit_specific_cost_category<M: Mem>(
     b.ws(m, b"\"},\"benefit\":[");
 
     let mut first_ben = true;
-    // Entries are sorted by (benefit, benefit_cc, network), so identical benefits are adjacent!
     let mut i = 0usize;
     while i < card.ncost as usize {
         let e = at_cost(&card.cost_sharing, i);
@@ -292,7 +453,7 @@ fn emit_specific_cost_category<M: Mem>(
         if e.benefit == BENEFIT_CUSTOM {
             emit_custom_cc(m, b, text_buf, &e.benefit_cc);
         } else {
-            let (b_slug, b_disp, _, _) = benefit_meta(e.benefit);
+            let (b_slug, b_disp) = benefit_meta(e.benefit);
             b.ws(m, b"{\"coding\":[{\"system\":\"");
             b.ws(m, CS_BENEFIT_TYPE);
             b.ws(m, b"\",\"code\":\"");
@@ -344,7 +505,11 @@ fn emit_specific_cost_category<M: Mem>(
 }
 
 #[inline(never)]
-pub fn render_bundle<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) -> R<&'static [u8]> {
+pub fn render_card_contents<M: Mem>(
+    m: &mut M,
+    text_buf: &Buf,
+    card: &InsuranceCard,
+) -> R<&'static [u8]> {
     let mut b = Buf::new(m, 4096)?;
 
     let mut birth_db = [0u8; 10];
@@ -355,21 +520,82 @@ pub fn render_bundle<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) ->
     if card.has_effective_end {
         format_iso_date(card.effective_end_days, &mut end_db)?;
     }
+    let mut def_lu = [0u8; 20];
+    format_default_last_updated(card.effective_start_days, &mut def_lu)?;
+    let last_updated: &[u8] = if card.has_custom_last_updated {
+        text_buf.slice_ref(card.last_updated)
+    } else {
+        &def_lu
+    };
+    let member_id_system: &[u8] = if card.has_member_id_system {
+        text_buf.slice_ref(card.member_id_system)
+    } else {
+        DEFAULT_MEMBER_ID_SYSTEM.as_bytes()
+    };
 
-    if card.shlink.present {
-        b.ws(m, b"{\"bundle\":");
+    // Deterministic sequential resource:N indices:
+    // 0 = Patient, 1 = Organization, 2 = Coverage,
+    // optional RelatedPerson (subscriber), optional Practitioner (PCP), optional InsurancePlan.
+    let mut next_idx: u8 = 3;
+    let subscriber_idx: Option<u8> = if card.has_subscriber_resource() {
+        let idx = next_idx;
+        next_idx += 1;
+        Some(idx)
+    } else {
+        None
+    };
+    let pcp_idx: Option<u8> = if card.has_pcp_resource() {
+        let idx = next_idx;
+        next_idx += 1;
+        Some(idx)
+    } else {
+        None
+    };
+    let plan_idx: Option<u8> = if card.emits_insurance_plan() {
+        let idx = next_idx;
+        Some(idx)
+    } else {
+        None
+    };
+
+    b.ws(m, b"{\"resourceType\":\"Bundle\",\"meta\":{\"profile\":[\"");
+    b.ws(m, SHC2_BUNDLE_PROFILE);
+    b.ws(m, b"\"]}");
+    if card.has_bundle_identifier {
+        b.ws(m, b",\"identifier\":{");
+        if !card.bundle_ident_system.is_empty() {
+            b.ws(m, b"\"system\":");
+            b.wjstr(m, text_buf.slice_ref(card.bundle_ident_system));
+            b.wb(m, b',');
+        }
+        b.ws(m, b"\"value\":");
+        b.wjstr(m, text_buf.slice_ref(card.bundle_ident_value));
+        b.wb(m, b'}');
     }
-
-    b.ws(m, b"{\"resourceType\":\"Bundle\",\"type\":\"collection\",\"entry\":[");
+    b.ws(m, b",\"type\":\"collection\"");
+    if card.has_bundle_timestamp {
+        b.ws(m, b",\"timestamp\":");
+        b.wjstr(m, text_buf.slice_ref(card.bundle_timestamp));
+    }
+    b.ws(m, b",\"entry\":[");
 
     // -------------------------------------------------------------------------
-    // resource:0 — Patient (C4DIC-Patient)
+    // resource:0 — Patient (Shc2InsuranceCardPatient + C4DIC-Patient)
     // -------------------------------------------------------------------------
-    b.ws(m, b"{\"fullUrl\":\"resource:0\",\"resource\":{\"resourceType\":\"Patient\",\"id\":\"0\",\"meta\":{\"profile\":[\"");
+    b.ws(
+        m,
+        b"{\"fullUrl\":\"resource:0\",\"resource\":{\"resourceType\":\"Patient\",\"id\":\"0\",\"meta\":{\"lastUpdated\":",
+    );
+    b.wjstr(m, last_updated);
+    b.ws(m, b",\"profile\":[\"");
+    b.ws(m, SHC2_PATIENT_PROFILE);
+    b.ws(m, b"\",\"");
     b.ws(m, C4DIC_PATIENT_PROFILE);
     b.ws(m, b"\"]},\"identifier\":[{\"type\":{\"coding\":[{\"system\":\"");
     b.ws(m, CS_V2_0203);
-    b.ws(m, b"\",\"code\":\"MB\",\"display\":\"Member Number\"}]},\"value\":");
+    b.ws(m, b"\",\"code\":\"MB\",\"display\":\"Member Number\"}]},\"system\":");
+    b.wjstr(m, member_id_system);
+    b.ws(m, b",\"value\":");
     b.wjstr(m, text_buf.slice_ref(card.member.member_id));
     b.ws(m, b"}],\"name\":[{\"family\":");
     b.wjstr(m, text_buf.slice_ref(card.member.family));
@@ -388,12 +614,25 @@ pub fn render_bundle<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) ->
     }
     b.ws(m, b",\"birthDate\":\"");
     b.ws(m, &birth_db);
-    b.ws(m, b"\"}}");
+    b.wb(m, b'"');
+    if let Some(pi) = pcp_idx {
+        b.ws(m, b",\"generalPractitioner\":[{\"reference\":\"resource:");
+        b.wu(m, pi as u64);
+        b.ws(m, b"\"}]");
+    }
+    b.ws(m, b"}}");
 
     // -------------------------------------------------------------------------
-    // resource:1 — Organization (Payer, C4DIC-Organization)
+    // resource:1 — Organization (Shc2InsuranceCardOrganization + C4DIC-Organization)
     // -------------------------------------------------------------------------
-    b.ws(m, b",{\"fullUrl\":\"resource:1\",\"resource\":{\"resourceType\":\"Organization\",\"id\":\"1\",\"meta\":{\"profile\":[\"");
+    b.ws(
+        m,
+        b",{\"fullUrl\":\"resource:1\",\"resource\":{\"resourceType\":\"Organization\",\"id\":\"1\",\"meta\":{\"lastUpdated\":",
+    );
+    b.wjstr(m, last_updated);
+    b.ws(m, b",\"profile\":[\"");
+    b.ws(m, SHC2_ORG_PROFILE);
+    b.ws(m, b"\",\"");
     b.ws(m, C4DIC_ORG_PROFILE);
     b.ws(m, b"\"]}");
     if !card.payer_id.is_empty() {
@@ -409,174 +648,138 @@ pub fn render_bundle<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) ->
     b.wjstr(m, text_buf.slice_ref(card.payer_name));
 
     let c = &card.contacts;
-    let has_telecom = !c.member_services_phone.is_empty()
-        || !c.provider_services_phone.is_empty()
-        || !c.pharmacy_help_phone.is_empty()
-        || !c.behavioral_health_phone.is_empty()
-        || !c.nurse_line_phone.is_empty()
-        || !c.payer_website.is_empty();
-    if has_telecom {
-        b.ws(m, b",\"telecom\":[");
+    if !c.is_empty() {
+        b.ws(m, b",\"contact\":[");
         let mut first = true;
-        if !c.member_services_phone.is_empty() {
-            emit_telecom_item(
-                m,
-                &mut b,
-                &mut first,
-                b"member-services",
-                b"phone",
-                text_buf.slice_ref(c.member_services_phone),
-            );
+        if !c.member_services_phone.is_empty() || !c.payer_website.is_empty() {
+            first = false;
+            b.ws(m, b"{\"purpose\":{\"coding\":[{\"system\":\"");
+            b.ws(m, CS_CONTACT_ENTITY);
+            b.ws(m, b"\",\"code\":\"PATINF\",\"display\":\"Patient\"}]},\"telecom\":[");
+            let mut tf = true;
+            if !c.member_services_phone.is_empty() {
+                tf = false;
+                b.ws(m, b"{\"system\":\"phone\",\"value\":");
+                b.wjstr(m, text_buf.slice_ref(c.member_services_phone));
+                b.ws(m, b",\"use\":\"work\"}");
+            }
+            if !c.payer_website.is_empty() {
+                if !tf {
+                    b.wb(m, b',');
+                }
+                b.ws(m, b"{\"system\":\"url\",\"value\":");
+                b.wjstr(m, text_buf.slice_ref(c.payer_website));
+                b.ws(m, b",\"use\":\"work\"}");
+            }
+            b.ws(m, b"]}");
         }
         if !c.provider_services_phone.is_empty() {
-            emit_telecom_item(
+            emit_org_contact_phone(
                 m,
                 &mut b,
                 &mut first,
-                b"provider-services",
-                b"phone",
+                CS_C4DIC_CONTACT_TYPE,
+                b"provider",
+                b"Provider Service",
                 text_buf.slice_ref(c.provider_services_phone),
             );
         }
         if !c.pharmacy_help_phone.is_empty() {
-            emit_telecom_item(
+            emit_org_contact_phone(
                 m,
                 &mut b,
                 &mut first,
-                b"pharmacy-help",
-                b"phone",
+                CS_C4DIC_CONTACT_TYPE,
+                b"pharma",
+                b"Pharmacists",
                 text_buf.slice_ref(c.pharmacy_help_phone),
             );
         }
         if !c.behavioral_health_phone.is_empty() {
-            emit_telecom_item(
+            emit_org_contact_phone(
                 m,
                 &mut b,
                 &mut first,
+                CS_CONTACT_PURPOSE,
                 b"behavioral-health",
-                b"phone",
+                b"Behavioral Health",
                 text_buf.slice_ref(c.behavioral_health_phone),
             );
         }
         if !c.nurse_line_phone.is_empty() {
-            emit_telecom_item(
+            emit_org_contact_phone(
                 m,
                 &mut b,
                 &mut first,
-                b"nurse-line",
-                b"phone",
+                CS_C4DIC_CONTACT_TYPE,
+                b"virtual",
+                b"Virtual Care Services",
                 text_buf.slice_ref(c.nurse_line_phone),
             );
         }
-        if !c.payer_website.is_empty() {
-            emit_telecom_item(
+        if !c.claims_address.is_empty() {
+            if !first {
+                b.wb(m, b',');
+            }
+            b.ws(m, b"{\"purpose\":{\"coding\":[{\"system\":\"");
+            b.ws(m, CS_CONTACT_ENTITY);
+            b.ws(
                 m,
-                &mut b,
-                &mut first,
-                b"payer-website",
-                b"url",
-                text_buf.slice_ref(c.payer_website),
+                b"\",\"code\":\"PAYOR\",\"display\":\"Payor\"}]},\"address\":{\"use\":\"billing\",\"type\":\"postal\",\"text\":",
             );
+            b.wjstr(m, text_buf.slice_ref(c.claims_address));
+            b.ws(m, b"}}");
         }
         b.wb(m, b']');
-    }
-    if !c.claims_address.is_empty() {
-        b.ws(m, b",\"address\":[{\"use\":\"billing\",\"text\":");
-        b.wjstr(m, text_buf.slice_ref(c.claims_address));
-        b.ws(m, b"}]");
     }
     b.ws(m, b"}}");
 
     // -------------------------------------------------------------------------
-    // resource:2 — Coverage (C4DIC-Coverage)
+    // resource:2 — Coverage (Shc2InsuranceCardCoverage + C4DIC-Coverage)
     // -------------------------------------------------------------------------
-    b.ws(m, b",{\"fullUrl\":\"resource:2\",\"resource\":{\"resourceType\":\"Coverage\",\"id\":\"2\",\"meta\":{\"profile\":[\"");
+    b.ws(
+        m,
+        b",{\"fullUrl\":\"resource:2\",\"resource\":{\"resourceType\":\"Coverage\",\"id\":\"2\",\"meta\":{\"lastUpdated\":",
+    );
+    b.wjstr(m, last_updated);
+    b.ws(m, b",\"profile\":[\"");
+    b.ws(m, SHC2_COV_PROFILE);
+    b.ws(m, b"\",\"");
     b.ws(m, C4DIC_COV_PROFILE);
     b.ws(m, b"\"]}");
 
-    let has_sub_name = !card.member.subscriber_name.is_empty();
-    let has_pbm = card.pharmacy.present && !card.pharmacy.pbm_name.is_empty();
-    let has_pcp = !card.pcp_name.is_empty() || !card.pcp_phone.is_empty();
-    let has_card_note = !card.card_note.is_empty();
-    if has_sub_name || has_pbm || has_pcp || has_card_note {
-        b.ws(m, b",\"extension\":[");
-        let mut first = true;
-        if has_sub_name {
-            b.ws(m, b"{\"url\":\"");
-            b.ws(m, EXT_SUBSCRIBER_NAME);
-            b.ws(m, b"\",\"valueString\":");
-            b.wjstr(m, text_buf.slice_ref(card.member.subscriber_name));
-            b.wb(m, b'}');
-            first = false;
-        }
-        if has_pbm {
-            if !first {
-                b.wb(m, b',');
-            }
-            b.ws(m, b"{\"url\":\"");
-            b.ws(m, EXT_PBM_NAME);
-            b.ws(m, b"\",\"valueString\":");
-            b.wjstr(m, text_buf.slice_ref(card.pharmacy.pbm_name));
-            b.wb(m, b'}');
-            first = false;
-        }
-        if has_pcp {
-            if !first {
-                b.wb(m, b',');
-            }
-            b.ws(m, b"{\"url\":\"");
-            b.ws(m, EXT_PCP);
-            b.ws(m, b"\",\"extension\":[");
-            let mut pf = true;
-            if !card.pcp_name.is_empty() {
-                b.ws(m, b"{\"url\":\"name\",\"valueString\":");
-                b.wjstr(m, text_buf.slice_ref(card.pcp_name));
-                b.wb(m, b'}');
-                pf = false;
-            }
-            if !card.pcp_phone.is_empty() {
-                if !pf {
-                    b.wb(m, b',');
-                }
-                b.ws(m, b"{\"url\":\"phone\",\"valueString\":");
-                b.wjstr(m, text_buf.slice_ref(card.pcp_phone));
-                b.wb(m, b'}');
-            }
-            b.ws(m, b"]}");
-            first = false;
-        }
-        if has_card_note {
-            if !first {
-                b.wb(m, b',');
-            }
-            b.ws(m, b"{\"url\":\"");
-            b.ws(m, EXT_CARD_NOTE);
-            b.ws(m, b"\",\"valueString\":");
-            b.wjstr(m, text_buf.slice_ref(card.card_note));
-            b.wb(m, b'}');
-        }
-        b.wb(m, b']');
+    if !card.card_note.is_empty() {
+        b.ws(m, b",\"extension\":[{\"url\":\"");
+        b.ws(m, EXT_C4DIC_ADDL_CARD_INFO);
+        b.ws(m, b"\",\"valueAnnotation\":{\"text\":");
+        b.wjstr(m, text_buf.slice_ref(card.card_note));
+        b.ws(m, b"}}]");
     }
+
+    b.ws(m, b",\"identifier\":[{\"type\":{\"coding\":[{\"system\":\"");
+    b.ws(m, CS_V2_0203);
+    b.ws(m, b"\",\"code\":\"MB\",\"display\":\"Member Number\"}]},\"system\":");
+    b.wjstr(m, member_id_system);
+    b.ws(m, b",\"value\":");
+    b.wjstr(m, text_buf.slice_ref(card.member.member_id));
+    b.ws(m, b",\"assigner\":{\"reference\":\"resource:1\"}}]");
 
     b.ws(m, b",\"status\":\"");
     b.ws(m, status_str(card.status));
     b.ws(m, b"\",\"type\":");
     emit_plan_type_cc(m, &mut b, text_buf, card.plan_type, &card.plan_type_cc);
-    b.ws(m, b",\"subscriberId\":");
+    b.ws(m, b",\"subscriber\":{\"reference\":\"resource:");
+    b.wu(m, subscriber_idx.unwrap_or(0) as u64);
+    b.ws(m, b"\"},\"subscriberId\":");
     b.wjstr(m, text_buf.slice_ref(card.member.subscriber_id));
-    b.ws(m, b",\"beneficiary\":{\"reference\":\"resource:0\"},\"relationship\":");
-    if card.member.relationship == REL_CUSTOM {
-        emit_custom_cc(m, &mut b, text_buf, &card.member.relationship_cc);
-    } else {
-        b.ws(m, b"{\"coding\":[{\"system\":\"");
-        b.ws(m, CS_SUB_REL);
-        let (rel_c, rel_d) = relationship_code_display(card.member.relationship);
-        b.ws(m, b"\",\"code\":\"");
-        b.ws(m, rel_c);
-        b.ws(m, b"\",\"display\":\"");
-        b.ws(m, rel_d);
-        b.ws(m, b"\"}]}");
-    }
+    b.ws(m, b",\"beneficiary\":{\"reference\":\"resource:0\"},\"relationship\":{\"coding\":[{\"system\":\"");
+    b.ws(m, CS_SUB_REL);
+    let (rel_c, rel_d) = relationship_code_display(card.member.relationship);
+    b.ws(m, b"\",\"code\":\"");
+    b.ws(m, rel_c);
+    b.ws(m, b"\",\"display\":\"");
+    b.ws(m, rel_d);
+    b.ws(m, b"\"}]}");
     b.ws(m, b",\"period\":{\"start\":\"");
     b.ws(m, &start_db);
     b.wb(m, b'"');
@@ -613,7 +816,19 @@ pub fn render_bundle<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) ->
     if card.pharmacy.present {
         let mut bin_buf = [0u8; 6];
         format_rx_bin(card.pharmacy.rx_bin, &mut bin_buf)?;
-        emit_cov_class(m, &mut b, &mut first_cls, b"rxbin", b"RX BIN", &bin_buf, None);
+        emit_cov_class(
+            m,
+            &mut b,
+            &mut first_cls,
+            b"rxbin",
+            b"RX BIN",
+            &bin_buf,
+            if card.pharmacy.pbm_name.is_empty() {
+                None
+            } else {
+                Some(text_buf.slice_ref(card.pharmacy.pbm_name))
+            },
+        );
         emit_cov_class(
             m,
             &mut b,
@@ -653,72 +868,23 @@ pub fn render_bundle<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) ->
                 b.wb(m, b',');
             }
             let e = at_cost(&card.cost_sharing, i);
-            let (n_code, _) = network_code_display(e.network);
-            let (k_code, _) = cost_kind_code_display(e.kind);
-
-            b.ws(m, b"{\"extension\":[{\"url\":\"");
-            b.ws(m, EXT_COST_NETWORK);
-            b.ws(m, b"\",\"valueCode\":\"");
-            b.ws(m, n_code);
-            b.ws(m, b"\"},{\"url\":\"");
-            b.ws(m, EXT_COST_KIND);
-            b.ws(m, b"\",\"valueCode\":\"");
-            b.ws(m, k_code);
-            b.ws(m, b"\"}");
-            if !e.note.is_empty() {
-                b.ws(m, b",{\"url\":\"");
-                b.ws(m, EXT_COST_NOTE);
-                b.ws(m, b"\",\"valueString\":");
-                b.wjstr(m, text_buf.slice_ref(e.note));
-                b.wb(m, b'}');
-            }
-            b.ws(m, b"],\"type\":");
-            if e.benefit == BENEFIT_CUSTOM {
-                emit_custom_cc(m, &mut b, text_buf, &e.benefit_cc);
+            b.ws(m, b"{\"type\":");
+            emit_benefit_type_cc(m, &mut b, text_buf, &e, is_plan_limit_benefit(e.benefit));
+            if cost_uses_direct_money(&e) {
+                b.ws(m, b",\"valueMoney\":{\"value\":");
+                emit_cents_decimal(m, &mut b, e.value);
+                b.ws(m, b",\"currency\":\"USD\"}");
             } else {
-                let (b_slug, b_disp, std_code, std_disp) = benefit_meta(e.benefit);
-                b.ws(m, b"{\"coding\":[");
-                if !std_code.is_empty() {
-                    b.ws(m, b"{\"system\":\"");
-                    b.ws(m, CS_COPAY_TYPE);
-                    b.ws(m, b"\",\"code\":\"");
-                    b.ws(m, std_code);
-                    b.ws(m, b"\",\"display\":\"");
-                    b.ws(m, std_disp);
-                    b.ws(m, b"\"},");
+                let mut tmp = Buf::new(m, 160)?;
+                format_c4dic_cost_string(m, &mut tmp, text_buf, &e);
+                if tmp.oom {
+                    return Err(limit("out of memory"));
                 }
-                b.ws(m, b"{\"system\":\"");
-                b.ws(m, CS_BENEFIT_TYPE);
-                b.ws(m, b"\",\"code\":\"");
-                b.ws(m, b_slug);
-                b.ws(m, b"\",\"display\":\"");
-                b.ws(m, b_disp);
-                b.ws(m, b"\"}],\"text\":\"");
-                b.ws(m, b_disp);
-                b.ws(m, b"\"}");
-            }
-
-            match e.kind {
-                KIND_COPAY_CENTS => {
-                    b.ws(m, b",\"valueMoney\":{\"value\":");
-                    emit_cents_decimal(m, &mut b, e.value);
-                    b.ws(m, b",\"currency\":\"USD\"}");
-                }
-                KIND_AMOUNT_DOLLARS => {
-                    b.ws(m, b",\"valueMoney\":{\"value\":");
-                    b.wu(m, e.value as u64);
-                    b.ws(m, b",\"currency\":\"USD\"}");
-                }
-                KIND_NO_CHARGE => {
-                    b.ws(m, b",\"valueMoney\":{\"value\":0,\"currency\":\"USD\"}");
-                }
-                _ => {
-                    b.ws(m, b",\"valueQuantity\":{\"value\":");
-                    b.wu(m, e.value as u64);
-                    b.ws(m, b",\"unit\":\"%\",\"system\":\"");
-                    b.ws(m, CS_UCUM);
-                    b.ws(m, b"\",\"code\":\"%\"}");
-                }
+                b.ws(m, b",\"valueMoney\":{\"extension\":[{\"url\":\"");
+                b.ws(m, EXT_C4DIC_COST_STRING);
+                b.ws(m, b"\",\"valueString\":");
+                b.wjstr(m, tmp.as_slice());
+                b.ws(m, b"}]}");
             }
             b.wb(m, b'}');
         }
@@ -727,10 +893,55 @@ pub fn render_bundle<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) ->
     b.ws(m, b"}}");
 
     // -------------------------------------------------------------------------
-    // resource:3 — Optional InsurancePlan (SBC Benefit Cost-Sharing Summary)
+    // Optional RelatedPerson (non-self Policy Subscriber)
     // -------------------------------------------------------------------------
-    if card.emits_insurance_plan() {
-        b.ws(m, b",{\"fullUrl\":\"resource:3\",\"resource\":{\"resourceType\":\"InsurancePlan\",\"id\":\"3\",\"status\":\"");
+    if let Some(si) = subscriber_idx {
+        b.ws(m, b",{\"fullUrl\":\"resource:");
+        b.wu(m, si as u64);
+        b.ws(m, b"\",\"resource\":{\"resourceType\":\"RelatedPerson\",\"id\":\"");
+        b.wu(m, si as u64);
+        b.ws(m, b"\",\"meta\":{\"profile\":[\"");
+        b.ws(m, SHC2_SUBSCRIBER_PROFILE);
+        b.ws(m, b"\"]},\"patient\":{\"reference\":\"resource:0\"},\"name\":[{\"text\":");
+        b.wjstr(m, text_buf.slice_ref(card.member.subscriber_name));
+        b.ws(m, b"}]}}");
+    }
+
+    // -------------------------------------------------------------------------
+    // Optional Practitioner (Primary Care Provider / PCP)
+    // -------------------------------------------------------------------------
+    if let Some(pi) = pcp_idx {
+        b.ws(m, b",{\"fullUrl\":\"resource:");
+        b.wu(m, pi as u64);
+        b.ws(m, b"\",\"resource\":{\"resourceType\":\"Practitioner\",\"id\":\"");
+        b.wu(m, pi as u64);
+        b.ws(m, b"\",\"meta\":{\"profile\":[\"");
+        b.ws(m, SHC2_PCP_PROFILE);
+        b.ws(m, b"\"]}");
+        if !card.pcp_name.is_empty() {
+            b.ws(m, b",\"name\":[{\"text\":");
+            b.wjstr(m, text_buf.slice_ref(card.pcp_name));
+            b.ws(m, b"}]");
+        }
+        if !card.pcp_phone.is_empty() {
+            b.ws(m, b",\"telecom\":[{\"system\":\"phone\",\"value\":");
+            b.wjstr(m, text_buf.slice_ref(card.pcp_phone));
+            b.ws(m, b",\"use\":\"work\"}]");
+        }
+        b.ws(m, b"}}");
+    }
+
+    // -------------------------------------------------------------------------
+    // Optional InsurancePlan (SBC Benefit Cost-Sharing Summary)
+    // -------------------------------------------------------------------------
+    if let Some(pli) = plan_idx {
+        b.ws(m, b",{\"fullUrl\":\"resource:");
+        b.wu(m, pli as u64);
+        b.ws(m, b"\",\"resource\":{\"resourceType\":\"InsurancePlan\",\"id\":\"");
+        b.wu(m, pli as u64);
+        b.ws(m, b"\",\"meta\":{\"profile\":[\"");
+        b.ws(m, SHC2_PLAN_PROFILE);
+        b.ws(m, b"\"]},\"status\":\"");
         b.ws(m, insurance_plan_status_str(card.status));
         b.ws(m, b"\",\"type\":[");
         emit_plan_type_cc(m, &mut b, text_buf, card.plan_type, &card.plan_type_cc);
@@ -752,8 +963,7 @@ pub fn render_bundle<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) ->
         // generalCost: deductible-ind(10), deductible-fam(11), oop-max-ind(12), oop-max-fam(13)
         let mut has_general = false;
         for i in 0..card.ncost as usize {
-            let ben = at_cost(&card.cost_sharing, i).benefit;
-            if ben >= 10 && ben < BENEFIT_CUSTOM {
+            if is_plan_limit_benefit(at_cost(&card.cost_sharing, i).benefit) {
                 has_general = true;
                 break;
             }
@@ -763,44 +973,33 @@ pub fn render_bundle<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) ->
             let mut first_g = true;
             for i in 0..card.ncost as usize {
                 let e = at_cost(&card.cost_sharing, i);
-                if e.benefit < 10 || e.benefit >= BENEFIT_CUSTOM {
+                if !is_plan_limit_benefit(e.benefit) {
                     continue;
                 }
                 if !first_g {
                     b.wb(m, b',');
                 }
                 first_g = false;
-                let (b_slug, b_disp, _, _) = benefit_meta(e.benefit);
                 let (_, n_disp) = network_code_display(e.network);
-                b.ws(m, b"{\"type\":{\"coding\":[{\"system\":\"");
-                b.ws(m, CS_BENEFIT_TYPE);
-                b.ws(m, b"\",\"code\":\"");
-                b.ws(m, b_slug);
-                b.ws(m, b"\",\"display\":\"");
-                b.ws(m, b_disp);
-                b.ws(m, b"\"}],\"text\":\"");
-                b.ws(m, b_disp);
-                b.ws(m, b" (");
-                b.ws(m, n_disp);
-                b.ws(m, b")\"}");
-                if e.kind == KIND_AMOUNT_DOLLARS || e.kind == KIND_COPAY_CENTS || e.kind == KIND_NO_CHARGE {
-                    b.ws(m, b",\"cost\":{\"value\":");
-                    match e.kind {
-                        KIND_COPAY_CENTS => emit_cents_decimal(m, &mut b, e.value),
-                        KIND_AMOUNT_DOLLARS => b.wu(m, e.value as u64),
-                        _ => b.wb(m, b'0'),
-                    }
-                    b.ws(m, b",\"currency\":\"USD\"}");
+                b.ws(m, b"{\"type\":");
+                emit_benefit_type_cc(m, &mut b, text_buf, &e, true);
+                b.ws(m, b",\"cost\":{\"value\":");
+                if e.kind == KIND_NO_CHARGE {
+                    b.wb(m, b'0');
+                } else {
+                    emit_cents_decimal(m, &mut b, e.value);
                 }
-                b.ws(m, b",\"comment\":");
+                b.ws(m, b",\"currency\":\"USD\"},\"comment\":");
                 if e.note.is_empty() {
                     b.wjstr(m, n_disp);
                 } else {
-                    // Build "<n_disp>; <note>"
-                    let mut tmp = Buf::new(m, 128)?;
-                    tmp.s(m, n_disp)?;
-                    tmp.s(m, b"; ")?;
-                    tmp.s(m, text_buf.slice_ref(e.note))?;
+                    let mut tmp = Buf::new(m, 160)?;
+                    tmp.ws(m, n_disp);
+                    tmp.ws(m, b"; ");
+                    tmp.ws(m, text_buf.slice_ref(e.note));
+                    if tmp.oom {
+                        return Err(limit("out of memory"));
+                    }
                     b.wjstr(m, tmp.as_slice());
                 }
                 b.wb(m, b'}');
@@ -808,11 +1007,11 @@ pub fn render_bundle<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) ->
             b.wb(m, b']');
         }
 
-        // specificCost: medical (0..=4, 8, 9), pharmacy (5..=7), and other (custom CodeableConcept)
+        // specificCost: medical (0..=4, 8, 9), pharmacy (5..=7), other (custom 15)
         let mut has_specific = false;
         for i in 0..card.ncost as usize {
             let ben = at_cost(&card.cost_sharing, i).benefit;
-            if ben < 10 || ben == BENEFIT_CUSTOM {
+            if !is_plan_limit_benefit(ben) {
                 has_specific = true;
                 break;
             }
@@ -831,14 +1030,21 @@ pub fn render_bundle<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) ->
 
     b.ws(m, b"]}");
 
-    if card.shlink.present {
-        b.ws(m, b",\"shlink\":");
-        emit_shlink_json(m, &mut b, text_buf, &card.shlink);
-        b.wb(m, b'}');
+    if b.oom {
+        return Err(limit("out of memory rendering FHIR bundle"));
     }
 
-    if b.oom {
-        return Err(limit("out of memory rendering FHIR Bundle"));
+    let bundle_bytes = b.as_slice();
+    let mut env = Buf::new(m, bundle_bytes.len().saturating_add(512))?;
+    emit_card_contents_with_shl(
+        m,
+        &mut env,
+        Some(bundle_bytes),
+        text_buf,
+        if card.shlink.present { Some(&card.shlink) } else { None },
+    )?;
+    if env.oom {
+        return Err(limit("out of memory wrapping card contents"));
     }
-    Ok(b.into_slice())
+    Ok(env.into_slice())
 }

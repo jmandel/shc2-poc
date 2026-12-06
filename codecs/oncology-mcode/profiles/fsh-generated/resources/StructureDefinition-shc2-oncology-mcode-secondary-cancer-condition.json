@@ -1,0 +1,360 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-oncology-mcode-secondary-cancer-condition",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-secondary-cancer-condition",
+  "version": "0.1.0",
+  "name": "Shc2OncologyMcodeSecondaryCancerCondition",
+  "title": "SHC2 Oncology mCODE Closed Secondary Cancer Condition",
+  "status": "draft",
+  "description": "Closed derivative of mcode-secondary-cancer-condition linked to the primary cancer via condition-related.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Condition",
+  "baseDefinition": "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-secondary-cancer-condition",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Condition.meta.versionId",
+        "path": "Condition.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Condition.meta.lastUpdated",
+        "path": "Condition.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Condition.meta.source",
+        "path": "Condition.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Condition.meta.security",
+        "path": "Condition.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Condition.meta.tag",
+        "path": "Condition.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Condition.implicitRules",
+        "path": "Condition.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Condition.language",
+        "path": "Condition.language",
+        "max": "0"
+      },
+      {
+        "id": "Condition.text",
+        "path": "Condition.text",
+        "max": "0"
+      },
+      {
+        "id": "Condition.contained",
+        "path": "Condition.contained",
+        "max": "0"
+      },
+      {
+        "id": "Condition.extension",
+        "path": "Condition.extension",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "url"
+            }
+          ],
+          "ordered": false,
+          "rules": "closed"
+        },
+        "min": 1
+      },
+      {
+        "id": "Condition.extension:assertedDate",
+        "path": "Condition.extension",
+        "sliceName": "assertedDate",
+        "max": "0"
+      },
+      {
+        "id": "Condition.extension:histologyMorphologyBehavior",
+        "path": "Condition.extension",
+        "sliceName": "histologyMorphologyBehavior",
+        "max": "0"
+      },
+      {
+        "id": "Condition.extension:relatedPrimaryCancerCondition",
+        "path": "Condition.extension",
+        "sliceName": "relatedPrimaryCancerCondition",
+        "min": 1
+      },
+      {
+        "id": "Condition.extension:relatedPrimaryCancerCondition.value[x]",
+        "path": "Condition.extension.value[x]",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-primary-cancer-condition"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Condition.extension:relatedPrimaryCancerCondition.value[x].reference",
+        "path": "Condition.extension.value[x].reference",
+        "min": 1
+      },
+      {
+        "id": "Condition.extension:relatedPrimaryCancerCondition.value[x].type",
+        "path": "Condition.extension.value[x].type",
+        "max": "0"
+      },
+      {
+        "id": "Condition.extension:relatedPrimaryCancerCondition.value[x].identifier",
+        "path": "Condition.extension.value[x].identifier",
+        "max": "0"
+      },
+      {
+        "id": "Condition.extension:relatedPrimaryCancerCondition.value[x].display",
+        "path": "Condition.extension.value[x].display",
+        "max": "0"
+      },
+      {
+        "id": "Condition.modifierExtension",
+        "path": "Condition.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Condition.identifier",
+        "path": "Condition.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Condition.clinicalStatus",
+        "path": "Condition.clinicalStatus",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "active",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Condition.verificationStatus",
+        "path": "Condition.verificationStatus",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "confirmed",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Condition.category",
+        "path": "Condition.category",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "pattern",
+              "path": "$this"
+            }
+          ],
+          "rules": "closed"
+        },
+        "max": "1"
+      },
+      {
+        "id": "Condition.category:us-core",
+        "path": "Condition.category",
+        "sliceName": "us-core",
+        "max": "1",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "problem-list-item",
+              "system": "http://terminology.hl7.org/CodeSystem/condition-category"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Condition.category:screening-assessment",
+        "path": "Condition.category",
+        "sliceName": "screening-assessment",
+        "max": "0"
+      },
+      {
+        "id": "Condition.severity",
+        "path": "Condition.severity",
+        "max": "0"
+      },
+      {
+        "id": "Condition.code",
+        "path": "Condition.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Condition.bodySite",
+        "path": "Condition.bodySite",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Condition.bodySite.extension",
+        "path": "Condition.bodySite.extension",
+        "max": "0"
+      },
+      {
+        "id": "Condition.bodySite.extension:locationQualifier",
+        "path": "Condition.bodySite.extension",
+        "sliceName": "locationQualifier",
+        "max": "0"
+      },
+      {
+        "id": "Condition.bodySite.extension:lateralityQualifier",
+        "path": "Condition.bodySite.extension",
+        "sliceName": "lateralityQualifier",
+        "max": "0"
+      },
+      {
+        "id": "Condition.bodySite.coding",
+        "path": "Condition.bodySite.coding",
+        "max": "4",
+        "type": [
+          {
+            "code": "Coding",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-coding"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Condition.bodySite.text",
+        "path": "Condition.bodySite.text",
+        "min": 1,
+        "maxLength": 64
+      },
+      {
+        "id": "Condition.subject",
+        "path": "Condition.subject",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Condition.subject.reference",
+        "path": "Condition.subject.reference",
+        "min": 1
+      },
+      {
+        "id": "Condition.subject.type",
+        "path": "Condition.subject.type",
+        "max": "0"
+      },
+      {
+        "id": "Condition.subject.identifier",
+        "path": "Condition.subject.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Condition.subject.display",
+        "path": "Condition.subject.display",
+        "max": "0"
+      },
+      {
+        "id": "Condition.encounter",
+        "path": "Condition.encounter",
+        "max": "0"
+      },
+      {
+        "id": "Condition.onset[x]",
+        "path": "Condition.onset[x]",
+        "max": "0"
+      },
+      {
+        "id": "Condition.abatement[x]",
+        "path": "Condition.abatement[x]",
+        "max": "0"
+      },
+      {
+        "id": "Condition.recordedDate",
+        "path": "Condition.recordedDate",
+        "max": "0"
+      },
+      {
+        "id": "Condition.recorder",
+        "path": "Condition.recorder",
+        "max": "0"
+      },
+      {
+        "id": "Condition.asserter",
+        "path": "Condition.asserter",
+        "max": "0"
+      },
+      {
+        "id": "Condition.stage",
+        "path": "Condition.stage",
+        "max": "0"
+      },
+      {
+        "id": "Condition.evidence",
+        "path": "Condition.evidence",
+        "max": "0"
+      },
+      {
+        "id": "Condition.note",
+        "path": "Condition.note",
+        "max": "0"
+      }
+    ]
+  }
+}

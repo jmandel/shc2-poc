@@ -7,5 +7,5 @@ shc2_codec_kit::export_shc_codec! {
     max_pages: 256,
     decode: cied_implant_core::decode,
     encode: cied_implant_core::encode,
-    info: br#"{"abi":"0.2","name":"cied-implant","version":"0.1.0","fhirVersion":"4.0.1","bundleType":"collection","canonical":true,"hasEncode":true,"profileHints":["http://hl7.org/fhir/us/core/StructureDefinition/us-core-implantable-device"],"maxMemoryPages":256}"#,
+    info: br#"{"abi":"0.2","name":"cied-implant","version":"0.1.0","fhirVersion":"4.0.1","bundleType":"collection","canonical":true,"hasEncode":true,"profileHints":["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-bundle","http://hl7.org/fhir/us/core/StructureDefinition/us-core-implantable-device","http://hl7.org/fhir/us/core/StructureDefinition/us-core-patient"],"maxMemoryPages":256}"#,
 }

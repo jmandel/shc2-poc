@@ -1,4 +1,4 @@
-//! Canonical bit-packed wire format v1 for `cied-implant` using `shc2-codec-kit::strpool` (`Deflate8k`).
+//! Canonical bit-packed wire format for `cied-implant` using `shc2-codec-kit::strpool` (`Deflate8k`).
 //! Wire layout: `[header byte][strpool section][MSB-first structured bitstream]`.
 
 use crate::model::*;
@@ -124,6 +124,121 @@ fn read_cc<M: Mem>(
 }
 
 #[inline(never)]
+fn write_device_extra(
+    w: &mut BitWriter,
+    str_pool: &mut StrPoolWriter,
+    buf: &Buf,
+    ex: &DeviceUsCoreExtra,
+) -> R<()> {
+    if !ex.has_udi && ex.has_udi_hr {
+        return Err(malformed("udiCarrier.carrierHRF requires deviceIdentifier"));
+    }
+    w.write_bit(ex.has_udi)?;
+    if ex.has_udi {
+        w.write_bit(ex.has_udi_hr)?;
+    }
+    w.write_bit(ex.has_distinct_id)?;
+    w.write_bit(ex.has_mfr_date)?;
+    w.write_bit(ex.has_exp_date)?;
+    w.write_bit(ex.has_lot_number)?;
+    if ex.has_mfr_date {
+        if ex.mfr_date_days > MAX_DATE_DAYS {
+            return Err(malformed("device manufactureDate out of range"));
+        }
+        w.write_bits(ex.mfr_date_days as u64, 17)?;
+    }
+    if ex.has_exp_date {
+        if ex.exp_date_days > MAX_DATE_DAYS {
+            return Err(malformed("device expirationDate out of range"));
+        }
+        w.write_bits(ex.exp_date_days as u64, 17)?;
+    }
+    if ex.has_udi {
+        push_text(str_pool, buf.slice_ref(ex.udi_di), MAX_UDI_DI_LEN)?;
+        if ex.has_udi_hr {
+            push_text(str_pool, buf.slice_ref(ex.udi_hr), MAX_UDI_HR_LEN)?;
+        }
+    }
+    if ex.has_distinct_id {
+        push_text(str_pool, buf.slice_ref(ex.distinct_id), MAX_DISTINCT_ID_LEN)?;
+    }
+    if ex.has_lot_number {
+        push_text(str_pool, buf.slice_ref(ex.lot_number), MAX_LOT_LEN)?;
+    }
+    Ok(())
+}
+
+#[inline(never)]
+fn read_device_extra<M: Mem>(
+    r: &mut BitReader<'_>,
+    str_pool: &mut StrPoolReader<'_>,
+    m: &mut M,
+    buf: &mut Buf,
+) -> R<DeviceUsCoreExtra> {
+    let has_udi = r.read_bit()?;
+    let has_udi_hr = if has_udi { r.read_bit()? } else { false };
+    let has_distinct_id = r.read_bit()?;
+    let has_mfr_date = r.read_bit()?;
+    let has_exp_date = r.read_bit()?;
+    let has_lot_number = r.read_bit()?;
+
+    let mfr_date_days = if has_mfr_date {
+        let d = r.read_bits(17)? as u32;
+        if d > MAX_DATE_DAYS {
+            return Err(malformed("device manufactureDate out of range"));
+        }
+        d
+    } else {
+        0
+    };
+    let exp_date_days = if has_exp_date {
+        let d = r.read_bits(17)? as u32;
+        if d > MAX_DATE_DAYS {
+            return Err(malformed("device expirationDate out of range"));
+        }
+        d
+    } else {
+        0
+    };
+    let (udi_di, udi_hr) = if has_udi {
+        let di = pull_text(str_pool, m, buf, MAX_UDI_DI_LEN)?;
+        let hr = if has_udi_hr {
+            pull_text(str_pool, m, buf, MAX_UDI_HR_LEN)?
+        } else {
+            StrRef::EMPTY
+        };
+        (di, hr)
+    } else {
+        (StrRef::EMPTY, StrRef::EMPTY)
+    };
+    let distinct_id = if has_distinct_id {
+        pull_text(str_pool, m, buf, MAX_DISTINCT_ID_LEN)?
+    } else {
+        StrRef::EMPTY
+    };
+    let lot_number = if has_lot_number {
+        pull_text(str_pool, m, buf, MAX_LOT_LEN)?
+    } else {
+        StrRef::EMPTY
+    };
+
+    Ok(DeviceUsCoreExtra {
+        has_udi,
+        udi_di,
+        has_udi_hr,
+        udi_hr,
+        has_distinct_id,
+        distinct_id,
+        has_mfr_date,
+        mfr_date_days,
+        has_exp_date,
+        exp_date_days,
+        has_lot_number,
+        lot_number,
+    })
+}
+
+#[inline(never)]
 pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
     let header: u8 = (FORMAT_VERSION << 4)
         | ((model.settings.present as u8) << 3)
@@ -134,17 +249,35 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
     let mut str_pool = StrPoolWriter::new(pool_raw);
     let mut w = BitWriter::new(m, 512)?;
 
-    // 1. Patient
+    // 0. Optional Bundle Metadata (identifier, timestamp)
+    w.write_bit(model.has_bundle_ident)?;
+    if model.has_bundle_ident {
+        w.write_bit(model.has_bundle_ident_system)?;
+        if model.has_bundle_ident_system {
+            push_text(&mut str_pool, model.text.slice_ref(model.bundle_ident_system), MAX_IDENT_LEN)?;
+        }
+        push_text(&mut str_pool, model.text.slice_ref(model.bundle_ident_value), MAX_IDENT_LEN)?;
+    }
+    w.write_bit(model.has_bundle_timestamp)?;
+    if model.has_bundle_timestamp {
+        let ts = model.text.slice_ref(model.bundle_timestamp);
+        validate_fhir_instant(ts)?;
+        push_text(&mut str_pool, ts, MAX_TIMESTAMP_LEN)?;
+    }
+
+    // 1. Patient (US Core Patient: identifier, name, gender, birthDate)
     let p = &model.patient;
     if p.ngiven < 1 || p.ngiven as usize > MAX_GIVEN {
         return Err(malformed("invalid patient.given count"));
     }
-    if p.birth_days > MAX_DATE_DAYS || p.gender > 4 {
+    if p.birth_days > MAX_DATE_DAYS || p.gender > 3 {
         return Err(malformed("invalid patient demographics"));
     }
     w.write_bits((p.ngiven - 1) as u64, 2)?;
     w.write_bits(p.birth_days as u64, 17)?;
-    w.write_bits(p.gender as u64, 3)?;
+    w.write_bits(p.gender as u64, 2)?;
+    push_text(&mut str_pool, model.text.slice_ref(p.ident_system), MAX_IDENT_LEN)?;
+    push_text(&mut str_pool, model.text.slice_ref(p.ident_value), MAX_IDENT_LEN)?;
     push_text(&mut str_pool, model.text.slice_ref(p.family), MAX_NAME_LEN)?;
     for i in 0..p.ngiven as usize {
         push_text(&mut str_pool, model.text.slice_ref(at(&p.given, i)), MAX_NAME_LEN)?;
@@ -163,8 +296,6 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
     w.write_bits(g.mfr_code as u64, 3)?;
     w.write_bits(g.implant_days as u64, 17)?;
     w.write_bits(g.implant_site as u64, 3)?;
-    w.write_bit(g.has_udi_di)?;
-    w.write_bit(g.has_udi_hr)?;
     w.write_bit(g.has_center)?;
     w.write_bit(g.ep.present)?;
     if g.ep.present {
@@ -185,12 +316,7 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
     }
     push_text(&mut str_pool, model.text.slice_ref(g.model), MAX_MODEL_LEN)?;
     push_text(&mut str_pool, model.text.slice_ref(g.serial_number), MAX_SERIAL_LEN)?;
-    if g.has_udi_di {
-        push_text(&mut str_pool, model.text.slice_ref(g.udi_di), MAX_UDI_DI_LEN)?;
-    }
-    if g.has_udi_hr {
-        push_text(&mut str_pool, model.text.slice_ref(g.udi_hr), MAX_UDI_HR_LEN)?;
-    }
+    write_device_extra(&mut w, &mut str_pool, &model.text, &g.extra)?;
     if g.has_center {
         push_text(&mut str_pool, model.text.slice_ref(g.implanting_center), MAX_CENTER_LEN)?;
     }
@@ -222,13 +348,13 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
     }
     if ms.has_max_field {
         if ms.max_field_tenths < 1 || ms.max_field_tenths > 70 {
-            return Err(malformed("mriSafety.maxFieldTeslaTenths out of range"));
+            return Err(malformed("max static magnetic field out of range"));
         }
         w.write_bits((ms.max_field_tenths - 1) as u64, 7)?;
     }
     if ms.has_max_sar {
         if ms.max_sar_tenths < 1 || ms.max_sar_tenths > 100 {
-            return Err(malformed("mriSafety.maxSarTenthWPerKg out of range"));
+            return Err(malformed("max whole-body SAR out of range"));
         }
         w.write_bits((ms.max_sar_tenths - 1) as u64, 7)?;
     }
@@ -285,6 +411,7 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
         }
         push_text(&mut str_pool, model.text.slice_ref(l.model), MAX_MODEL_LEN)?;
         push_text(&mut str_pool, model.text.slice_ref(l.serial_number), MAX_SERIAL_LEN)?;
+        write_device_extra(&mut w, &mut str_pool, &model.text, &l.extra)?;
     }
 
     // 5. Programmed Settings
@@ -314,25 +441,25 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
         }
         if s.has_upper_track {
             if s.upper_track_bpm < 80 || s.upper_track_bpm > 220 {
-                return Err(malformed("upperTrackBpm out of range"));
+                return Err(malformed("upper tracking rate out of range"));
             }
             w.write_bits((s.upper_track_bpm - 80) as u64, 8)?;
         }
         if s.has_upper_sensor {
             if s.upper_sensor_bpm < 80 || s.upper_sensor_bpm > 220 {
-                return Err(malformed("upperSensorBpm out of range"));
+                return Err(malformed("upper sensor rate out of range"));
             }
             w.write_bits((s.upper_sensor_bpm - 80) as u64, 8)?;
         }
         if s.has_vt_zone {
             if s.vt_zone_bpm < 100 || s.vt_zone_bpm > 260 {
-                return Err(malformed("vtZoneBpm out of range"));
+                return Err(malformed("VT zone rate out of range"));
             }
             w.write_bits((s.vt_zone_bpm - 100) as u64, 8)?;
         }
         if s.has_vf_zone {
             if s.vf_zone_bpm < 150 || s.vf_zone_bpm > 300 {
-                return Err(malformed("vfZoneBpm out of range"));
+                return Err(malformed("VF zone rate out of range"));
             }
             w.write_bits((s.vf_zone_bpm - 150) as u64, 8)?;
         }
@@ -359,19 +486,19 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
         }
         if ig.has_battery_pct {
             if ig.battery_pct > 100 {
-                return Err(malformed("batteryPct out of range"));
+                return Err(malformed("battery percentage out of range"));
             }
             w.write_bits(ig.battery_pct as u64, 7)?;
         }
         if ig.has_battery_yr {
             if ig.battery_yr_tenths > 250 {
-                return Err(malformed("batteryYearsRemainingTenths out of range"));
+                return Err(malformed("battery longevity out of range"));
             }
             w.write_bits(ig.battery_yr_tenths as u64, 8)?;
         }
         if ig.has_atrial_burden {
             if ig.atrial_burden_pct > 100 {
-                return Err(malformed("atrialBurdenPct out of range"));
+                return Err(malformed("atrial burden out of range"));
             }
             w.write_bits(ig.atrial_burden_pct as u64, 7)?;
         }
@@ -396,19 +523,19 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
             }
             if lm.has_impedance {
                 if lm.impedance_ohms < 100 || lm.impedance_ohms > 3000 {
-                    return Err(malformed("impedanceOhms out of range"));
+                    return Err(malformed("lead impedance out of range"));
                 }
                 w.write_bits((lm.impedance_ohms - 100) as u64, 12)?;
             }
             if lm.has_threshold {
                 if lm.threshold_tenths_v < 1 || lm.threshold_tenths_v > 100 {
-                    return Err(malformed("thresholdTenthsV out of range"));
+                    return Err(malformed("lead pacing threshold out of range"));
                 }
                 w.write_bits((lm.threshold_tenths_v - 1) as u64, 7)?;
             }
             if lm.has_sensing {
                 if lm.sensing_tenths_mv < 1 || lm.sensing_tenths_mv > 350 {
-                    return Err(malformed("sensingTenthsMv out of range"));
+                    return Err(malformed("lead sensing amplitude out of range"));
                 }
                 w.write_bits((lm.sensing_tenths_mv - 1) as u64, 9)?;
             }
@@ -479,13 +606,34 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
     let mut r = BitReader::new(rest);
     let mut model = CiedModel::new(m)?;
 
+    // 0. Optional Bundle Metadata
+    let has_bundle_ident = r.read_bit()?;
+    if has_bundle_ident {
+        model.has_bundle_ident = true;
+        let has_sys = r.read_bit()?;
+        if has_sys {
+            model.has_bundle_ident_system = true;
+            model.bundle_ident_system = pull_text(&mut str_pool, m, &mut model.text, MAX_IDENT_LEN)?;
+        }
+        model.bundle_ident_value = pull_text(&mut str_pool, m, &mut model.text, MAX_IDENT_LEN)?;
+    }
+    let has_bundle_timestamp = r.read_bit()?;
+    if has_bundle_timestamp {
+        model.has_bundle_timestamp = true;
+        let ts = pull_text(&mut str_pool, m, &mut model.text, MAX_TIMESTAMP_LEN)?;
+        validate_fhir_instant(model.text.slice_ref(ts))?;
+        model.bundle_timestamp = ts;
+    }
+
     // 1. Patient
     let ngiven = (r.read_bits(2)? as u8) + 1;
     let birth_days = r.read_bits(17)? as u32;
-    let gender = r.read_bits(3)? as u8;
-    if birth_days > MAX_DATE_DAYS || gender > 4 {
+    let gender = r.read_bits(2)? as u8;
+    if birth_days > MAX_DATE_DAYS || gender > 3 {
         return Err(malformed("invalid patient fields"));
     }
+    model.patient.ident_system = pull_text(&mut str_pool, m, &mut model.text, MAX_IDENT_LEN)?;
+    model.patient.ident_value = pull_text(&mut str_pool, m, &mut model.text, MAX_IDENT_LEN)?;
     model.patient.family = pull_text(&mut str_pool, m, &mut model.text, MAX_NAME_LEN)?;
     model.patient.ngiven = ngiven;
     for i in 0..ngiven as usize {
@@ -500,8 +648,6 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
     let mfr_code = r.read_bits(3)? as u8;
     let implant_days = r.read_bits(17)? as u32;
     let implant_site = r.read_bits(3)? as u8;
-    let has_udi_di = r.read_bit()?;
-    let has_udi_hr = r.read_bit()?;
     let has_center = r.read_bit()?;
     let has_ep = r.read_bit()?;
     let has_ep_phone = if has_ep { r.read_bit()? } else { false };
@@ -533,15 +679,8 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
     }
     model.generator.model = pull_text(&mut str_pool, m, &mut model.text, MAX_MODEL_LEN)?;
     model.generator.serial_number = pull_text(&mut str_pool, m, &mut model.text, MAX_SERIAL_LEN)?;
+    model.generator.extra = read_device_extra(&mut r, &mut str_pool, m, &mut model.text)?;
     model.generator.implant_days = implant_days;
-    if has_udi_di {
-        model.generator.has_udi_di = true;
-        model.generator.udi_di = pull_text(&mut str_pool, m, &mut model.text, MAX_UDI_DI_LEN)?;
-    }
-    if has_udi_hr {
-        model.generator.has_udi_hr = true;
-        model.generator.udi_hr = pull_text(&mut str_pool, m, &mut model.text, MAX_UDI_HR_LEN)?;
-    }
     if has_center {
         model.generator.has_center = true;
         model.generator.implanting_center = pull_text(&mut str_pool, m, &mut model.text, MAX_CENTER_LEN)?;
@@ -581,7 +720,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
     if has_max_field {
         let v = r.read_bits(7)? as u8;
         if v > 69 {
-            return Err(malformed("maxFieldTeslaTenths out of range"));
+            return Err(malformed("max static magnetic field out of range"));
         }
         model.mri_safety.has_max_field = true;
         model.mri_safety.max_field_tenths = v + 1;
@@ -589,7 +728,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
     if has_max_sar {
         let v = r.read_bits(7)? as u8;
         if v > 99 {
-            return Err(malformed("maxSarTenthWPerKg out of range"));
+            return Err(malformed("max whole-body SAR out of range"));
         }
         model.mri_safety.has_max_sar = true;
         model.mri_safety.max_sar_tenths = v + 1;
@@ -660,6 +799,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
         };
         let lmodel = pull_text(&mut str_pool, m, &mut model.text, MAX_MODEL_LEN)?;
         let lserial = pull_text(&mut str_pool, m, &mut model.text, MAX_SERIAL_LEN)?;
+        let lextra = read_device_extra(&mut r, &mut str_pool, m, &mut model.text)?;
         put(
             &mut model.leads,
             i,
@@ -674,6 +814,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
                 mfr_custom: lmfr_custom,
                 model: lmodel,
                 serial_number: lserial,
+                extra: lextra,
                 implant_days: limplant_days,
                 polarity,
                 polarity_cc,
@@ -714,7 +855,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
         if has_upper_track {
             let v = r.read_bits(8)? as u8;
             if v > 140 {
-                return Err(malformed("upperTrackBpm out of range"));
+                return Err(malformed("upper tracking rate out of range"));
             }
             model.settings.has_upper_track = true;
             model.settings.upper_track_bpm = v + 80;
@@ -722,7 +863,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
         if has_upper_sensor {
             let v = r.read_bits(8)? as u8;
             if v > 140 {
-                return Err(malformed("upperSensorBpm out of range"));
+                return Err(malformed("upper sensor rate out of range"));
             }
             model.settings.has_upper_sensor = true;
             model.settings.upper_sensor_bpm = v + 80;
@@ -730,7 +871,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
         if has_vt_zone {
             let v = r.read_bits(8)? as u16;
             if v > 160 {
-                return Err(malformed("vtZoneBpm out of range"));
+                return Err(malformed("VT zone rate out of range"));
             }
             model.settings.has_vt_zone = true;
             model.settings.vt_zone_bpm = v + 100;
@@ -738,7 +879,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
         if has_vf_zone {
             let v = r.read_bits(8)? as u16;
             if v > 150 {
-                return Err(malformed("vfZoneBpm out of range"));
+                return Err(malformed("VF zone rate out of range"));
             }
             model.settings.has_vf_zone = true;
             model.settings.vf_zone_bpm = v + 150;
@@ -771,7 +912,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
         if has_battery_pct {
             let v = r.read_bits(7)? as u8;
             if v > 100 {
-                return Err(malformed("batteryPct out of range"));
+                return Err(malformed("battery percentage out of range"));
             }
             model.interrogation.has_battery_pct = true;
             model.interrogation.battery_pct = v;
@@ -779,7 +920,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
         if has_battery_yr {
             let v = r.read_bits(8)? as u8;
             if v > 250 {
-                return Err(malformed("batteryYearsRemainingTenths out of range"));
+                return Err(malformed("battery longevity out of range"));
             }
             model.interrogation.has_battery_yr = true;
             model.interrogation.battery_yr_tenths = v;
@@ -787,7 +928,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
         if has_atrial_burden {
             let v = r.read_bits(7)? as u8;
             if v > 100 {
-                return Err(malformed("atrialBurdenPct out of range"));
+                return Err(malformed("atrial burden out of range"));
             }
             model.interrogation.has_atrial_burden = true;
             model.interrogation.atrial_burden_pct = v;
@@ -800,9 +941,9 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
             let chamber = r.read_bits(3)? as u8;
             let has_imp = r.read_bit()?;
             let has_thr = r.read_bit()?;
-            let has_sen = r.read_bit()?;
+            let has_sns = r.read_bit()?;
             if !valid_enum_or_custom(chamber, CHAMBER_MAX_BUILTIN, CHAMBER_CUSTOM)
-                || (!has_imp && !has_thr && !has_sen)
+                || (!has_imp && !has_thr && !has_sns)
             {
                 return Err(malformed("invalid lead measurement"));
             }
@@ -811,52 +952,54 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
             } else {
                 CustomCc::default()
             };
+            // Reject duplicate chambers across measurements
             for prev in 0..i {
-                if let Some(p) = model.interrogation.measurements.get(prev) {
-                    if chambers_equal(
-                        &model.text,
-                        &model.codings,
-                        p.chamber,
-                        p.chamber_cc,
-                        chamber,
-                        chamber_cc,
-                    ) {
-                        return Err(malformed("duplicate chamber in leadMeasurements"));
-                    }
+                let p = at(&model.interrogation.measurements, prev);
+                if chambers_equal(&model.text, &model.codings, p.chamber, p.chamber_cc, chamber, chamber_cc) {
+                    return Err(malformed("duplicate chamber in leadMeasurements"));
                 }
             }
-            let mut lm = LeadMeasurement {
-                chamber,
-                chamber_cc,
-                has_impedance: has_imp,
-                impedance_ohms: 0,
-                has_threshold: has_thr,
-                threshold_tenths_v: 0,
-                has_sensing: has_sen,
-                sensing_tenths_mv: 0,
-            };
-            if has_imp {
+            let impedance_ohms = if has_imp {
                 let v = r.read_bits(12)? as u16;
                 if v > 2900 {
-                    return Err(malformed("impedanceOhms out of range"));
+                    return Err(malformed("lead impedance out of range"));
                 }
-                lm.impedance_ohms = v + 100;
-            }
-            if has_thr {
+                v + 100
+            } else {
+                0
+            };
+            let threshold_tenths_v = if has_thr {
                 let v = r.read_bits(7)? as u8;
                 if v > 99 {
-                    return Err(malformed("thresholdTenthsV out of range"));
+                    return Err(malformed("lead pacing threshold out of range"));
                 }
-                lm.threshold_tenths_v = v + 1;
-            }
-            if has_sen {
+                v + 1
+            } else {
+                0
+            };
+            let sensing_tenths_mv = if has_sns {
                 let v = r.read_bits(9)? as u16;
                 if v > 349 {
-                    return Err(malformed("sensingTenthsMv out of range"));
+                    return Err(malformed("lead sensing amplitude out of range"));
                 }
-                lm.sensing_tenths_mv = v + 1;
-            }
-            put(&mut model.interrogation.measurements, i, lm);
+                v + 1
+            } else {
+                0
+            };
+            put(
+                &mut model.interrogation.measurements,
+                i,
+                LeadMeasurement {
+                    chamber,
+                    chamber_cc,
+                    has_impedance: has_imp,
+                    impedance_ohms,
+                    has_threshold: has_thr,
+                    threshold_tenths_v,
+                    has_sensing: has_sns,
+                    sensing_tenths_mv,
+                },
+            );
         }
     }
 
@@ -868,9 +1011,9 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
     r.finish()?;
     str_pool.finish()?;
 
-    // Strict canonicality check: guarantees optimal pool mode, exact bit flags, and determinism.
-    let reenc = encode_wire(m, &model)?;
-    if reenc != input {
+    // Enforce strict canonicality via deterministic re-encode comparison
+    let canonical = encode_wire(m, &model)?;
+    if canonical != input {
         return Err(malformed("non-canonical wire encoding"));
     }
 
