@@ -1,22 +1,35 @@
 /**
- * Validation, reference pure-integer HL7 CGM IG 1.0.0 metrics, and FHIR R4 Bundle
- * extraction/helpers for the cgm-agp codec.
+ * Reference pure-integer HL7 CGM IG 1.0.0 metrics, builders, and FHIR R4 Bundle
+ * helpers for the Full FHIR Lockdown `cgm-agp` codec.
  */
 
-import type { AdministrativeGender, CgmRecord, CgmSummaryMetrics, Identifier } from "./model.d.ts";
+import type {
+  AdministrativeGender,
+  CgmCardContents,
+  CgmSummaryMetrics,
+  Shc2CgmAgpBundle,
+  Shc2CgmAgpBundleEntry,
+  Shc2CgmAgpDevice,
+  Shc2CgmAgpPatient,
+  Shc2CgmAgpSensorReading,
+  Shc2CgmIdentifier,
+  Shc2CgmUdiCarrier,
+  ShlInput,
+} from "./model.d.ts";
 
 export type {
   AdministrativeGender,
-  CgmDevice,
-  CgmPatient,
-  CgmReading,
-  CgmRecord,
+  CgmCardContents,
   CgmSummaryMetrics,
-  DeviceName,
-  HumanName,
-  Identifier,
+  Shc2CgmAgpBundle,
+  Shc2CgmAgpBundleEntry,
+  Shc2CgmAgpDevice,
+  Shc2CgmAgpPatient,
+  Shc2CgmAgpSensorReading,
+  Shc2CgmIdentifier,
+  Shc2CgmUdiCarrier,
   ShLink,
-  UdiCarrier,
+  ShlInput,
 } from "./model.d.ts";
 
 export const MAX_READINGS = 16_384;
@@ -50,11 +63,9 @@ export const SHC2_CGM_PROFILES = {
   sensorReading: "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading",
 } as const;
 
-const VALID_GENDERS = new Set<AdministrativeGender>(["male", "female", "other", "unknown"]);
-const TE = new TextEncoder();
-
 /** Parse ±HH:MM UTC offset into signed minutes (-720..+840). Rejects -00:00. */
 export function parseUtcOffset(off: string): number | null {
+  if (off === "Z") return 0;
   const m = /^([+-])(\d{2}):(\d{2})$/.exec(off);
   if (!m) return null;
   const sign = m[1] === "-" ? -1 : 1;
@@ -62,7 +73,7 @@ export function parseUtcOffset(off: string): number | null {
   const mm = Number(m[3]);
   if (mm >= 60) return null;
   const total = sign * (hh * 60 + mm);
-  if (total === 0 && sign === -1) return null; // canonical zero offset is +00:00
+  if (total === 0 && sign === -1) return null;
   if (total < -720 || total > 840) return null;
   return total;
 }
@@ -76,77 +87,35 @@ function daysInMonth(y: number, m: number): number {
   return m === 2 && isLeap(y) ? 29 : md[m] ?? 0;
 }
 
-/** Parse YYYY-MM-DD (1900..2099) into days since 1900-01-01, or null. */
-export function parseBirthDate(s: string): number | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  if (!m) return null;
-  const y = Number(m[1]),
-    mo = Number(m[2]),
-    d = Number(m[3]);
-  if (y < 1900 || y > 2099 || mo < 1 || mo > 12 || d < 1 || d > daysInMonth(y, mo)) {
-    return null;
-  }
-  const ms = Date.UTC(y, mo - 1, d) - Date.UTC(1900, 0, 1);
-  return Math.round(ms / 86_400_000);
-}
-
-/** Expand a reading timestamp to the canonical 25-byte FHIR R4 dateTime (`YYYY-MM-DDTHH:MM:SS±HH:MM`). */
-export function toFhirDateTime(ts: string): string {
-  if (ts.length === 22) {
-    return `${ts.slice(0, 16)}:00${ts.slice(16)}`;
-  }
-  return ts;
-}
-
-/**
- * Parse local ISO timestamp matching `timePrecision` and `utcOffset` into
- * local integer ticks since 1970-01-01T00:00:00 (minutes or seconds).
- * In `"minute"` precision, accepts both `YYYY-MM-DDTHH:MM±HH:MM` and `YYYY-MM-DDTHH:MM:00±HH:MM`.
- */
-export function parseLocalTimestamp(
+/** Parse strict FHIR R4 dateTime (`YYYY-MM-DDTHH:MM:SS(Z|±HH:MM)`) into local seconds since 1970, seconds, and offsetMin. */
+export function parseFhirDateTimeSecs(
   s: string,
-  precision: "minute" | "second",
-  expectedOffset: string,
-): number | null {
-  const m22 = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})([+-]\d{2}:\d{2})$/.exec(s);
-  const m25 = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})([+-]\d{2}:\d{2})$/.exec(s);
-  let y: number, mo: number, d: number, hh: number, mi: number, ss: number, off: string;
-  if (precision === "second") {
-    if (!m25) return null;
-    y = Number(m25[1]);
-    mo = Number(m25[2]);
-    d = Number(m25[3]);
-    hh = Number(m25[4]);
-    mi = Number(m25[5]);
-    ss = Number(m25[6]);
-    off = m25[7]!;
-  } else if (m22) {
-    y = Number(m22[1]);
-    mo = Number(m22[2]);
-    d = Number(m22[3]);
-    hh = Number(m22[4]);
-    mi = Number(m22[5]);
-    ss = 0;
-    off = m22[6]!;
-  } else if (m25) {
-    y = Number(m25[1]);
-    mo = Number(m25[2]);
-    d = Number(m25[3]);
-    hh = Number(m25[4]);
-    mi = Number(m25[5]);
-    ss = Number(m25[6]);
-    if (ss !== 0) return null;
-    off = m25[7]!;
-  } else {
-    return null;
-  }
-  if (off !== expectedOffset) return null;
-  if (y < 1970 || y > 2099 || mo < 1 || mo > 12 || d < 1 || d > daysInMonth(y, mo)) {
-    return null;
-  }
+): { secs: number; sec: number; offsetMin: number } | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(Z|[+-]\d{2}:\d{2})$/.exec(s);
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const hh = Number(m[4]);
+  const mi = Number(m[5]);
+  const ss = Number(m[6]);
+  const offsetMin = parseUtcOffset(m[7]!);
+  if (offsetMin === null) return null;
+  if (y < 1970 || y > 2099 || mo < 1 || mo > 12 || d < 1 || d > daysInMonth(y, mo)) return null;
   if (hh > 23 || mi > 59 || ss > 59) return null;
-  const utcMs = Date.UTC(y, mo - 1, d, hh, mi, ss);
-  return precision === "minute" ? Math.floor(utcMs / 60_000) : Math.floor(utcMs / 1000);
+  const secs = Math.floor(Date.UTC(y, mo - 1, d, hh, mi, ss) / 1000);
+  return { secs, sec: ss, offsetMin };
+}
+
+export function formatUtcOffset(offMin: number): string {
+  const sign = offMin < 0 ? "-" : "+";
+  const abs = Math.abs(offMin);
+  return `${sign}${String(Math.floor(abs / 60)).padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}`;
+}
+
+export function canonicalFhirDateTime(ts: string): string {
+  if (ts.endsWith("Z")) return `${ts.slice(0, -1)}+00:00`;
+  return ts;
 }
 
 /** Integer square root of a non-negative BigInt (exact floor(sqrt(n))). */
@@ -161,189 +130,98 @@ export function isqrtBigInt(n: bigint): bigint {
   return x;
 }
 
-function validateIdentifier(id: Identifier, label: string, errs: string[]) {
-  if (!id || typeof id !== "object") {
-    errs.push(`${label} must be an object`);
-    return;
-  }
-  const vlen = typeof id.value === "string" ? TE.encode(id.value).length : 0;
-  if (vlen < 1 || vlen > 256) errs.push(`${label}.value must be 1..256 bytes`);
-  if (id.system !== undefined) {
-    const slen = typeof id.system === "string" ? TE.encode(id.system).length : 0;
-    if (slen < 1 || slen > 256) errs.push(`${label}.system must be 1..256 bytes`);
-  }
+export function unwrapBundle(input: CgmCardContents | Shc2CgmAgpBundle): Shc2CgmAgpBundle {
+  return "bundle" in input ? input.bundle : input;
 }
 
-/** Validate a CgmRecord and return an array of error strings (empty = valid). */
-export function validateCgmRecord(rec: CgmRecord): string[] {
-  const errs: string[] = [];
-  if (!rec || typeof rec !== "object") return ["record must be an object"];
-  if (rec.identifier !== undefined) {
-    validateIdentifier(rec.identifier, "identifier", errs);
+/** Extract raw LOINC 99504-3 glucose readings from a `CgmCardContents` or `Shc2CgmAgpBundle`. */
+export function extractReadings(
+  input: CgmCardContents | Shc2CgmAgpBundle,
+): Array<{ time: string; mgdl: number }> {
+  const bundle = unwrapBundle(input);
+  const out: Array<{ time: string; mgdl: number }> = [];
+  for (const e of bundle.entry) {
+    const r = e.resource;
+    if (
+      r.resourceType === "Observation" &&
+      r.code?.coding?.[0]?.system === LOINC_SYSTEM &&
+      r.code?.coding?.[0]?.code === "99504-3"
+    ) {
+      const reading = r as Shc2CgmAgpSensorReading;
+      out.push({ time: reading.effectiveDateTime, mgdl: reading.valueQuantity.value });
+    }
   }
-  if (rec.timestamp !== undefined) {
-    const okDate = parseBirthDate(rec.timestamp) !== null;
-    const okInst =
-      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(rec.timestamp) &&
-      rec.timestamp.length <= 64;
-    if (!okDate && !okInst) errs.push(`invalid timestamp: ${rec.timestamp}`);
-  }
-  if (parseUtcOffset(rec.utcOffset) === null) {
-    errs.push(`invalid utcOffset: ${rec.utcOffset}`);
-  }
-  if (rec.timePrecision !== "minute" && rec.timePrecision !== "second") {
-    errs.push(`invalid timePrecision: ${String(rec.timePrecision)}`);
-  }
-  if (
-    !Number.isInteger(rec.nominalIntervalMin) ||
-    rec.nominalIntervalMin < MIN_INTERVAL_MIN ||
-    rec.nominalIntervalMin > MAX_INTERVAL_MIN
-  ) {
-    errs.push(`nominalIntervalMin must be integer ${MIN_INTERVAL_MIN}..${MAX_INTERVAL_MIN}`);
-  }
-  if (!Array.isArray(rec.readings) || rec.readings.length < 1 || rec.readings.length > MAX_READINGS) {
-    errs.push(`readings must have 1..${MAX_READINGS} items`);
-    return errs;
-  }
-  if (rec.patient !== undefined) {
-    const p = rec.patient;
-    const hasAny =
-      p.identifier !== undefined ||
-      p.name !== undefined ||
-      p.gender !== undefined ||
-      p.birthDate !== undefined;
-    if (!hasAny) errs.push("patient object must have at least one field");
-    if (p.identifier !== undefined) {
-      if (!Array.isArray(p.identifier) || p.identifier.length !== 1) {
-        errs.push("patient.identifier must have exactly 1 item");
-      } else {
-        validateIdentifier(p.identifier[0]!, "patient.identifier[0]", errs);
+  return out;
+}
+
+/** Deterministic precision & nominalIntervalMin inference matching Rust `cgm_agp_core::util`. */
+export function inferPrecisionAndInterval(times: readonly string[]): {
+  timePrecision: "minute" | "second";
+  nominalIntervalMin: number;
+  utcOffset: string;
+} {
+  const parsed = times.map((t) => {
+    const p = parseFhirDateTimeSecs(t);
+    if (!p) throw new Error(`Invalid FHIR dateTime: ${t}`);
+    return p;
+  });
+  const secondPrec = parsed.some((p) => p.sec !== 0);
+  const ticks = parsed.map((p) => (secondPrec ? p.secs : Math.floor(p.secs / 60)));
+  let nominalIntervalMin = 5;
+  if (ticks.length >= 2) {
+    const counts = new Uint32Array(61);
+    for (let i = 1; i < ticks.length; i++) {
+      const dt = ticks[i]! - ticks[i - 1]!;
+      const mins = secondPrec ? Math.floor((dt + 30) / 60) : dt;
+      if (mins === 0) counts[1]! += 1;
+      else if (mins <= 60) counts[mins]! += 1;
+    }
+    let bestM = 0;
+    let bestC = 0;
+    for (let m = 1; m <= 60; m++) {
+      if (counts[m]! > bestC) {
+        bestC = counts[m]!;
+        bestM = m;
       }
     }
-    if (p.name !== undefined) {
-      if (!Array.isArray(p.name) || p.name.length !== 1) {
-        errs.push("patient.name must have exactly 1 item");
-      } else {
-        const hn = p.name[0]!;
-        if (!hn.family && (!hn.given || hn.given.length === 0)) {
-          errs.push("patient.name[0] must have family or given");
-        }
-        if (hn.family !== undefined && (TE.encode(hn.family).length === 0 || TE.encode(hn.family).length > 64)) {
-          errs.push("patient.name[0].family must be 1..64 bytes");
-        }
-        if (hn.given !== undefined) {
-          if (!Array.isArray(hn.given) || hn.given.length < 1 || hn.given.length > 4) {
-            errs.push("patient.name[0].given must have 1..4 items");
-          } else {
-            for (const g of hn.given) {
-              const gl = typeof g === "string" ? TE.encode(g).length : 0;
-              if (gl < 1 || gl > 64) errs.push("each patient.name[0].given must be 1..64 bytes");
-            }
-          }
-        }
-      }
-    }
-    if (p.gender !== undefined && !VALID_GENDERS.has(p.gender)) {
-      errs.push(`invalid patient.gender: ${String(p.gender)}`);
-    }
-    if (p.birthDate !== undefined && parseBirthDate(p.birthDate) === null) {
-      errs.push(`invalid patient.birthDate: ${p.birthDate}`);
-    }
+    nominalIntervalMin = bestC === 0 ? 60 : bestM;
   }
-  if (rec.device !== undefined) {
-    const d = rec.device;
-    if (!Array.isArray(d.identifier) || d.identifier.length !== 1) {
-      errs.push("device.identifier must have exactly 1 item");
-    } else {
-      validateIdentifier(d.identifier[0]!, "device.identifier[0]", errs);
-    }
-    if (!Array.isArray(d.deviceName) || d.deviceName.length !== 1) {
-      errs.push("device.deviceName must have exactly 1 item");
-    } else {
-      const nl = typeof d.deviceName[0]?.name === "string" ? TE.encode(d.deviceName[0].name).length : 0;
-      if (nl < 1 || nl > 80) errs.push("device.deviceName[0].name must be 1..80 bytes");
-    }
-    if (d.udiCarrier !== undefined) {
-      if (!Array.isArray(d.udiCarrier) || d.udiCarrier.length !== 1) {
-        errs.push("device.udiCarrier must have exactly 1 item");
-      } else {
-        const u = d.udiCarrier[0]!;
-        if (!u.deviceIdentifier && !u.carrierHRF) {
-          errs.push("device.udiCarrier[0] must have deviceIdentifier or carrierHRF");
-        }
-      }
-    }
-    for (const [field, val] of [
-      ["manufacturer", d.manufacturer],
-      ["serialNumber", d.serialNumber],
-      ["modelNumber", d.modelNumber],
-    ] as const) {
-      if (val !== undefined) {
-        const l = TE.encode(val).length;
-        if (l < 1 || l > 64) errs.push(`device.${field} must be 1..64 bytes`);
-      }
-    }
-  }
-  if (rec.shlink !== undefined) {
-    const s = rec.shlink;
-    const urlLen = typeof s.url === "string" ? TE.encode(s.url).length : 0;
-    const keyLen = typeof s.key === "string" ? TE.encode(s.key).length : 0;
-    if (urlLen < 1 || urlLen > 512) errs.push("shlink.url must be 1..512 bytes");
-    if (keyLen < 1 || keyLen > 64) errs.push("shlink.key must be 1..64 bytes");
-    if (s.exp !== undefined && (!Number.isInteger(s.exp) || s.exp < 0 || s.exp > Number.MAX_SAFE_INTEGER)) {
-      errs.push("shlink.exp must be a non-negative safe integer");
-    }
-    if (s.flag !== undefined) {
-      const fl = TE.encode(s.flag).length;
-      if (fl < 1 || fl > 16) errs.push("shlink.flag must be 1..16 bytes");
-    }
-    if (s.label !== undefined) {
-      const ll = TE.encode(s.label).length;
-      if (ll < 1 || ll > 80) errs.push("shlink.label must be 1..80 bytes");
-    }
-  }
-  let prevTick = -1;
-  for (let i = 0; i < rec.readings.length; i++) {
-    const r = rec.readings[i]!;
-    const tick = parseLocalTimestamp(r.time, rec.timePrecision, rec.utcOffset);
-    if (tick === null) {
-      errs.push(`readings[${i}].time invalid: ${r.time}`);
-      break;
-    }
-    if (i > 0 && tick <= prevTick) {
-      errs.push(`readings[${i}].time not strictly increasing`);
-      break;
-    }
-    prevTick = tick;
-    if (!Number.isInteger(r.mgdl) || r.mgdl < MIN_MGDL || r.mgdl > MAX_MGDL) {
-      errs.push(`readings[${i}].mgdl out of range ${MIN_MGDL}..${MAX_MGDL}: ${r.mgdl}`);
-      break;
-    }
-  }
-  return errs;
+  return {
+    timePrecision: secondPrec ? "second" : "minute",
+    nominalIntervalMin,
+    utcOffset: formatUtcOffset(parsed[0]!.offsetMin),
+  };
 }
 
 /**
  * Pure-integer reference computation of all HL7 CGM IG 1.0.0 summary metrics,
  * matching the zero-float Rust WASM codec bit-for-bit.
  */
-export function computeSummaryMetrics(rec: CgmRecord): CgmSummaryMetrics {
-  const n = BigInt(rec.readings.length);
+export function computeSummaryMetrics(
+  input: CgmCardContents | Shc2CgmAgpBundle,
+): CgmSummaryMetrics {
+  const readings = extractReadings(input);
+  if (readings.length === 0) throw new Error("Bundle contains no raw CGM readings");
+  const { timePrecision, nominalIntervalMin } = inferPrecisionAndInterval(
+    readings.map((r) => r.time),
+  );
+
+  const n = BigInt(readings.length);
   let sum = 0n;
   let sumSq = 0n;
-  let cVlow = 0n,
-    cLow = 0n,
-    cTarg = 0n,
-    cHigh = 0n,
-    cVhigh = 0n;
-  const dayUnits = rec.timePrecision === "minute" ? 1440 : 86_400;
+  let cVlow = 0n;
+  let cLow = 0n;
+  let cTarg = 0n;
+  let cHigh = 0n;
+  let cVhigh = 0n;
+  const dayUnits = timePrecision === "minute" ? 1440 : 86_400;
   let daysOfWear = 0;
   let prevDay = -1;
   let firstTick = 0;
   let lastTick = 0;
 
-  for (let i = 0; i < rec.readings.length; i++) {
-    const r = rec.readings[i]!;
+  for (let i = 0; i < readings.length; i++) {
+    const r = readings[i]!;
     const g = BigInt(r.mgdl);
     sum += g;
     sumSq += g * g;
@@ -353,7 +231,8 @@ export function computeSummaryMetrics(rec: CgmRecord): CgmSummaryMetrics {
     else if (r.mgdl <= 250) cHigh++;
     else cVhigh++;
 
-    const tick = parseLocalTimestamp(r.time, rec.timePrecision, rec.utcOffset)!;
+    const p = parseFhirDateTimeSecs(r.time)!;
+    const tick = timePrecision === "minute" ? Math.floor(p.secs / 60) : p.secs;
     if (i === 0) firstTick = tick;
     lastTick = tick;
     const day = Math.floor(tick / dayUnits);
@@ -374,8 +253,7 @@ export function computeSummaryMetrics(rec: CgmRecord): CgmSummaryMetrics {
     cvPctTenths = Number((s + sum) / (2n * sum));
   }
 
-  const nominal =
-    rec.timePrecision === "minute" ? rec.nominalIntervalMin : rec.nominalIntervalMin * 60;
+  const nominal = timePrecision === "minute" ? nominalIntervalMin : nominalIntervalMin * 60;
   const span = BigInt(lastTick - firstTick);
   const nomB = BigInt(nominal);
   const expectedSlots = (span + nomB / 2n) / nomB + 1n;
@@ -383,8 +261,8 @@ export function computeSummaryMetrics(rec: CgmRecord): CgmSummaryMetrics {
   const sensorActivePctTenths = Math.min(1000, rawActive);
 
   return {
-    periodStart: toFhirDateTime(rec.readings[0]!.time),
-    periodEnd: toFhirDateTime(rec.readings[rec.readings.length - 1]!.time),
+    periodStart: canonicalFhirDateTime(readings[0]!.time),
+    periodEnd: canonicalFhirDateTime(readings[readings.length - 1]!.time),
     meanMgDlTenths,
     veryLowPctTenths: pctTenths(cVlow),
     lowPctTenths: pctTenths(cLow),
@@ -398,122 +276,107 @@ export function computeSummaryMetrics(rec: CgmRecord): CgmSummaryMetrics {
   };
 }
 
-/** Extract a CgmRecord back out of a decoded FHIR R4 Bundle OR `{ bundle, shlink }` envelope. */
-export function fromBundle(
-  output: any,
-  nominalIntervalMin = 5,
-  precisionOverride?: "minute" | "second",
-): CgmRecord {
-  const isEnvelope =
-    output && typeof output === "object" && !("resourceType" in output) && "bundle" in output;
-  const bundle = isEnvelope ? output.bundle : output;
-  const entries: any[] = bundle.entry ?? [];
-  const patRes = entries.find((e) => e.resource?.resourceType === "Patient")?.resource;
-  const devRes = entries.find((e) => e.resource?.resourceType === "Device")?.resource;
-  const gluObs = entries
-    .map((e) => e.resource)
-    .filter(
-      (r) =>
-        r?.resourceType === "Observation" &&
-        r?.code?.coding?.some((c: any) => c.system === LOINC_SYSTEM && c.code === "99504-3"),
-    );
-  if (gluObs.length === 0) throw new Error("Bundle contains no LOINC 99504-3 glucose Observations");
-
-  const firstTime: string = gluObs[0].effectiveDateTime;
-  const utcOffset = firstTime.slice(-6);
-  const hasNonZeroSeconds = gluObs.some((o: any) => {
-    const t: string = o.effectiveDateTime;
-    return t.length === 25 && t.slice(17, 19) !== "00";
-  });
-  const timePrecision: "minute" | "second" =
-    precisionOverride ?? (hasNonZeroSeconds ? "second" : "minute");
-
-  const rec: CgmRecord = {
-    ...(bundle.identifier
-      ? {
-          identifier: {
-            ...(bundle.identifier.system ? { system: bundle.identifier.system } : {}),
-            value: bundle.identifier.value,
-          },
-        }
-      : {}),
-    ...(bundle.timestamp ? { timestamp: bundle.timestamp } : {}),
-    utcOffset,
-    timePrecision,
-    nominalIntervalMin,
-    readings: gluObs.map((o: any) => ({
-      time:
-        timePrecision === "minute" && o.effectiveDateTime.length === 25
-          ? `${o.effectiveDateTime.slice(0, 16)}${o.effectiveDateTime.slice(19)}`
-          : o.effectiveDateTime,
-      mgdl: o.valueQuantity.value,
-    })),
+export interface BuildCgmCardOptions {
+  identifier?: Shc2CgmIdentifier;
+  timestamp?: string;
+  patient?: {
+    identifier?: Shc2CgmIdentifier[];
+    name?: Array<{ family?: string; given?: string[] }>;
+    gender?: AdministrativeGender;
+    birthDate?: string;
   };
+  device?: {
+    identifier: Shc2CgmIdentifier[];
+    udiCarrier?: Shc2CgmUdiCarrier[];
+    manufacturer?: string;
+    serialNumber?: string;
+    modelNumber?: string;
+    deviceName: Array<{ name: string; type?: "user-friendly-name" }>;
+  };
+  readings: Array<{ time: string; mgdl: number }>;
+  shlink?: ShlInput;
+}
 
-  if (
-    patRes &&
-    (patRes.identifier?.length || patRes.name?.length || patRes.gender || patRes.birthDate)
-  ) {
-    rec.patient = {};
-    if (patRes.identifier?.length) {
-      rec.patient.identifier = [
-        {
-          ...(patRes.identifier[0].system ? { system: patRes.identifier[0].system } : {}),
-          value: patRes.identifier[0].value,
-        },
-      ];
-    }
-    if (patRes.name?.length) {
-      const n0 = patRes.name[0];
-      rec.patient.name = [
-        {
-          ...(n0.family ? { family: n0.family } : {}),
-          ...(n0.given?.length ? { given: n0.given } : {}),
-        },
-      ];
-    }
-    if (patRes.gender) rec.patient.gender = patRes.gender;
-    if (patRes.birthDate) rec.patient.birthDate = patRes.birthDate;
+/** Construct a valid closed `CgmCardContents` (`{ bundle, shlink? }`) for tests. */
+export function buildCgmCardContents(opts: BuildCgmCardOptions): CgmCardContents {
+  const entries: Shc2CgmAgpBundleEntry[] = [];
+  let idx = 0;
+
+  const pat: Shc2CgmAgpPatient = {
+    resourceType: "Patient",
+    id: "0",
+    meta: { profile: [SHC2_CGM_PROFILES.patient] },
+    ...(opts.patient?.identifier ? { identifier: opts.patient.identifier } : {}),
+    ...(opts.patient?.name ? { name: opts.patient.name } : {}),
+    ...(opts.patient?.gender ? { gender: opts.patient.gender } : {}),
+    ...(opts.patient?.birthDate ? { birthDate: opts.patient.birthDate } : {}),
+  };
+  entries.push({ fullUrl: `resource:${idx++}`, resource: pat });
+
+  const hasDev = opts.device !== undefined;
+  if (opts.device) {
+    const dev: Shc2CgmAgpDevice = {
+      resourceType: "Device",
+      id: "1",
+      meta: { profile: [SHC2_CGM_PROFILES.device] },
+      identifier: opts.device.identifier,
+      ...(opts.device.udiCarrier ? { udiCarrier: opts.device.udiCarrier } : {}),
+      ...(opts.device.manufacturer ? { manufacturer: opts.device.manufacturer } : {}),
+      ...(opts.device.serialNumber ? { serialNumber: opts.device.serialNumber } : {}),
+      deviceName: [{ name: opts.device.deviceName[0]!.name, type: "user-friendly-name" }],
+      ...(opts.device.modelNumber ? { modelNumber: opts.device.modelNumber } : {}),
+    };
+    entries.push({ fullUrl: `resource:${idx++}`, resource: dev });
   }
 
-  if (devRes && devRes.identifier?.length && devRes.deviceName?.[0]?.name) {
-    rec.device = {
-      identifier: [
+  for (let i = 0; i < opts.readings.length; i++) {
+    const r = opts.readings[i]!;
+    const obs: Shc2CgmAgpSensorReading = {
+      resourceType: "Observation",
+      id: `g-${i}`,
+      meta: { profile: [SHC2_CGM_PROFILES.sensorReading] },
+      status: "final",
+      category: [
         {
-          ...(devRes.identifier[0].system ? { system: devRes.identifier[0].system } : {}),
-          value: devRes.identifier[0].value,
+          coding: [
+            {
+              system: OBS_CAT_SYSTEM,
+              code: "laboratory",
+              display: "Laboratory",
+            },
+          ],
         },
       ],
-      ...(devRes.udiCarrier?.length
-        ? {
-            udiCarrier: [
-              {
-                ...(devRes.udiCarrier[0].deviceIdentifier
-                  ? { deviceIdentifier: devRes.udiCarrier[0].deviceIdentifier }
-                  : {}),
-                ...(devRes.udiCarrier[0].carrierHRF
-                  ? { carrierHRF: devRes.udiCarrier[0].carrierHRF }
-                  : {}),
-              },
-            ],
-          }
-        : {}),
-      ...(devRes.manufacturer ? { manufacturer: devRes.manufacturer } : {}),
-      ...(devRes.serialNumber ? { serialNumber: devRes.serialNumber } : {}),
-      ...(devRes.modelNumber ? { modelNumber: devRes.modelNumber } : {}),
-      deviceName: [{ name: devRes.deviceName[0].name }],
+      code: {
+        coding: [
+          {
+            system: LOINC_SYSTEM,
+            code: "99504-3",
+            display: "Glucose [Mass/volume] in Interstitial fluid",
+          },
+        ],
+      },
+      subject: { reference: "resource:0" },
+      ...(hasDev ? { device: { reference: "resource:1" } } : {}),
+      effectiveDateTime: r.time,
+      valueQuantity: {
+        value: r.mgdl,
+        unit: "mg/dl",
+        system: UCUM_SYSTEM,
+        code: "mg/dL",
+      },
     };
+    entries.push({ fullUrl: `resource:${idx++}`, resource: obs });
   }
 
-  if (isEnvelope && output.shlink) {
-    rec.shlink = {
-      url: output.shlink.url,
-      key: output.shlink.key,
-      ...(output.shlink.exp !== undefined ? { exp: output.shlink.exp } : {}),
-      ...(output.shlink.flag !== undefined ? { flag: output.shlink.flag } : {}),
-      ...(output.shlink.label !== undefined ? { label: output.shlink.label } : {}),
-    };
-  }
+  const bundle: Shc2CgmAgpBundle = {
+    resourceType: "Bundle",
+    meta: { profile: [SHC2_CGM_PROFILES.bundle] },
+    ...(opts.identifier ? { identifier: opts.identifier } : {}),
+    type: "collection",
+    ...(opts.timestamp ? { timestamp: opts.timestamp } : {}),
+    entry: entries,
+  };
 
-  return rec;
+  return opts.shlink ? { bundle, shlink: opts.shlink } : { bundle };
 }

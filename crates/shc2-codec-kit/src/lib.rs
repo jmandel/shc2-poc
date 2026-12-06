@@ -17,6 +17,8 @@ pub mod date;
 #[forbid(unsafe_code)]
 pub mod deflate;
 #[forbid(unsafe_code)]
+pub mod fhir_bundle;
+#[forbid(unsafe_code)]
 pub mod json;
 #[forbid(unsafe_code)]
 pub mod mem;

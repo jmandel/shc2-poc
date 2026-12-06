@@ -4,14 +4,16 @@
 
 This document specifies the deterministic FHIR R4 `Bundle` and optional embedded-link card contents emitted by `bp-smbp`'s `shc_decode` (source: `rust/core/src/bundle.rs`, `stats.rs`, `model.rs`).
 
-## 1. Output Contract
+## 1. Input & Output Contract
 
-`shc_decode` emits minified UTF-8 JSON with fixed key order and zero floating-point formatting:
+Both `shc_encode` and `shc_decode` use the single canonical CODEC-ABI v0.2 card-contents envelope (`Shc2BpSmbpCardContents` in [`model.d.ts`](./model.d.ts)):
 
-- **Without `shlink`:** a bare FHIR R4 `Bundle` (`{"resourceType":"Bundle","meta":{"profile":["https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle"]},...,"type":"collection",...,"entry":[...]}`), with optional `Bundle.identifier` and `Bundle.timestamp`.
-- **With `shlink`:** a card contents object `{"bundle":<Bundle>,"shlink":{"url":...,"key":...[,"exp":...][,"flag":...][,"label":...]}}`.
+- **Without `shlink`:** `{"bundle":<Shc2BpSmbpBundle>}`
+- **With `shlink`:** `{"bundle":<Shc2BpSmbpBundle>,"shlink":{"url":...,"key":...[,"exp":...][,"flag":...][,"label":...]}}`
 
-Every entry in `Bundle.entry[]` uses sequential `fullUrl: "resource:N"` (`N = 0, 1, ...`), every internal reference uses `"resource:N"`, and every resource declares its closed derivative `meta.profile` (`https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-*`, compiled in [`profiles/`](./profiles/)).
+`shc_encode` strictly rejects bare `{"resourceType":"Bundle",...}`, empty `{}`, link-only `{"shlink":...}`, unknown keys, contained resources, primitive extensions (`_*`), dangling internal references, non-final readings, non-active goals, wrong UCUM units, BP/HR comparators, unsupported resources or components, and conflicting `codec-derived` summaries. Optional `Shc2BpSmbpHeartRate` (`LOINC#8867-4`) observations on input must pair by exact timestamp with a `Shc2BpSmbpReading` and are emitted inline on decode.
+
+`shc_decode` emits minified UTF-8 JSON with fixed key order and zero floating-point formatting. Every entry in `Bundle.entry[]` uses sequential `fullUrl: "resource:N"` (`N = 0, 1, ...`), every internal reference uses `"resource:N"`, and every resource declares its closed derivative `meta.profile` (`https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-*`, compiled in [`profiles/`](./profiles/)). Every valid wire payload satisfies `shc_encode(shc_decode(wire)) === wire` bit-for-bit.
 
 ## 2. Bundle Entries
 

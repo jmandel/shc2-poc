@@ -1,735 +1,2373 @@
 {
-  "patient": {
-    "name": [
+  "bundle": {
+    "resourceType": "Bundle",
+    "meta": {
+      "profile": [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle"
+      ]
+    },
+    "identifier": {
+      "system": "urn:ietf:rfc:3986",
+      "value": "urn:uuid:e3d613a7-2adf-5462-9bb3-5ecfca6f4372"
+    },
+    "type": "document",
+    "timestamp": "2023-09-10T00:00:00Z",
+    "entry": [
       {
-        "family": "deBronkart",
-        "given": [
-          "Dave"
-        ]
-      }
-    ],
-    "birthDate": "1951-01-20",
-    "gender": "male",
-    "identifier": [
+        "fullUrl": "resource:0",
+        "resource": {
+          "resourceType": "Composition",
+          "id": "0",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-composition"
+            ]
+          },
+          "status": "final",
+          "type": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "60591-5",
+                "display": "Patient summary Document"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "date": "2023-09-10T00:00:00Z",
+          "author": [
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "title": "International Patient Summary",
+          "custodian": {
+            "reference": "resource:2"
+          },
+          "section": [
+            {
+              "title": "Allergies and Intolerances",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "48765-2",
+                    "display": "Allergies and adverse reactions Document"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Information unavailable: allergies</div>"
+              },
+              "emptyReason": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/list-empty-reason",
+                    "code": "unavailable",
+                    "display": "Unavailable"
+                  }
+                ]
+              }
+            },
+            {
+              "title": "Medication List",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "10160-0",
+                    "display": "History of Medication use Narrative"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Vitamin D gummies</li><li>Omega-3</li><li>Co-Q10</li><li>acetaminophen</li><li>naproxen</li><li>Benadryl</li><li>latanoprost</li><li>Cosopt (dorzolamide / timolol)</li><li>propranolol</li><li>atorvastatin</li><li>chlorthalidone</li><li>felodipine</li><li>amlodipine</li></ul></div>"
+              },
+              "entry": [
+                {
+                  "reference": "resource:3"
+                },
+                {
+                  "reference": "resource:4"
+                },
+                {
+                  "reference": "resource:5"
+                },
+                {
+                  "reference": "resource:6"
+                },
+                {
+                  "reference": "resource:7"
+                },
+                {
+                  "reference": "resource:8"
+                },
+                {
+                  "reference": "resource:9"
+                },
+                {
+                  "reference": "resource:10"
+                },
+                {
+                  "reference": "resource:11"
+                },
+                {
+                  "reference": "resource:12"
+                },
+                {
+                  "reference": "resource:13"
+                },
+                {
+                  "reference": "resource:14"
+                },
+                {
+                  "reference": "resource:15"
+                }
+              ]
+            },
+            {
+              "title": "Problem List",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "11450-4",
+                    "display": "Problem list - Reported"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Unspec. disorder of eye and adneyesa-Rosacea OD &amp; OS</li><li>Retina-Macular Edema (Post operative) OS</li><li>Ocular Hypertension, Bilateral OD &amp; OS</li><li>Lens-Pseudophakia OD &amp; OS</li><li>Hypotropia of left eye</li><li>Drusen Of Macula Of Both Eyes</li><li>Convergence insufficiency</li><li>Cornea-Dry Eye Syndrome OD &amp; OS</li><li>Blepharitis</li><li>TINNITUS</li><li>Allergic rhinitis</li><li>Solar elastosis</li><li>Seborrheic keratoses</li><li>Lentigines</li><li>History of squamous cell carcinoma</li><li>Basal cell carcinoma (BCC) of skin</li><li>AK (actinic keratosis)</li><li>AK (actinic keratosis)</li><li>RAYNAUD'S PHENOMENON</li><li>Migraine-Ophthalmic Migraine</li><li>HISTORY OF MIGRAINES</li><li>HYPERTENSION</li><li>Retina-Macular Edema (Post operative) OS</li><li>Unspec. disorder of eye and adneyesa-Rosacea OD &amp; OS</li><li>Unspec. disorder of eye and adneyesa-Rosacea OD &amp; OS</li><li>COLONIC ADENOMA</li><li>Colon Polyp</li><li>Diverticulosis of colon</li><li>GOUT?</li><li>Hyperlipidemia</li><li>Essential tremor</li><li>HISTORY OF RENAL CELL CARCINOMA</li><li>Attention deficit hyperactivity disorder, predominantly inattentive type</li><li>H/O: depression</li><li>Memory Disorder</li><li>Hypertensive disorder</li><li>HISTORY OF PRE-DIABETES</li></ul></div>"
+              },
+              "entry": [
+                {
+                  "reference": "resource:16"
+                },
+                {
+                  "reference": "resource:17"
+                },
+                {
+                  "reference": "resource:18"
+                },
+                {
+                  "reference": "resource:19"
+                },
+                {
+                  "reference": "resource:20"
+                },
+                {
+                  "reference": "resource:21"
+                },
+                {
+                  "reference": "resource:22"
+                },
+                {
+                  "reference": "resource:23"
+                },
+                {
+                  "reference": "resource:24"
+                },
+                {
+                  "reference": "resource:25"
+                },
+                {
+                  "reference": "resource:26"
+                },
+                {
+                  "reference": "resource:27"
+                },
+                {
+                  "reference": "resource:28"
+                },
+                {
+                  "reference": "resource:29"
+                },
+                {
+                  "reference": "resource:30"
+                },
+                {
+                  "reference": "resource:31"
+                },
+                {
+                  "reference": "resource:32"
+                },
+                {
+                  "reference": "resource:33"
+                },
+                {
+                  "reference": "resource:34"
+                },
+                {
+                  "reference": "resource:35"
+                },
+                {
+                  "reference": "resource:36"
+                },
+                {
+                  "reference": "resource:37"
+                },
+                {
+                  "reference": "resource:38"
+                },
+                {
+                  "reference": "resource:39"
+                },
+                {
+                  "reference": "resource:40"
+                },
+                {
+                  "reference": "resource:41"
+                },
+                {
+                  "reference": "resource:42"
+                },
+                {
+                  "reference": "resource:43"
+                },
+                {
+                  "reference": "resource:44"
+                },
+                {
+                  "reference": "resource:45"
+                },
+                {
+                  "reference": "resource:46"
+                },
+                {
+                  "reference": "resource:47"
+                },
+                {
+                  "reference": "resource:48"
+                },
+                {
+                  "reference": "resource:49"
+                },
+                {
+                  "reference": "resource:50"
+                },
+                {
+                  "reference": "resource:51"
+                },
+                {
+                  "reference": "resource:52"
+                }
+              ]
+            }
+          ]
+        }
+      },
       {
-        "value": "1234567"
+        "fullUrl": "resource:1",
+        "resource": {
+          "resourceType": "Patient",
+          "id": "1",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-patient"
+            ]
+          },
+          "identifier": [
+            {
+              "value": "1234567"
+            }
+          ],
+          "name": [
+            {
+              "family": "deBronkart",
+              "given": [
+                "Dave"
+              ]
+            }
+          ],
+          "gender": "male",
+          "birthDate": "1951-01-20"
+        }
+      },
+      {
+        "fullUrl": "resource:2",
+        "resource": {
+          "resourceType": "Organization",
+          "id": "2",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-organization"
+            ]
+          },
+          "name": "eHealthLab - University of Cyprus",
+          "address": [
+            {
+              "country": "CY"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:3",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "3",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement"
+            ]
+          },
+          "status": "active",
+          "medicationCodeableConcept": {
+            "text": "Vitamin D gummies"
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectivePeriod": {
+            "start": "2023-06"
+          },
+          "note": [
+            {
+              "text": "Indication: Post-COVID Inflammation"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:4",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "4",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement"
+            ]
+          },
+          "status": "active",
+          "medicationCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://www.whocc.no/atc",
+                "code": "C10AX06",
+                "display": "omega-3-triglycerides incl. other esters and acids"
+              }
+            ],
+            "text": "Omega-3"
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectivePeriod": {
+            "start": "2023-06"
+          },
+          "note": [
+            {
+              "text": "Indication: Post-COVID Inflammation"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:5",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "5",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement"
+            ]
+          },
+          "status": "active",
+          "medicationCodeableConcept": {
+            "text": "Co-Q10"
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectivePeriod": {
+            "start": "2023-06"
+          },
+          "note": [
+            {
+              "text": "Indication: statin pain"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:6",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "6",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement"
+            ]
+          },
+          "status": "active",
+          "medicationCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://www.whocc.no/atc",
+                "code": "N02BE01",
+                "display": "paracetamol"
+              }
+            ],
+            "text": "acetaminophen"
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectivePeriod": {
+            "start": "2023-06"
+          },
+          "note": [
+            {
+              "text": "Indication: pain"
+            }
+          ],
+          "dosage": [
+            {
+              "text": "as needed",
+              "asNeededBoolean": true
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:7",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "7",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement"
+            ]
+          },
+          "status": "active",
+          "medicationCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://www.whocc.no/atc",
+                "code": "M01AE02",
+                "display": "naproxen"
+              }
+            ],
+            "text": "naproxen"
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectivePeriod": {
+            "start": "2023-06"
+          },
+          "note": [
+            {
+              "text": "Indication: pain"
+            }
+          ],
+          "dosage": [
+            {
+              "text": "as needed",
+              "asNeededBoolean": true
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:8",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "8",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement"
+            ]
+          },
+          "status": "active",
+          "medicationCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://www.whocc.no/atc",
+                "code": "R06AA02",
+                "display": "diphenhydramine"
+              }
+            ],
+            "text": "Benadryl"
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectivePeriod": {
+            "start": "2023-06"
+          },
+          "note": [
+            {
+              "text": "Indication: Itching"
+            }
+          ],
+          "dosage": [
+            {
+              "text": "as needed",
+              "asNeededBoolean": true
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:9",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "9",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement"
+            ]
+          },
+          "status": "active",
+          "medicationCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://www.whocc.no/atc",
+                "code": "S01EE01",
+                "display": "latanoprost"
+              }
+            ],
+            "text": "latanoprost"
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectivePeriod": {
+            "start": "2023-06"
+          },
+          "note": [
+            {
+              "text": "Indication: Glaucoma"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:10",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "10",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement"
+            ]
+          },
+          "status": "active",
+          "medicationCodeableConcept": {
+            "text": "Cosopt (dorzolamide / timolol)"
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectivePeriod": {
+            "start": "2023-06"
+          },
+          "note": [
+            {
+              "text": "Indication: Glaucoma"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:11",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "11",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement"
+            ]
+          },
+          "status": "on-hold",
+          "medicationCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://www.whocc.no/atc",
+                "code": "C07AA05",
+                "display": "propranolol"
+              }
+            ],
+            "text": "propranolol"
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectivePeriod": {
+            "start": "2022-08"
+          },
+          "note": [
+            {
+              "text": "Indication: Tremor"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:12",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "12",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement"
+            ]
+          },
+          "status": "active",
+          "medicationCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://www.whocc.no/atc",
+                "code": "C10AA05",
+                "display": "atorvastatin"
+              }
+            ],
+            "text": "atorvastatin"
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectivePeriod": {
+            "start": "2023-06"
+          },
+          "note": [
+            {
+              "text": "Indication: Hypercholesterolemia"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:13",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "13",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement"
+            ]
+          },
+          "status": "active",
+          "medicationCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://www.whocc.no/atc",
+                "code": "C03BA04",
+                "display": "chlortalidone"
+              }
+            ],
+            "text": "chlorthalidone"
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectivePeriod": {
+            "start": "2023-06"
+          },
+          "note": [
+            {
+              "text": "Indication: Hypertension"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:14",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "14",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement"
+            ]
+          },
+          "status": "on-hold",
+          "medicationCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://www.whocc.no/atc",
+                "code": "C08CA02",
+                "display": "felodipine"
+              }
+            ],
+            "text": "felodipine"
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectivePeriod": {
+            "start": "2023-06"
+          },
+          "note": [
+            {
+              "text": "Indication: Capillaries"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:15",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "15",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement"
+            ]
+          },
+          "status": "on-hold",
+          "medicationCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://www.whocc.no/atc",
+                "code": "C08CA01",
+                "display": "amlodipine"
+              }
+            ],
+            "text": "amlodipine"
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectivePeriod": {
+            "start": "2023-06"
+          },
+          "note": [
+            {
+              "text": "Indication: Capillaries"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:16",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "16",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "398909004",
+                "display": "Rosacea"
+              }
+            ],
+            "text": "Unspec. disorder of eye and adneyesa-Rosacea OD & OS"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:17",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "17",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "37231002",
+                "display": "Macular retinal edema"
+              }
+            ],
+            "text": "Retina-Macular Edema (Post operative) OS"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:18",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "18",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "4210003",
+                "display": "Ocular hypertension"
+              }
+            ],
+            "text": "Ocular Hypertension, Bilateral OD & OS"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:19",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "19",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "95217000",
+                "display": "Pseudophakia"
+              }
+            ],
+            "text": "Lens-Pseudophakia OD & OS"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:20",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "20",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "348681000119101",
+                "display": "Hypotropia of left eye"
+              }
+            ],
+            "text": "Hypotropia of left eye"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:21",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "21",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "345261000119102",
+                "display": "Bilateral drusen of maculae"
+              }
+            ],
+            "text": "Drusen Of Macula Of Both Eyes"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:22",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "22",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "194131002",
+                "display": "Convergence insufficiency"
+              }
+            ],
+            "text": "Convergence insufficiency"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:23",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "23",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "46152009",
+                "display": "Tear film insufficiency"
+              }
+            ],
+            "text": "Cornea-Dry Eye Syndrome OD & OS"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:24",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "24",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "41446000",
+                "display": "Blepharitis"
+              }
+            ],
+            "text": "Blepharitis"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:25",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "25",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "60862001",
+                "display": "Tinnitus"
+              }
+            ],
+            "text": "TINNITUS"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:26",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "26",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "61582004",
+                "display": "Allergic rhinitis"
+              }
+            ],
+            "text": "Allergic rhinitis"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:27",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "27",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "43982006",
+                "display": "Solar degeneration"
+              }
+            ],
+            "text": "Solar elastosis"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:28",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "28",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "403863000",
+                "display": "Multiple basal cell papillomata"
+              }
+            ],
+            "text": "Seborrheic keratoses"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:29",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "29",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "72100002",
+                "display": "Solar lentigo"
+              }
+            ],
+            "text": "Lentigines"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:30",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "30",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "429024007",
+                "display": "History of squamous cell carcinoma of skin"
+              }
+            ],
+            "text": "History of squamous cell carcinoma"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:31",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "31",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "254701007",
+                "display": "Basal cell carcinoma of skin"
+              }
+            ],
+            "text": "Basal cell carcinoma (BCC) of skin"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:32",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "32",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "95320005",
+                "display": "Disorder of skin"
+              }
+            ],
+            "text": "AK (actinic keratosis)"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:33",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "33",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "201101007",
+                "display": "Actinic keratosis"
+              }
+            ],
+            "text": "AK (actinic keratosis)"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:34",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "34",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "266261006",
+                "display": "Raynaud's phenomenon"
+              }
+            ],
+            "text": "RAYNAUD'S PHENOMENON"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:35",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "35",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "95655001",
+                "display": "Ophthalmic migraine"
+              }
+            ],
+            "text": "Migraine-Ophthalmic Migraine"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:36",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "36",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "161481007",
+                "display": "H/O: migraine"
+              }
+            ],
+            "text": "HISTORY OF MIGRAINES"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:37",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "37",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "38341003",
+                "display": "Hypertensive disorder"
+              }
+            ],
+            "text": "HYPERTENSION"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:38",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "38",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "37231002",
+                "display": "Macular retinal edema"
+              }
+            ],
+            "text": "Retina-Macular Edema (Post operative) OS"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:39",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "39",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "371405004",
+                "display": "Disorder of eye"
+              }
+            ],
+            "text": "Unspec. disorder of eye and adneyesa-Rosacea OD & OS"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:40",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "40",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "200933006",
+                "display": "Ocular rosacea"
+              }
+            ],
+            "text": "Unspec. disorder of eye and adneyesa-Rosacea OD & OS"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:41",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "41",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "92065004",
+                "display": "Benign neoplasm of colon"
+              }
+            ],
+            "text": "COLONIC ADENOMA"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:42",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "42",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "92065004",
+                "display": "Benign neoplasm of colon"
+              }
+            ],
+            "text": "Colon Polyp"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:43",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "43",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "429430001",
+                "display": "Diverticulosis of sigmoid colon"
+              }
+            ],
+            "text": "Diverticulosis of colon"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:44",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "44",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "90560007",
+                "display": "Gout"
+              }
+            ],
+            "text": "GOUT?"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:45",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "45",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "55822004",
+                "display": "Hyperlipidemia"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:46",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "46",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "609558009",
+                "display": "Essential tremor"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:47",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "47",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "275903009",
+                "display": "H/O: carcinoma"
+              }
+            ],
+            "text": "HISTORY OF RENAL CELL CARCINOMA"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:48",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "48",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "35253001",
+                "display": "Attention deficit hyperactivity disorder, predominantly inattentive type"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:49",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "49",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "161469008",
+                "display": "H/O: depression"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:50",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "50",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "106136008",
+                "display": "Memory finding"
+              }
+            ],
+            "text": "Memory Disorder"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:51",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "51",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "38341003",
+                "display": "Hypertensive disorder"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:52",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "52",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "inactive"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "714628002",
+                "display": "Prediabetes"
+              }
+            ],
+            "text": "HISTORY OF PRE-DIABETES"
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
       }
     ]
-  },
-  "author": {
-    "name": "eHealthLab - University of Cyprus",
-    "address": [
-      {
-        "country": "CY"
-      }
-    ]
-  },
-  "date": "2023-09-10",
-  "emptyReasons": {
-    "allergies": "unavailable"
-  },
-  "problems": [
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "398909004"
-          }
-        ],
-        "text": "Unspec. disorder of eye and adneyesa-Rosacea OD & OS"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "37231002"
-          }
-        ],
-        "text": "Retina-Macular Edema (Post operative) OS"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "4210003"
-          }
-        ],
-        "text": "Ocular Hypertension, Bilateral OD & OS"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "95217000",
-            "display": "Pseudophakia"
-          }
-        ],
-        "text": "Lens-Pseudophakia OD & OS"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "348681000119101"
-          }
-        ],
-        "text": "Hypotropia of left eye"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "345261000119102"
-          }
-        ],
-        "text": "Drusen Of Macula Of Both Eyes"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "194131002"
-          }
-        ],
-        "text": "Convergence insufficiency"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "46152009"
-          }
-        ],
-        "text": "Cornea-Dry Eye Syndrome OD & OS"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "41446000"
-          }
-        ],
-        "text": "Blepharitis"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "60862001"
-          }
-        ],
-        "text": "TINNITUS"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "61582004"
-          }
-        ],
-        "text": "Allergic rhinitis"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "43982006"
-          }
-        ],
-        "text": "Solar elastosis"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "403863000"
-          }
-        ],
-        "text": "Seborrheic keratoses"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "72100002"
-          }
-        ],
-        "text": "Lentigines"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "429024007"
-          }
-        ],
-        "text": "History of squamous cell carcinoma"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "254701007"
-          }
-        ],
-        "text": "Basal cell carcinoma (BCC) of skin"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "95320005"
-          }
-        ],
-        "text": "AK (actinic keratosis)"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "201101007"
-          }
-        ],
-        "text": "AK (actinic keratosis)"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "266261006"
-          }
-        ],
-        "text": "RAYNAUD'S PHENOMENON"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "95655001"
-          }
-        ],
-        "text": "Migraine-Ophthalmic Migraine"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "161481007"
-          }
-        ],
-        "text": "HISTORY OF MIGRAINES"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "38341003"
-          }
-        ],
-        "text": "HYPERTENSION"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "37231002"
-          }
-        ],
-        "text": "Retina-Macular Edema (Post operative) OS"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "371405004"
-          }
-        ],
-        "text": "Unspec. disorder of eye and adneyesa-Rosacea OD & OS"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "200933006"
-          }
-        ],
-        "text": "Unspec. disorder of eye and adneyesa-Rosacea OD & OS"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "92065004"
-          }
-        ],
-        "text": "COLONIC ADENOMA"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "92065004"
-          }
-        ],
-        "text": "Colon Polyp"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "429430001"
-          }
-        ],
-        "text": "Diverticulosis of colon"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "90560007"
-          }
-        ],
-        "text": "GOUT?"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "55822004"
-          }
-        ]
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "609558009"
-          }
-        ]
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "275903009"
-          }
-        ],
-        "text": "HISTORY OF RENAL CELL CARCINOMA"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "35253001"
-          }
-        ]
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "161469008"
-          }
-        ]
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "106136008"
-          }
-        ],
-        "text": "Memory Disorder"
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "38341003"
-          }
-        ]
-      },
-      "clinicalStatus": "active"
-    },
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://snomed.info/sct",
-            "code": "714628002"
-          }
-        ],
-        "text": "HISTORY OF PRE-DIABETES"
-      },
-      "clinicalStatus": "inactive"
-    }
-  ],
-  "medications": [
-    {
-      "status": "active",
-      "medicationCodeableConcept": {
-        "text": "Vitamin D gummies"
-      },
-      "effectivePeriod": {
-        "start": "2023-06"
-      },
-      "note": [
-        {
-          "text": "Indication: Post-COVID Inflammation"
-        }
-      ]
-    },
-    {
-      "status": "active",
-      "medicationCodeableConcept": {
-        "coding": [
-          {
-            "system": "http://www.whocc.no/atc",
-            "code": "C10AX06"
-          }
-        ],
-        "text": "Omega-3"
-      },
-      "effectivePeriod": {
-        "start": "2023-06"
-      },
-      "note": [
-        {
-          "text": "Indication: Post-COVID Inflammation"
-        }
-      ]
-    },
-    {
-      "status": "active",
-      "medicationCodeableConcept": {
-        "text": "Co-Q10"
-      },
-      "effectivePeriod": {
-        "start": "2023-06"
-      },
-      "note": [
-        {
-          "text": "Indication: statin pain"
-        }
-      ]
-    },
-    {
-      "status": "active",
-      "medicationCodeableConcept": {
-        "coding": [
-          {
-            "system": "http://www.whocc.no/atc",
-            "code": "N02BE01"
-          }
-        ],
-        "text": "acetaminophen"
-      },
-      "effectivePeriod": {
-        "start": "2023-06"
-      },
-      "dosage": [
-        {
-          "text": "as needed",
-          "asNeededBoolean": true
-        }
-      ],
-      "note": [
-        {
-          "text": "Indication: pain"
-        }
-      ]
-    },
-    {
-      "status": "active",
-      "medicationCodeableConcept": {
-        "coding": [
-          {
-            "system": "http://www.whocc.no/atc",
-            "code": "M01AE02"
-          }
-        ],
-        "text": "naproxen"
-      },
-      "effectivePeriod": {
-        "start": "2023-06"
-      },
-      "dosage": [
-        {
-          "text": "as needed",
-          "asNeededBoolean": true
-        }
-      ],
-      "note": [
-        {
-          "text": "Indication: pain"
-        }
-      ]
-    },
-    {
-      "status": "active",
-      "medicationCodeableConcept": {
-        "coding": [
-          {
-            "system": "http://www.whocc.no/atc",
-            "code": "R06AA02"
-          }
-        ],
-        "text": "Benadryl"
-      },
-      "effectivePeriod": {
-        "start": "2023-06"
-      },
-      "dosage": [
-        {
-          "text": "as needed",
-          "asNeededBoolean": true
-        }
-      ],
-      "note": [
-        {
-          "text": "Indication: Itching"
-        }
-      ]
-    },
-    {
-      "status": "active",
-      "medicationCodeableConcept": {
-        "coding": [
-          {
-            "system": "http://www.whocc.no/atc",
-            "code": "S01EE01"
-          }
-        ],
-        "text": "latanoprost"
-      },
-      "effectivePeriod": {
-        "start": "2023-06"
-      },
-      "note": [
-        {
-          "text": "Indication: Glaucoma"
-        }
-      ]
-    },
-    {
-      "status": "active",
-      "medicationCodeableConcept": {
-        "text": "Cosopt (dorzolamide / timolol)"
-      },
-      "effectivePeriod": {
-        "start": "2023-06"
-      },
-      "note": [
-        {
-          "text": "Indication: Glaucoma"
-        }
-      ]
-    },
-    {
-      "status": "on-hold",
-      "medicationCodeableConcept": {
-        "coding": [
-          {
-            "system": "http://www.whocc.no/atc",
-            "code": "C07AA05"
-          }
-        ],
-        "text": "propranolol"
-      },
-      "effectivePeriod": {
-        "start": "2022-08"
-      },
-      "note": [
-        {
-          "text": "Indication: Tremor"
-        }
-      ]
-    },
-    {
-      "status": "active",
-      "medicationCodeableConcept": {
-        "coding": [
-          {
-            "system": "http://www.whocc.no/atc",
-            "code": "C10AA05"
-          }
-        ],
-        "text": "atorvastatin"
-      },
-      "effectivePeriod": {
-        "start": "2023-06"
-      },
-      "note": [
-        {
-          "text": "Indication: Hypercholesterolemia"
-        }
-      ]
-    },
-    {
-      "status": "active",
-      "medicationCodeableConcept": {
-        "coding": [
-          {
-            "system": "http://www.whocc.no/atc",
-            "code": "C03BA04"
-          }
-        ],
-        "text": "chlorthalidone"
-      },
-      "effectivePeriod": {
-        "start": "2023-06"
-      },
-      "note": [
-        {
-          "text": "Indication: Hypertension"
-        }
-      ]
-    },
-    {
-      "status": "on-hold",
-      "medicationCodeableConcept": {
-        "coding": [
-          {
-            "system": "http://www.whocc.no/atc",
-            "code": "C08CA02"
-          }
-        ],
-        "text": "felodipine"
-      },
-      "effectivePeriod": {
-        "start": "2023-06"
-      },
-      "note": [
-        {
-          "text": "Indication: Capillaries"
-        }
-      ]
-    },
-    {
-      "status": "on-hold",
-      "medicationCodeableConcept": {
-        "coding": [
-          {
-            "system": "http://www.whocc.no/atc",
-            "code": "C08CA01"
-          }
-        ],
-        "text": "amlodipine"
-      },
-      "effectivePeriod": {
-        "start": "2023-06"
-      },
-      "note": [
-        {
-          "text": "Indication: Capillaries"
-        }
-      ]
-    }
-  ]
+  }
 }

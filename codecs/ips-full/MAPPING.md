@@ -18,42 +18,36 @@ This document specifies the deterministic mapping from the `ips-full` input mode
 - `maxMemoryPages`: `512`
 - `hasEncode`: `true`
 
-## 2. Top-Level Output Shapes (`shc_decode`)
+## 2. Top-Level Card Contents Contract (`shc_encode` & `shc_decode`)
 
-Output is minified UTF-8 JSON with fixed key order:
+Both `shc_encode` input and `shc_decode` output use the single canonical card-contents envelope `{ "bundle"?: Shc2IpsBundle, "shlink"?: ShlInput }` with fixed key order (`bundle` before `shlink`) and bit-for-bit idempotence (`shc_encode(shc_decode(wire)) === wire`):
 
-| `has_clinical` | `has_shlink` | Emitted JSON |
+| `has_clinical` | `has_shlink` | Card Contents JSON |
 |---|---|---|
-| `true` | `false` | Bare FHIR R4 IPS Document `Bundle` |
+| `true` | `false` | `{"bundle":<Bundle>}` |
 | `true` | `true` | `{"bundle":<Bundle>,"shlink":{...}}` |
 | `false` | `true` | `{"shlink":{...}}` |
 
-Embedded link JSON (`shlink`) is emitted by `shc2_codec_kit::shlink::emit_shlink_json`: `{"url":"...","key":"<43-char-base64url>"[,"exp":...][,"flag":"..."][,"label":"..."]}`.
+Bare `{ "resourceType": "Bundle", ... }`, empty `{}`, and unknown top-level keys are rejected by `shc_encode`. Embedded link JSON (`shlink`) is emitted by `shc2_codec_kit::shlink::emit_shlink_json`: `{"url":"...","key":"<43-char-base64url>"[,"exp":...][,"flag":"..."][,"label":"..."]}`.
 
-## 3. Closed Derivative Profiles & FHIR Model Alignment
+## 3. Closed Derivative Profiles & Direct FHIR I/O
 
-Every decoded clinical Bundle conforms simultaneously to:
+Every accepted input `bundle` and every decoded clinical `bundle` conforms simultaneously to:
 1. **`Shc2IpsBundle`** (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle`) — the root of **28 strictly closed derivative profiles** (`23` resource profiles + `5` closed datatype profiles: `Shc2IpsCoding`, `Shc2IpsCodeableConcept`, `Shc2IpsQuantity`, `Shc2IpsSimpleQuantity`, `Shc2IpsPeriod`) and **11 closed ValueSets** compiled from FSH in [`profiles/`](profiles/README.md).
 2. **Upstream HL7 IPS 2.0.1** (`http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips`, `hl7.fhir.uv.ips#2.0.1`), which is `Shc2IpsBundle`'s `baseDefinition`.
 
-> **Golden Principle:** *"Omit from `model.d.ts` only what is totally implied and non-variable, or where user-supplied input adds no clarity. Map everything else directly and symmetrically to FHIR unless there is a strong, documented reason not to."*
-
-Every resource field name, reusable datatype (`Identifier`, `HumanName`, `Address`, `Period`, `SimpleQuantity`, `Quantity`, `Coding`, `CodeableConcept`, `Annotation`, `Dosage`, `ObservationReferenceRange`, `ObservationComponent`, `AllergyReaction`, `MedicationResource`, `DeviceResource`), and FHIR array shape in [`model.d.ts`](model.d.ts) mirrors FHIR R4 / IPS 2.0.1 1:1. Only three structural simplifications are taken in `model.d.ts`, each strictly justified:
-
-1. **Document envelope and graph boilerplate omitted:** `Bundle.entry[]`, `fullUrl`, `id`, `subject`/`patient` references, `Composition.section` wrappers, constant `resourceType` (except the `MedicationStatement`/`MedicationRequest` discriminator), and generated section narratives (while optional `Bundle.identifier`, optional `Bundle.timestamp`, top-level `Medication` via `medication: { code, form? }`, and top-level `Device` via `device: { type }` remain directly expressible and symmetric with FHIR).
-2. **Fixed profile constants omitted:** `Flag.status = "active"`, `Condition.category = condition-category|problem-list-item`, `Consent.scope = consentscope|adr`, and fixed `Observation.status = "final"` / `Observation.category` on `vitalSigns`, `socialHistory`, and `pregnancy`.
-3. **Required-ValueSet single-coding status `CodeableConcept`s represented as string union enums:** `Condition.clinicalStatus`, `Condition.verificationStatus`, `AllergyIntolerance.clinicalStatus`, `AllergyIntolerance.verificationStatus`, and `emptyReasons` use `@code`-bound string union enums so TypeScript and JSON Schema enforce the exact closed ValueSet codes directly.
+`ips-full.wasm` parses the closed `Shc2IpsBundle` graph directly inside `shc_encode` (`rust/core/src/json.rs`), accepting `resource:N`, `urn:uuid:...`, absolute `fullUrl`, or `ResourceType/id` references interchangeably, validating closed key allowlists and zero `contained` / zero unexpected extensions or `_*` primitive extensions, and verifying that every entry in `Bundle.entry[]` is accounted for in the Composition graph.
 
 ## 4. Bundle Envelope & Sequential `resource:N` Addressing
 
-Every entry in `Bundle.entry[]` receives a sequential absolute `fullUrl` of `"resource:" + index` (`resource:0`, `resource:1`, …) and a matching `resource.id` of `String(index)`. Every internal `Reference.reference` uses `"resource:" + targetIndex`. Contained resources are forbidden (`contained 0..0` IG-wide and `shc2-bdl-no-contained`).
+Every entry in `Bundle.entry[]` receives a sequential absolute `fullUrl` of `"resource:" + index` (`resource:0`, `resource:1`, …) and a matching `resource.id` of `String(index)` on decode. Every internal `Reference.reference` uses `"resource:" + targetIndex`. Contained resources are forbidden (`contained 0..0` IG-wide and `shc2-bdl-no-contained`).
 
 ### Bundle Root
 - `resourceType`: `"Bundle"`
 - `meta.profile`: `["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle"]`
-- `identifier`: `model.identifier` verbatim when present (`{ system?, value }`); when omitted, deterministically derived as `{"system":"urn:ietf:rfc:3986","value":"urn:uuid:<uuid>"}` where `<uuid>` is an RFC 4122 version-5 UUID from `SHA-256(wirePayload)` (1 wire bit).
+- `identifier`: preserved verbatim when custom (`{ system?, value }`); when omitted or equal to the deterministic RFC 4122 version-5 UUID of `SHA-256(wirePayload)`, folds to 1 wire bit and re-hydrates as `{"system":"urn:ietf:rfc:3986","value":"urn:uuid:<uuid>"}` on decode.
 - `type`: `"document"`
-- `timestamp`: `model.timestamp` when present, or `model.date` when omitted, expanded to an RFC 3339 instant (`YYYY` → `YYYY-01-01T00:00:00Z`, `YYYY-MM` → `YYYY-MM-01T00:00:00Z`, `YYYY-MM-DD` → `YYYY-MM-DDT00:00:00Z`, raw date without `T` appends `T00:00:00Z`).
+- `timestamp`: preserved when distinct from expanded `Composition.date`; when omitted or equal to expanded `Composition.date`, folds to 1 wire bit and expands `Composition.date` (`YYYY` → `YYYY-01-01T00:00:00Z`, `YYYY-MM` → `YYYY-MM-01T00:00:00Z`, `YYYY-MM-DD` → `YYYY-MM-DDT00:00:00Z`).
 
 ### Entry Index Allocation & Profile URLs
 

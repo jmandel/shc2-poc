@@ -1,35 +1,89 @@
-// Sender-side budget steps for `cgm-agp` (`CgmRecord`).
-// Pure, deterministic, and idempotent; never mutates input models.
+// Sender-side budget steps for `cgm-agp` (`CgmCardContents`: `{ bundle: Shc2CgmAgpBundle, shlink?: ShlInput }`).
+// Pure, deterministic, and idempotent; never mutates input card contents.
 
 import type { BudgetStep } from "../../src/budget.ts";
-import type { CgmReading, CgmRecord } from "./model.d.ts";
+import type {
+  CgmCardContents,
+  Shc2CgmAgpBundleEntry,
+  Shc2CgmAgpSensorReading,
+} from "./model.d.ts";
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_DAY = 86_400_000;
+const LOINC_SYSTEM = "http://loinc.org";
+const RAW_READING_LOINC = "99504-3";
+const DERIVED_SUMMARY_LOINC = new Set([
+  "107931-8",
+  "97507-8",
+  "106793-3",
+  "97506-0",
+  "104638-2",
+  "104636-6",
+  "104637-4",
+]);
 
-function cloneRecord(model: CgmRecord): CgmRecord {
+function cloneCard(model: CgmCardContents): CgmCardContents {
   return structuredClone(model);
 }
 
-function retainLastDays(model: CgmRecord, days: number): { model: CgmRecord; changed: boolean; receipt: string } {
-  const next = cloneRecord(model);
-  const readings = next.readings;
+function getObsLoincCode(entry: Shc2CgmAgpBundleEntry): string | undefined {
+  const res = entry.resource;
+  if (res.resourceType !== "Observation") return undefined;
+  const c0 = res.code?.coding?.[0];
+  if (c0?.system === LOINC_SYSTEM) return c0.code;
+  return undefined;
+}
+
+function isReadingEntry(
+  entry: Shc2CgmAgpBundleEntry,
+): entry is Shc2CgmAgpBundleEntry & { resource: Shc2CgmAgpSensorReading } {
+  return getObsLoincCode(entry) === RAW_READING_LOINC;
+}
+
+function isDerivedSummaryEntry(entry: Shc2CgmAgpBundleEntry): boolean {
+  const code = getObsLoincCode(entry);
+  return code !== undefined && DERIVED_SUMMARY_LOINC.has(code);
+}
+
+function splitEntries(entries: Shc2CgmAgpBundleEntry[]): {
+  primaryNonReadings: Shc2CgmAgpBundleEntry[];
+  readings: Array<Shc2CgmAgpBundleEntry & { resource: Shc2CgmAgpSensorReading }>;
+} {
+  const primaryNonReadings: Shc2CgmAgpBundleEntry[] = [];
+  const readings: Array<Shc2CgmAgpBundleEntry & { resource: Shc2CgmAgpSensorReading }> = [];
+  for (const e of entries) {
+    if (isReadingEntry(e)) {
+      readings.push(e);
+    } else if (!isDerivedSummaryEntry(e)) {
+      primaryNonReadings.push(e);
+    }
+  }
+  return { primaryNonReadings, readings };
+}
+
+function retainLastDays(
+  model: CgmCardContents,
+  days: number,
+): { model: CgmCardContents; changed: boolean; receipt: string } {
+  const next = cloneCard(model);
+  const { primaryNonReadings, readings } = splitEntries(next.bundle.entry);
   if (readings.length <= 1) {
     return { model: next, changed: false, receipt: `Trace already spans <= ${days} days` };
   }
-  const firstMs = Date.parse(readings[0]!.time);
-  const lastMs = Date.parse(readings[readings.length - 1]!.time);
+  const firstMs = Date.parse(readings[0]!.resource.effectiveDateTime);
+  const lastMs = Date.parse(readings[readings.length - 1]!.resource.effectiveDateTime);
   const windowMs = days * MS_PER_DAY;
   if (lastMs - firstMs <= windowMs) {
     return { model: next, changed: false, receipt: `Trace already spans <= ${days} days` };
   }
   const cutoffMs = lastMs - windowMs;
-  const kept = readings.filter((r: CgmReading) => Date.parse(r.time) >= cutoffMs);
+  const kept = readings.filter((e) => Date.parse(e.resource.effectiveDateTime) >= cutoffMs);
   if (kept.length === readings.length || kept.length === 0) {
     return { model: next, changed: false, receipt: `Trace already spans <= ${days} days` };
   }
   const dropped = readings.length - kept.length;
-  next.readings = kept;
+  // Strip any stale codec-derived summary entries so shc_decode recomputes fresh AGP summaries.
+  next.bundle.entry = [...primaryNonReadings, ...kept];
   return {
     model: next,
     changed: true,
@@ -51,11 +105,12 @@ function quantizeTirSafe(mgdl: number): number {
   return 251 + Math.min(69, Math.round((mgdl - 251) / 5)) * 5;
 }
 
-export const BUDGET_STEPS: readonly BudgetStep<CgmRecord>[] = [
+export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
   {
     id: "thin-14d-window",
     label: "Keep last 14 days",
-    description: "Retain the standard ATTD 14-day Ambulatory Glucose Profile window when a trace spans longer than 14 days.",
+    description:
+      "Retain the standard ATTD 14-day Ambulatory Glucose Profile window when a trace spans longer than 14 days.",
     lossKind: "omission-only",
     clinicalRisk: "low",
     setsSubsetted: true,
@@ -66,7 +121,8 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmRecord>[] = [
   {
     id: "thin-7d-window",
     label: "Keep last 7 days",
-    description: "Retain the most recent 7 days of glucose readings when a trace spans longer than 7 days.",
+    description:
+      "Retain the most recent 7 days of glucose readings when a trace spans longer than 7 days.",
     lossKind: "omission-only",
     clinicalRisk: "moderate",
     setsSubsetted: true,
@@ -77,17 +133,20 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmRecord>[] = [
   {
     id: "thin-tir-exact-step3",
     label: "TIR-exact quantization (>= 90 mg/dL)",
-    description: "Quantize readings >= 90 mg/dL into TIR-boundary-aligned bins ([90..180] step 3, [181..250] step 4, [251..600] step 5) while keeping < 90 mg/dL exact 1 mg/dL (0.00% TIR/hypo drift).",
+    description:
+      "Quantize readings >= 90 mg/dL into TIR-boundary-aligned bins ([90..180] step 3, [181..250] step 4, [251..600] step 5) while keeping < 90 mg/dL exact 1 mg/dL (0.00% TIR/hypo drift).",
     lossKind: "coarsening",
     clinicalRisk: "low",
     setsSubsetted: true,
     apply(model) {
-      const next = cloneRecord(model);
+      const next = cloneCard(model);
+      const { primaryNonReadings, readings } = splitEntries(next.bundle.entry);
       let modified = 0;
-      for (const r of next.readings) {
-        const q = quantizeTirSafe(r.mgdl);
-        if (q !== r.mgdl) {
-          r.mgdl = q;
+      for (const e of readings) {
+        const cur = e.resource.valueQuantity.value;
+        const q = quantizeTirSafe(cur);
+        if (q !== cur) {
+          e.resource.valueQuantity.value = q;
           modified++;
         }
       }
@@ -98,23 +157,26 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmRecord>[] = [
           receipt: "All readings >= 90 mg/dL already aligned to TIR-safe quantization bins",
         };
       }
+      // Strip stale derived summaries so shc_decode recomputes fresh mean/GMI/CV from quantized values.
+      next.bundle.entry = [...primaryNonReadings, ...readings];
       return {
         model: next,
         changed: true,
-        receipt: `Quantized ${modified} of ${next.readings.length} readings >= 90 mg/dL into TIR-boundary-aligned bins (0 hypo error, 0.00% TIR drift)`,
+        receipt: `Quantized ${modified} of ${readings.length} readings >= 90 mg/dL into TIR-boundary-aligned bins (0 hypo error, 0.00% TIR drift)`,
       };
     },
   },
   {
     id: "thin-15m-uniform",
     label: "Uniform 15-min cadence",
-    description: "Thin readings uniformly to >= 15-minute cadence (retaining first and last endpoints) so unweighted AGP Time-in-Range and Time-Below-Range percentages remain accurate.",
+    description:
+      "Thin readings uniformly to >= 15-minute cadence (retaining first and last endpoints) so unweighted AGP Time-in-Range and Time-Below-Range percentages remain accurate.",
     lossKind: "coarsening",
     clinicalRisk: "low",
     setsSubsetted: true,
     apply(model) {
-      const next = cloneRecord(model);
-      const readings = next.readings;
+      const next = cloneCard(model);
+      const { primaryNonReadings, readings } = splitEntries(next.bundle.entry);
       if (readings.length <= 2) {
         return {
           model: next,
@@ -123,21 +185,21 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmRecord>[] = [
         };
       }
       const lastIdx = readings.length - 1;
-      const kept: CgmReading[] = [];
+      const kept: Array<Shc2CgmAgpBundleEntry & { resource: Shc2CgmAgpSensorReading }> = [];
       let lastKeptMs: number | null = null;
 
       for (let i = 0; i < readings.length; i++) {
-        const r = readings[i]!;
-        const tMs = Date.parse(r.time);
+        const e = readings[i]!;
+        const tMs = Date.parse(e.resource.effectiveDateTime);
         if (i === 0 || i === lastIdx) {
-          kept.push(r);
+          kept.push(e);
           if (lastKeptMs === null) {
             lastKeptMs = tMs;
           }
           continue;
         }
         if (lastKeptMs === null || tMs - lastKeptMs >= 15 * MS_PER_MINUTE) {
-          kept.push(r);
+          kept.push(e);
           lastKeptMs = tMs;
         }
       }
@@ -151,10 +213,7 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmRecord>[] = [
         };
       }
 
-      next.readings = kept;
-      if (next.nominalIntervalMin < 15) {
-        next.nominalIntervalMin = 15;
-      }
+      next.bundle.entry = [...primaryNonReadings, ...kept];
       return {
         model: next,
         changed: true,

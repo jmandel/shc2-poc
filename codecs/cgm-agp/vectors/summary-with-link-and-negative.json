@@ -6,33 +6,166 @@
       "description": "Summary-with-link CGM card carrying an embedded SMART Health Link (pooled url/label, unpooled 32-byte key) alongside glucose readings.",
       "codec": "cgm-agp",
       "model": {
-        "patient": {
-          "name": [
+        "bundle": {
+          "resourceType": "Bundle",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle"
+            ]
+          },
+          "type": "collection",
+          "entry": [
             {
-              "family": "Chen",
-              "given": [
-                "Maya"
-              ]
+              "fullUrl": "resource:0",
+              "resource": {
+                "resourceType": "Patient",
+                "id": "0",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-patient"
+                  ]
+                },
+                "name": [
+                  {
+                    "family": "Chen",
+                    "given": [
+                      "Maya"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:1",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "g-0",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "laboratory",
+                        "display": "Laboratory"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "99504-3",
+                      "display": "Glucose [Mass/volume] in Interstitial fluid"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2026-05-01T08:00:00+00:00",
+                "valueQuantity": {
+                  "value": 65,
+                  "unit": "mg/dl",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "mg/dL"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:2",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "g-1",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "laboratory",
+                        "display": "Laboratory"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "99504-3",
+                      "display": "Glucose [Mass/volume] in Interstitial fluid"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2026-05-01T08:05:15+00:00",
+                "valueQuantity": {
+                  "value": 120,
+                  "unit": "mg/dl",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "mg/dL"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:3",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "g-2",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "laboratory",
+                        "display": "Laboratory"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "99504-3",
+                      "display": "Glucose [Mass/volume] in Interstitial fluid"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2026-05-01T08:20:15+00:00",
+                "valueQuantity": {
+                  "value": 210,
+                  "unit": "mg/dl",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "mg/dL"
+                }
+              }
             }
           ]
         },
-        "utcOffset": "+00:00",
-        "timePrecision": "second",
-        "nominalIntervalMin": 5,
-        "readings": [
-          {
-            "time": "2026-05-01T08:00:00+00:00",
-            "mgdl": 65
-          },
-          {
-            "time": "2026-05-01T08:05:15+00:00",
-            "mgdl": 120
-          },
-          {
-            "time": "2026-05-01T08:20:15+00:00",
-            "mgdl": 210
-          }
-        ],
         "shlink": {
           "url": "https://lab.smarthealth.cards/demo-shl/cgm-full.jwe",
           "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
@@ -42,8 +175,8 @@
         }
       },
       "inputHex": "0176cf79243a471184c7771d682cf790cdefe388b4ab924545e2adf3c91ba9c5bed39f1fcdde50f5da730e5f3f148710cfece907618943c42505d00203805df469410003001f000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f80a4a7da06f0870183c00945e02980",
-      "cardHex": "00186b18a2782607a4f8c7d66bf36498508f7eb01287a55acb26adf3fb135687630176cf79243a471184c7771d682cf790cdefe388b4ab924545e2adf3c91ba9c5bed39f1fcdde50f5da730e5f3f148710cfece907618943c42505d00203805df469410003001f000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f80a4a7da06f0870183c00945e029806671",
-      "qrText": "shc2:/0002684825386807002151713248537587283149694433157303818093122988798770671481513902454583985166826254125614448855095489657966130755840914194986132763958034778669444897991762576461691948639177554938679738650207756701231642158549009217614953182958863731261450056626575245492002544317353496079045223689545372380650042055557839708478886680058374677024349856750770962768954993",
+      "cardHex": "006d54cae5769f21d1e0093744e7fdfbdb434c85856480e6f49fdf4da40013eb410176cf79243a471184c7771d682cf790cdefe388b4ab924545e2adf3c91ba9c5bed39f1fcdde50f5da730e5f3f148710cfece907618943c42505d00203805df469410003001f000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f80a4a7da06f0870183c00945e02980d30c",
+      "qrText": "shc2:/0012021094871619109519434388948199714900882532939572828922710601710146161981731832182583985166826254125614448855095489657966130755840914194986132763958034778669444897991762576461691948639177554938679738650207756701231642158549009217614953182958863731261450056626575245492002544317353496079045223689545372380650042055557839708478886680058374677024349856750770962768982796",
       "expectedAuthKind": "none",
       "expectedStatus": "OK",
       "expectedEntries": 11,

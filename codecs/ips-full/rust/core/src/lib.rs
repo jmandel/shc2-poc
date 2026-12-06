@@ -25,10 +25,34 @@ pub fn encode<M: Mem>(mem: &mut M, input: &[u8]) -> Out {
     let Some(tp) = termpack() else {
         return fail(mem, malformed("embedded termpack corrupt"));
     };
-    let model = match json::parse_model(mem, input) {
+    let mut model = match json::parse_model(mem, input) {
         Ok(x) => x,
         Err(e) => return fail(mem, e),
     };
+    // Deterministic UUID v5 Bundle.identifier folding:
+    // If input provides `{ "system": "urn:ietf:rfc:3986", "value": "urn:uuid:<uuid>" }` where
+    // `<uuid>` matches the deterministic UUID v5 of the `has_bundle_identifier = false` wire
+    // payload, fold to `has_bundle_identifier = false` so `shc_encode(shc_decode(wire)) === wire`
+    // bit-for-bit without wasting string-pool bytes.
+    if model.has_clinical
+        && model.has_bundle_identifier
+        && model.has_bundle_identifier_system
+        && model.pool.slice_ref(model.bundle_identifier_system) == b"urn:ietf:rfc:3986"
+    {
+        let id_val = model.pool.slice_ref(model.bundle_identifier_value);
+        if id_val.len() == 45 && id_val.starts_with(b"urn:uuid:") {
+            let target_uuid = id_val.get(9..45).unwrap_or(&[]);
+            model.has_bundle_identifier = false;
+            if let Ok(candidate) = wire::encode_model(mem, &tp, &model) {
+                let digest = sha256::sha256(candidate);
+                let derived = sha256::format_uuid_v5(&digest);
+                if target_uuid == derived.as_slice() {
+                    return Out { status: 0, data: candidate };
+                }
+            }
+            model.has_bundle_identifier = true;
+        }
+    }
     match wire::encode_model(mem, &tp, &model) {
         Ok(bytes) => Out { status: 0, data: bytes },
         Err(e) => fail(mem, e),
@@ -104,6 +128,18 @@ mod tests {
             core::str::from_utf8(dec.data).unwrap_or("?")
         );
         let out_str = String::from_utf8(dec.data.to_vec()).expect("valid utf8");
+
+        // Bit-for-bit idempotence: shc_encode(shc_decode(wire)) === wire
+        let mut mem_re = SafeTestMem { used: 0 };
+        let re = encode(&mut mem_re, out_str.as_bytes());
+        assert_eq!(
+            re.status,
+            0,
+            "re-encode failed: {}",
+            core::str::from_utf8(re.data).unwrap_or("?")
+        );
+        assert_eq!(re.data, wire_bytes.as_slice(), "wire2 !== wire1 (not idempotent)");
+
         (wire_bytes, out_str)
     }
 
@@ -111,6 +147,74 @@ mod tests {
         let mut mem = SafeTestMem { used: 0 };
         let enc = encode(&mut mem, json_in.as_bytes());
         assert_ne!(enc.status, 0, "expected encode error for: {json_in}");
+    }
+
+    fn minimal_bundle_json(extra_bundle_fields: &str) -> String {
+        std::format!(
+            r#"{{
+              "resourceType": "Bundle",
+              "meta": {{ "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle"] }},
+              {extra_bundle_fields}
+              "type": "document",
+              "timestamp": "2026-04-02T00:00:00Z",
+              "entry": [
+                {{
+                  "fullUrl": "resource:0",
+                  "resource": {{
+                    "resourceType": "Composition",
+                    "id": "0",
+                    "status": "final",
+                    "type": {{ "coding": [{{ "system": "http://loinc.org", "code": "60591-5" }}] }},
+                    "subject": {{ "reference": "resource:1" }},
+                    "date": "2026-04-02T00:00:00Z",
+                    "author": [{{ "reference": "resource:2" }}],
+                    "title": "International Patient Summary",
+                    "custodian": {{ "reference": "resource:2" }},
+                    "section": [
+                      {{
+                        "title": "Allergies and Intolerances",
+                        "code": {{ "coding": [{{ "system": "http://loinc.org", "code": "48765-2" }}] }},
+                        "text": {{ "status": "generated", "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Unavailable</div>" }},
+                        "emptyReason": {{ "coding": [{{ "system": "http://terminology.hl7.org/CodeSystem/list-empty-reason", "code": "unavailable" }}] }}
+                      }},
+                      {{
+                        "title": "Medication List",
+                        "code": {{ "coding": [{{ "system": "http://loinc.org", "code": "10160-0" }}] }},
+                        "text": {{ "status": "generated", "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Not asked</div>" }},
+                        "emptyReason": {{ "coding": [{{ "system": "http://terminology.hl7.org/CodeSystem/list-empty-reason", "code": "notasked" }}] }}
+                      }},
+                      {{
+                        "title": "Problem List",
+                        "code": {{ "coding": [{{ "system": "http://loinc.org", "code": "11450-4" }}] }},
+                        "text": {{ "status": "generated", "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Nil known</div>" }},
+                        "emptyReason": {{ "coding": [{{ "system": "http://terminology.hl7.org/CodeSystem/list-empty-reason", "code": "nilknown" }}] }}
+                      }}
+                    ]
+                  }}
+                }},
+                {{
+                  "fullUrl": "resource:1",
+                  "resource": {{
+                    "resourceType": "Patient",
+                    "id": "1",
+                    "identifier": [{{ "system": "http://hospital.example.org/mrn", "value": "MRN-1" }}],
+                    "name": [{{ "family": "Doe", "given": ["Jane"] }}],
+                    "gender": "female",
+                    "birthDate": "1980-05-12"
+                  }}
+                }},
+                {{
+                  "fullUrl": "resource:2",
+                  "resource": {{
+                    "resourceType": "Organization",
+                    "id": "2",
+                    "name": "Example Clinic",
+                    "address": [{{ "country": "US" }}]
+                  }}
+                }}
+              ]
+            }}"#
+        )
     }
 
     #[test]
@@ -128,19 +232,10 @@ mod tests {
     }
 
     #[test]
-    fn minimal_empty_reasons_and_bundle_identifier() {
-        let input = r#"{
-            "patient": {
-                "name": [{ "family": "Doe", "given": ["Jane"] }],
-                "birthDate": "1980-05-12",
-                "gender": "female",
-                "identifier": [{ "system": "http://hospital.example.org/mrn", "value": "MRN-1" }]
-            },
-            "author": { "name": "Example Clinic", "address": [{ "country": "US" }] },
-            "date": "2026-04-02",
-            "emptyReasons": { "allergies": "unavailable", "medications": "notasked", "problems": "nilknown" }
-        }"#;
-        let (_wire, decoded) = run_roundtrip(input);
+    fn minimal_empty_reasons_and_deterministic_uuid_v5_folding() {
+        let input = std::format!(r#"{{"bundle":{}}}"#, minimal_bundle_json(""));
+        let (_wire, decoded) = run_roundtrip(&input);
+        assert!(decoded.starts_with("{\"bundle\":{"));
         assert!(decoded.contains("\"https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle\""));
         assert!(decoded.contains("\"system\":\"urn:ietf:rfc:3986\",\"value\":\"urn:uuid:"));
         assert!(decoded.contains("\"code\":\"unavailable\",\"display\":\"Unavailable\""));
@@ -150,195 +245,64 @@ mod tests {
     }
 
     #[test]
-    fn comprehensive_fhir_aligned_features_roundtrip() {
-        let input = r#"{
-            "patient": {
-                "name": [{ "family": "Martinez", "given": ["Elena", "Rosa"] }],
-                "birthDate": "1954-08-19",
-                "gender": "female",
-                "identifier": [{ "system": "urn:oid:2.16.840.1.113883.3.1579", "value": "MRN-8841209" }]
-            },
-            "author": { "name": "MGB Primary Care", "address": [{ "country": "US" }] },
-            "date": "2026-04-02",
-            "problems": [
-                {
-                    "code": { "coding": [{ "system": "http://snomed.info/sct", "code": "44054006" }] },
-                    "clinicalStatus": "resolved",
-                    "verificationStatus": "confirmed",
-                    "severity": { "coding": [{ "system": "http://snomed.info/sct", "code": "6736007" }] },
-                    "onsetDateTime": "2020-01",
-                    "abatementDateTime": "2023-06",
-                    "recordedDate": "2020-01-15"
-                }
-            ],
-            "allergies": [
-                {
-                    "code": { "coding": [{ "system": "http://snomed.info/sct", "code": "764146007" }] },
-                    "clinicalStatus": "inactive",
-                    "verificationStatus": "refuted",
-                    "type": "allergy",
-                    "category": ["medication"],
-                    "criticality": "high",
-                    "reaction": [{
-                        "manifestation": [{ "coding": [{ "system": "http://snomed.info/sct", "code": "39579001" }] }],
-                        "severity": "severe"
-                    }]
-                }
-            ],
-            "medications": [
-                {
-                    "resourceType": "MedicationStatement",
-                    "status": "active",
-                    "medication": {
-                        "code": { "coding": [{ "system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "861007" }] },
-                        "form": { "coding": [{ "system": "http://standardterms.edqm.eu", "code": "10219000" }] }
-                    },
-                    "dosage": [{
-                        "text": "PRN",
-                        "asNeededBoolean": true,
-                        "route": { "coding": [{ "system": "http://standardterms.edqm.eu", "code": "20053000" }] },
-                        "doseAndRate": [{ "doseQuantity": { "value": 500, "unit": "mg" } }]
-                    }]
-                },
-                {
-                    "resourceType": "MedicationRequest",
-                    "status": "active",
-                    "intent": "order",
-                    "medicationCodeableConcept": { "coding": [{ "system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "314076" }] },
-                    "authoredOn": "2026-03-01",
-                    "dosageInstruction": [{
-                        "text": "QD",
-                        "doseAndRate": [{ "doseQuantity": { "value": 10, "unit": "mg" } }]
-                    }]
-                }
-            ],
-            "results": [
-                {
-                    "code": { "coding": [{ "system": "http://loinc.org", "code": "62238-1" }] },
-                    "effectiveDateTime": "2026-03-28",
-                    "valueQuantity": { "value": 60, "comparator": ">", "unit": "mL/min/{1.73_m2}" },
-                    "interpretation": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "code": "N" }] }],
-                    "referenceRange": [{ "low": { "value": 60, "unit": "mL/min/{1.73_m2}" }, "text": ">= 60 normal" }]
-                }
-            ],
-            "vitalSigns": [
-                {
-                    "code": { "coding": [{ "system": "http://loinc.org", "code": "85354-9" }] },
-                    "effectiveDateTime": "2026-04-02",
-                    "component": [
-                        { "code": { "coding": [{ "system": "http://loinc.org", "code": "8480-6" }] }, "valueQuantity": { "value": 128, "unit": "mm[Hg]" } },
-                        { "code": { "coding": [{ "system": "http://loinc.org", "code": "8462-4" }] }, "valueQuantity": { "value": 76, "unit": "mm[Hg]" } }
-                    ]
-                }
-            ],
-            "devices": [
-                {
-                    "device": { "type": { "coding": [{ "system": "http://snomed.info/sct", "code": "14106009" }] } }
-                }
-            ],
-            "pregnancy": [
-                {
-                    "code": { "coding": [{ "system": "http://loinc.org", "code": "82810-3" }] },
-                    "effectiveDateTime": "2026-04-02",
-                    "valueCodeableConcept": { "coding": [{ "system": "http://snomed.info/sct", "code": "77386006" }] }
-                },
-                {
-                    "code": { "coding": [{ "system": "http://loinc.org", "code": "11778-8" }] },
-                    "effectiveDateTime": "2026-04-02",
-                    "valueDateTime": "2026-10-15"
-                }
-            ],
-            "advanceDirectives": [
-                {
-                    "category": [{ "coding": [{ "system": "http://snomed.info/sct", "code": "143021000119109" }] }]
-                }
-            ],
-            "alerts": [
-                {
-                    "code": { "coding": [{ "system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "Z79.01" }] },
-                    "period": { "start": "2021-11-05" }
-                }
-            ]
-        }"#;
-        let (_wire, decoded) = run_roundtrip(input);
-        assert!(!decoded.contains("\"contained\""));
-        assert!(decoded.contains("\"resourceType\":\"Medication\""));
-        assert!(decoded.contains("\"resourceType\":\"MedicationRequest\""));
-        assert!(decoded.contains("\"_effectiveDateTime\":{\"extension\":[{\"url\":\"http://hl7.org/fhir/StructureDefinition/data-absent-reason\",\"valueCode\":\"unknown\"}]}"));
-        assert!(decoded.contains("\"_timingDateTime\":{\"extension\":[{\"url\":\"http://hl7.org/fhir/StructureDefinition/data-absent-reason\",\"valueCode\":\"unknown\"}]}"));
-        assert!(decoded.contains("\"performer\":[{\"extension\":[{\"url\":\"http://hl7.org/fhir/StructureDefinition/data-absent-reason\",\"valueCode\":\"unknown\"}]}]"));
-        assert!(decoded.contains("\"display\":\"Moderate severity\""));
-        assert!(decoded.contains("\"code\":\"problem-list-item\",\"display\":\"Problem List Item\""));
-        assert!(decoded.contains("\"comparator\":\">\""));
-        assert!(decoded.contains("\"referenceRange\":[{"));
-        assert!(decoded.contains("\"component\":[{"));
-        assert!(decoded.contains("\"hasMember\":[{\"reference\":\"resource:"));
-        assert!(decoded.contains("\"policyRule\":{\"text\":\"Advance directive on file\"}"));
-        assert!(decoded.contains("\"https://lab.smarthealth.cards/StructureDefinition/shc2-ips-flag\""));
-        assert!(decoded.contains("\"https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-request\""));
-        assert!(decoded.contains("\"https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-pregnancy-edd\""));
-    }
-
-    #[test]
-    fn rejects_invalid_conformance_inputs() {
-        let base = r#""patient":{"name":[{"family":"Doe","given":["A"]}],"birthDate":"1980-01-01","gender":"male"},"author":{"name":"Org"},"date":"2026-04-02""#;
-        // entered-in-error rejected
-        expect_encode_err(&std::format!(
-            r#"{{{base},"problems":[{{"code":{{"text":"x"}},"verificationStatus":"entered-in-error"}}]}}"#
-        ));
-        // con-4: abatement with active clinicalStatus rejected
-        expect_encode_err(&std::format!(
-            r#"{{{base},"problems":[{{"code":{{"text":"x"}},"clinicalStatus":"active","abatementDateTime":"2025-01-01"}}]}}"#
-        ));
-        // MedicationRequest with intended status rejected
-        expect_encode_err(&std::format!(
-            r#"{{{base},"medications":[{{"resourceType":"MedicationRequest","status":"intended","medicationCodeableConcept":{{"text":"x"}}}}]}}"#
-        ));
-        // MedicationEntry with neither or both medicationCodeableConcept and medication rejected
-        expect_encode_err(&std::format!(
-            r#"{{{base},"medications":[{{"status":"active"}}]}}"#
-        ));
-        expect_encode_err(&std::format!(
-            r#"{{{base},"medications":[{{"medicationCodeableConcept":{{"text":"x"}},"medication":{{"code":{{"text":"x"}}}}}}]}}"#
-        ));
-        // MedicalDevice without nested device.type rejected
-        expect_encode_err(&std::format!(
-            r#"{{{base},"devices":[{{"type":{{"text":"pacemaker"}}}}]}}"#
-        ));
-        // Empty lab observation rejected (ips-2)
-        expect_encode_err(&std::format!(
-            r#"{{{base},"results":[{{"code":{{"text":"x"}},"effectiveDateTime":"2026-04-02"}}]}}"#
-        ));
-        // Radiology with YYYY-MM rejected (ips-1)
-        expect_encode_err(&std::format!(
-            r#"{{{base},"results":[{{"code":{{"text":"x"}},"effectiveDateTime":"2026-04","category":"imaging","valueString":"clear"}}]}}"#
-        ));
-        // emptyReasons on non-empty section rejected
-        expect_encode_err(&std::format!(
-            r#"{{{base},"problems":[{{"code":{{"text":"x"}}}}],"emptyReasons":{{"problems":"nilknown"}}}}"#
-        ));
-        // Comparator on SimpleQuantity (doseQuantity) rejected
-        expect_encode_err(&std::format!(
-            r#"{{{base},"medications":[{{"medicationCodeableConcept":{{"text":"x"}},"dosage":[{{"doseAndRate":[{{"doseQuantity":{{"value":5,"comparator":">","unit":"mg"}}}}]}}]}}]}}"#
-        ));
-    }
-
-    #[test]
-    fn explicit_bundle_identifier_and_timestamp_roundtrip() {
-        let input = r#"{
-            "identifier": { "system": "urn:ietf:rfc:3986", "value": "urn:uuid:11111111-2222-4333-8444-555555555555" },
-            "timestamp": "2026-04-02T14:30:00Z",
-            "patient": {
-                "name": [{ "family": "Doe", "given": ["Jane"] }],
-                "birthDate": "1980-05-12",
-                "gender": "female"
-            },
-            "author": { "name": "Example Clinic" },
-            "date": "2026-04-02"
-        }"#;
-        let (_wire, decoded) = run_roundtrip(input);
+    fn explicit_bundle_identifier_and_distinct_timestamp_roundtrip() {
+        let b = minimal_bundle_json(
+            r#""identifier":{"system":"urn:ietf:rfc:3986","value":"urn:uuid:11111111-2222-4333-8444-555555555555"},"#,
+        )
+        .replace(
+            r#""timestamp": "2026-04-02T00:00:00Z""#,
+            r#""timestamp": "2026-04-02T14:30:00Z""#,
+        );
+        let input = std::format!(r#"{{"bundle":{b}}}"#);
+        let (_wire, decoded) = run_roundtrip(&input);
         assert!(decoded.contains("\"identifier\":{\"system\":\"urn:ietf:rfc:3986\",\"value\":\"urn:uuid:11111111-2222-4333-8444-555555555555\"}"));
         assert!(decoded.contains("\"timestamp\":\"2026-04-02T14:30:00Z\""));
         assert!(decoded.contains("\"date\":\"2026-04-02T00:00:00Z\""));
+    }
+
+    #[test]
+    fn shlink_only_and_bundle_with_shlink_roundtrip() {
+        let shl = r#"{"url":"https://shl.example.org/m/abc","key":"dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA","flag":"LP","exp":1798761600,"label":"Full IPS"}"#;
+        let (_w1, d1) = run_roundtrip(&std::format!(r#"{{"shlink":{shl}}}"#));
+        assert!(d1.starts_with("{\"shlink\":{"));
+        assert!(!d1.contains("\"bundle\""));
+
+        let (_w2, d2) = run_roundtrip(&std::format!(
+            r#"{{"bundle":{},"shlink":{shl}}}"#,
+            minimal_bundle_json("")
+        ));
+        assert!(d2.starts_with("{\"bundle\":{"));
+        assert!(d2.contains(",\"shlink\":{"));
+    }
+
+    #[test]
+    fn rejects_invalid_envelope_and_closed_fhir_violations() {
+        // Empty object rejected
+        expect_encode_err("{}");
+        // Bare Bundle rejected (must be wrapped in { "bundle": ... })
+        expect_encode_err(&minimal_bundle_json(""));
+        // Unknown top-level key rejected
+        expect_encode_err(&std::format!(
+            r#"{{"bundle":{},"extra":1}}"#,
+            minimal_bundle_json("")
+        ));
+        // Patient.telecom rejected
+        let pat_telecom = minimal_bundle_json("").replace(
+            r#""gender": "female""#,
+            r#""gender": "female", "telecom": [{"system":"phone","value":"555-1234"}]"#,
+        );
+        expect_encode_err(&std::format!(r#"{{"bundle":{pat_telecom}}}"#));
+        // Primitive extension rejected
+        let prim_ext = minimal_bundle_json("").replace(
+            r#""status": "final""#,
+            r#""status": "final", "_status": {"extension":[{"url":"https://example.org/x","valueString":"y"}]}"#,
+        );
+        expect_encode_err(&std::format!(r#"{{"bundle":{prim_ext}}}"#));
+        // Unsupported Plan of Care section rejected
+        let plan_of_care = minimal_bundle_json("").replace(
+            r#""code": "11450-4""#,
+            r#""code": "18776-5""#,
+        );
+        expect_encode_err(&std::format!(r#"{{"bundle":{plan_of_care}}}"#));
     }
 }

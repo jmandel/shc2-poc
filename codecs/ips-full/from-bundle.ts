@@ -33,56 +33,240 @@ import {
   type SinglePatientScopeOk,
 } from "../../src/from-bundle.ts";
 import type {
+  Address,
   AdministrativeGender,
-  AdvanceDirective,
-  Alert,
   AllergyCategory,
   AllergyClinicalStatus,
   AllergyCriticality,
-  AllergyIntolerance,
   AllergyReaction,
   AllergyType,
   AllergyVerificationStatus,
+  Annotation,
   CodeableConcept,
-  Condition,
+  CompositionSection,
   ConditionClinicalStatus,
   ConditionVerificationStatus,
   ConsentStatus,
   DeviceUseStatus,
-  Dosage,
+  Dosage as ClosedDosage,
+  HumanName,
   Identifier,
-  Immunization,
   ImmunizationStatus,
-  IpsClinicalModel,
   IpsFullModel,
-  MedicalDevice,
-  MedicationEntry,
-  MedicationRequestEntry,
   MedicationRequestIntent,
   MedicationRequestStatus,
-  MedicationResource,
-  MedicationStatementEntry,
   MedicationStatementStatus,
-  ObservationComponent,
-  ObservationReferenceRange,
-  Organization,
-  Patient,
+  ObservationComponent as ClosedObservationComponent,
+  ObservationReferenceRange as ClosedObservationReferenceRange,
   Period,
-  PregnancyObservation,
-  Procedure,
   ProcedureStatus,
-  Quantity,
+  Quantity as ClosedQuantity,
   QuantityComparator,
   ReactionSeverity,
-  ResultCategory,
-  ResultObservation,
   ResultObservationStatus,
   SectionEmptyReason,
-  SectionEmptyReasons,
-  SimpleQuantity,
-  SocialHistoryObservation,
-  VitalSignObservation,
+  Shc2IpsAllergyIntolerance,
+  Shc2IpsBundle,
+  Shc2IpsBundleEntry,
+  Shc2IpsComposition,
+  Shc2IpsCondition,
+  Shc2IpsConsent,
+  Shc2IpsDevice,
+  Shc2IpsDeviceUseStatement,
+  Shc2IpsFlag,
+  Shc2IpsImmunization,
+  Shc2IpsMedication,
+  Shc2IpsMedicationRequest,
+  Shc2IpsMedicationStatement,
+  Shc2IpsObservation,
+  Shc2IpsOrganization,
+  Shc2IpsPatient,
+  Shc2IpsProcedure,
+  SimpleQuantity as ClosedSimpleQuantity,
 } from "./model.d.ts";
+
+/* ── Internal intermediate clinical summary representation projected into closed Shc2IpsBundle ── */
+
+interface SimpleQuantity {
+  value: number;
+  unit: string;
+}
+
+interface Quantity {
+  value: number;
+  comparator?: QuantityComparator;
+  unit: string;
+}
+
+interface Dosage {
+  text?: string;
+  route?: CodeableConcept;
+  asNeededBoolean?: boolean;
+  doseAndRate?: { doseQuantity: SimpleQuantity }[];
+}
+
+interface ObservationReferenceRange {
+  low?: SimpleQuantity;
+  high?: SimpleQuantity;
+  text?: string;
+}
+
+interface ObservationComponent {
+  code: CodeableConcept;
+  valueQuantity?: Quantity;
+  valueCodeableConcept?: CodeableConcept;
+  valueString?: string;
+  interpretation?: CodeableConcept[];
+}
+
+interface Patient {
+  name: HumanName[];
+  birthDate: string;
+  gender: AdministrativeGender;
+  identifier?: Identifier[];
+}
+
+interface Organization {
+  name: string;
+  address?: Address[];
+}
+
+interface Condition {
+  code: CodeableConcept;
+  clinicalStatus?: ConditionClinicalStatus;
+  verificationStatus?: ConditionVerificationStatus;
+  severity?: CodeableConcept;
+  onsetDateTime?: string;
+  abatementDateTime?: string;
+  recordedDate?: string;
+}
+
+interface AllergyIntolerance {
+  code: CodeableConcept;
+  type?: AllergyType;
+  category?: AllergyCategory[];
+  criticality?: AllergyCriticality;
+  clinicalStatus?: AllergyClinicalStatus;
+  verificationStatus?: AllergyVerificationStatus;
+  onsetDateTime?: string;
+  reaction?: AllergyReaction[];
+}
+
+interface MedicationResource {
+  code: CodeableConcept;
+  form?: CodeableConcept;
+}
+
+interface MedicationStatementEntry {
+  resourceType?: "MedicationStatement";
+  status?: MedicationStatementStatus;
+  medicationCodeableConcept?: CodeableConcept;
+  medication?: MedicationResource;
+  effectiveDateTime?: string;
+  effectivePeriod?: Period;
+  dosage?: Dosage[];
+  note?: Annotation[];
+}
+
+interface MedicationRequestEntry {
+  resourceType: "MedicationRequest";
+  status?: MedicationRequestStatus;
+  intent?: MedicationRequestIntent;
+  medicationCodeableConcept?: CodeableConcept;
+  medication?: MedicationResource;
+  authoredOn?: string;
+  dosageInstruction?: Dosage[];
+}
+
+type MedicationEntry = MedicationStatementEntry | MedicationRequestEntry;
+
+interface Immunization {
+  vaccineCode: CodeableConcept;
+  occurrenceDateTime: string;
+  status?: ImmunizationStatus;
+  lotNumber?: string;
+}
+
+interface Procedure {
+  code: CodeableConcept;
+  performedDateTime: string;
+  status?: ProcedureStatus;
+}
+
+type ResultCategory = "laboratory" | "imaging";
+
+interface ObservationBase {
+  code: CodeableConcept;
+  effectiveDateTime: string;
+  valueQuantity?: Quantity;
+  valueCodeableConcept?: CodeableConcept;
+  valueString?: string;
+  interpretation?: CodeableConcept[];
+}
+
+interface ResultObservation extends ObservationBase {
+  status?: ResultObservationStatus;
+  category?: ResultCategory;
+  referenceRange?: ObservationReferenceRange[];
+  component?: ObservationComponent[];
+}
+
+interface VitalSignObservation extends ObservationBase {
+  component?: ObservationComponent[];
+}
+
+interface SocialHistoryObservation extends ObservationBase {}
+
+interface PregnancyObservation extends ObservationBase {
+  valueDateTime?: string;
+}
+
+interface MedicalDevice {
+  device: { type: CodeableConcept };
+  status?: DeviceUseStatus;
+  timingDateTime?: string;
+  timingPeriod?: Period;
+}
+
+interface AdvanceDirective {
+  category: CodeableConcept[];
+  status?: ConsentStatus;
+  dateTime?: string;
+  policyRule?: CodeableConcept;
+}
+
+interface Alert {
+  code: CodeableConcept;
+  period?: Period;
+}
+
+interface SectionEmptyReasons {
+  allergies?: SectionEmptyReason;
+  medications?: SectionEmptyReason;
+  problems?: SectionEmptyReason;
+}
+
+interface IpsClinicalModel {
+  identifier?: Identifier;
+  timestamp?: string;
+  patient: Patient;
+  author: Organization;
+  custodian?: Organization;
+  date: string;
+  emptyReasons?: SectionEmptyReasons;
+  problems?: Condition[];
+  allergies?: AllergyIntolerance[];
+  medications?: MedicationEntry[];
+  immunizations?: Immunization[];
+  procedures?: Procedure[];
+  results?: ResultObservation[];
+  vitalSigns?: VitalSignObservation[];
+  devices?: MedicalDevice[];
+  socialHistory?: SocialHistoryObservation[];
+  pregnancy?: PregnancyObservation[];
+  advanceDirectives?: AdvanceDirective[];
+  alerts?: Alert[];
+}
 
 /** Canonical URL of the closed SHC2 IPS Bundle profile that enables strict zero-loss projection opt-in. */
 export const SHC2_IPS_BUNDLE_PROFILE =
@@ -4157,7 +4341,7 @@ export function fromBundle(
   }
   const hasEmptyReasons = Object.keys(finalEmptyReasons).length > 0;
 
-  const model: IpsClinicalModel = {
+  const clinical: IpsClinicalModel = {
     ...(bundleIdentifier ? { identifier: bundleIdentifier } : {}),
     ...(bundleTimestamp ? { timestamp: bundleTimestamp } : {}),
     patient,
@@ -4182,11 +4366,787 @@ export function fromBundle(
   return {
     codecName: "ips-full",
     igLabel: "HL7 FHIR R4 International Patient Summary (IPS 2.0.1)",
-    model,
+    model: { bundle: buildClosedIpsBundle(clinical) },
     clinicalUnmapped: ctx.clinicalUnmapped,
     structuralIgnored: ctx.structuralIgnored,
     sourceEntries,
     mappedEntries: ctx.mappedEntries.size,
+  };
+}
+
+/* ── Deterministic closed Shc2IpsBundle builder (mirrors rust/core/src/bundle.rs 1:1) ── */
+
+const SHC2_PROFILE_BASE = "https://lab.smarthealth.cards/StructureDefinition";
+const UCUM_SYS = "http://unitsofmeasure.org";
+const OBS_CAT_SYS = "http://terminology.hl7.org/CodeSystem/observation-category";
+const COND_CAT_SYS = "http://terminology.hl7.org/CodeSystem/condition-category";
+const COND_CLIN_SYS = "http://terminology.hl7.org/CodeSystem/condition-clinical";
+const COND_VER_SYS = "http://terminology.hl7.org/CodeSystem/condition-ver-status";
+const ALLERGY_CLIN_SYS = "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical";
+const ALLERGY_VER_SYS = "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification";
+const LIST_EMPTY_SYS = "http://terminology.hl7.org/CodeSystem/list-empty-reason";
+const CONSENT_SCOPE_SYS = "http://terminology.hl7.org/CodeSystem/consentscope";
+
+function escapeXml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function expandToInstant(d: string): string {
+  if (d.includes("T")) return d;
+  if (/^\d{4}$/.test(d)) return `${d}-01-01T00:00:00Z`;
+  if (/^\d{4}-\d{2}$/.test(d)) return `${d}-01T00:00:00Z`;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return `${d}T00:00:00Z`;
+  return `${d}T00:00:00Z`;
+}
+
+function ccDisplayLabel(cc: CodeableConcept): string {
+  if (cc.text && cc.text.length > 0) return cc.text;
+  const c0 = cc.coding?.[0];
+  if (c0?.display && c0.display.length > 0) return c0.display;
+  if (c0?.code && c0.code.length > 0) return c0.code;
+  return "Unspecified";
+}
+
+function toClosedSimpleQuantity(q: SimpleQuantity): ClosedSimpleQuantity {
+  return { value: q.value, unit: q.unit, system: UCUM_SYS, code: q.unit };
+}
+
+function toClosedQuantity(q: Quantity): ClosedQuantity {
+  return {
+    value: q.value,
+    ...(q.comparator ? { comparator: q.comparator } : {}),
+    unit: q.unit,
+    system: UCUM_SYS,
+    code: q.unit,
+  };
+}
+
+function toClosedDosage(d: Dosage): ClosedDosage {
+  return {
+    ...(d.text !== undefined ? { text: d.text } : {}),
+    ...(d.asNeededBoolean !== undefined ? { asNeededBoolean: d.asNeededBoolean } : {}),
+    ...(d.route ? { route: d.route } : {}),
+    ...(d.doseAndRate && d.doseAndRate.length > 0
+      ? { doseAndRate: [{ doseQuantity: toClosedSimpleQuantity(d.doseAndRate[0]!.doseQuantity) }] }
+      : {}),
+  };
+}
+
+function toClosedRefRange(rr: ObservationReferenceRange): ClosedObservationReferenceRange {
+  return {
+    ...(rr.low ? { low: toClosedSimpleQuantity(rr.low) } : {}),
+    ...(rr.high ? { high: toClosedSimpleQuantity(rr.high) } : {}),
+    ...(rr.text !== undefined ? { text: rr.text } : {}),
+  };
+}
+
+function toClosedComponent(c: ObservationComponent): ClosedObservationComponent {
+  return {
+    code: c.code,
+    ...(c.valueQuantity ? { valueQuantity: toClosedQuantity(c.valueQuantity) } : {}),
+    ...(c.valueCodeableConcept ? { valueCodeableConcept: c.valueCodeableConcept } : {}),
+    ...(c.valueString !== undefined ? { valueString: c.valueString } : {}),
+    ...(c.interpretation && c.interpretation.length > 0 ? { interpretation: c.interpretation } : {}),
+  };
+}
+
+function makeEmptySection(
+  title: string,
+  loincCode: string,
+  loincDisp: string,
+  reason: SectionEmptyReason | undefined,
+  kindPlural: string,
+): CompositionSection {
+  const code: SectionEmptyReason = reason ?? "nilknown";
+  const meta: Record<SectionEmptyReason, { disp: string; prefix: string }> = {
+    nilknown: { disp: "Nil Known", prefix: "No known " },
+    unavailable: { disp: "Unavailable", prefix: "Information unavailable: " },
+    notasked: { disp: "Not Asked", prefix: "Not asked: " },
+    closed: { disp: "Closed", prefix: "List closed: " },
+  };
+  const info = meta[code];
+  return {
+    title,
+    code: { coding: [{ system: LOINC_SYSTEM, code: loincCode, display: loincDisp }] },
+    text: {
+      status: "generated",
+      div: `<div xmlns="http://www.w3.org/1999/xhtml">${escapeXml(info.prefix)}${escapeXml(kindPlural)}</div>`,
+    },
+    emptyReason: {
+      coding: [{ system: LIST_EMPTY_SYS, code, display: info.disp }],
+    },
+  };
+}
+
+function makePopulatedSection(
+  title: string,
+  loincCode: string,
+  loincDisp: string,
+  labels: string[],
+  refs: string[],
+): CompositionSection {
+  const lis = labels.map((l) => `<li>${escapeXml(l)}</li>`).join("");
+  return {
+    title,
+    code: { coding: [{ system: LOINC_SYSTEM, code: loincCode, display: loincDisp }] },
+    text: {
+      status: "generated",
+      div: `<div xmlns="http://www.w3.org/1999/xhtml"><ul>${lis}</ul></div>`,
+    },
+    entry: refs.map((reference) => ({ reference })),
+  };
+}
+
+function classifyPregnancyCode(cc: CodeableConcept): "status" | "edd" | "outcome" | undefined {
+  for (const c of cc.coding ?? []) {
+    if (c.system === LOINC_SYSTEM && c.code) {
+      if (c.code === PREGNANCY_STATUS_LOINC) return "status";
+      if (PREGNANCY_EDD_LOINC.has(c.code)) return "edd";
+      if (PREGNANCY_OUTCOME_LOINC.has(c.code)) return "outcome";
+    }
+  }
+  return undefined;
+}
+
+function classifySocialCode(cc: CodeableConcept): "tobacco" | "alcohol" | undefined {
+  for (const c of cc.coding ?? []) {
+    if (c.system === LOINC_SYSTEM && c.code) {
+      if (c.code === SOCIAL_TOBACCO_LOINC) return "tobacco";
+      if (c.code === SOCIAL_ALCOHOL_LOINC) return "alcohol";
+    }
+  }
+  return undefined;
+}
+
+function buildClosedIpsBundle(clinical: IpsClinicalModel): Shc2IpsBundle {
+  const allergies = clinical.allergies ?? [];
+  const medications = clinical.medications ?? [];
+  const problems = clinical.problems ?? [];
+  const immunizations = clinical.immunizations ?? [];
+  const procedures = clinical.procedures ?? [];
+  const results = clinical.results ?? [];
+  const vitalSigns = clinical.vitalSigns ?? [];
+  const devices = clinical.devices ?? [];
+  const socialHistory = clinical.socialHistory ?? [];
+  const pregnancy = clinical.pregnancy ?? [];
+  const advanceDirectives = clinical.advanceDirectives ?? [];
+  const alerts = clinical.alerts ?? [];
+
+  const hasCustodian = Boolean(clinical.custodian);
+  const custodianId = hasCustodian ? 3 : 2;
+  let curId = hasCustodian ? 4 : 3;
+
+  const allergyId0 = curId;
+  curId += allergies.length;
+
+  const medIds: number[] = [];
+  for (const med of medications) {
+    medIds.push(curId);
+    curId += med.medication ? 2 : 1;
+  }
+
+  const probId0 = curId;
+  curId += problems.length;
+  const immId0 = curId;
+  curId += immunizations.length;
+  const procId0 = curId;
+  curId += procedures.length;
+  const resId0 = curId;
+  curId += results.length;
+  const vitalId0 = curId;
+  curId += vitalSigns.length;
+  const devId0 = curId;
+  curId += devices.length * 2;
+  const socId0 = curId;
+  curId += socialHistory.length;
+  const pregId0 = curId;
+  curId += pregnancy.length;
+  const adId0 = curId;
+  curId += advanceDirectives.length;
+  const alertId0 = curId;
+
+  const sections: CompositionSection[] = [];
+
+  // 1. Allergies (mandatory 48765-2)
+  if (allergies.length === 0) {
+    sections.push(
+      makeEmptySection(
+        "Allergies and Intolerances",
+        "48765-2",
+        "Allergies and adverse reactions Document",
+        clinical.emptyReasons?.allergies,
+        "allergies",
+      ),
+    );
+  } else {
+    sections.push(
+      makePopulatedSection(
+        "Allergies and Intolerances",
+        "48765-2",
+        "Allergies and adverse reactions Document",
+        allergies.map((a) => ccDisplayLabel(a.code)),
+        allergies.map((_, i) => `resource:${allergyId0 + i}`),
+      ),
+    );
+  }
+
+  // 2. Medications (mandatory 10160-0)
+  if (medications.length === 0) {
+    sections.push(
+      makeEmptySection(
+        "Medication List",
+        "10160-0",
+        "History of Medication use Narrative",
+        clinical.emptyReasons?.medications,
+        "medications",
+      ),
+    );
+  } else {
+    sections.push(
+      makePopulatedSection(
+        "Medication List",
+        "10160-0",
+        "History of Medication use Narrative",
+        medications.map((m) => ccDisplayLabel(m.medication ? m.medication.code : m.medicationCodeableConcept!)),
+        medIds.map((id) => `resource:${id}`),
+      ),
+    );
+  }
+
+  // 3. Problems (mandatory 11450-4)
+  if (problems.length === 0) {
+    sections.push(
+      makeEmptySection(
+        "Problem List",
+        "11450-4",
+        "Problem list - Reported",
+        clinical.emptyReasons?.problems,
+        "problems",
+      ),
+    );
+  } else {
+    sections.push(
+      makePopulatedSection(
+        "Problem List",
+        "11450-4",
+        "Problem list - Reported",
+        problems.map((p) => ccDisplayLabel(p.code)),
+        problems.map((_, i) => `resource:${probId0 + i}`),
+      ),
+    );
+  }
+
+  // 4. Immunizations (11369-6)
+  if (immunizations.length > 0) {
+    sections.push(
+      makePopulatedSection(
+        "Immunizations",
+        "11369-6",
+        "History of Immunization note",
+        immunizations.map((im) => ccDisplayLabel(im.vaccineCode)),
+        immunizations.map((_, i) => `resource:${immId0 + i}`),
+      ),
+    );
+  }
+
+  // 5. Procedures (47519-4)
+  if (procedures.length > 0) {
+    sections.push(
+      makePopulatedSection(
+        "History of Procedures",
+        "47519-4",
+        "History of Procedures Document",
+        procedures.map((pr) => ccDisplayLabel(pr.code)),
+        procedures.map((_, i) => `resource:${procId0 + i}`),
+      ),
+    );
+  }
+
+  // 6. Diagnostic Results (30954-2)
+  if (results.length > 0) {
+    sections.push(
+      makePopulatedSection(
+        "Diagnostic Results",
+        "30954-2",
+        "Relevant diagnostic tests/laboratory data note",
+        results.map((r) => ccDisplayLabel(r.code)),
+        results.map((_, i) => `resource:${resId0 + i}`),
+      ),
+    );
+  }
+
+  // 7. Vital Signs (8716-3)
+  if (vitalSigns.length > 0) {
+    sections.push(
+      makePopulatedSection(
+        "Vital Signs",
+        "8716-3",
+        "Vital signs note",
+        vitalSigns.map((v) => ccDisplayLabel(v.code)),
+        vitalSigns.map((_, i) => `resource:${vitalId0 + i}`),
+      ),
+    );
+  }
+
+  // 8. Medical Devices (46264-8)
+  if (devices.length > 0) {
+    sections.push(
+      makePopulatedSection(
+        "Medical Devices",
+        "46264-8",
+        "History of medical device use",
+        devices.map((d) => ccDisplayLabel(d.device.type)),
+        devices.map((_, i) => `resource:${devId0 + i * 2 + 1}`),
+      ),
+    );
+  }
+
+  // 9. Social History (29762-2)
+  if (socialHistory.length > 0) {
+    sections.push(
+      makePopulatedSection(
+        "Social History",
+        "29762-2",
+        "Social history note",
+        socialHistory.map((s) => ccDisplayLabel(s.code)),
+        socialHistory.map((_, i) => `resource:${socId0 + i}`),
+      ),
+    );
+  }
+
+  // 10. Pregnancy (10162-6)
+  const hasPregStatus = pregnancy.some((p) => classifyPregnancyCode(p.code) === "status");
+  if (pregnancy.length > 0) {
+    const pregRefs: string[] = [];
+    for (let i = 0; i < pregnancy.length; i++) {
+      const kind = classifyPregnancyCode(pregnancy[i]!.code);
+      if (hasPregStatus && kind === "edd") continue;
+      pregRefs.push(`resource:${pregId0 + i}`);
+    }
+    sections.push(
+      makePopulatedSection(
+        "History of Pregnancy",
+        "10162-6",
+        "History of pregnancies Narrative",
+        pregnancy.map((p) => ccDisplayLabel(p.code)),
+        pregRefs,
+      ),
+    );
+  }
+
+  // 11. Advance Directives (42348-3)
+  if (advanceDirectives.length > 0) {
+    sections.push(
+      makePopulatedSection(
+        "Advance Directives",
+        "42348-3",
+        "Advance Healthcare Directives",
+        advanceDirectives.map((ad) => ccDisplayLabel(ad.category[0]!)),
+        advanceDirectives.map((_, i) => `resource:${adId0 + i}`),
+      ),
+    );
+  }
+
+  // 12. Alerts (104605-1)
+  if (alerts.length > 0) {
+    sections.push(
+      makePopulatedSection(
+        "Alerts",
+        "104605-1",
+        "Alert",
+        alerts.map((al) => ccDisplayLabel(al.code)),
+        alerts.map((_, i) => `resource:${alertId0 + i}`),
+      ),
+    );
+  }
+
+  const entries: Shc2IpsBundleEntry[] = [];
+
+  // Entry 0: Composition
+  const compResource: Shc2IpsComposition = {
+    resourceType: "Composition",
+    id: "0",
+    meta: { profile: [`${SHC2_PROFILE_BASE}/shc2-ips-composition`] },
+    status: "final",
+    type: { coding: [{ system: LOINC_SYSTEM, code: "60591-5", display: "Patient summary Document" }] },
+    subject: { reference: "resource:1" },
+    date: expandToInstant(clinical.date),
+    author: [{ reference: "resource:2" }],
+    title: "International Patient Summary",
+    custodian: { reference: `resource:${custodianId}` },
+    section: sections,
+  };
+  entries.push({ fullUrl: "resource:0", resource: compResource });
+
+  // Entry 1: Patient
+  const patResource: Shc2IpsPatient = {
+    resourceType: "Patient",
+    id: "1",
+    meta: { profile: [`${SHC2_PROFILE_BASE}/shc2-ips-patient`] },
+    ...(clinical.patient.identifier && clinical.patient.identifier.length > 0
+      ? { identifier: clinical.patient.identifier }
+      : {}),
+    name: clinical.patient.name,
+    gender: clinical.patient.gender,
+    birthDate: clinical.patient.birthDate,
+  };
+  entries.push({ fullUrl: "resource:1", resource: patResource });
+
+  // Entry 2: Author Organization (+ optional Entry 3: Custodian Organization)
+  const makeOrgEntry = (id: number, org: Organization): Shc2IpsBundleEntry => {
+    const resource: Shc2IpsOrganization = {
+      resourceType: "Organization",
+      id: String(id),
+      meta: { profile: [`${SHC2_PROFILE_BASE}/shc2-ips-organization`] },
+      name: org.name,
+      ...(org.address && org.address.length > 0 ? { address: org.address } : {}),
+    };
+    return { fullUrl: `resource:${id}`, resource };
+  };
+  entries.push(makeOrgEntry(2, clinical.author));
+  if (clinical.custodian) {
+    entries.push(makeOrgEntry(3, clinical.custodian));
+  }
+
+  // Allergies
+  const allergyClinDisp: Record<AllergyClinicalStatus, string> = {
+    active: "Active",
+    inactive: "Inactive",
+    resolved: "Resolved",
+  };
+  const allergyVerDisp: Record<AllergyVerificationStatus, string> = {
+    unconfirmed: "Unconfirmed",
+    confirmed: "Confirmed",
+    refuted: "Refuted",
+  };
+  for (let i = 0; i < allergies.length; i++) {
+    const a = allergies[i]!;
+    const id = allergyId0 + i;
+    const cs: AllergyClinicalStatus = a.clinicalStatus ?? "active";
+    const res: Shc2IpsAllergyIntolerance = {
+      resourceType: "AllergyIntolerance",
+      id: String(id),
+      meta: { profile: [`${SHC2_PROFILE_BASE}/shc2-ips-allergy-intolerance`] },
+      clinicalStatus: { coding: [{ system: ALLERGY_CLIN_SYS, code: cs, display: allergyClinDisp[cs] }] },
+      ...(a.verificationStatus
+        ? {
+            verificationStatus: {
+              coding: [
+                { system: ALLERGY_VER_SYS, code: a.verificationStatus, display: allergyVerDisp[a.verificationStatus] },
+              ],
+            },
+          }
+        : {}),
+      ...(a.type ? { type: a.type } : {}),
+      ...(a.category && a.category.length > 0 ? { category: a.category } : {}),
+      ...(a.criticality ? { criticality: a.criticality } : {}),
+      code: a.code,
+      patient: { reference: "resource:1" },
+      ...(a.onsetDateTime ? { onsetDateTime: a.onsetDateTime } : {}),
+      ...(a.reaction && a.reaction.length > 0 ? { reaction: a.reaction } : {}),
+    };
+    entries.push({ fullUrl: `resource:${id}`, resource: res });
+  }
+
+  // Medications (MedicationStatement / MedicationRequest + top-level Medication)
+  for (let i = 0; i < medications.length; i++) {
+    const med = medications[i]!;
+    const id = medIds[i]!;
+    const needsMedRes = Boolean(med.medication);
+    const medResId = id + 1;
+
+    if (med.resourceType === "MedicationRequest") {
+      const res: Shc2IpsMedicationRequest = {
+        resourceType: "MedicationRequest",
+        id: String(id),
+        meta: { profile: [`${SHC2_PROFILE_BASE}/shc2-ips-medication-request`] },
+        status: med.status ?? "active",
+        intent: med.intent ?? "order",
+        ...(needsMedRes
+          ? { medicationReference: { reference: `resource:${medResId}` } }
+          : { medicationCodeableConcept: med.medicationCodeableConcept! }),
+        subject: { reference: "resource:1" },
+        ...(med.authoredOn ? { authoredOn: med.authoredOn } : {}),
+        ...(med.dosageInstruction && med.dosageInstruction.length > 0
+          ? { dosageInstruction: [toClosedDosage(med.dosageInstruction[0]!)] }
+          : {}),
+      };
+      entries.push({ fullUrl: `resource:${id}`, resource: res });
+    } else {
+      const res: Shc2IpsMedicationStatement = {
+        resourceType: "MedicationStatement",
+        id: String(id),
+        meta: { profile: [`${SHC2_PROFILE_BASE}/shc2-ips-medication-statement`] },
+        status: med.status ?? "active",
+        ...(needsMedRes
+          ? { medicationReference: { reference: `resource:${medResId}` } }
+          : { medicationCodeableConcept: med.medicationCodeableConcept! }),
+        subject: { reference: "resource:1" },
+        ...(med.effectiveDateTime
+          ? { effectiveDateTime: med.effectiveDateTime }
+          : med.effectivePeriod
+            ? { effectivePeriod: med.effectivePeriod }
+            : { _effectiveDateTime: { extension: [{ url: DAR_EXT_URL, valueCode: "unknown" }] } }),
+        ...(med.note && med.note.length > 0 ? { note: med.note } : {}),
+        ...(med.dosage && med.dosage.length > 0 ? { dosage: [toClosedDosage(med.dosage[0]!)] } : {}),
+      };
+      entries.push({ fullUrl: `resource:${id}`, resource: res });
+    }
+
+    if (needsMedRes && med.medication) {
+      const medRes: Shc2IpsMedication = {
+        resourceType: "Medication",
+        id: String(medResId),
+        meta: { profile: [`${SHC2_PROFILE_BASE}/shc2-ips-medication`] },
+        code: med.medication.code,
+        ...(med.medication.form ? { form: med.medication.form } : {}),
+      };
+      entries.push({ fullUrl: `resource:${medResId}`, resource: medRes });
+    }
+  }
+
+  // Conditions
+  for (let i = 0; i < problems.length; i++) {
+    const p = problems[i]!;
+    const id = probId0 + i;
+    const res: Shc2IpsCondition = {
+      resourceType: "Condition",
+      id: String(id),
+      meta: { profile: [`${SHC2_PROFILE_BASE}/shc2-ips-condition`] },
+      ...(p.clinicalStatus
+        ? { clinicalStatus: { coding: [{ system: COND_CLIN_SYS, code: p.clinicalStatus }] } }
+        : {}),
+      ...(p.verificationStatus
+        ? { verificationStatus: { coding: [{ system: COND_VER_SYS, code: p.verificationStatus }] } }
+        : {}),
+      category: [{ coding: [{ system: COND_CAT_SYS, code: "problem-list-item", display: "Problem List Item" }] }],
+      ...(p.severity ? { severity: p.severity } : {}),
+      code: p.code,
+      subject: { reference: "resource:1" },
+      ...(p.onsetDateTime ? { onsetDateTime: p.onsetDateTime } : {}),
+      ...(p.abatementDateTime ? { abatementDateTime: p.abatementDateTime } : {}),
+      ...(p.recordedDate ? { recordedDate: p.recordedDate } : {}),
+    };
+    entries.push({ fullUrl: `resource:${id}`, resource: res });
+  }
+
+  // Immunizations
+  for (let i = 0; i < immunizations.length; i++) {
+    const im = immunizations[i]!;
+    const id = immId0 + i;
+    const res: Shc2IpsImmunization = {
+      resourceType: "Immunization",
+      id: String(id),
+      meta: { profile: [`${SHC2_PROFILE_BASE}/shc2-ips-immunization`] },
+      status: im.status ?? "completed",
+      vaccineCode: im.vaccineCode,
+      patient: { reference: "resource:1" },
+      occurrenceDateTime: im.occurrenceDateTime,
+      ...(im.lotNumber ? { lotNumber: im.lotNumber } : {}),
+    };
+    entries.push({ fullUrl: `resource:${id}`, resource: res });
+  }
+
+  // Procedures
+  for (let i = 0; i < procedures.length; i++) {
+    const pr = procedures[i]!;
+    const id = procId0 + i;
+    const res: Shc2IpsProcedure = {
+      resourceType: "Procedure",
+      id: String(id),
+      meta: { profile: [`${SHC2_PROFILE_BASE}/shc2-ips-procedure`] },
+      status: pr.status ?? "completed",
+      code: pr.code,
+      subject: { reference: "resource:1" },
+      performedDateTime: pr.performedDateTime,
+    };
+    entries.push({ fullUrl: `resource:${id}`, resource: res });
+  }
+
+  // Helper for Observations
+  const pushObs = (
+    id: number,
+    obs: ObservationBase & {
+      status?: ResultObservationStatus;
+      valueDateTime?: string;
+      referenceRange?: ObservationReferenceRange[];
+      component?: ObservationComponent[];
+    },
+    catCode: string,
+    catDisp: string,
+    profileId: string,
+    emitUnknownPerformer: boolean,
+    hasMemberId?: number,
+  ) => {
+    const res: Shc2IpsObservation = {
+      resourceType: "Observation",
+      id: String(id),
+      meta: { profile: [`${SHC2_PROFILE_BASE}/${profileId}`] },
+      status: obs.status ?? "final",
+      category: [{ coding: [{ system: OBS_CAT_SYS, code: catCode, display: catDisp }] }],
+      code: obs.code,
+      subject: { reference: "resource:1" },
+      effectiveDateTime: obs.effectiveDateTime,
+      ...(emitUnknownPerformer
+        ? { performer: [{ extension: [{ url: DAR_EXT_URL, valueCode: "unknown" }] }] }
+        : {}),
+      ...(obs.valueQuantity ? { valueQuantity: toClosedQuantity(obs.valueQuantity) } : {}),
+      ...(obs.valueCodeableConcept ? { valueCodeableConcept: obs.valueCodeableConcept } : {}),
+      ...(obs.valueString !== undefined ? { valueString: obs.valueString } : {}),
+      ...(obs.valueDateTime ? { valueDateTime: obs.valueDateTime } : {}),
+      ...(obs.interpretation && obs.interpretation.length > 0 ? { interpretation: obs.interpretation } : {}),
+      ...(obs.referenceRange && obs.referenceRange.length > 0
+        ? { referenceRange: [toClosedRefRange(obs.referenceRange[0]!)] }
+        : {}),
+      ...(hasMemberId !== undefined ? { hasMember: [{ reference: `resource:${hasMemberId}` }] } : {}),
+      ...(obs.component && obs.component.length > 0
+        ? { component: obs.component.map(toClosedComponent) }
+        : {}),
+    };
+    entries.push({ fullUrl: `resource:${id}`, resource: res });
+  };
+
+  // Results (Lab / Radiology)
+  for (let i = 0; i < results.length; i++) {
+    const r = results[i]!;
+    const isRad = r.category === "imaging";
+    pushObs(
+      resId0 + i,
+      r,
+      isRad ? "imaging" : "laboratory",
+      isRad ? "Imaging" : "Laboratory",
+      isRad ? "shc2-ips-observation-radiology" : "shc2-ips-observation-lab",
+      true,
+    );
+  }
+
+  // Vital Signs
+  for (let i = 0; i < vitalSigns.length; i++) {
+    pushObs(
+      vitalId0 + i,
+      vitalSigns[i]!,
+      "vital-signs",
+      "Vital Signs",
+      "shc2-ips-observation-vital-sign",
+      false,
+    );
+  }
+
+  // Medical Devices (Device + DeviceUseStatement)
+  for (let i = 0; i < devices.length; i++) {
+    const d = devices[i]!;
+    const did = devId0 + i * 2;
+    const dusId = did + 1;
+    const devRes: Shc2IpsDevice = {
+      resourceType: "Device",
+      id: String(did),
+      meta: { profile: [`${SHC2_PROFILE_BASE}/shc2-ips-device`] },
+      type: d.device.type,
+      patient: { reference: "resource:1" },
+    };
+    entries.push({ fullUrl: `resource:${did}`, resource: devRes });
+
+    const dusRes: Shc2IpsDeviceUseStatement = {
+      resourceType: "DeviceUseStatement",
+      id: String(dusId),
+      meta: { profile: [`${SHC2_PROFILE_BASE}/shc2-ips-device-use-statement`] },
+      status: d.status ?? "active",
+      subject: { reference: "resource:1" },
+      ...(d.timingDateTime
+        ? { timingDateTime: d.timingDateTime }
+        : d.timingPeriod
+          ? { timingPeriod: d.timingPeriod }
+          : { _timingDateTime: { extension: [{ url: DAR_EXT_URL, valueCode: "unknown" }] } }),
+      device: { reference: `resource:${did}` },
+    };
+    entries.push({ fullUrl: `resource:${dusId}`, resource: dusRes });
+  }
+
+  // Social History
+  for (let i = 0; i < socialHistory.length; i++) {
+    const s = socialHistory[i]!;
+    const prof =
+      classifySocialCode(s.code) === "alcohol"
+        ? "shc2-ips-observation-alcohol-use"
+        : "shc2-ips-observation-tobacco-use";
+    pushObs(socId0 + i, s, "social-history", "Social History", prof, false);
+  }
+
+  // Pregnancy (Status + EDD + Outcome)
+  let statusOrd = 0;
+  for (let i = 0; i < pregnancy.length; i++) {
+    const p = pregnancy[i]!;
+    const kind = classifyPregnancyCode(p.code);
+    let prof = "shc2-ips-observation-pregnancy-status";
+    let linkedEdd: number | undefined;
+    if (kind === "edd") {
+      prof = "shc2-ips-observation-pregnancy-edd";
+    } else if (kind === "outcome") {
+      prof = "shc2-ips-observation-pregnancy-outcome";
+    } else {
+      const targetK = statusOrd++;
+      let eddOrd = 0;
+      for (let j = 0; j < pregnancy.length; j++) {
+        if (classifyPregnancyCode(pregnancy[j]!.code) === "edd") {
+          if (eddOrd === targetK) {
+            linkedEdd = pregId0 + j;
+            break;
+          }
+          eddOrd++;
+        }
+      }
+    }
+    pushObs(pregId0 + i, p, "exam", "Exam", prof, false, linkedEdd);
+  }
+
+  // Advance Directives (Consent)
+  for (let i = 0; i < advanceDirectives.length; i++) {
+    const ad = advanceDirectives[i]!;
+    const id = adId0 + i;
+    const res: Shc2IpsConsent = {
+      resourceType: "Consent",
+      id: String(id),
+      meta: { profile: [`${SHC2_PROFILE_BASE}/shc2-ips-consent`] },
+      status: ad.status ?? "active",
+      scope: {
+        coding: [{ system: CONSENT_SCOPE_SYS, code: "adr", display: "Advanced Care Directive" }],
+      },
+      category: ad.category,
+      patient: { reference: "resource:1" },
+      ...(ad.dateTime ? { dateTime: ad.dateTime } : {}),
+      policyRule: ad.policyRule ?? { text: DEFAULT_ADVANCE_DIRECTIVE_POLICY_TEXT },
+    };
+    entries.push({ fullUrl: `resource:${id}`, resource: res });
+  }
+
+  // Alerts (Flag)
+  for (let i = 0; i < alerts.length; i++) {
+    const fl = alerts[i]!;
+    const id = alertId0 + i;
+    const res: Shc2IpsFlag = {
+      resourceType: "Flag",
+      id: String(id),
+      meta: { profile: [`${SHC2_PROFILE_BASE}/shc2-ips-flag`] },
+      status: "active",
+      code: fl.code,
+      subject: { reference: "resource:1" },
+      ...(fl.period ? { period: fl.period } : {}),
+    };
+    entries.push({ fullUrl: `resource:${id}`, resource: res });
+  }
+
+  return {
+    resourceType: "Bundle",
+    meta: { profile: [SHC2_IPS_BUNDLE_PROFILE] },
+    ...(clinical.identifier ? { identifier: clinical.identifier } : {}),
+    type: "document",
+    timestamp: expandToInstant(clinical.timestamp ?? clinical.date),
+    entry: entries,
   };
 }
 

@@ -6,61 +6,1268 @@
       "description": "Compact 2-day 4-reading normal home BP log exercising AM/PM averages, 7-day recent window, ACC/AHA Normal category, and default arm/posture/cuff inheritance.",
       "codec": "bp-smbp",
       "model": {
-        "patient": {
-          "name": [
+        "bundle": {
+          "resourceType": "Bundle",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle"
+            ]
+          },
+          "type": "collection",
+          "entry": [
             {
-              "family": "Patel",
-              "given": [
-                "Asha"
-              ]
-            }
-          ],
-          "birthDate": "1992-08-19",
-          "gender": "female"
-        },
-        "device": {
-          "deviceName": [
+              "fullUrl": "resource:0",
+              "resource": {
+                "resourceType": "Patient",
+                "id": "0",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-patient"
+                  ]
+                },
+                "name": [
+                  {
+                    "family": "Patel",
+                    "given": [
+                      "Asha"
+                    ]
+                  }
+                ],
+                "gender": "female",
+                "birthDate": "1992-08-19"
+              }
+            },
             {
-              "name": "Omron 3 Series BP7100"
+              "fullUrl": "resource:1",
+              "resource": {
+                "resourceType": "Device",
+                "id": "1",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-device"
+                  ]
+                },
+                "manufacturer": "OMRON Healthcare",
+                "deviceName": [
+                  {
+                    "name": "Omron 3 Series BP7100",
+                    "type": "user-friendly-name"
+                  }
+                ],
+                "modelNumber": "BP7100",
+                "type": {
+                  "coding": [
+                    {
+                      "system": "urn:iso:std:iso:11073:10101",
+                      "code": "528391",
+                      "display": "MDC_DEV_SPEC_PROFILE_BP"
+                    }
+                  ],
+                  "text": "Blood pressure monitor"
+                }
+              }
+            },
+            {
+              "fullUrl": "resource:2",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "bp-average-overall",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average"
+                  ],
+                  "tag": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                      "code": "codec-derived",
+                      "display": "Computed deterministically by WASM codec from raw home BP readings"
+                    }
+                  ]
+                },
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt",
+                    "valueInteger": 4
+                  }
+                ],
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "96607-7",
+                      "display": "Blood pressure panel mean systolic and mean diastolic"
+                    }
+                  ],
+                  "text": "Overall Average Blood Pressure"
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectivePeriod": {
+                  "start": "2026-04-01T07:15:00-05:00",
+                  "end": "2026-04-02T19:25:00-05:00"
+                },
+                "issued": "2026-04-02T19:25:00-05:00",
+                "performer": [
+                  {
+                    "reference": "resource:0"
+                  }
+                ],
+                "interpretation": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                        "code": "N",
+                        "display": "Normal"
+                      }
+                    ],
+                    "text": "Normal"
+                  }
+                ],
+                "note": [
+                  {
+                    "text": "4 readings across 2 days (range 112-118/71-75 mmHg)"
+                  }
+                ],
+                "component": [
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8480-6",
+                          "display": "Systolic blood pressure"
+                        },
+                        {
+                          "system": "http://loinc.org",
+                          "code": "96608-5",
+                          "display": "Systolic blood pressure mean"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 115,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8462-4",
+                          "display": "Diastolic blood pressure"
+                        },
+                        {
+                          "system": "http://loinc.org",
+                          "code": "96609-3",
+                          "display": "Diastolic blood pressure mean"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 73,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8867-4",
+                          "display": "Heart rate"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 64,
+                      "unit": "/min",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "/min"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:3",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "bp-average-7d",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average"
+                  ],
+                  "tag": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                      "code": "codec-derived",
+                      "display": "Computed deterministically by WASM codec from raw home BP readings"
+                    }
+                  ]
+                },
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt",
+                    "valueInteger": 4
+                  }
+                ],
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "96607-7",
+                      "display": "Blood pressure panel mean systolic and mean diastolic"
+                    }
+                  ],
+                  "text": "7-Day Recent Average Blood Pressure"
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectivePeriod": {
+                  "start": "2026-04-01T07:15:00-05:00",
+                  "end": "2026-04-02T19:25:00-05:00"
+                },
+                "issued": "2026-04-02T19:25:00-05:00",
+                "performer": [
+                  {
+                    "reference": "resource:0"
+                  }
+                ],
+                "note": [
+                  {
+                    "text": "4 readings in recent 7-day window"
+                  }
+                ],
+                "component": [
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8480-6",
+                          "display": "Systolic blood pressure"
+                        },
+                        {
+                          "system": "http://loinc.org",
+                          "code": "96608-5",
+                          "display": "Systolic blood pressure mean"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 115,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8462-4",
+                          "display": "Diastolic blood pressure"
+                        },
+                        {
+                          "system": "http://loinc.org",
+                          "code": "96609-3",
+                          "display": "Diastolic blood pressure mean"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 73,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8867-4",
+                          "display": "Heart rate"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 64,
+                      "unit": "/min",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "/min"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:4",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "bp-average-am",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average"
+                  ],
+                  "tag": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                      "code": "codec-derived",
+                      "display": "Computed deterministically by WASM codec from raw home BP readings"
+                    }
+                  ]
+                },
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt",
+                    "valueInteger": 2
+                  }
+                ],
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "96607-7",
+                      "display": "Blood pressure panel mean systolic and mean diastolic"
+                    }
+                  ],
+                  "text": "Morning (AM 04:00-11:59) Average Blood Pressure"
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectivePeriod": {
+                  "start": "2026-04-01T07:15:00-05:00",
+                  "end": "2026-04-02T07:20:00-05:00"
+                },
+                "issued": "2026-04-02T07:20:00-05:00",
+                "performer": [
+                  {
+                    "reference": "resource:0"
+                  }
+                ],
+                "note": [
+                  {
+                    "text": "2 morning (04:00-11:59) readings"
+                  }
+                ],
+                "component": [
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8480-6",
+                          "display": "Systolic blood pressure"
+                        },
+                        {
+                          "system": "http://loinc.org",
+                          "code": "96608-5",
+                          "display": "Systolic blood pressure mean"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 113,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8462-4",
+                          "display": "Diastolic blood pressure"
+                        },
+                        {
+                          "system": "http://loinc.org",
+                          "code": "96609-3",
+                          "display": "Diastolic blood pressure mean"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 72,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8867-4",
+                          "display": "Heart rate"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 62,
+                      "unit": "/min",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "/min"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:5",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "bp-average-pm",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average"
+                  ],
+                  "tag": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                      "code": "codec-derived",
+                      "display": "Computed deterministically by WASM codec from raw home BP readings"
+                    }
+                  ]
+                },
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt",
+                    "valueInteger": 2
+                  }
+                ],
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "96607-7",
+                      "display": "Blood pressure panel mean systolic and mean diastolic"
+                    }
+                  ],
+                  "text": "Afternoon/Evening (PM 12:00-23:59) Average Blood Pressure"
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectivePeriod": {
+                  "start": "2026-04-01T19:30:00-05:00",
+                  "end": "2026-04-02T19:25:00-05:00"
+                },
+                "issued": "2026-04-02T19:25:00-05:00",
+                "performer": [
+                  {
+                    "reference": "resource:0"
+                  }
+                ],
+                "note": [
+                  {
+                    "text": "2 afternoon/evening (12:00-23:59) readings"
+                  }
+                ],
+                "component": [
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8480-6",
+                          "display": "Systolic blood pressure"
+                        },
+                        {
+                          "system": "http://loinc.org",
+                          "code": "96608-5",
+                          "display": "Systolic blood pressure mean"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 117,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8462-4",
+                          "display": "Diastolic blood pressure"
+                        },
+                        {
+                          "system": "http://loinc.org",
+                          "code": "96609-3",
+                          "display": "Diastolic blood pressure mean"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 75,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8867-4",
+                          "display": "Heart rate"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 67,
+                      "unit": "/min",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "/min"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:6",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "bp-category",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-category"
+                  ],
+                  "tag": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                      "code": "codec-derived",
+                      "display": "Computed deterministically by WASM codec from raw home BP readings"
+                    }
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+                      "code": "acc-aha-2017-bp-category",
+                      "display": "ACC/AHA 2017 Blood Pressure Category"
+                    }
+                  ],
+                  "text": "ACC/AHA 2017 Blood Pressure Category"
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectivePeriod": {
+                  "start": "2026-04-01T07:15:00-05:00",
+                  "end": "2026-04-02T19:25:00-05:00"
+                },
+                "performer": [
+                  {
+                    "reference": "resource:0"
+                  }
+                ],
+                "valueCodeableConcept": {
+                  "coding": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+                      "code": "normal",
+                      "display": "Normal"
+                    }
+                  ],
+                  "text": "Normal"
+                },
+                "interpretation": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                        "code": "N",
+                        "display": "Normal"
+                      }
+                    ]
+                  }
+                ],
+                "derivedFrom": [
+                  {
+                    "reference": "resource:2"
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:7",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "bp-0",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "85354-9",
+                      "display": "Blood pressure panel with all children optional"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2026-04-01T07:15:00-05:00",
+                "issued": "2026-04-01T07:15:00-05:00",
+                "performer": [
+                  {
+                    "reference": "resource:0"
+                  }
+                ],
+                "bodySite": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "368208006",
+                      "display": "Left upper arm structure"
+                    }
+                  ]
+                },
+                "device": {
+                  "reference": "resource:1"
+                },
+                "component": [
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8480-6",
+                          "display": "Systolic blood pressure"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 114,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8462-4",
+                          "display": "Diastolic blood pressure"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 72,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8867-4",
+                          "display": "Heart rate"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 62,
+                      "unit": "/min",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "/min"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8361-8",
+                          "display": "Bdy position with respect to gravity"
+                        }
+                      ]
+                    },
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://snomed.info/sct",
+                          "code": "33586001",
+                          "display": "Sitting position"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8358-4",
+                          "display": "Blood pressure device Cuff size"
+                        }
+                      ]
+                    },
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+                          "code": "cuff-standard",
+                          "display": "Standard adult"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:8",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "bp-1",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "85354-9",
+                      "display": "Blood pressure panel with all children optional"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2026-04-01T19:30:00-05:00",
+                "issued": "2026-04-01T19:30:00-05:00",
+                "performer": [
+                  {
+                    "reference": "resource:0"
+                  }
+                ],
+                "bodySite": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "368208006",
+                      "display": "Left upper arm structure"
+                    }
+                  ]
+                },
+                "device": {
+                  "reference": "resource:1"
+                },
+                "component": [
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8480-6",
+                          "display": "Systolic blood pressure"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 118,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8462-4",
+                          "display": "Diastolic blood pressure"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 75,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8867-4",
+                          "display": "Heart rate"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 67,
+                      "unit": "/min",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "/min"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8361-8",
+                          "display": "Bdy position with respect to gravity"
+                        }
+                      ]
+                    },
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://snomed.info/sct",
+                          "code": "33586001",
+                          "display": "Sitting position"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8358-4",
+                          "display": "Blood pressure device Cuff size"
+                        }
+                      ]
+                    },
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+                          "code": "cuff-standard",
+                          "display": "Standard adult"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:9",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "bp-2",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "85354-9",
+                      "display": "Blood pressure panel with all children optional"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2026-04-02T07:20:00-05:00",
+                "issued": "2026-04-02T07:20:00-05:00",
+                "performer": [
+                  {
+                    "reference": "resource:0"
+                  }
+                ],
+                "bodySite": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "368208006",
+                      "display": "Left upper arm structure"
+                    }
+                  ]
+                },
+                "device": {
+                  "reference": "resource:1"
+                },
+                "component": [
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8480-6",
+                          "display": "Systolic blood pressure"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 112,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8462-4",
+                          "display": "Diastolic blood pressure"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 71,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8867-4",
+                          "display": "Heart rate"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 61,
+                      "unit": "/min",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "/min"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8361-8",
+                          "display": "Bdy position with respect to gravity"
+                        }
+                      ]
+                    },
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://snomed.info/sct",
+                          "code": "33586001",
+                          "display": "Sitting position"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8358-4",
+                          "display": "Blood pressure device Cuff size"
+                        }
+                      ]
+                    },
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+                          "code": "cuff-standard",
+                          "display": "Standard adult"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:10",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "bp-3",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "85354-9",
+                      "display": "Blood pressure panel with all children optional"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2026-04-02T19:25:00-05:00",
+                "issued": "2026-04-02T19:25:00-05:00",
+                "performer": [
+                  {
+                    "reference": "resource:0"
+                  }
+                ],
+                "bodySite": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "368208006",
+                      "display": "Left upper arm structure"
+                    }
+                  ]
+                },
+                "device": {
+                  "reference": "resource:1"
+                },
+                "component": [
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8480-6",
+                          "display": "Systolic blood pressure"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 116,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8462-4",
+                          "display": "Diastolic blood pressure"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 74,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8867-4",
+                          "display": "Heart rate"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 66,
+                      "unit": "/min",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "/min"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8361-8",
+                          "display": "Bdy position with respect to gravity"
+                        }
+                      ]
+                    },
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://snomed.info/sct",
+                          "code": "33586001",
+                          "display": "Sitting position"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8358-4",
+                          "display": "Blood pressure device Cuff size"
+                        }
+                      ]
+                    },
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+                          "code": "cuff-standard",
+                          "display": "Standard adult"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
             }
-          ],
-          "manufacturer": "OMRON Healthcare",
-          "modelNumber": "BP7100"
-        },
-        "defaultArm": "left",
-        "defaultPosture": "sitting",
-        "defaultCuffSize": "standard",
-        "utcOffset": "-05:00",
-        "readings": [
-          {
-            "time": "2026-04-01T07:15-05:00",
-            "systolicMmHg": 114,
-            "diastolicMmHg": 72,
-            "heartRateBpm": 62
-          },
-          {
-            "time": "2026-04-01T19:30-05:00",
-            "systolicMmHg": 118,
-            "diastolicMmHg": 75,
-            "heartRateBpm": 67
-          },
-          {
-            "time": "2026-04-02T07:20-05:00",
-            "systolicMmHg": 112,
-            "diastolicMmHg": 71,
-            "heartRateBpm": 61
-          },
-          {
-            "time": "2026-04-02T19:25-05:00",
-            "systolicMmHg": 116,
-            "diastolicMmHg": 74,
-            "heartRateBpm": 66
-          }
-        ]
+          ]
+        }
       },
       "inputHex": "01aa0366bed41c06c7e28c44608f1258bb02db96c1c0063030889c02cc81199cc1df37c8df0fb9cb02150700312d01a49a210a7006a070da6cd00a882bb1be51b32990",
-      "cardHex": "00b04ff6abe010799083f01b12afda39da7a5718b7d4e0f06524dc9d39d054cc6f01aa0366bed41c06c7e28c44608f1258bb02db96c1c0063030889c02cc81199cc1df37c8df0fb9cb02150700312d01a49a210a7006a070da6cd00a882bb1be51b32990f3cf",
-      "qrText": "shc2:/00193857487364112342173685254109916142515544110507959920018156346525162731362981646500095739471855789563767570042262104526389627952660541356416217322611307209230905362655044264062150919681384175893860378631532483549490384029644710141178110697365455",
+      "cardHex": "005da2a921af0996c6e3737b080f740364bce49553fa66796aa4ad89f0a0b1086901aa0366bed41c06c7e28c44608f1258bb02db96c1c0063030889c02cc81199cc1df37c8df0fb9cb02150700312d01a49a210a7006a070da6cd00a882bb1be51b329904b9c",
+      "qrText": "shc2:/00102953203642121424399267039170713265482849914606770481415843917193677306766213124260095739471855789563767570042262104526389627952660541356416217322611307209230905362655044264062150919681384175893860378631532483549490384029644710141178110697322396",
       "expectedAuthKind": "none",
       "expectedStatus": "OK",
       "expectedEntries": 11,
@@ -1328,70 +2535,1056 @@
       "description": "Treated hypertension log with targetBp Goal, UDI Device, mixed heart rate, per-reading arm/posture/cuffSize overrides, irregularPulse flag, and clinical note.",
       "codec": "bp-smbp",
       "model": {
-        "patient": {
-          "name": [
+        "bundle": {
+          "resourceType": "Bundle",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle"
+            ]
+          },
+          "type": "collection",
+          "entry": [
             {
-              "family": "Morales",
-              "given": [
-                "Carlos",
-                "E"
-              ]
-            }
-          ],
-          "birthDate": "1968-11-04",
-          "gender": "male"
-        },
-        "device": {
-          "deviceName": [
+              "fullUrl": "resource:0",
+              "resource": {
+                "resourceType": "Patient",
+                "id": "0",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-patient"
+                  ]
+                },
+                "name": [
+                  {
+                    "family": "Morales",
+                    "given": [
+                      "Carlos",
+                      "E"
+                    ]
+                  }
+                ],
+                "gender": "male",
+                "birthDate": "1968-11-04"
+              }
+            },
             {
-              "name": "Omron Platinum BP5450"
-            }
-          ],
-          "manufacturer": "OMRON Healthcare",
-          "modelNumber": "BP5450",
-          "serialNumber": "202509014829LF",
-          "udiCarrier": [
+              "fullUrl": "resource:1",
+              "resource": {
+                "resourceType": "Device",
+                "id": "1",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-device"
+                  ]
+                },
+                "udiCarrier": [
+                  {
+                    "carrierHRF": "(01)00073796265453(21)202509014829LF"
+                  }
+                ],
+                "manufacturer": "OMRON Healthcare",
+                "serialNumber": "202509014829LF",
+                "deviceName": [
+                  {
+                    "name": "Omron Platinum BP5450",
+                    "type": "user-friendly-name"
+                  }
+                ],
+                "modelNumber": "BP5450",
+                "type": {
+                  "coding": [
+                    {
+                      "system": "urn:iso:std:iso:11073:10101",
+                      "code": "528391",
+                      "display": "MDC_DEV_SPEC_PROFILE_BP"
+                    }
+                  ],
+                  "text": "Blood pressure monitor"
+                }
+              }
+            },
             {
-              "carrierHRF": "(01)00073796265453(21)202509014829LF"
+              "fullUrl": "resource:2",
+              "resource": {
+                "resourceType": "Goal",
+                "id": "bp-target",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-goal"
+                  ]
+                },
+                "lifecycleStatus": "active",
+                "description": {
+                  "text": "Target home blood pressure"
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "target": [
+                  {
+                    "measure": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8480-6",
+                          "display": "Systolic blood pressure"
+                        }
+                      ]
+                    },
+                    "detailQuantity": {
+                      "value": 130,
+                      "comparator": "<",
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "measure": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8462-4",
+                          "display": "Diastolic blood pressure"
+                        }
+                      ]
+                    },
+                    "detailQuantity": {
+                      "value": 80,
+                      "comparator": "<",
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:3",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "bp-average-overall",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average"
+                  ],
+                  "tag": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                      "code": "codec-derived",
+                      "display": "Computed deterministically by WASM codec from raw home BP readings"
+                    }
+                  ]
+                },
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt",
+                    "valueInteger": 3
+                  }
+                ],
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "96607-7",
+                      "display": "Blood pressure panel mean systolic and mean diastolic"
+                    }
+                  ],
+                  "text": "Overall Average Blood Pressure"
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectivePeriod": {
+                  "start": "2026-04-05T07:10:00-05:00",
+                  "end": "2026-04-05T19:40:00-05:00"
+                },
+                "issued": "2026-04-05T19:40:00-05:00",
+                "performer": [
+                  {
+                    "reference": "resource:0"
+                  }
+                ],
+                "interpretation": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                        "code": "A",
+                        "display": "Abnormal"
+                      }
+                    ],
+                    "text": "Elevated"
+                  }
+                ],
+                "note": [
+                  {
+                    "text": "3 readings across 1 day (range 122-126/76-78 mmHg)"
+                  }
+                ],
+                "component": [
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8480-6",
+                          "display": "Systolic blood pressure"
+                        },
+                        {
+                          "system": "http://loinc.org",
+                          "code": "96608-5",
+                          "display": "Systolic blood pressure mean"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 124,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8462-4",
+                          "display": "Diastolic blood pressure"
+                        },
+                        {
+                          "system": "http://loinc.org",
+                          "code": "96609-3",
+                          "display": "Diastolic blood pressure mean"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 77,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8867-4",
+                          "display": "Heart rate"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 68,
+                      "unit": "/min",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "/min"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:4",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "bp-average-am",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average"
+                  ],
+                  "tag": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                      "code": "codec-derived",
+                      "display": "Computed deterministically by WASM codec from raw home BP readings"
+                    }
+                  ]
+                },
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt",
+                    "valueInteger": 2
+                  }
+                ],
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "96607-7",
+                      "display": "Blood pressure panel mean systolic and mean diastolic"
+                    }
+                  ],
+                  "text": "Morning (AM 04:00-11:59) Average Blood Pressure"
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectivePeriod": {
+                  "start": "2026-04-05T07:10:00-05:00",
+                  "end": "2026-04-05T07:12:00-05:00"
+                },
+                "issued": "2026-04-05T07:12:00-05:00",
+                "performer": [
+                  {
+                    "reference": "resource:0"
+                  }
+                ],
+                "note": [
+                  {
+                    "text": "2 morning (04:00-11:59) readings"
+                  }
+                ],
+                "component": [
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8480-6",
+                          "display": "Systolic blood pressure"
+                        },
+                        {
+                          "system": "http://loinc.org",
+                          "code": "96608-5",
+                          "display": "Systolic blood pressure mean"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 125,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8462-4",
+                          "display": "Diastolic blood pressure"
+                        },
+                        {
+                          "system": "http://loinc.org",
+                          "code": "96609-3",
+                          "display": "Diastolic blood pressure mean"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 78,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8867-4",
+                          "display": "Heart rate"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 66,
+                      "unit": "/min",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "/min"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:5",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "bp-average-pm",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average"
+                  ],
+                  "tag": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                      "code": "codec-derived",
+                      "display": "Computed deterministically by WASM codec from raw home BP readings"
+                    }
+                  ]
+                },
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt",
+                    "valueInteger": 1
+                  }
+                ],
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "96607-7",
+                      "display": "Blood pressure panel mean systolic and mean diastolic"
+                    }
+                  ],
+                  "text": "Afternoon/Evening (PM 12:00-23:59) Average Blood Pressure"
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectivePeriod": {
+                  "start": "2026-04-05T19:40:00-05:00",
+                  "end": "2026-04-05T19:40:00-05:00"
+                },
+                "issued": "2026-04-05T19:40:00-05:00",
+                "performer": [
+                  {
+                    "reference": "resource:0"
+                  }
+                ],
+                "note": [
+                  {
+                    "text": "1 afternoon/evening (12:00-23:59) reading"
+                  }
+                ],
+                "component": [
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8480-6",
+                          "display": "Systolic blood pressure"
+                        },
+                        {
+                          "system": "http://loinc.org",
+                          "code": "96608-5",
+                          "display": "Systolic blood pressure mean"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 122,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8462-4",
+                          "display": "Diastolic blood pressure"
+                        },
+                        {
+                          "system": "http://loinc.org",
+                          "code": "96609-3",
+                          "display": "Diastolic blood pressure mean"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 76,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8867-4",
+                          "display": "Heart rate"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 70,
+                      "unit": "/min",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "/min"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:6",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "bp-category",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-category"
+                  ],
+                  "tag": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                      "code": "codec-derived",
+                      "display": "Computed deterministically by WASM codec from raw home BP readings"
+                    }
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+                      "code": "acc-aha-2017-bp-category",
+                      "display": "ACC/AHA 2017 Blood Pressure Category"
+                    }
+                  ],
+                  "text": "ACC/AHA 2017 Blood Pressure Category"
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectivePeriod": {
+                  "start": "2026-04-05T07:10:00-05:00",
+                  "end": "2026-04-05T19:40:00-05:00"
+                },
+                "performer": [
+                  {
+                    "reference": "resource:0"
+                  }
+                ],
+                "valueCodeableConcept": {
+                  "coding": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+                      "code": "elevated",
+                      "display": "Elevated"
+                    }
+                  ],
+                  "text": "Elevated"
+                },
+                "interpretation": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                        "code": "A",
+                        "display": "Abnormal"
+                      }
+                    ]
+                  }
+                ],
+                "derivedFrom": [
+                  {
+                    "reference": "resource:3"
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:7",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "bp-0",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "85354-9",
+                      "display": "Blood pressure panel with all children optional"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2026-04-05T07:10:00-05:00",
+                "issued": "2026-04-05T07:10:00-05:00",
+                "performer": [
+                  {
+                    "reference": "resource:0"
+                  }
+                ],
+                "note": [
+                  {
+                    "text": "Before morning lisinopril"
+                  }
+                ],
+                "bodySite": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "368208006",
+                      "display": "Left upper arm structure"
+                    }
+                  ]
+                },
+                "device": {
+                  "reference": "resource:1"
+                },
+                "component": [
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8480-6",
+                          "display": "Systolic blood pressure"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 126,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8462-4",
+                          "display": "Diastolic blood pressure"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 78,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8867-4",
+                          "display": "Heart rate"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 66,
+                      "unit": "/min",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "/min"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8361-8",
+                          "display": "Bdy position with respect to gravity"
+                        }
+                      ]
+                    },
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://snomed.info/sct",
+                          "code": "33586001",
+                          "display": "Sitting position"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8358-4",
+                          "display": "Blood pressure device Cuff size"
+                        }
+                      ]
+                    },
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+                          "code": "cuff-standard",
+                          "display": "Standard adult"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:8",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "bp-1",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "85354-9",
+                      "display": "Blood pressure panel with all children optional"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2026-04-05T07:12:00-05:00",
+                "issued": "2026-04-05T07:12:00-05:00",
+                "performer": [
+                  {
+                    "reference": "resource:0"
+                  }
+                ],
+                "bodySite": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "368209003",
+                      "display": "Right upper arm structure"
+                    }
+                  ]
+                },
+                "device": {
+                  "reference": "resource:1"
+                },
+                "component": [
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8480-6",
+                          "display": "Systolic blood pressure"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 124,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8462-4",
+                          "display": "Diastolic blood pressure"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 77,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8361-8",
+                          "display": "Bdy position with respect to gravity"
+                        }
+                      ]
+                    },
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://snomed.info/sct",
+                          "code": "10904000",
+                          "display": "Orthostatic body position"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8358-4",
+                          "display": "Blood pressure device Cuff size"
+                        }
+                      ]
+                    },
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+                          "code": "cuff-large",
+                          "display": "Large adult"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+                          "code": "irregular-pulse",
+                          "display": "Irregular pulse detected"
+                        }
+                      ]
+                    },
+                    "valueBoolean": true
+                  }
+                ]
+              }
+            },
+            {
+              "fullUrl": "resource:9",
+              "resource": {
+                "resourceType": "Observation",
+                "id": "bp-2",
+                "meta": {
+                  "profile": [
+                    "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
+                  ]
+                },
+                "status": "final",
+                "category": [
+                  {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs"
+                      }
+                    ]
+                  }
+                ],
+                "code": {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "85354-9",
+                      "display": "Blood pressure panel with all children optional"
+                    }
+                  ]
+                },
+                "subject": {
+                  "reference": "resource:0"
+                },
+                "effectiveDateTime": "2026-04-05T19:40:00-05:00",
+                "issued": "2026-04-05T19:40:00-05:00",
+                "performer": [
+                  {
+                    "reference": "resource:0"
+                  }
+                ],
+                "bodySite": {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "368208006",
+                      "display": "Left upper arm structure"
+                    }
+                  ]
+                },
+                "device": {
+                  "reference": "resource:1"
+                },
+                "component": [
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8480-6",
+                          "display": "Systolic blood pressure"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 122,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8462-4",
+                          "display": "Diastolic blood pressure"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 76,
+                      "unit": "mmHg",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "mm[Hg]"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8867-4",
+                          "display": "Heart rate"
+                        }
+                      ]
+                    },
+                    "valueQuantity": {
+                      "value": 70,
+                      "unit": "/min",
+                      "system": "http://unitsofmeasure.org",
+                      "code": "/min"
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8361-8",
+                          "display": "Bdy position with respect to gravity"
+                        }
+                      ]
+                    },
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://snomed.info/sct",
+                          "code": "33586001",
+                          "display": "Sitting position"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "code": {
+                      "coding": [
+                        {
+                          "system": "http://loinc.org",
+                          "code": "8358-4",
+                          "display": "Blood pressure device Cuff size"
+                        }
+                      ]
+                    },
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+                          "code": "cuff-standard",
+                          "display": "Standard adult"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
             }
           ]
-        },
-        "targetBp": {
-          "systolicMmHg": 130,
-          "diastolicMmHg": 80
-        },
-        "defaultArm": "left",
-        "defaultPosture": "sitting",
-        "defaultCuffSize": "standard",
-        "utcOffset": "-05:00",
-        "readings": [
-          {
-            "time": "2026-04-05T07:10-05:00",
-            "systolicMmHg": 126,
-            "diastolicMmHg": 78,
-            "heartRateBpm": 66,
-            "note": "Before morning lisinopril"
-          },
-          {
-            "time": "2026-04-05T07:12-05:00",
-            "systolicMmHg": 124,
-            "diastolicMmHg": 77,
-            "arm": "right",
-            "posture": "standing",
-            "cuffSize": "large",
-            "irregularPulse": true
-          },
-          {
-            "time": "2026-04-05T19:40-05:00",
-            "systolicMmHg": 122,
-            "diastolicMmHg": 76,
-            "heartRateBpm": 70
-          }
-        ]
+        }
       },
       "inputHex": "01bf24f3059585a0d9f6c4a29cfc62065760bfb2083458096ad88266d79d024c4d4c0d18fc7d83fcfd903b2e507150b166006c219a581859fab8316818186a1a1818981b9b5b9a19990155186b18196aa229724a4d030d36c3e22427135806e5033bf0390c00392ef9a4a9188e3d92801409c3802e4c30920d2b15c000a002800b001000",
-      "cardHex": "00b04ff6abe010799083f01b12afda39da7a5718b7d4e0f06524dc9d39d054cc6f01bf24f3059585a0d9f6c4a29cfc62065760bfb2083458096ad88266d79d024c4d4c0d18fc7d83fcfd903b2e507150b166006c219a581859fab8316818186a1a1818981b9b5b9a19990155186b18196aa229724a4d030d36c3e22427135806e5033bf0390c00392ef9a4a9188e3d92801409c3802e4c30920d2b15c000a002800b00100013d4",
-      "qrText": "shc2:/0019385748736411234217368525410991614251554411050795992001815634652516273136298164671104003044705323136945904696835328624594699415729240026507529236540450064684482554086035329494697917230226425895244268600945837738780127213906726556932632069226437790663934306713643025000930014646426160387037193896377812672477737862207493703377945321776297069117945430722655502855679368039712127338386948736012094896346068",
+      "cardHex": "005da2a921af0996c6e3737b080f740364bce49553fa66796aa4ad89f0a0b1086901bf24f3059585a0d9f6c4a29cfc62065760bfb2083458096ad88266d79d024c4d4c0d18fc7d83fcfd903b2e507150b166006c219a581859fab8316818186a1a1818981b9b5b9a19990155186b18196aa229724a4d030d36c3e22427135806e5033bf0390c00392ef9a4a9188e3d92801409c3802e4c30920d2b15c000a002800b001000a5dd",
+      "qrText": "shc2:/0010295320364212142439926703917071326548284991460677048141584391719367730676621312447104003044705323136945904696835328624594699415729240026507529236540450064684482554086035329494697917230226425895244268600945837738780127213906726556932632069226437790663934306713643025000930014646426160387037193896377812672477737862207493703377945321776297069117945430722655502855679368039712127338386948736012094896383453",
       "expectedAuthKind": "none",
       "expectedStatus": "OK",
       "expectedEntries": 10,

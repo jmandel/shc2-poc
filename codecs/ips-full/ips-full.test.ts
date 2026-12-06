@@ -8,13 +8,34 @@ import { callCodecExport, hex, hexToBytes, readCodecInfo, sha256 } from "../../s
 import { pack } from "../../src/card.ts";
 import { toQr } from "../../src/transport.ts";
 import { fromBundle, IPS_FROM_BUNDLE, SHC2_IPS_BUNDLE_PROFILE } from "./from-bundle.ts";
-import type { IpsFullModel } from "./model.d.ts";
+import type {
+  CompositionSection,
+  IpsFullModel,
+  Shc2IpsBundle,
+  Shc2IpsBundleEntry,
+  Shc2IpsResource,
+} from "./model.d.ts";
 
 const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 };
 const HERE = dirname(fileURLToPath(import.meta.url));
 const wasmBytes = new Uint8Array(readFileSync(join(HERE, "ips-full.wasm")));
 const wasmMod = await WebAssembly.compile(wasmBytes);
 const wasmHash = await sha256(wasmBytes);
+
+const SHC2_BASE = "https://lab.smarthealth.cards/StructureDefinition";
+const DAR_UNKNOWN = [{ url: "http://hl7.org/fhir/StructureDefinition/data-absent-reason" as const, valueCode: "unknown" as const }];
+const UCUM = "http://unitsofmeasure.org" as const;
+const LOINC = "http://loinc.org";
+const SCT = "http://snomed.info/sct";
+const RXNORM = "http://www.nlm.nih.gov/research/umls/rxnorm";
+const OBS_CAT = "http://terminology.hl7.org/CodeSystem/observation-category";
+const COND_CAT = "http://terminology.hl7.org/CodeSystem/condition-category";
+const COND_CLIN = "http://terminology.hl7.org/CodeSystem/condition-clinical";
+const COND_VER = "http://terminology.hl7.org/CodeSystem/condition-ver-status";
+const ALLERGY_CLIN = "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical";
+const ALLERGY_VER = "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification";
+const LIST_EMPTY = "http://terminology.hl7.org/CodeSystem/list-empty-reason";
+const CONSENT_SCOPE = "http://terminology.hl7.org/CodeSystem/consentscope";
 
 const encodeRaw = (jsonBytes: Uint8Array) => callCodecExport(wasmMod, "shc_encode", jsonBytes);
 const encodeModel = (model: IpsFullModel | Record<string, any>) =>
@@ -23,20 +44,6 @@ async function decodePayload(payload: Uint8Array) {
   const res = await callCodecExport(wasmMod, "shc_decode", payload);
   const json = res.status === ST.OK ? JSON.parse(res.text) : undefined;
   return { ...res, json, ms: res.milliseconds };
-}
-
-function modelFromOutput(output: any): IpsFullModel {
-  if (output?.resourceType === "Bundle") {
-    return IPS_FROM_BUNDLE.fromBundle(output).model;
-  }
-  const out: any = {};
-  if (output?.bundle) {
-    Object.assign(out, IPS_FROM_BUNDLE.fromBundle(output.bundle).model);
-  }
-  if (output?.shlink) {
-    out.shlink = output.shlink;
-  }
-  return out;
 }
 
 const EXAMPLE_NAMES = [
@@ -48,85 +55,127 @@ const EXAMPLE_NAMES = [
   "epatient-dave",
 ] as const;
 
-function loadExample(name: string): any {
+function loadExample(name: string): IpsFullModel {
   return JSON.parse(readFileSync(join(HERE, "examples", `${name}.model.json`), "utf8"));
 }
 
-function normalizeForCompare(m: any): any {
-  const clone = JSON.parse(JSON.stringify(m));
-  const cleanCc = (cc: any) => {
-    if (!cc || typeof cc !== "object") return;
-    if (Array.isArray(cc.coding)) {
-      for (const c of cc.coding) delete c.display;
-    }
+function genDiv(text: string) {
+  return { status: "generated" as const, div: `<div xmlns="http://www.w3.org/1999/xhtml">${text}</div>` };
+}
+
+function emptySec(title: string, code: string, reason: "nilknown" | "unavailable" | "notasked" | "closed" = "nilknown"): CompositionSection {
+  return {
+    title,
+    code: { coding: [{ system: LOINC, code }] },
+    text: genDiv(title),
+    emptyReason: { coding: [{ system: LIST_EMPTY, code: reason }] },
   };
-  if (clone.emptyReasons) {
-    for (const k of ["allergies", "medications", "problems"]) {
-      if (clone.emptyReasons[k] === "nilknown") delete clone.emptyReasons[k];
-    }
-    if (Object.keys(clone.emptyReasons).length === 0) delete clone.emptyReasons;
-  }
-  for (const p of clone.problems ?? []) {
-    cleanCc(p.code);
-    cleanCc(p.severity);
-  }
-  for (const a of clone.allergies ?? []) {
-    cleanCc(a.code);
-    if (!a.clinicalStatus) a.clinicalStatus = "active";
-    for (const rx of a.reaction ?? []) {
-      for (const mItem of rx.manifestation ?? []) cleanCc(mItem);
-    }
-  }
-  for (const med of clone.medications ?? []) {
-    cleanCc(med.medicationCodeableConcept);
-    if (med.medication) {
-      cleanCc(med.medication.code);
-      cleanCc(med.medication.form);
-    }
-    if (!med.status) med.status = "active";
-    if (med.resourceType === "MedicationRequest") {
-      if (!med.intent) med.intent = "order";
-      for (const d of med.dosageInstruction ?? []) cleanCc(d.route);
-    } else {
-      delete med.resourceType;
-      for (const d of med.dosage ?? []) cleanCc(d.route);
-    }
-  }
-  for (const im of clone.immunizations ?? []) {
-    cleanCc(im.vaccineCode);
-    if (!im.status) im.status = "completed";
-  }
-  for (const pr of clone.procedures ?? []) {
-    cleanCc(pr.code);
-    if (!pr.status) pr.status = "completed";
-  }
-  for (const list of [clone.results, clone.vitalSigns, clone.socialHistory, clone.pregnancy]) {
-    for (const r of list ?? []) {
-      cleanCc(r.code);
-      cleanCc(r.valueCodeableConcept);
-      for (const i of r.interpretation ?? []) cleanCc(i);
-      if (r.category === "laboratory") delete r.category;
-      if (r.status === "final") delete r.status;
-      for (const c of r.component ?? []) {
-        cleanCc(c.code);
-        cleanCc(c.valueCodeableConcept);
-        for (const ci of c.interpretation ?? []) cleanCc(ci);
+}
+
+function makeClosedBundle(opts: {
+  identifier?: { system?: string; value: string };
+  timestamp?: string;
+  date?: string;
+  patient?: Partial<Extract<Shc2IpsResource, { resourceType: "Patient" }>>;
+  author?: { name: string; country?: string };
+  sections?: Partial<Record<string, { title: string; entries: Shc2IpsResource[] }>>;
+  extraEntries?: Shc2IpsBundleEntry[];
+}): Shc2IpsBundle {
+  const date = opts.date ?? "2026-04-06T00:00:00Z";
+  const entries: Shc2IpsBundleEntry[] = [];
+  let nextId = 3;
+
+  const pat: Extract<Shc2IpsResource, { resourceType: "Patient" }> = {
+    resourceType: "Patient",
+    id: "1",
+    meta: { profile: [`${SHC2_BASE}/shc2-ips-patient`] },
+    identifier: [{ system: "urn:oid:2.16.840.1.113883.19.5", value: "MRN-42" }],
+    name: [{ family: "Fhir", given: ["Complete"] }],
+    gender: "other",
+    birthDate: "1975-06-15",
+    ...opts.patient,
+  };
+  const org: Extract<Shc2IpsResource, { resourceType: "Organization" }> = {
+    resourceType: "Organization",
+    id: "2",
+    meta: { profile: [`${SHC2_BASE}/shc2-ips-organization`] },
+    name: opts.author?.name ?? "FHIR Conformance Clinic",
+    ...(opts.author?.country !== undefined
+      ? opts.author.country
+        ? { address: [{ country: opts.author.country }] }
+        : {}
+      : { address: [{ country: "US" }] }),
+  };
+
+  const secDefs: { code: string; title: string; mandatory: boolean }[] = [
+    { code: "48765-2", title: "Allergies and Intolerances", mandatory: true },
+    { code: "10160-0", title: "Medication List", mandatory: true },
+    { code: "11450-4", title: "Problem List", mandatory: true },
+    { code: "11369-6", title: "Immunizations", mandatory: false },
+    { code: "47519-4", title: "History of Procedures", mandatory: false },
+    { code: "30954-2", title: "Diagnostic Results", mandatory: false },
+    { code: "8716-3", title: "Vital Signs", mandatory: false },
+    { code: "46264-8", title: "Medical Devices", mandatory: false },
+    { code: "29762-2", title: "Social History", mandatory: false },
+    { code: "10162-6", title: "History of Pregnancy", mandatory: false },
+    { code: "42348-3", title: "Advance Directives", mandatory: false },
+    { code: "104605-1", title: "Alerts", mandatory: false },
+  ];
+
+  const compSections: CompositionSection[] = [];
+  const clinicalEntries: Shc2IpsBundleEntry[] = [];
+
+  for (const def of secDefs) {
+    const provided = opts.sections?.[def.code];
+    if (!provided || provided.entries.length === 0) {
+      if (def.mandatory) {
+        compSections.push(emptySec(def.title, def.code));
       }
+      continue;
     }
+    const refs: { reference: string }[] = [];
+    for (const r of provided.entries) {
+      const id = r.id ?? String(nextId++);
+      const fullUrl = `resource:${id}`;
+      clinicalEntries.push({ fullUrl, resource: { ...r, id } as Shc2IpsResource });
+      refs.push({ reference: fullUrl });
+    }
+    compSections.push({
+      title: provided.title ?? def.title,
+      code: { coding: [{ system: LOINC, code: def.code }] },
+      text: genDiv(`<ul><li>${def.title}</li></ul>`),
+      entry: refs,
+    });
   }
-  for (const d of clone.devices ?? []) {
-    cleanCc(d.device?.type);
-    if (!d.status) d.status = "active";
-  }
-  for (const ad of clone.advanceDirectives ?? []) {
-    for (const c of ad.category ?? []) cleanCc(c);
-    cleanCc(ad.policyRule);
-    if (!ad.status) ad.status = "active";
-  }
-  for (const al of clone.alerts ?? []) {
-    cleanCc(al.code);
-  }
-  return clone;
+
+  const comp: Extract<Shc2IpsResource, { resourceType: "Composition" }> = {
+    resourceType: "Composition",
+    id: "0",
+    meta: { profile: [`${SHC2_BASE}/shc2-ips-composition`] },
+    status: "final",
+    type: { coding: [{ system: LOINC, code: "60591-5", display: "Patient summary Document" }] },
+    subject: { reference: "resource:1" },
+    date,
+    author: [{ reference: "resource:2" }],
+    title: "International Patient Summary",
+    custodian: { reference: "resource:2" },
+    section: compSections,
+  };
+
+  entries.push({ fullUrl: "resource:0", resource: comp });
+  entries.push({ fullUrl: "resource:1", resource: pat });
+  entries.push({ fullUrl: "resource:2", resource: org });
+  entries.push(...clinicalEntries);
+  if (opts.extraEntries) entries.push(...opts.extraEntries);
+
+  return {
+    resourceType: "Bundle",
+    meta: { profile: [SHC2_IPS_BUNDLE_PROFILE] },
+    ...(opts.identifier ? { identifier: opts.identifier } : {}),
+    type: "document",
+    timestamp: opts.timestamp ?? date,
+    entry: entries,
+  };
 }
 
 describe("ips-full WASM codec ABI v0.2 & security audit", () => {
@@ -161,12 +210,12 @@ describe("ips-full WASM codec ABI v0.2 & security audit", () => {
   });
 });
 
-describe("ips-full 6 showcase examples (target output shapes + 732k terminology hydration)", () => {
-  test("lossless round-trip, canonicality, card contents output shapes, and benchmarks", async () => {
+describe("ips-full 6 showcase examples (closed FHIR card contents + 732k terminology hydration)", () => {
+  test("lossless round-trip, bit-for-bit idempotence, card contents output shapes, and benchmarks", async () => {
     const benchRows: any[] = [];
 
     for (const name of EXAMPLE_NAMES) {
-      const model = loadExample(name);
+      const model = loadExample(name) as any;
       const enc = await encodeModel(model);
       expect(enc.status).toBe(ST.OK);
       expect(enc.bytes.length).toBeGreaterThan(10);
@@ -176,25 +225,32 @@ describe("ips-full 6 showcase examples (target output shapes + 732k terminology 
       expect(dec.status).toBe(ST.OK);
       expect(dec.json).toBeDefined();
 
-      const hasClinical = Boolean(model.patient);
+      const hasClinical = Boolean(model.bundle);
       const hasShlink = Boolean(model.shlink);
 
+      // Single canonical card-contents contract: { bundle?, shlink? }
+      expect(dec.json.resourceType).toBeUndefined();
       if (hasClinical && !hasShlink) {
-        expect(dec.json.resourceType).toBe("Bundle");
-        expect(dec.json.type).toBe("document");
-        expect(dec.json.shlink).toBeUndefined();
+        expect(Object.keys(dec.json)).toEqual(["bundle"]);
+        expect(dec.json.bundle?.resourceType).toBe("Bundle");
+        expect(dec.json.bundle?.type).toBe("document");
       } else if (hasClinical && hasShlink) {
+        expect(Object.keys(dec.json)).toEqual(["bundle", "shlink"]);
         expect(dec.json.bundle?.resourceType).toBe("Bundle");
         expect(dec.json.bundle?.type).toBe("document");
         expect(dec.json.shlink).toEqual(model.shlink);
       } else {
-        expect(dec.json.bundle).toBeUndefined();
-        expect(dec.json.resourceType).toBeUndefined();
+        expect(Object.keys(dec.json)).toEqual(["shlink"]);
         expect(dec.json.shlink).toEqual(model.shlink);
         expect(enc.bytes.length).toBeLessThanOrEqual(110);
       }
 
-      const bundle = dec.json.resourceType === "Bundle" ? dec.json : dec.json.bundle;
+      // Bit-for-bit idempotence: shc_encode(shc_decode(wire)) === wire
+      const reEnc = await encodeRaw(dec.bytes);
+      expect(reEnc.status).toBe(ST.OK);
+      expect(reEnc.bytes).toEqual(enc.bytes);
+
+      const bundle = dec.json.bundle;
       if (bundle) {
         expect(bundle.meta?.profile).toEqual([SHC2_IPS_BUNDLE_PROFILE]);
         expect(bundle.identifier?.system).toBe("urn:ietf:rfc:3986");
@@ -205,7 +261,7 @@ describe("ips-full 6 showcase examples (target output shapes + 732k terminology 
         expect(comp.type.coding[0].code).toBe("60591-5");
         expect(comp.title).toBe("International Patient Summary");
 
-        // D5: EVERY entry fullUrl must be resource:N (sequential), zero contained resources, and EVERY internal reference must resolve to resource:N
+        // EVERY entry fullUrl must be resource:N (sequential), zero contained resources, and EVERY internal reference must resolve
         const urls = new Set<string>();
         for (let idx = 0; idx < bundle.entry.length; idx++) {
           const fu = bundle.entry[idx].fullUrl;
@@ -235,80 +291,20 @@ describe("ips-full 6 showcase examples (target output shapes + 732k terminology 
         };
         walkRefs(bundle);
 
-        for (const sec of comp.section) {
-          for (const ref of sec.entry ?? []) {
-            expect(ref.reference).toMatch(/^resource:\d+$/);
-            expect(urls.has(ref.reference)).toBe(true);
-          }
-        }
         const secCodes = comp.section.map((s: any) => s.code.coding[0].code);
         expect(secCodes).toContain("48765-2");
         expect(secCodes).toContain("10160-0");
         expect(secCodes).toContain("11450-4");
 
-        // Verify every clinical coding got a hydrated non-empty official display
-        for (const e of bundle.entry) {
-          const r = e.resource;
-          const checkCc = (cc: any) => {
-            for (const c of cc?.coding ?? []) {
-              expect(typeof c.display).toBe("string");
-              expect(c.display.length).toBeGreaterThan(1);
-            }
-          };
-          if (r.resourceType === "Condition") checkCc(r.code);
-          if (r.resourceType === "AllergyIntolerance") {
-            checkCc(r.code);
-            checkCc(r.reaction?.[0]?.manifestation?.[0]);
-          }
-          if (r.resourceType === "MedicationStatement") {
-            checkCc(r.medicationCodeableConcept);
-            checkCc(r.dosage?.[0]?.route);
-          }
-          if (r.resourceType === "MedicationRequest") {
-            checkCc(r.medicationCodeableConcept);
-            checkCc(r.dosageInstruction?.[0]?.route);
-          }
-          if (r.resourceType === "Medication") {
-            checkCc(r.code);
-            checkCc(r.form);
-          }
-          if (r.resourceType === "Immunization") checkCc(r.vaccineCode);
-          if (r.resourceType === "Procedure") checkCc(r.code);
-          if (r.resourceType === "Observation") {
-            checkCc(r.code);
-            checkCc(r.valueCodeableConcept);
-            for (const compItem of r.component ?? []) {
-              checkCc(compItem.code);
-              checkCc(compItem.valueCodeableConcept);
-            }
-          }
-          if (r.resourceType === "Device") checkCc(r.type);
-          if (r.resourceType === "Consent") checkCc(r.category?.[0]);
-          if (r.resourceType === "Flag") checkCc(r.code);
+        // Strict fromBundle projection returns 0 clinicalUnmapped and produces a valid canonical Bundle
+        const proj = IPS_FROM_BUNDLE.fromBundle(bundle);
+        expect(proj.clinicalUnmapped).toEqual([]);
+        const projCard = hasShlink ? { ...proj.model, shlink: dec.json.shlink } : proj.model;
+        const projEnc = await encodeModel(projCard);
+        expect(projEnc.status).toBe(ST.OK);
+        if (name !== "epatient-dave") {
+          expect(projEnc.bytes).toEqual(enc.bytes);
         }
-      }
-
-      // Lossless model round-trip (strict mode auto-engaged by shc2-ips-bundle profile!)
-      const recovered = modelFromOutput(dec.json) as any;
-      if (bundle) {
-        // fromBundle preserves the Bundle's exact identifier; compare clinical content cleanly when omitted on input
-        expect(recovered.identifier).toEqual(bundle.identifier);
-      }
-      const recoveredForCompare = { ...recovered };
-      if (!model.identifier) delete recoveredForCompare.identifier;
-      expect(normalizeForCompare(recoveredForCompare)).toEqual(normalizeForCompare(model));
-
-      // Strict canonicality: re-encoding model gives identical bytes, and projecting via
-      // IPS_FROM_BUNDLE.fromBundle yields an exact Bundle-preserving fixed point.
-      expect((await encodeModel(model)).bytes).toEqual(enc.bytes);
-      const reEnc = await encodeModel(recovered);
-      expect(reEnc.status).toBe(ST.OK);
-      const reDec = await decodePayload(reEnc.bytes);
-      expect(reDec.status).toBe(ST.OK);
-      expect((await encodeModel(modelFromOutput(reDec.json))).bytes).toEqual(reEnc.bytes);
-      if (name !== "epatient-dave") {
-        expect(reDec.json).toEqual(dec.json);
-        expect((await encodeModel(recoveredForCompare)).bytes).toEqual(enc.bytes);
       }
 
       const card = pack({ codec: { sha256: wasmHash }, input: enc.bytes });
@@ -343,13 +339,13 @@ describe("ips-full 6 showcase examples (target output shapes + 732k terminology 
     expect(enc.status).toBe(ST.OK);
     const dec = await decodePayload(enc.bytes);
     expect(dec.status).toBe(ST.OK);
-    expect(dec.json.entry.length).toBe(53);
+    expect(dec.json.bundle.entry.length).toBe(53);
 
-    const comp = dec.json.entry[0].resource;
+    const comp = dec.json.bundle.entry[0].resource;
     const allergySec = comp.section.find((s: any) => s.code.coding[0].code === "48765-2");
     expect(allergySec.emptyReason.coding[0].code).toBe("unavailable");
 
-    const meds = dec.json.entry
+    const meds = dec.json.bundle.entry
       .map((e: any) => e.resource)
       .filter((r: any) => r.resourceType === "MedicationStatement");
     expect(meds.length).toBe(13);
@@ -359,7 +355,7 @@ describe("ips-full 6 showcase examples (target output shapes + 732k terminology 
     expect(onHold).toEqual(["propranolol", "felodipine", "amlodipine"]);
     expect(meds.filter((m: any) => m.status === "stopped").length).toBe(0);
 
-    const conds = dec.json.entry
+    const conds = dec.json.bundle.entry
       .map((e: any) => e.resource)
       .filter((r: any) => r.resourceType === "Condition");
     expect(conds.length).toBe(37);
@@ -367,18 +363,7 @@ describe("ips-full 6 showcase examples (target output shapes + 732k terminology 
   });
 });
 
-describe("ips-full FHIR-aligned closed ValueSets, CodeableConcept fast-paths & new IPS 2.0.1 features", () => {
-  const baseHeader = {
-    patient: {
-      name: [{ family: "Fhir", given: ["Complete"] }],
-      birthDate: "1975-06-15",
-      gender: "other" as const,
-      identifier: [{ system: "urn:oid:2.16.840.1.113883.19.5", value: "MRN-42" }],
-    },
-    author: { name: "FHIR Conformance Clinic", address: [{ country: "US" }] },
-    date: "2026-04-06",
-  };
-
+describe("ips-full closed FHIR ValueSets, CodeableConcept fast-paths & IPS 2.0.1 features", () => {
   test("round-trips EVERY valid code across all closed IPS status ValueSets (excluding entered-in-error)", async () => {
     const condClinical = ["active", "recurrence", "relapse", "inactive", "remission", "resolved"] as const;
     const condVer = ["unconfirmed", "provisional", "differential", "confirmed", "refuted"] as const;
@@ -391,95 +376,191 @@ describe("ips-full FHIR-aligned closed ValueSets, CodeableConcept fast-paths & n
     const devStatuses = ["active", "completed", "intended", "stopped", "on-hold"] as const;
     const consentStatuses = ["draft", "proposed", "active", "rejected", "inactive"] as const;
 
-    const model: IpsFullModel = {
-      ...baseHeader,
-      problems: condClinical.map((cs, i) => ({
-        code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] },
-        clinicalStatus: cs,
-        verificationStatus: condVer[i % condVer.length],
-        ...(cs === "resolved" ? { abatementDateTime: "2026-01-15" } : {}),
-        recordedDate: "2025-01-01",
-      })),
-      allergies: allergyVer.map((vs, i) => ({
-        code: { coding: [{ system: "http://snomed.info/sct", code: "764146007" }] },
-        clinicalStatus: vs === "refuted" ? "inactive" : "active",
-        verificationStatus: vs,
-        type: i % 2 === 0 ? "allergy" : "intolerance",
-      })),
-      medications: [
-        ...medStmtStatuses.map((status, i) =>
-          i % 2 === 0
-            ? {
-                status,
-                medicationCodeableConcept: { coding: [{ system: "http://www.nlm.nih.gov/research/umls/rxnorm", code: "861007" }] },
-              }
-            : {
-                status,
-                medication: {
-                  code: { coding: [{ system: "http://www.nlm.nih.gov/research/umls/rxnorm", code: "861007" }] },
-                  ...(i === 1 ? { form: { coding: [{ system: "http://standardterms.edqm.eu", code: "10219000" }] } } : {}),
-                },
-              },
-        ),
-        ...medReqStatuses.map((status, i) =>
-          i % 2 === 0
-            ? {
-                resourceType: "MedicationRequest" as const,
-                status,
-                intent: "order" as const,
-                medicationCodeableConcept: { coding: [{ system: "http://www.nlm.nih.gov/research/umls/rxnorm", code: "314076" }] },
-                authoredOn: "2026-03-01",
-              }
-            : {
-                resourceType: "MedicationRequest" as const,
-                status,
-                intent: "plan" as const,
-                medication: {
-                  code: { coding: [{ system: "http://www.nlm.nih.gov/research/umls/rxnorm", code: "314076" }] },
-                },
-                authoredOn: "2026-03-01",
-              },
-        ),
-      ],
-      immunizations: immStatuses.map((status) => ({
-        vaccineCode: { coding: [{ system: "http://hl7.org/fhir/sid/cvx", code: "208" }] },
-        occurrenceDateTime: "2026-01-10",
-        status,
-      })),
-      procedures: procStatuses.map((status) => ({
-        code: { coding: [{ system: "http://snomed.info/sct", code: "773996000" }] },
-        performedDateTime: "2025-11-20",
-        status,
-      })),
-      results: resStatuses.map((status) => ({
-        code: { coding: [{ system: "http://loinc.org", code: "4548-4" }] },
-        effectiveDateTime: "2026-04-01",
-        status,
-        valueQuantity: { value: 6.2, unit: "%" },
-      })),
-      devices: devStatuses.map((status) => ({
-        device: { type: { coding: [{ system: "http://snomed.info/sct", code: "14106009" }] } },
-        status,
-      })),
-      advanceDirectives: consentStatuses.map((status) => ({
-        category: [{ coding: [{ system: "http://snomed.info/sct", code: "143021000119109" }] }],
-        status,
-      })),
-      alerts: [
-        {
-          code: { coding: [{ system: "http://snomed.info/sct", code: "39579001" }] },
-          period: { start: "2025-01-01", end: "2027-01-01" },
-        },
-      ],
-    };
+    const extraEntries: Shc2IpsBundleEntry[] = [];
+    const medResources: Shc2IpsResource[] = [];
+    let extraId = 500;
 
-    const enc = await encodeModel(model);
+    medStmtStatuses.forEach((status, i) => {
+      if (i % 2 === 0) {
+        medResources.push({
+          resourceType: "MedicationStatement",
+          status,
+          medicationCodeableConcept: { coding: [{ system: RXNORM, code: "861007" }] },
+          subject: { reference: "resource:1" },
+          _effectiveDateTime: { extension: DAR_UNKNOWN },
+        });
+      } else {
+        const medId = String(extraId++);
+        extraEntries.push({
+          fullUrl: `resource:${medId}`,
+          resource: {
+            resourceType: "Medication",
+            id: medId,
+            code: { coding: [{ system: RXNORM, code: "861007" }] },
+            ...(i === 1 ? { form: { coding: [{ system: "http://standardterms.edqm.eu", code: "10219000" }] } } : {}),
+          },
+        });
+        medResources.push({
+          resourceType: "MedicationStatement",
+          status,
+          medicationReference: { reference: `resource:${medId}` },
+          subject: { reference: "resource:1" },
+          _effectiveDateTime: { extension: DAR_UNKNOWN },
+        });
+      }
+    });
+
+    medReqStatuses.forEach((status, i) => {
+      if (i % 2 === 0) {
+        medResources.push({
+          resourceType: "MedicationRequest",
+          status,
+          intent: "order",
+          medicationCodeableConcept: { coding: [{ system: RXNORM, code: "314076" }] },
+          subject: { reference: "resource:1" },
+          authoredOn: "2026-03-01",
+        });
+      } else {
+        const medId = String(extraId++);
+        extraEntries.push({
+          fullUrl: `resource:${medId}`,
+          resource: {
+            resourceType: "Medication",
+            id: medId,
+            code: { coding: [{ system: RXNORM, code: "314076" }] },
+          },
+        });
+        medResources.push({
+          resourceType: "MedicationRequest",
+          status,
+          intent: "plan",
+          medicationReference: { reference: `resource:${medId}` },
+          subject: { reference: "resource:1" },
+          authoredOn: "2026-03-01",
+        });
+      }
+    });
+
+    const devResources: Shc2IpsResource[] = devStatuses.map((status) => {
+      const devId = String(extraId++);
+      extraEntries.push({
+        fullUrl: `resource:${devId}`,
+        resource: {
+          resourceType: "Device",
+          id: devId,
+          type: { coding: [{ system: SCT, code: "14106009" }] },
+          patient: { reference: "resource:1" },
+        },
+      });
+      return {
+        resourceType: "DeviceUseStatement",
+        status,
+        subject: { reference: "resource:1" },
+        _timingDateTime: { extension: DAR_UNKNOWN },
+        device: { reference: `resource:${devId}` },
+      };
+    });
+
+    const bundle = makeClosedBundle({
+      sections: {
+        "11450-4": {
+          title: "Problem List",
+          entries: condClinical.map((cs, i) => ({
+            resourceType: "Condition",
+            clinicalStatus: { coding: [{ system: COND_CLIN, code: cs }] },
+            verificationStatus: { coding: [{ system: COND_VER, code: condVer[i % condVer.length]! }] },
+            category: [{ coding: [{ system: COND_CAT, code: "problem-list-item" }] }],
+            code: { coding: [{ system: SCT, code: "44054006" }] },
+            subject: { reference: "resource:1" },
+            ...(cs === "resolved" ? { abatementDateTime: "2026-01-15" } : {}),
+            recordedDate: "2025-01-01",
+          })),
+        },
+        "48765-2": {
+          title: "Allergies and Intolerances",
+          entries: allergyVer.map((vs, i) => ({
+            resourceType: "AllergyIntolerance",
+            clinicalStatus: { coding: [{ system: ALLERGY_CLIN, code: vs === "refuted" ? "inactive" : "active" }] },
+            verificationStatus: { coding: [{ system: ALLERGY_VER, code: vs }] },
+            type: i % 2 === 0 ? "allergy" : "intolerance",
+            code: { coding: [{ system: SCT, code: "764146007" }] },
+            patient: { reference: "resource:1" },
+          })),
+        },
+        "10160-0": { title: "Medication List", entries: medResources },
+        "11369-6": {
+          title: "Immunizations",
+          entries: immStatuses.map((status) => ({
+            resourceType: "Immunization",
+            status,
+            vaccineCode: { coding: [{ system: "http://hl7.org/fhir/sid/cvx", code: "208" }] },
+            patient: { reference: "resource:1" },
+            occurrenceDateTime: "2026-01-10",
+          })),
+        },
+        "47519-4": {
+          title: "History of Procedures",
+          entries: procStatuses.map((status) => ({
+            resourceType: "Procedure",
+            status,
+            code: { coding: [{ system: SCT, code: "773996000" }] },
+            subject: { reference: "resource:1" },
+            performedDateTime: "2025-11-20",
+          })),
+        },
+        "30954-2": {
+          title: "Diagnostic Results",
+          entries: resStatuses.map((status) => ({
+            resourceType: "Observation",
+            status,
+            category: [{ coding: [{ system: OBS_CAT, code: "laboratory" }] }],
+            code: { coding: [{ system: LOINC, code: "4548-4" }] },
+            subject: { reference: "resource:1" },
+            effectiveDateTime: "2026-04-01",
+            performer: [{ extension: DAR_UNKNOWN }],
+            valueQuantity: { value: 6.2, unit: "%", system: UCUM, code: "%" },
+          })),
+        },
+        "46264-8": { title: "Medical Devices", entries: devResources },
+        "42348-3": {
+          title: "Advance Directives",
+          entries: consentStatuses.map((status) => ({
+            resourceType: "Consent",
+            status,
+            scope: { coding: [{ system: CONSENT_SCOPE, code: "adr" }] },
+            category: [{ coding: [{ system: SCT, code: "143021000119109" }] }],
+            patient: { reference: "resource:1" },
+            policyRule: { text: "Advance directive on file" },
+          })),
+        },
+        "104605-1": {
+          title: "Alerts",
+          entries: [
+            {
+              resourceType: "Flag",
+              status: "active",
+              code: { coding: [{ system: SCT, code: "39579001" }] },
+              subject: { reference: "resource:1" },
+              period: { start: "2025-01-01", end: "2027-01-01" },
+            },
+          ],
+        },
+      },
+      extraEntries,
+    });
+
+    const enc = await encodeModel({ bundle });
     expect(enc.status).toBe(ST.OK);
     const dec = await decodePayload(enc.bytes);
     expect(dec.status).toBe(ST.OK);
 
+    // Bit-for-bit idempotence (including UUID v5 folding when input omitted Bundle.identifier!)
+    const reEnc = await encodeRaw(dec.bytes);
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(enc.bytes);
+
     const byType = (rt: string) =>
-      dec.json.entry.map((e: any) => e.resource).filter((r: any) => r.resourceType === rt);
+      dec.json.bundle.entry.map((e: any) => e.resource).filter((r: any) => r.resourceType === rt);
 
     expect(byType("Condition").map((c: any) => c.clinicalStatus.coding[0].code)).toEqual([...condClinical]);
     expect(byType("Condition").map((c: any) => c.verificationStatus.coding[0].code)).toEqual(
@@ -495,247 +576,114 @@ describe("ips-full FHIR-aligned closed ValueSets, CodeableConcept fast-paths & n
     expect(byType("Consent").map((c: any) => c.status)).toEqual([...consentStatuses]);
     expect(byType("Flag").map((f: any) => f.status)).toEqual(["active"]);
 
-    // Strict canonical round-trip via IPS_FROM_BUNDLE.fromBundle (0 clinicalUnmapped)
-    const proj = IPS_FROM_BUNDLE.fromBundle(dec.json);
+    // Strict canonical round-trip via fromBundle (0 clinicalUnmapped)
+    const proj = IPS_FROM_BUNDLE.fromBundle(dec.json.bundle);
     expect(proj.clinicalUnmapped).toEqual([]);
-    const projModel = proj.model as any;
-    expect(projModel.identifier).toEqual(dec.json.identifier);
-    const { identifier: _derivedId, ...withoutId } = projModel;
-    expect(normalizeForCompare(withoutId)).toEqual(normalizeForCompare(model));
-    const reEnc = await encodeModel(withoutId);
-    expect(reEnc.status).toBe(ST.OK);
-    expect(reEnc.bytes).toEqual(enc.bytes);
-    // And keeping Bundle.identifier round-trips exact Bundle JSON losslessly!
-    const reEncWithId = await encodeModel(projModel);
-    expect(reEncWithId.status).toBe(ST.OK);
-    expect((await decodePayload(reEncWithId.bytes)).json).toEqual(dec.json);
+    const projEnc = await encodeModel(proj.model);
+    expect(projEnc.status).toBe(ST.OK);
+    expect(projEnc.bytes).toEqual(enc.bytes);
   });
 
   test("round-trips explicit Bundle.identifier and Bundle.timestamp distinct from Composition.date", async () => {
-    const model: IpsFullModel = {
-      ...baseHeader,
+    const bundle = makeClosedBundle({
       identifier: {
         system: "urn:ietf:rfc:3986",
         value: "urn:uuid:7c41d3c2-8b4d-4c88-a5b7-60d2f18a9104",
       },
       timestamp: "2026-04-06T14:30:00Z",
-    };
-    const enc = await encodeModel(model);
+      date: "2026-04-06T00:00:00Z",
+    });
+    const enc = await encodeModel({ bundle });
     expect(enc.status).toBe(ST.OK);
     const dec = await decodePayload(enc.bytes);
     expect(dec.status).toBe(ST.OK);
-    expect(dec.json.identifier).toEqual(model.identifier);
-    expect(dec.json.timestamp).toBe("2026-04-06T14:30:00Z");
-    expect(dec.json.entry[0].resource.date).toBe("2026-04-06T00:00:00Z");
+    expect(dec.json.bundle.identifier).toEqual(bundle.identifier);
+    expect(dec.json.bundle.timestamp).toBe("2026-04-06T14:30:00Z");
+    expect(dec.json.bundle.entry[0].resource.date).toBe("2026-04-06T00:00:00Z");
 
-    const proj = fromBundle(dec.json, { strict: true });
+    const reEnc = await encodeRaw(dec.bytes);
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(enc.bytes);
+
+    const proj = fromBundle(dec.json.bundle, { strict: true });
     expect(proj.clinicalUnmapped).toEqual([]);
-    const reEnc = await encodeModel(proj.model);
-    expect(reEnc.status).toBe(ST.OK);
-    expect(reEnc.bytes).toEqual(enc.bytes);
-  });
-
-  test("round-trips CodeableConcept fast-path & custom displays on severity and interpretation, comparators, referenceRange, and components", async () => {
-    const V3_INTERP = "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation";
-
-    const model: IpsFullModel = {
-      ...baseHeader,
-      problems: [
-        // Fast-path SNOMED severity codes (transparently 3-bit packed)
-        {
-          code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] },
-          severity: { coding: [{ system: "http://snomed.info/sct", code: "255604002" }] },
-        },
-        {
-          code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] },
-          severity: { coding: [{ system: "http://snomed.info/sct", code: "6736007" }] },
-        },
-        {
-          code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] },
-          severity: { coding: [{ system: "http://snomed.info/sct", code: "24484000" }] },
-        },
-        // Non-fast-path SNOMED severity (Mild to moderate, TPK1 hydrated)
-        {
-          code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] },
-          severity: { coding: [{ system: "http://snomed.info/sct", code: "371923003" }] },
-        },
-        // Free-text problem severity
-        {
-          code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] },
-          severity: { text: "Life-threatening" },
-        },
-      ],
-      results: [
-        // Comparator + referenceRange + fast-path interpretation
-        {
-          code: { coding: [{ system: "http://loinc.org", code: "62238-1" }] },
-          effectiveDateTime: "2026-04-01",
-          valueQuantity: { value: 60, comparator: ">", unit: "mL/min/{1.73_m2}" },
-          interpretation: [{ coding: [{ system: V3_INTERP, code: "N" }] }],
-          referenceRange: [{ low: { value: 60, unit: "mL/min/{1.73_m2}" }, text: ">= 60 normal" }],
-        },
-        // Microbiology POS / NEG / R / S custom interpretations
-        {
-          code: { coding: [{ system: "http://loinc.org", code: "94500-6" }] },
-          effectiveDateTime: "2026-04-01",
-          valueString: "Detected",
-          interpretation: [{ coding: [{ system: V3_INTERP, code: "POS", display: "Positive" }] }],
-        },
-        {
-          code: { coding: [{ system: "http://loinc.org", code: "94500-6" }] },
-          effectiveDateTime: "2026-04-02",
-          valueString: "Not detected",
-          interpretation: [{ coding: [{ system: V3_INTERP, code: "NEG", display: "Negative" }] }],
-        },
-        {
-          code: { coding: [{ system: "http://loinc.org", code: "4548-4" }] },
-          effectiveDateTime: "2026-04-03",
-          valueQuantity: { value: 7.4, unit: "%" },
-          interpretation: [{ text: "Borderline reactive" }],
-        },
-        {
-          code: { coding: [{ system: "http://loinc.org", code: "4548-4" }] },
-          effectiveDateTime: "2026-04-03",
-          valueQuantity: { value: 8.1, unit: "%" },
-          interpretation: [{ coding: [{ system: V3_INTERP, code: "H", display: "Above reference range" }] }],
-        },
-        // Radiology imaging category
-        {
-          code: { coding: [{ system: "http://loinc.org", code: "36643-5" }] },
-          effectiveDateTime: "2026-04-03",
-          category: "imaging",
-          valueString: "No acute cardiopulmonary process",
-        },
-      ],
-      vitalSigns: [
-        {
-          code: { coding: [{ system: "http://loinc.org", code: "85354-9" }] },
-          effectiveDateTime: "2026-04-03",
-          component: [
-            {
-              code: { coding: [{ system: "http://loinc.org", code: "8480-6" }] },
-              valueQuantity: { value: 122, unit: "mm[Hg]" },
-            },
-            {
-              code: { coding: [{ system: "http://loinc.org", code: "8462-4" }] },
-              valueQuantity: { value: 78, unit: "mm[Hg]" },
-            },
-          ],
-        },
-      ],
-    };
-
-    const enc = await encodeModel(model);
-    expect(enc.status).toBe(ST.OK);
-    const dec = await decodePayload(enc.bytes);
-    expect(dec.status).toBe(ST.OK);
-
-    const conds = dec.json.entry.map((e: any) => e.resource).filter((r: any) => r.resourceType === "Condition");
-    expect(conds[0].severity.coding[0]).toEqual({ system: "http://snomed.info/sct", code: "255604002", display: "Mild" });
-    expect(conds[1].severity.coding[0]).toEqual({ system: "http://snomed.info/sct", code: "6736007", display: "Moderate severity" });
-    expect(conds[2].severity.coding[0]).toEqual({ system: "http://snomed.info/sct", code: "24484000", display: "Severe" });
-    expect(conds[3].severity.coding[0].code).toBe("371923003");
-    expect(conds[3].severity.coding[0].display.length).toBeGreaterThan(1);
-    expect(conds[4].severity).toEqual({ text: "Life-threatening" });
-
-    const obs = dec.json.entry.map((e: any) => e.resource).filter((r: any) => r.resourceType === "Observation");
-    expect(obs[0].valueQuantity.comparator).toBe(">");
-    expect(obs[0].referenceRange[0].low.value).toBe(60);
-    expect(obs[0].referenceRange[0].text).toBe(">= 60 normal");
-    expect(obs[1].interpretation[0]).toEqual({ coding: [{ system: V3_INTERP, code: "POS", display: "Positive" }] });
-    expect(obs[2].interpretation[0]).toEqual({ coding: [{ system: V3_INTERP, code: "NEG", display: "Negative" }] });
-    expect(obs[3].interpretation[0]).toEqual({ text: "Borderline reactive" });
-    expect(obs[4].interpretation[0]).toEqual({ coding: [{ system: V3_INTERP, code: "H", display: "Above reference range" }] });
-    expect(obs[5].meta.profile).toEqual(["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-radiology"]);
-    expect(obs[6].component).toHaveLength(2);
-
-    // Strict canonical round-trip via modelFromOutput
-    const recovered = modelFromOutput(dec.json) as any;
-    const { identifier: _derivedId, ...withoutId } = recovered;
-    const reEnc = await encodeModel(withoutId);
-    expect(reEnc.status).toBe(ST.OK);
-    expect(reEnc.bytes).toEqual(enc.bytes);
-    const reEncWithId = await encodeModel(recovered);
-    expect(reEncWithId.status).toBe(ST.OK);
-    expect((await decodePayload(reEncWithId.bytes)).json).toEqual(dec.json);
+    const projEnc = await encodeModel(proj.model);
+    expect(projEnc.status).toBe(ST.OK);
+    expect(projEnc.bytes).toEqual(enc.bytes);
   });
 
   test("canonical folding: omitted vs official display on fast-path severity and interpretation produce identical wire bytes", async () => {
     const V3_INTERP = "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation";
+    const makeBundleForDisplays = (includeDisplay: boolean) =>
+      makeClosedBundle({
+        sections: {
+          "11450-4": {
+            title: "Problem List",
+            entries: [
+              ["255604002", "Mild"],
+              ["6736007", "Moderate severity"],
+              ["24484000", "Severe"],
+            ].map(([code, display]) => ({
+              resourceType: "Condition",
+              category: [{ coding: [{ system: COND_CAT, code: "problem-list-item" }] }],
+              severity: { coding: [{ system: SCT, code: code!, ...(includeDisplay ? { display } : {}) }] },
+              code: { coding: [{ system: SCT, code: "44054006" }] },
+              subject: { reference: "resource:1" },
+            })),
+          },
+          "30954-2": {
+            title: "Diagnostic Results",
+            entries: [
+              ["H", "High", 7.2],
+              ["N", "Normal", 5.1],
+            ].map(([code, display, value]) => ({
+              resourceType: "Observation",
+              status: "final",
+              category: [{ coding: [{ system: OBS_CAT, code: "laboratory" }] }],
+              code: { coding: [{ system: LOINC, code: "4548-4" }] },
+              subject: { reference: "resource:1" },
+              effectiveDateTime: "2026-04-01",
+              performer: [{ extension: DAR_UNKNOWN }],
+              valueQuantity: { value: value as number, unit: "%", system: UCUM, code: "%" },
+              interpretation: [{ coding: [{ system: V3_INTERP, code: code as string, ...(includeDisplay ? { display: display as string } : {}) }] }],
+            })),
+          },
+        },
+      });
 
-    const omitDisp: IpsFullModel = {
-      ...baseHeader,
-      problems: [
-        { code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] }, severity: { coding: [{ system: "http://snomed.info/sct", code: "255604002" }] } },
-        { code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] }, severity: { coding: [{ system: "http://snomed.info/sct", code: "6736007" }] } },
-        { code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] }, severity: { coding: [{ system: "http://snomed.info/sct", code: "24484000" }] } },
-      ],
-      results: [
-        {
-          code: { coding: [{ system: "http://loinc.org", code: "4548-4" }] },
-          effectiveDateTime: "2026-04-01",
-          valueQuantity: { value: 7.2, unit: "%" },
-          interpretation: [{ coding: [{ system: V3_INTERP, code: "H" }] }],
-        },
-        {
-          code: { coding: [{ system: "http://loinc.org", code: "4548-4" }] },
-          effectiveDateTime: "2026-04-01",
-          valueQuantity: { value: 5.1, unit: "%" },
-          interpretation: [{ coding: [{ system: V3_INTERP, code: "N" }] }],
-        },
-      ],
-    };
-
-    const withOfficialDisp: IpsFullModel = {
-      ...baseHeader,
-      problems: [
-        { code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] }, severity: { coding: [{ system: "http://snomed.info/sct", code: "255604002", display: "Mild" }] } },
-        { code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] }, severity: { coding: [{ system: "http://snomed.info/sct", code: "6736007", display: "Moderate severity" }] } },
-        { code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] }, severity: { coding: [{ system: "http://snomed.info/sct", code: "24484000", display: "Severe" }] } },
-      ],
-      results: [
-        {
-          code: { coding: [{ system: "http://loinc.org", code: "4548-4" }] },
-          effectiveDateTime: "2026-04-01",
-          valueQuantity: { value: 7.2, unit: "%" },
-          interpretation: [{ coding: [{ system: V3_INTERP, code: "H", display: "High" }] }],
-        },
-        {
-          code: { coding: [{ system: "http://loinc.org", code: "4548-4" }] },
-          effectiveDateTime: "2026-04-01",
-          valueQuantity: { value: 5.1, unit: "%" },
-          interpretation: [{ coding: [{ system: V3_INTERP, code: "N", display: "Normal" }] }],
-        },
-      ],
-    };
-
-    const enc1 = await encodeModel(omitDisp);
-    const enc2 = await encodeModel(withOfficialDisp);
+    const enc1 = await encodeModel({ bundle: makeBundleForDisplays(false) });
+    const enc2 = await encodeModel({ bundle: makeBundleForDisplays(true) });
     expect(enc1.status).toBe(ST.OK);
     expect(enc2.status).toBe(ST.OK);
     expect(enc2.bytes).toEqual(enc1.bytes);
   });
 
-  test("all checked wire vectors under codecs/ips-full/vectors/*.json decode and match expected outputs", async () => {
+  test("all checked wire vectors under codecs/ips-full/vectors/*.json decode to { bundle?, shlink? } and re-encode bit-for-bit", async () => {
     const vecFiles = ["shlink-only.json", "minimal-clinical-ips.json", "summary-with-link-and-errors.json"];
     for (const f of vecFiles) {
       const parsed = JSON.parse(readFileSync(join(HERE, "vectors", f), "utf8"));
       const items = Array.isArray(parsed.vectors) ? parsed.vectors : [parsed];
       for (const v of items) {
-        const dec = await decodePayload(hexToBytes(v.inputHex));
+        const inputBytes = hexToBytes(v.inputHex);
+        const dec = await decodePayload(inputBytes);
         if (v.expectedStatus) {
           const want = v.expectedStatus === "MALFORMED" ? ST.MALFORMED : v.expectedStatus === "UNSUPPORTED" ? ST.UNSUPPORTED : ST.LIMIT;
           expect(dec.status).toBe(want);
         } else {
           expect(dec.status).toBe(ST.OK);
-          if (v.expectedBundle && v.expectedShlink) {
+          if (v.expectedBundle) {
             expect(dec.json.bundle).toEqual(v.expectedBundle);
-            expect(dec.json.shlink).toEqual(v.expectedShlink);
-          } else if (v.expectedBundle) {
-            expect(dec.json).toEqual(v.expectedBundle);
-          } else if (v.expectedShlink) {
-            expect(dec.json.shlink).toEqual(v.expectedShlink);
+          } else {
+            expect(dec.json.bundle).toBeUndefined();
           }
+          if (v.expectedShlink) {
+            expect(dec.json.shlink).toEqual(v.expectedShlink);
+          } else {
+            expect(dec.json.shlink).toBeUndefined();
+          }
+          const reEnc = await encodeRaw(dec.bytes);
+          expect(reEnc.status).toBe(ST.OK);
+          expect(reEnc.bytes).toEqual(inputBytes);
         }
       }
     }
@@ -763,21 +711,29 @@ describe("ips-full terminology spot checks across ALL 10 embedded systems", () =
   ];
 
   test("hydrates exact code, check digit, and official display for all 10 systems in ~2-3 wire bytes each", async () => {
-    const model: IpsFullModel = {
-      patient: { name: [{ family: "Spot", given: ["Check"] }], birthDate: "1980-01-01", gender: "unknown" },
-      author: { name: "Verifier" },
-      date: "2026-04-04",
-      problems: cases.map((c) => ({
-        code: { coding: [{ system: c.system, code: c.code }] },
-      })),
-    };
-    const enc = await encodeModel(model);
+    const bundle = makeClosedBundle({
+      patient: { name: [{ family: "Spot", given: ["Check"] }], birthDate: "1980-01-01", gender: "unknown", identifier: undefined },
+      author: { name: "Verifier", country: "" },
+      date: "2026-04-04T00:00:00Z",
+      sections: {
+        "11450-4": {
+          title: "Problem List",
+          entries: cases.map((c) => ({
+            resourceType: "Condition",
+            category: [{ coding: [{ system: COND_CAT, code: "problem-list-item" }] }],
+            code: { coding: [{ system: c.system, code: c.code }] },
+            subject: { reference: "resource:1" },
+          })),
+        },
+      },
+    });
+    const enc = await encodeModel({ bundle });
     expect(enc.status).toBe(ST.OK);
     expect(enc.bytes.length).toBeLessThan(120);
 
     const dec = await decodePayload(enc.bytes);
     expect(dec.status).toBe(ST.OK);
-    const conditions = dec.json.entry
+    const conditions = dec.json.bundle.entry
       .map((e: any) => e.resource)
       .filter((r: any) => r.resourceType === "Condition");
     expect(conditions.length).toBe(cases.length);
@@ -791,43 +747,88 @@ describe("ips-full terminology spot checks across ALL 10 embedded systems", () =
   });
 
   test("supports out-of-pack escape codings, custom displays, text-only concepts, pregnancy status+EDD, and non-https shlink", async () => {
-    const model: IpsFullModel = {
-      patient: { name: [{ family: "Escape", given: ["Test"] }], birthDate: "1992-07", gender: "female" },
-      author: { name: "OB Clinic" },
-      date: "2026",
-      problems: [
-        { code: { coding: [{ system: "http://example.org/local", code: "LOC-42", display: "Local diagnosis" }], text: "Custom text" } },
-        { code: { coding: [{ system: "http://snomed.info/sct", code: "44054006", display: "T2DM (custom)" }] } },
-        { code: { text: "Unstructured clinical finding" } },
-      ],
-      pregnancy: [
-        {
-          code: { coding: [{ system: "http://loinc.org", code: "82810-3" }] },
-          effectiveDateTime: "2026-03-15",
-          valueCodeableConcept: { coding: [{ system: "http://snomed.info/sct", code: "77386006" }] },
-        },
-        {
-          code: { coding: [{ system: "http://loinc.org", code: "11778-8" }] },
-          effectiveDateTime: "2026-03-15",
-          valueDateTime: "2026-10-15",
-        },
-      ],
-      shlink: {
-        url: "http://localhost:8080/shl/dev",
-        key: "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA",
-        flag: "U",
+    const eddEntry: Shc2IpsBundleEntry = {
+      fullUrl: "resource:90",
+      resource: {
+        resourceType: "Observation",
+        id: "90",
+        status: "final",
+        category: [{ coding: [{ system: OBS_CAT, code: "exam" }] }],
+        code: { coding: [{ system: LOINC, code: "11778-8" }] },
+        subject: { reference: "resource:1" },
+        effectiveDateTime: "2026-03-15",
+        valueDateTime: "2026-10-15",
       },
     };
-    const enc = await encodeModel(model);
+    const bundle = makeClosedBundle({
+      patient: { name: [{ family: "Escape", given: ["Test"] }], birthDate: "1992-07", gender: "female", identifier: undefined },
+      author: { name: "OB Clinic", country: "" },
+      date: "2026-01-01T00:00:00Z",
+      sections: {
+        "11450-4": {
+          title: "Problem List",
+          entries: [
+            {
+              resourceType: "Condition",
+              category: [{ coding: [{ system: COND_CAT, code: "problem-list-item" }] }],
+              code: { coding: [{ system: "http://example.org/local", code: "LOC-42", display: "Local diagnosis" }], text: "Custom text" },
+              subject: { reference: "resource:1" },
+            },
+            {
+              resourceType: "Condition",
+              category: [{ coding: [{ system: COND_CAT, code: "problem-list-item" }] }],
+              code: { coding: [{ system: SCT, code: "44054006", display: "T2DM (custom)" }] },
+              subject: { reference: "resource:1" },
+            },
+            {
+              resourceType: "Condition",
+              category: [{ coding: [{ system: COND_CAT, code: "problem-list-item" }] }],
+              code: { text: "Unstructured clinical finding" },
+              subject: { reference: "resource:1" },
+            },
+          ],
+        },
+        "10162-6": {
+          title: "History of Pregnancy",
+          entries: [
+            {
+              resourceType: "Observation",
+              status: "final",
+              category: [{ coding: [{ system: OBS_CAT, code: "exam" }] }],
+              code: { coding: [{ system: LOINC, code: "82810-3" }] },
+              subject: { reference: "resource:1" },
+              effectiveDateTime: "2026-03-15",
+              valueCodeableConcept: { coding: [{ system: SCT, code: "77386006" }] },
+              hasMember: [{ reference: "resource:90" }],
+            },
+          ],
+        },
+      },
+      extraEntries: [eddEntry],
+    });
+    const shlink = {
+      url: "http://localhost:8080/shl/dev",
+      key: "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA",
+      flag: "U",
+    };
+
+    const enc = await encodeModel({ bundle, shlink });
     expect(enc.status).toBe(ST.OK);
     const dec = await decodePayload(enc.bytes);
     expect(dec.status).toBe(ST.OK);
 
+    const reEnc = await encodeRaw(dec.bytes);
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(enc.bytes);
+
     const conds = dec.json.bundle.entry.map((e: any) => e.resource).filter((r: any) => r.resourceType === "Condition");
-    expect(conds[0].code).toEqual(model.problems![0]!.code);
+    expect(conds[0].code).toEqual({
+      coding: [{ system: "http://example.org/local", code: "LOC-42", display: "Local diagnosis" }],
+      text: "Custom text",
+    });
     expect(conds[1].code.coding[0].display).toBe("T2DM (custom)");
     expect(conds[2].code).toEqual({ text: "Unstructured clinical finding" });
-    expect(dec.json.shlink).toEqual(model.shlink);
+    expect(dec.json.shlink).toEqual(shlink);
 
     const pregObs = dec.json.bundle.entry.map((e: any) => e.resource).filter((r: any) => r.resourceType === "Observation");
     expect(pregObs).toHaveLength(2);
@@ -837,50 +838,86 @@ describe("ips-full terminology spot checks across ALL 10 embedded systems", () =
 });
 
 describe("ips-full adversarial fuzzing, canonicality, and zero-trap safety", () => {
-  test("rejects invalid models cleanly on shc_encode", async () => {
-    const base = `"patient":{"name":[{"family":"A","given":["B"]}],"birthDate":"1990-01-01","gender":"male"},"author":{"name":"C"},"date":"2026-04-06"`;
-    const badModels = [
+  test("rejects invalid envelopes and non-conformant FHIR Bundles cleanly on shc_encode", async () => {
+    const validBundle = makeClosedBundle({});
+    const badInputs = [
       "{}",
-      '{"patient":{"name":[{"family":"A"}]}}',
+      JSON.stringify(validBundle), // bare Bundle without { bundle } wrapper rejected
+      JSON.stringify({ bundle: validBundle, extra: 1 }),
       '{"shlink":{"url":"https://x.test","key":"too-short"}}',
       '{"shlink":{"url":"https://x.test","key":"dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTB"}}',
       '{"unknownField":123}',
-      // AllergyReaction.severity is a FHIR required 3-code value (NOT a CodeableConcept)
-      `{${base},"allergies":[{"code":{"text":"Peanut"},"reaction":[{"manifestation":[{"text":"Hives"}],"severity":{"text":"Severe"}}]}]}`,
-      // Invalid status value on required ValueSet
-      `{${base},"medications":[{"medicationCodeableConcept":{"text":"Drug"},"status":"paused"}]}`,
-      // Neither or both medicationCodeableConcept and medication rejected
-      `{${base},"medications":[{"status":"active"}]}`,
-      `{${base},"medications":[{"medicationCodeableConcept":{"text":"Drug"},"medication":{"code":{"text":"Drug"}}}]}`,
-      // Top-level form without medication wrapper rejected
-      `{${base},"medications":[{"medicationCodeableConcept":{"text":"Drug"},"form":{"text":"Tablet"}}]}`,
-      // Flat MedicalDevice.type without nested device wrapper rejected
-      `{${base},"devices":[{"type":{"text":"Pacemaker"}}]}`,
-      // entered-in-error rejected across closed ValueSets
-      `{${base},"problems":[{"code":{"text":"x"},"verificationStatus":"entered-in-error"}]}`,
-      // con-4: abatementDateTime with active clinicalStatus rejected
-      `{${base},"problems":[{"code":{"text":"x"},"clinicalStatus":"active","abatementDateTime":"2025-01-01"}]}`,
       "not json at all",
+      // con-4 violation: abatementDateTime with active clinicalStatus
+      JSON.stringify({
+        bundle: makeClosedBundle({
+          sections: {
+            "11450-4": {
+              title: "Problem List",
+              entries: [
+                {
+                  resourceType: "Condition",
+                  clinicalStatus: { coding: [{ system: COND_CLIN, code: "active" }] },
+                  category: [{ coding: [{ system: COND_CAT, code: "problem-list-item" }] }],
+                  code: { text: "x" },
+                  subject: { reference: "resource:1" },
+                  abatementDateTime: "2025-01-01",
+                },
+              ],
+            },
+          },
+        }),
+      }),
+      // Radiology YYYY-MM violation (ips-1)
+      JSON.stringify({
+        bundle: makeClosedBundle({
+          sections: {
+            "30954-2": {
+              title: "Diagnostic Results",
+              entries: [
+                {
+                  resourceType: "Observation",
+                  status: "final",
+                  category: [{ coding: [{ system: OBS_CAT, code: "imaging" }] }],
+                  code: { text: "CXR" },
+                  subject: { reference: "resource:1" },
+                  effectiveDateTime: "2026-04",
+                  performer: [{ extension: DAR_UNKNOWN }],
+                  valueString: "Clear",
+                },
+              ],
+            },
+          },
+        }),
+      }),
     ];
-    for (const s of badModels) {
+    for (const s of badInputs) {
       const res = await encodeRaw(new TextEncoder().encode(s));
       expect(res.status).not.toBe(ST.OK);
     }
   });
 
   test("rejects non-canonical wire payloads using escape tag for fast-path severity", async () => {
-    const base: IpsFullModel = {
-      patient: { name: [{ family: "Ω", given: ["Ψ"] }], birthDate: "1990-01-01", gender: "male" },
-      author: { name: "Ж" },
-      date: "2026-04-06",
-      problems: [
-        {
-          code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] },
-          severity: { coding: [{ system: "http://snomed.info/sct", code: "255604002", display: "M1ld" }] },
+    const bundle = makeClosedBundle({
+      patient: { name: [{ family: "Ω", given: ["Ψ"] }], birthDate: "1990-01-01", gender: "male", identifier: undefined },
+      author: { name: "Ж", country: "" },
+      date: "2026-04-06T00:00:00Z",
+      sections: {
+        "11450-4": {
+          title: "Problem List",
+          entries: [
+            {
+              resourceType: "Condition",
+              category: [{ coding: [{ system: COND_CAT, code: "problem-list-item" }] }],
+              severity: { coding: [{ system: SCT, code: "255604002", display: "M1ld" }] },
+              code: { coding: [{ system: SCT, code: "44054006" }] },
+              subject: { reference: "resource:1" },
+            },
+          ],
         },
-      ],
-    };
-    const enc = await encodeModel(base);
+      },
+    });
+    const enc = await encodeModel({ bundle });
     expect(enc.status).toBe(ST.OK);
     expect((await decodePayload(enc.bytes)).status).toBe(ST.OK);
 

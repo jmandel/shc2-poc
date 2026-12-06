@@ -1,205 +1,1653 @@
 {
-  "patient": {
-    "name": [{ "family": "Kowalski", "given": ["Marcus", "J"] }],
-    "birthDate": "1949-11-03",
-    "gender": "male",
-    "identifier": [{ "system": "urn:oid:2.16.840.1.113883.3.1579.101", "value": "TRAUMA-2026-4418" }]
-  },
-  "author": {
-    "name": "Harborview Regional Trauma Center ED",
-    "address": [{ "country": "US" }]
-  },
-  "date": "2026-04-03",
-  "problems": [
-    {
-      "code": { "coding": [{ "system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "S72.001A" }] },
-      "clinicalStatus": "active",
-      "verificationStatus": "confirmed",
-      "severity": { "coding": [{ "system": "http://snomed.info/sct", "code": "24484000" }] },
-      "onsetDateTime": "2026-04-03"
-    },
-    {
-      "code": { "coding": [{ "system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "S22.41XA" }] },
-      "clinicalStatus": "active",
-      "verificationStatus": "confirmed",
-      "severity": { "coding": [{ "system": "http://snomed.info/sct", "code": "6736007" }] },
-      "onsetDateTime": "2026-04-03"
-    },
-    {
-      "code": { "coding": [{ "system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "S06.5X0A" }] },
-      "clinicalStatus": "active",
-      "verificationStatus": "provisional",
-      "severity": { "coding": [{ "system": "http://snomed.info/sct", "code": "24484000" }] },
-      "onsetDateTime": "2026-04-03"
-    },
-    {
-      "code": { "coding": [{ "system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "I21.4" }] },
-      "clinicalStatus": "active",
-      "verificationStatus": "confirmed",
-      "onsetDateTime": "2026-04-03"
-    }
-  ],
-  "allergies": [
-    {
-      "code": { "coding": [{ "system": "http://snomed.info/sct", "code": "764146007" }] },
-      "type": "allergy",
-      "category": ["medication"],
-      "criticality": "high",
-      "clinicalStatus": "active",
-      "verificationStatus": "confirmed",
-      "reaction": [
-        {
-          "manifestation": [{ "coding": [{ "system": "http://snomed.info/sct", "code": "39579001" }] }],
-          "severity": "severe"
-        }
+  "bundle": {
+    "resourceType": "Bundle",
+    "meta": {
+      "profile": [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle"
       ]
     },
-    {
-      "code": { "coding": [{ "system": "http://snomed.info/sct", "code": "426722004" }] },
-      "type": "allergy",
-      "category": ["medication"],
-      "criticality": "high",
-      "clinicalStatus": "active",
-      "verificationStatus": "confirmed"
-    }
-  ],
-  "medications": [
-    {
-      "status": "completed",
-      "medicationCodeableConcept": { "coding": [{ "system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "1789851" }] },
-      "effectiveDateTime": "2026-04-03",
-      "dosage": [
-        {
-          "text": "IV bolus over 10 min",
-          "route": { "coding": [{ "system": "http://standardterms.edqm.eu", "code": "20045000" }] },
-          "doseAndRate": [{ "doseQuantity": { "value": 1000, "unit": "mg" } }]
+    "identifier": {
+      "system": "urn:ietf:rfc:3986",
+      "value": "urn:uuid:a4b6ffae-908c-574b-92fd-80fea19ea625"
+    },
+    "type": "document",
+    "timestamp": "2026-04-03T00:00:00Z",
+    "entry": [
+      {
+        "fullUrl": "resource:0",
+        "resource": {
+          "resourceType": "Composition",
+          "id": "0",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-composition"
+            ]
+          },
+          "status": "final",
+          "type": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "60591-5",
+                "display": "Patient summary Document"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "date": "2026-04-03T00:00:00Z",
+          "author": [
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "title": "International Patient Summary",
+          "custodian": {
+            "reference": "resource:2"
+          },
+          "section": [
+            {
+              "title": "Allergies and Intolerances",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "48765-2",
+                    "display": "Allergies and adverse reactions Document"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Penicillin</li><li>Iodinated contrast media</li></ul></div>"
+              },
+              "entry": [
+                {
+                  "reference": "resource:3"
+                },
+                {
+                  "reference": "resource:4"
+                }
+              ]
+            },
+            {
+              "title": "Medication List",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "10160-0",
+                    "display": "History of Medication use Narrative"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>tranexamic acid Injection</li><li>apixaban 5 MG Oral Tablet</li></ul></div>"
+              },
+              "entry": [
+                {
+                  "reference": "resource:5"
+                },
+                {
+                  "reference": "resource:6"
+                }
+              ]
+            },
+            {
+              "title": "Problem List",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "11450-4",
+                    "display": "Problem list - Reported"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Fracture of unspecified part of neck of right femur, initial encounter for closed fracture</li><li>Multiple fractures of ribs, right side, initial encounter for closed fracture</li><li>Traumatic subdural hemorrhage without loss of consciousness, initial encounter</li><li>Non-ST elevation (NSTEMI) myocardial infarction</li></ul></div>"
+              },
+              "entry": [
+                {
+                  "reference": "resource:7"
+                },
+                {
+                  "reference": "resource:8"
+                },
+                {
+                  "reference": "resource:9"
+                },
+                {
+                  "reference": "resource:10"
+                }
+              ]
+            },
+            {
+              "title": "History of Procedures",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "47519-4",
+                    "display": "History of Procedures Document"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Als1-emergency</li></ul></div>"
+              },
+              "entry": [
+                {
+                  "reference": "resource:11"
+                }
+              ]
+            },
+            {
+              "title": "Diagnostic Results",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "30954-2",
+                    "display": "Relevant diagnostic tests/laboratory data note"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Troponin I.cardiac [Mass/volume] in Serum or Plasma by High sensitivity method</li><li>Lactate [Moles/volume] in Serum or Plasma</li><li>pH of Arterial blood</li><li>Oxygen [Partial pressure] in Arterial blood</li><li>Carbon dioxide [Partial pressure] in Arterial blood</li><li>Hemoglobin [Mass/volume] in Blood</li><li>Platelets [#/volume] in Blood by Automated count</li><li>INR in Platelet poor plasma by Coagulation assay</li><li>XR Chest 2 Views</li></ul></div>"
+              },
+              "entry": [
+                {
+                  "reference": "resource:12"
+                },
+                {
+                  "reference": "resource:13"
+                },
+                {
+                  "reference": "resource:14"
+                },
+                {
+                  "reference": "resource:15"
+                },
+                {
+                  "reference": "resource:16"
+                },
+                {
+                  "reference": "resource:17"
+                },
+                {
+                  "reference": "resource:18"
+                },
+                {
+                  "reference": "resource:19"
+                },
+                {
+                  "reference": "resource:20"
+                }
+              ]
+            },
+            {
+              "title": "Vital Signs",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "8716-3",
+                    "display": "Vital signs note"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Blood pressure panel with all children optional</li><li>Heart rate</li><li>Oxygen saturation in Arterial blood</li></ul></div>"
+              },
+              "entry": [
+                {
+                  "reference": "resource:21"
+                },
+                {
+                  "reference": "resource:22"
+                },
+                {
+                  "reference": "resource:23"
+                }
+              ]
+            },
+            {
+              "title": "Medical Devices",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "46264-8",
+                    "display": "History of medical device use"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Cardiac pacemaker</li></ul></div>"
+              },
+              "entry": [
+                {
+                  "reference": "resource:25"
+                }
+              ]
+            },
+            {
+              "title": "Alerts",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "104605-1",
+                    "display": "Alert"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Presence of cardiac pacemaker</li><li>Long term (current) use of anticoagulants</li></ul></div>"
+              },
+              "entry": [
+                {
+                  "reference": "resource:26"
+                },
+                {
+                  "reference": "resource:27"
+                }
+              ]
+            }
+          ]
         }
-      ]
-    },
-    {
-      "status": "stopped",
-      "medicationCodeableConcept": { "coding": [{ "system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "1364445" }] },
-      "dosage": [
-        {
-          "route": { "coding": [{ "system": "http://standardterms.edqm.eu", "code": "20053000" }] },
-          "doseAndRate": [{ "doseQuantity": { "value": 5, "unit": "mg" } }]
-        }
-      ],
-      "note": [{ "text": "Held on trauma admission" }]
-    }
-  ],
-  "procedures": [
-    {
-      "code": { "coding": [{ "system": "http://www.cms.gov/Medicare/Coding/HCPCSReleaseCodeSets", "code": "A0427" }] },
-      "performedDateTime": "2026-04-03",
-      "status": "completed"
-    }
-  ],
-  "results": [
-    {
-      "code": { "coding": [{ "system": "http://loinc.org", "code": "89579-7" }] },
-      "effectiveDateTime": "2026-04-03",
-      "valueQuantity": { "value": 184, "unit": "ng/L" },
-      "interpretation": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "code": "HH" }] }]
-    },
-    {
-      "code": { "coding": [{ "system": "http://loinc.org", "code": "2524-7" }] },
-      "effectiveDateTime": "2026-04-03",
-      "valueQuantity": { "value": 3.8, "unit": "mmol/L" },
-      "interpretation": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "code": "H" }] }]
-    },
-    {
-      "code": { "coding": [{ "system": "http://loinc.org", "code": "2744-1" }] },
-      "effectiveDateTime": "2026-04-03",
-      "valueQuantity": { "value": 7.31, "unit": "[pH]" },
-      "interpretation": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "code": "L" }] }]
-    },
-    {
-      "code": { "coding": [{ "system": "http://loinc.org", "code": "2703-7" }] },
-      "effectiveDateTime": "2026-04-03",
-      "valueQuantity": { "value": 88, "unit": "mm[Hg]" },
-      "interpretation": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "code": "N" }] }]
-    },
-    {
-      "code": { "coding": [{ "system": "http://loinc.org", "code": "2019-8" }] },
-      "effectiveDateTime": "2026-04-03",
-      "valueQuantity": { "value": 49, "unit": "mm[Hg]" },
-      "interpretation": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "code": "H" }] }]
-    },
-    {
-      "code": { "coding": [{ "system": "http://loinc.org", "code": "718-7" }] },
-      "effectiveDateTime": "2026-04-03",
-      "valueQuantity": { "value": 9.4, "unit": "g/dL" },
-      "interpretation": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "code": "L" }] }]
-    },
-    {
-      "code": { "coding": [{ "system": "http://loinc.org", "code": "777-3" }] },
-      "effectiveDateTime": "2026-04-03",
-      "valueQuantity": { "value": 162, "unit": "10*3/uL" },
-      "interpretation": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "code": "N" }] }]
-    },
-    {
-      "code": { "coding": [{ "system": "http://loinc.org", "code": "6301-6" }] },
-      "effectiveDateTime": "2026-04-03",
-      "valueQuantity": { "value": 1.4, "unit": "1" },
-      "interpretation": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "code": "H" }] }]
-    },
-    {
-      "code": { "coding": [{ "system": "http://loinc.org", "code": "36643-5" }] },
-      "effectiveDateTime": "2026-04-03",
-      "valueString": "Right 4th-6th rib fractures, no pneumothorax",
-      "category": "imaging"
-    }
-  ],
-  "vitalSigns": [
-    {
-      "code": { "coding": [{ "system": "http://loinc.org", "code": "85354-9" }] },
-      "effectiveDateTime": "2026-04-03",
-      "component": [
-        {
-          "code": { "coding": [{ "system": "http://loinc.org", "code": "8480-6" }] },
-          "valueQuantity": { "value": 98, "unit": "mm[Hg]" },
-          "interpretation": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "code": "L" }] }]
-        },
-        {
-          "code": { "coding": [{ "system": "http://loinc.org", "code": "8462-4" }] },
-          "valueQuantity": { "value": 62, "unit": "mm[Hg]" }
-        }
-      ]
-    },
-    {
-      "code": { "coding": [{ "system": "http://loinc.org", "code": "8867-4" }] },
-      "effectiveDateTime": "2026-04-03",
-      "valueQuantity": { "value": 112, "unit": "/min" },
-      "interpretation": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "code": "H" }] }]
-    },
-    {
-      "code": {
-        "coding": [
-          { "system": "http://loinc.org", "code": "2708-6" },
-          { "system": "http://loinc.org", "code": "59408-5" }
-        ]
       },
-      "effectiveDateTime": "2026-04-03",
-      "valueQuantity": { "value": 95, "unit": "%" },
-      "interpretation": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "code": "N" }] }]
-    }
-  ],
-  "devices": [
-    {
-      "device": {
-        "type": { "coding": [{ "system": "http://snomed.info/sct", "code": "14106009" }] }
+      {
+        "fullUrl": "resource:1",
+        "resource": {
+          "resourceType": "Patient",
+          "id": "1",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-patient"
+            ]
+          },
+          "identifier": [
+            {
+              "system": "urn:oid:2.16.840.1.113883.3.1579.101",
+              "value": "TRAUMA-2026-4418"
+            }
+          ],
+          "name": [
+            {
+              "family": "Kowalski",
+              "given": [
+                "Marcus",
+                "J"
+              ]
+            }
+          ],
+          "gender": "male",
+          "birthDate": "1949-11-03"
+        }
       },
-      "status": "active",
-      "timingPeriod": { "start": "2019-06-14" }
-    }
-  ],
-  "alerts": [
-    {
-      "code": { "coding": [{ "system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "Z95.0" }] }
-    },
-    {
-      "code": { "coding": [{ "system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "Z79.01" }] }
-    }
-  ]
+      {
+        "fullUrl": "resource:2",
+        "resource": {
+          "resourceType": "Organization",
+          "id": "2",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-organization"
+            ]
+          },
+          "name": "Harborview Regional Trauma Center ED",
+          "address": [
+            {
+              "country": "US"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:3",
+        "resource": {
+          "resourceType": "AllergyIntolerance",
+          "id": "3",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-allergy-intolerance"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical",
+                "code": "active",
+                "display": "Active"
+              }
+            ]
+          },
+          "verificationStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification",
+                "code": "confirmed",
+                "display": "Confirmed"
+              }
+            ]
+          },
+          "type": "allergy",
+          "category": [
+            "medication"
+          ],
+          "criticality": "high",
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "764146007",
+                "display": "Penicillin"
+              }
+            ]
+          },
+          "patient": {
+            "reference": "resource:1"
+          },
+          "reaction": [
+            {
+              "manifestation": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "39579001",
+                      "display": "Anaphylaxis"
+                    }
+                  ]
+                }
+              ],
+              "severity": "severe"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:4",
+        "resource": {
+          "resourceType": "AllergyIntolerance",
+          "id": "4",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-allergy-intolerance"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical",
+                "code": "active",
+                "display": "Active"
+              }
+            ]
+          },
+          "verificationStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification",
+                "code": "confirmed",
+                "display": "Confirmed"
+              }
+            ]
+          },
+          "type": "allergy",
+          "category": [
+            "medication"
+          ],
+          "criticality": "high",
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "426722004",
+                "display": "Iodinated contrast media"
+              }
+            ]
+          },
+          "patient": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:5",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "5",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement"
+            ]
+          },
+          "status": "completed",
+          "medicationCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                "code": "1789851",
+                "display": "tranexamic acid Injection"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectiveDateTime": "2026-04-03",
+          "dosage": [
+            {
+              "text": "IV bolus over 10 min",
+              "route": {
+                "coding": [
+                  {
+                    "system": "http://standardterms.edqm.eu",
+                    "code": "20045000",
+                    "display": "Intravenous use"
+                  }
+                ]
+              },
+              "doseAndRate": [
+                {
+                  "doseQuantity": {
+                    "value": 1000,
+                    "unit": "mg",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "mg"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:6",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "6",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement"
+            ]
+          },
+          "status": "stopped",
+          "medicationCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                "code": "1364445",
+                "display": "apixaban 5 MG Oral Tablet"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "_effectiveDateTime": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                "valueCode": "unknown"
+              }
+            ]
+          },
+          "note": [
+            {
+              "text": "Held on trauma admission"
+            }
+          ],
+          "dosage": [
+            {
+              "route": {
+                "coding": [
+                  {
+                    "system": "http://standardterms.edqm.eu",
+                    "code": "20053000",
+                    "display": "Oral use"
+                  }
+                ]
+              },
+              "doseAndRate": [
+                {
+                  "doseQuantity": {
+                    "value": 5,
+                    "unit": "mg",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "mg"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:7",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "7",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "verificationStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                "code": "confirmed"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "severity": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "24484000",
+                "display": "Severe"
+              }
+            ]
+          },
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/sid/icd-10-cm",
+                "code": "S72.001A",
+                "display": "Fracture of unspecified part of neck of right femur, initial encounter for closed fracture"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "onsetDateTime": "2026-04-03"
+        }
+      },
+      {
+        "fullUrl": "resource:8",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "8",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "verificationStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                "code": "confirmed"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "severity": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "6736007",
+                "display": "Moderate severity"
+              }
+            ]
+          },
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/sid/icd-10-cm",
+                "code": "S22.41XA",
+                "display": "Multiple fractures of ribs, right side, initial encounter for closed fracture"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "onsetDateTime": "2026-04-03"
+        }
+      },
+      {
+        "fullUrl": "resource:9",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "9",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "verificationStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                "code": "provisional"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "severity": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "24484000",
+                "display": "Severe"
+              }
+            ]
+          },
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/sid/icd-10-cm",
+                "code": "S06.5X0A",
+                "display": "Traumatic subdural hemorrhage without loss of consciousness, initial encounter"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "onsetDateTime": "2026-04-03"
+        }
+      },
+      {
+        "fullUrl": "resource:10",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "10",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "verificationStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                "code": "confirmed"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/sid/icd-10-cm",
+                "code": "I21.4",
+                "display": "Non-ST elevation (NSTEMI) myocardial infarction"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "onsetDateTime": "2026-04-03"
+        }
+      },
+      {
+        "fullUrl": "resource:11",
+        "resource": {
+          "resourceType": "Procedure",
+          "id": "11",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-procedure"
+            ]
+          },
+          "status": "completed",
+          "code": {
+            "coding": [
+              {
+                "system": "http://www.cms.gov/Medicare/Coding/HCPCSReleaseCodeSets",
+                "code": "A0427",
+                "display": "Als1-emergency"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "performedDateTime": "2026-04-03"
+        }
+      },
+      {
+        "fullUrl": "resource:12",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "12",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-lab"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "89579-7",
+                "display": "Troponin I.cardiac [Mass/volume] in Serum or Plasma by High sensitivity method"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectiveDateTime": "2026-04-03",
+          "performer": [
+            {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                  "valueCode": "unknown"
+                }
+              ]
+            }
+          ],
+          "valueQuantity": {
+            "value": 184,
+            "unit": "ng/L",
+            "system": "http://unitsofmeasure.org",
+            "code": "ng/L"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "HH",
+                  "display": "Critical high"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:13",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "13",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-lab"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "2524-7",
+                "display": "Lactate [Moles/volume] in Serum or Plasma"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectiveDateTime": "2026-04-03",
+          "performer": [
+            {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                  "valueCode": "unknown"
+                }
+              ]
+            }
+          ],
+          "valueQuantity": {
+            "value": 3.8,
+            "unit": "mmol/L",
+            "system": "http://unitsofmeasure.org",
+            "code": "mmol/L"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "H",
+                  "display": "High"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:14",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "14",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-lab"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "2744-1",
+                "display": "pH of Arterial blood"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectiveDateTime": "2026-04-03",
+          "performer": [
+            {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                  "valueCode": "unknown"
+                }
+              ]
+            }
+          ],
+          "valueQuantity": {
+            "value": 7.31,
+            "unit": "[pH]",
+            "system": "http://unitsofmeasure.org",
+            "code": "[pH]"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "L",
+                  "display": "Low"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:15",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "15",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-lab"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "2703-7",
+                "display": "Oxygen [Partial pressure] in Arterial blood"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectiveDateTime": "2026-04-03",
+          "performer": [
+            {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                  "valueCode": "unknown"
+                }
+              ]
+            }
+          ],
+          "valueQuantity": {
+            "value": 88,
+            "unit": "mm[Hg]",
+            "system": "http://unitsofmeasure.org",
+            "code": "mm[Hg]"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "N",
+                  "display": "Normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:16",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "16",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-lab"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "2019-8",
+                "display": "Carbon dioxide [Partial pressure] in Arterial blood"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectiveDateTime": "2026-04-03",
+          "performer": [
+            {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                  "valueCode": "unknown"
+                }
+              ]
+            }
+          ],
+          "valueQuantity": {
+            "value": 49,
+            "unit": "mm[Hg]",
+            "system": "http://unitsofmeasure.org",
+            "code": "mm[Hg]"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "H",
+                  "display": "High"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:17",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "17",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-lab"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "718-7",
+                "display": "Hemoglobin [Mass/volume] in Blood"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectiveDateTime": "2026-04-03",
+          "performer": [
+            {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                  "valueCode": "unknown"
+                }
+              ]
+            }
+          ],
+          "valueQuantity": {
+            "value": 9.4,
+            "unit": "g/dL",
+            "system": "http://unitsofmeasure.org",
+            "code": "g/dL"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "L",
+                  "display": "Low"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:18",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "18",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-lab"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "777-3",
+                "display": "Platelets [#/volume] in Blood by Automated count"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectiveDateTime": "2026-04-03",
+          "performer": [
+            {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                  "valueCode": "unknown"
+                }
+              ]
+            }
+          ],
+          "valueQuantity": {
+            "value": 162,
+            "unit": "10*3/uL",
+            "system": "http://unitsofmeasure.org",
+            "code": "10*3/uL"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "N",
+                  "display": "Normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:19",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "19",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-lab"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "6301-6",
+                "display": "INR in Platelet poor plasma by Coagulation assay"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectiveDateTime": "2026-04-03",
+          "performer": [
+            {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                  "valueCode": "unknown"
+                }
+              ]
+            }
+          ],
+          "valueQuantity": {
+            "value": 1.4,
+            "unit": "1",
+            "system": "http://unitsofmeasure.org",
+            "code": "1"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "H",
+                  "display": "High"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:20",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "20",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-radiology"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "imaging",
+                  "display": "Imaging"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "36643-5",
+                "display": "XR Chest 2 Views"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectiveDateTime": "2026-04-03",
+          "performer": [
+            {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                  "valueCode": "unknown"
+                }
+              ]
+            }
+          ],
+          "valueString": "Right 4th-6th rib fractures, no pneumothorax"
+        }
+      },
+      {
+        "fullUrl": "resource:21",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "21",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-vital-sign"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "85354-9",
+                "display": "Blood pressure panel with all children optional"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectiveDateTime": "2026-04-03",
+          "component": [
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "8480-6",
+                    "display": "Systolic blood pressure"
+                  }
+                ]
+              },
+              "valueQuantity": {
+                "value": 98,
+                "unit": "mm[Hg]",
+                "system": "http://unitsofmeasure.org",
+                "code": "mm[Hg]"
+              },
+              "interpretation": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                      "code": "L",
+                      "display": "Low"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "8462-4",
+                    "display": "Diastolic blood pressure"
+                  }
+                ]
+              },
+              "valueQuantity": {
+                "value": 62,
+                "unit": "mm[Hg]",
+                "system": "http://unitsofmeasure.org",
+                "code": "mm[Hg]"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:22",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "22",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-vital-sign"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "8867-4",
+                "display": "Heart rate"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectiveDateTime": "2026-04-03",
+          "valueQuantity": {
+            "value": 112,
+            "unit": "/min",
+            "system": "http://unitsofmeasure.org",
+            "code": "/min"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "H",
+                  "display": "High"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:23",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "23",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-vital-sign"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "2708-6",
+                "display": "Oxygen saturation in Arterial blood"
+              },
+              {
+                "system": "http://loinc.org",
+                "code": "59408-5",
+                "display": "Oxygen saturation in Arterial blood by Pulse oximetry"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectiveDateTime": "2026-04-03",
+          "valueQuantity": {
+            "value": 95,
+            "unit": "%",
+            "system": "http://unitsofmeasure.org",
+            "code": "%"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "N",
+                  "display": "Normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:24",
+        "resource": {
+          "resourceType": "Device",
+          "id": "24",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-device"
+            ]
+          },
+          "type": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "14106009",
+                "display": "Cardiac pacemaker"
+              }
+            ]
+          },
+          "patient": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:25",
+        "resource": {
+          "resourceType": "DeviceUseStatement",
+          "id": "25",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-device-use-statement"
+            ]
+          },
+          "status": "active",
+          "subject": {
+            "reference": "resource:1"
+          },
+          "timingPeriod": {
+            "start": "2019-06-14"
+          },
+          "device": {
+            "reference": "resource:24"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:26",
+        "resource": {
+          "resourceType": "Flag",
+          "id": "26",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-flag"
+            ]
+          },
+          "status": "active",
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/sid/icd-10-cm",
+                "code": "Z95.0",
+                "display": "Presence of cardiac pacemaker"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:27",
+        "resource": {
+          "resourceType": "Flag",
+          "id": "27",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-flag"
+            ]
+          },
+          "status": "active",
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/sid/icd-10-cm",
+                "code": "Z79.01",
+                "display": "Long term (current) use of anticoagulants"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          }
+        }
+      }
+    ]
+  }
 }

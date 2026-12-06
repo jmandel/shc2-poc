@@ -1,4 +1,4 @@
-// Sender-side HL7 FHIR R4 Blood Pressure / SMBP Bundle -> `BpSmbpRecord` projector.
+// Sender-side HL7 FHIR R4 Blood Pressure / SMBP Bundle -> closed `Shc2BpSmbpCardContents` projector.
 //
 // 100% browser-safe TypeScript: zero `node:*` imports, zero filesystem access, zero mutation of inputs.
 
@@ -39,22 +39,54 @@ import {
 } from "../../src/from-bundle.ts";
 import type {
   AdministrativeGender,
-  BpArm,
-  BpCuffSize,
-  BpPosture,
-  BpReading,
-  BpSmbpRecord,
-  BpTarget,
-  CodeableConcept,
-  Device,
-  HumanName,
-  Identifier,
-  Patient,
+  Shc2BpSmbpBundle,
+  Shc2BpSmbpBundleEntry,
+  Shc2BpSmbpCardContents,
+  Shc2BpSmbpCodeableConcept,
+  Shc2BpSmbpDevice,
+  Shc2BpSmbpGoal,
+  Shc2BpSmbpHumanName,
+  Shc2BpSmbpIdentifier,
+  Shc2BpSmbpPatient,
+  Shc2BpSmbpReading,
+  Shc2BpSmbpReadingComponent,
 } from "./model.d.ts";
+
+type BpArm = "left" | "right";
+type BpPosture = "sitting" | "standing" | "supine";
+type BpCuffSize = "pediatric" | "small" | "standard" | "large" | "xl";
+type CodeableConcept = Shc2BpSmbpCodeableConcept;
+type HumanName = Shc2BpSmbpHumanName;
+type Identifier = Shc2BpSmbpIdentifier;
+interface BpTarget {
+  systolicMmHg: number;
+  diastolicMmHg: number;
+}
+interface ExtractedPatient {
+  name?: HumanName[];
+  birthDate?: string;
+  gender?: AdministrativeGender;
+  identifier?: Identifier[];
+}
+interface ExtractedDevice {
+  deviceName: Array<{ name: string }>;
+  manufacturer?: string;
+  modelNumber?: string;
+  serialNumber?: string;
+  udiCarrier?: Array<{ carrierHRF: string }>;
+}
 
 /** Canonical URL of the closed SHC2 BP-SMBP Bundle profile that enables strict zero-loss projection opt-in. */
 export const SHC2_BP_SMBP_BUNDLE_PROFILE =
   "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle";
+const SHC2_BP_SMBP_PATIENT_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-patient";
+const SHC2_BP_SMBP_DEVICE_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-device";
+const SHC2_BP_SMBP_GOAL_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-goal";
+const SHC2_BP_SMBP_READING_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading";
 
 const CARDX_NUM_MEAS_EXT_URL =
   "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt";
@@ -378,13 +410,7 @@ function extractCuffSize(raw: unknown): BpCuffSize | CodeableConcept | undefined
   return cc;
 }
 
-function conceptKey(val: string | CodeableConcept | undefined): string | undefined {
-  if (val === undefined) return undefined;
-  if (typeof val === "string") return `kw:${val}`;
-  return `cc:${JSON.stringify(val)}`;
-}
-
-function extractDevice(res: FhirResource): Device | undefined {
+function extractDevice(res: FhirResource): ExtractedDevice | undefined {
   let name: string | undefined;
   if (Array.isArray(res.deviceName)) {
     for (const dn of res.deviceName) {
@@ -936,7 +962,7 @@ function auditStrictClosedProfile(
 export function fromBundle(
   bundle: unknown,
   opts?: BpFromBundleOptions,
-): FromBundleResult<BpSmbpRecord> {
+): FromBundleResult<Shc2BpSmbpCardContents> {
   if (!isFhirBundle(bundle)) {
     throw new Error("Input is not a FHIR Bundle");
   }
@@ -959,8 +985,8 @@ export function fromBundle(
   const identifier = extractIdentifier(bundle.identifier);
   const timestamp = isValidFhirInstant(bundle.timestamp) ? bundle.timestamp : undefined;
 
-  // 1. Patient (optional; omit when empty)
-  let patient: Patient | undefined;
+  // 1. Patient (optional demographics; always emitted as closed Patient at resource:0)
+  let patient: ExtractedPatient | undefined;
   const patEntry = scope.primaryPatient;
   if (patEntry) {
     const pRes = patEntry.resource;
@@ -1396,7 +1422,7 @@ export function fromBundle(
   }
 
   // 6. Device (optional; prefer one referenced by kept readings; log multi-device re-attribution)
-  let device: Device | undefined;
+  let device: ExtractedDevice | undefined;
   const devEntry =
     refMap.entries.find((e) => e.resourceType === "Device" && keptReferencedDeviceEntries.has(e.entryIndex)) ??
     refMap.entries.find((e) => e.resourceType === "Device");
@@ -1417,47 +1443,54 @@ export function fromBundle(
     });
   }
 
-  // 7. Hoist defaultArm / defaultPosture / defaultCuffSize safely ONLY when every reading specifies that field
-  const pickUniformDefault = <T extends string | CodeableConcept>(
-    values: Array<T | undefined>,
-  ): T | undefined => {
-    if (values.length === 0 || values.some((v) => v === undefined)) return undefined;
-    const counts = new Map<string, { val: T; count: number }>();
-    for (const v of values) {
-      const key = conceptKey(v)!;
-      const cur = counts.get(key);
-      if (cur) cur.count++;
-      else counts.set(key, { val: v!, count: 1 });
+  // 7. Build canonical closed FHIR R4 Shc2BpSmbpBundle entries
+  const armToCc = (val: BpArm | CodeableConcept): Shc2BpSmbpCodeableConcept => {
+    if (val === "left") {
+      return {
+        coding: [{ system: SNOMED_SYSTEM, code: "368208006", display: "Left upper arm structure" }],
+      };
     }
-    let best: { val: T; count: number } | undefined;
-    for (const entry of counts.values()) {
-      if (!best || entry.count > best.count) best = entry;
+    if (val === "right") {
+      return {
+        coding: [{ system: SNOMED_SYSTEM, code: "368209003", display: "Right upper arm structure" }],
+      };
     }
-    return best?.val;
+    return val;
   };
 
-  const defaultArm = pickUniformDefault(kept.map((r) => r.arm));
-  const defaultPosture = pickUniformDefault(kept.map((r) => r.posture));
-  const defaultCuffSize = pickUniformDefault(kept.map((r) => r.cuffSize));
+  const postureToCc = (val: BpPosture | CodeableConcept): Shc2BpSmbpCodeableConcept => {
+    if (val === "sitting") {
+      return { coding: [{ system: SNOMED_SYSTEM, code: "33586001", display: "Sitting position" }] };
+    }
+    if (val === "standing") {
+      return {
+        coding: [{ system: SNOMED_SYSTEM, code: "10904000", display: "Orthostatic body position" }],
+      };
+    }
+    if (val === "supine") {
+      return { coding: [{ system: SNOMED_SYSTEM, code: "40199007", display: "Supine body position" }] };
+    }
+    return val;
+  };
 
-  const defaultArmKey = conceptKey(defaultArm);
-  const defaultPostureKey = conceptKey(defaultPosture);
-  const defaultCuffKey = conceptKey(defaultCuffSize);
+  const CUFF_DISPLAY: Record<BpCuffSize, string> = {
+    pediatric: "Pediatric",
+    small: "Small adult",
+    standard: "Standard adult",
+    large: "Large adult",
+    xl: "Extra-large adult",
+  };
+  const cuffToCc = (val: BpCuffSize | CodeableConcept): Shc2BpSmbpCodeableConcept => {
+    if (typeof val === "string") {
+      return {
+        coding: [{ system: BP_SMBP_SYSTEM, code: `cuff-${val}`, display: CUFF_DISPLAY[val] }],
+      };
+    }
+    return val;
+  };
 
-  const readings: BpReading[] = kept.map((r) => {
-    const out: BpReading = {
-      time: r.formattedTime,
-      systolicMmHg: r.systolicMmHg,
-      diastolicMmHg: r.diastolicMmHg,
-    };
-    if (r.heartRateBpm !== undefined) out.heartRateBpm = r.heartRateBpm;
-    if (r.arm !== undefined && conceptKey(r.arm) !== defaultArmKey) out.arm = r.arm;
-    if (r.posture !== undefined && conceptKey(r.posture) !== defaultPostureKey) out.posture = r.posture;
-    if (r.cuffSize !== undefined && conceptKey(r.cuffSize) !== defaultCuffKey) out.cuffSize = r.cuffSize;
-    if (r.irregularPulse === true) out.irregularPulse = true;
-    if (r.note !== undefined) out.note = r.note;
-    return out;
-  });
+  const toFhirTs = (minuteTs: string): string =>
+    minuteTs.length === 22 ? `${minuteTs.slice(0, 16)}:00${minuteTs.slice(16)}` : minuteTs;
 
   // 8. Sweep remaining unmapped entries (ignoring already-recorded derived summaries or skipped readings)
   const ignoredEntryIndices = new Set(
@@ -1510,18 +1543,214 @@ export function fromBundle(
     }
   }
 
-  const model: BpSmbpRecord = {
-    ...(identifier ? { identifier } : {}),
-    ...(timestamp ? { timestamp } : {}),
-    ...(patient ? { patient } : {}),
-    ...(device ? { device } : {}),
-    ...(targetBp ? { targetBp } : {}),
-    ...(defaultArm !== undefined ? { defaultArm } : {}),
-    ...(defaultPosture !== undefined ? { defaultPosture } : {}),
-    ...(defaultCuffSize !== undefined ? { defaultCuffSize } : {}),
-    utcOffset,
-    readings,
+  const entries: Shc2BpSmbpBundleEntry[] = [];
+  let nextIdx = 0;
+
+  // Patient at resource:0
+  const patRes: Shc2BpSmbpPatient = {
+    resourceType: "Patient",
+    id: "0",
+    meta: { profile: [SHC2_BP_SMBP_PATIENT_PROFILE] },
+    ...(patient?.identifier ? { identifier: patient.identifier } : {}),
+    ...(patient?.name ? { name: patient.name } : {}),
+    ...(patient?.gender ? { gender: patient.gender } : {}),
+    ...(patient?.birthDate ? { birthDate: patient.birthDate } : {}),
   };
+  entries.push({ fullUrl: `resource:${nextIdx++}`, resource: patRes });
+
+  // Optional Device at resource:1
+  if (device) {
+    const devRes: Shc2BpSmbpDevice = {
+      resourceType: "Device",
+      id: "1",
+      meta: { profile: [SHC2_BP_SMBP_DEVICE_PROFILE] },
+      ...(device.udiCarrier ? { udiCarrier: device.udiCarrier } : {}),
+      ...(device.manufacturer ? { manufacturer: device.manufacturer } : {}),
+      ...(device.serialNumber ? { serialNumber: device.serialNumber } : {}),
+      deviceName: [{ name: device.deviceName[0]!.name, type: "user-friendly-name" }],
+      ...(device.modelNumber ? { modelNumber: device.modelNumber } : {}),
+      type: {
+        coding: [
+          {
+            system: "urn:iso:std:iso:11073:10101",
+            code: "528391",
+            display: "MDC_DEV_SPEC_PROFILE_BP",
+          },
+        ],
+        text: "Blood pressure monitor",
+      },
+    };
+    entries.push({ fullUrl: `resource:${nextIdx++}`, resource: devRes });
+  }
+
+  // Optional Target BP Goal
+  if (targetBp) {
+    const goalRes: Shc2BpSmbpGoal = {
+      resourceType: "Goal",
+      id: "bp-target",
+      meta: { profile: [SHC2_BP_SMBP_GOAL_PROFILE] },
+      lifecycleStatus: "active",
+      description: { text: "Target home blood pressure" },
+      subject: { reference: "resource:0" },
+      target: [
+        {
+          measure: {
+            coding: [{ system: "http://loinc.org", code: "8480-6", display: "Systolic blood pressure" }],
+          },
+          detailQuantity: {
+            value: targetBp.systolicMmHg,
+            comparator: "<",
+            unit: "mmHg",
+            system: "http://unitsofmeasure.org",
+            code: "mm[Hg]",
+          },
+        },
+        {
+          measure: {
+            coding: [{ system: "http://loinc.org", code: "8462-4", display: "Diastolic blood pressure" }],
+          },
+          detailQuantity: {
+            value: targetBp.diastolicMmHg,
+            comparator: "<",
+            unit: "mmHg",
+            system: "http://unitsofmeasure.org",
+            code: "mm[Hg]",
+          },
+        },
+      ],
+    };
+    entries.push({ fullUrl: `resource:${nextIdx++}`, resource: goalRes });
+  }
+
+  // Individual BP reading Observations
+  for (let i = 0; i < kept.length; i++) {
+    const r = kept[i]!;
+    const ts = toFhirTs(r.formattedTime);
+    const components: Shc2BpSmbpReadingComponent[] = [
+      {
+        code: {
+          coding: [{ system: "http://loinc.org", code: "8480-6", display: "Systolic blood pressure" }],
+        },
+        valueQuantity: {
+          value: r.systolicMmHg,
+          unit: "mmHg",
+          system: "http://unitsofmeasure.org",
+          code: "mm[Hg]",
+        },
+      },
+      {
+        code: {
+          coding: [{ system: "http://loinc.org", code: "8462-4", display: "Diastolic blood pressure" }],
+        },
+        valueQuantity: {
+          value: r.diastolicMmHg,
+          unit: "mmHg",
+          system: "http://unitsofmeasure.org",
+          code: "mm[Hg]",
+        },
+      },
+    ];
+    if (r.heartRateBpm !== undefined) {
+      components.push({
+        code: { coding: [{ system: "http://loinc.org", code: "8867-4", display: "Heart rate" }] },
+        valueQuantity: {
+          value: r.heartRateBpm,
+          unit: "/min",
+          system: "http://unitsofmeasure.org",
+          code: "/min",
+        },
+      });
+    }
+    if (r.posture !== undefined) {
+      components.push({
+        code: {
+          coding: [
+            {
+              system: "http://loinc.org",
+              code: "8361-8",
+              display: "Bdy position with respect to gravity",
+            },
+          ],
+        },
+        valueCodeableConcept: postureToCc(r.posture),
+      });
+    }
+    if (r.cuffSize !== undefined) {
+      components.push({
+        code: {
+          coding: [
+            {
+              system: "http://loinc.org",
+              code: "8358-4",
+              display: "Blood pressure device Cuff size",
+            },
+          ],
+        },
+        valueCodeableConcept: cuffToCc(r.cuffSize),
+      });
+    }
+    if (r.irregularPulse === true) {
+      components.push({
+        code: {
+          coding: [
+            {
+              system: BP_SMBP_SYSTEM,
+              code: "irregular-pulse",
+              display: "Irregular pulse detected",
+            },
+          ],
+        },
+        valueBoolean: true,
+      });
+    }
+
+    const readingRes: Shc2BpSmbpReading = {
+      resourceType: "Observation",
+      id: `bp-${i}`,
+      meta: { profile: [SHC2_BP_SMBP_READING_PROFILE] },
+      status: "final",
+      category: [
+        {
+          coding: [
+            {
+              system: "http://terminology.hl7.org/CodeSystem/observation-category",
+              code: "vital-signs",
+              display: "Vital Signs",
+            },
+          ],
+        },
+      ],
+      code: {
+        coding: [
+          {
+            system: "http://loinc.org",
+            code: "85354-9",
+            display: "Blood pressure panel with all children optional",
+          },
+        ],
+      },
+      subject: { reference: "resource:0" },
+      effectiveDateTime: ts,
+      issued: ts,
+      performer: [{ reference: "resource:0" }],
+      ...(r.note !== undefined ? { note: [{ text: r.note }] } : {}),
+      ...(r.arm !== undefined ? { bodySite: armToCc(r.arm) } : {}),
+      ...(device ? { device: { reference: "resource:1" } } : {}),
+      component: components,
+    };
+    entries.push({ fullUrl: `resource:${nextIdx++}`, resource: readingRes });
+  }
+
+  const closedBundle: Shc2BpSmbpBundle = {
+    resourceType: "Bundle",
+    meta: { profile: [SHC2_BP_SMBP_BUNDLE_PROFILE] },
+    ...(identifier ? { identifier } : {}),
+    type: "collection",
+    ...(timestamp ? { timestamp } : {}),
+    entry: entries,
+  };
+
+  const model: Shc2BpSmbpCardContents = { bundle: closedBundle };
 
   return {
     codecName: "bp-smbp",
@@ -1534,7 +1763,7 @@ export function fromBundle(
   };
 }
 
-export const BP_SMBP_FROM_BUNDLE: FromBundleProcessor<BpSmbpRecord> = {
+export const BP_SMBP_FROM_BUNDLE: FromBundleProcessor<Shc2BpSmbpCardContents> = {
   codecName: "bp-smbp",
   igLabel: "HL7 FHIR R4 Home / Self-Measured Blood Pressure (CardX HTN 1.0.0)",
   canProject: canProjectBpBundle,

@@ -1,104 +1,756 @@
 {
-  "patient": {
-    "name": [{ "family": "Okafor", "given": ["Chidi"] }],
-    "birthDate": "1971-05-14",
-    "gender": "male",
-    "identifier": [{ "system": "urn:oid:2.16.840.1.113883.3.1579.202", "value": "PAT-902411" }]
-  },
-  "author": {
-    "name": "Cleveland Clinic Cardiology",
-    "address": [{ "country": "US" }]
-  },
-  "date": "2026-04-04",
-  "problems": [
-    {
-      "code": {
-        "coding": [
-          { "system": "http://snomed.info/sct", "code": "49436004" },
-          { "system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "I48.91" }
-        ]
+  "bundle": {
+    "resourceType": "Bundle",
+    "meta": {
+      "profile": [
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle"
+      ]
+    },
+    "identifier": {
+      "system": "urn:ietf:rfc:3986",
+      "value": "urn:uuid:710294ee-6089-53df-8611-fa9149e5c86b"
+    },
+    "type": "document",
+    "timestamp": "2026-04-04T00:00:00Z",
+    "entry": [
+      {
+        "fullUrl": "resource:0",
+        "resource": {
+          "resourceType": "Composition",
+          "id": "0",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-composition"
+            ]
+          },
+          "status": "final",
+          "type": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "60591-5",
+                "display": "Patient summary Document"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "date": "2026-04-04T00:00:00Z",
+          "author": [
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "title": "International Patient Summary",
+          "custodian": {
+            "reference": "resource:2"
+          },
+          "section": [
+            {
+              "title": "Allergies and Intolerances",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "48765-2",
+                    "display": "Allergies and adverse reactions Document"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Penicillin</li></ul></div>"
+              },
+              "entry": [
+                {
+                  "reference": "resource:3"
+                }
+              ]
+            },
+            {
+              "title": "Medication List",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "10160-0",
+                    "display": "History of Medication use Narrative"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>apixaban 5 MG Oral Tablet</li><li>metformin hydrochloride 500 MG Oral Tablet</li></ul></div>"
+              },
+              "entry": [
+                {
+                  "reference": "resource:4"
+                },
+                {
+                  "reference": "resource:5"
+                }
+              ]
+            },
+            {
+              "title": "Problem List",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "11450-4",
+                    "display": "Problem list - Reported"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Atrial fibrillation</li><li>Type 2 diabetes mellitus</li></ul></div>"
+              },
+              "entry": [
+                {
+                  "reference": "resource:6"
+                },
+                {
+                  "reference": "resource:7"
+                }
+              ]
+            },
+            {
+              "title": "Diagnostic Results",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "30954-2",
+                    "display": "Relevant diagnostic tests/laboratory data note"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Hemoglobin A1c/Hemoglobin.total in Blood</li><li>Creatinine [Mass/volume] in Serum or Plasma</li><li>Glomerular filtration rate [Volume Rate/Area] in Serum, Plasma or Blood by Creatinine-based formula (CKD-EPI)/1.73 sq M</li></ul></div>"
+              },
+              "entry": [
+                {
+                  "reference": "resource:8"
+                },
+                {
+                  "reference": "resource:9"
+                },
+                {
+                  "reference": "resource:10"
+                }
+              ]
+            },
+            {
+              "title": "Medical Devices",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "46264-8",
+                    "display": "History of medical device use"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Cardiac pacemaker</li></ul></div>"
+              },
+              "entry": [
+                {
+                  "reference": "resource:12"
+                }
+              ]
+            }
+          ]
+        }
       },
-      "clinicalStatus": "active",
-      "verificationStatus": "confirmed",
-      "onsetDateTime": "2022-04"
-    },
-    {
-      "code": { "coding": [{ "system": "http://snomed.info/sct", "code": "44054006" }] },
-      "clinicalStatus": "active",
-      "verificationStatus": "confirmed",
-      "onsetDateTime": "2019"
-    }
-  ],
-  "allergies": [
-    {
-      "code": { "coding": [{ "system": "http://snomed.info/sct", "code": "764146007" }] },
-      "type": "allergy",
-      "category": ["medication"],
-      "criticality": "high",
-      "clinicalStatus": "active",
-      "verificationStatus": "confirmed",
-      "reaction": [
-        {
-          "manifestation": [{ "coding": [{ "system": "http://snomed.info/sct", "code": "39579001" }] }],
-          "severity": "severe"
+      {
+        "fullUrl": "resource:1",
+        "resource": {
+          "resourceType": "Patient",
+          "id": "1",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-patient"
+            ]
+          },
+          "identifier": [
+            {
+              "system": "urn:oid:2.16.840.1.113883.3.1579.202",
+              "value": "PAT-902411"
+            }
+          ],
+          "name": [
+            {
+              "family": "Okafor",
+              "given": [
+                "Chidi"
+              ]
+            }
+          ],
+          "gender": "male",
+          "birthDate": "1971-05-14"
         }
-      ]
-    }
-  ],
-  "medications": [
-    {
-      "status": "active",
-      "medicationCodeableConcept": { "coding": [{ "system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "1364445" }] },
-      "dosage": [
-        {
-          "text": "BID",
-          "route": { "coding": [{ "system": "http://standardterms.edqm.eu", "code": "20053000" }] },
-          "doseAndRate": [{ "doseQuantity": { "value": 5, "unit": "mg" } }]
-        }
-      ]
-    },
-    {
-      "status": "active",
-      "medicationCodeableConcept": { "coding": [{ "system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "861007" }] },
-      "dosage": [
-        {
-          "text": "BID",
-          "route": { "coding": [{ "system": "http://standardterms.edqm.eu", "code": "20053000" }] },
-          "doseAndRate": [{ "doseQuantity": { "value": 500, "unit": "mg" } }]
-        }
-      ]
-    }
-  ],
-  "devices": [
-    {
-      "device": {
-        "type": { "coding": [{ "system": "http://snomed.info/sct", "code": "14106009" }] }
       },
-      "status": "active",
-      "timingPeriod": { "start": "2023-02-11" }
-    }
-  ],
-  "results": [
-    {
-      "code": { "coding": [{ "system": "http://loinc.org", "code": "4548-4" }] },
-      "effectiveDateTime": "2026-03-20",
-      "valueQuantity": { "value": 6.8, "unit": "%" },
-      "interpretation": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "code": "N" }] }],
-      "referenceRange": [{ "high": { "value": 7, "unit": "%" }, "text": "< 7.0% DM goal" }]
-    },
-    {
-      "code": { "coding": [{ "system": "http://loinc.org", "code": "2160-0" }] },
-      "effectiveDateTime": "2026-03-20",
-      "valueQuantity": { "value": 1.04, "unit": "mg/dL" },
-      "interpretation": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "code": "N" }] }]
-    },
-    {
-      "code": { "coding": [{ "system": "http://loinc.org", "code": "62238-1" }] },
-      "effectiveDateTime": "2026-03-20",
-      "valueQuantity": { "value": 60, "comparator": ">", "unit": "mL/min/{1.73_m2}" },
-      "interpretation": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "code": "N" }] }]
-    }
-  ],
+      {
+        "fullUrl": "resource:2",
+        "resource": {
+          "resourceType": "Organization",
+          "id": "2",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-organization"
+            ]
+          },
+          "name": "Cleveland Clinic Cardiology",
+          "address": [
+            {
+              "country": "US"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:3",
+        "resource": {
+          "resourceType": "AllergyIntolerance",
+          "id": "3",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-allergy-intolerance"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical",
+                "code": "active",
+                "display": "Active"
+              }
+            ]
+          },
+          "verificationStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification",
+                "code": "confirmed",
+                "display": "Confirmed"
+              }
+            ]
+          },
+          "type": "allergy",
+          "category": [
+            "medication"
+          ],
+          "criticality": "high",
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "764146007",
+                "display": "Penicillin"
+              }
+            ]
+          },
+          "patient": {
+            "reference": "resource:1"
+          },
+          "reaction": [
+            {
+              "manifestation": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "39579001",
+                      "display": "Anaphylaxis"
+                    }
+                  ]
+                }
+              ],
+              "severity": "severe"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:4",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "4",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement"
+            ]
+          },
+          "status": "active",
+          "medicationCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                "code": "1364445",
+                "display": "apixaban 5 MG Oral Tablet"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "_effectiveDateTime": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                "valueCode": "unknown"
+              }
+            ]
+          },
+          "dosage": [
+            {
+              "text": "BID",
+              "route": {
+                "coding": [
+                  {
+                    "system": "http://standardterms.edqm.eu",
+                    "code": "20053000",
+                    "display": "Oral use"
+                  }
+                ]
+              },
+              "doseAndRate": [
+                {
+                  "doseQuantity": {
+                    "value": 5,
+                    "unit": "mg",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "mg"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:5",
+        "resource": {
+          "resourceType": "MedicationStatement",
+          "id": "5",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement"
+            ]
+          },
+          "status": "active",
+          "medicationCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                "code": "861007",
+                "display": "metformin hydrochloride 500 MG Oral Tablet"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "_effectiveDateTime": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                "valueCode": "unknown"
+              }
+            ]
+          },
+          "dosage": [
+            {
+              "text": "BID",
+              "route": {
+                "coding": [
+                  {
+                    "system": "http://standardterms.edqm.eu",
+                    "code": "20053000",
+                    "display": "Oral use"
+                  }
+                ]
+              },
+              "doseAndRate": [
+                {
+                  "doseQuantity": {
+                    "value": 500,
+                    "unit": "mg",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "mg"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:6",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "6",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "verificationStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                "code": "confirmed"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "49436004",
+                "display": "Atrial fibrillation"
+              },
+              {
+                "system": "http://hl7.org/fhir/sid/icd-10-cm",
+                "code": "I48.91",
+                "display": "Unspecified atrial fibrillation"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "onsetDateTime": "2022-04"
+        }
+      },
+      {
+        "fullUrl": "resource:7",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "7",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          },
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active"
+              }
+            ]
+          },
+          "verificationStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                "code": "confirmed"
+              }
+            ]
+          },
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                  "code": "problem-list-item",
+                  "display": "Problem List Item"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "44054006",
+                "display": "Type 2 diabetes mellitus"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "onsetDateTime": "2019"
+        }
+      },
+      {
+        "fullUrl": "resource:8",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "8",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-lab"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "4548-4",
+                "display": "Hemoglobin A1c/Hemoglobin.total in Blood"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectiveDateTime": "2026-03-20",
+          "performer": [
+            {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                  "valueCode": "unknown"
+                }
+              ]
+            }
+          ],
+          "valueQuantity": {
+            "value": 6.8,
+            "unit": "%",
+            "system": "http://unitsofmeasure.org",
+            "code": "%"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "N",
+                  "display": "Normal"
+                }
+              ]
+            }
+          ],
+          "referenceRange": [
+            {
+              "high": {
+                "value": 7,
+                "unit": "%",
+                "system": "http://unitsofmeasure.org",
+                "code": "%"
+              },
+              "text": "< 7.0% DM goal"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:9",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "9",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-lab"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "2160-0",
+                "display": "Creatinine [Mass/volume] in Serum or Plasma"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectiveDateTime": "2026-03-20",
+          "performer": [
+            {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                  "valueCode": "unknown"
+                }
+              ]
+            }
+          ],
+          "valueQuantity": {
+            "value": 1.04,
+            "unit": "mg/dL",
+            "system": "http://unitsofmeasure.org",
+            "code": "mg/dL"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "N",
+                  "display": "Normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:10",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "10",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-lab"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "62238-1",
+                "display": "Glomerular filtration rate [Volume Rate/Area] in Serum, Plasma or Blood by Creatinine-based formula (CKD-EPI)/1.73 sq M"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectiveDateTime": "2026-03-20",
+          "performer": [
+            {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                  "valueCode": "unknown"
+                }
+              ]
+            }
+          ],
+          "valueQuantity": {
+            "value": 60,
+            "comparator": ">",
+            "unit": "mL/min/{1.73_m2}",
+            "system": "http://unitsofmeasure.org",
+            "code": "mL/min/{1.73_m2}"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "N",
+                  "display": "Normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:11",
+        "resource": {
+          "resourceType": "Device",
+          "id": "11",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-device"
+            ]
+          },
+          "type": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "14106009",
+                "display": "Cardiac pacemaker"
+              }
+            ]
+          },
+          "patient": {
+            "reference": "resource:1"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:12",
+        "resource": {
+          "resourceType": "DeviceUseStatement",
+          "id": "12",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-device-use-statement"
+            ]
+          },
+          "status": "active",
+          "subject": {
+            "reference": "resource:1"
+          },
+          "timingPeriod": {
+            "start": "2023-02-11"
+          },
+          "device": {
+            "reference": "resource:11"
+          }
+        }
+      }
+    ]
+  },
   "shlink": {
     "url": "https://shl.example.org/m/8f2c9a71b4e04d3c9f1a6b2e",
     "key": "c2VjcmV0LWtleS0zMi1ieXRlcy1mb3Itc2hsLTIwMjY",

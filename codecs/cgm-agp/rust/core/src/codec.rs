@@ -1011,6 +1011,24 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &'static [u8]) -> R<Record> {
         }
     }
 
+    // Enforce canonical second_prec and inferred nominal_interval_min so
+    // `shc_encode(shc_decode(wire)) === wire` holds bit-for-bit on every accepted payload.
+    if rec.second_prec {
+        let mut has_nonzero_sec = false;
+        for i in 0..rec.times.n {
+            if rec.times.get(i) % 60 != 0 {
+                has_nonzero_sec = true;
+                break;
+            }
+        }
+        if !has_nonzero_sec {
+            return Err(malformed("non-canonical second precision when all readings have :00 seconds"));
+        }
+    }
+    if rec.nominal_interval_min != infer_nominal_interval_min(&rec.times, rec.second_prec) {
+        return Err(malformed("non-canonical nominalIntervalMin"));
+    }
+
     // Strict CODEC-ABI canonicality check: re-encoding must yield identical bytes.
     let reenc = encode_record(mem, &rec)?;
     if reenc != inp {

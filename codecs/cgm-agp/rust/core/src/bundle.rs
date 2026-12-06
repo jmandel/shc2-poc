@@ -109,9 +109,8 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
     // Pre-size output buffer generously (~600 bytes per reading + 12 KB header/summary/shlink).
     let init_cap = n.saturating_mul(600).saturating_add(12_288);
     let mut b = Buf::new(mem, init_cap)?;
-    if rec.shlink.is_some() {
-        b.s(mem, b"{\"bundle\":")?;
-    }
+    // Canonical Full FHIR Lockdown card contents envelope: always `{"bundle":<Bundle>}` or `{"bundle":<Bundle>,"shlink":<ShLink>}`.
+    b.s(mem, b"{\"bundle\":")?;
     b.s(
         mem,
         b"{\"resourceType\":\"Bundle\",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle\"]}",
@@ -425,8 +424,8 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
     if let Some(ref shl) = rec.shlink {
         b.s(mem, b",\"shlink\":")?;
         emit_shlink(mem, &mut b, shl)?;
-        b.byte(mem, b'}')?;
     }
+    b.byte(mem, b'}')?;
     Ok(b.into_slice())
 }
 

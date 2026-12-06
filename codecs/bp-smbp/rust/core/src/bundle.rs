@@ -5,8 +5,8 @@
 
 use crate::model::*;
 use crate::stats::{compute_summary, BpCategory, WindowAvg};
+use shc2_codec_kit::fhir_bundle::emit_card_contents_with_shl;
 use shc2_codec_kit::mem::*;
-use shc2_codec_kit::shlink::emit_shlink_json;
 
 const BUNDLE_META: &[u8] = b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle\"]}";
 const PATIENT_META: &[u8] = b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-patient\"]}";
@@ -253,9 +253,6 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
     let init_cap = n.saturating_mul(1400).saturating_add(12288);
     let mut b = Buf::new(mem, init_cap)?;
 
-    if rec.shlink.present {
-        b.s(mem, b"{\"bundle\":")?;
-    }
     b.s(mem, b"{\"resourceType\":\"Bundle\"")?;
     b.s(mem, BUNDLE_META)?;
     if rec.has_identifier {
@@ -594,14 +591,15 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
 
     b.s(mem, b"]}")?;
 
-    if rec.shlink.present {
-        b.s(mem, b",\"shlink\":")?;
-        emit_shlink_json(mem, &mut b, &rec.text, &rec.shlink);
-        if b.oom {
-            return Err(limit("out of memory"));
-        }
-        b.byte(mem, b'}')?;
-    }
-
-    Ok(b.into_slice())
+    let bundle_bytes = b.into_slice();
+    let wrap_cap = bundle_bytes.len().saturating_add(if rec.shlink.present { 1024 } else { 32 });
+    let mut out = Buf::new(mem, wrap_cap)?;
+    emit_card_contents_with_shl(
+        mem,
+        &mut out,
+        Some(bundle_bytes),
+        &rec.text,
+        if rec.shlink.present { Some(&rec.shlink) } else { None },
+    )?;
+    Ok(out.into_slice())
 }

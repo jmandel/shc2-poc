@@ -1,240 +1,296 @@
-//! Strict zero-float JSON parser for the FHIR-aligned `ips-full` input model (clinical IPS + optional `shlink`).
+//! Strict `#![no_std]`, zero-float, zero-panic closed FHIR R4 `Shc2IpsBundle` & `shlink`
+//! parser for `ips-full` under the single canonical card-contents contract:
+//! `{ "bundle"?: Shc2IpsBundle, "shlink"?: ShlInput }`.
 
 use crate::model::*;
+use shc2_codec_kit::fhir_bundle::{
+    check_dar_unknown_ext, check_domain_resource_closed, check_generated_narrative, check_keys,
+    is_dar_unknown_ext, parse_annotation, parse_bundle_envelope, parse_card_input,
+    parse_codeable_concept, parse_identifier, parse_period, parse_quantity_raw, parse_reference,
+    parse_single_code_cc, CardInput, JsonDoc, NodeId, ParsedBundle,
+};
 use shc2_codec_kit::{
-    limit, malformed, parse_compact_date, parse_shlink_json, Av, Buf, CompactDate, JsonReader,
+    alloc, at, limit, malformed, parse_compact_date, write_bundle_timestamp, Av, Buf, CompactDate,
     Mem, ShlInput, StrRef, R,
 };
 
-/// Read a JSON array that MUST contain exactly 1 element (`@minItems 1 @maxItems 1`).
-fn read_singleton_array<T, F>(jr: &mut JsonReader, err_msg: &'static str, mut f: F) -> R<T>
-where
-    F: FnMut(&mut JsonReader) -> R<T>,
-{
-    let mut item: Option<T> = None;
-    let mut count = 0usize;
-    jr.read_array(|ar| {
-        if count >= 1 {
-            return Err(limit(err_msg));
-        }
-        item = Some(f(ar)?);
-        count += 1;
-        Ok(())
-    })?;
-    item.ok_or_else(|| malformed(err_msg))
-}
+const LOINC_SYSTEM: &str = "http://loinc.org";
+const UCUM_SYSTEM: &str = "http://unitsofmeasure.org";
+const OBS_CATEGORY_SYSTEM: &str = "http://terminology.hl7.org/CodeSystem/observation-category";
+const COND_CATEGORY_SYSTEM: &str = "http://terminology.hl7.org/CodeSystem/condition-category";
+const COND_CLINICAL_SYSTEM: &str = "http://terminology.hl7.org/CodeSystem/condition-clinical";
+const COND_VER_SYSTEM: &str = "http://terminology.hl7.org/CodeSystem/condition-ver-status";
+const ALLERGY_CLINICAL_SYSTEM: &str =
+    "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical";
+const ALLERGY_VER_SYSTEM: &str =
+    "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification";
+const LIST_EMPTY_SYSTEM: &str = "http://terminology.hl7.org/CodeSystem/list-empty-reason";
+const CONSENT_SCOPE_SYSTEM: &str = "http://terminology.hl7.org/CodeSystem/consentscope";
+const DEFAULT_AD_POLICY_TEXT: &[u8] = b"Advance directive on file";
 
-fn parse_coding<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<Coding> {
-    let mut c = Coding::default();
-    jr.read_object(|r, k| {
-        if k == b"system" {
-            if !r.eat_null()? {
-                let s = r.parse_str(m, pool, MAX_STR_LEN)?;
-                if !s.is_empty() {
-                    c.has_system = true;
-                    c.system = s;
-                }
-            }
-        } else if k == b"code" {
-            if !r.eat_null()? {
-                let s = r.parse_str(m, pool, MAX_STR_LEN)?;
-                if !s.is_empty() {
-                    c.has_code = true;
-                    c.code = s;
-                }
-            }
-        } else if k == b"display" {
-            if !r.eat_null()? {
-                let s = r.parse_str(m, pool, MAX_STR_LEN)?;
-                if !s.is_empty() {
-                    c.has_display = true;
-                    c.display = s;
-                }
-            }
-        } else {
-            return Err(malformed("unknown field in Coding"));
-        }
-        Ok(())
-    })?;
-    if !c.has_system && !c.has_code && !c.has_display {
-        return Err(malformed("empty Coding"));
+fn push_model_str<M: Mem>(m: &mut M, pool: &mut Buf, s: &str, max_len: usize) -> R<StrRef> {
+    let b = s.as_bytes();
+    if b.is_empty() {
+        return Err(malformed("string must not be empty"));
     }
-    Ok(c)
+    if b.len() > max_len {
+        return Err(limit("string exceeds max length"));
+    }
+    if b.contains(&0) {
+        return Err(malformed("string contains embedded NUL byte"));
+    }
+    pool.push_str(m, b)
 }
 
-fn parse_cc<M: Mem>(
-    jr: &mut JsonReader,
+fn check_no_meta_tag(doc: &JsonDoc, obj: NodeId) -> R<()> {
+    if let Some(meta) = doc.get_object(obj, "meta") {
+        if doc.get(meta, "tag").is_some() {
+            return Err(malformed("meta.tag is not allowed in SHC2 IPS closed profiles"));
+        }
+    }
+    Ok(())
+}
+
+fn check_ips_resource(
+    doc: &JsonDoc,
+    obj: NodeId,
+    expected_rt: &str,
+    allowed_fields: &[&str],
+) -> R<()> {
+    check_domain_resource_closed(doc, obj, allowed_fields, false)?;
+    check_no_meta_tag(doc, obj)?;
+    if doc.get_str(obj, "resourceType") != Some(expected_rt) {
+        return Err(malformed("unexpected resourceType"));
+    }
+    Ok(())
+}
+
+fn req_singleton_array<'a>(
+    doc: &'a JsonDoc,
+    obj: NodeId,
+    key: &str,
+    err_msg: &'static str,
+) -> R<NodeId> {
+    let arr = doc.get_array(obj, key).ok_or(malformed(err_msg))?;
+    if arr.len() != 1 {
+        return Err(malformed(err_msg));
+    }
+    Ok(at(arr, 0))
+}
+
+fn opt_singleton_array(
+    doc: &JsonDoc,
+    obj: NodeId,
+    key: &str,
+    err_msg: &'static str,
+) -> R<Option<NodeId>> {
+    let Some(val) = doc.get(obj, key) else {
+        return Ok(None);
+    };
+    let arr = doc.as_array(val).ok_or(malformed(err_msg))?;
+    if arr.len() != 1 {
+        return Err(malformed(err_msg));
+    }
+    Ok(Some(at(arr, 0)))
+}
+
+fn parse_fhir_cc<M: Mem>(
+    doc: &JsonDoc,
+    node: NodeId,
     m: &mut M,
     pool: &mut Buf,
     codings: &mut Av<Coding>,
 ) -> R<CodeableConcept> {
-    let mut cc = CodeableConcept { coding_start: codings.n as u32, ..CodeableConcept::default() };
-    let mut count = 0usize;
-    jr.read_object(|r, k| {
-        if k == b"coding" {
-            if !r.eat_null()? {
-                if count > 0 {
-                    return Err(malformed("duplicate coding array"));
-                }
-                cc.coding_start = codings.n as u32;
-                r.read_array(|ar| {
-                    if count >= MAX_CODINGS_PER_CC {
-                        return Err(limit("too many codings in CodeableConcept"));
-                    }
-                    let c = parse_coding(ar, m, pool)?;
-                    codings.push(m, c)?;
-                    count += 1;
-                    Ok(())
-                })?;
-                cc.coding_len = count as u16;
-            }
-        } else if k == b"text" {
-            if !r.eat_null()? {
-                let s = r.parse_str(m, pool, MAX_STR_LEN)?;
-                if !s.is_empty() {
-                    cc.has_text = true;
-                    cc.text = s;
-                }
-            }
-        } else {
-            return Err(malformed("unknown field in CodeableConcept"));
+    let pcc = parse_codeable_concept(doc, node, MAX_CODINGS_PER_CC, MAX_STR_LEN)?;
+    let coding_start = codings.n as u32;
+    let coding_len = pcc.coding_len() as u16;
+    for i in 0..pcc.coding_len() {
+        let pc = pcc.coding(doc, i).ok_or(malformed("missing coding"))?;
+        let mut c = Coding::default();
+        if let Some(sys) = pc.system {
+            c.has_system = true;
+            c.system = push_model_str(m, pool, sys, MAX_STR_LEN)?;
         }
-        Ok(())
-    })?;
-    if cc.coding_len == 0 && !cc.has_text {
-        return Err(malformed("empty CodeableConcept"));
+        if let Some(code) = pc.code {
+            c.has_code = true;
+            c.code = push_model_str(m, pool, code, MAX_STR_LEN)?;
+        }
+        if let Some(disp) = pc.display {
+            c.has_display = true;
+            c.display = push_model_str(m, pool, disp, MAX_STR_LEN)?;
+        }
+        codings.push(m, c)?;
     }
-    Ok(cc)
+    let (has_text, text) = if let Some(t) = pcc.text {
+        (true, push_model_str(m, pool, t, MAX_STR_LEN)?)
+    } else {
+        (false, StrRef::EMPTY)
+    };
+    Ok(CodeableConcept { coding_start, coding_len, has_text, text })
 }
 
-fn parse_opt_date<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<CompactDate> {
-    if jr.eat_null()? {
+fn parse_date_str<M: Mem>(m: &mut M, pool: &mut Buf, s: &str) -> R<CompactDate> {
+    if s.as_bytes().contains(&0) {
+        return Err(malformed("date contains embedded NUL byte"));
+    }
+    parse_compact_date(m, pool, s.as_bytes())
+}
+
+fn parse_opt_date<M: Mem>(
+    doc: &JsonDoc,
+    obj: NodeId,
+    key: &str,
+    m: &mut M,
+    pool: &mut Buf,
+) -> R<CompactDate> {
+    let Some(s) = doc.opt_str(obj, key, 64)? else {
         return Ok(CompactDate::default());
-    }
-    let s = jr.parse_str(m, pool, 64)?;
-    let bytes = pool.slice_ref(s);
-    let mut tmp = [0u8; 64];
-    let n = bytes.len().min(64);
-    for (d, &b) in tmp.iter_mut().zip(bytes.iter()) {
-        *d = b;
-    }
-    parse_compact_date(m, pool, tmp.get(..n).unwrap_or(&[]))
+    };
+    parse_date_str(m, pool, s)
 }
 
-fn parse_period<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<Period> {
-    let mut p = Period::default();
-    jr.read_object(|r, k| {
-        if k == b"start" {
-            p.start = parse_opt_date(r, m, pool)?;
-        } else if k == b"end" {
-            p.end = parse_opt_date(r, m, pool)?;
-        } else {
-            return Err(malformed("unknown field in Period"));
+fn parse_req_date<M: Mem>(
+    doc: &JsonDoc,
+    obj: NodeId,
+    key: &str,
+    m: &mut M,
+    pool: &mut Buf,
+) -> R<CompactDate> {
+    let s = doc.req_str(obj, key, 64)?;
+    parse_date_str(m, pool, s)
+}
+
+/// Parse an instant/dateTime that `bundle.rs` always emits via `write_bundle_timestamp`.
+/// Normalizes `YYYY`, `YYYY-MM`, and `YYYY-MM-DDT00:00:00Z` to `CompactDate` `kind = 3`
+/// (`YYYY-MM-DD`, 17 bits on wire) so `shc_encode(shc_decode(wire)) === wire` bit-for-bit.
+fn parse_instant_compact_date<M: Mem>(m: &mut M, pool: &mut Buf, s: &str) -> R<CompactDate> {
+    let b = s.as_bytes();
+    if b.is_empty() || b.len() > 64 || b.contains(&0) {
+        return Err(malformed("invalid FHIR dateTime/instant"));
+    }
+    if b.len() == 20 && b.ends_with(b"T00:00:00Z") {
+        if let Some(prefix) = b.get(..10) {
+            if let Ok(d) = parse_compact_date(m, pool, prefix) {
+                if d.kind == 3 {
+                    return Ok(d);
+                }
+            }
         }
-        Ok(())
-    })?;
-    if !p.is_present() {
-        return Err(malformed("Period requires at least start or end"));
     }
-    Ok(p)
+    let d = parse_compact_date(m, pool, b)?;
+    match d.kind {
+        1 => Ok(CompactDate {
+            kind: 3,
+            year_off: d.year_off,
+            month: 1,
+            day: 1,
+            raw: StrRef::EMPTY,
+        }),
+        2 => Ok(CompactDate {
+            kind: 3,
+            year_off: d.year_off,
+            month: d.month,
+            day: 1,
+            raw: StrRef::EMPTY,
+        }),
+        _ => Ok(d),
+    }
 }
 
-fn parse_quantity<M: Mem>(
-    jr: &mut JsonReader,
+fn expanded_instant_eq<M: Mem>(
+    m: &mut M,
+    pool: &Buf,
+    a: CompactDate,
+    b: CompactDate,
+) -> R<bool> {
+    let mut ba = Buf::new(m, 64)?;
+    let mut bb = Buf::new(m, 64)?;
+    write_bundle_timestamp(m, &mut ba, pool, a)?;
+    write_bundle_timestamp(m, &mut bb, pool, b)?;
+    Ok(ba.as_slice() == bb.as_slice())
+}
+
+fn parse_fhir_period<M: Mem>(
+    doc: &JsonDoc,
+    node: NodeId,
+    m: &mut M,
+    pool: &mut Buf,
+) -> R<Period> {
+    let (start_s, end_s) = parse_period(doc, node)?;
+    let start = match start_s {
+        Some(s) => parse_date_str(m, pool, s)?,
+        None => CompactDate::default(),
+    };
+    let end = match end_s {
+        Some(s) => parse_date_str(m, pool, s)?,
+        None => CompactDate::default(),
+    };
+    Ok(Period { start, end })
+}
+
+fn parse_fhir_quantity<M: Mem>(
+    doc: &JsonDoc,
+    node: NodeId,
     m: &mut M,
     pool: &mut Buf,
     allow_comparator: bool,
 ) -> R<Quantity> {
-    let mut q = Quantity { present: true, ..Quantity::default() };
-    let mut has_val = false;
-    let mut has_unit = false;
-    jr.read_object(|r, k| {
-        if k == b"value" {
-            q.value = r.parse_decimal()?;
-            has_val = true;
-        } else if k == b"unit" {
-            let s = r.parse_str(m, pool, 64)?;
-            if s.is_empty() {
-                return Err(malformed("quantity.unit must not be empty"));
-            }
-            q.unit = s;
-            has_unit = true;
-        } else if k == b"comparator" {
-            if !r.eat_null()? {
-                if !allow_comparator {
-                    return Err(malformed("comparator is not allowed on SimpleQuantity"));
-                }
-                let mut tmp = [0u8; 8];
-                q.comparator = match r.parse_key(&mut tmp)? {
-                    b"<" => 1,
-                    b"<=" => 2,
-                    b">=" => 3,
-                    b">" => 4,
-                    _ => return Err(malformed("invalid quantity.comparator")),
-                };
-            }
-        } else {
-            return Err(malformed("unknown field in Quantity"));
-        }
-        Ok(())
-    })?;
-    if !has_val || !has_unit {
-        return Err(malformed("Quantity requires value and unit"));
+    let pq = parse_quantity_raw(doc, node, allow_comparator)?;
+    if pq.system != Some(UCUM_SYSTEM) {
+        return Err(malformed("Quantity.system must be http://unitsofmeasure.org"));
     }
-    Ok(q)
+    let unit_str = pq.unit.ok_or(malformed("Quantity.unit is required"))?;
+    if unit_str.is_empty() || unit_str.len() > 64 || unit_str.as_bytes().contains(&0) {
+        return Err(malformed("invalid Quantity.unit"));
+    }
+    let code_str = pq.code.ok_or(malformed("Quantity.code is required"))?;
+    let unit = push_model_str(m, pool, code_str, 64)?;
+    let comparator = match pq.comparator {
+        None => 0,
+        Some("<") => 1,
+        Some("<=") => 2,
+        Some(">=") => 3,
+        Some(">") => 4,
+        _ => return Err(malformed("invalid Quantity.comparator")),
+    };
+    Ok(Quantity { present: true, value: pq.decimal, unit, comparator })
 }
 
-fn parse_dosage<M: Mem>(
-    jr: &mut JsonReader,
+fn parse_fhir_dosage<M: Mem>(
+    doc: &JsonDoc,
+    node: NodeId,
     m: &mut M,
     pool: &mut Buf,
     codings: &mut Av<Coding>,
 ) -> R<Dosage> {
+    check_keys(doc, node, &["text", "asNeededBoolean", "route", "doseAndRate"])?;
     let mut d = Dosage { present: true, ..Dosage::default() };
-    jr.read_object(|r, k| {
-        if k == b"text" {
-            if !r.eat_null()? {
-                let s = r.parse_str(m, pool, MAX_STR_LEN)?;
-                if !s.is_empty() {
-                    d.has_text = true;
-                    d.text = s;
-                }
-            }
-        } else if k == b"route" {
-            if !r.eat_null()? {
-                d.route = parse_cc(r, m, pool, codings)?;
-                d.has_route = true;
-            }
-        } else if k == b"asNeededBoolean" {
-            if !r.eat_null()? {
-                d.as_needed = if r.parse_bool()? { 2 } else { 1 };
-            }
-        } else if k == b"doseAndRate" {
-            if !r.eat_null()? {
-                d.dose_quantity =
-                    read_singleton_array(r, "Dosage.doseAndRate must have exactly 1 entry", |ar| {
-                        let mut dq = Quantity::default();
-                        let mut has_dq = false;
-                        ar.read_object(|dr, dk| {
-                            if dk == b"doseQuantity" {
-                                dq = parse_quantity(dr, m, pool, false)?;
-                                has_dq = true;
-                            } else {
-                                return Err(malformed("unknown field in DosageDoseAndRate"));
-                            }
-                            Ok(())
-                        })?;
-                        if !has_dq {
-                            return Err(malformed("DosageDoseAndRate requires doseQuantity"));
-                        }
-                        Ok(dq)
-                    })?;
-            }
-        } else {
-            return Err(malformed("unknown field in Dosage"));
-        }
-        Ok(())
-    })?;
+    if let Some(t) = doc.opt_str(node, "text", MAX_STR_LEN)? {
+        d.has_text = true;
+        d.text = push_model_str(m, pool, t, MAX_STR_LEN)?;
+    }
+    if let Some(an_node) = doc.get(node, "asNeededBoolean") {
+        let b = doc
+            .as_bool(an_node)
+            .ok_or(malformed("Dosage.asNeededBoolean must be boolean"))?;
+        d.as_needed = if b { 2 } else { 1 };
+    }
+    if let Some(r_node) = doc.get(node, "route") {
+        d.route = parse_fhir_cc(doc, r_node, m, pool, codings)?;
+        d.has_route = true;
+    }
+    if let Some(dar_node) = opt_singleton_array(
+        doc,
+        node,
+        "doseAndRate",
+        "Dosage.doseAndRate must have exactly 1 entry",
+    )? {
+        check_keys(doc, dar_node, &["doseQuantity"])?;
+        let dq_node = doc
+            .get(dar_node, "doseQuantity")
+            .ok_or(malformed("Dosage.doseAndRate requires doseQuantity"))?;
+        d.dose_quantity = parse_fhir_quantity(doc, dq_node, m, pool, false)?;
+    }
     if !d.has_text && !d.has_route && d.as_needed == 0 && !d.dose_quantity.present {
         return Err(malformed(
             "Dosage requires at least one of text, route, asNeededBoolean, or doseAndRate",
@@ -243,290 +299,168 @@ fn parse_dosage<M: Mem>(
     Ok(d)
 }
 
-fn parse_ref_range<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<ObsRefRange> {
+fn parse_fhir_ref_range<M: Mem>(
+    doc: &JsonDoc,
+    node: NodeId,
+    m: &mut M,
+    pool: &mut Buf,
+) -> R<ObsRefRange> {
+    check_keys(doc, node, &["low", "high", "text"])?;
     let mut rr = ObsRefRange { present: true, ..ObsRefRange::default() };
-    jr.read_object(|r, k| {
-        if k == b"low" {
-            if !r.eat_null()? {
-                rr.low = parse_quantity(r, m, pool, false)?;
-            }
-        } else if k == b"high" {
-            if !r.eat_null()? {
-                rr.high = parse_quantity(r, m, pool, false)?;
-            }
-        } else if k == b"text" {
-            if !r.eat_null()? {
-                let s = r.parse_str(m, pool, MAX_REF_RANGE_TEXT_LEN)?;
-                if !s.is_empty() {
-                    rr.has_text = true;
-                    rr.text = s;
-                }
-            }
-        } else {
-            return Err(malformed("unknown field in ObservationReferenceRange"));
-        }
-        Ok(())
-    })?;
+    if let Some(low_node) = doc.get(node, "low") {
+        rr.low = parse_fhir_quantity(doc, low_node, m, pool, false)?;
+    }
+    if let Some(high_node) = doc.get(node, "high") {
+        rr.high = parse_fhir_quantity(doc, high_node, m, pool, false)?;
+    }
+    if let Some(t) = doc.opt_str(node, "text", MAX_REF_RANGE_TEXT_LEN)? {
+        rr.has_text = true;
+        rr.text = push_model_str(m, pool, t, MAX_REF_RANGE_TEXT_LEN)?;
+    }
     if !rr.low.present && !rr.high.present && !rr.has_text {
-        return Err(malformed("ObservationReferenceRange requires low, high, or text"));
+        return Err(malformed("Observation.referenceRange requires low, high, or text"));
     }
     Ok(rr)
 }
 
-fn parse_org<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<Organization> {
-    let mut o = Organization { present: true, ..Organization::default() };
-    let mut has_name = false;
-    jr.read_object(|r, k| {
-        if k == b"name" {
-            let s = r.parse_str(m, pool, MAX_STR_LEN)?;
-            if s.is_empty() {
-                return Err(malformed("organization.name must not be empty"));
-            }
-            o.name = s;
-            has_name = true;
-        } else if k == b"address" {
-            if !r.eat_null()? {
-                let country = read_singleton_array(
-                    r,
-                    "Organization.address must have exactly 1 entry",
-                    |ar| {
-                        let mut c = StrRef::EMPTY;
-                        let mut has_c = false;
-                        ar.read_object(|addr_r, ak| {
-                            if ak == b"country" {
-                                let s = addr_r.parse_str(m, pool, 64)?;
-                                if s.is_empty() {
-                                    return Err(malformed("Address.country must not be empty"));
-                                }
-                                c = s;
-                                has_c = true;
-                            } else {
-                                return Err(malformed("unknown field in Address"));
-                            }
-                            Ok(())
-                        })?;
-                        if !has_c {
-                            return Err(malformed("Address requires country"));
-                        }
-                        Ok(c)
-                    },
-                )?;
-                o.has_country = true;
-                o.country = country;
-            }
-        } else {
-            return Err(malformed("unknown field in Organization"));
-        }
-        Ok(())
-    })?;
-    if !has_name {
-        return Err(malformed("Organization.name is required"));
-    }
-    Ok(o)
-}
-
-fn parse_identifier<M: Mem>(
-    jr: &mut JsonReader,
-    m: &mut M,
-    pool: &mut Buf,
-) -> R<(StrRef, bool, StrRef)> {
-    let mut id_val = StrRef::EMPTY;
-    let mut got_val = false;
-    let mut id_has_sys = false;
-    let mut id_sys = StrRef::EMPTY;
-    jr.read_object(|ir, ik| {
-        if ik == b"value" {
-            let s = ir.parse_str(m, pool, MAX_STR_LEN)?;
-            if s.is_empty() {
-                return Err(malformed("Identifier.value must not be empty"));
-            }
-            id_val = s;
-            got_val = true;
-        } else if ik == b"system" {
-            if !ir.eat_null()? {
-                let s = ir.parse_str(m, pool, MAX_STR_LEN)?;
-                if !s.is_empty() {
-                    id_has_sys = true;
-                    id_sys = s;
-                }
-            }
-        } else {
-            return Err(malformed("unknown field in Identifier"));
-        }
-        Ok(())
-    })?;
-    if !got_val {
-        return Err(malformed("Identifier requires value"));
-    }
-    Ok((id_val, id_has_sys, id_sys))
-}
-
-fn parse_patient<M: Mem>(
-    jr: &mut JsonReader,
-    m: &mut M,
-    pool: &mut Buf,
-    givens: &mut Av<StrRef>,
-) -> R<Patient> {
-    let mut p = Patient { given_start: givens.n as u32, ..Patient::default() };
-    let mut has_name = false;
-    let mut has_dob = false;
-    let mut has_gender = false;
-
-    jr.read_object(|r, k| {
-        if k == b"name" {
-            if has_name {
-                return Err(malformed("duplicate patient.name"));
-            }
-            let (fam, g_start, g_len) =
-                read_singleton_array(r, "Patient.name must have exactly 1 entry", |ar| {
-                    let mut family = StrRef::EMPTY;
-                    let mut got_family = false;
-                    let mut got_given = false;
-                    let mut start = givens.n as u32;
-                    let mut cnt = 0usize;
-                    ar.read_object(|nr, nk| {
-                        if nk == b"family" {
-                            let s = nr.parse_str(m, pool, MAX_STR_LEN)?;
-                            if s.is_empty() {
-                                return Err(malformed("HumanName.family must not be empty"));
-                            }
-                            family = s;
-                            got_family = true;
-                        } else if nk == b"given" {
-                            if got_given {
-                                return Err(malformed("duplicate HumanName.given"));
-                            }
-                            start = givens.n as u32;
-                            nr.read_array(|gr| {
-                                if cnt >= MAX_GIVEN {
-                                    return Err(limit("too many HumanName.given names"));
-                                }
-                                let g = gr.parse_str(m, pool, MAX_STR_LEN)?;
-                                if g.is_empty() {
-                                    return Err(malformed("empty given name"));
-                                }
-                                givens.push(m, g)?;
-                                cnt += 1;
-                                Ok(())
-                            })?;
-                            if cnt == 0 {
-                                return Err(malformed("HumanName.given must not be empty"));
-                            }
-                            got_given = true;
-                        } else {
-                            return Err(malformed("unknown field in HumanName"));
-                        }
-                        Ok(())
-                    })?;
-                    if !got_family || !got_given {
-                        return Err(malformed("HumanName requires family and given"));
-                    }
-                    Ok((family, start, cnt as u8))
-                })?;
-            p.family = fam;
-            p.given_start = g_start;
-            p.given_len = g_len;
-            has_name = true;
-        } else if k == b"birthDate" {
-            let d = parse_opt_date(r, m, pool)?;
-            if d.kind == 0 {
-                return Err(malformed("patient.birthDate must not be null"));
-            }
-            p.birth_date = d;
-            has_dob = true;
-        } else if k == b"gender" {
-            let mut tmp = [0u8; 16];
-            let g = r.parse_key(&mut tmp)?;
-            p.gender = match g {
-                b"male" => 0,
-                b"female" => 1,
-                b"other" => 2,
-                b"unknown" => 3,
-                _ => return Err(malformed("invalid patient.gender")),
-            };
-            has_gender = true;
-        } else if k == b"identifier" {
-            if !r.eat_null()? {
-                let (val, has_sys, sys) = read_singleton_array(
-                    r,
-                    "Patient.identifier must have exactly 1 entry",
-                    |ar| parse_identifier(ar, m, pool),
-                )?;
-                p.has_identifier = true;
-                p.identifier_value = val;
-                p.has_identifier_system = has_sys;
-                p.identifier_system = sys;
-            }
-        } else {
-            return Err(malformed("unknown field in Patient"));
-        }
-        Ok(())
-    })?;
-
-    if !has_name || !has_dob || !has_gender {
-        return Err(malformed("Patient requires name, birthDate, and gender"));
-    }
-    Ok(p)
-}
-
-fn parse_component<M: Mem>(
-    jr: &mut JsonReader,
+fn parse_fhir_component<M: Mem>(
+    doc: &JsonDoc,
+    node: NodeId,
     m: &mut M,
     pool: &mut Buf,
     codings: &mut Av<Coding>,
 ) -> R<ObsComponent> {
+    check_keys(
+        doc,
+        node,
+        &["code", "valueQuantity", "valueCodeableConcept", "valueString", "interpretation"],
+    )?;
     let mut comp = ObsComponent::default();
-    let mut has_code = false;
+    let code_node = doc.get(node, "code").ok_or(malformed("Observation.component requires code"))?;
+    comp.code = parse_fhir_cc(doc, code_node, m, pool, codings)?;
+
     let mut val_count = 0u8;
-
-    jr.read_object(|r, k| {
-        if k == b"code" {
-            comp.code = parse_cc(r, m, pool, codings)?;
-            has_code = true;
-        } else if k == b"valueQuantity" {
-            if !r.eat_null()? {
-                comp.val_qty = parse_quantity(r, m, pool, true)?;
-                comp.val_kind = 1;
-                val_count += 1;
-            }
-        } else if k == b"valueCodeableConcept" {
-            if !r.eat_null()? {
-                comp.val_cc = parse_cc(r, m, pool, codings)?;
-                comp.val_kind = 2;
-                val_count += 1;
-            }
-        } else if k == b"valueString" {
-            if !r.eat_null()? {
-                let s = r.parse_str(m, pool, MAX_STR_LEN)?;
-                if s.is_empty() {
-                    return Err(malformed("component.valueString must not be empty"));
-                }
-                comp.val_str = s;
-                comp.val_kind = 3;
-                val_count += 1;
-            }
-        } else if k == b"interpretation" {
-            if !r.eat_null()? {
-                comp.interpretation_cc = read_singleton_array(
-                    r,
-                    "ObservationComponent.interpretation must have exactly 1 entry",
-                    |ar| parse_cc(ar, m, pool, codings),
-                )?;
-                comp.interpretation = 7;
-            }
-        } else {
-            return Err(malformed("unknown field in ObservationComponent"));
-        }
-        Ok(())
-    })?;
-
-    if !has_code {
-        return Err(malformed("ObservationComponent requires code"));
+    if let Some(vq) = doc.get(node, "valueQuantity") {
+        comp.val_qty = parse_fhir_quantity(doc, vq, m, pool, true)?;
+        comp.val_kind = 1;
+        val_count += 1;
+    }
+    if let Some(vcc) = doc.get(node, "valueCodeableConcept") {
+        comp.val_cc = parse_fhir_cc(doc, vcc, m, pool, codings)?;
+        comp.val_kind = 2;
+        val_count += 1;
+    }
+    if let Some(vs) = doc.opt_str(node, "valueString", MAX_STR_LEN)? {
+        comp.val_str = push_model_str(m, pool, vs, MAX_STR_LEN)?;
+        comp.val_kind = 3;
+        val_count += 1;
     }
     if val_count != 1 {
-        return Err(malformed("ObservationComponent requires exactly one value[x]"));
+        return Err(malformed("Observation.component requires exactly one value[x]"));
+    }
+    if let Some(interp_node) = opt_singleton_array(
+        doc,
+        node,
+        "interpretation",
+        "Observation.component.interpretation must have exactly 1 entry",
+    )? {
+        comp.interpretation_cc = parse_fhir_cc(doc, interp_node, m, pool, codings)?;
+        comp.interpretation = 7;
     }
     Ok(comp)
+}
+
+fn resolve_patient_ref(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    obj: NodeId,
+    key: &str,
+    pat_idx: usize,
+) -> R<()> {
+    let ref_node = doc.get(obj, key).ok_or(malformed("missing required Patient reference"))?;
+    let r = parse_reference(doc, ref_node)?;
+    let idx = bundle.resolve_ref(doc, r).ok_or(malformed("dangling Patient reference"))?;
+    if idx != pat_idx {
+        return Err(malformed("resource subject/patient must reference the Bundle Patient"));
+    }
+    Ok(())
+}
+
+fn parse_fhir_patient<M: Mem>(
+    doc: &JsonDoc,
+    node: NodeId,
+    m: &mut M,
+    pool: &mut Buf,
+    givens: &mut Av<StrRef>,
+) -> R<Patient> {
+    check_ips_resource(doc, node, "Patient", &["identifier", "name", "gender", "birthDate"])?;
+    let mut p = Patient { given_start: givens.n as u32, ..Patient::default() };
+
+    if let Some(id_node) = opt_singleton_array(
+        doc,
+        node,
+        "identifier",
+        "Patient.identifier must have exactly 1 entry",
+    )? {
+        let (sys_opt, val) = parse_identifier(doc, id_node, MAX_STR_LEN)?;
+        p.has_identifier = true;
+        p.identifier_value = push_model_str(m, pool, val, MAX_STR_LEN)?;
+        if let Some(sys) = sys_opt {
+            p.has_identifier_system = true;
+            p.identifier_system = push_model_str(m, pool, sys, MAX_STR_LEN)?;
+        }
+    }
+
+    let name_node = req_singleton_array(doc, node, "name", "Patient.name must have exactly 1 entry")?;
+    check_keys(doc, name_node, &["family", "given"])?;
+    let family_s = doc.req_str(name_node, "family", MAX_STR_LEN)?;
+    p.family = push_model_str(m, pool, family_s, MAX_STR_LEN)?;
+
+    let given_arr = doc
+        .get_array(name_node, "given")
+        .ok_or(malformed("HumanName.given is required"))?;
+    if given_arr.is_empty() {
+        return Err(malformed("HumanName.given must not be empty"));
+    }
+    if given_arr.len() > MAX_GIVEN {
+        return Err(limit("too many HumanName.given names"));
+    }
+    p.given_start = givens.n as u32;
+    for &gn in given_arr {
+        let gs = doc.as_str(gn).ok_or(malformed("HumanName.given must be strings"))?;
+        let g = push_model_str(m, pool, gs, MAX_STR_LEN)?;
+        givens.push(m, g)?;
+    }
+    p.given_len = given_arr.len() as u8;
+
+    p.gender = match doc.req_str(node, "gender", 16)? {
+        "male" => 0,
+        "female" => 1,
+        "other" => 2,
+        "unknown" => 3,
+        _ => return Err(malformed("invalid Patient.gender")),
+    };
+    p.birth_date = parse_req_date(doc, node, "birthDate", m, pool)?;
+    Ok(p)
+}
+
+fn parse_fhir_org<M: Mem>(doc: &JsonDoc, node: NodeId, m: &mut M, pool: &mut Buf) -> R<Organization> {
+    check_ips_resource(doc, node, "Organization", &["name", "address"])?;
+    let name_s = doc.req_str(node, "name", MAX_STR_LEN)?;
+    let name = push_model_str(m, pool, name_s, MAX_STR_LEN)?;
+    let mut o = Organization { present: true, name, has_country: false, country: StrRef::EMPTY };
+    if let Some(addr_node) = opt_singleton_array(
+        doc,
+        node,
+        "address",
+        "Organization.address must have exactly 1 entry",
+    )? {
+        check_keys(doc, addr_node, &["country"])?;
+        let c_s = doc.req_str(addr_node, "country", 64)?;
+        o.has_country = true;
+        o.country = push_model_str(m, pool, c_s, 64)?;
+    }
+    Ok(o)
 }
 
 pub fn validate_obs(
@@ -638,160 +572,855 @@ pub fn validate_obs(
     Ok(())
 }
 
-fn parse_result_obs<M: Mem>(
-    jr: &mut JsonReader,
+#[allow(clippy::too_many_arguments)]
+fn parse_fhir_obs<M: Mem>(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    node: NodeId,
+    pat_idx: usize,
+    author_idx: usize,
+    custodian_idx: usize,
     m: &mut M,
     pool: &mut Buf,
     codings: &mut Av<Coding>,
     components: &mut Av<ObsComponent>,
     section: ObsSection,
-) -> R<ResultObs> {
-    let mut obs = ResultObs { comp_start: components.n as u32, ..ResultObs::default() };
-    let mut has_code = false;
-    let mut has_date = false;
-    let mut val_count = 0u8;
-    let mut saw_components = false;
+) -> R<(ResultObs, Option<usize>)> {
+    let allowed: &[&str] = match section {
+        ObsSection::Result => &[
+            "status",
+            "category",
+            "code",
+            "subject",
+            "effectiveDateTime",
+            "performer",
+            "valueQuantity",
+            "valueCodeableConcept",
+            "valueString",
+            "interpretation",
+            "referenceRange",
+            "component",
+        ],
+        ObsSection::VitalSign => &[
+            "status",
+            "category",
+            "code",
+            "subject",
+            "effectiveDateTime",
+            "valueQuantity",
+            "interpretation",
+            "component",
+        ],
+        ObsSection::SocialHistory => &[
+            "status",
+            "category",
+            "code",
+            "subject",
+            "effectiveDateTime",
+            "valueQuantity",
+            "valueCodeableConcept",
+            "interpretation",
+        ],
+        ObsSection::Pregnancy => &[
+            "status",
+            "category",
+            "code",
+            "subject",
+            "effectiveDateTime",
+            "valueQuantity",
+            "valueCodeableConcept",
+            "valueDateTime",
+            "interpretation",
+            "hasMember",
+        ],
+    };
+    check_ips_resource(doc, node, "Observation", allowed)?;
+    resolve_patient_ref(doc, bundle, node, "subject", pat_idx)?;
 
-    jr.read_object(|r, k| {
-        if k == b"code" {
-            obs.code = parse_cc(r, m, pool, codings)?;
-            has_code = true;
-        } else if k == b"effectiveDateTime" {
-            obs.effective_date_time = parse_opt_date(r, m, pool)?;
-            has_date = obs.effective_date_time.kind != 0;
-        } else if k == b"status" {
-            if !r.eat_null()? {
-                if section != ObsSection::Result {
-                    return Err(malformed("status is only allowed on ResultObservation"));
-                }
-                let mut tmp = [0u8; 24];
-                obs.status = match r.parse_key(&mut tmp)? {
-                    b"final" => 0,
-                    b"preliminary" => 1,
-                    b"amended" => 2,
-                    b"corrected" => 3,
-                    _ => return Err(malformed("invalid ResultObservation.status")),
-                };
+    let mut obs = ResultObs { comp_start: components.n as u32, ..ResultObs::default() };
+
+    let st_s = doc.req_str(node, "status", 24)?;
+    obs.status = match section {
+        ObsSection::Result => match st_s {
+            "final" => 0,
+            "preliminary" => 1,
+            "amended" => 2,
+            "corrected" => 3,
+            _ => return Err(malformed("invalid ResultObservation.status")),
+        },
+        _ => {
+            if st_s != "final" {
+                return Err(malformed("Observation.status must be \"final\""));
             }
-        } else if k == b"valueQuantity" {
-            if !r.eat_null()? {
-                obs.val_qty = parse_quantity(r, m, pool, true)?;
-                obs.val_kind = 1;
-                val_count += 1;
-            }
-        } else if k == b"valueCodeableConcept" {
-            if !r.eat_null()? {
-                obs.val_cc = parse_cc(r, m, pool, codings)?;
-                obs.val_kind = 2;
-                val_count += 1;
-            }
-        } else if k == b"valueString" {
-            if !r.eat_null()? {
-                let s = r.parse_str(m, pool, MAX_STR_LEN)?;
-                if s.is_empty() {
-                    return Err(malformed("valueString must not be empty"));
-                }
-                obs.val_str = s;
-                obs.val_kind = 3;
-                val_count += 1;
-            }
-        } else if k == b"valueDateTime" {
-            if !r.eat_null()? {
-                if section != ObsSection::Pregnancy {
-                    return Err(malformed("valueDateTime is only allowed on PregnancyObservation"));
-                }
-                let d = parse_opt_date(r, m, pool)?;
-                if d.kind == 0 {
-                    return Err(malformed("valueDateTime must not be empty"));
-                }
-                obs.val_date = d;
-                obs.val_kind = 4;
-                val_count += 1;
-            }
-        } else if k == b"interpretation" {
-            if !r.eat_null()? {
-                obs.interpretation_cc = read_singleton_array(
-                    r,
-                    "Observation.interpretation must have exactly 1 entry",
-                    |ar| parse_cc(ar, m, pool, codings),
-                )?;
-                obs.interpretation = 7;
-            }
-        } else if k == b"category" {
-            if !r.eat_null()? {
-                if section != ObsSection::Result {
-                    return Err(malformed("category is only allowed on ResultObservation"));
-                }
-                let mut tmp = [0u8; 24];
-                obs.category = match r.parse_key(&mut tmp)? {
-                    b"laboratory" => 0,
-                    b"imaging" => 1,
-                    _ => return Err(malformed("invalid ResultObservation.category")),
-                };
-            }
-        } else if k == b"referenceRange" {
-            if !r.eat_null()? {
-                if section != ObsSection::Result {
-                    return Err(malformed("referenceRange is only allowed on ResultObservation"));
-                }
-                obs.ref_range = read_singleton_array(
-                    r,
-                    "ResultObservation.referenceRange must have exactly 1 entry",
-                    |ar| parse_ref_range(ar, m, pool),
-                )?;
-            }
-        } else if k == b"component" {
-            if !r.eat_null()? {
-                if section != ObsSection::Result && section != ObsSection::VitalSign {
+            0
+        }
+    };
+
+    match section {
+        ObsSection::Result => {
+            let cat_node = req_singleton_array(
+                doc,
+                node,
+                "category",
+                "ResultObservation.category must have exactly 1 entry",
+            )?;
+            obs.category = match parse_single_code_cc(doc, cat_node, OBS_CATEGORY_SYSTEM)? {
+                "laboratory" => 0,
+                "imaging" => 1,
+                _ => return Err(malformed("ResultObservation.category must be laboratory or imaging")),
+            };
+
+            let perf_node = req_singleton_array(
+                doc,
+                node,
+                "performer",
+                "ResultObservation.performer must have exactly 1 entry",
+            )?;
+            if !is_dar_unknown_ext(doc, perf_node) {
+                let perf_ref = parse_reference(doc, perf_node)?;
+                let perf_idx = bundle
+                    .resolve_ref(doc, perf_ref)
+                    .ok_or(malformed("dangling Observation.performer reference"))?;
+                if perf_idx != author_idx && perf_idx != custodian_idx {
                     return Err(malformed(
-                        "component is only allowed on ResultObservation and VitalSignObservation",
+                        "ResultObservation.performer must be data-absent-reason unknown or reference the Bundle author/custodian Organization",
                     ));
                 }
-                if saw_components {
-                    return Err(malformed("duplicate component array"));
-                }
-                saw_components = true;
-                obs.comp_start = components.n as u32;
-                let mut cnt = 0usize;
-                r.read_array(|ar| {
-                    if cnt >= MAX_COMPONENTS {
-                        return Err(limit("too many components in Observation"));
-                    }
-                    let c = parse_component(ar, m, pool, codings)?;
-                    components.push(m, c)?;
-                    cnt += 1;
-                    Ok(())
-                })?;
-                obs.comp_len = cnt as u8;
             }
-        } else {
-            return Err(malformed("unknown field in Observation"));
         }
-        Ok(())
-    })?;
+        ObsSection::VitalSign => {
+            let cat_node = req_singleton_array(
+                doc,
+                node,
+                "category",
+                "VitalSignObservation.category must have exactly 1 entry",
+            )?;
+            if parse_single_code_cc(doc, cat_node, OBS_CATEGORY_SYSTEM)? != "vital-signs" {
+                return Err(malformed("VitalSignObservation.category must be vital-signs"));
+            }
+        }
+        ObsSection::SocialHistory => {
+            let cat_node = req_singleton_array(
+                doc,
+                node,
+                "category",
+                "SocialHistoryObservation.category must have exactly 1 entry",
+            )?;
+            if parse_single_code_cc(doc, cat_node, OBS_CATEGORY_SYSTEM)? != "social-history" {
+                return Err(malformed("SocialHistoryObservation.category must be social-history"));
+            }
+        }
+        ObsSection::Pregnancy => {
+            if let Some(cat_node) = opt_singleton_array(
+                doc,
+                node,
+                "category",
+                "PregnancyObservation.category must have at most 1 entry",
+            )? {
+                if parse_single_code_cc(doc, cat_node, OBS_CATEGORY_SYSTEM)? != "exam" {
+                    return Err(malformed("PregnancyObservation.category must be exam"));
+                }
+            }
+        }
+    }
 
-    if !has_code || !has_date {
-        return Err(malformed("Observation requires code and effectiveDateTime"));
+    let code_node = doc.get(node, "code").ok_or(malformed("Observation.code is required"))?;
+    obs.code = parse_fhir_cc(doc, code_node, m, pool, codings)?;
+    obs.effective_date_time = parse_req_date(doc, node, "effectiveDateTime", m, pool)?;
+
+    let mut val_count = 0u8;
+    if let Some(vq) = doc.get(node, "valueQuantity") {
+        obs.val_qty = parse_fhir_quantity(doc, vq, m, pool, true)?;
+        obs.val_kind = 1;
+        val_count += 1;
+    }
+    if let Some(vcc) = doc.get(node, "valueCodeableConcept") {
+        obs.val_cc = parse_fhir_cc(doc, vcc, m, pool, codings)?;
+        obs.val_kind = 2;
+        val_count += 1;
+    }
+    if let Some(vs) = doc.opt_str(node, "valueString", MAX_STR_LEN)? {
+        obs.val_str = push_model_str(m, pool, vs, MAX_STR_LEN)?;
+        obs.val_kind = 3;
+        val_count += 1;
+    }
+    if let Some(vd) = doc.opt_str(node, "valueDateTime", 64)? {
+        obs.val_date = parse_date_str(m, pool, vd)?;
+        obs.val_kind = 4;
+        val_count += 1;
     }
     if val_count > 1 {
         return Err(malformed("Observation may have at most one value[x]"));
     }
+
+    if let Some(interp_node) = opt_singleton_array(
+        doc,
+        node,
+        "interpretation",
+        "Observation.interpretation must have exactly 1 entry",
+    )? {
+        obs.interpretation_cc = parse_fhir_cc(doc, interp_node, m, pool, codings)?;
+        obs.interpretation = 7;
+    }
+
+    if let Some(rr_node) = opt_singleton_array(
+        doc,
+        node,
+        "referenceRange",
+        "Observation.referenceRange must have exactly 1 entry",
+    )? {
+        obs.ref_range = parse_fhir_ref_range(doc, rr_node, m, pool)?;
+    }
+
+    if let Some(comp_val) = doc.get(node, "component") {
+        let arr = doc
+            .as_array(comp_val)
+            .ok_or(malformed("Observation.component must be an array"))?;
+        if arr.is_empty() {
+            return Err(malformed("Observation.component must not be empty"));
+        }
+        if arr.len() > MAX_COMPONENTS {
+            return Err(limit("too many components in Observation"));
+        }
+        obs.comp_start = components.n as u32;
+        for &cn in arr {
+            let c = parse_fhir_component(doc, cn, m, pool, codings)?;
+            components.push(m, c)?;
+        }
+        obs.comp_len = arr.len() as u8;
+    }
+
+    let mut has_member_idx: Option<usize> = None;
+    if let Some(hm_node) = opt_singleton_array(
+        doc,
+        node,
+        "hasMember",
+        "Observation.hasMember must have exactly 1 entry",
+    )? {
+        if section != ObsSection::Pregnancy
+            || classify_pregnancy(pool, codings, obs.code) != Some(PregnancyKind::Status)
+        {
+            return Err(malformed(
+                "Observation.hasMember is only allowed on PregnancyStatus (LOINC 82810-3)",
+            ));
+        }
+        let hm_ref = parse_reference(doc, hm_node)?;
+        let idx = bundle
+            .resolve_ref(doc, hm_ref)
+            .ok_or(malformed("dangling Observation.hasMember reference"))?;
+        has_member_idx = Some(idx);
+    }
+
     validate_obs(pool, codings, components, obs, section)?;
-    Ok(obs)
+    Ok((obs, has_member_idx))
 }
 
-fn parse_empty_reason(r: &mut JsonReader) -> R<u8> {
-    let mut t = [0u8; 24];
-    match r.parse_key(&mut t)? {
-        b"nilknown" => Ok(0),
-        b"unavailable" => Ok(1),
-        b"notasked" => Ok(2),
-        b"closed" => Ok(3),
-        _ => Err(malformed("invalid emptyReason")),
+fn parse_fhir_allergy<M: Mem>(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    node: NodeId,
+    pat_idx: usize,
+    m: &mut M,
+    pool: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<Allergy> {
+    check_ips_resource(
+        doc,
+        node,
+        "AllergyIntolerance",
+        &[
+            "clinicalStatus",
+            "verificationStatus",
+            "type",
+            "category",
+            "criticality",
+            "code",
+            "patient",
+            "onsetDateTime",
+            "reaction",
+        ],
+    )?;
+    resolve_patient_ref(doc, bundle, node, "patient", pat_idx)?;
+
+    let mut al = Allergy::default();
+    let code_node = doc.get(node, "code").ok_or(malformed("AllergyIntolerance.code is required"))?;
+    al.code = parse_fhir_cc(doc, code_node, m, pool, codings)?;
+
+    if let Some(cs_node) = doc.get(node, "clinicalStatus") {
+        al.clinical_status = match parse_single_code_cc(doc, cs_node, ALLERGY_CLINICAL_SYSTEM)? {
+            "active" => 0,
+            "resolved" => 1,
+            "inactive" => 2,
+            _ => return Err(malformed("invalid AllergyIntolerance.clinicalStatus")),
+        };
+    }
+    if let Some(vs_node) = doc.get(node, "verificationStatus") {
+        al.verification_status = match parse_single_code_cc(doc, vs_node, ALLERGY_VER_SYSTEM)? {
+            "unconfirmed" => 1,
+            "confirmed" => 2,
+            "refuted" => 3,
+            _ => return Err(malformed("invalid AllergyIntolerance.verificationStatus")),
+        };
+    }
+    if let Some(ty) = doc.opt_str(node, "type", 16)? {
+        al.allergy_type = match ty {
+            "allergy" => 1,
+            "intolerance" => 2,
+            _ => return Err(malformed("invalid AllergyIntolerance.type")),
+        };
+    }
+    if let Some(cat_node) = opt_singleton_array(
+        doc,
+        node,
+        "category",
+        "AllergyIntolerance.category must have exactly 1 entry",
+    )? {
+        let cat = doc.as_str(cat_node).ok_or(malformed("AllergyIntolerance.category must be string"))?;
+        al.category = match cat {
+            "food" => 1,
+            "medication" => 2,
+            "environment" => 3,
+            "biologic" => 4,
+            _ => return Err(malformed("invalid AllergyIntolerance.category")),
+        };
+    }
+    if let Some(crit) = doc.opt_str(node, "criticality", 24)? {
+        al.criticality = match crit {
+            "low" => 1,
+            "high" => 2,
+            "unable-to-assess" => 3,
+            _ => return Err(malformed("invalid AllergyIntolerance.criticality")),
+        };
+    }
+    al.onset_date_time = parse_opt_date(doc, node, "onsetDateTime", m, pool)?;
+
+    if let Some(rx_node) = opt_singleton_array(
+        doc,
+        node,
+        "reaction",
+        "AllergyIntolerance.reaction must have exactly 1 entry",
+    )? {
+        check_keys(doc, rx_node, &["manifestation", "severity"])?;
+        let manif_node = req_singleton_array(
+            doc,
+            rx_node,
+            "manifestation",
+            "AllergyIntolerance.reaction.manifestation must have exactly 1 entry",
+        )?;
+        al.has_reaction = true;
+        al.manifestation = parse_fhir_cc(doc, manif_node, m, pool, codings)?;
+        if let Some(sev) = doc.opt_str(rx_node, "severity", 16)? {
+            al.reaction_severity = match sev {
+                "mild" => 1,
+                "moderate" => 2,
+                "severe" => 3,
+                _ => return Err(malformed("invalid AllergyIntolerance.reaction.severity")),
+            };
+        }
+    }
+    Ok(al)
+}
+
+fn parse_fhir_condition<M: Mem>(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    node: NodeId,
+    pat_idx: usize,
+    m: &mut M,
+    pool: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<Problem> {
+    check_ips_resource(
+        doc,
+        node,
+        "Condition",
+        &[
+            "clinicalStatus",
+            "verificationStatus",
+            "category",
+            "severity",
+            "code",
+            "subject",
+            "onsetDateTime",
+            "abatementDateTime",
+            "recordedDate",
+        ],
+    )?;
+    resolve_patient_ref(doc, bundle, node, "subject", pat_idx)?;
+
+    let cat_node = req_singleton_array(
+        doc,
+        node,
+        "category",
+        "Condition.category must have exactly 1 entry",
+    )?;
+    if parse_single_code_cc(doc, cat_node, COND_CATEGORY_SYSTEM)? != "problem-list-item" {
+        return Err(malformed("Condition.category must be problem-list-item"));
+    }
+
+    let mut pr = Problem::default();
+    let code_node = doc.get(node, "code").ok_or(malformed("Condition.code is required"))?;
+    pr.code = parse_fhir_cc(doc, code_node, m, pool, codings)?;
+
+    if let Some(cs_node) = doc.get(node, "clinicalStatus") {
+        pr.clinical_status = match parse_single_code_cc(doc, cs_node, COND_CLINICAL_SYSTEM)? {
+            "active" => 1,
+            "recurrence" => 2,
+            "relapse" => 3,
+            "inactive" => 4,
+            "remission" => 5,
+            "resolved" => 6,
+            _ => return Err(malformed("invalid Condition.clinicalStatus")),
+        };
+    }
+    if let Some(vs_node) = doc.get(node, "verificationStatus") {
+        pr.verification_status = match parse_single_code_cc(doc, vs_node, COND_VER_SYSTEM)? {
+            "unconfirmed" => 1,
+            "provisional" => 2,
+            "differential" => 3,
+            "confirmed" => 4,
+            "refuted" => 5,
+            _ => return Err(malformed("invalid Condition.verificationStatus")),
+        };
+    }
+    if let Some(sev_node) = doc.get(node, "severity") {
+        pr.severity = 4;
+        pr.severity_cc = parse_fhir_cc(doc, sev_node, m, pool, codings)?;
+    }
+    pr.onset_date_time = parse_opt_date(doc, node, "onsetDateTime", m, pool)?;
+    pr.abatement_date_time = parse_opt_date(doc, node, "abatementDateTime", m, pool)?;
+    pr.recorded_date = parse_opt_date(doc, node, "recordedDate", m, pool)?;
+
+    // FHIR R4 con-4: if abatementDateTime is present, clinicalStatus must be inactive, remission, or resolved.
+    if pr.abatement_date_time.kind != 0 && !matches!(pr.clinical_status, 4 | 5 | 6) {
+        return Err(malformed(
+            "Condition.abatementDateTime requires clinicalStatus inactive, remission, or resolved (con-4)",
+        ));
+    }
+    Ok(pr)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn parse_fhir_medication_entry<M: Mem>(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    node: NodeId,
+    pat_idx: usize,
+    accounted: &mut [u8],
+    m: &mut M,
+    pool: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<Medication> {
+    let rt = doc.req_str(node, "resourceType", 32)?;
+    let mut med = Medication::default();
+
+    let is_request = match rt {
+        "MedicationStatement" => false,
+        "MedicationRequest" => true,
+        _ => return Err(malformed("Medications section entry must be MedicationStatement or MedicationRequest")),
+    };
+    med.is_request = is_request;
+
+    if is_request {
+        check_ips_resource(
+            doc,
+            node,
+            "MedicationRequest",
+            &[
+                "status",
+                "intent",
+                "medicationCodeableConcept",
+                "medicationReference",
+                "subject",
+                "authoredOn",
+                "dosageInstruction",
+            ],
+        )?;
+        resolve_patient_ref(doc, bundle, node, "subject", pat_idx)?;
+        med.status = match doc.req_str(node, "status", 24)? {
+            "active" => 0,
+            "completed" => 1,
+            "stopped" => 3,
+            "on-hold" => 4,
+            "unknown" => 5,
+            _ => return Err(malformed("invalid MedicationRequest.status")),
+        };
+        med.intent = match doc.req_str(node, "intent", 16)? {
+            "order" => 0,
+            "plan" => 1,
+            _ => return Err(malformed("invalid MedicationRequest.intent")),
+        };
+        med.authored_on = parse_opt_date(doc, node, "authoredOn", m, pool)?;
+        if let Some(dos_node) = opt_singleton_array(
+            doc,
+            node,
+            "dosageInstruction",
+            "MedicationRequest.dosageInstruction must have exactly 1 entry",
+        )? {
+            med.dosage = parse_fhir_dosage(doc, dos_node, m, pool, codings)?;
+        }
+    } else {
+        check_ips_resource(
+            doc,
+            node,
+            "MedicationStatement",
+            &[
+                "status",
+                "medicationCodeableConcept",
+                "medicationReference",
+                "subject",
+                "effectiveDateTime",
+                "_effectiveDateTime",
+                "effectivePeriod",
+                "note",
+                "dosage",
+            ],
+        )?;
+        resolve_patient_ref(doc, bundle, node, "subject", pat_idx)?;
+        med.status = match doc.req_str(node, "status", 24)? {
+            "active" => 0,
+            "completed" => 1,
+            "intended" => 2,
+            "stopped" => 3,
+            "on-hold" => 4,
+            "unknown" => 5,
+            "not-taken" => 6,
+            _ => return Err(malformed("invalid MedicationStatement.status")),
+        };
+
+        let mut eff_count = 0u8;
+        if let Some(edt) = doc.opt_str(node, "effectiveDateTime", 64)? {
+            med.effective.kind = 1;
+            med.effective.dt = parse_date_str(m, pool, edt)?;
+            eff_count += 1;
+        }
+        if let Some(ep_node) = doc.get(node, "effectivePeriod") {
+            med.effective.kind = 2;
+            med.effective.period = parse_fhir_period(doc, ep_node, m, pool)?;
+            eff_count += 1;
+        }
+        if let Some(dar_node) = doc.get(node, "_effectiveDateTime") {
+            check_dar_unknown_ext(doc, dar_node)?;
+            med.effective.kind = 0;
+            eff_count += 1;
+        }
+        if eff_count != 1 {
+            return Err(malformed(
+                "MedicationStatement requires exactly one of effectiveDateTime, effectivePeriod, or _effectiveDateTime (DAR unknown)",
+            ));
+        }
+
+        if let Some(note_node) = opt_singleton_array(
+            doc,
+            node,
+            "note",
+            "MedicationStatement.note must have exactly 1 entry",
+        )? {
+            let txt = parse_annotation(doc, note_node, MAX_STR_LEN)?;
+            med.has_note = true;
+            med.note = push_model_str(m, pool, txt, MAX_STR_LEN)?;
+        }
+        if let Some(dos_node) = opt_singleton_array(
+            doc,
+            node,
+            "dosage",
+            "MedicationStatement.dosage must have exactly 1 entry",
+        )? {
+            med.dosage = parse_fhir_dosage(doc, dos_node, m, pool, codings)?;
+        }
+    }
+
+    let med_cc_opt = doc.get(node, "medicationCodeableConcept");
+    let med_ref_opt = doc.get(node, "medicationReference");
+    match (med_cc_opt, med_ref_opt) {
+        (Some(cc_node), None) => {
+            med.is_med_resource = false;
+            med.medication = parse_fhir_cc(doc, cc_node, m, pool, codings)?;
+        }
+        (None, Some(ref_node)) => {
+            med.is_med_resource = true;
+            let ref_s = parse_reference(doc, ref_node)?;
+            let med_idx = bundle
+                .resolve_ref(doc, ref_s)
+                .ok_or(malformed("dangling medicationReference"))?;
+            let med_entry = bundle.entry(med_idx).ok_or(malformed("missing Medication entry"))?;
+            check_ips_resource(doc, med_entry.resource, "Medication", &["code", "form"])?;
+            let mcode_node = doc
+                .get(med_entry.resource, "code")
+                .ok_or(malformed("Medication.code is required"))?;
+            med.medication = parse_fhir_cc(doc, mcode_node, m, pool, codings)?;
+            if let Some(form_node) = doc.get(med_entry.resource, "form") {
+                med.has_form = true;
+                med.form = parse_fhir_cc(doc, form_node, m, pool, codings)?;
+            }
+            if let Some(slot) = accounted.get_mut(med_idx) {
+                *slot = 1;
+            }
+        }
+        _ => {
+            return Err(malformed(
+                "MedicationStatement/MedicationRequest requires exactly one of medicationCodeableConcept or medicationReference",
+            ));
+        }
+    }
+    Ok(med)
+}
+
+fn parse_fhir_immunization<M: Mem>(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    node: NodeId,
+    pat_idx: usize,
+    m: &mut M,
+    pool: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<Immunization> {
+    check_ips_resource(
+        doc,
+        node,
+        "Immunization",
+        &["status", "vaccineCode", "patient", "occurrenceDateTime", "lotNumber"],
+    )?;
+    resolve_patient_ref(doc, bundle, node, "patient", pat_idx)?;
+    let status = match doc.req_str(node, "status", 24)? {
+        "completed" => 0,
+        "not-done" => 1,
+        _ => return Err(malformed("invalid Immunization.status")),
+    };
+    let vc_node = doc.get(node, "vaccineCode").ok_or(malformed("Immunization.vaccineCode is required"))?;
+    let vaccine_code = parse_fhir_cc(doc, vc_node, m, pool, codings)?;
+    let occurrence_date_time = parse_req_date(doc, node, "occurrenceDateTime", m, pool)?;
+    let (has_lot, lot_number) = if let Some(lot) = doc.opt_str(node, "lotNumber", 64)? {
+        (true, push_model_str(m, pool, lot, 64)?)
+    } else {
+        (false, StrRef::EMPTY)
+    };
+    Ok(Immunization { vaccine_code, occurrence_date_time, status, has_lot, lot_number })
+}
+
+fn parse_fhir_procedure<M: Mem>(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    node: NodeId,
+    pat_idx: usize,
+    m: &mut M,
+    pool: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<Procedure> {
+    check_ips_resource(
+        doc,
+        node,
+        "Procedure",
+        &["status", "code", "subject", "performedDateTime"],
+    )?;
+    resolve_patient_ref(doc, bundle, node, "subject", pat_idx)?;
+    let status = match doc.req_str(node, "status", 24)? {
+        "completed" => 0,
+        "preparation" => 1,
+        "in-progress" => 2,
+        "not-done" => 3,
+        "on-hold" => 4,
+        "stopped" => 5,
+        "unknown" => 6,
+        _ => return Err(malformed("invalid Procedure.status")),
+    };
+    let code_node = doc.get(node, "code").ok_or(malformed("Procedure.code is required"))?;
+    let code = parse_fhir_cc(doc, code_node, m, pool, codings)?;
+    let performed_date_time = parse_req_date(doc, node, "performedDateTime", m, pool)?;
+    Ok(Procedure { code, performed_date_time, status })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn parse_fhir_device_use<M: Mem>(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    node: NodeId,
+    pat_idx: usize,
+    accounted: &mut [u8],
+    m: &mut M,
+    pool: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<MedicalDevice> {
+    check_ips_resource(
+        doc,
+        node,
+        "DeviceUseStatement",
+        &["status", "subject", "timingDateTime", "_timingDateTime", "timingPeriod", "device"],
+    )?;
+    resolve_patient_ref(doc, bundle, node, "subject", pat_idx)?;
+    let status = match doc.req_str(node, "status", 24)? {
+        "active" => 0,
+        "completed" => 1,
+        "intended" => 2,
+        "stopped" => 3,
+        "on-hold" => 4,
+        _ => return Err(malformed("invalid DeviceUseStatement.status")),
+    };
+
+    let mut timing = TimingChoice::default();
+    let mut t_count = 0u8;
+    if let Some(tdt) = doc.opt_str(node, "timingDateTime", 64)? {
+        timing.kind = 1;
+        timing.dt = parse_date_str(m, pool, tdt)?;
+        t_count += 1;
+    }
+    if let Some(tp_node) = doc.get(node, "timingPeriod") {
+        timing.kind = 2;
+        timing.period = parse_fhir_period(doc, tp_node, m, pool)?;
+        t_count += 1;
+    }
+    if let Some(dar_node) = doc.get(node, "_timingDateTime") {
+        check_dar_unknown_ext(doc, dar_node)?;
+        timing.kind = 0;
+        t_count += 1;
+    }
+    if t_count != 1 {
+        return Err(malformed(
+            "DeviceUseStatement requires exactly one of timingDateTime, timingPeriod, or _timingDateTime (DAR unknown)",
+        ));
+    }
+
+    let dev_ref_node = doc.get(node, "device").ok_or(malformed("DeviceUseStatement.device is required"))?;
+    let dev_ref = parse_reference(doc, dev_ref_node)?;
+    let dev_idx = bundle
+        .resolve_ref(doc, dev_ref)
+        .ok_or(malformed("dangling DeviceUseStatement.device reference"))?;
+    let dev_entry = bundle.entry(dev_idx).ok_or(malformed("missing Device entry"))?;
+    check_ips_resource(doc, dev_entry.resource, "Device", &["type", "patient"])?;
+    resolve_patient_ref(doc, bundle, dev_entry.resource, "patient", pat_idx)?;
+    let type_node = doc.get(dev_entry.resource, "type").ok_or(malformed("Device.type is required"))?;
+    let device_type = parse_fhir_cc(doc, type_node, m, pool, codings)?;
+    if let Some(slot) = accounted.get_mut(dev_idx) {
+        *slot = 1;
+    }
+
+    Ok(MedicalDevice { device_type, status, timing })
+}
+
+fn parse_fhir_consent<M: Mem>(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    node: NodeId,
+    pat_idx: usize,
+    m: &mut M,
+    pool: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<AdvanceDirective> {
+    check_ips_resource(
+        doc,
+        node,
+        "Consent",
+        &["status", "scope", "category", "patient", "dateTime", "policyRule"],
+    )?;
+    resolve_patient_ref(doc, bundle, node, "patient", pat_idx)?;
+    let status = match doc.req_str(node, "status", 24)? {
+        "active" => 0,
+        "draft" => 1,
+        "proposed" => 2,
+        "rejected" => 3,
+        "inactive" => 4,
+        _ => return Err(malformed("invalid Consent.status")),
+    };
+    let scope_node = doc.get(node, "scope").ok_or(malformed("Consent.scope is required"))?;
+    if parse_single_code_cc(doc, scope_node, CONSENT_SCOPE_SYSTEM)? != "adr" {
+        return Err(malformed("Consent.scope must be adr"));
+    }
+    let cat_node = req_singleton_array(
+        doc,
+        node,
+        "category",
+        "Consent.category must have exactly 1 entry",
+    )?;
+    let category = parse_fhir_cc(doc, cat_node, m, pool, codings)?;
+    let date_time = parse_opt_date(doc, node, "dateTime", m, pool)?;
+
+    let pr_node = doc.get(node, "policyRule").ok_or(malformed("Consent.policyRule is required"))?;
+    let pr_cc = parse_fhir_cc(doc, pr_node, m, pool, codings)?;
+    let is_default_policy = pr_cc.coding_len == 0
+        && pr_cc.has_text
+        && pool.slice_ref(pr_cc.text) == DEFAULT_AD_POLICY_TEXT;
+    let (has_policy_rule, policy_rule) = if is_default_policy {
+        (false, CodeableConcept::default())
+    } else {
+        (true, pr_cc)
+    };
+
+    Ok(AdvanceDirective { category, status, date_time, has_policy_rule, policy_rule })
+}
+
+fn parse_fhir_flag<M: Mem>(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    node: NodeId,
+    pat_idx: usize,
+    m: &mut M,
+    pool: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<Alert> {
+    check_ips_resource(doc, node, "Flag", &["status", "code", "subject", "period"])?;
+    resolve_patient_ref(doc, bundle, node, "subject", pat_idx)?;
+    if doc.req_str(node, "status", 16)? != "active" {
+        return Err(malformed("Flag.status must be \"active\""));
+    }
+    let code_node = doc.get(node, "code").ok_or(malformed("Flag.code is required"))?;
+    let code = parse_fhir_cc(doc, code_node, m, pool, codings)?;
+    let period = if let Some(p_node) = doc.get(node, "period") {
+        parse_fhir_period(doc, p_node, m, pool)?
+    } else {
+        Period::default()
+    };
+    Ok(Alert { code, period })
+}
+
+fn parse_empty_reason_cc(doc: &JsonDoc, node: NodeId) -> R<u8> {
+    match parse_single_code_cc(doc, node, LIST_EMPTY_SYSTEM)? {
+        "nilknown" => Ok(0),
+        "unavailable" => Ok(1),
+        "notasked" => Ok(2),
+        "closed" => Ok(3),
+        _ => Err(malformed("invalid Composition.section.emptyReason")),
     }
 }
 
+fn classify_section_code(doc: &JsonDoc, code_node: NodeId) -> R<usize> {
+    let pcc = parse_codeable_concept(doc, code_node, MAX_CODINGS_PER_CC, MAX_STR_LEN)?;
+    for i in 0..pcc.coding_len() {
+        if let Some(c) = pcc.coding(doc, i) {
+            if c.system == Some(LOINC_SYSTEM) {
+                match c.code {
+                    Some("48765-2") => return Ok(0),  // Allergies (mandatory)
+                    Some("10160-0") => return Ok(1),  // Medications (mandatory)
+                    Some("11450-4") => return Ok(2),  // Problems (mandatory)
+                    Some("11369-6") => return Ok(3),  // Immunizations
+                    Some("47519-4") => return Ok(4),  // Procedures
+                    Some("30954-2") => return Ok(5),  // Diagnostic Results
+                    Some("8716-3") => return Ok(6),   // Vital Signs
+                    Some("46264-8") => return Ok(7),  // Medical Devices
+                    Some("29762-2") => return Ok(8),  // Social History
+                    Some("10162-6") => return Ok(9),  // Pregnancy
+                    Some("42348-3") => return Ok(10), // Advance Directives
+                    Some("104605-1") => return Ok(11), // Alerts
+                    _ => {}
+                }
+            }
+        }
+    }
+    Err(malformed("unsupported Composition.section.code"))
+}
+
+fn mark_entry_once(accounted: &mut [u8], idx: usize) -> R<()> {
+    let slot = accounted
+        .get_mut(idx)
+        .ok_or(malformed("entry index out of bounds"))?;
+    if *slot != 0 {
+        return Err(malformed("duplicate or conflicting Bundle.entry reference"));
+    }
+    *slot = 1;
+    Ok(())
+}
+
 pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
+    let doc = JsonDoc::parse(m, input)?;
     let mut pool = Buf::new(m, 2048)?;
     let mut codings = Av::with_cap(m, 32)?;
     let mut givens = Av::with_cap(m, 8)?;
@@ -809,6 +1438,14 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
     let mut advance_directives = Av::empty();
     let mut alerts = Av::empty();
 
+    let card = parse_card_input(&doc, doc.root, m, &mut pool, true)?;
+    let (bundle_opt, shlink) = match card {
+        CardInput::BundleOnly(b) => (Some(b), ShlInput::default()),
+        CardInput::BundleAndShlink(b, s) => (Some(b), s),
+        CardInput::ShlinkOnly(s) => (None, s),
+    };
+
+    let mut has_clinical = false;
     let mut has_bundle_identifier = false;
     let mut has_bundle_identifier_system = false;
     let mut bundle_identifier_system = StrRef::EMPTY;
@@ -818,829 +1455,466 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
     let mut author = Organization::default();
     let mut custodian = Organization::default();
     let mut date = CompactDate::default();
-    let mut shlink = ShlInput::default();
-
     let mut empty_reason_allergies = 0u8;
     let mut empty_reason_medications = 0u8;
     let mut empty_reason_problems = 0u8;
-    let mut has_er_allergies = false;
-    let mut has_er_medications = false;
-    let mut has_er_problems = false;
 
-    let mut has_patient = false;
-    let mut has_author = false;
-    let mut has_date = false;
-    let mut any_clinical = false;
+    if let Some(bundle_node) = bundle_opt {
+        has_clinical = true;
+        let bundle = parse_bundle_envelope(&doc, m, bundle_node, "document", true, true)?;
+        check_no_meta_tag(&doc, bundle_node)?;
 
-    let mut jr = JsonReader::new(input);
-    jr.read_object(|r, key| {
-        if key == b"shlink" {
-            if !r.eat_null()? {
-                shlink = parse_shlink_json(r, m, &mut pool)?;
+        if let Some(ident_node) = bundle.identifier {
+            let (sys_opt, val) = parse_identifier(&doc, ident_node, MAX_STR_LEN)?;
+            has_bundle_identifier = true;
+            bundle_identifier_value = push_model_str(m, &mut pool, val, MAX_STR_LEN)?;
+            if let Some(sys) = sys_opt {
+                has_bundle_identifier_system = true;
+                bundle_identifier_system = push_model_str(m, &mut pool, sys, MAX_STR_LEN)?;
             }
-        } else if key == b"identifier" {
-            if !r.eat_null()? {
-                let (val, has_sys, sys) = parse_identifier(r, m, &mut pool)?;
-                has_bundle_identifier = true;
-                bundle_identifier_value = val;
-                has_bundle_identifier_system = has_sys;
-                bundle_identifier_system = sys;
-                any_clinical = true;
-            }
-        } else if key == b"timestamp" {
-            if !r.eat_null()? {
-                let ts = parse_opt_date(r, m, &mut pool)?;
-                if ts.kind != 0 {
-                    timestamp = ts;
-                }
-                any_clinical = true;
-            }
-        } else if key == b"patient" {
-            if !r.eat_null()? {
-                patient = parse_patient(r, m, &mut pool, &mut givens)?;
-                has_patient = true;
-                any_clinical = true;
-            }
-        } else if key == b"author" {
-            if !r.eat_null()? {
-                author = parse_org(r, m, &mut pool)?;
-                has_author = true;
-                any_clinical = true;
-            }
-        } else if key == b"custodian" {
-            if !r.eat_null()? {
-                custodian = parse_org(r, m, &mut pool)?;
-                any_clinical = true;
-            }
-        } else if key == b"date" {
-            if !r.eat_null()? {
-                date = parse_opt_date(r, m, &mut pool)?;
-                has_date = date.kind != 0;
-                any_clinical = true;
-            }
-        } else if key == b"emptyReasons" {
-            if !r.eat_null()? {
-                any_clinical = true;
-                r.read_object(|rr, k| {
-                    if k == b"allergies" {
-                        if !rr.eat_null()? {
-                            empty_reason_allergies = parse_empty_reason(rr)?;
-                            has_er_allergies = true;
-                        }
-                    } else if k == b"medications" {
-                        if !rr.eat_null()? {
-                            empty_reason_medications = parse_empty_reason(rr)?;
-                            has_er_medications = true;
-                        }
-                    } else if k == b"problems" {
-                        if !rr.eat_null()? {
-                            empty_reason_problems = parse_empty_reason(rr)?;
-                            has_er_problems = true;
-                        }
-                    } else {
-                        return Err(malformed("unknown field in emptyReasons"));
-                    }
-                    Ok(())
-                })?;
-            }
-        } else if key == b"problems" {
-            if !r.eat_null()? {
-                any_clinical = true;
-                r.read_array(|ar| {
-                    if problems.n >= MAX_PROBLEMS {
-                        return Err(limit("too many problems"));
-                    }
-                    let mut pr = Problem::default();
-                    let mut has_code = false;
-                    ar.read_object(|rr, k| {
-                        if k == b"code" {
-                            pr.code = parse_cc(rr, m, &mut pool, &mut codings)?;
-                            has_code = true;
-                        } else if k == b"clinicalStatus" {
-                            if !rr.eat_null()? {
-                                let mut t = [0u8; 24];
-                                pr.clinical_status = match rr.parse_key(&mut t)? {
-                                    b"active" => 1,
-                                    b"recurrence" => 2,
-                                    b"relapse" => 3,
-                                    b"inactive" => 4,
-                                    b"remission" => 5,
-                                    b"resolved" => 6,
-                                    _ => return Err(malformed("invalid Condition.clinicalStatus")),
-                                };
-                            }
-                        } else if k == b"verificationStatus" {
-                            if !rr.eat_null()? {
-                                let mut t = [0u8; 24];
-                                pr.verification_status = match rr.parse_key(&mut t)? {
-                                    b"unconfirmed" => 1,
-                                    b"provisional" => 2,
-                                    b"differential" => 3,
-                                    b"confirmed" => 4,
-                                    b"refuted" => 5,
-                                    _ => {
-                                        return Err(malformed("invalid Condition.verificationStatus"))
-                                    }
-                                };
-                            }
-                        } else if k == b"severity" {
-                            if !rr.eat_null()? {
-                                pr.severity = 4;
-                                pr.severity_cc = parse_cc(rr, m, &mut pool, &mut codings)?;
-                            }
-                        } else if k == b"onsetDateTime" {
-                            pr.onset_date_time = parse_opt_date(rr, m, &mut pool)?;
-                        } else if k == b"abatementDateTime" {
-                            pr.abatement_date_time = parse_opt_date(rr, m, &mut pool)?;
-                        } else if k == b"recordedDate" {
-                            pr.recorded_date = parse_opt_date(rr, m, &mut pool)?;
-                        } else {
-                            return Err(malformed("unknown field in Condition"));
-                        }
-                        Ok(())
-                    })?;
-                    if !has_code {
-                        return Err(malformed("Condition.code is required"));
-                    }
-                    // FHIR R4 con-4: if abatementDateTime is present, clinicalStatus must be inactive, remission, or resolved.
-                    if pr.abatement_date_time.kind != 0 && !matches!(pr.clinical_status, 4 | 5 | 6)
-                    {
-                        return Err(malformed(
-                            "Condition.abatementDateTime requires clinicalStatus inactive, remission, or resolved (con-4)",
-                        ));
-                    }
-                    problems.push(m, pr)
-                })?;
-            }
-        } else if key == b"allergies" {
-            if !r.eat_null()? {
-                any_clinical = true;
-                r.read_array(|ar| {
-                    if allergies.n >= MAX_ALLERGIES {
-                        return Err(limit("too many allergies"));
-                    }
-                    let mut al = Allergy::default();
-                    let mut has_code = false;
-                    ar.read_object(|rr, k| {
-                        if k == b"code" {
-                            al.code = parse_cc(rr, m, &mut pool, &mut codings)?;
-                            has_code = true;
-                        } else if k == b"clinicalStatus" {
-                            if !rr.eat_null()? {
-                                let mut t = [0u8; 16];
-                                al.clinical_status = match rr.parse_key(&mut t)? {
-                                    b"active" => 0,
-                                    b"resolved" => 1,
-                                    b"inactive" => 2,
-                                    _ => {
-                                        return Err(malformed(
-                                            "invalid AllergyIntolerance.clinicalStatus",
-                                        ))
-                                    }
-                                };
-                            }
-                        } else if k == b"verificationStatus" {
-                            if !rr.eat_null()? {
-                                let mut t = [0u8; 24];
-                                al.verification_status = match rr.parse_key(&mut t)? {
-                                    b"unconfirmed" => 1,
-                                    b"confirmed" => 2,
-                                    b"refuted" => 3,
-                                    _ => {
-                                        return Err(malformed(
-                                            "invalid AllergyIntolerance.verificationStatus",
-                                        ))
-                                    }
-                                };
-                            }
-                        } else if k == b"type" {
-                            if !rr.eat_null()? {
-                                let mut t = [0u8; 16];
-                                al.allergy_type = match rr.parse_key(&mut t)? {
-                                    b"allergy" => 1,
-                                    b"intolerance" => 2,
-                                    _ => return Err(malformed("invalid AllergyIntolerance.type")),
-                                };
-                            }
-                        } else if k == b"category" {
-                            if !rr.eat_null()? {
-                                al.category = read_singleton_array(
-                                    rr,
-                                    "AllergyIntolerance.category must have exactly 1 entry",
-                                    |cr| {
-                                        let mut t = [0u8; 16];
-                                        match cr.parse_key(&mut t)? {
-                                            b"food" => Ok(1),
-                                            b"medication" => Ok(2),
-                                            b"environment" => Ok(3),
-                                            b"biologic" => Ok(4),
-                                            _ => Err(malformed(
-                                                "invalid AllergyIntolerance.category",
-                                            )),
-                                        }
-                                    },
-                                )?;
-                            }
-                        } else if k == b"criticality" {
-                            if !rr.eat_null()? {
-                                let mut t = [0u8; 24];
-                                al.criticality = match rr.parse_key(&mut t)? {
-                                    b"low" => 1,
-                                    b"high" => 2,
-                                    b"unable-to-assess" => 3,
-                                    _ => {
-                                        return Err(malformed(
-                                            "invalid AllergyIntolerance.criticality",
-                                        ))
-                                    }
-                                };
-                            }
-                        } else if k == b"reaction" {
-                            if !rr.eat_null()? {
-                                let (manif, sev) = read_singleton_array(
-                                    rr,
-                                    "AllergyIntolerance.reaction must have exactly 1 entry",
-                                    |rxr| {
-                                        let mut m_cc = CodeableConcept::default();
-                                        let mut got_m = false;
-                                        let mut r_sev = 0u8;
-                                        rxr.read_object(|xr, xk| {
-                                            if xk == b"manifestation" {
-                                                m_cc = read_singleton_array(
-                                                    xr,
-                                                    "AllergyReaction.manifestation must have exactly 1 entry",
-                                                    |mr| parse_cc(mr, m, &mut pool, &mut codings),
-                                                )?;
-                                                got_m = true;
-                                            } else if xk == b"severity" {
-                                                if !xr.eat_null()? {
-                                                    let mut t = [0u8; 16];
-                                                    r_sev = match xr.parse_key(&mut t)? {
-                                                        b"mild" => 1,
-                                                        b"moderate" => 2,
-                                                        b"severe" => 3,
-                                                        _ => {
-                                                            return Err(malformed(
-                                                                "invalid AllergyReaction.severity",
-                                                            ))
-                                                        }
-                                                    };
-                                                }
-                                            } else {
-                                                return Err(malformed(
-                                                    "unknown field in AllergyReaction",
-                                                ));
-                                            }
-                                            Ok(())
-                                        })?;
-                                        if !got_m {
-                                            return Err(malformed(
-                                                "AllergyReaction.manifestation is required",
-                                            ));
-                                        }
-                                        Ok((m_cc, r_sev))
-                                    },
-                                )?;
-                                al.has_reaction = true;
-                                al.manifestation = manif;
-                                al.reaction_severity = sev;
-                            }
-                        } else if k == b"onsetDateTime" {
-                            al.onset_date_time = parse_opt_date(rr, m, &mut pool)?;
-                        } else {
-                            return Err(malformed("unknown field in AllergyIntolerance"));
-                        }
-                        Ok(())
-                    })?;
-                    if !has_code {
-                        return Err(malformed("AllergyIntolerance.code is required"));
-                    }
-                    allergies.push(m, al)
-                })?;
-            }
-        } else if key == b"medications" {
-            if !r.eat_null()? {
-                any_clinical = true;
-                r.read_array(|ar| {
-                    if medications.n >= MAX_MEDS {
-                        return Err(limit("too many medications"));
-                    }
-                    let mut med = Medication::default();
-                    let mut has_med_cc = false;
-                    let mut has_med_res = false;
-                    let mut has_intent = false;
-                    let mut has_eff_dt = false;
-                    let mut has_eff_per = false;
-                    let mut has_authored = false;
-                    let mut has_dosage_stmt = false;
-                    let mut has_dosage_req = false;
-                    let mut has_note = false;
-                    ar.read_object(|rr, k| {
-                        if k == b"resourceType" {
-                            if !rr.eat_null()? {
-                                let mut t = [0u8; 32];
-                                med.is_request = match rr.parse_key(&mut t)? {
-                                    b"MedicationStatement" => false,
-                                    b"MedicationRequest" => true,
-                                    _ => return Err(malformed("invalid MedicationEntry.resourceType")),
-                                };
-                            }
-                        } else if k == b"intent" {
-                            if !rr.eat_null()? {
-                                let mut t = [0u8; 16];
-                                med.intent = match rr.parse_key(&mut t)? {
-                                    b"order" => 0,
-                                    b"plan" => 1,
-                                    _ => return Err(malformed("invalid MedicationRequest.intent")),
-                                };
-                                has_intent = true;
-                            }
-                        } else if k == b"medicationCodeableConcept" {
-                            if !rr.eat_null()? {
-                                med.medication = parse_cc(rr, m, &mut pool, &mut codings)?;
-                                med.is_med_resource = false;
-                                has_med_cc = true;
-                            }
-                        } else if k == b"medication" {
-                            if !rr.eat_null()? {
-                                let mut got_code = false;
-                                rr.read_object(|mr, mk| {
-                                    if mk == b"code" {
-                                        med.medication = parse_cc(mr, m, &mut pool, &mut codings)?;
-                                        got_code = true;
-                                    } else if mk == b"form" {
-                                        if !mr.eat_null()? {
-                                            med.form = parse_cc(mr, m, &mut pool, &mut codings)?;
-                                            med.has_form = true;
-                                        }
-                                    } else {
-                                        return Err(malformed("unknown field in MedicationResource"));
-                                    }
-                                    Ok(())
-                                })?;
-                                if !got_code {
-                                    return Err(malformed("MedicationResource.code is required"));
-                                }
-                                med.is_med_resource = true;
-                                has_med_res = true;
-                            }
-                        } else if k == b"status" {
-                            if !rr.eat_null()? {
-                                let mut t = [0u8; 24];
-                                med.status = match rr.parse_key(&mut t)? {
-                                    b"active" => 0,
-                                    b"completed" => 1,
-                                    b"intended" => 2,
-                                    b"stopped" => 3,
-                                    b"on-hold" => 4,
-                                    b"unknown" => 5,
-                                    b"not-taken" => 6,
-                                    _ => return Err(malformed("invalid medication status")),
-                                };
-                            }
-                        } else if k == b"effectiveDateTime" {
-                            if !rr.eat_null()? {
-                                let d = parse_opt_date(rr, m, &mut pool)?;
-                                if d.kind != 0 {
-                                    med.effective.kind = 1;
-                                    med.effective.dt = d;
-                                    has_eff_dt = true;
-                                }
-                            }
-                        } else if k == b"effectivePeriod" {
-                            if !rr.eat_null()? {
-                                med.effective.kind = 2;
-                                med.effective.period = parse_period(rr, m, &mut pool)?;
-                                has_eff_per = true;
-                            }
-                        } else if k == b"authoredOn" {
-                            if !rr.eat_null()? {
-                                let d = parse_opt_date(rr, m, &mut pool)?;
-                                if d.kind != 0 {
-                                    med.authored_on = d;
-                                    has_authored = true;
-                                }
-                            }
-                        } else if k == b"dosage" {
-                            if !rr.eat_null()? {
-                                med.dosage = read_singleton_array(
-                                    rr,
-                                    "MedicationStatement.dosage must have exactly 1 entry",
-                                    |dr| parse_dosage(dr, m, &mut pool, &mut codings),
-                                )?;
-                                has_dosage_stmt = true;
-                            }
-                        } else if k == b"dosageInstruction" {
-                            if !rr.eat_null()? {
-                                med.dosage = read_singleton_array(
-                                    rr,
-                                    "MedicationRequest.dosageInstruction must have exactly 1 entry",
-                                    |dr| parse_dosage(dr, m, &mut pool, &mut codings),
-                                )?;
-                                has_dosage_req = true;
-                            }
-                        } else if k == b"note" {
-                            if !rr.eat_null()? {
-                                let note_s = read_singleton_array(
-                                    rr,
-                                    "MedicationStatement.note must have exactly 1 entry",
-                                    |nr| {
-                                        let mut txt = StrRef::EMPTY;
-                                        let mut got = false;
-                                        nr.read_object(|ar2, ak| {
-                                            if ak == b"text" {
-                                                let s = ar2.parse_str(m, &mut pool, MAX_STR_LEN)?;
-                                                if s.is_empty() {
-                                                    return Err(malformed(
-                                                        "Annotation.text must not be empty",
-                                                    ));
-                                                }
-                                                txt = s;
-                                                got = true;
-                                            } else {
-                                                return Err(malformed(
-                                                    "unknown field in Annotation",
-                                                ));
-                                            }
-                                            Ok(())
-                                        })?;
-                                        if !got {
-                                            return Err(malformed("Annotation requires text"));
-                                        }
-                                        Ok(txt)
-                                    },
-                                )?;
-                                med.has_note = true;
-                                med.note = note_s;
-                                has_note = true;
-                            }
-                        } else {
-                            return Err(malformed("unknown field in MedicationEntry"));
-                        }
-                        Ok(())
-                    })?;
-                    if has_med_cc == has_med_res {
-                        return Err(malformed(
-                            "MedicationEntry requires exactly one of medicationCodeableConcept or medication",
-                        ));
-                    }
-                    if med.is_request {
-                        if has_eff_dt || has_eff_per || has_dosage_stmt || has_note {
-                            return Err(malformed(
-                                "MedicationRequest cannot have effectiveDateTime, effectivePeriod, dosage, or note",
-                            ));
-                        }
-                        if matches!(med.status, 2 | 6) {
-                            return Err(malformed(
-                                "MedicationRequest status cannot be intended or not-taken",
-                            ));
-                        }
-                    } else {
-                        if has_intent || has_authored || has_dosage_req {
-                            return Err(malformed(
-                                "MedicationStatement cannot have intent, authoredOn, or dosageInstruction",
-                            ));
-                        }
-                        if has_eff_dt && has_eff_per {
-                            return Err(malformed(
-                                "MedicationStatement effectiveDateTime and effectivePeriod are mutually exclusive",
-                            ));
-                        }
-                    }
-                    medications.push(m, med)
-                })?;
-            }
-        } else if key == b"immunizations" {
-            if !r.eat_null()? {
-                any_clinical = true;
-                r.read_array(|ar| {
-                    if immunizations.n >= MAX_IMMS {
-                        return Err(limit("too many immunizations"));
-                    }
-                    let mut im = Immunization::default();
-                    let mut has_vax = false;
-                    let mut has_d = false;
-                    ar.read_object(|rr, k| {
-                        if k == b"vaccineCode" {
-                            im.vaccine_code = parse_cc(rr, m, &mut pool, &mut codings)?;
-                            has_vax = true;
-                        } else if k == b"occurrenceDateTime" {
-                            im.occurrence_date_time = parse_opt_date(rr, m, &mut pool)?;
-                            has_d = im.occurrence_date_time.kind != 0;
-                        } else if k == b"status" {
-                            if !rr.eat_null()? {
-                                let mut t = [0u8; 24];
-                                im.status = match rr.parse_key(&mut t)? {
-                                    b"completed" => 0,
-                                    b"not-done" => 1,
-                                    _ => return Err(malformed("invalid Immunization.status")),
-                                };
-                            }
-                        } else if k == b"lotNumber" {
-                            if !rr.eat_null()? {
-                                let s = rr.parse_str(m, &mut pool, 64)?;
-                                if !s.is_empty() {
-                                    im.has_lot = true;
-                                    im.lot_number = s;
-                                }
-                            }
-                        } else {
-                            return Err(malformed("unknown field in Immunization"));
-                        }
-                        Ok(())
-                    })?;
-                    if !has_vax || !has_d {
-                        return Err(malformed(
-                            "Immunization requires vaccineCode and occurrenceDateTime",
-                        ));
-                    }
-                    immunizations.push(m, im)
-                })?;
-            }
-        } else if key == b"procedures" {
-            if !r.eat_null()? {
-                any_clinical = true;
-                r.read_array(|ar| {
-                    if procedures.n >= MAX_PROCS {
-                        return Err(limit("too many procedures"));
-                    }
-                    let mut pr = Procedure::default();
-                    let mut has_code = false;
-                    let mut has_d = false;
-                    ar.read_object(|rr, k| {
-                        if k == b"code" {
-                            pr.code = parse_cc(rr, m, &mut pool, &mut codings)?;
-                            has_code = true;
-                        } else if k == b"performedDateTime" {
-                            pr.performed_date_time = parse_opt_date(rr, m, &mut pool)?;
-                            has_d = pr.performed_date_time.kind != 0;
-                        } else if k == b"status" {
-                            if !rr.eat_null()? {
-                                let mut t = [0u8; 24];
-                                pr.status = match rr.parse_key(&mut t)? {
-                                    b"completed" => 0,
-                                    b"preparation" => 1,
-                                    b"in-progress" => 2,
-                                    b"not-done" => 3,
-                                    b"on-hold" => 4,
-                                    b"stopped" => 5,
-                                    b"unknown" => 6,
-                                    _ => return Err(malformed("invalid Procedure.status")),
-                                };
-                            }
-                        } else {
-                            return Err(malformed("unknown field in Procedure"));
-                        }
-                        Ok(())
-                    })?;
-                    if !has_code || !has_d {
-                        return Err(malformed("Procedure requires code and performedDateTime"));
-                    }
-                    procedures.push(m, pr)
-                })?;
-            }
-        } else if key == b"results" {
-            if !r.eat_null()? {
-                any_clinical = true;
-                r.read_array(|ar| {
-                    if results.n >= MAX_RESULTS {
-                        return Err(limit("too many results"));
-                    }
-                    let obs = parse_result_obs(
-                        ar,
-                        m,
-                        &mut pool,
-                        &mut codings,
-                        &mut components,
-                        ObsSection::Result,
-                    )?;
-                    results.push(m, obs)
-                })?;
-            }
-        } else if key == b"vitalSigns" {
-            if !r.eat_null()? {
-                any_clinical = true;
-                r.read_array(|ar| {
-                    if vital_signs.n >= MAX_VITALS {
-                        return Err(limit("too many vitalSigns"));
-                    }
-                    let obs = parse_result_obs(
-                        ar,
-                        m,
-                        &mut pool,
-                        &mut codings,
-                        &mut components,
-                        ObsSection::VitalSign,
-                    )?;
-                    vital_signs.push(m, obs)
-                })?;
-            }
-        } else if key == b"devices" {
-            if !r.eat_null()? {
-                any_clinical = true;
-                r.read_array(|ar| {
-                    if devices.n >= MAX_DEVICES {
-                        return Err(limit("too many devices"));
-                    }
-                    let mut dv = MedicalDevice::default();
-                    let mut has_device = false;
-                    let mut has_dt = false;
-                    let mut has_per = false;
-                    ar.read_object(|rr, k| {
-                        if k == b"device" {
-                            let mut dev_type = CodeableConcept::default();
-                            let mut got_type = false;
-                            rr.read_object(|dr, dk| {
-                                if dk == b"type" {
-                                    dev_type = parse_cc(dr, m, &mut pool, &mut codings)?;
-                                    got_type = true;
-                                } else {
-                                    return Err(malformed("unknown field in DeviceResource"));
-                                }
-                                Ok(())
-                            })?;
-                            if !got_type {
-                                return Err(malformed("DeviceResource.type is required"));
-                            }
-                            dv.device_type = dev_type;
-                            has_device = true;
-                        } else if k == b"status" {
-                            if !rr.eat_null()? {
-                                let mut t = [0u8; 24];
-                                dv.status = match rr.parse_key(&mut t)? {
-                                    b"active" => 0,
-                                    b"completed" => 1,
-                                    b"intended" => 2,
-                                    b"stopped" => 3,
-                                    b"on-hold" => 4,
-                                    _ => return Err(malformed("invalid MedicalDevice.status")),
-                                };
-                            }
-                        } else if k == b"timingDateTime" {
-                            if !rr.eat_null()? {
-                                let d = parse_opt_date(rr, m, &mut pool)?;
-                                if d.kind != 0 {
-                                    dv.timing.kind = 1;
-                                    dv.timing.dt = d;
-                                    has_dt = true;
-                                }
-                            }
-                        } else if k == b"timingPeriod" {
-                            if !rr.eat_null()? {
-                                dv.timing.kind = 2;
-                                dv.timing.period = parse_period(rr, m, &mut pool)?;
-                                has_per = true;
-                            }
-                        } else {
-                            return Err(malformed("unknown field in MedicalDevice"));
-                        }
-                        Ok(())
-                    })?;
-                    if !has_device {
-                        return Err(malformed("MedicalDevice.device is required"));
-                    }
-                    if has_dt && has_per {
-                        return Err(malformed(
-                            "MedicalDevice timingDateTime and timingPeriod are mutually exclusive",
-                        ));
-                    }
-                    devices.push(m, dv)
-                })?;
-            }
-        } else if key == b"socialHistory" {
-            if !r.eat_null()? {
-                any_clinical = true;
-                r.read_array(|ar| {
-                    if social_history.n >= MAX_SOCIAL {
-                        return Err(limit("too many socialHistory entries"));
-                    }
-                    let obs = parse_result_obs(
-                        ar,
-                        m,
-                        &mut pool,
-                        &mut codings,
-                        &mut components,
-                        ObsSection::SocialHistory,
-                    )?;
-                    social_history.push(m, obs)
-                })?;
-            }
-        } else if key == b"pregnancy" {
-            if !r.eat_null()? {
-                any_clinical = true;
-                r.read_array(|ar| {
-                    if pregnancy.n >= MAX_PREGNANCY {
-                        return Err(limit("too many pregnancy entries"));
-                    }
-                    let obs = parse_result_obs(
-                        ar,
-                        m,
-                        &mut pool,
-                        &mut codings,
-                        &mut components,
-                        ObsSection::Pregnancy,
-                    )?;
-                    pregnancy.push(m, obs)
-                })?;
-            }
-        } else if key == b"advanceDirectives" {
-            if !r.eat_null()? {
-                any_clinical = true;
-                r.read_array(|ar| {
-                    if advance_directives.n >= MAX_ADVANCE_DIRECTIVES {
-                        return Err(limit("too many advanceDirectives"));
-                    }
-                    let mut ad = AdvanceDirective::default();
-                    let mut has_cat = false;
-                    ar.read_object(|rr, k| {
-                        if k == b"category" {
-                            ad.category = read_singleton_array(
-                                rr,
-                                "AdvanceDirective.category must have exactly 1 entry",
-                                |cr| parse_cc(cr, m, &mut pool, &mut codings),
-                            )?;
-                            has_cat = true;
-                        } else if k == b"status" {
-                            if !rr.eat_null()? {
-                                let mut t = [0u8; 24];
-                                ad.status = match rr.parse_key(&mut t)? {
-                                    b"active" => 0,
-                                    b"draft" => 1,
-                                    b"proposed" => 2,
-                                    b"rejected" => 3,
-                                    b"inactive" => 4,
-                                    _ => return Err(malformed("invalid AdvanceDirective.status")),
-                                };
-                            }
-                        } else if k == b"dateTime" {
-                            ad.date_time = parse_opt_date(rr, m, &mut pool)?;
-                        } else if k == b"policyRule" {
-                            if !rr.eat_null()? {
-                                ad.policy_rule = parse_cc(rr, m, &mut pool, &mut codings)?;
-                                ad.has_policy_rule = true;
-                            }
-                        } else {
-                            return Err(malformed("unknown field in AdvanceDirective"));
-                        }
-                        Ok(())
-                    })?;
-                    if !has_cat {
-                        return Err(malformed("AdvanceDirective.category is required"));
-                    }
-                    advance_directives.push(m, ad)
-                })?;
-            }
-        } else if key == b"alerts" {
-            if !r.eat_null()? {
-                any_clinical = true;
-                r.read_array(|ar| {
-                    if alerts.n >= MAX_ALERTS {
-                        return Err(limit("too many alerts"));
-                    }
-                    let mut fl = Alert::default();
-                    let mut has_code = false;
-                    ar.read_object(|rr, k| {
-                        if k == b"code" {
-                            fl.code = parse_cc(rr, m, &mut pool, &mut codings)?;
-                            has_code = true;
-                        } else if k == b"period" {
-                            if !rr.eat_null()? {
-                                fl.period = parse_period(rr, m, &mut pool)?;
-                            }
-                        } else {
-                            return Err(malformed("unknown field in Alert"));
-                        }
-                        Ok(())
-                    })?;
-                    if !has_code {
-                        return Err(malformed("Alert.code is required"));
-                    }
-                    alerts.push(m, fl)
-                })?;
-            }
-        } else {
-            return Err(malformed("unknown top-level field in ips-full model"));
         }
-        Ok(())
-    })?;
-    jr.ensure_eof()?;
 
-    if !any_clinical && !shlink.present {
-        return Err(malformed("ips-full model requires clinical fields, shlink, or both"));
-    }
-    if any_clinical && (!has_patient || !has_author || !has_date) {
-        return Err(malformed("clinical IPS requires patient, author, and date"));
-    }
-    if has_er_allergies && allergies.n > 0 {
-        return Err(malformed("emptyReasons.allergies cannot be set when allergies is non-empty"));
-    }
-    if has_er_medications && medications.n > 0 {
-        return Err(malformed(
-            "emptyReasons.medications cannot be set when medications is non-empty",
-        ));
-    }
-    if has_er_problems && problems.n > 0 {
-        return Err(malformed("emptyReasons.problems cannot be set when problems is non-empty"));
+        let accounted = alloc::<M, u8>(m, bundle.len())?;
+
+        // Entry[0] MUST be Composition
+        let comp_entry = bundle.entry(0).ok_or(malformed("Bundle.entry[0] missing"))?;
+        let comp_node = comp_entry.resource;
+        check_ips_resource(
+            &doc,
+            comp_node,
+            "Composition",
+            &["status", "type", "subject", "date", "author", "title", "custodian", "section"],
+        )?;
+        mark_entry_once(accounted, 0)?;
+
+        if doc.req_str(comp_node, "status", 16)? != "final" {
+            return Err(malformed("Composition.status must be \"final\""));
+        }
+
+        // Verify Composition.type contains LOINC 60591-5
+        let type_node = doc
+            .get(comp_node, "type")
+            .ok_or(malformed("Composition.type is required"))?;
+        let type_cc = parse_codeable_concept(&doc, type_node, MAX_CODINGS_PER_CC, MAX_STR_LEN)?;
+        let mut is_ips_doc = false;
+        for i in 0..type_cc.coding_len() {
+            if let Some(c) = type_cc.coding(&doc, i) {
+                if c.system == Some(LOINC_SYSTEM) && c.code == Some("60591-5") {
+                    is_ips_doc = true;
+                    break;
+                }
+            }
+        }
+        if !is_ips_doc {
+            return Err(malformed("Composition.type must be LOINC 60591-5"));
+        }
+
+        let _title = doc.req_str(comp_node, "title", MAX_STR_LEN)?;
+        if _title.as_bytes().contains(&0) {
+            return Err(malformed("Composition.title contains NUL byte"));
+        }
+
+        let comp_date_s = doc.req_str(comp_node, "date", 64)?;
+        date = parse_instant_compact_date(m, &mut pool, comp_date_s)?;
+
+        // Fold Bundle.timestamp to None if equal to expanded Composition.date
+        if let Some(ts_ref) = bundle.timestamp {
+            let ts_s = doc.str_from_ref(ts_ref);
+            if !ts_s.as_bytes().contains(&b'T') {
+                return Err(malformed("Bundle.timestamp must be a FHIR instant"));
+            }
+            let ts_cd = parse_instant_compact_date(m, &mut pool, ts_s)?;
+            if !expanded_instant_eq(m, &pool, ts_cd, date)? {
+                timestamp = ts_cd;
+            }
+        }
+
+        // Resolve Composition.subject -> Patient
+        let subj_node = doc
+            .get(comp_node, "subject")
+            .ok_or(malformed("Composition.subject is required"))?;
+        let subj_ref = parse_reference(&doc, subj_node)?;
+        let pat_idx = bundle
+            .resolve_ref(&doc, subj_ref)
+            .ok_or(malformed("dangling Composition.subject reference"))?;
+        mark_entry_once(accounted, pat_idx)?;
+        let pat_entry = bundle.entry(pat_idx).ok_or(malformed("missing Patient entry"))?;
+        patient = parse_fhir_patient(&doc, pat_entry.resource, m, &mut pool, &mut givens)?;
+
+        // Resolve Composition.author[0] -> Organization
+        let auth_node = req_singleton_array(
+            &doc,
+            comp_node,
+            "author",
+            "Composition.author must have exactly 1 entry",
+        )?;
+        let auth_ref = parse_reference(&doc, auth_node)?;
+        let author_idx = bundle
+            .resolve_ref(&doc, auth_ref)
+            .ok_or(malformed("dangling Composition.author reference"))?;
+        mark_entry_once(accounted, author_idx)?;
+        let auth_entry = bundle.entry(author_idx).ok_or(malformed("missing Author Organization"))?;
+        author = parse_fhir_org(&doc, auth_entry.resource, m, &mut pool)?;
+
+        // Resolve Composition.custodian -> Organization (optional distinct custodian)
+        let cust_node = doc
+            .get(comp_node, "custodian")
+            .ok_or(malformed("Composition.custodian is required"))?;
+        let cust_ref = parse_reference(&doc, cust_node)?;
+        let custodian_idx = bundle
+            .resolve_ref(&doc, cust_ref)
+            .ok_or(malformed("dangling Composition.custodian reference"))?;
+        if custodian_idx != author_idx {
+            mark_entry_once(accounted, custodian_idx)?;
+            let cust_entry =
+                bundle.entry(custodian_idx).ok_or(malformed("missing Custodian Organization"))?;
+            custodian = parse_fhir_org(&doc, cust_entry.resource, m, &mut pool)?;
+        }
+
+        // Walk Composition.section[] strictly
+        let sec_arr = doc
+            .get_array(comp_node, "section")
+            .ok_or(malformed("Composition.section is required"))?;
+        if sec_arr.is_empty() {
+            return Err(malformed("Composition.section must not be empty"));
+        }
+
+        let mut seen_mask: u16 = 0;
+        for &sec_node in sec_arr {
+            check_keys(&doc, sec_node, &["title", "code", "text", "entry", "emptyReason"])?;
+            let sec_title = doc.req_str(sec_node, "title", MAX_STR_LEN)?;
+            if sec_title.as_bytes().contains(&0) {
+                return Err(malformed("Composition.section.title contains NUL byte"));
+            }
+            let text_node = doc
+                .get(sec_node, "text")
+                .ok_or(malformed("Composition.section.text is required"))?;
+            check_generated_narrative(&doc, text_node)?;
+
+            let code_node = doc
+                .get(sec_node, "code")
+                .ok_or(malformed("Composition.section.code is required"))?;
+            let sec_id = classify_section_code(&doc, code_node)?;
+            let sec_bit = 1u16 << ((sec_id as u32) & 15);
+            if (seen_mask & sec_bit) != 0 {
+                return Err(malformed("duplicate Composition.section code"));
+            }
+            seen_mask |= sec_bit;
+
+            let entry_opt = doc.get(sec_node, "entry");
+            let empty_opt = doc.get(sec_node, "emptyReason");
+            let is_mandatory = sec_id < 3;
+
+            if is_mandatory {
+                match (entry_opt, empty_opt) {
+                    (Some(_), Some(_)) => {
+                        return Err(malformed(
+                            "Composition.section cannot have both entry and emptyReason",
+                        ));
+                    }
+                    (None, None) => {
+                        return Err(malformed(
+                            "mandatory Composition.section requires entry or emptyReason",
+                        ));
+                    }
+                    (None, Some(er_node)) => {
+                        let er = parse_empty_reason_cc(&doc, er_node)?;
+                        match sec_id {
+                            0 => empty_reason_allergies = er,
+                            1 => empty_reason_medications = er,
+                            _ => empty_reason_problems = er,
+                        }
+                        continue;
+                    }
+                    (Some(_), None) => {}
+                }
+            } else {
+                if empty_opt.is_some() {
+                    return Err(malformed(
+                        "optional Composition.section cannot have emptyReason",
+                    ));
+                }
+                if entry_opt.is_none() {
+                    return Err(malformed("optional Composition.section requires entry"));
+                }
+            }
+
+            let entry_refs = doc
+                .as_array(entry_opt.ok_or(malformed("missing section.entry"))?)
+                .ok_or(malformed("Composition.section.entry must be an array"))?;
+            if entry_refs.is_empty() {
+                return Err(malformed("Composition.section.entry must not be empty"));
+            }
+
+            // Track pregnancy status hasMember ordering invariant (statuses with EDD must not follow status without EDD)
+            let mut saw_preg_status_without_edd = false;
+
+            for &ref_node in entry_refs {
+                let ref_s = parse_reference(&doc, ref_node)?;
+                let idx = bundle
+                    .resolve_ref(&doc, ref_s)
+                    .ok_or(malformed("dangling Composition.section.entry reference"))?;
+                mark_entry_once(accounted, idx)?;
+                let target = bundle.entry(idx).ok_or(malformed("missing Bundle entry"))?;
+                let rnode = target.resource;
+
+                match sec_id {
+                    0 => {
+                        if allergies.n >= MAX_ALLERGIES {
+                            return Err(limit("too many allergies"));
+                        }
+                        let al = parse_fhir_allergy(
+                            &doc,
+                            &bundle,
+                            rnode,
+                            pat_idx,
+                            m,
+                            &mut pool,
+                            &mut codings,
+                        )?;
+                        allergies.push(m, al)?;
+                    }
+                    1 => {
+                        if medications.n >= MAX_MEDS {
+                            return Err(limit("too many medications"));
+                        }
+                        let med = parse_fhir_medication_entry(
+                            &doc,
+                            &bundle,
+                            rnode,
+                            pat_idx,
+                            accounted,
+                            m,
+                            &mut pool,
+                            &mut codings,
+                        )?;
+                        medications.push(m, med)?;
+                    }
+                    2 => {
+                        if problems.n >= MAX_PROBLEMS {
+                            return Err(limit("too many problems"));
+                        }
+                        let pr = parse_fhir_condition(
+                            &doc,
+                            &bundle,
+                            rnode,
+                            pat_idx,
+                            m,
+                            &mut pool,
+                            &mut codings,
+                        )?;
+                        problems.push(m, pr)?;
+                    }
+                    3 => {
+                        if immunizations.n >= MAX_IMMS {
+                            return Err(limit("too many immunizations"));
+                        }
+                        let im = parse_fhir_immunization(
+                            &doc,
+                            &bundle,
+                            rnode,
+                            pat_idx,
+                            m,
+                            &mut pool,
+                            &mut codings,
+                        )?;
+                        immunizations.push(m, im)?;
+                    }
+                    4 => {
+                        if procedures.n >= MAX_PROCS {
+                            return Err(limit("too many procedures"));
+                        }
+                        let pr = parse_fhir_procedure(
+                            &doc,
+                            &bundle,
+                            rnode,
+                            pat_idx,
+                            m,
+                            &mut pool,
+                            &mut codings,
+                        )?;
+                        procedures.push(m, pr)?;
+                    }
+                    5 => {
+                        if results.n >= MAX_RESULTS {
+                            return Err(limit("too many results"));
+                        }
+                        let (obs, _) = parse_fhir_obs(
+                            &doc,
+                            &bundle,
+                            rnode,
+                            pat_idx,
+                            author_idx,
+                            custodian_idx,
+                            m,
+                            &mut pool,
+                            &mut codings,
+                            &mut components,
+                            ObsSection::Result,
+                        )?;
+                        results.push(m, obs)?;
+                    }
+                    6 => {
+                        if vital_signs.n >= MAX_VITALS {
+                            return Err(limit("too many vitalSigns"));
+                        }
+                        let (obs, _) = parse_fhir_obs(
+                            &doc,
+                            &bundle,
+                            rnode,
+                            pat_idx,
+                            author_idx,
+                            custodian_idx,
+                            m,
+                            &mut pool,
+                            &mut codings,
+                            &mut components,
+                            ObsSection::VitalSign,
+                        )?;
+                        vital_signs.push(m, obs)?;
+                    }
+                    7 => {
+                        if devices.n >= MAX_DEVICES {
+                            return Err(limit("too many devices"));
+                        }
+                        let dv = parse_fhir_device_use(
+                            &doc,
+                            &bundle,
+                            rnode,
+                            pat_idx,
+                            accounted,
+                            m,
+                            &mut pool,
+                            &mut codings,
+                        )?;
+                        devices.push(m, dv)?;
+                    }
+                    8 => {
+                        if social_history.n >= MAX_SOCIAL {
+                            return Err(limit("too many socialHistory entries"));
+                        }
+                        let (obs, _) = parse_fhir_obs(
+                            &doc,
+                            &bundle,
+                            rnode,
+                            pat_idx,
+                            author_idx,
+                            custodian_idx,
+                            m,
+                            &mut pool,
+                            &mut codings,
+                            &mut components,
+                            ObsSection::SocialHistory,
+                        )?;
+                        social_history.push(m, obs)?;
+                    }
+                    9 => {
+                        if pregnancy.n >= MAX_PREGNANCY {
+                            return Err(limit("too many pregnancy entries"));
+                        }
+                        let (obs, hm_opt) = parse_fhir_obs(
+                            &doc,
+                            &bundle,
+                            rnode,
+                            pat_idx,
+                            author_idx,
+                            custodian_idx,
+                            m,
+                            &mut pool,
+                            &mut codings,
+                            &mut components,
+                            ObsSection::Pregnancy,
+                        )?;
+                        let kind = classify_pregnancy(&pool, &codings, obs.code);
+                        if kind == Some(PregnancyKind::Status) {
+                            if hm_opt.is_some() && saw_preg_status_without_edd {
+                                return Err(malformed(
+                                    "PregnancyStatus with hasMember cannot follow PregnancyStatus without hasMember",
+                                ));
+                            }
+                            if hm_opt.is_none() {
+                                saw_preg_status_without_edd = true;
+                            }
+                        }
+                        pregnancy.push(m, obs)?;
+                        if let Some(edd_idx) = hm_opt {
+                            if pregnancy.n >= MAX_PREGNANCY {
+                                return Err(limit("too many pregnancy entries"));
+                            }
+                            mark_entry_once(accounted, edd_idx)?;
+                            let edd_entry =
+                                bundle.entry(edd_idx).ok_or(malformed("missing Pregnancy EDD"))?;
+                            let (edd_obs, edd_hm) = parse_fhir_obs(
+                                &doc,
+                                &bundle,
+                                edd_entry.resource,
+                                pat_idx,
+                                author_idx,
+                                custodian_idx,
+                                m,
+                                &mut pool,
+                                &mut codings,
+                                &mut components,
+                                ObsSection::Pregnancy,
+                            )?;
+                            if edd_hm.is_some()
+                                || classify_pregnancy(&pool, &codings, edd_obs.code)
+                                    != Some(PregnancyKind::Edd)
+                            {
+                                return Err(malformed(
+                                    "PregnancyStatus.hasMember must reference a PregnancyEdd Observation",
+                                ));
+                            }
+                            pregnancy.push(m, edd_obs)?;
+                        }
+                    }
+                    10 => {
+                        if advance_directives.n >= MAX_ADVANCE_DIRECTIVES {
+                            return Err(limit("too many advanceDirectives"));
+                        }
+                        let ad = parse_fhir_consent(
+                            &doc,
+                            &bundle,
+                            rnode,
+                            pat_idx,
+                            m,
+                            &mut pool,
+                            &mut codings,
+                        )?;
+                        advance_directives.push(m, ad)?;
+                    }
+                    _ => {
+                        if alerts.n >= MAX_ALERTS {
+                            return Err(limit("too many alerts"));
+                        }
+                        let al = parse_fhir_flag(
+                            &doc,
+                            &bundle,
+                            rnode,
+                            pat_idx,
+                            m,
+                            &mut pool,
+                            &mut codings,
+                        )?;
+                        alerts.push(m, al)?;
+                    }
+                }
+            }
+        }
+
+        // Verify all 3 mandatory IPS sections (Allergies, Medications, Problems) are present
+        if (seen_mask & 0b111) != 0b111 {
+            return Err(malformed(
+                "Composition must include all 3 mandatory IPS sections (Allergies 48765-2, Medications 10160-0, Problems 11450-4)",
+            ));
+        }
+
+        // Verify EVERY Bundle.entry[] was accounted for (rejects 2nd Patient, ImagingStudy, orphan entries, etc.)
+        for &flag in accounted.iter() {
+            if flag == 0 {
+                return Err(malformed("unreferenced or unsupported entry in Bundle"));
+            }
+        }
     }
 
     Ok(Model {
@@ -1648,7 +1922,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
         codings,
         givens,
         components,
-        has_clinical: any_clinical,
+        has_clinical,
         has_bundle_identifier,
         has_bundle_identifier_system,
         bundle_identifier_system,

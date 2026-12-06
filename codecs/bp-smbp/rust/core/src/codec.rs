@@ -1383,6 +1383,11 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
         return Err(malformed("non-canonical hr_mode flag"));
     }
 
+    // Verify canonical mode-inferred defaults so shc_encode(shc_decode(wire)) === wire bit-for-bit.
+    if !has_canonical_defaults(&rec) {
+        return Err(malformed("non-canonical defaultArm/defaultPosture/defaultCuffSize"));
+    }
+
     // Strict canonicality check: re-encode and require exact byte-for-byte equality.
     let reencoded = encode_record(mem, &rec)?;
     if reencoded != inp {

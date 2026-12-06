@@ -388,16 +388,22 @@ pub fn valid_instant(s: &[u8]) -> bool {
     parse_utc_offset(tz).is_some()
 }
 
-/// Parse `YYYY-MM-DDTHH:MM±HH:MM` (22 bytes) or `YYYY-MM-DDTHH:MM:00±HH:MM` (25 bytes)
-/// -> `(local_minutes_since_1970, utc_offset_min)`. Non-zero seconds are rejected.
+/// Parse `YYYY-MM-DDTHH:MM±HH:MM` (22 bytes), `YYYY-MM-DDTHH:MM:00±HH:MM` (25 bytes),
+/// or `YYYY-MM-DDTHH:MM:00Z` (20 bytes) -> `(local_minutes_since_1970, utc_offset_min)`.
+/// Non-zero seconds are rejected.
 pub fn parse_local_ts(s: &[u8]) -> Option<(u32, i16)> {
-    let tz_off = if s.len() == 22 {
-        16usize
+    let off = if s.len() == 22 {
+        parse_utc_offset(s.get(16..22)?)?
     } else if s.len() == 25 {
         if at(s, 16) != b':' || at(s, 17) != b'0' || at(s, 18) != b'0' {
             return None;
         }
-        19usize
+        parse_utc_offset(s.get(19..25)?)?
+    } else if s.len() == 20 {
+        if at(s, 16) != b':' || at(s, 17) != b'0' || at(s, 18) != b'0' || at(s, 19) != b'Z' {
+            return None;
+        }
+        0i16
     } else {
         return None;
     };
@@ -419,7 +425,6 @@ pub fn parse_local_ts(s: &[u8]) -> Option<(u32, i16)> {
     if hh >= 24 || mm >= 60 {
         return None;
     }
-    let off = parse_utc_offset(s.get(tz_off..tz_off + 6)?)?;
     let days = days_from_civil(y as i32, m, d);
     if days < 0 {
         return None;
@@ -512,4 +517,136 @@ pub fn parse_cuff_size(s: &[u8]) -> Option<u8> {
         b"xl" => Some(CUFF_XL),
         _ => None,
     }
+}
+
+/// Deterministically infer canonical `(default_code, default_cc)` for one per-reading coded
+/// attribute across `rec.readings`.
+///
+/// Rules:
+/// - If any reading omits the attribute (`code == 0`), default MUST be `0` (wire overrides
+///   cannot encode "absent").
+/// - Otherwise, pick the mode (highest frequency) across all readings. Ties break
+///   deterministically: built-in codes in ascending order (`1..=max_builtin`), then the
+///   earliest chronological custom `CodeableConcept`.
+fn infer_single_default<F>(
+    rec: &Record,
+    max_builtin: u8,
+    custom_code: u8,
+    get: F,
+) -> (u8, CustomCc)
+where
+    F: Fn(&Reading) -> (u8, CustomCc),
+{
+    let n = rec.readings.n;
+    if n == 0 {
+        return (0, CustomCc::default());
+    }
+    let mut builtin_counts = [0usize; 6];
+    let mut any_custom = false;
+    for i in 0..n {
+        let rd = rec.readings.get(i);
+        let (code, _) = get(&rd);
+        if code == 0 {
+            return (0, CustomCc::default());
+        } else if code <= max_builtin {
+            let idx = code as usize;
+            let cur = at(&builtin_counts, idx);
+            put(&mut builtin_counts, idx, cur + 1);
+        } else if code == custom_code {
+            any_custom = true;
+        }
+    }
+
+    let mut best_code: u8 = 0;
+    let mut best_cc = CustomCc::default();
+    let mut best_count: usize = 0;
+
+    for code in 1..=max_builtin {
+        let c = at(&builtin_counts, code as usize);
+        if c > best_count {
+            best_count = c;
+            best_code = code;
+            best_cc = CustomCc::default();
+        }
+    }
+
+    if any_custom {
+        for i in 0..n {
+            let rdi = rec.readings.get(i);
+            let (ci, cci) = get(&rdi);
+            if ci != custom_code {
+                continue;
+            }
+            // Skip if an earlier identical custom CC was already counted
+            let mut seen_earlier = false;
+            for p in 0..i {
+                let rdp = rec.readings.get(p);
+                let (cp, ccp) = get(&rdp);
+                if cp == custom_code && cc_equal(&rec.text, &rec.codings, ccp, cci) {
+                    seen_earlier = true;
+                    break;
+                }
+            }
+            if seen_earlier {
+                continue;
+            }
+            let mut cnt = 1usize;
+            for j in (i + 1)..n {
+                let rdj = rec.readings.get(j);
+                let (cj, ccj) = get(&rdj);
+                if cj == custom_code && cc_equal(&rec.text, &rec.codings, ccj, cci) {
+                    cnt += 1;
+                }
+            }
+            if cnt > best_count {
+                best_count = cnt;
+                best_code = custom_code;
+                best_cc = cci;
+            }
+        }
+    }
+
+    (best_code, best_cc)
+}
+
+/// Populate `default_arm`, `default_posture`, and `default_cuff` deterministically from `readings`.
+pub fn infer_defaults(rec: &mut Record) {
+    let (arm, arm_cc) = infer_single_default(rec, ARM_RIGHT, ARM_CUSTOM, |r| (r.arm, r.arm_cc));
+    let (pos, pos_cc) =
+        infer_single_default(rec, POSTURE_SUPINE, POSTURE_CUSTOM, |r| (r.posture, r.posture_cc));
+    let (cuff, cuff_cc) =
+        infer_single_default(rec, CUFF_XL, CUFF_CUSTOM, |r| (r.cuff_size, r.cuff_cc));
+    rec.default_arm = arm;
+    rec.default_arm_cc = arm_cc;
+    rec.default_posture = pos;
+    rec.default_posture_cc = pos_cc;
+    rec.default_cuff = cuff;
+    rec.default_cuff_cc = cuff_cc;
+}
+
+/// Returns `true` iff `rec`'s header defaults match `infer_defaults` (required for bit-for-bit
+/// `shc_encode(shc_decode(wire)) === wire` canonicality across all valid wire payloads).
+pub fn has_canonical_defaults(rec: &Record) -> bool {
+    let (arm, arm_cc) = infer_single_default(rec, ARM_RIGHT, ARM_CUSTOM, |r| (r.arm, r.arm_cc));
+    if rec.default_arm != arm
+        || (arm == ARM_CUSTOM && !cc_equal(&rec.text, &rec.codings, rec.default_arm_cc, arm_cc))
+    {
+        return false;
+    }
+    let (pos, pos_cc) =
+        infer_single_default(rec, POSTURE_SUPINE, POSTURE_CUSTOM, |r| (r.posture, r.posture_cc));
+    if rec.default_posture != pos
+        || (pos == POSTURE_CUSTOM
+            && !cc_equal(&rec.text, &rec.codings, rec.default_posture_cc, pos_cc))
+    {
+        return false;
+    }
+    let (cuff, cuff_cc) =
+        infer_single_default(rec, CUFF_XL, CUFF_CUSTOM, |r| (r.cuff_size, r.cuff_cc));
+    if rec.default_cuff != cuff
+        || (cuff == CUFF_CUSTOM && !cc_equal(&rec.text, &rec.codings, rec.default_cuff_cc, cuff_cc))
+    {
+        return false;
+    }
+    true
 }

@@ -15,13 +15,25 @@ import { encodeCodec, runCodec } from "./host.ts";
 import { sha256Sync } from "./sha256.ts";
 
 import { BUDGET_STEPS as CGM_STEPS } from "../codecs/cgm-agp/budget.ts";
-import type { CgmRecord } from "../codecs/cgm-agp/model.d.ts";
+import type { CgmCardContents } from "../codecs/cgm-agp/model.d.ts";
+import { buildCgmCardContents, extractReadings as extractCgmReadings } from "../codecs/cgm-agp/test-helpers.ts";
 
 import { BUDGET_STEPS as IPS_STEPS } from "../codecs/ips-full/budget.ts";
-import type { IpsClinicalModel, IpsFullModel } from "../codecs/ips-full/model.d.ts";
+import type {
+  IpsFullModel,
+  Shc2IpsBundle,
+  Shc2IpsComposition,
+  Shc2IpsCondition,
+} from "../codecs/ips-full/model.d.ts";
 
 import { BUDGET_STEPS as BP_STEPS } from "../codecs/bp-smbp/budget.ts";
-import type { BpSmbpRecord } from "../codecs/bp-smbp/model.d.ts";
+import type {
+  Shc2BpSmbpBundleEntry,
+  Shc2BpSmbpCardContents,
+  Shc2BpSmbpCodeableConcept,
+  Shc2BpSmbpReading,
+  Shc2BpSmbpReadingComponent,
+} from "../codecs/bp-smbp/model.d.ts";
 
 import { BUDGET_STEPS as EYE_STEPS } from "../codecs/eye-exam/budget.ts";
 import type { EyeExamRecord } from "../codecs/eye-exam/model.d.ts";
@@ -418,16 +430,16 @@ describe("codecs/cgm-agp/budget.ts", () => {
   const encodeCgm = makeHashCardEncoder("cgm-agp");
 
   test("universal invariants on real CGM examples", async () => {
-    const libre14 = loadExample<CgmRecord>("cgm-agp", "libre-14d.json");
-    const t1d14 = loadExample<CgmRecord>("cgm-agp", "t1d-variable-14d.json");
-    const clinic3d = loadExample<CgmRecord>("cgm-agp", "clinic-3d-compact.json");
+    const libre14 = loadExample<CgmCardContents>("cgm-agp", "libre-14d.json");
+    const t1d14 = loadExample<CgmCardContents>("cgm-agp", "t1d-variable-14d.json");
+    const clinic3d = loadExample<CgmCardContents>("cgm-agp", "clinic-3d-compact.json");
     await assertUniversalStepInvariants("cgm-agp", CGM_STEPS, libre14, encodeCgm);
     await assertUniversalStepInvariants("cgm-agp", CGM_STEPS, t1d14, encodeCgm);
     await assertUniversalStepInvariants("cgm-agp", CGM_STEPS, clinic3d, encodeCgm);
   });
 
   test("libre-14d (V32-L) fits <= V25-L via fitToBudget with shlinkRecommended: true", async () => {
-    const libre14 = loadExample<CgmRecord>("cgm-agp", "libre-14d.json");
+    const libre14 = loadExample<CgmCardContents>("cgm-agp", "libre-14d.json");
     const evalRes = await evaluateBudgetSteps(libre14, CGM_STEPS, encodeCgm, { targetQrVersion: 25 });
     expect(evalRes.original.fits).toBe(false);
     expect(evalRes.original.qrVersion).toBeGreaterThan(25);
@@ -448,11 +460,13 @@ describe("codecs/cgm-agp/budget.ts", () => {
     expect(tirIdx).toBeGreaterThanOrEqual(0);
     expect(cadenceIdx).toBeGreaterThan(tirIdx);
 
-    const t1d14 = loadExample<CgmRecord>("cgm-agp", "t1d-variable-14d.json");
+    const t1d14 = loadExample<CgmCardContents>("cgm-agp", "t1d-variable-14d.json");
+    const origReadings = extractCgmReadings(t1d14);
     const step15m = CGM_STEPS[cadenceIdx]!;
     const res15m = step15m.apply(t1d14);
     expect(res15m.changed).toBe(true);
-    expect(res15m.model.readings.length).toBeLessThan(t1d14.readings.length);
+    const unifReadings = extractCgmReadings(res15m.model);
+    expect(unifReadings.length).toBeLessThan(origReadings.length);
 
     // Uniform 15m cadence keeps unweighted AGP TIR/TBR/TAR percentages accurate within 1 pp
     const agpPcts = (readings: Array<{ mgdl: number }>) => {
@@ -462,8 +476,8 @@ describe("codecs/cgm-agp/budget.ts", () => {
       const tar = (readings.filter((r) => r.mgdl > 180).length / n) * 100;
       return { tbr, tir, tar };
     };
-    const origPct = agpPcts(t1d14.readings);
-    const unifPct = agpPcts(res15m.model.readings);
+    const origPct = agpPcts(origReadings);
+    const unifPct = agpPcts(unifReadings);
     expect(Math.abs(unifPct.tbr - origPct.tbr)).toBeLessThan(1.0);
     expect(Math.abs(unifPct.tir - origPct.tir)).toBeLessThan(1.0);
     expect(Math.abs(unifPct.tar - origPct.tar)).toBeLessThan(1.0);
@@ -471,11 +485,12 @@ describe("codecs/cgm-agp/budget.ts", () => {
     const stepTir = CGM_STEPS[tirIdx]!;
     const resTir = stepTir.apply(t1d14);
     expect(resTir.changed).toBe(true);
+    const tirReadings = extractCgmReadings(resTir.model);
 
     const bucket = (g: number) => (g < 54 ? 0 : g < 70 ? 1 : g <= 180 ? 2 : g <= 250 ? 3 : 4);
-    for (let i = 0; i < t1d14.readings.length; i++) {
-      const before = t1d14.readings[i]!.mgdl;
-      const after = resTir.model.readings[i]!.mgdl;
+    for (let i = 0; i < origReadings.length; i++) {
+      const before = origReadings[i]!.mgdl;
+      const after = tirReadings[i]!.mgdl;
       if (before < 90) {
         expect(after).toBe(before);
       }
@@ -484,26 +499,87 @@ describe("codecs/cgm-agp/budget.ts", () => {
   });
 
   test("thin-14d-window trims > 14-day synthetic trace and stays valid", async () => {
-    const clinic = loadExample<CgmRecord>("cgm-agp", "clinic-3d-compact.json");
-    // Build a 20-day trace at 1-hour spacing (480 readings)
-    const startMs = Date.parse("2024-08-01T00:00-05:00");
+    const clinic = loadExample<CgmCardContents>("cgm-agp", "clinic-3d-compact.json");
+    const patEntry = clinic.bundle.entry.find((e) => e.resource.resourceType === "Patient");
+    const pat = patEntry?.resource.resourceType === "Patient" ? patEntry.resource : undefined;
+    // Build a 20-day trace at 1-hour spacing (481 readings)
+    const startMs = Date.parse("2024-08-01T00:00:00-05:00");
     const readings = Array.from({ length: 20 * 24 + 1 }, (_, i) => {
       const d = new Date(startMs + i * 3600_000 - 5 * 3600_000);
-      const iso = d.toISOString().slice(0, 16) + "-05:00";
+      const iso = d.toISOString().slice(0, 19) + "-05:00";
       return { time: iso, mgdl: 100 + (i % 40) };
     });
-    const trace20d: CgmRecord = { ...clinic, nominalIntervalMin: 60, readings };
+    const trace20d: CgmCardContents = buildCgmCardContents({
+      patient: pat
+        ? {
+            identifier: pat.identifier,
+            name: pat.name,
+            gender: pat.gender,
+            birthDate: pat.birthDate,
+          }
+        : undefined,
+      readings,
+    });
     await assertUniversalStepInvariants("cgm-agp-20d", CGM_STEPS, trace20d, encodeCgm);
 
     const step14 = CGM_STEPS.find((s) => s.id === "thin-14d-window")!;
     const res = step14.apply(trace20d);
     expect(res.changed).toBe(true);
-    expect(res.model.readings.length).toBeLessThan(trace20d.readings.length);
+    expect(extractCgmReadings(res.model).length).toBeLessThan(extractCgmReadings(trace20d).length);
   });
 });
 
 describe("codecs/ips-full/budget.ts", () => {
   const encodeIps = makeHashCardEncoder("ips-full");
+
+  function getIpsProblems(model: IpsFullModel): Shc2IpsCondition[] {
+    if (!("bundle" in model) || !model.bundle) return [];
+    return model.bundle.entry
+      .filter((e): e is { fullUrl: string; resource: Shc2IpsCondition } => e.resource.resourceType === "Condition")
+      .map((e) => e.resource);
+  }
+
+  function withIpsProblems(
+    base: IpsFullModel,
+    problems: Array<Omit<Shc2IpsCondition, "resourceType" | "id" | "category" | "subject">>,
+  ): IpsFullModel {
+    const next = structuredClone(base);
+    if (!("bundle" in next) || !next.bundle) throw new Error("Expected IPS bundle");
+    const bundle: Shc2IpsBundle = next.bundle;
+    delete bundle.identifier;
+    const comp = bundle.entry[0]!.resource as Shc2IpsComposition;
+    const problemSec = comp.section.find((s) => s.code.coding?.some((c) => c.code === "11450-4"))!;
+    // Remove existing Conditions
+    bundle.entry = bundle.entry.filter((e) => e.resource.resourceType !== "Condition");
+    const newRefs: Array<{ reference: string }> = [];
+    let nextId = 500;
+    for (const p of problems) {
+      const id = String(nextId++);
+      const fullUrl = `resource:${id}`;
+      const cond: Shc2IpsCondition = {
+        resourceType: "Condition",
+        id,
+        category: [
+          {
+            coding: [
+              {
+                system: "http://terminology.hl7.org/CodeSystem/condition-category",
+                code: "problem-list-item",
+                display: "Problem List Item",
+              },
+            ],
+          },
+        ],
+        subject: { reference: "resource:1" },
+        ...p,
+      };
+      bundle.entry.push({ fullUrl, resource: cond });
+      newRefs.push({ reference: fullUrl });
+    }
+    delete problemSec.emptyReason;
+    problemSec.entry = newRefs;
+    return next;
+  }
 
   test("universal invariants on epatient-dave, ed-trauma-transfer, and shlink-only", async () => {
     const dave = loadExample<IpsFullModel>("ips-full", "epatient-dave.model.json");
@@ -527,87 +603,245 @@ describe("codecs/ips-full/budget.ts", () => {
   });
 
   test("drop-redundant-notes-and-custom-displays drops exact duplicate text while preserving distinct clinician text", async () => {
-    const base = loadExample<IpsClinicalModel>("ips-full", "hybrid-ips-with-shlink.model.json");
-    const augmented: IpsClinicalModel = structuredClone(base);
-    augmented.problems = [
+    const base = loadExample<IpsFullModel>("ips-full", "hybrid-ips-with-shlink.model.json");
+    const augmented = withIpsProblems(base, [
       {
         code: {
           coding: [{ system: "http://snomed.info/sct", code: "44054006", display: "Diabetes mellitus type 2" }],
           text: "diabetes mellitus type 2", // exact case-insensitive duplicate -> drop
         },
-        clinicalStatus: "active",
+        clinicalStatus: {
+          coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "active" }],
+        },
       },
       {
         code: {
           coding: [{ system: "http://snomed.info/sct", code: "38341003", display: "Hypertensive disorder" }],
           text: "Uncontrolled essential hypertension", // distinct wording -> preserve
         },
-        clinicalStatus: "active",
+        clinicalStatus: {
+          coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "active" }],
+        },
       },
-    ];
+    ]);
     await assertUniversalStepInvariants("ips-full-dup", IPS_STEPS, augmented, encodeIps);
 
     const step = IPS_STEPS.find((s) => s.id === "drop-redundant-notes-and-custom-displays")!;
     const res = step.apply(augmented);
     expect(res.changed).toBe(true);
-    const next = res.model as IpsClinicalModel;
-    expect(next.problems![0]!.code.text).toBeUndefined();
-    expect(next.problems![1]!.code.text).toBe("Uncontrolled essential hypertension");
+    const problems = getIpsProblems(res.model);
+    expect(problems[0]!.code.text).toBeUndefined();
+    expect(problems[1]!.code.text).toBe("Uncontrolled essential hypertension");
   });
 
   test("[H7] keep-active-problems-only excludes refuted (and legacy entered-in-error) problems even when clinicalStatus is omitted", async () => {
-    const base = loadExample<IpsClinicalModel>("ips-full", "hybrid-ips-with-shlink.model.json");
-    const augmented: IpsClinicalModel = structuredClone(base);
-    augmented.problems = [
+    const base = loadExample<IpsFullModel>("ips-full", "hybrid-ips-with-shlink.model.json");
+    const augmented = withIpsProblems(base, [
       {
         code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] },
-        clinicalStatus: "active",
-        verificationStatus: "confirmed",
+        clinicalStatus: {
+          coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "active" }],
+        },
+        verificationStatus: {
+          coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-ver-status", code: "confirmed" }],
+        },
       },
       {
         // Refuted diagnosis with omitted clinicalStatus
         code: { coding: [{ system: "http://snomed.info/sct", code: "195967001" }] },
-        verificationStatus: "refuted",
+        verificationStatus: {
+          coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-ver-status", code: "refuted" }],
+        },
       },
       {
         // Resolved diagnosis with abatementDateTime
         code: { coding: [{ system: "http://snomed.info/sct", code: "38341003" }] },
-        clinicalStatus: "resolved",
+        clinicalStatus: {
+          coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "resolved" }],
+        },
         abatementDateTime: "2024-06-01",
       },
       {
         // Confirmed problem with omitted clinicalStatus -> retained
         code: { coding: [{ system: "http://snomed.info/sct", code: "73211009" }] },
-        verificationStatus: "confirmed",
+        verificationStatus: {
+          coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-ver-status", code: "confirmed" }],
+        },
       },
-    ];
+    ]);
     await assertUniversalStepInvariants("ips-full-ver-status", IPS_STEPS, augmented, encodeIps);
 
     const step = IPS_STEPS.find((s) => s.id === "keep-active-problems-only")!;
     const res = step.apply(augmented);
     expect(res.changed).toBe(true);
-    const next = res.model as IpsClinicalModel;
-    expect(next.problems!.map((p) => p.code.coding![0]!.code)).toEqual(["44054006", "73211009"]);
+    expect(getIpsProblems(res.model).map((p) => p.code.coding![0]!.code)).toEqual(["44054006", "73211009"]);
 
     // Defensive guard: even if an unvalidated caller passes legacy verificationStatus: "entered-in-error", keep-active-problems-only still strips it
-    const withLegacyEie = structuredClone(augmented);
-    withLegacyEie.problems!.push({
-      code: { coding: [{ system: "http://snomed.info/sct", code: "59621000" }] },
-      verificationStatus: "entered-in-error" as any,
-    });
-    const resEie = step.apply(withLegacyEie);
-    expect((resEie.model as IpsClinicalModel).problems!.map((p) => p.code.coding![0]!.code)).toEqual([
-      "44054006",
-      "73211009",
+    const withLegacyEie = withIpsProblems(base, [
+      {
+        code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] },
+        clinicalStatus: {
+          coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "active" }],
+        },
+        verificationStatus: {
+          coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-ver-status", code: "confirmed" }],
+        },
+      },
+      {
+        code: { coding: [{ system: "http://snomed.info/sct", code: "195967001" }] },
+        verificationStatus: {
+          coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-ver-status", code: "refuted" }],
+        },
+      },
+      {
+        code: { coding: [{ system: "http://snomed.info/sct", code: "38341003" }] },
+        clinicalStatus: {
+          coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "resolved" }],
+        },
+        abatementDateTime: "2024-06-01",
+      },
+      {
+        code: { coding: [{ system: "http://snomed.info/sct", code: "73211009" }] },
+        verificationStatus: {
+          coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-ver-status", code: "confirmed" }],
+        },
+      },
+      {
+        code: { coding: [{ system: "http://snomed.info/sct", code: "59621000" }] },
+        verificationStatus: {
+          coding: [
+            {
+              system: "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+              code: "entered-in-error" as any,
+            },
+          ],
+        },
+      },
     ]);
+    const resEie = step.apply(withLegacyEie);
+    expect(getIpsProblems(resEie.model).map((p) => p.code.coding![0]!.code)).toEqual(["44054006", "73211009"]);
   });
 });
 
 describe("codecs/bp-smbp/budget.ts", () => {
   const encodeBp = makeHashCardEncoder("bp-smbp");
 
+  const SITTING_POSTURE: Shc2BpSmbpCodeableConcept = {
+    coding: [{ system: "http://snomed.info/sct", code: "33586001", display: "Sitting position" }],
+  };
+  const STANDING_POSTURE: Shc2BpSmbpCodeableConcept = {
+    coding: [{ system: "http://snomed.info/sct", code: "10904000", display: "Orthostatic body position" }],
+  };
+
+  function buildBpCard(
+    base: Shc2BpSmbpCardContents,
+    readings: Array<{
+      time: string;
+      systolicMmHg: number;
+      diastolicMmHg: number;
+      posture?: Shc2BpSmbpCodeableConcept;
+      irregularPulse?: true;
+    }>,
+  ): Shc2BpSmbpCardContents {
+    const next = structuredClone(base);
+    const patientEntry = next.bundle.entry.find((e) => e.resource.resourceType === "Patient")!;
+    const newEntries: Shc2BpSmbpBundleEntry[] = [patientEntry];
+    for (let i = 0; i < readings.length; i++) {
+      const r = readings[i]!;
+      const component: Shc2BpSmbpReadingComponent[] = [
+        {
+          code: { coding: [{ system: "http://loinc.org", code: "8480-6", display: "Systolic blood pressure" }] },
+          valueQuantity: { value: r.systolicMmHg, unit: "mmHg", system: "http://unitsofmeasure.org", code: "mm[Hg]" },
+        },
+        {
+          code: { coding: [{ system: "http://loinc.org", code: "8462-4", display: "Diastolic blood pressure" }] },
+          valueQuantity: { value: r.diastolicMmHg, unit: "mmHg", system: "http://unitsofmeasure.org", code: "mm[Hg]" },
+        },
+        {
+          code: {
+            coding: [{ system: "http://loinc.org", code: "8361-8", display: "Bdy position with respect to gravity" }],
+          },
+          valueCodeableConcept: r.posture ?? SITTING_POSTURE,
+        },
+      ];
+      if (r.irregularPulse) {
+        component.push({
+          code: {
+            coding: [
+              {
+                system: "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+                code: "irregular-pulse",
+                display: "Irregular pulse detected",
+              },
+            ],
+          },
+          valueBoolean: true,
+        });
+      }
+      const obs: Shc2BpSmbpReading = {
+        resourceType: "Observation",
+        id: `bp-${i}`,
+        meta: { profile: ["https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"] },
+        status: "final",
+        category: [
+          {
+            coding: [
+              {
+                system: "http://terminology.hl7.org/CodeSystem/observation-category",
+                code: "vital-signs",
+                display: "Vital Signs",
+              },
+            ],
+          },
+        ],
+        code: {
+          coding: [
+            {
+              system: "http://loinc.org",
+              code: "85354-9",
+              display: "Blood pressure panel with all children optional",
+            },
+          ],
+        },
+        subject: { reference: patientEntry.fullUrl },
+        effectiveDateTime: r.time,
+        issued: r.time,
+        performer: [{ reference: patientEntry.fullUrl }],
+        component,
+      };
+      newEntries.push({ fullUrl: `resource:${i + 1}`, resource: obs });
+    }
+    next.bundle.entry = newEntries;
+    return next;
+  }
+
+  function extractBpReadings(card: Shc2BpSmbpCardContents): Shc2BpSmbpReading[] {
+    return card.bundle.entry
+      .filter(
+        (e): e is Shc2BpSmbpBundleEntry & { resource: Shc2BpSmbpReading } =>
+          e.resource.resourceType === "Observation" &&
+          e.resource.code.coding?.some((c) => c.system === "http://loinc.org" && c.code === "85354-9") === true,
+      )
+      .map((e) => e.resource);
+  }
+
+  function getBpSystolic(r: Shc2BpSmbpReading): number {
+    for (const c of r.component) {
+      if ("valueQuantity" in c && c.code.coding?.some((x) => x.code === "8480-6")) {
+        return c.valueQuantity.value;
+      }
+    }
+    throw new Error("Missing systolic component");
+  }
+
+  function isBpIrregularPulse(r: Shc2BpSmbpReading): boolean {
+    return r.component.some(
+      (c) => "valueBoolean" in c && c.code.coding?.some((x) => x.code === "irregular-pulse") && c.valueBoolean === true,
+    );
+  }
+
   test("universal invariants and real savings on stage2-90d and synthetic duplicate AM/PM readings", async () => {
-    const stage2 = loadExample<BpSmbpRecord>("bp-smbp", "stage2-90d.json");
+    const stage2 = loadExample<Shc2BpSmbpCardContents>("bp-smbp", "stage2-90d.json");
     await assertUniversalStepInvariants("bp-smbp", BP_STEPS, stage2, encodeBp);
 
     const evalRes = await evaluateBudgetSteps(stage2, BP_STEPS, encodeBp, { targetQrVersion: 25 });
@@ -616,45 +850,38 @@ describe("codecs/bp-smbp/budget.ts", () => {
     expect(last.measurement.appliedStepIds).toEqual(["drop-reading-notes", "keep-last-30d", "keep-last-14d"]);
 
     // Synthetic duplicate sitting AM/PM + standing orthostatic reading
-    const dupLog: BpSmbpRecord = {
-      ...structuredClone(loadExample<BpSmbpRecord>("bp-smbp", "minimal-7d.json")),
-      defaultPosture: "sitting",
-      readings: [
-        { time: "2026-04-01T07:10-05:00", systolicMmHg: 132, diastolicMmHg: 82 },
-        { time: "2026-04-01T07:15-05:00", systolicMmHg: 141, diastolicMmHg: 86 },
-        { time: "2026-04-01T07:20-05:00", systolicMmHg: 120, diastolicMmHg: 76, posture: "standing" },
-        { time: "2026-04-01T19:00-05:00", systolicMmHg: 138, diastolicMmHg: 84 },
-        { time: "2026-04-01T19:05-05:00", systolicMmHg: 130, diastolicMmHg: 80 },
-      ],
-    };
+    const dupLog = buildBpCard(loadExample<Shc2BpSmbpCardContents>("bp-smbp", "minimal-7d.json"), [
+      { time: "2026-04-01T07:10:00-05:00", systolicMmHg: 132, diastolicMmHg: 82 },
+      { time: "2026-04-01T07:15:00-05:00", systolicMmHg: 141, diastolicMmHg: 86 },
+      { time: "2026-04-01T07:20:00-05:00", systolicMmHg: 120, diastolicMmHg: 76, posture: STANDING_POSTURE },
+      { time: "2026-04-01T19:00:00-05:00", systolicMmHg: 138, diastolicMmHg: 84 },
+      { time: "2026-04-01T19:05:00-05:00", systolicMmHg: 130, diastolicMmHg: 80 },
+    ]);
     await assertUniversalStepInvariants("bp-smbp-dup", BP_STEPS, dupLog, encodeBp);
     const collapseStep = BP_STEPS.find((s) => s.id === "keep-one-am-pm-per-day")!;
     expect(collapseStep.clinicalRisk).toBe("moderate");
     expect(collapseStep.description.toLowerCase()).toContain("bias");
     const collapsed = collapseStep.apply(dupLog);
     expect(collapsed.changed).toBe(true);
-    expect(collapsed.model.readings.map((r) => r.systolicMmHg)).toEqual([141, 120, 138]);
+    expect(extractBpReadings(collapsed.model).map(getBpSystolic)).toEqual([141, 120, 138]);
   });
 
   test("[M2] keep-one-am-pm-per-day never discards readings with irregularPulse: true", async () => {
-    const dupWithAfib: BpSmbpRecord = {
-      ...structuredClone(loadExample<BpSmbpRecord>("bp-smbp", "minimal-7d.json")),
-      defaultPosture: "sitting",
-      readings: [
-        { time: "2026-04-01T07:10-05:00", systolicMmHg: 126, diastolicMmHg: 78, irregularPulse: true },
-        { time: "2026-04-01T07:15-05:00", systolicMmHg: 142, diastolicMmHg: 86 },
-        { time: "2026-04-01T07:20-05:00", systolicMmHg: 134, diastolicMmHg: 82 },
-        { time: "2026-04-01T19:00-05:00", systolicMmHg: 148, diastolicMmHg: 88, irregularPulse: true },
-        { time: "2026-04-01T19:05-05:00", systolicMmHg: 136, diastolicMmHg: 84 },
-      ],
-    };
+    const dupWithAfib = buildBpCard(loadExample<Shc2BpSmbpCardContents>("bp-smbp", "minimal-7d.json"), [
+      { time: "2026-04-01T07:10:00-05:00", systolicMmHg: 126, diastolicMmHg: 78, irregularPulse: true },
+      { time: "2026-04-01T07:15:00-05:00", systolicMmHg: 142, diastolicMmHg: 86 },
+      { time: "2026-04-01T07:20:00-05:00", systolicMmHg: 134, diastolicMmHg: 82 },
+      { time: "2026-04-01T19:00:00-05:00", systolicMmHg: 148, diastolicMmHg: 88, irregularPulse: true },
+      { time: "2026-04-01T19:05:00-05:00", systolicMmHg: 136, diastolicMmHg: 84 },
+    ]);
     await assertUniversalStepInvariants("bp-smbp-afib", BP_STEPS, dupWithAfib, encodeBp);
     const collapseStep = BP_STEPS.find((s) => s.id === "keep-one-am-pm-per-day")!;
     const collapsed = collapseStep.apply(dupWithAfib);
     expect(collapsed.changed).toBe(true);
+    const keptReadings = extractBpReadings(collapsed.model);
     // 134 (lower non-irregular AM reading) dropped; both irregularPulse readings preserved!
-    expect(collapsed.model.readings.map((r) => r.systolicMmHg)).toEqual([126, 142, 148, 136]);
-    expect(collapsed.model.readings.filter((r) => r.irregularPulse === true)).toHaveLength(2);
+    expect(keptReadings.map(getBpSystolic)).toEqual([126, 142, 148, 136]);
+    expect(keptReadings.filter(isBpIrregularPulse)).toHaveLength(2);
   });
 });
 

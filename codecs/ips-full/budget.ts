@@ -1,19 +1,27 @@
-// Sender-side budget steps for `ips-full` (`IpsFullModel`).
-// Pure, deterministic, and idempotent; never mutates input models.
+// Sender-side budget steps for `ips-full` (`IpsFullModel`: `{ bundle?, shlink? }`).
+// Pure, deterministic, and idempotent; never mutates input card contents.
 
 import type { BudgetStep } from "../../src/budget.ts";
 import type {
   CodeableConcept,
+  CompositionSection,
   ConditionClinicalStatus,
-  IpsClinicalModel,
   IpsFullModel,
-  MedicationEntry,
   MedicationRequestStatus,
-  MedicationStatementEntry,
   MedicationStatementStatus,
-  ObservationBase,
-  ObservationComponent,
+  Shc2IpsBundle,
+  Shc2IpsBundleEntry,
+  Shc2IpsComposition,
+  Shc2IpsCondition,
+  Shc2IpsMedicationRequest,
+  Shc2IpsMedicationStatement,
+  Shc2IpsResource,
 } from "./model.d.ts";
+
+const LOINC_SYSTEM = "http://loinc.org";
+const LIST_EMPTY_SYSTEM = "http://terminology.hl7.org/CodeSystem/list-empty-reason";
+const UUID_V5_RE =
+  /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const ACTIVE_PROBLEM_STATUSES: ReadonlySet<ConditionClinicalStatus> = new Set([
   "active",
@@ -36,16 +44,53 @@ function cloneModel(model: IpsFullModel): IpsFullModel {
   return structuredClone(model);
 }
 
-function isClinicalModel(model: IpsFullModel): model is IpsClinicalModel & { shlink?: IpsFullModel["shlink"] } {
-  return "patient" in model;
-}
-
-function isMedicationStatement(med: MedicationEntry): med is MedicationStatementEntry {
-  return med.resourceType !== "MedicationRequest";
+function getBundle(model: IpsFullModel): Shc2IpsBundle | undefined {
+  return "bundle" in model ? model.bundle : undefined;
 }
 
 function normalizeText(s: string): string {
   return s.trim().toLowerCase();
+}
+
+function clearDerivedUuidV5Identifier(bundle: Shc2IpsBundle): void {
+  if (
+    bundle.identifier &&
+    bundle.identifier.system === "urn:ietf:rfc:3986" &&
+    UUID_V5_RE.test(bundle.identifier.value)
+  ) {
+    delete bundle.identifier;
+  }
+}
+
+function resolveEntryIndex(entries: Shc2IpsBundleEntry[], ref: string): number {
+  for (let i = 0; i < entries.length; i++) {
+    if (entries[i]!.fullUrl === ref) return i;
+  }
+  const slash = ref.indexOf("/");
+  if (slash > 0 && !ref.includes(":")) {
+    const rt = ref.slice(0, slash);
+    const id = ref.slice(slash + 1);
+    for (let i = 0; i < entries.length; i++) {
+      const r = entries[i]!.resource;
+      if (r.resourceType === rt && r.id === id) return i;
+    }
+  }
+  return -1;
+}
+
+function findComposition(bundle: Shc2IpsBundle): Shc2IpsComposition | undefined {
+  const first = bundle.entry[0]?.resource;
+  if (first && first.resourceType === "Composition") return first;
+  for (const e of bundle.entry) {
+    if (e.resource.resourceType === "Composition") return e.resource;
+  }
+  return undefined;
+}
+
+function findSection(comp: Shc2IpsComposition, loincCode: string): CompositionSection | undefined {
+  return comp.section.find((sec) =>
+    sec.code.coding?.some((c) => (!c.system || c.system === LOINC_SYSTEM) && c.code === loincCode),
+  );
 }
 
 function stripDuplicateConceptText(cc: CodeableConcept | undefined): boolean {
@@ -61,68 +106,84 @@ function stripDuplicateConceptText(cc: CodeableConcept | undefined): boolean {
   return true;
 }
 
-function collectObservationConcepts(
-  entries: (ObservationBase & { component?: ObservationComponent[] })[] | undefined,
-): CodeableConcept[] {
-  if (!entries) return [];
+function collectResourceConcepts(res: Shc2IpsResource): CodeableConcept[] {
   const out: CodeableConcept[] = [];
-  for (const obs of entries) {
-    out.push(obs.code);
-    if (obs.valueCodeableConcept) out.push(obs.valueCodeableConcept);
-    for (const interp of obs.interpretation ?? []) out.push(interp);
-    for (const comp of obs.component ?? []) {
-      out.push(comp.code);
-      if (comp.valueCodeableConcept) out.push(comp.valueCodeableConcept);
-      for (const interp of comp.interpretation ?? []) out.push(interp);
-    }
+  switch (res.resourceType) {
+    case "Condition":
+      out.push(res.code);
+      if (res.severity) out.push(res.severity);
+      break;
+    case "AllergyIntolerance":
+      out.push(res.code);
+      for (const rx of res.reaction ?? []) {
+        for (const m of rx.manifestation ?? []) out.push(m);
+      }
+      break;
+    case "MedicationStatement":
+      if (res.medicationCodeableConcept) out.push(res.medicationCodeableConcept);
+      for (const d of res.dosage ?? []) {
+        if (d.route) out.push(d.route);
+      }
+      break;
+    case "MedicationRequest":
+      if (res.medicationCodeableConcept) out.push(res.medicationCodeableConcept);
+      for (const d of res.dosageInstruction ?? []) {
+        if (d.route) out.push(d.route);
+      }
+      break;
+    case "Medication":
+      out.push(res.code);
+      if (res.form) out.push(res.form);
+      break;
+    case "Immunization":
+      out.push(res.vaccineCode);
+      break;
+    case "Procedure":
+      out.push(res.code);
+      break;
+    case "Observation":
+      out.push(res.code);
+      if (res.valueCodeableConcept) out.push(res.valueCodeableConcept);
+      for (const interp of res.interpretation ?? []) out.push(interp);
+      for (const comp of res.component ?? []) {
+        out.push(comp.code);
+        if (comp.valueCodeableConcept) out.push(comp.valueCodeableConcept);
+        for (const interp of comp.interpretation ?? []) out.push(interp);
+      }
+      break;
+    case "Device":
+      out.push(res.type);
+      break;
+    case "Consent":
+      for (const c of res.category ?? []) out.push(c);
+      if (res.policyRule) out.push(res.policyRule);
+      break;
+    case "Flag":
+      out.push(res.code);
+      break;
+    default:
+      break;
   }
   return out;
 }
 
-function collectAllConcepts(model: IpsClinicalModel): CodeableConcept[] {
+function collectAllConcepts(bundle: Shc2IpsBundle): CodeableConcept[] {
   const concepts: CodeableConcept[] = [];
-  for (const p of model.problems ?? []) {
-    concepts.push(p.code);
-    if (p.severity) concepts.push(p.severity);
-  }
-  for (const a of model.allergies ?? []) {
-    concepts.push(a.code);
-    for (const rx of a.reaction ?? []) {
-      for (const m of rx.manifestation ?? []) concepts.push(m);
-    }
-  }
-  for (const m of model.medications ?? []) {
-    if (m.medicationCodeableConcept) concepts.push(m.medicationCodeableConcept);
-    if (m.medication) {
-      concepts.push(m.medication.code);
-      if (m.medication.form) concepts.push(m.medication.form);
-    }
-    const dosages = isMedicationStatement(m) ? m.dosage : m.dosageInstruction;
-    for (const d of dosages ?? []) {
-      if (d.route) concepts.push(d.route);
-    }
-  }
-  for (const im of model.immunizations ?? []) {
-    concepts.push(im.vaccineCode);
-  }
-  for (const pr of model.procedures ?? []) {
-    concepts.push(pr.code);
-  }
-  concepts.push(...collectObservationConcepts(model.results));
-  concepts.push(...collectObservationConcepts(model.vitalSigns));
-  concepts.push(...collectObservationConcepts(model.socialHistory));
-  concepts.push(...collectObservationConcepts(model.pregnancy));
-  for (const d of model.devices ?? []) {
-    concepts.push(d.device.type);
-  }
-  for (const ad of model.advanceDirectives ?? []) {
-    for (const c of ad.category ?? []) concepts.push(c);
-    if (ad.policyRule) concepts.push(ad.policyRule);
-  }
-  for (const al of model.alerts ?? []) {
-    concepts.push(al.code);
+  for (const e of bundle.entry) {
+    concepts.push(...collectResourceConcepts(e.resource));
   }
   return concepts;
+}
+
+function setEmptyMandatorySection(section: CompositionSection, kindPlural: string): void {
+  delete section.entry;
+  section.text = {
+    status: "generated",
+    div: `<div xmlns="http://www.w3.org/1999/xhtml">No known ${kindPlural}</div>`,
+  };
+  section.emptyReason = {
+    coding: [{ system: LIST_EMPTY_SYSTEM, code: "nilknown", display: "Nil Known" }],
+  };
 }
 
 export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
@@ -136,20 +197,22 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
     setsSubsetted: false,
     apply(model) {
       const next = cloneModel(model);
-      if (!isClinicalModel(next)) {
+      const bundle = getBundle(next);
+      if (!bundle) {
         return { model: next, changed: false, receipt: "Link-only IPS card has no redundant text or notes" };
       }
 
       let droppedTexts = 0;
-      for (const cc of collectAllConcepts(next)) {
+      for (const cc of collectAllConcepts(bundle)) {
         if (stripDuplicateConceptText(cc)) {
           droppedTexts++;
         }
       }
 
       let droppedNotes = 0;
-      for (const med of next.medications ?? []) {
-        if (!isMedicationStatement(med)) continue;
+      for (const entry of bundle.entry) {
+        if (entry.resource.resourceType !== "MedicationStatement") continue;
+        const med = entry.resource as Shc2IpsMedicationStatement;
         const noteText = med.note?.[0]?.text;
         const dosageText = med.dosage?.[0]?.text;
         if (
@@ -170,6 +233,7 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
           receipt: "No redundant duplicate concept text or duplicate medication notes present",
         };
       }
+      clearDerivedUuidV5Identifier(bundle);
       return {
         model: next,
         changed: true,
@@ -187,19 +251,21 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
     setsSubsetted: true,
     apply(model) {
       const next = cloneModel(model);
-      if (!isClinicalModel(next) || !next.medications) {
+      const bundle = getBundle(next);
+      if (!bundle) {
         return { model: next, changed: false, receipt: "No medication notes present" };
       }
       let dropped = 0;
-      for (const med of next.medications) {
-        if (isMedicationStatement(med) && med.note !== undefined) {
-          delete med.note;
+      for (const entry of bundle.entry) {
+        if (entry.resource.resourceType === "MedicationStatement" && entry.resource.note !== undefined) {
+          delete entry.resource.note;
           dropped++;
         }
       }
       if (dropped === 0) {
         return { model: next, changed: false, receipt: "No medication notes present" };
       }
+      clearDerivedUuidV5Identifier(bundle);
       return {
         model: next,
         changed: true,
@@ -217,28 +283,54 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
     setsSubsetted: true,
     apply(model) {
       const next = cloneModel(model);
-      if (!isClinicalModel(next) || !next.problems || next.problems.length === 0) {
+      const bundle = getBundle(next);
+      if (!bundle) {
         return { model: next, changed: false, receipt: "No inactive or resolved problems present" };
       }
-      const before = next.problems.length;
-      const kept = next.problems.filter(
-        (p) =>
-          !(p.verificationStatus !== undefined && EXCLUDED_PROBLEM_VERIFICATION_STATUSES.has(p.verificationStatus)) &&
-          (p.clinicalStatus === undefined || ACTIVE_PROBLEM_STATUSES.has(p.clinicalStatus)),
-      );
-      const dropped = before - kept.length;
+      const comp = findComposition(bundle);
+      const sec = comp ? findSection(comp, "11450-4") : undefined;
+      if (!sec || !sec.entry || sec.entry.length === 0) {
+        return { model: next, changed: false, receipt: "No inactive or resolved problems present" };
+      }
+
+      const dropEntryIndices = new Set<number>();
+      const keptRefs = [];
+      for (const ref of sec.entry) {
+        const idx = resolveEntryIndex(bundle.entry, ref.reference);
+        if (idx < 0 || bundle.entry[idx]!.resource.resourceType !== "Condition") {
+          keptRefs.push(ref);
+          continue;
+        }
+        const cond = bundle.entry[idx]!.resource as Shc2IpsCondition;
+        const clin = cond.clinicalStatus?.coding?.[0]?.code;
+        const ver = cond.verificationStatus?.coding?.[0]?.code as string | undefined;
+        const keep =
+          !(ver !== undefined && EXCLUDED_PROBLEM_VERIFICATION_STATUSES.has(ver)) &&
+          (clin === undefined || ACTIVE_PROBLEM_STATUSES.has(clin));
+        if (keep) {
+          keptRefs.push(ref);
+        } else {
+          dropEntryIndices.add(idx);
+        }
+      }
+
+      const dropped = dropEntryIndices.size;
       if (dropped === 0) {
         return { model: next, changed: false, receipt: "No inactive or resolved problems present" };
       }
-      if (kept.length === 0) {
-        delete next.problems;
+
+      if (keptRefs.length === 0) {
+        setEmptyMandatorySection(sec, "problems");
       } else {
-        next.problems = kept;
+        sec.entry = keptRefs;
       }
+      bundle.entry = bundle.entry.filter((_, i) => !dropEntryIndices.has(i));
+      clearDerivedUuidV5Identifier(bundle);
+
       return {
         model: next,
         changed: true,
-        receipt: `Dropped ${dropped} non-active problem(s) (${kept.length} active/unspecified retained)`,
+        receipt: `Dropped ${dropped} non-active problem(s) (${keptRefs.length} active/unspecified retained)`,
       };
     },
   },
@@ -252,26 +344,67 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
     setsSubsetted: true,
     apply(model) {
       const next = cloneModel(model);
-      if (!isClinicalModel(next) || !next.medications || next.medications.length === 0) {
+      const bundle = getBundle(next);
+      if (!bundle) {
         return { model: next, changed: false, receipt: "No inactive or completed medications present" };
       }
-      const before = next.medications.length;
-      const kept = next.medications.filter(
-        (m) => m.status === undefined || ACTIVE_MEDICATION_STATUSES.has(m.status),
-      );
-      const dropped = before - kept.length;
+      const comp = findComposition(bundle);
+      const sec = comp ? findSection(comp, "10160-0") : undefined;
+      if (!sec || !sec.entry || sec.entry.length === 0) {
+        return { model: next, changed: false, receipt: "No inactive or completed medications present" };
+      }
+
+      const dropEntryIndices = new Set<number>();
+      const keptRefs = [];
+      const referencedMedIndices = new Set<number>();
+
+      for (const ref of sec.entry) {
+        const idx = resolveEntryIndex(bundle.entry, ref.reference);
+        const res = idx >= 0 ? bundle.entry[idx]!.resource : undefined;
+        if (
+          !res ||
+          (res.resourceType !== "MedicationStatement" && res.resourceType !== "MedicationRequest")
+        ) {
+          keptRefs.push(ref);
+          continue;
+        }
+        const med = res as Shc2IpsMedicationStatement | Shc2IpsMedicationRequest;
+        const keep = med.status === undefined || ACTIVE_MEDICATION_STATUSES.has(med.status);
+        if (keep) {
+          keptRefs.push(ref);
+          if (med.medicationReference?.reference) {
+            const medIdx = resolveEntryIndex(bundle.entry, med.medicationReference.reference);
+            if (medIdx >= 0) referencedMedIndices.add(medIdx);
+          }
+        } else {
+          dropEntryIndices.add(idx);
+        }
+      }
+
+      const dropped = dropEntryIndices.size;
       if (dropped === 0) {
         return { model: next, changed: false, receipt: "No inactive or completed medications present" };
       }
-      if (kept.length === 0) {
-        delete next.medications;
-      } else {
-        next.medications = kept;
+
+      // Drop unreferenced Medication resources orphaned by pruned statements/requests
+      for (let i = 0; i < bundle.entry.length; i++) {
+        if (bundle.entry[i]!.resource.resourceType === "Medication" && !referencedMedIndices.has(i)) {
+          dropEntryIndices.add(i);
+        }
       }
+
+      if (keptRefs.length === 0) {
+        setEmptyMandatorySection(sec, "medications");
+      } else {
+        sec.entry = keptRefs;
+      }
+      bundle.entry = bundle.entry.filter((_, i) => !dropEntryIndices.has(i));
+      clearDerivedUuidV5Identifier(bundle);
+
       return {
         model: next,
         changed: true,
-        receipt: `Dropped ${dropped} non-active medication(s) (${kept.length} active/intended/on-hold retained)`,
+        receipt: `Dropped ${dropped} non-active medication(s) (${keptRefs.length} active/intended/on-hold retained)`,
       };
     },
   },

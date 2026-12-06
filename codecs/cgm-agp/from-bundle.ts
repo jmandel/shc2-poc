@@ -1,4 +1,4 @@
-// Sender-side HL7 FHIR R4 CGM / AGP Bundle -> `CgmRecord` projector.
+// Sender-side HL7 FHIR R4 CGM / AGP Bundle -> closed `CgmCardContents` (`{ bundle: Shc2CgmAgpBundle }`) projector.
 //
 // Supports Hybrid strict opt-in:
 // - Auto-strict when `Bundle.meta.profile` declares `SHC2_CGM_AGP_BUNDLE_PROFILE`,
@@ -19,7 +19,6 @@ import {
   extractIsoDate,
   extractObservationTimestamp,
   formatLocalTimestamp,
-  formatUtcOffset,
   hasCodecProvenanceTag,
   hasCoding,
   isFhirBundle,
@@ -41,17 +40,25 @@ import {
 } from "../../src/from-bundle.ts";
 import type {
   AdministrativeGender,
-  CgmDevice,
-  CgmPatient,
-  CgmReading,
-  CgmRecord,
-  Identifier,
-  UdiCarrier,
+  CgmCardContents,
+  Shc2CgmAgpBundle,
+  Shc2CgmAgpBundleEntry,
+  Shc2CgmAgpDevice,
+  Shc2CgmAgpPatient,
+  Shc2CgmAgpSensorReading,
+  Shc2CgmIdentifier,
+  Shc2CgmUdiCarrier,
 } from "./model.d.ts";
 
 /** Canonical URL of the closed SHC2 CGM/AGP Bundle profile that enables strict zero-loss projection opt-in. */
 export const SHC2_CGM_AGP_BUNDLE_PROFILE =
   "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle";
+const SHC2_CGM_AGP_PATIENT_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-patient";
+const SHC2_CGM_AGP_DEVICE_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-device";
+const SHC2_CGM_AGP_SENSOR_READING_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading";
 
 /** Optional projection settings for `fromBundle`. */
 export interface CgmFromBundleOptions {
@@ -267,7 +274,7 @@ function extractIdentifier(
     path: string;
     clinicalUnmapped: FromBundleUnmappedItem[];
   },
-): Identifier | undefined {
+): Shc2CgmIdentifier | undefined {
   if (!isRecord(raw)) return undefined;
   if (opts.strict) {
     for (const k of Object.keys(raw)) {
@@ -530,7 +537,7 @@ function extractDevice(
   entryIndex: number,
   strict: boolean,
   clinicalUnmapped: FromBundleUnmappedItem[],
-): CgmDevice | undefined {
+): Shc2CgmAgpDevice | undefined {
   if (strict) {
     checkAllowedKeys(res, ALLOWED_DEVICE_KEYS, entryIndex, "Device", clinicalUnmapped);
     checkStrictMeta(res.meta, entryIndex, "Device", false, clinicalUnmapped);
@@ -594,7 +601,7 @@ function extractDevice(
     );
   }
 
-  let identifier: Identifier | undefined;
+  let identifier: Shc2CgmIdentifier | undefined;
   if (Array.isArray(res.identifier)) {
     if (strict && res.identifier.length !== 1) {
       clinicalUnmapped.push({
@@ -623,7 +630,7 @@ function extractDevice(
     });
   }
 
-  let udiCarrier: UdiCarrier | undefined;
+  let udiCarrier: Shc2CgmUdiCarrier | undefined;
   if (Array.isArray(res.udiCarrier)) {
     if (strict && res.udiCarrier.length !== 1) {
       clinicalUnmapped.push({
@@ -673,12 +680,15 @@ function extractDevice(
   }
 
   return {
+    resourceType: "Device",
+    id: "1",
+    meta: { profile: [SHC2_CGM_AGP_DEVICE_PROFILE] },
     identifier: [identifier],
     ...(udiCarrier ? { udiCarrier: [udiCarrier] } : {}),
     ...(manufacturer ? { manufacturer } : {}),
     ...(serialNumber ? { serialNumber } : {}),
+    deviceName: [{ name, type: "user-friendly-name" }],
     ...(modelNumber ? { modelNumber } : {}),
-    deviceName: [{ name }],
   };
 }
 
@@ -701,22 +711,6 @@ function extractDeviceRef(
     return { deviceRefKey: `display:${res.device.display.trim()}` };
   }
   return {};
-}
-
-function computeNominalIntervalMin(sortedUtcSeconds: readonly number[]): number {
-  if (sortedUtcSeconds.length < 2) return 5;
-  const deltasMin: number[] = [];
-  for (let i = 1; i < sortedUtcSeconds.length; i++) {
-    const diffSec = sortedUtcSeconds[i]! - sortedUtcSeconds[i - 1]!;
-    if (diffSec > 0) {
-      const roundedMin = Math.round(diffSec / 60);
-      if (roundedMin >= 1) deltasMin.push(roundedMin);
-    }
-  }
-  if (deltasMin.length === 0) return 5;
-  deltasMin.sort((a, b) => a - b);
-  const median = deltasMin[Math.floor(deltasMin.length / 2)]!;
-  return Math.max(1, Math.min(60, median));
 }
 
 export function canProjectCgmBundle(bundle: unknown): number {
@@ -783,7 +777,7 @@ interface ExtractedGlucose {
 export function fromBundle(
   bundle: unknown,
   options?: CgmFromBundleOptions,
-): FromBundleResult<CgmRecord> {
+): FromBundleResult<CgmCardContents> {
   if (!isFhirBundle(bundle)) {
     throw new Error("Input is not a FHIR Bundle");
   }
@@ -863,7 +857,7 @@ export function fromBundle(
     }
   }
 
-  let bundleIdentifier: Identifier | undefined;
+  let bundleIdentifier: Shc2CgmIdentifier | undefined;
   if (bundle.identifier !== undefined) {
     bundleIdentifier = extractIdentifier(bundle.identifier, {
       strict,
@@ -893,8 +887,12 @@ export function fromBundle(
     });
   }
 
-  // 1. Patient (optional in CgmRecord; FHIR-aligned Patient fields)
-  let patient: CgmPatient | undefined;
+  // 1. Patient (always emitted at resource:0 in closed Shc2CgmAgpBundle)
+  const patientResource: Shc2CgmAgpPatient = {
+    resourceType: "Patient",
+    id: "0",
+    meta: { profile: [SHC2_CGM_AGP_PATIENT_PROFILE] },
+  };
   const patEntry = scope.primaryPatient;
   if (patEntry) {
     const pRes = patEntry.resource;
@@ -909,7 +907,7 @@ export function fromBundle(
       checkStrictTreePurity(pRes, patEntry.entryIndex, "Patient", "", clinicalUnmapped);
     }
 
-    let patIdentifier: Identifier | undefined;
+    let patIdentifier: Shc2CgmIdentifier | undefined;
     if (Array.isArray(pRes.identifier)) {
       if (strict && pRes.identifier.length !== 1) {
         clinicalUnmapped.push({
@@ -987,23 +985,17 @@ export function fromBundle(
       });
     }
 
-    if (patIdentifier || hasName || gender || birthDate) {
-      patient = {
-        ...(patIdentifier ? { identifier: [patIdentifier] } : {}),
-        ...(hasName
-          ? {
-              name: [
-                {
-                  ...(hn.family ? { family: hn.family } : {}),
-                  ...(hn.given && hn.given.length > 0 ? { given: hn.given } : {}),
-                },
-              ],
-            }
-          : {}),
-        ...(gender ? { gender } : {}),
-        ...(birthDate ? { birthDate } : {}),
-      };
+    if (patIdentifier) patientResource.identifier = [patIdentifier];
+    if (hasName) {
+      patientResource.name = [
+        {
+          ...(hn.family ? { family: hn.family } : {}),
+          ...(hn.given && hn.given.length > 0 ? { given: hn.given } : {}),
+        },
+      ];
     }
+    if (gender) patientResource.gender = gender;
+    if (birthDate) patientResource.birthDate = birthDate;
   } else if (strict) {
     clinicalUnmapped.push({
       resourceType: "Patient",
@@ -1150,7 +1142,9 @@ export function fromBundle(
   // 3. Analyze UTC offsets, guard against mixed naive/explicit timestamps, sort, pick precision, dedupe, cap to 16384
   const offsetSummary = analyzeTimestampOffsets(rawReadings.map((r) => r.parsedTs));
   const offsetMinutes = offsetSummary.dominantOffsetMinutes;
-  const utcOffset = formatUtcOffset(offsetMinutes);
+  const sign = offsetMinutes < 0 ? "-" : "+";
+  const absOff = Math.abs(offsetMinutes);
+  const utcOffset = `${sign}${String(Math.floor(absOff / 60)).padStart(2, "0")}:${String(absOff % 60).padStart(2, "0")}`;
 
   let offsetEligible = rawReadings;
   if (offsetSummary.hasMixedNaiveAndExplicit) {
@@ -1197,7 +1191,8 @@ export function fromBundle(
   for (const r of offsetEligible) {
     const tickSec =
       timePrecision === "minute" ? Math.floor(r.parsedTs.utcSeconds / 60) * 60 : r.parsedTs.utcSeconds;
-    const formattedTime = formatLocalTimestamp(tickSec, offsetMinutes, timePrecision);
+    // Closed Shc2CgmAgpSensorReading always emits explicit :SS seconds (YYYY-MM-DDTHH:MM:SS±HH:MM).
+    const formattedTime = formatLocalTimestamp(tickSec, offsetMinutes, "second");
     if (!formattedTime) {
       skippedEntries.add(r.entryIndex);
       clinicalUnmapped.push({
@@ -1267,7 +1262,7 @@ export function fromBundle(
   }
 
   // 4. Device (optional; prefer one referenced by kept glucose observations; log multi-device re-attribution)
-  let device: CgmDevice | undefined;
+  let deviceResource: Shc2CgmAgpDevice | undefined;
   const deviceEntries = refMap.entries.filter((e) => e.resourceType === "Device");
   const devEntry =
     deviceEntries.find((e) => keptReferencedDeviceEntries.has(e.entryIndex)) ??
@@ -1275,7 +1270,7 @@ export function fromBundle(
   if (devEntry) {
     const extracted = extractDevice(devEntry.resource, devEntry.entryIndex, strict, clinicalUnmapped);
     if (extracted) {
-      device = extracted;
+      deviceResource = extracted;
       mappedEntries.add(devEntry.entryIndex);
       checkResourceNarrative(devEntry.resource, devEntry.entryIndex, clinicalUnmapped, structuralIgnored);
       recordStructuralMeta(devEntry.resource, devEntry.entryIndex, structuralIgnored);
@@ -1294,12 +1289,6 @@ export function fromBundle(
       reason: `Multiple distinct devices (${keptDeviceRefKeys.size}) referenced across glucose readings; cgm-agp assigns a single Device to all readings`,
     });
   }
-
-  const nominalIntervalMin = computeNominalIntervalMin(kept.map((r) => r.tickSec));
-  const readings: CgmReading[] = kept.map((r) => ({
-    time: r.formattedTime,
-    mgdl: r.mgdl,
-  }));
 
   // 5. Sweep remaining unmapped entries
   const ignoredEntryIndices = new Set(
@@ -1322,7 +1311,7 @@ export function fromBundle(
     clinicalUnmapped.push({
       entryIndex: e.entryIndex,
       resourceType: e.resourceType,
-      reason: `Resource type ${e.resourceType} is not supported by cgm-agp compact model`,
+      reason: `Resource type ${e.resourceType} is not supported by cgm-agp closed FHIR profile`,
       summary: summarizeResource(e.resource),
     });
   }
@@ -1340,16 +1329,63 @@ export function fromBundle(
     );
   }
 
-  const model: CgmRecord = {
+  // Build closed Shc2CgmAgpBundle card contents (primary clinical resources; shc_decode synthesizes AGP summaries).
+  const entries: Shc2CgmAgpBundleEntry[] = [];
+  let nextIdx = 0;
+  entries.push({ fullUrl: `resource:${nextIdx++}`, resource: patientResource });
+  if (deviceResource) {
+    entries.push({ fullUrl: `resource:${nextIdx++}`, resource: deviceResource });
+  }
+  for (let i = 0; i < kept.length; i++) {
+    const r = kept[i]!;
+    const readingObs: Shc2CgmAgpSensorReading = {
+      resourceType: "Observation",
+      id: `g-${i}`,
+      meta: { profile: [SHC2_CGM_AGP_SENSOR_READING_PROFILE] },
+      status: "final",
+      category: [
+        {
+          coding: [
+            {
+              system: "http://terminology.hl7.org/CodeSystem/observation-category",
+              code: "laboratory",
+              display: "Laboratory",
+            },
+          ],
+        },
+      ],
+      code: {
+        coding: [
+          {
+            system: "http://loinc.org",
+            code: "99504-3",
+            display: "Glucose [Mass/volume] in Interstitial fluid",
+          },
+        ],
+      },
+      subject: { reference: "resource:0" },
+      ...(deviceResource ? { device: { reference: "resource:1" } } : {}),
+      effectiveDateTime: r.formattedTime,
+      valueQuantity: {
+        value: r.mgdl,
+        unit: "mg/dl",
+        system: "http://unitsofmeasure.org",
+        code: "mg/dL",
+      },
+    };
+    entries.push({ fullUrl: `resource:${nextIdx++}`, resource: readingObs });
+  }
+
+  const closedBundle: Shc2CgmAgpBundle = {
+    resourceType: "Bundle",
+    meta: { profile: [SHC2_CGM_AGP_BUNDLE_PROFILE] },
     ...(bundleIdentifier ? { identifier: bundleIdentifier } : {}),
+    type: "collection",
     ...(bundleTimestamp ? { timestamp: bundleTimestamp } : {}),
-    ...(patient ? { patient } : {}),
-    ...(device ? { device } : {}),
-    utcOffset,
-    timePrecision,
-    nominalIntervalMin,
-    readings,
+    entry: entries,
   };
+
+  const model: CgmCardContents = { bundle: closedBundle };
 
   return {
     codecName: "cgm-agp",
@@ -1362,7 +1398,7 @@ export function fromBundle(
   };
 }
 
-export const CGM_AGP_FROM_BUNDLE: FromBundleProcessor<CgmRecord> = {
+export const CGM_AGP_FROM_BUNDLE: FromBundleProcessor<CgmCardContents> = {
   codecName: "cgm-agp",
   igLabel: "HL7 FHIR R4 Continuous Glucose Monitoring (CGM IG 1.0.0 / AGP)",
   canProject: canProjectCgmBundle,

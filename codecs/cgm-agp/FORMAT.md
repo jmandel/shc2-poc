@@ -141,7 +141,7 @@ For `count >= 3`, the encoder runs both `damped2 = false` and `damped2 = true` a
 
 ## 6. Canonicality
 
-After decoding the `Record`, `shc_decode` re-encodes it with `encode_record` and verifies byte-for-byte equality with the input. Any non-optimal pool mode, non-optimal predictor, non-canonical `all_nominal_dt` flag, unpacked HTTPS URL or 32-byte key, or trailing bytes returns `MALFORMED`.
+After decoding the `Record`, `shc_decode` verifies that `second_prec` is minimal (at least one reading has non-zero seconds whenever `second_prec == 1`) and `nominal_interval_min` equals the deterministic mode of consecutive reading intervals (`infer_nominal_interval_min`, ignoring gaps `> 60` min unless all deltas exceed 60 min; ties break to the smaller minute; single-reading traces use `5`), then re-encodes with `encode_record` and verifies byte-for-byte equality with the input. Any non-optimal pool mode, non-optimal predictor, non-canonical `all_nominal_dt` / `second_prec` / `nominal_interval_min`, unpacked HTTPS URL or 32-byte key, or trailing bytes returns `MALFORMED`. Every accepted wire byte slice satisfies `shc_encode(shc_decode(wire)) === wire` bit-for-bit.
 
 ## 7. Test Vectors
 

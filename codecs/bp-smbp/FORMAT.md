@@ -157,7 +157,9 @@ Emitted in fixed order after the readings loop, each only when its corresponding
 
 ## 5. Canonicality
 
-After decoding the `Record` and verifying `BitReader::finish()` and `StrPoolReader::finish()`, `shc_decode` re-encodes the `Record` with `encode_record` and verifies exact byte-for-byte equality with the input. Any non-optimal string-pool mode, non-optimal Rice `k`, non-canonical timestamp branch, redundant override, unpacked HTTPS URL, non-zero trailing padding bits, or trailing bytes returns `MALFORMED`.
+The encoder deterministically infers the header `default_arm`, `default_posture`, and `default_cuff` values from the per-reading values (requiring `0` whenever any reading omits the attribute, otherwise choosing the mode with deterministic tie-breaking: built-in codes in ascending order, then earliest chronological custom `CodeableConcept`).
+
+After decoding the `Record` and verifying `BitReader::finish()`, `StrPoolReader::finish()`, and canonical mode-inferred defaults, `shc_decode` re-encodes the `Record` with `encode_record` and verifies exact byte-for-byte equality with the input. Any non-optimal string-pool mode, non-optimal Rice `k`, non-canonical timestamp branch, non-canonical default selection, redundant override, unpacked HTTPS URL, non-zero trailing padding bits, or trailing bytes returns `MALFORMED`. Every valid wire payload satisfies `shc_encode(shc_decode(wire)) === wire` bit-for-bit.
 
 ## 6. Test Vectors
 

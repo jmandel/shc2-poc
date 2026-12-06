@@ -9,7 +9,8 @@
 
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import type { CgmRecord } from "../model.d.ts";
+import type { CgmCardContents } from "../model.d.ts";
+import { buildCgmCardContents, extractReadings, inferPrecisionAndInterval } from "../test-helpers.ts";
 
 const SOURCE_URL =
   "https://joshuamandel.com/cgm/shl/120day_agp_bundle_unguessable_shl_id0000000.decrypted.json";
@@ -37,7 +38,7 @@ function formatLocalFromUtcMs(
   const absOff = Math.abs(offsetMin);
   const offStr = `${sign}${pad2(Math.floor(absOff / 60))}:${pad2(absOff % 60)}`;
   return precision === "minute"
-    ? `${yyyy}-${mm}-${dd}T${hh}:${mi}${offStr}`
+    ? `${yyyy}-${mm}-${dd}T${hh}:${mi}:00${offStr}`
     : `${yyyy}-${mm}-${dd}T${hh}:${mi}:${ss}${offStr}`;
 }
 
@@ -60,7 +61,7 @@ function mulberry32(seed: number): () => number {
  *  - Realistic sensor dropouts (~94% sensor active wear)
  *  - All 5 TIR bands represented, GMI ~7.3%, CV ~38%
  */
-function buildSyntheticT1d(): CgmRecord {
+function buildSyntheticT1d(): CgmCardContents {
   const rng = mulberry32(20240901);
   const offsetMin = -300; // -05:00
   const startUtcMs = Date.UTC(2024, 8, 1, 5, 0, 0); // 2024-09-01T00:00-05:00
@@ -174,7 +175,7 @@ function buildSyntheticT1d(): CgmRecord {
     }
   }
 
-  return {
+  return buildCgmCardContents({
     patient: {
       name: [{ family: "Patel", given: ["Maya"] }],
       birthDate: "1996-03-22",
@@ -184,19 +185,18 @@ function buildSyntheticT1d(): CgmRecord {
       serialNumber: "SYN-T1D-014D",
       deviceName: [{ name: "CGM Sensor G7-Demo" }],
     },
-    utcOffset: "-05:00",
-    timePrecision: "minute",
-    nominalIntervalMin: 5,
     readings,
-  };
+  });
 }
 
-function summarize(name: string, rec: CgmRecord) {
-  const n = rec.readings.length;
+function summarize(name: string, card: CgmCardContents) {
+  const readings = extractReadings(card);
+  const { timePrecision, nominalIntervalMin } = inferPrecisionAndInterval(readings.map((r) => r.time));
+  const n = readings.length;
   let sum = 0;
   let sumSq = 0;
   let vl = 0, lo = 0, targ = 0, hi = 0, vh = 0;
-  for (const r of rec.readings) {
+  for (const r of readings) {
     sum += r.mgdl;
     sumSq += r.mgdl * r.mgdl;
     if (r.mgdl < 54) vl++;
@@ -209,12 +209,12 @@ function summarize(name: string, rec: CgmRecord) {
   const sd = Math.sqrt(Math.max(0, sumSq / n - mean * mean));
   const cv = (100 * sd) / mean;
   const gmi = 3.31 + 0.02392 * mean;
-  const t0 = Date.parse(rec.readings[0]!.time);
-  const t1 = Date.parse(rec.readings[n - 1]!.time);
-  const expected = Math.round((t1 - t0) / (rec.nominalIntervalMin * 60_000)) + 1;
+  const t0 = Date.parse(readings[0]!.time);
+  const t1 = Date.parse(readings[n - 1]!.time);
+  const expected = Math.round((t1 - t0) / (nominalIntervalMin * 60_000)) + 1;
   const active = Math.min(100, (100 * n) / expected);
   console.log(
-    `${name.padEnd(18)} n=${String(n).padStart(4)}  prec=${rec.timePrecision.padEnd(6)}  ` +
+    `${name.padEnd(18)} n=${String(n).padStart(4)}  prec=${timePrecision.padEnd(6)}  ` +
       `mean=${mean.toFixed(1)}  GMI=${gmi.toFixed(1)}%  CV=${cv.toFixed(1)}%  ` +
       `active=${active.toFixed(1)}%  TIR=[<54:${((100 * vl) / n).toFixed(1)}%, ` +
       `54-69:${((100 * lo) / n).toFixed(1)}%, 70-180:${((100 * targ) / n).toFixed(1)}%, ` +
@@ -258,60 +258,51 @@ async function main() {
   const offsetMin = -300; // -05:00 in source bundle
 
   // 1. libre-14d: All 4,019 real readings rounded to minute grid
-  const libre14d: CgmRecord = {
+  const libre14d = buildCgmCardContents({
     patient: {
       name: [{ family: "Vance", given: ["Elena"] }],
       birthDate: "1984-06-15",
     },
     device: realDevice,
-    utcOffset: "-05:00",
-    timePrecision: "minute",
-    nominalIntervalMin: 5,
     readings: rawReadings.map((r) => ({
       time: formatLocalFromUtcMs(Math.round(r.utcMs / 60_000) * 60_000, offsetMin, "minute"),
       mgdl: r.mgdl,
     })),
-  };
+  });
 
   // 2. libre-7d-exact: Last 7 days (2,016 readings) preserving exact 1-second timestamps
   const last7d = rawReadings.slice(-2016);
-  const libre7dExact: CgmRecord = {
+  const libre7dExact = buildCgmCardContents({
     patient: {
       name: [{ family: "Chen", given: ["Marcus"] }],
       birthDate: "1978-11-03",
     },
     device: realDevice,
-    utcOffset: "-05:00",
-    timePrecision: "second",
-    nominalIntervalMin: 5,
     readings: last7d.map((r) => ({
       time: formatLocalFromUtcMs(Math.round(r.utcMs / 1000) * 1000, offsetMin, "second"),
       mgdl: r.mgdl,
     })),
-  };
+  });
 
   // 3. t1d-variable-14d: Synthetic realistic 14-day Type 1 Diabetes trace
   const t1dVariable14d = buildSyntheticT1d();
 
   // 4. clinic-3d-compact: Last 3 days (864 readings) from real Libre data on minute grid
   const last3d = rawReadings.slice(-864);
-  const clinic3dCompact: CgmRecord = {
+  const clinic3dCompact = buildCgmCardContents({
     patient: {
       name: [{ family: "Okafor", given: ["David"] }],
       birthDate: "1969-09-12",
     },
     device: realDevice,
-    utcOffset: "-05:00",
-    timePrecision: "minute",
-    nominalIntervalMin: 5,
     readings: last3d.map((r) => ({
       time: formatLocalFromUtcMs(Math.round(r.utcMs / 60_000) * 60_000, offsetMin, "minute"),
       mgdl: r.mgdl,
     })),
-  };
+  });
 
   mkdirSync(EXAMPLES_DIR, { recursive: true });
-  const examples: [string, CgmRecord][] = [
+  const examples: [string, CgmCardContents][] = [
     ["libre-14d", libre14d],
     ["libre-7d-exact", libre7dExact],
     ["t1d-variable-14d", t1dVariable14d],
@@ -320,7 +311,7 @@ async function main() {
 
   for (const [name, rec] of examples) {
     const outPath = resolve(EXAMPLES_DIR, `${name}.json`);
-    await Bun.write(outPath, JSON.stringify(rec, null, 2) + "\n");
+    await Bun.write(outPath, JSON.stringify(rec) + "\n");
     summarize(name, rec);
   }
   console.log(`Wrote ${examples.length} showcase examples to ${EXAMPLES_DIR}`);

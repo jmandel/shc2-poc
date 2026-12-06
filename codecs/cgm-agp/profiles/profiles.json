@@ -7,5 +7,6 @@
   "resourcesDir": "fsh-generated/resources",
   "positiveDir": "fixtures/positive",
   "negativeDir": "fixtures/negative",
-  "validateExamples": false
+  "validateExamples": true,
+  "directFhirInput": true
 }

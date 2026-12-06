@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { callCodecExport } from "../../../src/host.ts";
-import type { BpSmbpRecord } from "../model.d.ts";
+import type { Shc2BpSmbpBundle, Shc2BpSmbpCardContents } from "../model.d.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CODEC_DIR = dirname(HERE);
@@ -32,64 +32,292 @@ function clone<T>(v: T): T {
   return structuredClone(v);
 }
 
-// 1. Positive comprehensive fixture (resource:N, decoded via bp-smbp.wasm)
-const comprehensiveModel: BpSmbpRecord = {
-  identifier: {
-    system: "urn:ietf:rfc:3986",
-    value: "urn:uuid:7c9e6679-7425-40de-944b-e07fc1f90ae7",
+const VITAL_SIGNS = [
+  {
+    coding: [
+      {
+        system: "http://terminology.hl7.org/CodeSystem/observation-category",
+        code: "vital-signs",
+        display: "Vital Signs",
+      },
+    ],
   },
-  timestamp: "2026-04-03T08:00:00-05:00",
-  patient: {
-    name: [{ family: "Osei", given: ["Kwame", "A"] }],
-    birthDate: "1959-04-27",
-    gender: "male",
-    identifier: [{ system: "urn:oid:2.16.840.1.113883.19.5", value: "MRN-559102" }],
-  },
-  device: {
-    deviceName: [{ name: "Omron Platinum BP5450" }],
-    manufacturer: "OMRON Healthcare",
-    modelNumber: "BP5450",
-    serialNumber: "202509014829LF",
-    udiCarrier: [{ carrierHRF: "(01)00073796265453(21)202509014829LF" }],
-  },
-  targetBp: { systolicMmHg: 130, diastolicMmHg: 80 },
-  defaultArm: "left",
-  defaultPosture: "sitting",
-  defaultCuffSize: "large",
-  utcOffset: "-05:00",
-  readings: [
+];
+
+const BP_CODE = {
+  coding: [
     {
-      time: "2026-04-01T07:15-05:00",
-      systolicMmHg: 134,
-      diastolicMmHg: 84,
-      heartRateBpm: 68,
-      note: "Rested 5 minutes before morning measurement",
-    },
-    {
-      time: "2026-04-01T19:30-05:00",
-      systolicMmHg: 128,
-      diastolicMmHg: 79,
-      heartRateBpm: 72,
-      arm: "right",
-      posture: "standing",
-    },
-    {
-      time: "2026-04-02T07:20-05:00",
-      systolicMmHg: 142,
-      diastolicMmHg: 88,
-      heartRateBpm: 74,
-      cuffSize: { text: "Wide-range cuff (22-42 cm)" },
-      irregularPulse: true,
-      note: "Irregular pulse icon appeared on cuff",
+      system: "http://loinc.org",
+      code: "85354-9",
+      display: "Blood pressure panel with all children optional",
     },
   ],
 };
 
-const enc = await callCodecExport(wasmMod, "shc_encode", JSON.stringify(comprehensiveModel));
+// 1. Positive comprehensive fixture (resource:N, canonicalized via bp-smbp.wasm)
+const comprehensiveInput: Shc2BpSmbpCardContents = {
+  bundle: {
+    resourceType: "Bundle",
+    meta: { profile: [P_BUNDLE] },
+    identifier: {
+      system: "urn:ietf:rfc:3986",
+      value: "urn:uuid:7c9e6679-7425-40de-944b-e07fc1f90ae7",
+    },
+    type: "collection",
+    timestamp: "2026-04-03T08:00:00-05:00",
+    entry: [
+      {
+        fullUrl: "resource:0",
+        resource: {
+          resourceType: "Patient",
+          id: "0",
+          meta: { profile: [P_PATIENT] },
+          identifier: [{ system: "urn:oid:2.16.840.1.113883.19.5", value: "MRN-559102" }],
+          name: [{ family: "Osei", given: ["Kwame", "A"] }],
+          gender: "male",
+          birthDate: "1959-04-27",
+        },
+      },
+      {
+        fullUrl: "resource:1",
+        resource: {
+          resourceType: "Device",
+          id: "1",
+          meta: { profile: [P_DEVICE] },
+          udiCarrier: [{ carrierHRF: "(01)00073796265453(21)202509014829LF" }],
+          manufacturer: "OMRON Healthcare",
+          serialNumber: "202509014829LF",
+          deviceName: [{ name: "Omron Platinum BP5450", type: "user-friendly-name" }],
+          modelNumber: "BP5450",
+          type: {
+            coding: [
+              {
+                system: "urn:iso:std:iso:11073:10101",
+                code: "528391",
+                display: "MDC_DEV_SPEC_PROFILE_BP",
+              },
+            ],
+            text: "Blood pressure monitor",
+          },
+        },
+      },
+      {
+        fullUrl: "resource:2",
+        resource: {
+          resourceType: "Goal",
+          id: "bp-target",
+          meta: { profile: [P_GOAL] },
+          lifecycleStatus: "active",
+          description: { text: "Target home blood pressure" },
+          subject: { reference: "resource:0" },
+          target: [
+            {
+              measure: {
+                coding: [{ system: "http://loinc.org", code: "8480-6", display: "Systolic blood pressure" }],
+              },
+              detailQuantity: {
+                value: 130,
+                comparator: "<",
+                unit: "mmHg",
+                system: "http://unitsofmeasure.org",
+                code: "mm[Hg]",
+              },
+            },
+            {
+              measure: {
+                coding: [{ system: "http://loinc.org", code: "8462-4", display: "Diastolic blood pressure" }],
+              },
+              detailQuantity: {
+                value: 80,
+                comparator: "<",
+                unit: "mmHg",
+                system: "http://unitsofmeasure.org",
+                code: "mm[Hg]",
+              },
+            },
+          ],
+        },
+      },
+      {
+        fullUrl: "resource:3",
+        resource: {
+          resourceType: "Observation",
+          id: "bp-0",
+          meta: { profile: [P_READING] },
+          status: "final",
+          category: VITAL_SIGNS,
+          code: BP_CODE,
+          subject: { reference: "resource:0" },
+          effectiveDateTime: "2026-04-01T07:15:00-05:00",
+          issued: "2026-04-01T07:15:00-05:00",
+          performer: [{ reference: "resource:0" }],
+          note: [{ text: "Rested 5 minutes before morning measurement" }],
+          bodySite: {
+            coding: [{ system: "http://snomed.info/sct", code: "368208006", display: "Left upper arm structure" }],
+          },
+          device: { reference: "resource:1" },
+          component: [
+            {
+              code: { coding: [{ system: "http://loinc.org", code: "8480-6", display: "Systolic blood pressure" }] },
+              valueQuantity: { value: 134, unit: "mmHg", system: "http://unitsofmeasure.org", code: "mm[Hg]" },
+            },
+            {
+              code: { coding: [{ system: "http://loinc.org", code: "8462-4", display: "Diastolic blood pressure" }] },
+              valueQuantity: { value: 84, unit: "mmHg", system: "http://unitsofmeasure.org", code: "mm[Hg]" },
+            },
+            {
+              code: { coding: [{ system: "http://loinc.org", code: "8867-4", display: "Heart rate" }] },
+              valueQuantity: { value: 68, unit: "/min", system: "http://unitsofmeasure.org", code: "/min" },
+            },
+            {
+              code: {
+                coding: [{ system: "http://loinc.org", code: "8361-8", display: "Bdy position with respect to gravity" }],
+              },
+              valueCodeableConcept: {
+                coding: [{ system: "http://snomed.info/sct", code: "33586001", display: "Sitting position" }],
+              },
+            },
+            {
+              code: {
+                coding: [{ system: "http://loinc.org", code: "8358-4", display: "Blood pressure device Cuff size" }],
+              },
+              valueCodeableConcept: {
+                coding: [
+                  {
+                    system: "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+                    code: "cuff-large",
+                    display: "Large adult",
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      {
+        fullUrl: "resource:4",
+        resource: {
+          resourceType: "Observation",
+          id: "bp-1",
+          meta: { profile: [P_READING] },
+          status: "final",
+          category: VITAL_SIGNS,
+          code: BP_CODE,
+          subject: { reference: "resource:0" },
+          effectiveDateTime: "2026-04-01T19:30:00-05:00",
+          issued: "2026-04-01T19:30:00-05:00",
+          performer: [{ reference: "resource:0" }],
+          bodySite: {
+            coding: [{ system: "http://snomed.info/sct", code: "368209003", display: "Right upper arm structure" }],
+          },
+          device: { reference: "resource:1" },
+          component: [
+            {
+              code: { coding: [{ system: "http://loinc.org", code: "8480-6", display: "Systolic blood pressure" }] },
+              valueQuantity: { value: 128, unit: "mmHg", system: "http://unitsofmeasure.org", code: "mm[Hg]" },
+            },
+            {
+              code: { coding: [{ system: "http://loinc.org", code: "8462-4", display: "Diastolic blood pressure" }] },
+              valueQuantity: { value: 79, unit: "mmHg", system: "http://unitsofmeasure.org", code: "mm[Hg]" },
+            },
+            {
+              code: { coding: [{ system: "http://loinc.org", code: "8867-4", display: "Heart rate" }] },
+              valueQuantity: { value: 72, unit: "/min", system: "http://unitsofmeasure.org", code: "/min" },
+            },
+            {
+              code: {
+                coding: [{ system: "http://loinc.org", code: "8361-8", display: "Bdy position with respect to gravity" }],
+              },
+              valueCodeableConcept: {
+                coding: [{ system: "http://snomed.info/sct", code: "10904000", display: "Orthostatic body position" }],
+              },
+            },
+            {
+              code: {
+                coding: [{ system: "http://loinc.org", code: "8358-4", display: "Blood pressure device Cuff size" }],
+              },
+              valueCodeableConcept: {
+                coding: [
+                  {
+                    system: "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+                    code: "cuff-large",
+                    display: "Large adult",
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      {
+        fullUrl: "resource:5",
+        resource: {
+          resourceType: "Observation",
+          id: "bp-2",
+          meta: { profile: [P_READING] },
+          status: "final",
+          category: VITAL_SIGNS,
+          code: BP_CODE,
+          subject: { reference: "resource:0" },
+          effectiveDateTime: "2026-04-02T07:20:00-05:00",
+          issued: "2026-04-02T07:20:00-05:00",
+          performer: [{ reference: "resource:0" }],
+          note: [{ text: "Irregular pulse icon appeared on cuff" }],
+          bodySite: {
+            coding: [{ system: "http://snomed.info/sct", code: "368208006", display: "Left upper arm structure" }],
+          },
+          device: { reference: "resource:1" },
+          component: [
+            {
+              code: { coding: [{ system: "http://loinc.org", code: "8480-6", display: "Systolic blood pressure" }] },
+              valueQuantity: { value: 142, unit: "mmHg", system: "http://unitsofmeasure.org", code: "mm[Hg]" },
+            },
+            {
+              code: { coding: [{ system: "http://loinc.org", code: "8462-4", display: "Diastolic blood pressure" }] },
+              valueQuantity: { value: 88, unit: "mmHg", system: "http://unitsofmeasure.org", code: "mm[Hg]" },
+            },
+            {
+              code: { coding: [{ system: "http://loinc.org", code: "8867-4", display: "Heart rate" }] },
+              valueQuantity: { value: 74, unit: "/min", system: "http://unitsofmeasure.org", code: "/min" },
+            },
+            {
+              code: {
+                coding: [{ system: "http://loinc.org", code: "8361-8", display: "Bdy position with respect to gravity" }],
+              },
+              valueCodeableConcept: {
+                coding: [{ system: "http://snomed.info/sct", code: "33586001", display: "Sitting position" }],
+              },
+            },
+            {
+              code: {
+                coding: [{ system: "http://loinc.org", code: "8358-4", display: "Blood pressure device Cuff size" }],
+              },
+              valueCodeableConcept: { text: "Wide-range cuff (22-42 cm)" },
+            },
+            {
+              code: {
+                coding: [
+                  {
+                    system: "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+                    code: "irregular-pulse",
+                    display: "Irregular pulse detected",
+                  },
+                ],
+              },
+              valueBoolean: true,
+            },
+          ],
+        },
+      },
+    ],
+  },
+};
+
+const enc = await callCodecExport(wasmMod, "shc_encode", JSON.stringify(comprehensiveInput));
 if (enc.status !== 0) throw new Error(`shc_encode failed: ${enc.text}`);
 const dec = await callCodecExport(wasmMod, "shc_decode", enc.bytes);
 if (dec.status !== 0) throw new Error(`shc_decode failed: ${dec.text}`);
-const posComprehensive = JSON.parse(dec.text) as Record<string, any>;
+const posComprehensive = (JSON.parse(dec.text) as { bundle: Shc2BpSmbpBundle }).bundle as Record<string, any>;
 
 // 2. Positive minimal fixture (urn:uuid:, raw readings only — no derived summaries/device/goal)
 const PAT_UUID = "urn:uuid:11111111-2222-4333-8444-555555555555";
@@ -117,26 +345,8 @@ const posMinimalUrnUuid = {
         resourceType: "Observation",
         meta: { profile: [P_READING] },
         status: "final",
-        category: [
-          {
-            coding: [
-              {
-                system: "http://terminology.hl7.org/CodeSystem/observation-category",
-                code: "vital-signs",
-                display: "Vital Signs",
-              },
-            ],
-          },
-        ],
-        code: {
-          coding: [
-            {
-              system: "http://loinc.org",
-              code: "85354-9",
-              display: "Blood pressure panel with all children optional",
-            },
-          ],
-        },
+        category: VITAL_SIGNS,
+        code: BP_CODE,
         subject: { reference: PAT_UUID },
         effectiveDateTime: "2026-04-01T07:15:00-05:00",
         issued: "2026-04-01T07:15:00-05:00",
@@ -159,26 +369,8 @@ const posMinimalUrnUuid = {
         resourceType: "Observation",
         meta: { profile: [P_READING] },
         status: "final",
-        category: [
-          {
-            coding: [
-              {
-                system: "http://terminology.hl7.org/CodeSystem/observation-category",
-                code: "vital-signs",
-                display: "Vital Signs",
-              },
-            ],
-          },
-        ],
-        code: {
-          coding: [
-            {
-              system: "http://loinc.org",
-              code: "85354-9",
-              display: "Blood pressure panel with all children optional",
-            },
-          ],
-        },
+        category: VITAL_SIGNS,
+        code: BP_CODE,
         subject: { reference: PAT_UUID },
         effectiveDateTime: "2026-04-01T19:30:00-05:00",
         issued: "2026-04-01T19:30:00-05:00",
@@ -264,7 +456,7 @@ const posStandaloneHrUrnUuid = {
     {
       ...clone(posMinimalUrnUuid.entry[1]),
       resource: {
-        ...clone(posMinimalUrnUuid.entry[1].resource),
+        ...clone(posMinimalUrnUuid.entry[1]!.resource),
         device: { reference: DEV_UUID },
       },
     },
@@ -274,17 +466,7 @@ const posStandaloneHrUrnUuid = {
         resourceType: "Observation",
         meta: { profile: [P_HR] },
         status: "final",
-        category: [
-          {
-            coding: [
-              {
-                system: "http://terminology.hl7.org/CodeSystem/observation-category",
-                code: "vital-signs",
-                display: "Vital Signs",
-              },
-            ],
-          },
-        ],
+        category: VITAL_SIGNS,
         code: {
           coding: [{ system: "http://loinc.org", code: "8867-4", display: "Heart rate" }],
         },

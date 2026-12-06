@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { callCodecExport } from "../../../src/host.ts";
-import type { CgmRecord } from "../model.d.ts";
+import type { CgmCardContents, Shc2CgmAgpBundle } from "../model.d.ts";
 import { SHC2_CGM_PROFILES } from "../test-helpers.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -23,51 +23,104 @@ const wasmMod = await WebAssembly.compile(wasmBytes);
 
 // 1. Positive comprehensive fixture (resource:N addressing, full Bundle/Patient/Device metadata,
 //    all 7 derived AGP summary Observations + 8 raw glucose readings spanning all 5 TIR bands).
-const comprehensiveModel: CgmRecord = {
-  identifier: {
-    system: "urn:ietf:rfc:3986",
-    value: "urn:uuid:3a7b4f10-8c2d-4e91-b50a-1d2e3f4a5b6c",
-  },
-  timestamp: "2026-05-01T14:30:00Z",
-  patient: {
-    identifier: [{ system: "https://clinic.example/mrn", value: "MRN-90412" }],
-    name: [{ family: "Okafor", given: ["David", "Chidi"] }],
-    gender: "male",
-    birthDate: "1969-09-12",
-  },
-  device: {
-    identifier: [{ system: "https://abbott.example/devices", value: "0G24Y2AUU" }],
-    udiCarrier: [
+const comprehensiveInput: CgmCardContents = {
+  bundle: {
+    resourceType: "Bundle",
+    meta: { profile: [SHC2_CGM_PROFILES.bundle] },
+    identifier: {
+      system: "urn:ietf:rfc:3986",
+      value: "urn:uuid:3a7b4f10-8c2d-4e91-b50a-1d2e3f4a5b6c",
+    },
+    type: "collection",
+    timestamp: "2026-05-01T14:30:00Z",
+    entry: [
       {
-        deviceIdentifier: "00357599818015",
-        carrierHRF: "(01)00357599818015(21)0G24Y2AUU",
+        fullUrl: "resource:0",
+        resource: {
+          resourceType: "Patient",
+          id: "0",
+          meta: { profile: [SHC2_CGM_PROFILES.patient] },
+          identifier: [{ system: "https://clinic.example/mrn", value: "MRN-90412" }],
+          name: [{ family: "Okafor", given: ["David", "Chidi"] }],
+          gender: "male",
+          birthDate: "1969-09-12",
+        },
       },
+      {
+        fullUrl: "resource:1",
+        resource: {
+          resourceType: "Device",
+          id: "1",
+          meta: { profile: [SHC2_CGM_PROFILES.device] },
+          identifier: [{ system: "https://abbott.example/devices", value: "0G24Y2AUU" }],
+          udiCarrier: [
+            {
+              deviceIdentifier: "00357599818015",
+              carrierHRF: "(01)00357599818015(21)0G24Y2AUU",
+            },
+          ],
+          manufacturer: "Abbott Diabetes Care",
+          serialNumber: "0G24Y2AUU",
+          deviceName: [{ name: "FreeStyle Libre 3 Sensor", type: "user-friendly-name" }],
+          modelNumber: "Libre 3",
+        },
+      },
+      ...[
+        { time: "2026-05-01T08:00:00-05:00", mgdl: 50 }, // very low (<54)
+        { time: "2026-05-01T08:05:00-05:00", mgdl: 64 }, // low (54-69)
+        { time: "2026-05-01T08:10:00-05:00", mgdl: 98 }, // target (70-180)
+        { time: "2026-05-01T08:15:00-05:00", mgdl: 124 }, // target
+        { time: "2026-05-01T08:20:00-05:00", mgdl: 152 }, // target
+        { time: "2026-05-01T08:25:00-05:00", mgdl: 196 }, // high (181-250)
+        { time: "2026-05-01T08:30:00-05:00", mgdl: 268 }, // very high (>250)
+        { time: "2026-05-01T08:35:00-05:00", mgdl: 138 }, // target
+      ].map((pt, i) => ({
+        fullUrl: `resource:${i + 2}`,
+        resource: {
+          resourceType: "Observation" as const,
+          id: `g-${i}`,
+          meta: { profile: [SHC2_CGM_PROFILES.sensorReading] },
+          status: "final" as const,
+          category: [
+            {
+              coding: [
+                {
+                  system: "http://terminology.hl7.org/CodeSystem/observation-category" as const,
+                  code: "laboratory" as const,
+                  display: "Laboratory",
+                },
+              ],
+            },
+          ],
+          code: {
+            coding: [
+              {
+                system: "http://loinc.org" as const,
+                code: "99504-3" as const,
+                display: "Glucose [Mass/volume] in Interstitial fluid",
+              },
+            ],
+          },
+          subject: { reference: "resource:0" },
+          device: { reference: "resource:1" },
+          effectiveDateTime: pt.time,
+          valueQuantity: {
+            value: pt.mgdl,
+            unit: "mg/dl" as const,
+            system: "http://unitsofmeasure.org" as const,
+            code: "mg/dL" as const,
+          },
+        },
+      })),
     ],
-    manufacturer: "Abbott Diabetes Care",
-    serialNumber: "0G24Y2AUU",
-    modelNumber: "Libre 3",
-    deviceName: [{ name: "FreeStyle Libre 3 Sensor" }],
   },
-  utcOffset: "-05:00",
-  timePrecision: "minute",
-  nominalIntervalMin: 5,
-  readings: [
-    { time: "2026-05-01T08:00-05:00", mgdl: 50 }, // very low (<54)
-    { time: "2026-05-01T08:05-05:00", mgdl: 64 }, // low (54-69)
-    { time: "2026-05-01T08:10-05:00", mgdl: 98 }, // target (70-180)
-    { time: "2026-05-01T08:15-05:00", mgdl: 124 }, // target
-    { time: "2026-05-01T08:20-05:00", mgdl: 152 }, // target
-    { time: "2026-05-01T08:25-05:00", mgdl: 196 }, // high (181-250)
-    { time: "2026-05-01T08:30-05:00", mgdl: 268 }, // very high (>250)
-    { time: "2026-05-01T08:35-05:00", mgdl: 138 }, // target
-  ],
 };
 
-const enc = await callCodecExport(wasmMod, "shc_encode", JSON.stringify(comprehensiveModel));
+const enc = await callCodecExport(wasmMod, "shc_encode", JSON.stringify(comprehensiveInput));
 if (enc.status !== 0) throw new Error(`shc_encode failed: ${enc.text}`);
 const dec = await callCodecExport(wasmMod, "shc_decode", enc.bytes);
 if (dec.status !== 0) throw new Error(`shc_decode failed: ${dec.text}`);
-const posComprehensive = JSON.parse(dec.text);
+const posComprehensive = (JSON.parse(dec.text) as { bundle: Shc2CgmAgpBundle }).bundle;
 
 writeFileSync(
   join(POS_DIR, "pos-comprehensive-resource-n.json"),
@@ -75,9 +128,9 @@ writeFileSync(
 );
 
 // 2. Positive minimal fixture (urn:uuid: addressing, no Device, no precomputed AGP summaries,
-//    second-precision timestamps — proves upstream EHR CGM Bundles conform & project cleanly).
+//    second-precision timestamps — proves upstream EHR CGM Bundles conform & encode directly).
 const patUuid = "urn:uuid:10000000-0000-4000-8000-000000000001";
-const posMinimalUrnUuid = {
+const posMinimalUrnUuid: Shc2CgmAgpBundle = {
   resourceType: "Bundle",
   meta: {
     profile: [SHC2_CGM_PROFILES.bundle],
@@ -102,16 +155,16 @@ const posMinimalUrnUuid = {
     ].map((pt, idx) => ({
       fullUrl: `urn:uuid:20000000-0000-4000-8000-00000000000${idx + 1}`,
       resource: {
-        resourceType: "Observation",
+        resourceType: "Observation" as const,
         id: pt.id,
         meta: { profile: [SHC2_CGM_PROFILES.sensorReading] },
-        status: "final",
+        status: "final" as const,
         category: [
           {
             coding: [
               {
-                system: "http://terminology.hl7.org/CodeSystem/observation-category",
-                code: "laboratory",
+                system: "http://terminology.hl7.org/CodeSystem/observation-category" as const,
+                code: "laboratory" as const,
                 display: "Laboratory",
               },
             ],
@@ -120,8 +173,8 @@ const posMinimalUrnUuid = {
         code: {
           coding: [
             {
-              system: "http://loinc.org",
-              code: "99504-3",
+              system: "http://loinc.org" as const,
+              code: "99504-3" as const,
               display: "Glucose [Mass/volume] in Interstitial fluid",
             },
           ],
@@ -130,9 +183,9 @@ const posMinimalUrnUuid = {
         effectiveDateTime: pt.ts,
         valueQuantity: {
           value: pt.v,
-          unit: "mg/dl",
-          system: "http://unitsofmeasure.org",
-          code: "mg/dL",
+          unit: "mg/dl" as const,
+          system: "http://unitsofmeasure.org" as const,
+          code: "mg/dL" as const,
         },
       },
     })),

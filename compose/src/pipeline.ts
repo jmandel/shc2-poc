@@ -623,6 +623,7 @@ async function buildInnerPayload(
     }
     const cleanModel: Record<string, unknown> = { ...(parsedModel as Record<string, unknown>) };
     delete cleanModel.shlink;
+    const isBareBundle = cleanModel.resourceType === "Bundle";
     const cleanModelJson = JSON.stringify(cleanModel);
     const contentSeedBytes = utf8.encode(cleanModelJson);
 
@@ -644,7 +645,8 @@ async function buildInnerPayload(
       if (!isStale?.()) onCodecBusy?.(null);
     }
 
-    const encodeInputObj = activeShlink ? { ...cleanModel, shlink: activeShlink } : cleanModel;
+    const baseEncodeInput = isBareBundle ? { bundle: cleanModel } : cleanModel;
+    const encodeInputObj = activeShlink ? { ...baseEncodeInput, shlink: activeShlink } : baseEncodeInput;
     const enc = await encodeCodec(mod, encodeInputObj);
 
     let shlinkBytes = 0;
@@ -654,7 +656,7 @@ async function buildInnerPayload(
         shlinkBytes = Math.max(0, enc.bytes.length - baseLen);
       } else {
         try {
-          const baseEnc = await encodeCodec(mod, contentSeedBytes);
+          const baseEnc = await encodeCodec(mod, baseEncodeInput);
           shlinkBytes = Math.max(0, enc.bytes.length - baseEnc.bytes.length);
         } catch {
           shlinkBytes = 0;

@@ -213,7 +213,7 @@ When `has_shlink == 1`, the structured bit-stream continues immediately (with no
 1. `str_pool.finish()` MUST confirm zero unconsumed bytes in the decoded string pool.
 2. `BitReader::finish()` MUST confirm that any remaining `0..7` bits in the final byte are `0` and that zero unread bytes remain in the input slice.
 3. `ips_full_core::decode` re-encodes the decoded `Model` and MUST reject with `MALFORMED` if the re-encoded byte sequence differs from the input bytes.
-4. **`Bundle.identifier` derivation when omitted (`has_identifier == 0`):** On decode of clinical cards where `has_identifier == 0`, `ips_full_core::sha256::sha256` hashes the raw canonical wire payload bytes and formats the first 16 digest bytes as an RFC 4122 version-5 UUID (`b[6] = (b[6] & 0x0f) | 0x50`, `b[8] = (b[8] & 0x3f) | 0x80`), emitted as `{"system":"urn:ietf:rfc:3986","value":"urn:uuid:<uuid>"}`. When `has_identifier == 1`, the encoded `Identifier` (`system?`, `value`) is emitted verbatim.
+4. **`Bundle.identifier` deterministic UUID v5 folding (`has_identifier == 0`):** On decode of clinical cards where `has_identifier == 0`, `ips_full_core::sha256::sha256` hashes the raw canonical wire payload bytes and formats the first 16 digest bytes as an RFC 4122 version-5 UUID (`b[6] = (b[6] & 0x0f) | 0x50`, `b[8] = (b[8] & 0x3f) | 0x80`), emitted as `{"system":"urn:ietf:rfc:3986","value":"urn:uuid:<uuid>"}`. On encode, when `Bundle.identifier` is omitted OR equals that exact deterministic UUID v5 of the `has_identifier == 0` wire payload, `shc_encode` folds it to `has_identifier == 0`, guaranteeing `shc_encode(shc_decode(wire)) === wire` bit-for-bit. When a distinct `Bundle.identifier` is supplied, `has_identifier == 1` preserves it verbatim.
 
 ## 9. Test Vectors
 

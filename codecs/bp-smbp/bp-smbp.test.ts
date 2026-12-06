@@ -1,5 +1,5 @@
 /**
- * bp-smbp.test.ts — Comprehensive verification suite for the hash-addressed
+ * bp-smbp.test.ts — Comprehensive Full FHIR Lockdown verification suite for the hash-addressed
  * `bp-smbp` (Home Blood Pressure & SMBP) CODEC-ABI v0.2 WASM codec.
  */
 
@@ -10,7 +10,17 @@ import { callCodecExport, CodecError, hex, hexToBytes, readCodecInfo, runCodec, 
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
-import type { BpCategory, BpReading, BpSmbpRecord } from "./model.d.ts";
+import { BUDGET_STEPS } from "./budget.ts";
+import type {
+  BpCategory,
+  Shc2BpSmbpBundle,
+  Shc2BpSmbpBundleEntry,
+  Shc2BpSmbpCardContents,
+  Shc2BpSmbpCodeableConcept,
+  Shc2BpSmbpReading,
+  Shc2BpSmbpReadingComponent,
+  ShlInput,
+} from "./model.d.ts";
 
 const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 };
 const wasmBytes = new Uint8Array(await Bun.file(new URL("./bp-smbp.wasm", import.meta.url)).arrayBuffer());
@@ -18,7 +28,7 @@ const wasmMod = await WebAssembly.compile(wasmBytes);
 const wasmSha = await sha256(wasmBytes);
 const wasmShaHex = hex(wasmSha);
 
-const encodeModel = (modelJson: string) => callCodecExport(wasmMod, "shc_encode", modelJson);
+const encodeCard = (cardJson: string) => callCodecExport(wasmMod, "shc_encode", cardJson);
 const decodeInput = (input: Uint8Array, maxInputBytes?: number) =>
   callCodecExport(wasmMod, "shc_decode", input, maxInputBytes !== undefined ? { maxInputBytes } : undefined);
 
@@ -29,13 +39,18 @@ const EXAMPLE_NAMES = [
   "pregnancy-preeclampsia-watch",
 ] as const;
 
+const P_BUNDLE = "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle";
+const P_PATIENT = "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-patient";
+const P_READING = "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading";
+const P_HR = "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-heart-rate";
+
 const CODEC_PROVENANCE_TAG = {
   system: "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
   code: "codec-derived",
   display: "Computed deterministically by WASM codec from raw home BP readings",
 };
 
-function loadExample(name: string): BpSmbpRecord {
+function loadExample(name: string): Shc2BpSmbpCardContents {
   return JSON.parse(readFileSync(new URL(`./examples/${name}.json`, import.meta.url), "utf8"));
 }
 
@@ -43,12 +58,8 @@ function divRound(num: number, den: number): number {
   return Math.floor((num + Math.floor(den / 2)) / den);
 }
 
-function toFhirTs(ts: string): string {
-  return ts.length === 22 ? `${ts.slice(0, 16)}:00${ts.slice(16)}` : ts;
-}
-
 function parseLocalMin(ts: string): { day: number; tod: number } {
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::00)?([+-]\d{2}:\d{2})$/.exec(ts);
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::00)?([+-]\d{2}:\d{2}|Z)$/.exec(ts);
   if (!m) throw new Error(`bad ts: ${ts}`);
   const day = Math.floor(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86_400_000);
   const tod = Number(m[4]) * 60 + Number(m[5]);
@@ -63,8 +74,30 @@ function classifyExpected(avgSys: number, avgDia: number): BpCategory {
   return "Normal";
 }
 
-function summarizeExpected(readings: BpReading[]) {
-  const parsed = readings.map((r) => ({ r, ...parseLocalMin(r.time) }));
+function getRes(bundle: any, id: string): any {
+  const e = bundle.entry.find((x: any) => x.resource?.id === id);
+  if (!e) throw new Error(`missing resource id=${id}`);
+  return e.resource;
+}
+
+function getComp(obs: any, code: string): any {
+  return obs.component?.find((c: any) => c.code?.coding?.some((k: any) => k.code === code));
+}
+
+function getReadings(bundle: any): Shc2BpSmbpReading[] {
+  return bundle.entry
+    .map((e: any) => e.resource)
+    .filter((r: any) => r.resourceType === "Observation" && r.code?.coding?.some((c: any) => c.code === "85354-9"));
+}
+
+function summarizeReadings(readings: Shc2BpSmbpReading[]) {
+  const parsed = readings.map((r) => ({
+    time: r.effectiveDateTime,
+    sys: getComp(r, "8480-6").valueQuantity.value as number,
+    dia: getComp(r, "8462-4").valueQuantity.value as number,
+    hr: getComp(r, "8867-4")?.valueQuantity?.value as number | undefined,
+    ...parseLocalMin(r.effectiveDateTime),
+  }));
   const firstDay = parsed[0]!.day;
   const lastDay = parsed[parsed.length - 1]!.day;
   const spanDays = lastDay - firstDay + 1;
@@ -72,13 +105,13 @@ function summarizeExpected(readings: BpReading[]) {
 
   const avgOf = (arr: typeof parsed) => {
     const n = arr.length;
-    const sumSys = arr.reduce((a, x) => a + x.r.systolicMmHg, 0);
-    const sumDia = arr.reduce((a, x) => a + x.r.diastolicMmHg, 0);
-    const hrs = arr.filter((x) => x.r.heartRateBpm !== undefined).map((x) => x.r.heartRateBpm!);
+    const sumSys = arr.reduce((a, x) => a + x.sys, 0);
+    const sumDia = arr.reduce((a, x) => a + x.dia, 0);
+    const hrs = arr.filter((x) => x.hr !== undefined).map((x) => x.hr!);
     return {
       count: n,
-      start: arr[0]!.r.time,
-      end: arr[n - 1]!.r.time,
+      start: arr[0]!.time,
+      end: arr[n - 1]!.time,
       avgSys: divRound(sumSys, n),
       avgDia: divRound(sumDia, n),
       avgHr: hrs.length > 0 ? divRound(hrs.reduce((a, b) => a + b, 0), hrs.length) : undefined,
@@ -101,14 +134,141 @@ function summarizeExpected(readings: BpReading[]) {
   };
 }
 
-function getRes(bundle: any, id: string): any {
-  const e = bundle.entry.find((x: any) => x.resource?.id === id);
-  if (!e) throw new Error(`missing resource id=${id}`);
-  return e.resource;
+interface ReadingInit {
+  time: string;
+  sys: number;
+  dia: number;
+  hr?: number;
+  bodySite?: Shc2BpSmbpCodeableConcept;
+  posture?: Shc2BpSmbpCodeableConcept;
+  cuff?: Shc2BpSmbpCodeableConcept;
+  irregularPulse?: boolean;
+  note?: string;
 }
 
-function getComp(obs: any, code: string): any {
-  return obs.component?.find((c: any) => c.code?.coding?.some((k: any) => k.code === code));
+function makeReading(idx: number, init: ReadingInit, patRef = "resource:0"): Shc2BpSmbpReading {
+  const comps: Shc2BpSmbpReadingComponent[] = [
+    {
+      code: { coding: [{ system: "http://loinc.org", code: "8480-6", display: "Systolic blood pressure" }] },
+      valueQuantity: { value: init.sys, unit: "mmHg", system: "http://unitsofmeasure.org", code: "mm[Hg]" },
+    },
+    {
+      code: { coding: [{ system: "http://loinc.org", code: "8462-4", display: "Diastolic blood pressure" }] },
+      valueQuantity: { value: init.dia, unit: "mmHg", system: "http://unitsofmeasure.org", code: "mm[Hg]" },
+    },
+  ];
+  if (init.hr !== undefined) {
+    comps.push({
+      code: { coding: [{ system: "http://loinc.org", code: "8867-4", display: "Heart rate" }] },
+      valueQuantity: { value: init.hr, unit: "/min", system: "http://unitsofmeasure.org", code: "/min" },
+    });
+  }
+  if (init.posture) {
+    comps.push({
+      code: {
+        coding: [{ system: "http://loinc.org", code: "8361-8", display: "Bdy position with respect to gravity" }],
+      },
+      valueCodeableConcept: init.posture,
+    });
+  }
+  if (init.cuff) {
+    comps.push({
+      code: {
+        coding: [{ system: "http://loinc.org", code: "8358-4", display: "Blood pressure device Cuff size" }],
+      },
+      valueCodeableConcept: init.cuff,
+    });
+  }
+  if (init.irregularPulse) {
+    comps.push({
+      code: {
+        coding: [
+          {
+            system: "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+            code: "irregular-pulse",
+            display: "Irregular pulse detected",
+          },
+        ],
+      },
+      valueBoolean: true,
+    });
+  }
+
+  return {
+    resourceType: "Observation",
+    id: `bp-${idx}`,
+    meta: { profile: [P_READING] },
+    status: "final",
+    category: [
+      {
+        coding: [
+          {
+            system: "http://terminology.hl7.org/CodeSystem/observation-category",
+            code: "vital-signs",
+            display: "Vital Signs",
+          },
+        ],
+      },
+    ],
+    code: {
+      coding: [
+        {
+          system: "http://loinc.org",
+          code: "85354-9",
+          display: "Blood pressure panel with all children optional",
+        },
+      ],
+    },
+    subject: { reference: patRef },
+    effectiveDateTime: init.time,
+    issued: init.time,
+    performer: [{ reference: patRef }],
+    ...(init.note !== undefined ? { note: [{ text: init.note }] } : {}),
+    ...(init.bodySite !== undefined ? { bodySite: init.bodySite } : {}),
+    component: comps,
+  };
+}
+
+function makeCard(
+  readings: ReadingInit[],
+  opts?: {
+    identifier?: { system?: string; value: string };
+    timestamp?: string;
+    patient?: Record<string, unknown>;
+    extraEntries?: Shc2BpSmbpBundleEntry[];
+    shlink?: ShlInput;
+  },
+): Shc2BpSmbpCardContents {
+  const entries: Shc2BpSmbpBundleEntry[] = [
+    {
+      fullUrl: "resource:0",
+      resource: {
+        resourceType: "Patient",
+        id: "0",
+        meta: { profile: [P_PATIENT] },
+        ...(opts?.patient ?? {}),
+      } as any,
+    },
+  ];
+  let idx = 1;
+  if (opts?.extraEntries) {
+    for (const e of opts.extraEntries) {
+      entries.push(e);
+      idx++;
+    }
+  }
+  readings.forEach((r, i) => {
+    entries.push({ fullUrl: `resource:${idx++}`, resource: makeReading(i, r) });
+  });
+  const bundle: Shc2BpSmbpBundle = {
+    resourceType: "Bundle",
+    meta: { profile: [P_BUNDLE] },
+    ...(opts?.identifier ? { identifier: opts.identifier } : {}),
+    type: "collection",
+    ...(opts?.timestamp ? { timestamp: opts.timestamp } : {}),
+    entry: entries,
+  };
+  return opts?.shlink ? { bundle, shlink: opts.shlink } : { bundle };
 }
 
 describe("static audit & CODEC-ABI v0.2 introspection", () => {
@@ -152,21 +312,16 @@ describe("static audit & CODEC-ABI v0.2 introspection", () => {
   });
 });
 
-describe("showcase samples: lossless round-trip, FHIR R4 mapping & derived summaries", () => {
+describe("showcase samples: Full FHIR Lockdown lossless round-trip, bit-for-bit idempotence & derived summaries", () => {
   for (const name of EXAMPLE_NAMES) {
-    test(`${name}: hash-addressed card + QR transport + runCodec + lossless FHIR verification`, async () => {
-      const rec = loadExample(name);
+    test(`${name}: hash-addressed card + QR transport + runCodec + bit-for-bit shc_encode(shc_decode(wire)) === wire`, async () => {
+      const cardInput = loadExample(name);
 
-      // 1. Encode model -> compact binary payload
-      const enc = await encodeModel(JSON.stringify(rec));
-      expect(enc.status).toBe(ST.OK);
+      // 1. Encode closed FHIR card-contents envelope -> compact binary payload
+      const enc = await encodeCard(JSON.stringify(cardInput));
+      expect(enc.status, `encode(${name}) failed: ${enc.text}`).toBe(ST.OK);
       expect(enc.bytes.length).toBeGreaterThan(0);
       expect(enc.bytes.length).toBeLessThanOrEqual(4096);
-
-      // Canonical determinism check (second encode produces identical bytes)
-      const enc2 = await encodeModel(JSON.stringify(rec));
-      expect(enc2.status).toBe(ST.OK);
-      expect(enc2.bytes).toEqual(enc.bytes);
 
       // 2. Pack hash-addressed card & round-trip through QR numeric digits
       const card = pack({ codec: { sha256: wasmSha }, input: enc.bytes });
@@ -176,7 +331,7 @@ describe("showcase samples: lossless round-trip, FHIR R4 mapping & derived summa
       const qr = toQr(card, { ecLevel: "L", maxVersion: 40 });
       expect(qr.version).toBeLessThanOrEqual(40);
 
-      // 3. Parse card & decode via official host runCodec() (validates strict resource:N everywhere!)
+      // 3. Parse card & decode via official host runCodec()
       const parsed = parse(card);
       expect("sha256" in parsed.codec).toBe(true);
       if ("sha256" in parsed.codec) {
@@ -187,74 +342,27 @@ describe("showcase samples: lossless round-trip, FHIR R4 mapping & derived summa
       expect(bundle.resourceType).toBe("Bundle");
       expect(bundle.type).toBe("collection");
 
-      // Check shlink vs bare Bundle envelope
-      if (rec.shlink) {
-        expect(run.text.startsWith('{"bundle":{"resourceType":"Bundle"')).toBe(true);
-        expect(run.shlink).toEqual(rec.shlink);
+      // ALWAYS emits { "bundle": ... } or { "bundle": ..., "shlink": ... } envelope
+      expect(run.text.startsWith('{"bundle":{"resourceType":"Bundle"')).toBe(true);
+      if (cardInput.shlink) {
+        expect(run.shlink).toEqual(cardInput.shlink);
       } else {
-        expect(run.text.startsWith('{"resourceType":"Bundle"')).toBe(true);
         expect(run.shlink).toBeUndefined();
       }
 
-      // Check Bundle profile
-      expect(bundle.meta?.profile).toEqual([
-        "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle",
-      ]);
+      // Bit-for-bit idempotence: shc_encode(shc_decode(wire)) === wire
+      const reEnc = await encodeCard(run.text);
+      expect(reEnc.status, `re-encode(${name}) failed: ${reEnc.text}`).toBe(ST.OK);
+      expect(reEnc.bytes).toEqual(enc.bytes);
 
-      // Check Patient (resource:0)
-      const pat = bundle.entry[0].resource;
-      expect(bundle.entry[0].fullUrl).toBe("resource:0");
-      expect(pat.resourceType).toBe("Patient");
-      expect(pat.id).toBe("0");
-      expect(pat.meta?.profile).toEqual([
-        "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-patient",
-      ]);
-      if (rec.patient?.name?.[0]?.family) expect(pat.name[0].family).toBe(rec.patient.name[0].family);
-      if (rec.patient?.name?.[0]?.given) expect(pat.name[0].given).toEqual(rec.patient.name[0].given);
-      if (rec.patient?.identifier) expect(pat.identifier).toEqual(rec.patient.identifier);
-      if (rec.patient?.gender) expect(pat.gender).toBe(rec.patient.gender);
-      if (rec.patient?.birthDate) expect(pat.birthDate).toBe(rec.patient.birthDate);
+      // Bundle structure matches input Bundle losslessly
+      expect(bundle).toEqual(cardInput.bundle);
 
-      // Check Device (resource:1)
-      if (rec.device) {
-        const dev = bundle.entry[1].resource;
-        expect(bundle.entry[1].fullUrl).toBe("resource:1");
-        expect(dev.resourceType).toBe("Device");
-        expect(dev.id).toBe("1");
-        expect(dev.meta?.profile).toEqual([
-          "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-device",
-        ]);
-        expect(dev.deviceName[0].name).toBe(rec.device.deviceName[0]!.name);
-        expect(dev.type.coding[0].display).toBe("MDC_DEV_SPEC_PROFILE_BP");
-        expect(dev.type.text).toBe("Blood pressure monitor");
-        if (rec.device.manufacturer) expect(dev.manufacturer).toBe(rec.device.manufacturer);
-        if (rec.device.modelNumber) expect(dev.modelNumber).toBe(rec.device.modelNumber);
-        if (rec.device.serialNumber) expect(dev.serialNumber).toBe(rec.device.serialNumber);
-        if (rec.device.udiCarrier?.[0]?.carrierHRF) {
-          expect(dev.udiCarrier[0].carrierHRF).toBe(rec.device.udiCarrier[0].carrierHRF);
-        }
-      }
-
-      // Check optional Goal
-      if (rec.targetBp) {
-        const goal = getRes(bundle, "bp-target");
-        expect(goal.resourceType).toBe("Goal");
-        expect(goal.meta?.profile).toEqual([
-          "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-goal",
-        ]);
-        expect(goal.lifecycleStatus).toBe("active");
-        expect(goal.subject).toEqual({ reference: "resource:0" });
-        expect(goal.target[0].detailQuantity.value).toBe(rec.targetBp.systolicMmHg);
-        expect(goal.target[1].detailQuantity.value).toBe(rec.targetBp.diastolicMmHg);
-      }
-
-      // Check all codec-derived summary Observations against independent integer computation
-      const want = summarizeExpected(rec.readings);
+      // Independent verification of all codec-derived summary Observations
+      const readings = getReadings(bundle);
+      const want = summarizeReadings(readings);
       const checkAvg = (id: string, exp: { count: number; avgSys: number; avgDia: number; avgHr?: number; start: string; end: string }) => {
         const obs = getRes(bundle, id);
-        expect(obs.meta?.profile).toEqual([
-          "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average",
-        ]);
         expect(obs.meta?.tag).toEqual([CODEC_PROVENANCE_TAG]);
         expect(obs.extension).toEqual([
           {
@@ -262,10 +370,7 @@ describe("showcase samples: lossless round-trip, FHIR R4 mapping & derived summa
             valueInteger: exp.count,
           },
         ]);
-        expect(obs.code.coding[0].code).toBe("96607-7");
-        expect(obs.effectivePeriod).toEqual({ start: toFhirTs(exp.start), end: toFhirTs(exp.end) });
-        expect(obs.issued).toBe(toFhirTs(exp.end));
-        expect(obs.performer).toEqual([{ reference: "resource:0" }]);
+        expect(obs.effectivePeriod).toEqual({ start: exp.start, end: exp.end });
         expect(getComp(obs, "8480-6")?.valueQuantity?.value).toBe(exp.avgSys);
         expect(getComp(obs, "8462-4")?.valueQuantity?.value).toBe(exp.avgDia);
         if (exp.avgHr !== undefined) {
@@ -281,70 +386,13 @@ describe("showcase samples: lossless round-trip, FHIR R4 mapping & derived summa
       if (want.pm) checkAvg("bp-average-pm", want.pm);
 
       const catObs = getRes(bundle, "bp-category");
-      expect(catObs.meta?.profile).toEqual([
-        "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-category",
-      ]);
       expect(catObs.meta?.tag).toEqual([CODEC_PROVENANCE_TAG]);
-      expect(catObs.performer).toEqual([{ reference: "resource:0" }]);
       expect(catObs.valueCodeableConcept.text).toBe(want.category);
-
-      // Check EVERY individual BP Observation (100% lossless round-trip)
-      const bpObs = bundle.entry
-        .map((e: any) => e.resource)
-        .filter((r: any) => r.resourceType === "Observation" && r.code?.coding?.[0]?.code === "85354-9");
-      expect(bpObs.length).toBe(rec.readings.length);
-
-      for (let i = 0; i < rec.readings.length; i++) {
-        const src = rec.readings[i]!;
-        const o = bpObs[i];
-        expect(o.id).toBe(`bp-${i}`);
-        expect(o.meta?.profile).toEqual([
-          "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading",
-        ]);
-        expect(o.meta?.tag).toBeUndefined();
-        expect(o.effectiveDateTime).toBe(toFhirTs(src.time));
-        expect(o.issued).toBe(toFhirTs(src.time));
-        expect(o.performer).toEqual([{ reference: "resource:0" }]);
-        expect(o.subject).toEqual({ reference: "resource:0" });
-        if (rec.device) expect(o.device).toEqual({ reference: "resource:1" });
-        expect(getComp(o, "8480-6")?.valueQuantity?.value).toBe(src.systolicMmHg);
-        expect(getComp(o, "8462-4")?.valueQuantity?.value).toBe(src.diastolicMmHg);
-
-        if (src.heartRateBpm !== undefined) {
-          expect(getComp(o, "8867-4")?.valueQuantity?.value).toBe(src.heartRateBpm);
-        } else {
-          expect(getComp(o, "8867-4")).toBeUndefined();
-        }
-
-        const effArm = src.arm ?? rec.defaultArm;
-        if (effArm === "left") expect(o.bodySite?.coding?.[0]?.code).toBe("368208006");
-        else if (effArm === "right") expect(o.bodySite?.coding?.[0]?.code).toBe("368209003");
-        else expect(o.bodySite).toBeUndefined();
-
-        const effPosture = src.posture ?? rec.defaultPosture;
-        const posComp = getComp(o, "8361-8");
-        if (effPosture === "sitting") expect(posComp?.valueCodeableConcept?.coding?.[0]?.code).toBe("33586001");
-        else if (effPosture === "standing") expect(posComp?.valueCodeableConcept?.coding?.[0]?.code).toBe("10904000");
-        else if (effPosture === "supine") expect(posComp?.valueCodeableConcept?.coding?.[0]?.code).toBe("40199007");
-        else expect(posComp).toBeUndefined();
-
-        const effCuff = src.cuffSize ?? rec.defaultCuffSize;
-        const cuffComp = getComp(o, "8358-4");
-        if (effCuff) expect(cuffComp?.valueCodeableConcept?.coding?.[0]?.code).toBe(`cuff-${effCuff}`);
-        else expect(cuffComp).toBeUndefined();
-
-        const irregComp = getComp(o, "irregular-pulse");
-        if (src.irregularPulse) expect(irregComp?.valueBoolean).toBe(true);
-        else expect(irregComp).toBeUndefined();
-
-        if (src.note) expect(o.note).toEqual([{ text: src.note }]);
-        else expect(o.note).toBeUndefined();
-      }
     });
   }
 });
 
-describe("ACC/AHA 2017 categories & edge cases", () => {
+describe("ACC/AHA 2017 categories, standalone HR, escapes & edge cases", () => {
   const cases: Array<[number, number, BpCategory, string]> = [
     [119, 79, "Normal", "N"],
     [120, 79, "Elevated", "A"],
@@ -361,197 +409,226 @@ describe("ACC/AHA 2017 categories & edge cases", () => {
 
   for (const [sys, dia, wantCat, wantInterp] of cases) {
     test(`ACC/AHA boundary ${sys}/${dia} -> ${wantCat} (${wantInterp})`, async () => {
-      const rec: BpSmbpRecord = {
-        utcOffset: "+00:00",
-        readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: sys, diastolicMmHg: dia }],
-      };
-      const enc = await encodeModel(JSON.stringify(rec));
+      const card = makeCard([{ time: "2026-05-01T08:00:00+00:00", sys, dia }]);
+      const enc = await encodeCard(JSON.stringify(card));
       expect(enc.status).toBe(ST.OK);
       const run = await runCodec(wasmMod, enc.bytes);
       const cat = getRes(run.bundle, "bp-category");
       expect(cat.valueCodeableConcept.text).toBe(wantCat);
       expect(cat.interpretation[0].coding[0].code).toBe(wantInterp);
-      // Single reading: no 7-day recent average, no PM average
       expect(run.bundle.entry.some((e: any) => e.resource.id === "bp-average-7d")).toBe(false);
       expect(run.bundle.entry.some((e: any) => e.resource.id === "bp-average-pm")).toBe(false);
       expect(run.bundle.entry.some((e: any) => e.resource.id === "bp-average-am")).toBe(true);
+      const enc2 = await encodeCard(run.text);
+      expect(enc2.status).toBe(ST.OK);
+      expect(enc2.bytes).toEqual(enc.bytes);
     });
   }
 
   test("nocturnal-only reading (02:30) omits both AM and PM averages", async () => {
-    const rec: BpSmbpRecord = {
-      utcOffset: "+05:30",
-      readings: [{ time: "2026-05-01T02:30+05:30", systolicMmHg: 108, diastolicMmHg: 68 }],
-    };
-    const enc = await encodeModel(JSON.stringify(rec));
+    const card = makeCard([{ time: "2026-05-01T02:30:00+05:30", sys: 108, dia: 68 }]);
+    const enc = await encodeCard(JSON.stringify(card));
     expect(enc.status).toBe(ST.OK);
     const run = await runCodec(wasmMod, enc.bytes);
     expect(run.bundle.entry.some((e: any) => e.resource.id === "bp-average-am")).toBe(false);
     expect(run.bundle.entry.some((e: any) => e.resource.id === "bp-average-pm")).toBe(false);
     expect(run.bundle.entry.some((e: any) => e.resource.id === "bp-average-overall")).toBe(true);
+    expect((await encodeCard(run.text)).bytes).toEqual(enc.bytes);
   });
 
-  test("max 512 readings + mixed HR + all cuff sizes + multi-day gap + 1-min duplicate round-trips cleanly", async () => {
-    const cuffs = ["pediatric", "small", "standard", "large", "xl"] as const;
-    const readings: BpReading[] = [];
+  test("max 512 readings + mixed HR + all cuff sizes + multi-day gap + 1-min duplicate round-trips bit-for-bit", async () => {
+    const cuffs = [
+      ["cuff-pediatric", "Pediatric"],
+      ["cuff-small", "Small adult"],
+      ["cuff-standard", "Standard adult"],
+      ["cuff-large", "Large adult"],
+      ["cuff-xl", "Extra-large adult"],
+    ] as const;
+    const readings: ReadingInit[] = [];
     let t = Date.UTC(2025, 0, 1, 7, 0);
     for (let i = 0; i < 512; i++) {
       const d = new Date(t);
       const pad = (n: number) => String(n).padStart(2, "0");
-      const ts = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}+00:00`;
-      const rd: BpReading = {
+      const ts = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:00+00:00`;
+      const rd: ReadingInit = {
         time: ts,
-        systolicMmHg: 118 + (i % 15),
-        diastolicMmHg: 74 + (i % 9),
+        sys: 118 + (i % 15),
+        dia: 74 + (i % 9),
       };
-      if (i % 3 !== 0) rd.heartRateBpm = 64 + (i % 12);
-      if (i < 5) rd.cuffSize = cuffs[i];
+      if (i % 3 !== 0) rd.hr = 64 + (i % 12);
+      if (i < 5) {
+        const [code, display] = cuffs[i]!;
+        rd.cuff = {
+          coding: [{ system: "https://lab.smarthealth.cards/CodeSystem/bp-smbp", code, display }],
+        };
+      }
       readings.push(rd);
-      // Exercise all 4 dt branches: 1 min, 12h, 24h, and 3-day gap
       if (i % 50 === 1) t += 60_000;
       else if (i % 50 === 2) t += 3 * 86_400_000;
       else if (i % 50 === 3) t += 86_400_000;
       else t += 12 * 3_600_000;
     }
-    const rec: BpSmbpRecord = { utcOffset: "+00:00", readings };
-    const enc = await encodeModel(JSON.stringify(rec));
+    const card = makeCard(readings);
+    const enc = await encodeCard(JSON.stringify(card));
     expect(enc.status).toBe(ST.OK);
     expect(enc.bytes.length).toBeLessThanOrEqual(4096);
     const run = await runCodec(wasmMod, enc.bytes);
-    const bpObs = run.bundle.entry.filter((e: any) => e.resource.code?.coding?.[0]?.code === "85354-9");
+    const bpObs = getReadings(run.bundle);
     expect(bpObs.length).toBe(512);
     for (let i = 0; i < 5; i++) {
-      expect(getComp(bpObs[i].resource, "8358-4")?.valueCodeableConcept?.coding?.[0]?.code).toBe(`cuff-${cuffs[i]}`);
+      expect(getComp(bpObs[i], "8358-4")?.valueCodeableConcept?.coding?.[0]?.code).toBe(cuffs[i]![0]);
     }
+    const enc2 = await encodeCard(run.text);
+    expect(enc2.status).toBe(ST.OK);
+    expect(enc2.bytes).toEqual(enc.bytes);
   });
 
   test("custom shlink flag and non-HTTPS shlink URL round-trip canonically", async () => {
-    const rec: BpSmbpRecord = {
-      utcOffset: "+00:00",
-      readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 78 }],
-      shlink: {
-        url: "http://clinic.local/shl/bp",
-        key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
-        flag: "LPX",
-        label: "Local clinic archive",
-      },
+    const shlink: ShlInput = {
+      url: "http://clinic.local/shl/bp",
+      key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      flag: "LPX",
+      label: "Local clinic archive",
     };
-    const enc = await encodeModel(JSON.stringify(rec));
+    const card = makeCard([{ time: "2026-05-01T08:00:00+00:00", sys: 120, dia: 78 }], { shlink });
+    const enc = await encodeCard(JSON.stringify(card));
     expect(enc.status).toBe(ST.OK);
     const run = await runCodec(wasmMod, enc.bytes);
-    expect(run.shlink).toEqual(rec.shlink);
+    expect(run.shlink).toEqual(shlink);
+    expect((await encodeCard(run.text)).bytes).toEqual(enc.bytes);
   });
 
-  test("CodeableConcept escapes on arm, posture, and cuffSize (coded + text-only, defaults + overrides)", async () => {
-    const defaultArmCc = {
-      coding: [
-        { system: "http://snomed.info/sct", code: "5951000", display: "Left wrist region" },
-      ],
+  test("standalone HR Observation pairs by timestamp and rejects unpaired HR", async () => {
+    const hrEntry: Shc2BpSmbpBundleEntry = {
+      fullUrl: "resource:9",
+      resource: {
+        resourceType: "Observation",
+        meta: { profile: [P_HR] },
+        status: "final",
+        category: [
+          {
+            coding: [
+              {
+                system: "http://terminology.hl7.org/CodeSystem/observation-category",
+                code: "vital-signs",
+                display: "Vital Signs",
+              },
+            ],
+          },
+        ],
+        code: { coding: [{ system: "http://loinc.org", code: "8867-4", display: "Heart rate" }] },
+        subject: { reference: "resource:0" },
+        effectiveDateTime: "2026-05-01T08:00:00+00:00",
+        performer: [{ reference: "resource:0" }],
+        valueQuantity: { value: 66, unit: "/min", system: "http://unitsofmeasure.org", code: "/min" },
+      },
+    };
+    const pairedCard = makeCard([{ time: "2026-05-01T08:00:00+00:00", sys: 120, dia: 78 }], {
+      extraEntries: [hrEntry],
+    });
+    const enc = await encodeCard(JSON.stringify(pairedCard));
+    expect(enc.status).toBe(ST.OK);
+    const run = await runCodec(wasmMod, enc.bytes);
+    expect(getComp(getRes(run.bundle, "bp-0"), "8867-4")?.valueQuantity?.value).toBe(66);
+    expect((await encodeCard(run.text)).bytes).toEqual(enc.bytes);
+
+    // Unpaired HR at different timestamp MUST be rejected
+    const unpairedHr = structuredClone(hrEntry);
+    (unpairedHr.resource as any).effectiveDateTime = "2026-05-01T09:00:00+00:00";
+    const unpairedCard = makeCard([{ time: "2026-05-01T08:00:00+00:00", sys: 120, dia: 78 }], {
+      extraEntries: [unpairedHr],
+    });
+    expect((await encodeCard(JSON.stringify(unpairedCard))).status).toBe(ST.MALFORMED);
+  });
+
+  test("CodeableConcept escapes on bodySite, posture, and cuffSize round-trip losslessly and bit-for-bit", async () => {
+    const defaultArmCc: Shc2BpSmbpCodeableConcept = {
+      coding: [{ system: "http://snomed.info/sct", code: "5951000", display: "Left wrist region" }],
       text: "Left wrist cuff site",
     };
-    const defaultPostureCc = {
-      coding: [
-        { system: "http://snomed.info/sct", code: "102536004", display: "Left lateral decubitus position" },
-      ],
+    const defaultPostureCc: Shc2BpSmbpCodeableConcept = {
+      coding: [{ system: "http://snomed.info/sct", code: "102536004", display: "Left lateral decubitus position" }],
       text: "Left-lateral recumbent (OB preeclampsia)",
     };
-    const defaultCuffCc = {
-      coding: [
-        { system: "http://snomed.info/sct", code: "706689003", display: "Thigh blood pressure cuff" },
-      ],
+    const defaultCuffCc: Shc2BpSmbpCodeableConcept = {
+      coding: [{ system: "http://snomed.info/sct", code: "706689003", display: "Thigh blood pressure cuff" }],
       text: "Thigh cuff (42-50 cm)",
     };
-    const overrideArmText = { text: "Right forearm (AV fistula on left arm)" };
-    const overridePostureText = { text: "Semi-recumbent 45 degrees (Fowler's)" };
-    const overrideCuffText = { text: "Neonatal #2 cuff (4-8 cm)" };
+    const overrideArmText: Shc2BpSmbpCodeableConcept = { text: "Right forearm (AV fistula on left arm)" };
+    const overridePostureText: Shc2BpSmbpCodeableConcept = { text: "Semi-recumbent 45 degrees (Fowler's)" };
+    const overrideCuffText: Shc2BpSmbpCodeableConcept = { text: "Neonatal #2 cuff (4-8 cm)" };
 
-    const rec: BpSmbpRecord = {
-      defaultArm: defaultArmCc,
-      defaultPosture: defaultPostureCc,
-      defaultCuffSize: defaultCuffCc,
-      utcOffset: "-05:00",
-      readings: [
-        {
-          // Inherits all 3 custom CodeableConcept defaults
-          time: "2026-05-10T08:00-05:00",
-          systolicMmHg: 138,
-          diastolicMmHg: 86,
-        },
-        {
-          // Explicitly repeats exact same custom defaults (must deduplicate canonically)
-          time: "2026-05-10T12:00-05:00",
-          systolicMmHg: 134,
-          diastolicMmHg: 84,
-          arm: defaultArmCc,
-          posture: defaultPostureCc,
-          cuffSize: defaultCuffCc,
-        },
-        {
-          // Overrides all 3 with text-only CodeableConcepts
-          time: "2026-05-10T20:00-05:00",
-          systolicMmHg: 142,
-          diastolicMmHg: 88,
-          arm: overrideArmText,
-          posture: overridePostureText,
-          cuffSize: overrideCuffText,
-        },
-        {
-          // Overrides back to built-in keywords
-          time: "2026-05-11T08:00-05:00",
-          systolicMmHg: 130,
-          diastolicMmHg: 82,
-          arm: "right",
-          posture: "sitting",
-          cuffSize: "large",
-        },
-      ],
-    };
+    const card = makeCard([
+      {
+        time: "2026-05-10T08:00:00-05:00",
+        sys: 138,
+        dia: 86,
+        bodySite: defaultArmCc,
+        posture: defaultPostureCc,
+        cuff: defaultCuffCc,
+      },
+      {
+        time: "2026-05-10T12:00:00-05:00",
+        sys: 134,
+        dia: 84,
+        bodySite: defaultArmCc,
+        posture: defaultPostureCc,
+        cuff: defaultCuffCc,
+      },
+      {
+        time: "2026-05-10T20:00:00-05:00",
+        sys: 142,
+        dia: 88,
+        bodySite: overrideArmText,
+        posture: overridePostureText,
+        cuff: overrideCuffText,
+      },
+      {
+        time: "2026-05-11T08:00:00-05:00",
+        sys: 130,
+        dia: 82,
+        bodySite: { coding: [{ system: "http://snomed.info/sct", code: "368209003", display: "Right upper arm structure" }] },
+        posture: { coding: [{ system: "http://snomed.info/sct", code: "33586001", display: "Sitting position" }] },
+        cuff: { coding: [{ system: "https://lab.smarthealth.cards/CodeSystem/bp-smbp", code: "cuff-large", display: "Large adult" }] },
+      },
+    ]);
 
-    const enc = await encodeModel(JSON.stringify(rec));
+    const enc = await encodeCard(JSON.stringify(card));
     expect(enc.status).toBe(ST.OK);
-    const enc2 = await encodeModel(JSON.stringify(rec));
-    expect(enc2.bytes).toEqual(enc.bytes);
-
     const run = await runCodec(wasmMod, enc.bytes);
-    const bpObs = run.bundle.entry
-      .map((e: any) => e.resource)
-      .filter((r: any) => r.resourceType === "Observation" && r.code?.coding?.[0]?.code === "85354-9");
+    const bpObs = getReadings(run.bundle);
     expect(bpObs.length).toBe(4);
-
-    // Readings 0 & 1 inherit custom defaults losslessly
     for (const idx of [0, 1]) {
-      expect(bpObs[idx].bodySite).toEqual(defaultArmCc);
+      expect(bpObs[idx]!.bodySite).toEqual(defaultArmCc);
       expect(getComp(bpObs[idx], "8361-8")?.valueCodeableConcept).toEqual(defaultPostureCc);
       expect(getComp(bpObs[idx], "8358-4")?.valueCodeableConcept).toEqual(defaultCuffCc);
     }
-    // Reading 2 carries text-only CodeableConcept overrides with zero fabricated URIs
-    expect(bpObs[2].bodySite).toEqual(overrideArmText);
+    expect(bpObs[2]!.bodySite).toEqual(overrideArmText);
     expect(getComp(bpObs[2], "8361-8")?.valueCodeableConcept).toEqual(overridePostureText);
     expect(getComp(bpObs[2], "8358-4")?.valueCodeableConcept).toEqual(overrideCuffText);
-    // Reading 3 overrides back to built-ins
-    expect(bpObs[3].bodySite?.coding?.[0]?.code).toBe("368209003");
+    expect(bpObs[3]!.bodySite?.coding?.[0]?.code).toBe("368209003");
     expect(getComp(bpObs[3], "8361-8")?.valueCodeableConcept?.coding?.[0]?.code).toBe("33586001");
     expect(getComp(bpObs[3], "8358-4")?.valueCodeableConcept?.coding?.[0]?.code).toBe("cuff-large");
+    expect((await encodeCard(run.text)).bytes).toEqual(enc.bytes);
   });
 
-  test("rejects malformed CodeableConcept escapes (empty object, empty coding, >4 codings, empty Coding)", async () => {
-    const base = {
-      utcOffset: "+00:00",
-      readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 78 }],
-    };
-    expect((await encodeModel(JSON.stringify({ ...base, defaultArm: {} }))).status).toBe(ST.MALFORMED);
-    expect((await encodeModel(JSON.stringify({ ...base, defaultPosture: { coding: [] } }))).status).toBe(ST.MALFORMED);
-    expect((await encodeModel(JSON.stringify({ ...base, defaultCuffSize: { coding: [{}] } }))).status).toBe(ST.MALFORMED);
-    expect(
-      (await encodeModel(
-        JSON.stringify({
-          ...base,
-          defaultArm: {
-            coding: [{ code: "a" }, { code: "b" }, { code: "c" }, { code: "d" }, { code: "e" }],
-          },
-        }),
-      )).status,
-    ).toBe(ST.LIMIT);
+  test("round-trips optional Bundle identifier, timestamp, patient.identifier, and Z UTC timestamp", async () => {
+    const card = makeCard([{ time: "2026-05-01T08:00:00Z", sys: 118, dia: 76 }], {
+      identifier: { system: "urn:ietf:rfc:3986", value: "urn:uuid:12345678-1234-4123-8123-1234567890ab" },
+      timestamp: "2026-05-01T08:05:00Z",
+      patient: {
+        name: [{ family: "Ng", given: ["Mei"] }],
+        identifier: [{ system: "urn:oid:2.16.840.1.113883.19.5", value: "MRN-42" }],
+      },
+    });
+    const enc = await encodeCard(JSON.stringify(card));
+    expect(enc.status).toBe(ST.OK);
+    const run = await runCodec(wasmMod, enc.bytes);
+    expect(run.bundle.identifier).toEqual(card.bundle.identifier);
+    expect(run.bundle.timestamp).toBe(card.bundle.timestamp);
+    expect(run.bundle.entry[0].resource.identifier).toEqual((card.bundle.entry[0]!.resource as any).identifier);
+    expect(getRes(run.bundle, "bp-0").effectiveDateTime).toBe("2026-05-01T08:00:00+00:00");
+    expect((await encodeCard(run.text)).bytes).toEqual(enc.bytes);
   });
 });
 
@@ -570,13 +647,14 @@ describe("checked test vectors (tools/docs-check.ts format)", () => {
         }
         const rawInput = vec.inputHex ? hexToBytes(vec.inputHex) : new Uint8Array(0);
         if (vec.expectedStatus === "OK") {
-          const enc = await encodeModel(JSON.stringify(vec.model));
+          const enc = await encodeCard(JSON.stringify(vec.model));
           expect(enc.status).toBe(ST.OK);
           expect(hex(enc.bytes)).toBe(vec.inputHex);
           const run = await runCodec(wasmMod, rawInput);
           expect(run.bundle.entry.length).toBe(vec.expectedEntries);
           expect(run.bundle).toEqual(vec.expectedBundle);
           if (vec.expectedShlink) expect(run.shlink).toEqual(vec.expectedShlink);
+          expect((await encodeCard(run.text)).bytes).toEqual(enc.bytes);
         } else {
           let err: unknown = null;
           try {
@@ -592,92 +670,186 @@ describe("checked test vectors (tools/docs-check.ts format)", () => {
   }
 });
 
-describe("input validation rejections", () => {
-  const badModels: Array<[string, unknown, number]> = [
-    ["empty readings", { utcOffset: "+00:00", readings: [] }, ST.MALFORMED],
-    ["diastolic == systolic", { utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 120 }] }, ST.MALFORMED],
-    ["diastolic > systolic", { utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 110, diastolicMmHg: 115 }] }, ST.MALFORMED],
-    ["systolic too low", { utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 49, diastolicMmHg: 35 }] }, ST.MALFORMED],
-    ["systolic too high", { utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 301, diastolicMmHg: 120 }] }, ST.MALFORMED],
-    ["diastolic too low", { utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 90, diastolicMmHg: 29 }] }, ST.MALFORMED],
-    ["heartRate out of range", { utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 80, heartRateBpm: 251 }] }, ST.MALFORMED],
-    ["non-increasing timestamps", { utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 80 }, { time: "2026-05-01T08:00+00:00", systolicMmHg: 122, diastolicMmHg: 81 }] }, ST.MALFORMED],
-    ["mismatched utcOffset", { utcOffset: "-05:00", readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 80 }] }, ST.MALFORMED],
-    ["negative zero utcOffset", { utcOffset: "-00:00", readings: [{ time: "2026-05-01T08:00-00:00", systolicMmHg: 120, diastolicMmHg: 80 }] }, ST.MALFORMED],
-    ["unknown top-level key", { utcOffset: "+00:00", extra: 1, readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 80 }] }, ST.MALFORMED],
-    ["empty patient object", { patient: {}, utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 80 }] }, ST.MALFORMED],
-    ["control char in note", { utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 80, note: "bad\nline" }] }, ST.MALFORMED],
-    ["bad shlink key trailing bits", { utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 80 }], shlink: { url: "https://ex.test/s", key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh9" } }, ST.MALFORMED],
-    ["targetBp dia >= sys", { utcOffset: "+00:00", targetBp: { systolicMmHg: 100, diastolicMmHg: 100 }, readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 80 }] }, ST.MALFORMED],
-    ["non-zero seconds on reading.time", { utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00:30+00:00", systolicMmHg: 120, diastolicMmHg: 80 }] }, ST.MALFORMED],
-    ["invalid Bundle timestamp", { timestamp: "2026-05-01", utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 80 }] }, ST.MALFORMED],
-    ["empty patient.name array", { patient: { name: [] }, utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 80 }] }, ST.MALFORMED],
-    ["empty device.deviceName array", { device: { deviceName: [] }, utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 80 }] }, ST.MALFORMED],
-  ];
-
-  test("round-trips optional Bundle identifier, timestamp, patient.identifier, and explicit :00 seconds input", async () => {
-    const rec: BpSmbpRecord = {
-      identifier: { system: "urn:ietf:rfc:3986", value: "urn:uuid:12345678-1234-4123-8123-1234567890ab" },
-      timestamp: "2026-05-01T08:05:00Z",
-      patient: {
-        name: [{ family: "Ng", given: ["Mei"] }],
-        identifier: [{ system: "urn:oid:2.16.840.1.113883.19.5", value: "MRN-42" }],
-      },
-      utcOffset: "+00:00",
-      readings: [{ time: "2026-05-01T08:00:00+00:00", systolicMmHg: 118, diastolicMmHg: 76 }],
-    };
-    const enc = await encodeModel(JSON.stringify(rec));
-    expect(enc.status).toBe(ST.OK);
-    const run = await runCodec(wasmMod, enc.bytes);
-    expect(run.bundle.identifier).toEqual(rec.identifier);
-    expect(run.bundle.timestamp).toBe(rec.timestamp);
-    expect(run.bundle.entry[0].resource.identifier).toEqual(rec.patient!.identifier);
-    expect(getRes(run.bundle, "bp-0").effectiveDateTime).toBe("2026-05-01T08:00:00+00:00");
+describe("Full FHIR Lockdown input validation & tamper rejections", () => {
+  test("rejects bare Bundle, empty {}, link-only, and unknown envelope keys", async () => {
+    const valid = loadExample("minimal-7d");
+    expect((await encodeCard(JSON.stringify(valid.bundle))).status).toBe(ST.MALFORMED);
+    expect((await encodeCard("{}")).status).toBe(ST.MALFORMED);
+    expect(
+      (
+        await encodeCard(
+          JSON.stringify({
+            shlink: {
+              url: "https://ex.test/s",
+              key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            },
+          }),
+        )
+      ).status,
+    ).toBe(ST.MALFORMED);
+    expect((await encodeCard(JSON.stringify({ ...valid, extra: 1 }))).status).toBe(ST.MALFORMED);
   });
 
-  for (const [label, payload, expectedStatus] of badModels) {
-    test(`rejects ${label}`, async () => {
-      const res = await encodeModel(JSON.stringify(payload));
-      expect(res.status).toBe(expectedStatus);
-    });
-  }
+  test("rejects tampered codec-derived summaries (systolic, count, category)", async () => {
+    const valid = loadExample("minimal-7d");
+
+    const badSys = structuredClone(valid);
+    getRes(badSys.bundle, "bp-average-overall").component[0].valueQuantity.value = 150;
+    expect((await encodeCard(JSON.stringify(badSys))).status).toBe(ST.MALFORMED);
+
+    const badCount = structuredClone(valid);
+    getRes(badCount.bundle, "bp-average-overall").extension[0].valueInteger = 99;
+    expect((await encodeCard(JSON.stringify(badCount))).status).toBe(ST.MALFORMED);
+
+    const badCat = structuredClone(valid);
+    getRes(badCat.bundle, "bp-category").valueCodeableConcept.coding[0].code = "hypertensive-crisis";
+    expect((await encodeCard(JSON.stringify(badCat))).status).toBe(ST.MALFORMED);
+  });
+
+  test("rejects clinical & structural violations", async () => {
+    // Diastolic >= systolic
+    expect((await encodeCard(JSON.stringify(makeCard([{ time: "2026-05-01T08:00:00+00:00", sys: 120, dia: 120 }])))).status).toBe(ST.MALFORMED);
+    // Out-of-range systolic / diastolic / HR
+    expect((await encodeCard(JSON.stringify(makeCard([{ time: "2026-05-01T08:00:00+00:00", sys: 49, dia: 35 }])))).status).toBe(ST.MALFORMED);
+    expect((await encodeCard(JSON.stringify(makeCard([{ time: "2026-05-01T08:00:00+00:00", sys: 301, dia: 120 }])))).status).toBe(ST.MALFORMED);
+    expect((await encodeCard(JSON.stringify(makeCard([{ time: "2026-05-01T08:00:00+00:00", sys: 90, dia: 29 }])))).status).toBe(ST.MALFORMED);
+    expect((await encodeCard(JSON.stringify(makeCard([{ time: "2026-05-01T08:00:00+00:00", sys: 120, dia: 80, hr: 251 }])))).status).toBe(ST.MALFORMED);
+    // Duplicate timestamps
+    expect(
+      (
+        await encodeCard(
+          JSON.stringify(
+            makeCard([
+              { time: "2026-05-01T08:00:00+00:00", sys: 120, dia: 80 },
+              { time: "2026-05-01T08:00:00+00:00", sys: 122, dia: 81 },
+            ]),
+          ),
+        )
+      ).status,
+    ).toBe(ST.MALFORMED);
+    // Mismatched UTC offsets
+    expect(
+      (
+        await encodeCard(
+          JSON.stringify(
+            makeCard([
+              { time: "2026-05-01T08:00:00-05:00", sys: 120, dia: 80 },
+              { time: "2026-05-01T19:00:00+00:00", sys: 122, dia: 81 },
+            ]),
+          ),
+        )
+      ).status,
+    ).toBe(ST.MALFORMED);
+    // Non-zero seconds & -00:00
+    expect((await encodeCard(JSON.stringify(makeCard([{ time: "2026-05-01T08:00:30+00:00", sys: 120, dia: 80 }])))).status).toBe(ST.MALFORMED);
+    expect((await encodeCard(JSON.stringify(makeCard([{ time: "2026-05-01T08:00:00-00:00", sys: 120, dia: 80 }])))).status).toBe(ST.MALFORMED);
+    // Control char in note
+    expect((await encodeCard(JSON.stringify(makeCard([{ time: "2026-05-01T08:00:00+00:00", sys: 120, dia: 80, note: "bad\nline" }])))).status).toBe(ST.MALFORMED);
+    // Bad shlink key trailing bits
+    expect(
+      (
+        await encodeCard(
+          JSON.stringify(
+            makeCard([{ time: "2026-05-01T08:00:00+00:00", sys: 120, dia: 80 }], {
+              shlink: { url: "https://ex.test/s", key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh9" },
+            }),
+          ),
+        )
+      ).status,
+    ).toBe(ST.MALFORMED);
+    // Malformed CodeableConcept escapes (>4 codings -> LIMIT, empty -> MALFORMED)
+    expect((await encodeCard(JSON.stringify(makeCard([{ time: "2026-05-01T08:00:00+00:00", sys: 120, dia: 78, bodySite: {} }])))).status).toBe(ST.MALFORMED);
+    expect((await encodeCard(JSON.stringify(makeCard([{ time: "2026-05-01T08:00:00+00:00", sys: 120, dia: 78, bodySite: { coding: [] } }])))).status).toBe(ST.MALFORMED);
+    expect(
+      (
+        await encodeCard(
+          JSON.stringify(
+            makeCard([
+              {
+                time: "2026-05-01T08:00:00+00:00",
+                sys: 120,
+                dia: 78,
+                bodySite: { coding: [{ code: "a" }, { code: "b" }, { code: "c" }, { code: "d" }, { code: "e" }] },
+              },
+            ]),
+          ),
+        )
+      ).status,
+    ).toBe(ST.LIMIT);
+    // Duplicate JSON keys
+    expect((await encodeCard('{"bundle":{},"bundle":{}}')).status).toBe(ST.MALFORMED);
+  });
 
   test("rejects > 512 readings with LIMIT", async () => {
-    const readings = [];
+    const readings: ReadingInit[] = [];
     for (let i = 0; i < 513; i++) {
       const d = new Date(Date.UTC(2026, 0, 1, 0, i));
       const p = (n: number) => String(n).padStart(2, "0");
       readings.push({
-        time: `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}T${p(d.getUTCHours())}:${p(d.getUTCMinutes())}+00:00`,
-        systolicMmHg: 120,
-        diastolicMmHg: 78,
+        time: `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}T${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:00+00:00`,
+        sys: 120,
+        dia: 78,
       });
     }
-    const res = await encodeModel(JSON.stringify({ utcOffset: "+00:00", readings }));
+    const res = await encodeCard(JSON.stringify(makeCard(readings)));
     expect(res.status).toBe(ST.LIMIT);
   });
+});
 
-  test("rejects duplicate JSON keys", async () => {
-    const raw = '{"utcOffset":"+00:00","utcOffset":"+00:00","readings":[{"time":"2026-05-01T08:00+00:00","systolicMmHg":120,"diastolicMmHg":80}]}';
-    const res = await encodeModel(raw);
-    expect(res.status).toBe(ST.MALFORMED);
+describe("budget steps on closed Shc2BpSmbpCardContents", () => {
+  test("stage2-90d drops notes and trims 30d/14d with clean re-encoding and idempotence", async () => {
+    let cur = loadExample("stage2-90d");
+    const baseEnc = await encodeCard(JSON.stringify(cur));
+    expect(baseEnc.status).toBe(ST.OK);
+    let prevBytes = baseEnc.bytes.length;
+
+    for (const id of ["drop-reading-notes", "keep-last-30d", "keep-last-14d"]) {
+      const step = BUDGET_STEPS.find((s) => s.id === id)!;
+      const r1 = step.apply(cur);
+      expect(r1.changed).toBe(true);
+      const enc = await encodeCard(JSON.stringify(r1.model));
+      expect(enc.status, `step ${id} failed encode: ${enc.text}`).toBe(ST.OK);
+      expect(enc.bytes.length).toBeLessThan(prevBytes);
+      prevBytes = enc.bytes.length;
+      expect(step.apply(r1.model).changed).toBe(false);
+      cur = r1.model;
+    }
+  });
+
+  test("keep-one-am-pm-per-day preserves standing orthostatic and irregularPulse: true readings", async () => {
+    const sitting = { coding: [{ system: "http://snomed.info/sct", code: "33586001", display: "Sitting position" }] };
+    const standing = { coding: [{ system: "http://snomed.info/sct", code: "10904000", display: "Orthostatic body position" }] };
+    const card = makeCard([
+      { time: "2026-04-01T07:10:00-05:00", sys: 126, dia: 78, posture: sitting, irregularPulse: true },
+      { time: "2026-04-01T07:15:00-05:00", sys: 142, dia: 86, posture: sitting },
+      { time: "2026-04-01T07:20:00-05:00", sys: 134, dia: 82, posture: sitting },
+      { time: "2026-04-01T07:25:00-05:00", sys: 120, dia: 76, posture: standing },
+      { time: "2026-04-01T19:00:00-05:00", sys: 148, dia: 88, posture: sitting, irregularPulse: true },
+      { time: "2026-04-01T19:05:00-05:00", sys: 136, dia: 84, posture: sitting },
+    ]);
+    const collapseStep = BUDGET_STEPS.find((s) => s.id === "keep-one-am-pm-per-day")!;
+    const collapsed = collapseStep.apply(card);
+    expect(collapsed.changed).toBe(true);
+    const keptReadings = getReadings(collapsed.model.bundle);
+    expect(keptReadings.map((r) => getComp(r, "8480-6").valueQuantity.value)).toEqual([126, 142, 120, 148, 136]);
+    const enc = await encodeCard(JSON.stringify(collapsed.model));
+    expect(enc.status).toBe(ST.OK);
+    expect(collapseStep.apply(collapsed.model).changed).toBe(false);
   });
 });
 
 describe("fuzzing: truncation, bit-flips, malformed & oversized payloads (0 WASM traps)", () => {
   test("all truncations and single-bit flips of minimal-7d and pregnancy-preeclampsia-watch never trap", async () => {
     for (const name of ["minimal-7d", "pregnancy-preeclampsia-watch"]) {
-      const enc = await encodeModel(JSON.stringify(loadExample(name)));
+      const enc = await encodeCard(JSON.stringify(loadExample(name)));
       expect(enc.status).toBe(ST.OK);
       const orig = enc.bytes;
 
-      // Every truncation 0..orig.length-1 must return MALFORMED/UNSUPPORTED/LIMIT, never OK or trap
       for (let len = 0; len < orig.length; len++) {
         const res = await decodeInput(orig.subarray(0, len));
         expect(res.status).not.toBe(ST.OK);
       }
 
-      // Single-bit flips across every byte (stride over bits to keep test fast & thorough)
       let rejected = 0;
       let totalFlips = 0;
       for (let i = 0; i < orig.length; i++) {
@@ -705,12 +877,11 @@ describe("fuzzing: truncation, bit-flips, malformed & oversized payloads (0 WASM
       const len = trial % 64;
       const buf = new Uint8Array(len);
       for (let i = 0; i < len; i++) buf[i] = nextByte();
-      if (trial % 2 === 0 && len > 0) buf[0] = 0x01; // force v1 header to stress deeper parser
+      if (trial % 2 === 0 && len > 0) buf[0] = 0x01;
       const res = await decodeInput(buf);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
     }
 
-    // Oversized > 4096 B must return LIMIT
     const big = new Uint8Array(4097);
     big[0] = 0x01;
     expect((await decodeInput(big, Infinity)).status).toBe(ST.LIMIT);

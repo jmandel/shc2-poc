@@ -1,15 +1,16 @@
 //! Deterministic HL7 FHIR R4 IPS 2.0.1 & SHC2 Closed Profile Document Bundle / `shlink` JSON emitter.
 //!
-//! Output shapes:
-//! - Clinical only       -> bare FHIR R4 IPS `Bundle` (`{"resourceType":"Bundle",...}`)
+//! Canonical card contents output shapes (`{ "bundle"?: Shc2IpsBundle, "shlink"?: ShlInput }`):
+//! - Clinical only       -> `{"bundle":{...}}`
 //! - Clinical + SHLink   -> `{"bundle":{...},"shlink":{...}}`
 //! - SHLink only         -> `{"shlink":{...}}`
 
 use crate::model::*;
 use crate::sha256::format_uuid_v5;
+use shc2_codec_kit::fhir_bundle::emit_card_contents_with_shl;
 use shc2_codec_kit::json::emit_coding;
 use shc2_codec_kit::{
-    emit_shlink_json, limit, write_bundle_timestamp, write_compact_date, Buf, CompactDate, Mem, R,
+    limit, write_bundle_timestamp, write_compact_date, Buf, CompactDate, Mem, R,
 };
 
 const SHC2_PROFILE_PREFIX: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/";
@@ -1237,27 +1238,21 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model, payload_dige
 }
 
 pub fn emit_output<M: Mem>(m: &mut M, model: &Model, payload_digest: &[u8; 32]) -> R<&'static [u8]> {
-    let mut out = Buf::new(m, if model.has_clinical { 8192 } else { 512 })?;
+    let bundle_bytes = if model.has_clinical {
+        let mut bbuf = Buf::new(m, 8192)?;
+        emit_ips_bundle(m, &mut bbuf, model, payload_digest);
+        if bbuf.oom {
+            return Err(limit("out of memory"));
+        }
+        Some(bbuf.into_slice())
+    } else {
+        None
+    };
 
-    match (model.has_clinical, model.shlink.present) {
-        (true, false) => {
-            emit_ips_bundle(m, &mut out, model, payload_digest);
-        }
-        (true, true) => {
-            out.ws(m, b"{\"bundle\":");
-            emit_ips_bundle(m, &mut out, model, payload_digest);
-            out.ws(m, b",\"shlink\":");
-            emit_shlink_json(m, &mut out, &model.pool, &model.shlink);
-            out.wb(m, b'}');
-        }
-        (false, true) => {
-            out.ws(m, b"{\"shlink\":");
-            emit_shlink_json(m, &mut out, &model.pool, &model.shlink);
-            out.wb(m, b'}');
-        }
-        (false, false) => return Err(shc2_codec_kit::malformed("empty output")),
-    }
-
+    let shl_opt = if model.shlink.present { Some(&model.shlink) } else { None };
+    let cap = 32usize.saturating_add(bundle_bytes.map_or(0, |b| b.len())).saturating_add(512);
+    let mut out = Buf::new(m, cap)?;
+    emit_card_contents_with_shl(m, &mut out, bundle_bytes, &model.pool, shl_opt)?;
     if out.oom {
         return Err(limit("out of memory"));
     }

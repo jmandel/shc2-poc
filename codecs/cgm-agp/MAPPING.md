@@ -4,14 +4,16 @@
 
 This document specifies the deterministic FHIR R4 `Bundle` and optional embedded-link card contents emitted by `cgm-agp`'s `shc_decode` (source: `rust/core/src/bundle.rs`, `stats.rs`, `model.rs`), conforming to **HL7 FHIR CGM IG 1.0.0** (`hl7.fhir.uv.cgm#1.0.0`) and the closed derivative profiles in [`profiles/`](./profiles/).
 
-## 1. Output Contract
+## 1. Symmetric Card-Contents Contract
 
-`shc_decode` emits minified UTF-8 JSON with fixed key order and zero floating-point formatting:
+Both `shc_encode` (input) and `shc_decode` (output) use the single canonical CODEC-ABI v0.2 card-contents JSON envelope with zero floating-point formatting and fixed output key order:
 
-- **Without `shlink`:** a bare FHIR R4 `Bundle` (`{"resourceType":"Bundle","meta":{"profile":["https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle"]},"type":"collection",...,"entry":[...]}`).
-- **With `shlink`:** a card contents object `{"bundle":<Bundle>,"shlink":{"url":...,"key":...[,"exp":...][,"flag":...][,"label":...]}}`.
+- **Without `shlink`:** `{"bundle":<Shc2CgmAgpBundle>}`
+- **With `shlink`:** `{"bundle":<Shc2CgmAgpBundle>,"shlink":{"url":...,"key":...[,"exp":...][,"flag":...][,"label":...]}}`
 
-Optional `Bundle.identifier` and `Bundle.timestamp` (canonical FHIR `instant`) are emitted when provided on `CgmRecord`. Every entry in `Bundle.entry[]` uses sequential `fullUrl: "resource:N"` (`N = 0, 1, ...`), and every internal reference uses `"resource:N"`.
+`shc_encode` rejects bare FHIR `Bundle` objects, empty `{}`, link-only `{ "shlink": ... }`, unknown fields, `contained` resources, extensions / primitive `_*` extensions, dangling references, and conflicting `codec-derived` summary values. Feeding `shc_decode`'s output directly back into `shc_encode` produces bit-for-bit identical wire bytes (`shc_encode(shc_decode(wire)) === wire`).
+
+Optional `Bundle.identifier` and `Bundle.timestamp` (canonical FHIR `instant`) are preserved losslessly. On decode, every entry in `Bundle.entry[]` uses sequential `fullUrl: "resource:N"` (`N = 0, 1, ...`), and every internal reference uses `"resource:N"`. On encode, any unique `fullUrl` scheme (`resource:N`, `urn:uuid:...`, HTTPS) and internal `fullUrl` or `ResourceType/id` references are accepted.
 
 ## 2. Bundle Entries
 

@@ -578,8 +578,10 @@ describe("WASM shc_encode -> shc_decode (libzstd 1.5.7 + embedded fhir112k.dict)
 
     const exts = await measureExtensions();
     const ipsExt = exts.find((e) => e.name === "ips-full")!;
-    const daveRaw = JSON.parse(ipsExt.samples.find((s) => s.name === "epatient-dave")!.bundleText);
-    const polyRaw = JSON.parse(ipsExt.samples.find((s) => s.name === "us-polypharmacy-ips")!.bundleText);
+    const daveParsed = JSON.parse(ipsExt.samples.find((s) => s.name === "epatient-dave")!.bundleText);
+    const polyParsed = JSON.parse(ipsExt.samples.find((s) => s.name === "us-polypharmacy-ips")!.bundleText);
+    const daveRaw = daveParsed.bundle ?? daveParsed;
+    const polyRaw = polyParsed.bundle ?? polyParsed;
     const fullIpsRaw = buildFullLongitudinalIpsBundle(polyRaw);
 
     for (const [label, raw] of [

@@ -23,6 +23,214 @@ import {
 import { BP_SMBP_FROM_BUNDLE } from "../codecs/bp-smbp/from-bundle.ts";
 import { CGM_AGP_FROM_BUNDLE } from "../codecs/cgm-agp/from-bundle.ts";
 import { encodeCodec, runCodec } from "./host.ts";
+import type {
+  IpsFullModel,
+  Shc2IpsAllergyIntolerance,
+  Shc2IpsBundle,
+  Shc2IpsComposition,
+  Shc2IpsCondition,
+  Shc2IpsConsent,
+  Shc2IpsDevice,
+  Shc2IpsDeviceUseStatement,
+  Shc2IpsFlag,
+  Shc2IpsImmunization,
+  Shc2IpsMedication,
+  Shc2IpsMedicationRequest,
+  Shc2IpsMedicationStatement,
+  Shc2IpsObservation,
+  Shc2IpsOrganization,
+  Shc2IpsPatient,
+  Shc2IpsProcedure,
+  Shc2IpsResource,
+} from "../codecs/ips-full/model.d.ts";
+import type {
+  Shc2BpSmbpCardContents,
+  Shc2BpSmbpGoal,
+  Shc2BpSmbpReading,
+} from "../codecs/bp-smbp/model.d.ts";
+import {
+  extractReadings as extractCgmReadings,
+  inferPrecisionAndInterval as inferCgmPrecisionAndInterval,
+} from "../codecs/cgm-agp/test-helpers.ts";
+
+/* ── Closed-FHIR Bundle inspection helpers for Wave 1 codecs ── */
+
+function getIpsBundle(model: IpsFullModel): Shc2IpsBundle {
+  if (!("bundle" in model) || !model.bundle) throw new Error("Expected IPS card contents with bundle");
+  return model.bundle;
+}
+
+function resolveIpsRef<T extends Shc2IpsResource>(bundle: Shc2IpsBundle, ref: string | undefined): T | undefined {
+  if (!ref) return undefined;
+  const byUrl = bundle.entry.find((e) => e.fullUrl === ref);
+  if (byUrl) return byUrl.resource as T;
+  const slash = ref.indexOf("/");
+  if (slash > 0 && !ref.includes(":")) {
+    const rt = ref.slice(0, slash);
+    const id = ref.slice(slash + 1);
+    const byId = bundle.entry.find((e) => e.resource.resourceType === rt && e.resource.id === id);
+    if (byId) return byId.resource as T;
+  }
+  return undefined;
+}
+
+function getIpsComposition(bundle: Shc2IpsBundle): Shc2IpsComposition {
+  const comp = bundle.entry.find((e) => e.resource.resourceType === "Composition")?.resource;
+  if (!comp || comp.resourceType !== "Composition") throw new Error("Missing Composition in IPS bundle");
+  return comp;
+}
+
+function getIpsPatient(bundle: Shc2IpsBundle): Shc2IpsPatient {
+  const pat = bundle.entry.find((e) => e.resource.resourceType === "Patient")?.resource;
+  if (!pat || pat.resourceType !== "Patient") throw new Error("Missing Patient in IPS bundle");
+  return pat;
+}
+
+function getIpsAuthor(bundle: Shc2IpsBundle): Shc2IpsOrganization {
+  const comp = getIpsComposition(bundle);
+  const org = resolveIpsRef<Shc2IpsOrganization>(bundle, comp.author[0]?.reference);
+  if (!org || org.resourceType !== "Organization") throw new Error("Missing author Organization");
+  return org;
+}
+
+function getIpsCustodian(bundle: Shc2IpsBundle): Shc2IpsOrganization {
+  const comp = getIpsComposition(bundle);
+  const org = resolveIpsRef<Shc2IpsOrganization>(bundle, comp.custodian.reference);
+  if (!org || org.resourceType !== "Organization") throw new Error("Missing custodian Organization");
+  return org;
+}
+
+function getIpsSection(bundle: Shc2IpsBundle, loincCode: string) {
+  return getIpsComposition(bundle).section.find((s) => s.code.coding?.some((c) => c.code === loincCode));
+}
+
+function getIpsSectionResources<T extends Shc2IpsResource>(bundle: Shc2IpsBundle, loincCode: string): T[] {
+  const sec = getIpsSection(bundle, loincCode);
+  if (!sec?.entry) return [];
+  const out: T[] = [];
+  for (const ref of sec.entry) {
+    const res = resolveIpsRef<T>(bundle, ref.reference);
+    if (res) out.push(res);
+  }
+  return out;
+}
+
+function getIpsAllergies(bundle: Shc2IpsBundle): Shc2IpsAllergyIntolerance[] {
+  return getIpsSectionResources<Shc2IpsAllergyIntolerance>(bundle, "48765-2");
+}
+
+function getIpsMedications(bundle: Shc2IpsBundle): Array<Shc2IpsMedicationStatement | Shc2IpsMedicationRequest> {
+  return getIpsSectionResources<Shc2IpsMedicationStatement | Shc2IpsMedicationRequest>(bundle, "10160-0");
+}
+
+function resolveIpsMedication(
+  bundle: Shc2IpsBundle,
+  med: Shc2IpsMedicationStatement | Shc2IpsMedicationRequest | undefined,
+): Shc2IpsMedication | undefined {
+  return med?.medicationReference ? resolveIpsRef<Shc2IpsMedication>(bundle, med.medicationReference.reference) : undefined;
+}
+
+function getIpsProblems(bundle: Shc2IpsBundle): Shc2IpsCondition[] {
+  return getIpsSectionResources<Shc2IpsCondition>(bundle, "11450-4");
+}
+
+function getIpsImmunizations(bundle: Shc2IpsBundle): Shc2IpsImmunization[] {
+  return getIpsSectionResources<Shc2IpsImmunization>(bundle, "11369-6");
+}
+
+function getIpsProcedures(bundle: Shc2IpsBundle): Shc2IpsProcedure[] {
+  return getIpsSectionResources<Shc2IpsProcedure>(bundle, "47519-4");
+}
+
+function getIpsResults(bundle: Shc2IpsBundle): Shc2IpsObservation[] {
+  return getIpsSectionResources<Shc2IpsObservation>(bundle, "30954-2");
+}
+
+function getIpsVitalSigns(bundle: Shc2IpsBundle): Shc2IpsObservation[] {
+  return getIpsSectionResources<Shc2IpsObservation>(bundle, "8716-3");
+}
+
+function getIpsDevices(bundle: Shc2IpsBundle): Array<{ statement: Shc2IpsDeviceUseStatement; device?: Shc2IpsDevice }> {
+  return getIpsSectionResources<Shc2IpsDeviceUseStatement>(bundle, "46264-8").map((statement) => ({
+    statement,
+    device: resolveIpsRef<Shc2IpsDevice>(bundle, statement.device.reference),
+  }));
+}
+
+function getIpsSocialHistory(bundle: Shc2IpsBundle): Shc2IpsObservation[] {
+  return getIpsSectionResources<Shc2IpsObservation>(bundle, "29762-2");
+}
+
+function getIpsPregnancy(bundle: Shc2IpsBundle): Shc2IpsObservation[] {
+  const direct = getIpsSectionResources<Shc2IpsObservation>(bundle, "10162-6");
+  const out: Shc2IpsObservation[] = [];
+  for (const obs of direct) {
+    out.push(obs);
+    for (const m of obs.hasMember ?? []) {
+      const child = resolveIpsRef<Shc2IpsObservation>(bundle, m.reference);
+      if (child) out.push(child);
+    }
+  }
+  return out;
+}
+
+function getIpsAdvanceDirectives(bundle: Shc2IpsBundle): Shc2IpsConsent[] {
+  return getIpsSectionResources<Shc2IpsConsent>(bundle, "42348-3");
+}
+
+function getIpsAlerts(bundle: Shc2IpsBundle): Shc2IpsFlag[] {
+  return getIpsSectionResources<Shc2IpsFlag>(bundle, "104605-1");
+}
+
+function getBpReadings(card: Shc2BpSmbpCardContents): Shc2BpSmbpReading[] {
+  return card.bundle.entry
+    .filter(
+      (e): e is { fullUrl: string; resource: Shc2BpSmbpReading } =>
+        e.resource.resourceType === "Observation" &&
+        e.resource.code.coding?.some((c) => c.system === "http://loinc.org" && c.code === "85354-9") === true,
+    )
+    .map((e) => e.resource);
+}
+
+function getBpReadingFields(r: Shc2BpSmbpReading): {
+  time: string;
+  systolicMmHg: number;
+  diastolicMmHg: number;
+  heartRateBpm?: number;
+  postureCode?: string;
+  bodySiteCode?: string;
+} {
+  let systolicMmHg = 0;
+  let diastolicMmHg = 0;
+  let heartRateBpm: number | undefined;
+  let postureCode: string | undefined;
+  for (const c of r.component) {
+    if ("valueQuantity" in c) {
+      if (c.code.coding?.some((x) => x.code === "8480-6")) systolicMmHg = c.valueQuantity.value;
+      else if (c.code.coding?.some((x) => x.code === "8462-4")) diastolicMmHg = c.valueQuantity.value;
+      else if (c.code.coding?.some((x) => x.code === "8867-4")) heartRateBpm = c.valueQuantity.value;
+    } else if ("valueCodeableConcept" in c && c.code.coding?.some((x) => x.code === "8361-8")) {
+      postureCode = c.valueCodeableConcept.coding?.[0]?.code;
+    }
+  }
+  return {
+    time: r.effectiveDateTime,
+    systolicMmHg,
+    diastolicMmHg,
+    ...(heartRateBpm !== undefined ? { heartRateBpm } : {}),
+    ...(postureCode !== undefined ? { postureCode } : {}),
+    ...(r.bodySite?.coding?.[0]?.code ? { bodySiteCode: r.bodySite.coding[0].code } : {}),
+  };
+}
+
+function getBpTargetValues(card: Shc2BpSmbpCardContents): { systolicMmHg: number; diastolicMmHg: number } | undefined {
+  const goal = card.bundle.entry.find((e) => e.resource.resourceType === "Goal")?.resource as Shc2BpSmbpGoal | undefined;
+  if (!goal) return undefined;
+  const sys = goal.target.find((t) => t.measure.coding?.some((c) => c.code === "8480-6"))?.detailQuantity.value;
+  const dia = goal.target.find((t) => t.measure.coding?.some((c) => c.code === "8462-4"))?.detailQuantity.value;
+  if (sys === undefined || dia === undefined) return undefined;
+  return { systolicMmHg: sys, diastolicMmHg: dia };
+}
 
 const REPO_ROOT = join(import.meta.dir, "..");
 const wasmModCache = new Map<string, Promise<WebAssembly.Module>>();
@@ -387,14 +595,20 @@ describe("ips-full fromBundle processor", () => {
     expect(res.structuralIgnored.some((i) => i.resourceType === "Patient" && i.path === "meta")).toBe(true);
 
     // Medications preserve native `on-hold` status, MedicationRequest vs MedicationStatement, and resolved Medication details
-    const model = res.model as Extract<typeof res.model, { patient: unknown }>;
-    expect(model.medications?.length).toBe(2);
-    const m0 = model.medications?.[0];
-    const m1 = model.medications?.[1];
+    const bundle = getIpsBundle(res.model);
+    const medications = getIpsMedications(bundle);
+    expect(medications.length).toBe(2);
+    const m0 = medications[0];
+    const m1 = medications[1];
     expect(m0?.status).toBe("on-hold");
-    expect(m0?.medication?.form?.coding?.[0]?.code).toBe("10219000");
-    if (m0 && m0.resourceType !== "MedicationRequest") {
-      expect(m0.dosage?.[0]?.doseAndRate?.[0]?.doseQuantity).toEqual({ value: 20, unit: "mg" });
+    expect(resolveIpsMedication(bundle, m0)?.form?.coding?.[0]?.code).toBe("10219000");
+    if (m0 && m0.resourceType === "MedicationStatement") {
+      expect(m0.dosage?.[0]?.doseAndRate?.[0]?.doseQuantity).toEqual({
+        value: 20,
+        unit: "mg",
+        system: "http://unitsofmeasure.org",
+        code: "mg",
+      });
     } else {
       throw new Error("Expected MedicationStatement");
     }
@@ -410,7 +624,7 @@ describe("ips-full fromBundle processor", () => {
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "MedicationRequest" && u.path === "reasonCode")).toBe(true);
 
     // Allergy preserves absent-unknown-uv-ips code
-    expect(model.allergies?.[0]?.code.coding?.[0]?.code).toBe("no-allergy-info");
+    expect(getIpsAllergies(bundle)[0]?.code.coding?.[0]?.code).toBe("no-allergy-info");
 
     // WASM shc_encode MUST succeed with status 0
     const enc = await encodeCodec(mod, res.model);
@@ -672,38 +886,59 @@ describe("ips-full fromBundle processor", () => {
     const res = IPS_FROM_BUNDLE.fromBundle(hl7IpsBundle);
     expect(JSON.stringify(hl7IpsBundle)).toBe(snapshot);
 
-    const model = res.model as Extract<typeof res.model, { patient: unknown }>;
+    const bundle = getIpsBundle(res.model);
     expect(res.mappedEntries).toBe(res.sourceEntries);
-    expect(model.author.name).toBe("Beetle MD Beetle");
-    expect(model.custodian?.name).toBe("National IPS Health Exchange");
-    expect(model.medications?.[0]?.medication?.code.coding?.length).toBe(3);
-    expect(model.medications?.[0]?.medication?.form?.coding?.[0]?.code).toBe("10219000");
+    expect(getIpsAuthor(bundle).name).toBe("Beetle MD Beetle");
+    expect(getIpsCustodian(bundle).name).toBe("National IPS Health Exchange");
+    const med0 = getIpsMedications(bundle)[0];
+    const med0Res = resolveIpsMedication(bundle, med0);
+    expect(med0Res?.code.coding?.length).toBe(3);
+    expect(med0Res?.form?.coding?.[0]?.code).toBe("10219000");
 
     // Allergy without clinicalStatus still projects reaction + severity, and logs 2nd manifestation
-    expect(model.allergies?.[0]?.clinicalStatus).toBeUndefined();
-    expect(model.allergies?.[0]?.type).toBe("allergy");
-    expect(model.allergies?.[0]?.reaction?.[0]?.manifestation?.[0]?.coding?.[0]?.code).toBe("39579001");
-    expect(model.allergies?.[0]?.reaction?.[0]?.severity).toBe("severe");
+    const allergies = getIpsAllergies(bundle);
+    expect(allergies[0]?.clinicalStatus?.coding?.[0]?.code).toBe("active");
+    expect(allergies[0]?.type).toBe("allergy");
+    expect(allergies[0]?.reaction?.[0]?.manifestation?.[0]?.coding?.[0]?.code).toBe("39579001");
+    expect(allergies[0]?.reaction?.[0]?.severity).toBe("severe");
     expect(res.clinicalUnmapped.some((u) => u.path === "reaction[0].manifestation")).toBe(true);
 
     // Pure hasMember panel grouper flattened into structuralIgnored; both member Observations emitted in results
     expect(res.structuralIgnored.some((i) => i.path === "hasMember")).toBe(true);
-    expect(model.results?.length).toBe(2);
-    expect(model.results?.[0]?.valueQuantity).toEqual({ value: 13.4, unit: "g/dL" });
-    expect(model.results?.[1]?.valueCodeableConcept?.coding?.[0]?.code).toBe("278149003");
+    const results = getIpsResults(bundle);
+    expect(results.length).toBe(2);
+    expect(results[0]?.valueQuantity).toEqual({
+      value: 13.4,
+      unit: "g/dL",
+      system: "http://unitsofmeasure.org",
+      code: "g/dL",
+    });
+    expect(results[1]?.valueCodeableConcept?.coding?.[0]?.code).toBe("278149003");
 
     // BP panel component[] preserved natively with 2 components (no flattening, 0 component unmapped!)
-    expect(model.vitalSigns?.length).toBe(1);
-    expect(model.vitalSigns?.[0]?.component?.length).toBe(2);
-    expect(model.vitalSigns?.[0]?.component?.[0]?.valueQuantity).toEqual({ value: 124, unit: "mm[Hg]" });
-    expect(model.vitalSigns?.[0]?.component?.[1]?.valueQuantity).toEqual({ value: 78, unit: "mm[Hg]" });
+    const vitalSigns = getIpsVitalSigns(bundle);
+    expect(vitalSigns.length).toBe(1);
+    expect(vitalSigns[0]?.component?.length).toBe(2);
+    expect(vitalSigns[0]?.component?.[0]?.valueQuantity).toEqual({
+      value: 124,
+      unit: "mm[Hg]",
+      system: "http://unitsofmeasure.org",
+      code: "mm[Hg]",
+    });
+    expect(vitalSigns[0]?.component?.[1]?.valueQuantity).toEqual({
+      value: 78,
+      unit: "mm[Hg]",
+      system: "http://unitsofmeasure.org",
+      code: "mm[Hg]",
+    });
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Observation" && u.path === "component")).toBe(false);
 
     // Social history & pregnancy valueCodeableConcept + native valueDateTime preserved
-    expect(model.socialHistory?.[0]?.valueCodeableConcept?.coding?.[0]?.code).toBe("266919005");
-    expect(model.pregnancy?.length).toBe(2);
-    expect(model.pregnancy?.[0]?.valueCodeableConcept?.coding?.[0]?.code).toBe("LA15173-0");
-    expect(model.pregnancy?.[1]?.valueDateTime).toBe("2026-10-20");
+    expect(getIpsSocialHistory(bundle)[0]?.valueCodeableConcept?.coding?.[0]?.code).toBe("266919005");
+    const pregnancy = getIpsPregnancy(bundle);
+    expect(pregnancy.length).toBe(2);
+    expect(pregnancy[0]?.valueCodeableConcept?.coding?.[0]?.code).toBe("LA15173-0");
+    expect(pregnancy[1]?.valueDateTime).toBe("2026-10-20");
 
     // Real ips-full.wasm round-trip
     const enc = await encodeCodec(mod, res.model);
@@ -878,40 +1113,50 @@ describe("ips-full fromBundle processor", () => {
     const res = IPS_FROM_BUNDLE.fromBundle(euIpsBundle);
     expect(JSON.stringify(euIpsBundle)).toBe(snapshot);
 
-    const model = res.model as Extract<typeof res.model, { patient: unknown }>;
-    expect(model.patient.name[0]?.family).toBe("García-López");
-    expect(model.patient.name[0]?.given).toEqual(["José", "María"]);
-    expect(model.author.address?.[0]?.country).toBe("ES");
+    const bundle = getIpsBundle(res.model);
+    const patient = getIpsPatient(bundle);
+    expect(patient.name[0]?.family).toBe("García-López");
+    expect(patient.name[0]?.given).toEqual(["José", "María"]);
+    expect(getIpsAuthor(bundle).address?.[0]?.country).toBe("ES");
 
     // Conditions: ICD-10 WHO preserved, onsetAge & non-date onsetString logged, date-formatted onsetString mapped
-    expect(model.problems?.length).toBe(3);
-    expect(model.problems?.[0]?.code.coding?.[0]?.system).toBe("http://hl7.org/fhir/sid/icd-10");
-    expect(model.problems?.[0]?.onsetDateTime).toBeUndefined();
+    const problems = getIpsProblems(bundle);
+    expect(problems.length).toBe(3);
+    expect(problems[0]?.code.coding?.[0]?.system).toBe("http://hl7.org/fhir/sid/icd-10");
+    expect(problems[0]?.onsetDateTime).toBeUndefined();
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Condition" && u.path === "onsetAge" && u.summary?.includes("52"))).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Condition" && u.path === "onsetString" && u.summary?.includes("childhood"))).toBe(true);
-    expect(model.problems?.[2]?.onsetDateTime).toBe("2019-06");
+    expect(problems[2]?.onsetDateTime).toBe("2019-06");
 
     // MedicationStatement with missing status maps safely to "unknown" (never falsely "active") + effectivePeriod preserved
-    expect(model.medications?.[0]?.status).toBe("unknown");
-    const euMed0 = model.medications?.[0];
-    if (euMed0 && euMed0.resourceType !== "MedicationRequest") {
+    const euMed0 = getIpsMedications(bundle)[0];
+    expect(euMed0?.status).toBe("unknown");
+    if (euMed0 && euMed0.resourceType === "MedicationStatement") {
       expect(euMed0.effectivePeriod).toEqual({ start: "2018-02-01", end: "2026-12-31" });
     } else {
       throw new Error("Expected MedicationStatement");
     }
 
     // Procedure performedPeriod.start mapped cleanly
-    expect(model.procedures?.length).toBe(1);
-    expect(model.procedures?.[0]?.performedDateTime).toBe("2022-05-14T08:00:00+02:00");
+    const procedures = getIpsProcedures(bundle);
+    expect(procedures.length).toBe(1);
+    expect(procedures[0]?.performedDateTime).toBe("2022-05-14T08:00:00+02:00");
 
     // Device + UDI: mapped device with timingPeriod, UDI & serial logged explicitly
-    expect(model.devices?.length).toBe(1);
-    expect(model.devices?.[0]?.timingPeriod).toEqual({ start: "2022-05-15" });
+    const devices = getIpsDevices(bundle);
+    expect(devices.length).toBe(1);
+    expect(devices[0]?.statement.timingPeriod).toEqual({ start: "2022-05-15" });
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Device" && u.path === "udiCarrier")).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Device" && u.path === "serialNumber")).toBe(true);
 
     // Comparator lab value preserved natively on valueQuantity.comparator (0 unmapped!)
-    expect(model.results?.[0]?.valueQuantity).toEqual({ value: 0.5, comparator: "<", unit: "mg/L" });
+    expect(getIpsResults(bundle)[0]?.valueQuantity).toEqual({
+      value: 0.5,
+      comparator: "<",
+      unit: "mg/L",
+      system: "http://unitsofmeasure.org",
+      code: "mg/L",
+    });
     expect(res.clinicalUnmapped.some((u) => u.path === "valueQuantity.comparator")).toBe(false);
 
     // Real ips-full.wasm round-trip preserves UTF-8 diacritics verbatim
@@ -1097,15 +1342,15 @@ describe("ips-full fromBundle processor", () => {
     const res = IPS_FROM_BUNDLE.fromBundle(caUsIpsBundle);
     expect(JSON.stringify(caUsIpsBundle)).toBe(snapshot);
 
-    const model = res.model as Extract<typeof res.model, { patient: unknown }>;
+    const bundle = getIpsBundle(res.model);
     expect(res.sourceEntries).toBe(11);
     expect(res.mappedEntries).toBe(7); // Composition, Patient, Organization, MedicationRequest, Immunization, Consent, Flag
-    expect(model.patient.identifier?.[0]?.value).toBe("ON-MRN-12345");
-    expect(model.author.name).toBe("Ottawa Civic Family Health Team");
-    expect(model.author.address?.[0]?.country).toBe("CA");
+    expect(getIpsPatient(bundle).identifier?.[0]?.value).toBe("ON-MRN-12345");
+    expect(getIpsAuthor(bundle).name).toBe("Ottawa Civic Family Health Team");
+    expect(getIpsAuthor(bundle).address?.[0]?.country).toBe("CA");
 
     // MedicationRequest: PRN asNeededBoolean preserved natively alongside dosageInstruction.text + note logged in clinicalUnmapped
-    const caMed0 = model.medications?.[0];
+    const caMed0 = getIpsMedications(bundle)[0];
     expect(caMed0?.resourceType).toBe("MedicationRequest");
     if (caMed0 && caMed0.resourceType === "MedicationRequest") {
       expect(caMed0.dosageInstruction?.[0]?.text).toBe("2 puffs every 4-6 hours");
@@ -1119,11 +1364,13 @@ describe("ips-full fromBundle processor", () => {
     ).toBe(true);
 
     // Immunization, Consent, Flag projected cleanly
-    expect(model.immunizations?.[0]?.vaccineCode.coding?.[0]?.code).toBe("208");
-    expect(model.immunizations?.[0]?.lotNumber).toBe("CVX-LOT-9041B");
-    expect(model.advanceDirectives?.[0]?.policyRule?.text).toContain("substitute decision maker");
-    expect(model.alerts?.[0]?.code.coding?.[0]?.code).toBe("718530001");
-    expect(model.alerts?.[0]?.period).toEqual({ start: "2024-06-12" });
+    const immunizations = getIpsImmunizations(bundle);
+    expect(immunizations[0]?.vaccineCode.coding?.[0]?.code).toBe("208");
+    expect(immunizations[0]?.lotNumber).toBe("CVX-LOT-9041B");
+    expect(getIpsAdvanceDirectives(bundle)[0]?.policyRule?.text).toContain("substitute decision maker");
+    const alerts = getIpsAlerts(bundle);
+    expect(alerts[0]?.code.coding?.[0]?.code).toBe("718530001");
+    expect(alerts[0]?.period).toEqual({ start: "2024-06-12" });
 
     // Both `extensions` and `additional` narratives flagged in clinicalUnmapped
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Composition" && u.reason.includes("status: extensions"))).toBe(true);
@@ -1241,24 +1488,27 @@ describe("ips-full fromBundle processor", () => {
     const res = IPS_FROM_BUNDLE.fromBundle(minimalEdgeBundle);
     expect(JSON.stringify(minimalEdgeBundle)).toBe(snapshot);
 
-    const model = res.model as Extract<typeof res.model, { patient: unknown }>;
-    expect(model.patient.gender).toBe("unknown");
-    expect(model.author.name).toBe("Unknown Author");
+    const bundle = getIpsBundle(res.model);
+    expect(getIpsPatient(bundle).gender).toBe("unknown");
+    expect(getIpsAuthor(bundle).name).toBe("Unknown Author");
 
-    // Empty sections: nilknown -> structuralIgnored; unavailable -> natively captured in model.emptyReasons.medications (0 unmapped!)
+    // Empty sections: nilknown -> structuralIgnored; unavailable -> natively captured on Medication List emptyReason (0 unmapped!)
     expect(res.structuralIgnored.some((i) => i.path === "section[1].emptyReason")).toBe(true);
-    expect(model.emptyReasons).toEqual({ medications: "unavailable" });
+    expect(getIpsSection(bundle, "10160-0")?.emptyReason?.coding?.[0]?.code).toBe("unavailable");
+    expect(getIpsSection(bundle, "11450-4")?.emptyReason?.coding?.[0]?.code).toBe("nilknown");
     expect(res.clinicalUnmapped.some((u) => u.path === "section[2].emptyReason")).toBe(false);
 
     // Duplicate codings deduplicated cleanly to length 1 while retaining display
-    expect(model.allergies?.[0]?.code.coding?.length).toBe(1);
-    expect(model.allergies?.[0]?.code.coding?.[0]?.code).toBe("no-known-allergies");
-    expect(model.results?.[0]?.code.coding?.length).toBe(1);
+    const allergies = getIpsAllergies(bundle);
+    const results = getIpsResults(bundle);
+    expect(allergies[0]?.code.coding?.length).toBe(1);
+    expect(allergies[0]?.code.coding?.[0]?.code).toBe("no-known-allergies");
+    expect(results[0]?.code.coding?.length).toBe(1);
 
     // Oversized valueString truncated cleanly + logged; referenceRange natively preserved!
-    expect(new TextEncoder().encode(model.results?.[0]?.valueString ?? "").length).toBeLessThanOrEqual(512);
+    expect(new TextEncoder().encode(results[0]?.valueString ?? "").length).toBeLessThanOrEqual(512);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Observation" && u.path === "valueString" && u.reason.includes("512"))).toBe(true);
-    expect(model.results?.[0]?.referenceRange).toEqual([{ text: "No organisms seen" }]);
+    expect(results[0]?.referenceRange).toEqual([{ text: "No organisms seen" }]);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Observation" && u.path === "referenceRange")).toBe(false);
 
     // Real ips-full.wasm round-trip succeeds
@@ -1386,7 +1636,7 @@ describe("bp-smbp fromBundle processor", () => {
       expect(JSON.stringify(bundle)).toBe(snapshot);
       expect(projected.clinicalUnmapped).toEqual([]);
       expect(projected.structuralIgnored.some((i) => i.reason.includes("Derived BP summary"))).toBe(true);
-      expect(projected.model.readings.length).toBe(origModel.readings.length);
+      expect(getBpReadings(projected.model).length).toBe(getBpReadings(origModel).length);
 
       const enc2 = await encodeCodec(mod, projected.model);
       expect(enc2.bytes.length).toBe(encClinical.bytes.length);
@@ -1514,15 +1764,17 @@ describe("bp-smbp fromBundle processor", () => {
     const res = BP_SMBP_FROM_BUNDLE.fromBundle(messyBpBundle);
     expect(JSON.stringify(messyBpBundle)).toBe(snapshot);
 
-    expect(res.model.utcOffset).toBe("-05:00");
-    expect(res.model.targetBp).toEqual({ systolicMmHg: 130, diastolicMmHg: 80 });
-    expect(res.model.defaultArm).toBe("left");
-    expect(res.model.readings.length).toBe(2);
+    const readings = getBpReadings(res.model).map(getBpReadingFields);
+    expect(readings.length).toBe(2);
+    expect(readings[0]!.time.endsWith("-05:00")).toBe(true);
+    expect(getBpTargetValues(res.model)).toEqual({ systolicMmHg: 130, diastolicMmHg: 80 });
+    expect(readings[0]!.bodySiteCode).toBe("368208006");
+    expect(readings[1]!.bodySiteCode).toBe("368208006");
     // Chronologically sorted: 2026-04-01 first, 2026-04-02 second
-    expect(res.model.readings[0]!.time).toBe("2026-04-01T08:00-05:00");
-    expect(res.model.readings[0]!.heartRateBpm).toBe(66);
-    expect(res.model.readings[1]!.time).toBe("2026-04-02T08:05-05:00");
-    expect(res.model.readings[1]!.posture).toBe("standing");
+    expect(readings[0]!.time).toBe("2026-04-01T08:00:00-05:00");
+    expect(readings[0]!.heartRateBpm).toBe(66);
+    expect(readings[1]!.time).toBe("2026-04-02T08:05:00-05:00");
+    expect(readings[1]!.postureCode).toBe("10904000");
 
     // Derived average BP ignored; additional narrative & Condition flagged in clinicalUnmapped
     expect(res.structuralIgnored.some((i) => i.entryIndex === 3)).toBe(true);
@@ -1566,8 +1818,12 @@ describe("cgm-agp fromBundle processor", () => {
         i.reason.includes("Derived CGM/AGP summary"),
       );
       expect(ignoredSummaries.length).toBe(7);
-      expect(projected.model.readings.length).toBe(origModel.readings.length);
-      expect(projected.model.nominalIntervalMin).toBe(origModel.nominalIntervalMin);
+      const projReadings = extractCgmReadings(projected.model);
+      const origReadings = extractCgmReadings(origModel);
+      expect(projReadings.length).toBe(origReadings.length);
+      expect(inferCgmPrecisionAndInterval(projReadings.map((r) => r.time)).nominalIntervalMin).toBe(
+        inferCgmPrecisionAndInterval(origReadings.map((r) => r.time)).nominalIntervalMin,
+      );
 
       const enc2 = await encodeCodec(mod, projected.model);
       expect(Buffer.from(enc2.bytes).equals(Buffer.from(enc1.bytes))).toBe(true);
@@ -1680,14 +1936,16 @@ describe("cgm-agp fromBundle processor", () => {
     const res = CGM_AGP_FROM_BUNDLE.fromBundle(messyCgmBundle);
     expect(JSON.stringify(messyCgmBundle)).toBe(snapshot);
 
-    expect(res.model.utcOffset).toBe("+00:00");
-    expect(res.model.timePrecision).toBe("minute");
-    expect(res.model.nominalIntervalMin).toBe(5);
-    expect(res.model.readings).toEqual([
-      { time: "2026-04-01T08:00+00:00", mgdl: 108 },
-      { time: "2026-04-01T08:05+00:00", mgdl: 112 },
-      { time: "2026-04-01T08:10+00:00", mgdl: 119 },
-      { time: "2026-04-01T08:15+00:00", mgdl: 126 },
+    const cgmReadings = extractCgmReadings(res.model);
+    const inferred = inferCgmPrecisionAndInterval(cgmReadings.map((r) => r.time));
+    expect(inferred.utcOffset).toBe("+00:00");
+    expect(inferred.timePrecision).toBe("minute");
+    expect(inferred.nominalIntervalMin).toBe(5);
+    expect(cgmReadings).toEqual([
+      { time: "2026-04-01T08:00:00+00:00", mgdl: 108 },
+      { time: "2026-04-01T08:05:00+00:00", mgdl: 112 },
+      { time: "2026-04-01T08:10:00+00:00", mgdl: 119 },
+      { time: "2026-04-01T08:15:00+00:00", mgdl: 126 },
     ]);
 
     // Both AGP summaries ignored structurally
@@ -1958,7 +2216,7 @@ describe("clinical-safety guardrails: single-patient scope & exact-match status"
       ],
     };
     expect(BP_SMBP_FROM_BUNDLE.canProject(anonymousBp)).toBeGreaterThanOrEqual(90);
-    expect(BP_SMBP_FROM_BUNDLE.fromBundle(anonymousBp).model.readings.length).toBe(1);
+    expect(getBpReadings(BP_SMBP_FROM_BUNDLE.fromBundle(anonymousBp).model).length).toBe(1);
 
     // Positive control: 0 Patients, all observations share the same external subject ref -> allowed
     const singleExternalBp = {
@@ -1970,7 +2228,7 @@ describe("clinical-safety guardrails: single-patient scope & exact-match status"
       ],
     };
     expect(BP_SMBP_FROM_BUNDLE.canProject(singleExternalBp)).toBeGreaterThanOrEqual(90);
-    expect(BP_SMBP_FROM_BUNDLE.fromBundle(singleExternalBp).model.readings.length).toBe(2);
+    expect(getBpReadings(BP_SMBP_FROM_BUNDLE.fromBundle(singleExternalBp).model).length).toBe(2);
   });
 
   test("5. Missing or display-only subject in single-Patient Bundle is excluded and logged in clinicalUnmapped", async () => {
@@ -1988,8 +2246,9 @@ describe("clinical-safety guardrails: single-patient scope & exact-match status"
 
     expect(BP_SMBP_FROM_BUNDLE.canProject(bundle)).toBeGreaterThanOrEqual(75);
     const res = BP_SMBP_FROM_BUNDLE.fromBundle(bundle);
-    expect(res.model.readings.length).toBe(1);
-    expect(res.model.readings[0]!.systolicMmHg).toBe(120);
+    const bpReadings = getBpReadings(res.model).map(getBpReadingFields);
+    expect(bpReadings.length).toBe(1);
+    expect(bpReadings[0]!.systolicMmHg).toBe(120);
     const subjUnmapped = res.clinicalUnmapped.filter((u) => u.path === "subject");
     expect(subjUnmapped.length).toBe(2);
     expect(subjUnmapped.map((u) => u.entryIndex).sort()).toEqual([2, 3]);
@@ -2049,10 +2308,10 @@ describe("clinical-safety guardrails: single-patient scope & exact-match status"
       ],
     };
     const ipsRes = IPS_FROM_BUNDLE.fromBundle(ipsBundle);
-    const ipsModel = ipsRes.model as Extract<typeof ipsRes.model, { patient: unknown }>;
-    expect(ipsModel.allergies ?? []).toEqual([]);
-    expect(ipsModel.problems ?? []).toEqual([]);
-    expect(ipsModel.results?.length).toBe(1);
+    const ipsOut = getIpsBundle(ipsRes.model);
+    expect(getIpsAllergies(ipsOut)).toEqual([]);
+    expect(getIpsProblems(ipsOut)).toEqual([]);
+    expect(getIpsResults(ipsOut).length).toBe(1);
     expect(ipsRes.clinicalUnmapped.some((u) => u.resourceType === "AllergyIntolerance" && u.path === "patient")).toBe(true);
     expect(ipsRes.clinicalUnmapped.some((u) => u.resourceType === "Condition" && u.path === "subject")).toBe(true);
   });
@@ -2074,8 +2333,9 @@ describe("clinical-safety guardrails: single-patient scope & exact-match status"
         ],
       };
       const res = BP_SMBP_FROM_BUNDLE.fromBundle(b);
-      expect(res.model.readings.length).toBe(1);
-      expect(res.model.readings[0]!.heartRateBpm).toBeUndefined();
+      const bpReadings = getBpReadings(res.model).map(getBpReadingFields);
+      expect(bpReadings.length).toBe(1);
+      expect(bpReadings[0]!.heartRateBpm).toBeUndefined();
       expect(res.clinicalUnmapped.some((u) => u.entryIndex === 2 && (u.path === "status" || u.path === "subject"))).toBe(true);
     }
 
@@ -2111,9 +2371,10 @@ describe("clinical-safety guardrails: single-patient scope & exact-match status"
     };
 
     const res = BP_SMBP_FROM_BUNDLE.fromBundle(bundle);
-    expect(res.model.readings.length).toBe(1);
-    expect(res.model.readings[0]!.systolicMmHg).toBe(120);
-    expect(res.model.readings[0]!.diastolicMmHg).toBe(80);
+    const bpReadings = getBpReadings(res.model).map(getBpReadingFields);
+    expect(bpReadings.length).toBe(1);
+    expect(bpReadings[0]!.systolicMmHg).toBe(120);
+    expect(bpReadings[0]!.diastolicMmHg).toBe(80);
     const statusExclusions = res.clinicalUnmapped.filter((u) => u.path === "status");
     expect(statusExclusions.length).toBe(6);
 
@@ -2154,7 +2415,7 @@ describe("clinical-safety guardrails: single-patient scope & exact-match status"
     };
 
     const res = CGM_AGP_FROM_BUNDLE.fromBundle(bundle);
-    expect(res.model.readings).toEqual([{ time: "2026-04-01T08:00+00:00", mgdl: 120 }]);
+    expect(extractCgmReadings(res.model)).toEqual([{ time: "2026-04-01T08:00:00+00:00", mgdl: 120 }]);
     const statusExclusions = res.clinicalUnmapped.filter((u) => u.path === "status");
     expect(statusExclusions.length).toBe(4);
 
@@ -2234,11 +2495,12 @@ describe("clinical-safety guardrails: single-patient scope & exact-match status"
     };
 
     const res = IPS_FROM_BUNDLE.fromBundle(ipsWithStatuses);
-    const model = res.model as Extract<typeof res.model, { patient: unknown }>;
+    const ipsOut = getIpsBundle(res.model);
+    const results = getIpsResults(ipsOut);
     // ResultObservation now preserves final | preliminary | amended | corrected natively (IPS 2.0.1 results-status-uv-ips),
     // while entered-in-error, missing status, cancelled grouper panel, and its member remain strictly excluded!
-    expect(model.results?.length).toBe(4);
-    expect(model.results?.map((r) => [r.valueQuantity?.value, r.status ?? "final"])).toEqual([
+    expect(results.length).toBe(4);
+    expect(results.map((r) => [r.valueQuantity?.value, r.status])).toEqual([
       [13.4, "final"],
       [11.2, "preliminary"],
       [12.1, "amended"],
@@ -2297,7 +2559,7 @@ describe("clinical-safety guardrails: single-patient scope & exact-match status"
         makeGoal("active"),
       ],
     });
-    expect(activeRes.model.targetBp).toEqual({ systolicMmHg: 130, diastolicMmHg: 80 });
+    expect(getBpTargetValues(activeRes.model)).toEqual({ systolicMmHg: 130, diastolicMmHg: 80 });
     expect(activeRes.clinicalUnmapped).toEqual([]);
 
     for (const badStatus of ["entered-in-error", "cancelled", "completed", "proposed", undefined]) {
@@ -2310,7 +2572,7 @@ describe("clinical-safety guardrails: single-patient scope & exact-match status"
           makeGoal(badStatus),
         ],
       });
-      expect(res.model.targetBp).toBeUndefined();
+      expect(getBpTargetValues(res.model)).toBeUndefined();
       expect(res.clinicalUnmapped.some((u) => u.resourceType === "Goal" && u.path === "lifecycleStatus")).toBe(true);
     }
   });
@@ -2453,7 +2715,7 @@ describe("clinical-safety hardening (Track 1B): C2/C3/C4/C5/H4/H5/H6/M1/M5", () 
       entry: [bpObsAlice],
     };
     expect(BP_SMBP_FROM_BUNDLE.canProject(singleContainedBp)).toBeGreaterThanOrEqual(90);
-    expect(BP_SMBP_FROM_BUNDLE.fromBundle(singleContainedBp).model.readings.length).toBe(1);
+    expect(getBpReadings(BP_SMBP_FROM_BUNDLE.fromBundle(singleContainedBp).model).length).toBe(1);
   });
 
   test("[C4] bp-smbp rejects 160/106 hPa, missing units, BP/HR comparators, bad HR units, Goal >= 110/70, Goal detailRange.low, and converts kPa accurately", () => {
@@ -2588,11 +2850,12 @@ describe("clinical-safety hardening (Track 1B): C2/C3/C4/C5/H4/H5/H6/M1/M5", () 
     };
 
     const res = BP_SMBP_FROM_BUNDLE.fromBundle(bpBundle);
-    expect(res.model.readings.length).toBe(2);
-    expect(res.model.readings[0]).toMatchObject({ systolicMmHg: 122, diastolicMmHg: 78, heartRateBpm: 70 });
-    expect(res.model.readings[1]).toMatchObject({ systolicMmHg: 120, diastolicMmHg: 80 });
-    expect(res.model.readings[1]!.heartRateBpm).toBeUndefined();
-    expect(res.model.targetBp).toBeUndefined();
+    const bpReadings = getBpReadings(res.model).map(getBpReadingFields);
+    expect(bpReadings.length).toBe(2);
+    expect(bpReadings[0]).toMatchObject({ systolicMmHg: 122, diastolicMmHg: 78, heartRateBpm: 70 });
+    expect(bpReadings[1]).toMatchObject({ systolicMmHg: 120, diastolicMmHg: 80 });
+    expect(bpReadings[1]!.heartRateBpm).toBeUndefined();
+    expect(getBpTargetValues(res.model)).toBeUndefined();
 
     // Check explicit clinicalUnmapped entries
     expect(res.clinicalUnmapped.some((u) => u.entryIndex === 3 && u.path === "component" && u.reason.includes("hPa"))).toBe(true);
@@ -2707,9 +2970,9 @@ describe("clinical-safety hardening (Track 1B): C2/C3/C4/C5/H4/H5/H6/M1/M5", () 
     };
 
     const res = CGM_AGP_FROM_BUNDLE.fromBundle(cgmBundle);
-    expect(res.model.readings).toEqual([
-      { time: "2026-04-01T08:00+00:00", mgdl: 115 },
-      { time: "2026-04-01T08:05+00:00", mgdl: 128 },
+    expect(extractCgmReadings(res.model)).toEqual([
+      { time: "2026-04-01T08:00:00+00:00", mgdl: 115 },
+      { time: "2026-04-01T08:05:00+00:00", mgdl: 128 },
     ]);
     expect(res.clinicalUnmapped.some((u) => u.entryIndex === 2 && u.path === "code" && u.reason.includes("2339-0"))).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.entryIndex === 3 && u.path === "valueQuantity" && u.reason.includes("<"))).toBe(true);
@@ -3007,15 +3270,16 @@ describe("clinical-safety hardening (Track 1B): C2/C3/C4/C5/H4/H5/H6/M1/M5", () 
     };
 
     const res = IPS_FROM_BUNDLE.fromBundle(bundle);
-    const model = res.model as Extract<typeof res.model, { patient: unknown }>;
+    const ipsOut = getIpsBundle(res.model);
 
     // Patient deceasedDateTime & active: false logged
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Patient" && u.path === "deceasedDateTime")).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Patient" && u.path === "active")).toBe(true);
 
     // [C2] Allergies: confirmed, refuted, and unconfirmed now natively preserved with verificationStatus; entered-in-error STILL excluded!
-    expect(model.allergies?.length).toBe(3);
-    expect(model.allergies?.map((a) => [a.code.text, a.verificationStatus])).toEqual([
+    const allergies = getIpsAllergies(ipsOut);
+    expect(allergies.length).toBe(3);
+    expect(allergies.map((a) => [a.code.text, a.verificationStatus?.coding?.[0]?.code])).toEqual([
       ["Penicillin", "confirmed"],
       ["Shellfish", "refuted"],
       ["Peanuts", "unconfirmed"],
@@ -3023,8 +3287,11 @@ describe("clinical-safety hardening (Track 1B): C2/C3/C4/C5/H4/H5/H6/M1/M5", () 
     expect(res.clinicalUnmapped.filter((u) => u.resourceType === "AllergyIntolerance" && u.path === "verificationStatus").length).toBe(1);
 
     // [C3/H5] Only active Heparin MedicationStatement kept; doNotPerform & cancelled MedicationRequests excluded
-    expect(model.medications?.length).toBe(1);
-    expect(model.medications?.[0]?.medication?.code.text).toBe("Heparin infusion");
+    const medications = getIpsMedications(ipsOut);
+    expect(medications.length).toBe(1);
+    const med0 = medications[0];
+    const med0Text = med0?.medicationCodeableConcept?.text ?? resolveIpsMedication(ipsOut, med0)?.code.text;
+    expect(med0Text).toBe("Heparin infusion");
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "MedicationRequest" && u.path === "doNotPerform")).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "MedicationRequest" && u.path === "status" && u.reason.includes("cancelled"))).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Medication" && u.path === "ingredient[0].strength")).toBe(true);
@@ -3033,40 +3300,44 @@ describe("clinical-safety hardening (Track 1B): C2/C3/C4/C5/H4/H5/H6/M1/M5", () 
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "MedicationStatement" && u.path === "dosage[0].doseAndRate[0].rateQuantity")).toBe(true);
 
     // [H5] Condition.recordedDate natively preserved and NOT promoted to onsetDateTime!
-    expect(model.problems?.length).toBe(1);
-    expect(model.problems?.[0]?.onsetDateTime).toBeUndefined();
-    expect(model.problems?.[0]?.recordedDate).toBe("2024-02-10");
+    const problems = getIpsProblems(ipsOut);
+    expect(problems.length).toBe(1);
+    expect(problems[0]?.onsetDateTime).toBeUndefined();
+    expect(problems[0]?.recordedDate).toBe("2024-02-10");
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Condition" && u.path === "recordedDate")).toBe(false);
 
     // [H5] Observation dataAbsentReason / valueSampledData / valueAttachment excluded & logged
-    expect(model.results ?? []).toEqual([]);
+    expect(getIpsResults(ipsOut)).toEqual([]);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Observation" && u.path === "dataAbsentReason")).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Observation" && u.path === "valueSampledData")).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Observation" && u.path === "valueAttachment")).toBe(true);
 
     // [C5/H5] Immunizations: only valid not-done kept; missing status & isSubpotent excluded; statusReason logged
-    expect(model.immunizations?.length).toBe(1);
-    expect(model.immunizations?.[0]?.status).toBe("not-done");
+    const immunizations = getIpsImmunizations(ipsOut);
+    expect(immunizations.length).toBe(1);
+    expect(immunizations[0]?.status).toBe("not-done");
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Immunization" && u.path === "status")).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Immunization" && u.path === "isSubpotent")).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Immunization" && u.path === "statusReason")).toBe(true);
 
     // [C5] Procedure, DeviceUseStatement, Flag with missing/invalid status excluded & logged
-    expect(model.procedures ?? []).toEqual([]);
-    expect(model.alerts ?? []).toEqual([]);
+    expect(getIpsProcedures(ipsOut)).toEqual([]);
+    expect(getIpsAlerts(ipsOut)).toEqual([]);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Procedure" && u.path === "status")).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "DeviceUseStatement" && u.path === "status")).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Flag" && u.path === "status")).toBe(true);
 
     // [C5] Standalone Devices: ONLY active + patient-attributed Device kept
-    expect(model.devices?.length).toBe(1);
-    expect(model.devices?.[0]?.device.type.text).toBe("Active pacemaker");
+    const devices = getIpsDevices(ipsOut);
+    expect(devices.length).toBe(1);
+    expect(devices[0]?.device?.type.text).toBe("Active pacemaker");
     expect(res.clinicalUnmapped.filter((u) => u.resourceType === "Device" && u.path === "status").length).toBe(2);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Device" && u.path === "patient")).toBe(true);
 
     // [C5/H5] Consents: missing status excluded, deny excluded, permit kept + provision fields logged
-    expect(model.advanceDirectives?.length).toBe(1);
-    expect(model.advanceDirectives?.[0]?.category[0]?.text).toBe("Organ Donation");
+    const advanceDirectives = getIpsAdvanceDirectives(ipsOut);
+    expect(advanceDirectives.length).toBe(1);
+    expect(advanceDirectives[0]?.category[0]?.text).toBe("Organ Donation");
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Consent" && u.path === "status")).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Consent" && u.path === "provision.type" && u.reason.includes("deny"))).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Consent" && u.path === "provision.type" && u.reason.includes("permit"))).toBe(true);
@@ -3260,8 +3531,9 @@ describe("clinical-safety hardening (Track 1B): C2/C3/C4/C5/H4/H5/H6/M1/M5", () 
     };
 
     const res = BP_SMBP_FROM_BUNDLE.fromBundle(bpBundle);
-    expect(res.model.readings.length).toBe(2);
-    expect(res.model.readings[0]!.heartRateBpm).toBe(74);
+    const bpReadings = getBpReadings(res.model).map(getBpReadingFields);
+    expect(bpReadings.length).toBe(2);
+    expect(bpReadings[0]!.heartRateBpm).toBe(74);
     // Mapped entries: Patient (0), Device A (1), bp-keep (3), bp-2 (5), hr-1 (6) = 5 (NOT bp-dup, hr-2, or Device B!)
     expect(res.mappedEntries).toBe(5);
     expect(res.clinicalUnmapped.some((u) => u.entryIndex === 7 && u.reason.includes("Paired standalone heart rate"))).toBe(true);
@@ -3321,7 +3593,9 @@ describe("clinical-safety hardening (Track 1B): C2/C3/C4/C5/H4/H5/H6/M1/M5", () 
       ],
     };
     const bpRes = BP_SMBP_FROM_BUNDLE.fromBundle(bpMixed);
-    expect(bpRes.model.readings).toEqual([{ time: "2026-04-01T08:00-05:00", systolicMmHg: 120, diastolicMmHg: 80 }]);
+    expect(getBpReadings(bpRes.model).map(getBpReadingFields)).toEqual([
+      { time: "2026-04-01T08:00:00-05:00", systolicMmHg: 120, diastolicMmHg: 80 },
+    ]);
     expect(bpRes.clinicalUnmapped.some((u) => u.entryIndex === 2 && u.path === "effectiveDateTime" && u.reason.includes("Naive"))).toBe(true);
 
     // CGM: effectiveInstant + multi-device + Patient deceasedBoolean + mixed naive/offset timestamp
@@ -3370,9 +3644,9 @@ describe("clinical-safety hardening (Track 1B): C2/C3/C4/C5/H4/H5/H6/M1/M5", () 
       ],
     };
     const cgmRes = CGM_AGP_FROM_BUNDLE.fromBundle(cgmMixed);
-    expect(cgmRes.model.readings).toEqual([
-      { time: "2026-04-01T08:00-05:00", mgdl: 105 },
-      { time: "2026-04-01T08:05-05:00", mgdl: 112 },
+    expect(extractCgmReadings(cgmRes.model)).toEqual([
+      { time: "2026-04-01T08:00:00-05:00", mgdl: 105 },
+      { time: "2026-04-01T08:05:00-05:00", mgdl: 112 },
     ]);
     expect(cgmRes.clinicalUnmapped.some((u) => u.entryIndex === 5 && u.path === "effectiveDateTime" && u.reason.includes("Naive"))).toBe(true);
     expect(cgmRes.clinicalUnmapped.some((u) => u.path === "device" && u.reason.includes("Multiple distinct devices"))).toBe(true);

@@ -2,7 +2,7 @@
  * ips-full model: HL7 FHIR R4 International Patient Summary (IPS 2.0.1) backed by an
  * embedded 732,411-concept `TPK1` terminology pack and an optional embedded SMART Health Link (`shlink`).
  *
- * Normative TypeScript definition of the JSON input encoded and decoded by `ips-full.wasm`.
+ * Normative TypeScript definition of the JSON card contents encoded and decoded by `ips-full.wasm`.
  * Published at https://lab.smarthealth.cards/codecs/ips-full/model.d.ts
  *
  * Codec metadata
@@ -11,7 +11,8 @@
  *   (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle`, closed derivative of
  *   `http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips`, HL7 IPS 2.0.1)
  * - Canonicality & exports: strictly canonical (`canonical: true`; `shc_decode` re-encodes
- *   and rejects non-canonical wire bytes); both `shc_encode` and `shc_decode` exported (`hasEncode: true`)
+ *   and rejects non-canonical wire bytes; `shc_encode(shc_decode(wire)) === wire` bit-for-bit);
+ *   both `shc_encode` and `shc_decode` exported (`hasEncode: true`)
  * - Wire & precision: 1-byte version/presence header + `shc2_codec_kit::strpool` (`Deflate32k`,
  *   max 16,384 B uncompressed pool) + MSB-first structured bit-stream (`MAX_CARD_BYTES = 4,096`).
  *   Embedded `TPK1` pack covers 732,411 active concepts across 10 code systems (SNOMED CT US,
@@ -19,265 +20,277 @@
  *   HCPCS 2025, HL7 IPS Absent/Unknown); in-pack single codings encode in 9–24 bits and
  *   hydrate official display text on decode. Exact decimal `Quantity` values (scale `0..=12`,
  *   no floating-point arithmetic).
- * - Derived artifacts: none (all clinical resources come directly from input; when `identifier` is
- *   omitted, `Bundle.identifier` is deterministically derived as an RFC 4122 UUID v5 from
- *   `sha256(wirePayload)`; when `timestamp` is omitted, `Bundle.timestamp` expands `date`;
- *   `Composition` XHTML section narratives and mandatory empty-section `emptyReason` entries are
- *   deterministically generated per IPS 2.0.1; referenced `Medication` and `Device` resources are
- *   emitted as top-level `Bundle` entries with zero `contained` resources).
- * - Entry type: `IpsFullModel` (clinical IPS fields only, clinical IPS + `shlink`, or `{ shlink }` only).
- *   Decoded output (`shc_decode`): bare FHIR R4 IPS Document `Bundle` (clinical only),
- *   `{ bundle, shlink }` (clinical + link), or `{ shlink }` (link only).
+ * - Derived artifacts: none (all clinical resources come directly from input; when `Bundle.identifier`
+ *   is omitted or matches the deterministic UUID v5 of `sha256(wirePayload)`, it folds to 1 wire bit
+ *   and re-hydrates deterministically on decode; when `Bundle.timestamp` is omitted or equals expanded
+ *   `Composition.date`, it folds to 1 wire bit; `Composition` XHTML section narratives are deterministically
+ *   re-emitted; referenced `Medication` and `Device` resources live as top-level `Bundle` entries with
+ *   zero `contained` resources).
+ * - Entry type: `IpsFullModel` — single canonical card-contents envelope `{ "bundle"?: Shc2IpsBundle, "shlink"?: ShlInput }`:
+ *   - `{ "bundle": Shc2IpsBundle }` -> clinical IPS document Bundle only
+ *   - `{ "bundle": Shc2IpsBundle, "shlink": ShlInput }` -> clinical IPS document Bundle + embedded link
+ *   - `{ "shlink": ShlInput }` -> link-only card
  * - Specifications: [`FORMAT.md`](./FORMAT.md) (wire layout) and [`MAPPING.md`](./MAPPING.md) (FHIR mapping)
  *
- * FHIR Alignment & Justified Deviations
- * Golden Principle: Omit from `model.d.ts` only what is totally implied and non-variable, or where
- * user-supplied input adds no clarity. Map everything else directly and symmetrically to FHIR unless
- * there is a strong, documented reason not to.
- *
- * Every resource field name, nested FHIR datatype (`Identifier`, `HumanName`, `Address`, `Period`,
- * `SimpleQuantity`, `Quantity`, `Coding`, `CodeableConcept`, `Annotation`, `Dosage`,
- * `ObservationReferenceRange`, `ObservationComponent`, `AllergyReaction`, `MedicationResource`,
- * `DeviceResource`), and FHIR array shape mirrors FHIR R4 / IPS 2.0.1 1:1 (with `@minItems 1
- * @maxItems 1` bounding single-item FHIR arrays).
- * Only three structural deviations from raw FHIR R4 JSON are taken, each strictly justified:
- * 1. **Document envelope & graph boilerplate omitted**: `Bundle.entry[]`, `fullUrl`, `id`,
- *    `subject`/`patient` references, `Composition.section` wrappers, constant `resourceType` (except
- *    the `MedicationStatement`/`MedicationRequest` discriminator), and generated section narratives
- *    (while `Bundle.identifier`, `Bundle.timestamp`, top-level `Medication` via `medication: { code, form? }`,
- *    and top-level `Device` via `device: { type }` remain directly expressible and symmetric with FHIR).
- * 2. **Fixed profile constants omitted**: `Flag.status = "active"`, `Condition.category = problem-list-item`,
- *    `Consent.scope = adr`, `Observation.status = "final"` on vitals/social/pregnancy, and
- *    `Observation.category` on vitals/social/pregnancy.
- * 3. **Required-ValueSet single-coding status `CodeableConcept`s represented as their enum code string**:
- *    `Condition.clinicalStatus`, `Condition.verificationStatus`, `AllergyIntolerance.clinicalStatus`,
- *    `AllergyIntolerance.verificationStatus`, and `emptyReasons` use string union enums so TypeScript
- *    and JSON Schema enforce the exact closed ValueSet codes directly with `@code` bindings.
- *
  * Conventions
+ * - Pure closed FHIR R4 `Bundle` I/O: `shc_encode` accepts ONLY `{ "bundle"?, "shlink"? }` where `bundle`
+ *   conforms directly to the closed `Shc2IpsBundle` FHIR R4 profile graph (15 closed resource types, 12
+ *   IPS Composition sections, zero `contained` resources, zero unexpected extensions or `_*` primitive
+ *   extensions). Bare `{ "resourceType": "Bundle", ... }`, empty `{}`, and unknown keys are rejected.
+ * - Reference resolution: `Bundle.entry[].fullUrl` MUST be unique across entries. Internal references
+ *   (`subject`, `patient`, `author`, `custodian`, `section[].entry[]`, `medicationReference`, `device`,
+ *   `hasMember`, `performer`) accept `resource:N`, `urn:uuid:...`, absolute `fullUrl`, or relative
+ *   `ResourceType/id` and MUST resolve inside the Bundle; `shc_decode` normalizes entries to sequential
+ *   `resource:0`, `resource:1`, ... IDs in fixed IPS section order.
  * - Dates: `FhirDate` accepts `YYYY`, `YYYY-MM`, `YYYY-MM-DD` (packed compactly for years
- *   `1900..=2155`), or any valid FHIR `date`/`dateTime` starting with 4 ASCII digits up to
- *   64 UTF-8 bytes (e.g. `YYYY-MM-DDThh:mm:ssZ`, stored in the string pool). `Composition.date`
- *   expands `model.date` to an RFC 3339 instant (`T00:00:00Z` if no time); `Bundle.timestamp`
- *   expands `model.timestamp` when present, or `model.date` when `model.timestamp` is omitted.
- * - Absence vs explicit values & defaults: Omitted optional fields mean "not recorded" unless
- *   a FHIR-required status/field applies a decode-time default: `AllergyIntolerance.clinicalStatus`
- *   (`"active"`, required by FHIR R4 `ait-1`), `MedicationStatement.status` / `MedicationRequest.status`
- *   (`"active"`), `MedicationRequest.intent` (`"order"`), `Immunization.status` (`"completed"`),
- *   `Procedure.status` (`"completed"`), `ResultObservation.status` (`"final"`), `MedicalDevice.status`
- *   (`"active"`), `AdvanceDirective.status` (`"active"`), and `AdvanceDirective.policyRule`
- *   (`{ text: "Advance directive on file" }`, required by FHIR R4 `ppc-1`). Omitted `effective[x]`
- *   on `MedicationStatement` and omitted `timing[x]` on `MedicalDevice` emit the official IPS 2.0.1
- *   `data-absent-reason: unknown` primitive extension. Omitted or empty mandatory IPS sections
- *   (`allergies`, `medications`, `problems`) emit a `Composition.section` with `emptyReason`
- *   (default `"nilknown"`).
- * - Coded concepts & escapes: Any `(system, code)` present in the 10-table `TPK1` pack packs
- *   as a table ordinal and hydrates its official display on decode (unless a differing non-empty
- *   custom `display` is supplied). Common `Condition.severity` SNOMED codes (`255604002`, `6736007`,
- *   `24484000`) and `Observation.interpretation` codes (`N`, `H`, `L`, `HH`, `LL`, `A`) transparently
- *   fast-path on the wire while remaining standard `CodeableConcept` values in JSON.
- * - Ordering: Section arrays preserve input item order; `Bundle.entry[]` allocates sequential
- *   `resource:0`, `resource:1`, ... IDs in fixed IPS section order (see `MAPPING.md`).
- * - Strings & closed objects: All strings are UTF-8 with no embedded NUL (`0x00`) bytes.
- *   Objects accept only the fields declared here; unknown keys are rejected.
- * - Tags: `@minimum` / `@maximum` bound numbers inclusively; `@minItems` / `@maxItems` bound
- *   arrays; `@maxLength` bounds strings in **UTF-8 bytes**; `@code` gives the canonical
- *   terminology binding (`<system>|<code>`).
+ *   `1900..=2155`), or any valid FHIR `date`/`dateTime` starting with 4 ASCII digits up to 64 UTF-8 bytes.
+ *   `Composition.date` and `Bundle.timestamp` expand to RFC 3339 instants on decode (`T00:00:00Z` folds
+ *   back to a 17-bit calendar date on re-encode).
+ * - Coded concepts & escapes: Any `(system, code)` present in the 10-table `TPK1` pack packs as a table
+ *   ordinal and hydrates its official display on decode (matching displays use zero string-pool bytes;
+ *   differing non-empty custom displays are preserved losslessly). Common `Condition.severity` SNOMED codes
+ *   (`255604002`, `6736007`, `24484000`) and `Observation.interpretation` codes (`N`, `H`, `L`, `HH`, `LL`,
+ *   `A`) transparently fast-path on the wire.
+ * - Strings & closed objects: All strings are valid UTF-8 with no embedded NUL (`0x00`) bytes.
+ *   Objects accept only the fields declared here; unknown keys and duplicate JSON keys are rejected.
+ * - Tags: `@minimum` / `@maximum` bound numbers inclusively; `@minItems` / `@maxItems` bound arrays;
+ *   `@maxLength` bounds strings in **UTF-8 bytes**; `@code` gives the canonical terminology binding
+ *   (`<system>|<code>`).
  *
  * @example
  * ```json
  * {
- *   "patient": {
- *     "name": [{ "family": "Martinez", "given": ["Elena"] }],
- *     "birthDate": "1954-08-19",
- *     "gender": "female"
- *   },
- *   "author": { "name": "Example Primary Care", "address": [{ "country": "US" }] },
- *   "date": "2026-04-02",
- *   "problems": [
- *     {
- *       "code": { "coding": [{ "system": "http://snomed.info/sct", "code": "44054006" }] },
- *       "clinicalStatus": "active",
- *       "verificationStatus": "confirmed"
- *     }
- *   ]
+ *   "bundle": {
+ *     "resourceType": "Bundle",
+ *     "meta": { "profile": ["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle"] },
+ *     "identifier": { "system": "urn:ietf:rfc:3986", "value": "urn:uuid:11111111-2222-4333-8444-555555555555" },
+ *     "type": "document",
+ *     "timestamp": "2026-04-02T00:00:00Z",
+ *     "entry": [
+ *       {
+ *         "fullUrl": "resource:0",
+ *         "resource": {
+ *           "resourceType": "Composition",
+ *           "id": "0",
+ *           "status": "final",
+ *           "type": { "coding": [{ "system": "http://loinc.org", "code": "60591-5", "display": "Patient summary Document" }] },
+ *           "subject": { "reference": "resource:1" },
+ *           "date": "2026-04-02T00:00:00Z",
+ *           "author": [{ "reference": "resource:2" }],
+ *           "title": "International Patient Summary",
+ *           "custodian": { "reference": "resource:2" },
+ *           "section": [
+ *             {
+ *               "title": "Allergies and Intolerances",
+ *               "code": { "coding": [{ "system": "http://loinc.org", "code": "48765-2" }] },
+ *               "text": { "status": "generated", "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">No known allergies</div>" },
+ *               "emptyReason": { "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/list-empty-reason", "code": "nilknown" }] }
+ *             },
+ *             {
+ *               "title": "Medication List",
+ *               "code": { "coding": [{ "system": "http://loinc.org", "code": "10160-0" }] },
+ *               "text": { "status": "generated", "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">No known medications</div>" },
+ *               "emptyReason": { "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/list-empty-reason", "code": "nilknown" }] }
+ *             },
+ *             {
+ *               "title": "Problem List",
+ *               "code": { "coding": [{ "system": "http://loinc.org", "code": "11450-4" }] },
+ *               "text": { "status": "generated", "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">No known problems</div>" },
+ *               "emptyReason": { "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/list-empty-reason", "code": "nilknown" }] }
+ *             }
+ *           ]
+ *         }
+ *       },
+ *       {
+ *         "fullUrl": "resource:1",
+ *         "resource": {
+ *           "resourceType": "Patient",
+ *           "id": "1",
+ *           "name": [{ "family": "Doe", "given": ["Jane"] }],
+ *           "gender": "female",
+ *           "birthDate": "1980-05-12"
+ *         }
+ *       },
+ *       {
+ *         "fullUrl": "resource:2",
+ *         "resource": {
+ *           "resourceType": "Organization",
+ *           "id": "2",
+ *           "name": "Example Clinic",
+ *           "address": [{ "country": "US" }]
+ *         }
+ *       }
+ *     ]
+ *   }
  * }
  * ```
  */
 
-/* ── Top-level record ── */
+/* ── Top-level card contents envelope ── */
 
 /**
- * Root input model accepted by `ips-full.wasm` (`shc_encode`):
- * - Clinical IPS summary only (`IpsClinicalModel`) -> decodes to bare FHIR R4 IPS `Bundle`
- * - Clinical IPS summary + embedded link (`IpsClinicalModel & { shlink: ShlInput }`) -> decodes to `{ bundle, shlink }`
- * - Embedded link only (`{ shlink: ShlInput }`) -> decodes to `{ shlink }`
+ * Root card contents envelope accepted by `ips-full.wasm` (`shc_encode`) and emitted by `shc_decode`:
+ * - `{ "bundle": Shc2IpsBundle }` -> clinical IPS summary only (wire header `0x18`)
+ * - `{ "bundle": Shc2IpsBundle, "shlink": ShlInput }` -> clinical IPS summary + embedded link (wire header `0x1C`)
+ * - `{ "shlink": ShlInput }` -> link-only card (wire header `0x14`)
  *
  * Cross-field rules:
- * - At least one of clinical IPS fields or `shlink` MUST be present (`{}` is rejected).
- * - If any clinical IPS field is present, `patient`, `author`, and `date` are ALL required.
+ * - At least one of `bundle` or `shlink` MUST be present (`{}` is rejected).
+ * - Bare `{ "resourceType": "Bundle", ... }` without the `{ "bundle": ... }` wrapper is rejected.
  */
 export type IpsFullModel =
-  | (IpsClinicalModel & {
+  | {
+      /** Closed HL7 FHIR R4 IPS 2.0.1 document Bundle (`Shc2IpsBundle`). */
+      bundle: Shc2IpsBundle;
       /**
        * Optional embedded SMART Health Link (`shlink`) paired with the clinical IPS summary
-       * (header `0x1C`; decodes to `{ bundle, shlink }`). Omitted: clinical-only card (`0x18`).
+       * (header `0x1C`). Omitted: clinical-only card (`0x18`).
        */
       shlink?: ShlInput;
-    })
+    }
   | {
-      /** Embedded SMART Health Link for a link-only card (header `0x14`; decodes to `{ shlink }`). */
+      /** Embedded SMART Health Link for a link-only card (header `0x14`). */
       shlink: ShlInput;
     };
 
+/* ── Closed FHIR R4 Document Bundle ── */
+
 /**
- * Clinical International Patient Summary (HL7 FHIR R4 IPS 2.0.1) payload.
+ * Closed HL7 FHIR R4 IPS 2.0.1 document Bundle (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle`,
+ * closed derivative of `Bundle-uv-ips`).
  *
- * Maps to a FHIR R4 `Bundle` (`type: "document"`, profile `shc2-ips-bundle`, derived from `Bundle-uv-ips`)
- * headed by a `Composition` (`resource:0`, LOINC `60591-5`), `Patient` (`resource:1`), author
- * `Organization` (`resource:2`), optional custodian `Organization` (`resource:3`), and up to 12 IPS sections.
+ * Cross-field rules:
+ * - `entry[0].resource` MUST be `Composition` (`Shc2IpsComposition`).
+ * - Every `entry[].fullUrl` MUST be unique; every `(resourceType, id)` pair MUST be unique.
+ * - Exactly one `Patient` entry MUST exist (referenced by `Composition.subject` and all clinical resources).
+ * - Every entry in `entry[]` MUST be `Composition`, `Patient`, `author`/`custodian` `Organization`,
+ *   referenced by a supported `Composition.section[].entry[]`, or referenced via `medicationReference`,
+ *   `DeviceUseStatement.device`, or `PregnancyStatus.hasMember` (orphan or unsupported entries are rejected).
  */
-export interface IpsClinicalModel {
+export interface Shc2IpsBundle {
+  /** Fixed FHIR resourceType (`"Bundle"`). */
+  resourceType: "Bundle";
+  /** Optional FHIR resource id (`[A-Za-z0-9\-\.]{1,64}`). */
+  id?: FhirId;
+  /** Optional closed FHIR Meta carrying only `profile`. */
+  meta?: Shc2IpsMeta;
   /**
-   * Optional document Bundle identifier (`Bundle.identifier`).
-   * Omitted: deterministically derived on decode as `{ system: "urn:ietf:rfc:3986", value: "urn:uuid:<uuid-v5>" }`
-   * from `SHA-256(wirePayload)` at 1 wire bit cost. Note: HL7 IPS 2.0.1 (`Bundle-uv-ips`) requires `system` when present.
+   * Document Bundle identifier (`Bundle.identifier`).
+   * Optional on encode: when omitted (or equal to the deterministic UUID v5 of `sha256(wirePayload)`),
+   * folds to 1 wire bit and re-hydrates deterministically on decode.
    */
   identifier?: Identifier;
+  /** Fixed FHIR Bundle.type (`"document"`). */
+  type: "document";
   /**
-   * Optional document Bundle assembly instant (`Bundle.timestamp`). Expanded to an RFC 3339 instant
-   * (`YYYY-MM-DD` -> `YYYY-MM-DDT00:00:00Z`) if given at date-only precision.
-   * Omitted: expands `date` to an RFC 3339 instant at 1 wire bit cost.
+   * Document assembly instant (`Bundle.timestamp`, RFC 3339 instant).
+   * Optional on encode: when omitted or equal to expanded `Composition.date`, folds to 1 wire bit.
    */
-  timestamp?: FhirDate;
-  /** Patient demographics (`Patient` at `resource:1`, profile `shc2-ips-patient`). Required for clinical cards. */
-  patient: Patient;
-  /** Authoring organization (`Organization` at `resource:2`, profile `shc2-ips-organization`, referenced by `Composition.author[0]`). Required for clinical cards. */
-  author: Organization;
+  timestamp?: FhirInstant;
   /**
-   * Optional custodian organization (`Organization` at `resource:3`, profile `shc2-ips-organization`,
-   * referenced by `Composition.custodian`). Omitted: `Composition.custodian` references `author` (`resource:2`).
+   * Document Bundle entries starting with `Composition` at index 0, followed by `Patient`,
+   * `Organization`(s), and referenced clinical resources.
+   * @minItems 3
+   * @maxItems 8192
    */
-  custodian?: Organization;
-  /**
-   * Summary authoring date or instant (`Composition.date`, and default for `Bundle.timestamp` when
-   * `timestamp` is omitted). Expanded to an RFC 3339 instant (`YYYY` -> `YYYY-01-01T00:00:00Z`,
-   * `YYYY-MM` -> `YYYY-MM-01T00:00:00Z`, `YYYY-MM-DD` -> `YYYY-MM-DDT00:00:00Z`). Required for clinical cards.
-   */
-  date: FhirDate;
-  /**
-   * Optional empty-section reason overrides for the three mandatory IPS sections (`allergies`,
-   * `medications`, `problems`). Each field is ONLY valid when the corresponding section array is
-   * omitted or empty (rejected if set on a non-empty section). Omitted empty mandatory sections
-   * default to `"nilknown"` (`Nil Known`).
-   */
-  emptyReasons?: SectionEmptyReasons;
-  /**
-   * Active and historical conditions/diagnoses (`Condition`, profile `shc2-ips-condition`,
-   * mandatory Composition section LOINC `11450-4` *"Problem list - Reported"*).
-   * Omitted or empty: emits a section with `emptyReason` (default `nilknown`).
-   * @maxItems 64
-   */
-  problems?: Condition[];
-  /**
-   * Allergies and intolerances (`AllergyIntolerance`, profile `shc2-ips-allergy-intolerance`,
-   * mandatory Composition section LOINC `48765-2` *"Allergies and adverse reactions Document"*).
-   * Omitted or empty: emits a section with `emptyReason` (default `nilknown`).
-   * @maxItems 64
-   */
-  allergies?: AllergyIntolerance[];
-  /**
-   * Current and recent medications (`MedicationStatement` or `MedicationRequest`, profiles
-   * `shc2-ips-medication-statement` / `shc2-ips-medication-request` with top-level `Medication`
-   * entries where referenced; mandatory Composition section LOINC `10160-0` *"History of Medication use Narrative"*).
-   * Omitted or empty: emits a section with `emptyReason` (default `nilknown`).
-   * @maxItems 64
-   */
-  medications?: MedicationEntry[];
-  /**
-   * Immunization history (`Immunization`, profile `shc2-ips-immunization`, optional Composition
-   * section LOINC `11369-6` *"History of Immunization note"*). Omitted or empty: section omitted.
-   * @maxItems 64
-   */
-  immunizations?: Immunization[];
-  /**
-   * History of procedures (`Procedure`, profile `shc2-ips-procedure`, optional Composition
-   * section LOINC `47519-4` *"History of Procedures Document"*). Omitted or empty: section omitted.
-   * @maxItems 64
-   */
-  procedures?: Procedure[];
-  /**
-   * Diagnostic laboratory, pathology, and imaging results (`Observation`, profiles
-   * `shc2-ips-observation-lab` and `shc2-ips-observation-radiology`, optional Composition section
-   * LOINC `30954-2` *"Relevant diagnostic tests/laboratory data note"*). Omitted or empty: section omitted.
-   * @maxItems 128
-   */
-  results?: ResultObservation[];
-  /**
-   * Vital signs observations (`Observation`, profile `shc2-ips-observation-vital-sign`,
-   * `category = vital-signs`, optional Composition section LOINC `8716-3` *"Vital signs note"*).
-   * Supports single-value vitals, dual-coded pulse oximetry (`2708-6` + `59408-5`), and multi-component
-   * blood pressure (`85354-9`). Omitted or empty: section omitted.
-   * @maxItems 64
-   */
-  vitalSigns?: VitalSignObservation[];
-  /**
-   * Implanted or used medical devices (each item emits a `Device` `shc2-ips-device` plus a
-   * `DeviceUseStatement` `shc2-ips-device-use-statement`, optional Composition section LOINC
-   * `46264-8` *"History of medical device use"*). Omitted or empty: section omitted.
-   * @maxItems 32
-   */
-  devices?: MedicalDevice[];
-  /**
-   * Social history observations (`Observation`, `category = social-history`, optional Composition
-   * section LOINC `29762-2` *"Social history note"*): tobacco use (LOINC `72166-2`, profile
-   * `shc2-ips-observation-tobacco-use`) and alcohol use (LOINC `74013-4`, profile
-   * `shc2-ips-observation-alcohol-use`). Omitted or empty: section omitted.
-   * @maxItems 32
-   */
-  socialHistory?: SocialHistoryObservation[];
-  /**
-   * Pregnancy and obstetric history observations (`Observation`, `category = exam`, optional
-   * Composition section LOINC `10162-6` *"History of pregnancies Narrative"*): pregnancy status
-   * (LOINC `82810-3`, `shc2-ips-observation-pregnancy-status`), estimated delivery date
-   * (LOINC `11778-8`/`11779-6`/`11780-4`, `shc2-ips-observation-pregnancy-edd`, automatically
-   * linked via `hasMember` when paired with a status entry), and pregnancy outcome summaries
-   * (`shc2-ips-observation-pregnancy-outcome`). Omitted or empty: section omitted.
-   * @maxItems 32
-   */
-  pregnancy?: PregnancyObservation[];
-  /**
-   * Advance directives (`Consent`, profile `shc2-ips-consent`, `scope = consentscope|adr`,
-   * optional Composition section LOINC `42348-3` *"Advance Healthcare Directives"*).
-   * Omitted or empty: section omitted.
-   * @maxItems 16
-   */
-  advanceDirectives?: AdvanceDirective[];
-  /**
-   * Clinical alerts and flags (`Flag`, profile `shc2-ips-flag`, fixed `status = "active"`,
-   * optional Composition section LOINC `104605-1` *"Alert"*). Omitted or empty: section omitted.
-   * @maxItems 32
-   */
-  alerts?: Alert[];
+  entry: Shc2IpsBundleEntry[];
 }
 
 /**
- * Mandatory IPS Composition section `emptyReason` overrides (`http://terminology.hl7.org/CodeSystem/list-empty-reason`).
- * Each property may only be set when the corresponding mandatory section array is omitted or empty.
+ * Single closed entry in `Shc2IpsBundle.entry[]` (forbids `link`, `search`, `request`, `response`).
  */
-export interface SectionEmptyReasons {
-  /** Empty reason for the Allergies and Intolerances section (`48765-2`). Default when omitted: `"nilknown"`. */
-  allergies?: SectionEmptyReason;
-  /** Empty reason for the Medication List section (`10160-0`). Default when omitted: `"nilknown"`. */
-  medications?: SectionEmptyReason;
-  /** Empty reason for the Problem List section (`11450-4`). Default when omitted: `"nilknown"`. */
-  problems?: SectionEmptyReason;
+export interface Shc2IpsBundleEntry {
+  /**
+   * Unique entry fullUrl (`resource:N`, `urn:uuid:...`, or absolute URI), `1..=512` UTF-8 bytes.
+   * @maxLength 512
+   * @example "resource:0"
+   */
+  fullUrl: string;
+  /** Closed SHC2 IPS FHIR R4 resource instance. */
+  resource: Shc2IpsResource;
 }
 
-/* ── Shared FHIR R4 datatypes ── */
+/**
+ * Closed union of the 15 FHIR R4 resource types permitted inside `Shc2IpsBundle.entry[].resource`.
+ */
+export type Shc2IpsResource =
+  | Shc2IpsComposition
+  | Shc2IpsPatient
+  | Shc2IpsOrganization
+  | Shc2IpsAllergyIntolerance
+  | Shc2IpsCondition
+  | Shc2IpsMedicationStatement
+  | Shc2IpsMedicationRequest
+  | Shc2IpsMedication
+  | Shc2IpsImmunization
+  | Shc2IpsProcedure
+  | Shc2IpsObservation
+  | Shc2IpsDevice
+  | Shc2IpsDeviceUseStatement
+  | Shc2IpsConsent
+  | Shc2IpsFlag;
+
+/* ── Closed FHIR R4 Envelope & Datatype Primitives ── */
 
 /**
- * FHIR R4 `Identifier` (`Bundle.identifier` and `Patient.identifier[0]`).
+ * Closed FHIR R4 `Meta` allowing only `profile` (forbids `versionId`, `lastUpdated`, `source`, `security`, `tag`).
+ */
+export interface Shc2IpsMeta {
+  /**
+   * Declared StructureDefinition canonical URL(s).
+   * @minItems 1
+   * @maxItems 8
+   */
+  profile: string[];
+}
+
+/**
+ * Closed FHIR R4 `Narrative` with fixed `status: "generated"` and XHTML `<div>...</div>`.
+ */
+export interface Narrative {
+  /** Fixed narrative status (`"generated"`). */
+  status: "generated";
+  /** Valid XHTML `<div>...</div>` narrative fragment. */
+  div: string;
+}
+
+/**
+ * Closed FHIR R4 `Reference` carrying only `reference` (forbids `type`, `identifier`, `display`).
+ */
+export interface Reference {
+  /**
+   * Internal Bundle reference (`resource:N`, `urn:uuid:...`, fullUrl, or `ResourceType/id`), `1..=512` UTF-8 bytes.
+   * @maxLength 512
+   * @example "resource:1"
+   */
+  reference: string;
+}
+
+/**
+ * Official HL7 FHIR R4 `data-absent-reason: unknown` extension element.
+ */
+export interface DataAbsentReasonExtension {
+  /** Fixed FHIR data-absent-reason extension canonical URL. */
+  url: "http://hl7.org/fhir/StructureDefinition/data-absent-reason";
+  /** Fixed valueCode (`"unknown"`). */
+  valueCode: "unknown";
+}
+
+/**
+ * Closed `data-absent-reason: unknown` wrapper used on `MedicationStatement._effectiveDateTime`,
+ * `DeviceUseStatement._timingDateTime`, and Lab/Radiology `Observation.performer[0]`.
+ */
+export interface DataAbsentReasonUnknown {
+  /**
+   * Single `data-absent-reason: unknown` extension entry.
+   * @minItems 1
+   * @maxItems 1
+   */
+  extension: DataAbsentReasonExtension[];
+}
+
+/**
+ * Closed FHIR R4 `Identifier` (`Bundle.identifier` and `Patient.identifier[0]`).
  */
 export interface Identifier {
   /**
@@ -295,7 +308,7 @@ export interface Identifier {
 }
 
 /**
- * FHIR R4 `HumanName` (`Patient.name[0]`).
+ * Closed FHIR R4 `HumanName` (`Patient.name[0]`).
  */
 export interface HumanName {
   /**
@@ -313,7 +326,7 @@ export interface HumanName {
 }
 
 /**
- * FHIR R4 `Address` subset carrying `country` (`Organization.address[0]`).
+ * Closed FHIR R4 `Address` subset carrying `country` (`Organization.address[0]`).
  */
 export interface Address {
   /**
@@ -325,7 +338,7 @@ export interface Address {
 }
 
 /**
- * FHIR R4 `Period` with `start` and/or `end`.
+ * Closed FHIR R4 `Period` with `start` and/or `end`.
  *
  * Cross-field rule: At least one of `start` or `end` MUST be present (`{}` is rejected).
  */
@@ -337,7 +350,7 @@ export interface Period {
 }
 
 /**
- * FHIR R4 `Annotation` carrying free-text `text` (`MedicationStatement.note[0]`).
+ * Closed FHIR R4 `Annotation` carrying free-text `text` (`MedicationStatement.note[0]`).
  */
 export interface Annotation {
   /**
@@ -348,12 +361,7 @@ export interface Annotation {
 }
 
 /**
- * FHIR R4 `Coding` inside a `CodeableConcept`.
- *
- * Concepts whose `(system, code)` exist in the embedded 10-table `TPK1` pack (SNOMED CT, LOINC,
- * RxNorm, ICD-10-CM, WHO ATC, EDQM, UCUM, CVX, HCPCS, HL7 IPS Absent/Unknown) pack as compact
- * table ordinals and hydrate their official display text automatically on decode. Codings outside
- * `TPK1` escape losslessly via the string pool.
+ * Closed FHIR R4 `Coding` inside a `CodeableConcept` (`Shc2IpsCoding`).
  *
  * Cross-field rule: At least one of `system`, `code`, or `display` MUST be non-empty.
  */
@@ -362,8 +370,6 @@ export interface Coding {
    * Canonical CodeSystem URI (`Coding.system`), `1..=512` UTF-8 bytes.
    * @maxLength 512
    * @example "http://snomed.info/sct"
-   * @example "http://loinc.org"
-   * @example "http://www.nlm.nih.gov/research/umls/rxnorm"
    */
   system?: string;
   /**
@@ -383,17 +389,14 @@ export interface Coding {
 }
 
 /**
- * FHIR R4 `CodeableConcept` supporting up to 8 codings and/or free-text `text`.
- *
- * Fast path: a single in-pack `Coding` with omitted/official `display` and no `text` packs in
- * 9–24 bits (`1 + 4 + ordinal_bits`). Multi-coding, custom displays, `text`, and external codings
- * use the general path losslessly.
+ * Closed FHIR R4 `CodeableConcept` (`Shc2IpsCodeableConcept`) supporting up to 8 codings and/or `text`.
  *
  * Cross-field rule: At least one of non-empty `coding` or non-empty `text` MUST be present.
  */
 export interface CodeableConcept {
   /**
-   * Coded representations (`CodeableConcept.coding`), up to 8 entries.
+   * Coded representations (`CodeableConcept.coding`), `1..=8` entries.
+   * @minItems 1
    * @maxItems 8
    */
   coding?: Coding[];
@@ -405,50 +408,59 @@ export interface CodeableConcept {
 }
 
 /**
- * FHIR R4 `SimpleQuantity` (exact finite decimal with UCUM unit, no `comparator`).
- * Used for `Dosage.doseAndRate[0].doseQuantity` and `ObservationReferenceRange.low`/`high`.
+ * Closed FHIR R4 `SimpleQuantity` (`Shc2IpsSimpleQuantity`: exact finite decimal, UCUM unit, no `comparator`).
+ * Used for `Dosage.doseAndRate[0].doseQuantity` and `Observation.referenceRange[0].low`/`high`.
  */
 export interface SimpleQuantity {
   /**
-   * Exact finite decimal value (parsed without IEEE-754 floating-point arithmetic; normalized
-   * mantissa as unsigned 64-bit integer with decimal scale `0..=12`, no `-0` or trailing zeros).
+   * Exact finite decimal value (scale `0..=12`, zero floating-point arithmetic).
    * @example 500
    */
   value: number;
   /**
-   * UCUM unit code (`1..=64` UTF-8 bytes; emitted as both `SimpleQuantity.unit` and `SimpleQuantity.code`
-   * under `http://unitsofmeasure.org`). Common UCUM codes in `TPK1` Table 6 pack into 12 bits;
-   * all other non-empty units escape via the string pool.
+   * Human-readable UCUM unit (`1..=64` UTF-8 bytes).
    * @maxLength 64
    * @example "mg"
    */
   unit: UcumUnit;
+  /** Fixed UCUM CodeSystem URI (`"http://unitsofmeasure.org"`). */
+  system: "http://unitsofmeasure.org";
+  /**
+   * Canonical UCUM unit code (`1..=64` UTF-8 bytes).
+   * @maxLength 64
+   * @example "mg"
+   */
+  code: UcumUnit;
 }
 
 /**
- * FHIR R4 `Quantity` (exact finite decimal with UCUM unit and optional `comparator`).
- * Used for `Observation.valueQuantity` and `ObservationComponent.valueQuantity`.
+ * Closed FHIR R4 `Quantity` (`Shc2IpsQuantity`: exact finite decimal, UCUM unit, optional `comparator`).
+ * Used for `Observation.valueQuantity` and `Observation.component[].valueQuantity`.
  */
 export interface Quantity {
   /**
-   * Exact finite decimal value (parsed without IEEE-754 floating-point arithmetic; normalized
-   * mantissa as unsigned 64-bit integer with decimal scale `0..=12`, no `-0` or trailing zeros).
+   * Exact finite decimal value (scale `0..=12`, zero floating-point arithmetic).
    * @example 7.4
    */
   value: number;
   /**
-   * Optional FHIR quantity comparator (`Quantity.comparator`, `http://hl7.org/fhir/quantity-comparator`),
-   * e.g. `">"` for eGFR `> 60` or `"<"` for viral load `< 20`. Omitted: exact value.
+   * Optional FHIR quantity comparator (`http://hl7.org/fhir/quantity-comparator`).
    */
   comparator?: QuantityComparator;
   /**
-   * UCUM unit code (`1..=64` UTF-8 bytes; emitted as both `Quantity.unit` and `Quantity.code`
-   * under `http://unitsofmeasure.org`).
+   * Human-readable UCUM unit (`1..=64` UTF-8 bytes).
    * @maxLength 64
    * @example "mg/dL"
-   * @example "mL/min/{1.73_m2}"
    */
   unit: UcumUnit;
+  /** Fixed UCUM CodeSystem URI (`"http://unitsofmeasure.org"`). */
+  system: "http://unitsofmeasure.org";
+  /**
+   * Canonical UCUM unit code (`1..=64` UTF-8 bytes).
+   * @maxLength 64
+   * @example "mg/dL"
+   */
+  code: UcumUnit;
 }
 
 /**
@@ -460,7 +472,7 @@ export interface DosageDoseAndRate {
 }
 
 /**
- * FHIR R4 `Dosage` used on `MedicationStatement.dosage[0]` and `MedicationRequest.dosageInstruction[0]`.
+ * Closed FHIR R4 `Dosage` used on `MedicationStatement.dosage[0]` and `MedicationRequest.dosageInstruction[0]`.
  *
  * Cross-field rule: At least one of `text`, `route`, `asNeededBoolean`, or `doseAndRate` MUST be present.
  */
@@ -471,10 +483,10 @@ export interface Dosage {
    * @example "BID with meals"
    */
   text?: string;
-  /** Optional administration route (`Dosage.route`), e.g. EDQM or SNOMED CT. */
-  route?: CodeableConcept;
   /** Optional PRN flag (`Dosage.asNeededBoolean`). */
   asNeededBoolean?: boolean;
+  /** Optional administration route (`Dosage.route`), e.g. EDQM or SNOMED CT. */
+  route?: CodeableConcept;
   /**
    * Optional single-administration dose quantity (`Dosage.doseAndRate`).
    * @minItems 1
@@ -484,7 +496,7 @@ export interface Dosage {
 }
 
 /**
- * FHIR R4 `Observation.referenceRange` entry on `ResultObservation`.
+ * Closed FHIR R4 `Observation.referenceRange` entry on Lab/Radiology `Observation`.
  *
  * Cross-field rule (`obs-3`): At least one of `low`, `high`, or `text` MUST be present.
  */
@@ -502,11 +514,10 @@ export interface ObservationReferenceRange {
 }
 
 /**
- * FHIR R4 `Observation.component` entry used on `ResultObservation` and `VitalSignObservation`
- * (e.g. Systolic `8480-6` and Diastolic `8462-4` on Blood Pressure `85354-9`).
+ * Closed FHIR R4 `Observation.component` entry on Result or Vital Sign `Observation`.
  *
  * Cross-field rule: Exactly one of `valueQuantity`, `valueCodeableConcept`, or `valueString` MUST be set
- * (and on `VitalSignObservation`, `valueQuantity` is required).
+ * (and on vital signs, `valueQuantity` is required).
  */
 export interface ObservationComponent {
   /** Component observation code (`Observation.component[].code`), e.g. LOINC `8480-6`. */
@@ -522,7 +533,6 @@ export interface ObservationComponent {
   valueString?: string;
   /**
    * Optional component clinical interpretation (`Observation.component[].interpretation`).
-   * Fast-paths `v3-ObservationInterpretation` codes `N`/`H`/`L`/`HH`/`LL`/`A` transparently on the wire.
    * @minItems 1
    * @maxItems 1
    */
@@ -530,11 +540,11 @@ export interface ObservationComponent {
 }
 
 /**
- * FHIR R4 `AllergyIntolerance.reaction` entry (`AllergyIntolerance.reaction[0]`).
+ * Closed FHIR R4 `AllergyIntolerance.reaction` entry (`AllergyIntolerance.reaction[0]`).
  */
 export interface AllergyReaction {
   /**
-   * Clinical manifestation (`AllergyIntolerance.reaction[0].manifestation`), e.g. SNOMED CT `39579001` (Anaphylaxis).
+   * Clinical manifestation (`AllergyIntolerance.reaction[0].manifestation`).
    * @minItems 1
    * @maxItems 1
    */
@@ -543,35 +553,278 @@ export interface AllergyReaction {
   severity?: ReactionSeverity;
 }
 
-/* ── Patient & header metadata ── */
+/* ── Closed Single-Code CodeableConcept Helpers ── */
 
-/**
- * Patient demographic header mapped to `Patient` (`resource:1`, profile `shc2-ips-patient`).
- */
-export interface Patient {
+/** Closed `Coding` for `Composition.section[].emptyReason` (`Shc2IpsEmptyReasonVS`). */
+export interface EmptyReasonCoding {
+  /** Fixed CodeSystem URI (`http://terminology.hl7.org/CodeSystem/list-empty-reason`). */
+  system: "http://terminology.hl7.org/CodeSystem/list-empty-reason";
+  /** Empty reason code (`Shc2IpsEmptyReasonVS`). */
+  code: SectionEmptyReason;
   /**
-   * Patient name (`Patient.name`).
+   * Optional display text (`1..=256` UTF-8 bytes).
+   * @maxLength 256
+   */
+  display?: string;
+}
+
+/** Closed `CodeableConcept` for mandatory section `emptyReason`. */
+export interface EmptyReasonCodeableConcept {
+  /**
+   * Single emptyReason coding.
    * @minItems 1
    * @maxItems 1
    */
-  name: HumanName[];
-  /** Patient date of birth (`Patient.birthDate`). */
-  birthDate: FhirDate;
-  /** Administrative gender (`Patient.gender`, `http://hl7.org/fhir/administrative-gender`). */
-  gender: AdministrativeGender;
+  coding: EmptyReasonCoding[];
+}
+
+/** Closed `Coding` for `Condition.clinicalStatus`. */
+export interface ConditionClinicalStatusCoding {
+  /** Fixed CodeSystem URI (`http://terminology.hl7.org/CodeSystem/condition-clinical`). */
+  system: "http://terminology.hl7.org/CodeSystem/condition-clinical";
+  /** Condition clinical status code. */
+  code: ConditionClinicalStatus;
+  /**
+   * Optional display text (`1..=256` UTF-8 bytes).
+   * @maxLength 256
+   */
+  display?: string;
+}
+
+/** Closed `CodeableConcept` for `Condition.clinicalStatus`. */
+export interface ConditionClinicalStatusCC {
+  /**
+   * Single clinicalStatus coding.
+   * @minItems 1
+   * @maxItems 1
+   */
+  coding: ConditionClinicalStatusCoding[];
+}
+
+/** Closed `Coding` for `Condition.verificationStatus` (`Shc2IpsConditionVerificationStatusVS`). */
+export interface ConditionVerificationStatusCoding {
+  /** Fixed CodeSystem URI (`http://terminology.hl7.org/CodeSystem/condition-ver-status`). */
+  system: "http://terminology.hl7.org/CodeSystem/condition-ver-status";
+  /** Condition verification status code (excludes `entered-in-error`). */
+  code: ConditionVerificationStatus;
+  /**
+   * Optional display text (`1..=256` UTF-8 bytes).
+   * @maxLength 256
+   */
+  display?: string;
+}
+
+/** Closed `CodeableConcept` for `Condition.verificationStatus`. */
+export interface ConditionVerificationStatusCC {
+  /**
+   * Single verificationStatus coding.
+   * @minItems 1
+   * @maxItems 1
+   */
+  coding: ConditionVerificationStatusCoding[];
+}
+
+/** Closed `Coding` for `Condition.category[0]` (`problem-list-item`). */
+export interface ConditionCategoryCoding {
+  /** Fixed CodeSystem URI (`http://terminology.hl7.org/CodeSystem/condition-category`). */
+  system: "http://terminology.hl7.org/CodeSystem/condition-category";
+  /** Fixed category code (`"problem-list-item"`). */
+  code: "problem-list-item";
+  /**
+   * Optional display text (`1..=256` UTF-8 bytes).
+   * @maxLength 256
+   */
+  display?: string;
+}
+
+/** Closed `CodeableConcept` for `Condition.category[0]`. */
+export interface ConditionCategoryCC {
+  /**
+   * Single problem-list-item coding.
+   * @minItems 1
+   * @maxItems 1
+   */
+  coding: ConditionCategoryCoding[];
+}
+
+/** Closed `Coding` for `AllergyIntolerance.clinicalStatus`. */
+export interface AllergyClinicalStatusCoding {
+  /** Fixed CodeSystem URI (`http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical`). */
+  system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical";
+  /** Allergy clinical status code. */
+  code: AllergyClinicalStatus;
+  /**
+   * Optional display text (`1..=256` UTF-8 bytes).
+   * @maxLength 256
+   */
+  display?: string;
+}
+
+/** Closed `CodeableConcept` for `AllergyIntolerance.clinicalStatus`. */
+export interface AllergyClinicalStatusCC {
+  /**
+   * Single clinicalStatus coding.
+   * @minItems 1
+   * @maxItems 1
+   */
+  coding: AllergyClinicalStatusCoding[];
+}
+
+/** Closed `Coding` for `AllergyIntolerance.verificationStatus` (`Shc2IpsAllergyVerificationStatusVS`). */
+export interface AllergyVerificationStatusCoding {
+  /** Fixed CodeSystem URI (`http://terminology.hl7.org/CodeSystem/allergyintolerance-verification`). */
+  system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification";
+  /** Allergy verification status code (excludes `entered-in-error`). */
+  code: AllergyVerificationStatus;
+  /**
+   * Optional display text (`1..=256` UTF-8 bytes).
+   * @maxLength 256
+   */
+  display?: string;
+}
+
+/** Closed `CodeableConcept` for `AllergyIntolerance.verificationStatus`. */
+export interface AllergyVerificationStatusCC {
+  /**
+   * Single verificationStatus coding.
+   * @minItems 1
+   * @maxItems 1
+   */
+  coding: AllergyVerificationStatusCoding[];
+}
+
+/** Closed `Coding` for `Consent.scope` (`adr`). */
+export interface ConsentScopeCoding {
+  /** Fixed CodeSystem URI (`http://terminology.hl7.org/CodeSystem/consentscope`). */
+  system: "http://terminology.hl7.org/CodeSystem/consentscope";
+  /** Fixed advance directive scope code (`"adr"`). */
+  code: "adr";
+  /**
+   * Optional display text (`1..=256` UTF-8 bytes).
+   * @maxLength 256
+   */
+  display?: string;
+}
+
+/** Closed `CodeableConcept` for `Consent.scope`. */
+export interface ConsentScopeCC {
+  /**
+   * Single scope coding (`consentscope|adr`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  coding: ConsentScopeCoding[];
+}
+
+/**
+ * Closed `Composition.section` entry (one of the 12 supported HL7 IPS 2.0.1 sections).
+ *
+ * Cross-field rules:
+ * - Mandatory sections (`48765-2`, `10160-0`, `11450-4`) MUST appear and MUST carry either `entry` or `emptyReason` (never both).
+ * - Optional sections (`11369-6`, `47519-4`, `30954-2`, `8716-3`, `46264-8`, `29762-2`, `10162-6`, `42348-3`, `104605-1`)
+ *   MUST carry non-empty `entry` and MUST NOT carry `emptyReason`.
+ * - Unsupported IPS sections (e.g. `18776-5` Plan of Care, Functional Status, Past Problems, Patient Story) are rejected.
+ */
+export interface CompositionSection {
+  /**
+   * Human-readable section title (`1..=512` UTF-8 bytes).
+   * @maxLength 512
+   */
+  title: string;
+  /** IPS section LOINC code (`CodeableConcept` carrying one of the 12 supported LOINC section codes). */
+  code: CodeableConcept;
+  /** Generated XHTML narrative for the section (`status: "generated"`). */
+  text: Narrative;
+  /**
+   * References to clinical resources belonging to this section. Mutually exclusive with `emptyReason`.
+   * @minItems 1
+   * @maxItems 128
+   */
+  entry?: Reference[];
+  /** Empty reason for an empty mandatory section (`48765-2`, `10160-0`, `11450-4`). Mutually exclusive with `entry`. */
+  emptyReason?: EmptyReasonCodeableConcept;
+}
+
+/* ── Closed FHIR R4 Resource Profiles (15 resource types) ── */
+
+/**
+ * Closed `Composition` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-composition`).
+ */
+export interface Shc2IpsComposition {
+  /** Fixed FHIR resourceType (`"Composition"`). */
+  resourceType: "Composition";
+  /** Optional FHIR resource id. */
+  id?: FhirId;
+  /** Optional closed FHIR Meta. */
+  meta?: Shc2IpsMeta;
+  /** Fixed Composition status (`"final"`). */
+  status: "final";
+  /** Document type carrying `http://loinc.org|60591-5` (*"Patient summary Document"*). */
+  type: CodeableConcept;
+  /** Reference to the single Bundle `Patient`. */
+  subject: Reference;
+  /** Summary authoring date or instant (`Composition.date`). */
+  date: FhirDate;
+  /**
+   * Authoring `Organization` reference.
+   * @minItems 1
+   * @maxItems 1
+   */
+  author: Reference[];
+  /**
+   * Human-readable summary title (`1..=512` UTF-8 bytes).
+   * @maxLength 512
+   * @example "International Patient Summary"
+   */
+  title: string;
+  /** Reference to the custodian `Organization` (may equal `author[0]`). */
+  custodian: Reference;
+  /**
+   * IPS sections (`3..=12` unique sections; all 3 mandatory sections MUST be present).
+   * @minItems 3
+   * @maxItems 12
+   */
+  section: CompositionSection[];
+}
+
+/**
+ * Closed `Patient` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-patient`).
+ */
+export interface Shc2IpsPatient {
+  /** Fixed FHIR resourceType (`"Patient"`). */
+  resourceType: "Patient";
+  /** Optional FHIR resource id. */
+  id?: FhirId;
+  /** Optional closed FHIR Meta. */
+  meta?: Shc2IpsMeta;
   /**
    * Optional patient identifier (`Patient.identifier`).
    * @minItems 1
    * @maxItems 1
    */
   identifier?: Identifier[];
+  /**
+   * Patient name (`Patient.name`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  name: HumanName[];
+  /** Administrative gender (`Patient.gender`, `http://hl7.org/fhir/administrative-gender`). */
+  gender: AdministrativeGender;
+  /** Patient date of birth (`Patient.birthDate`). */
+  birthDate: FhirDate;
 }
 
 /**
- * Healthcare organization mapped to `Organization` (`resource:2` for `author`, optional
- * `resource:3` for `custodian`, profile `shc2-ips-organization`).
+ * Closed `Organization` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-organization`).
  */
-export interface Organization {
+export interface Shc2IpsOrganization {
+  /** Fixed FHIR resourceType (`"Organization"`). */
+  resourceType: "Organization";
+  /** Optional FHIR resource id. */
+  id?: FhirId;
+  /** Optional closed FHIR Meta. */
+  meta?: Shc2IpsMeta;
   /**
    * Organization display name (`Organization.name`), `1..=512` UTF-8 bytes.
    * @maxLength 512
@@ -586,68 +839,34 @@ export interface Organization {
   address?: Address[];
 }
 
-/* ── Clinical payload structures ── */
-
 /**
- * One clinical problem or diagnosis mapped to `Condition` (profile `shc2-ips-condition`)
- * with fixed IPS 2.0.1 `category` `condition-category|problem-list-item` (*"Problem List Item"*).
- *
- * Cross-field rule (`con-4`): If `abatementDateTime` is present, `clinicalStatus` MUST be
- * `"inactive"`, `"remission"`, or `"resolved"`.
+ * Closed `AllergyIntolerance` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-allergy-intolerance`).
  */
-export interface Condition {
-  /** Condition concept (`Condition.code`), e.g., SNOMED CT and/or ICD-10-CM codings. */
-  code: CodeableConcept;
-  /**
-   * Clinical status (`Condition.clinicalStatus`, `http://terminology.hl7.org/CodeSystem/condition-clinical`).
-   * Omitted: `clinicalStatus` not emitted.
-   */
-  clinicalStatus?: ConditionClinicalStatus;
-  /**
-   * Verification status (`Condition.verificationStatus`, `http://terminology.hl7.org/CodeSystem/condition-ver-status`,
-   * excluding `entered-in-error`). Omitted: `verificationStatus` not emitted.
-   */
-  verificationStatus?: ConditionVerificationStatus;
-  /**
-   * Optional condition severity (`Condition.severity`), e.g. SNOMED CT `255604002` (Mild),
-   * `6736007` (Moderate severity), or `24484000` (Severe) — transparently fast-pathed into 3 bits on the wire.
-   */
-  severity?: CodeableConcept;
-  /** Optional onset date or dateTime (`Condition.onsetDateTime`). */
-  onsetDateTime?: FhirDate;
-  /** Optional abatement/resolution date or dateTime (`Condition.abatementDateTime`). Requires `clinicalStatus` of `"inactive"`, `"remission"`, or `"resolved"`. */
-  abatementDateTime?: FhirDate;
-  /** Optional date first recorded (`Condition.recordedDate`). */
-  recordedDate?: FhirDate;
-}
-
-/**
- * One allergy or intolerance mapped to `AllergyIntolerance` (profile `shc2-ips-allergy-intolerance`).
- */
-export interface AllergyIntolerance {
-  /** Allergen, substance, or intolerance concept (`AllergyIntolerance.code`), e.g. SNOMED CT or RxNorm. */
-  code: CodeableConcept;
-  /** Optional underlying mechanism (`AllergyIntolerance.type`). */
+export interface Shc2IpsAllergyIntolerance {
+  /** Fixed FHIR resourceType (`"AllergyIntolerance"`). */
+  resourceType: "AllergyIntolerance";
+  /** Optional FHIR resource id. */
+  id?: FhirId;
+  /** Optional closed FHIR Meta. */
+  meta?: Shc2IpsMeta;
+  /** Optional clinical status (defaults to `active` on encode/decode per FHIR R4 `ait-1`). */
+  clinicalStatus?: AllergyClinicalStatusCC;
+  /** Optional verification status (excludes `entered-in-error`). */
+  verificationStatus?: AllergyVerificationStatusCC;
+  /** Optional underlying mechanism (`allergy` or `intolerance`). */
   type?: AllergyType;
   /**
-   * Optional category of identified substance (`AllergyIntolerance.category`).
+   * Optional substance category (`AllergyIntolerance.category`).
    * @minItems 1
    * @maxItems 1
    */
   category?: AllergyCategory[];
-  /** Optional estimate of potential clinical harm (`AllergyIntolerance.criticality`). */
+  /** Optional criticality estimate. */
   criticality?: AllergyCriticality;
-  /**
-   * Clinical status (`AllergyIntolerance.clinicalStatus`, `http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical`).
-   * Omitted: defaults to `"active"` on encode/decode (required by FHIR R4 `ait-1`).
-   */
-  clinicalStatus?: AllergyClinicalStatus;
-  /**
-   * Optional verification status (`AllergyIntolerance.verificationStatus`,
-   * `http://terminology.hl7.org/CodeSystem/allergyintolerance-verification`, excluding `entered-in-error`).
-   * Omitted: not emitted.
-   */
-  verificationStatus?: AllergyVerificationStatus;
+  /** Allergen, substance, or intolerance concept (`AllergyIntolerance.code`). */
+  code: CodeableConcept;
+  /** Reference to the Bundle `Patient`. */
+  patient: Reference;
   /** Optional onset date or dateTime (`AllergyIntolerance.onsetDateTime`). */
   onsetDateTime?: FhirDate;
   /**
@@ -659,100 +878,124 @@ export interface AllergyIntolerance {
 }
 
 /**
- * Discriminated union of medication entries in `medications` (`MedicationStatement` or `MedicationRequest`).
+ * Closed `Condition` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition`).
+ *
+ * Cross-field rule (`con-4`): If `abatementDateTime` is present, `clinicalStatus` MUST be
+ * `inactive`, `remission`, or `resolved`.
  */
-export type MedicationEntry = MedicationStatementEntry | MedicationRequestEntry;
+export interface Shc2IpsCondition {
+  /** Fixed FHIR resourceType (`"Condition"`). */
+  resourceType: "Condition";
+  /** Optional FHIR resource id. */
+  id?: FhirId;
+  /** Optional closed FHIR Meta. */
+  meta?: Shc2IpsMeta;
+  /** Optional clinical status (`Condition.clinicalStatus`). */
+  clinicalStatus?: ConditionClinicalStatusCC;
+  /** Optional verification status (`Condition.verificationStatus`, excludes `entered-in-error`). */
+  verificationStatus?: ConditionVerificationStatusCC;
+  /**
+   * Fixed IPS problem-list-item category (`Condition.category`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  category: ConditionCategoryCC[];
+  /** Optional condition severity (`Condition.severity`). */
+  severity?: CodeableConcept;
+  /** Condition concept (`Condition.code`), e.g. SNOMED CT and/or ICD-10-CM. */
+  code: CodeableConcept;
+  /** Reference to the Bundle `Patient`. */
+  subject: Reference;
+  /** Optional onset date or dateTime (`Condition.onsetDateTime`). */
+  onsetDateTime?: FhirDate;
+  /** Optional abatement/resolution date or dateTime (`Condition.abatementDateTime`). */
+  abatementDateTime?: FhirDate;
+  /** Optional date first recorded (`Condition.recordedDate`). */
+  recordedDate?: FhirDate;
+}
 
 /**
- * FHIR R4 `Medication` resource (profile `shc2-ips-medication`), emitted as a top-level `Bundle`
- * entry (zero `contained` resources) referenced via `medicationReference` from a
- * `MedicationStatement` or `MedicationRequest`.
+ * Closed `Medication` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication`),
+ * carried as a top-level Bundle entry referenced via `medicationReference` (zero `contained` resources).
  */
-export interface MedicationResource {
-  /** Medication product or substance concept (`Medication.code`), e.g. RxNorm, WHO ATC, or SNOMED CT. */
+export interface Shc2IpsMedication {
+  /** Fixed FHIR resourceType (`"Medication"`). */
+  resourceType: "Medication";
+  /** Optional FHIR resource id. */
+  id?: FhirId;
+  /** Optional closed FHIR Meta. */
+  meta?: Shc2IpsMeta;
+  /** Medication product or substance concept (`Medication.code`). */
   code: CodeableConcept;
   /** Optional pharmaceutical dose form (`Medication.form`), e.g. EDQM Standard Terms. */
   form?: CodeableConcept;
 }
 
 /**
- * One medication statement mapped to `MedicationStatement` (profile `shc2-ips-medication-statement`).
+ * Closed `MedicationStatement` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement`).
  *
  * Cross-field rules:
- * - **Exactly one** of `medicationCodeableConcept` or `medication` MUST be set (setting neither or both is rejected).
- *   `medicationCodeableConcept` emits an inline concept with no separate `Medication` Bundle entry;
- *   `medication` emits a top-level `Medication` Bundle entry (`shc2-ips-medication`) referenced via `medicationReference`.
- * - `effectiveDateTime` and `effectivePeriod` are mutually exclusive.
- * - When both `effectiveDateTime` and `effectivePeriod` are omitted, decode emits
- *   `_effectiveDateTime` with `data-absent-reason: unknown` per IPS 2.0.1.
+ * - Exactly one of `medicationCodeableConcept` or `medicationReference` MUST be present.
+ * - Exactly one of `effectiveDateTime`, `effectivePeriod`, or `_effectiveDateTime` (`data-absent-reason: unknown`) MUST be present.
  */
-export interface MedicationStatementEntry {
-  /** Optional resource type discriminator (`"MedicationStatement"` when omitted). */
-  resourceType?: "MedicationStatement";
-  /**
-   * Medication statement status (`MedicationStatement.status`, excluding `entered-in-error`).
-   * Omitted: defaults to `"active"` on encode/decode.
-   */
-  status?: MedicationStatementStatus;
-  /**
-   * Inline medication product or substance concept (`MedicationStatement.medicationCodeableConcept`,
-   * no separate `Medication` Bundle entry). Mutually exclusive with `medication`.
-   */
+export interface Shc2IpsMedicationStatement {
+  /** Fixed FHIR resourceType (`"MedicationStatement"`). */
+  resourceType: "MedicationStatement";
+  /** Optional FHIR resource id. */
+  id?: FhirId;
+  /** Optional closed FHIR Meta. */
+  meta?: Shc2IpsMeta;
+  /** MedicationStatement status (excludes `entered-in-error`). */
+  status: MedicationStatementStatus;
+  /** Inline medication concept (mutually exclusive with `medicationReference`). */
   medicationCodeableConcept?: CodeableConcept;
-  /**
-   * Referenced `Medication` resource (`MedicationStatement.medicationReference` -> top-level
-   * `shc2-ips-medication` Bundle entry, zero `contained` resources). Mutually exclusive with `medicationCodeableConcept`.
-   */
-  medication?: MedicationResource;
-  /** Optional effective point-in-time date (`MedicationStatement.effectiveDateTime`). Mutually exclusive with `effectivePeriod`. */
+  /** Reference to a top-level `Shc2IpsMedication` Bundle entry (mutually exclusive with `medicationCodeableConcept`). */
+  medicationReference?: Reference;
+  /** Reference to the Bundle `Patient`. */
+  subject: Reference;
+  /** Point-in-time effective date/dateTime. Mutually exclusive with `effectivePeriod` and `_effectiveDateTime`. */
   effectiveDateTime?: FhirDate;
-  /** Optional effective therapy period (`MedicationStatement.effectivePeriod`). Mutually exclusive with `effectiveDateTime`. */
+  /** Unknown effective date (`data-absent-reason: unknown`). Mutually exclusive with `effectiveDateTime` and `effectivePeriod`. */
+  _effectiveDateTime?: DataAbsentReasonUnknown;
+  /** Effective therapy period. Mutually exclusive with `effectiveDateTime` and `_effectiveDateTime`. */
   effectivePeriod?: Period;
-  /**
-   * Optional dosing instruction (`MedicationStatement.dosage`).
-   * @minItems 1
-   * @maxItems 1
-   */
-  dosage?: Dosage[];
   /**
    * Optional clinical note (`MedicationStatement.note`).
    * @minItems 1
    * @maxItems 1
    */
   note?: Annotation[];
+  /**
+   * Optional dosing instruction (`MedicationStatement.dosage`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  dosage?: Dosage[];
 }
 
 /**
- * One medication order/plan mapped to `MedicationRequest` (profile `shc2-ips-medication-request`).
+ * Closed `MedicationRequest` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-request`).
  *
  * Cross-field rule:
- * - **Exactly one** of `medicationCodeableConcept` or `medication` MUST be set (setting neither or both is rejected).
- *   `medicationCodeableConcept` emits an inline concept with no separate `Medication` Bundle entry;
- *   `medication` emits a top-level `Medication` Bundle entry (`shc2-ips-medication`) referenced via `medicationReference`.
+ * - Exactly one of `medicationCodeableConcept` or `medicationReference` MUST be present.
  */
-export interface MedicationRequestEntry {
-  /** Required resource type discriminator for `MedicationRequest`. */
+export interface Shc2IpsMedicationRequest {
+  /** Fixed FHIR resourceType (`"MedicationRequest"`). */
   resourceType: "MedicationRequest";
-  /**
-   * Medication request status (`MedicationRequest.status`, excluding `entered-in-error`, `cancelled`, `draft`).
-   * Omitted: defaults to `"active"` on encode/decode.
-   */
-  status?: MedicationRequestStatus;
-  /**
-   * Medication request intent (`MedicationRequest.intent`).
-   * Omitted: defaults to `"order"` on encode/decode.
-   */
-  intent?: MedicationRequestIntent;
-  /**
-   * Inline medication product or substance concept (`MedicationRequest.medicationCodeableConcept`,
-   * no separate `Medication` Bundle entry). Mutually exclusive with `medication`.
-   */
+  /** Optional FHIR resource id. */
+  id?: FhirId;
+  /** Optional closed FHIR Meta. */
+  meta?: Shc2IpsMeta;
+  /** MedicationRequest status (excludes `entered-in-error`, `cancelled`, `draft`). */
+  status: MedicationRequestStatus;
+  /** MedicationRequest intent (`order` or `plan`). */
+  intent: MedicationRequestIntent;
+  /** Inline medication concept (mutually exclusive with `medicationReference`). */
   medicationCodeableConcept?: CodeableConcept;
-  /**
-   * Referenced `Medication` resource (`MedicationRequest.medicationReference` -> top-level
-   * `shc2-ips-medication` Bundle entry, zero `contained` resources). Mutually exclusive with `medicationCodeableConcept`.
-   */
-  medication?: MedicationResource;
+  /** Reference to a top-level `Shc2IpsMedication` Bundle entry (mutually exclusive with `medicationCodeableConcept`). */
+  medicationReference?: Reference;
+  /** Reference to the Bundle `Patient`. */
+  subject: Reference;
   /** Optional prescription/order date (`MedicationRequest.authoredOn`). */
   authoredOn?: FhirDate;
   /**
@@ -764,18 +1007,23 @@ export interface MedicationRequestEntry {
 }
 
 /**
- * One immunization record mapped to `Immunization` (profile `shc2-ips-immunization`).
+ * Closed `Immunization` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-immunization`).
  */
-export interface Immunization {
+export interface Shc2IpsImmunization {
+  /** Fixed FHIR resourceType (`"Immunization"`). */
+  resourceType: "Immunization";
+  /** Optional FHIR resource id. */
+  id?: FhirId;
+  /** Optional closed FHIR Meta. */
+  meta?: Shc2IpsMeta;
+  /** Immunization status (`completed` or `not-done`, excludes `entered-in-error`). */
+  status: ImmunizationStatus;
   /** Vaccine administered (`Immunization.vaccineCode`), e.g. CVX, SNOMED CT, or WHO ATC. */
   vaccineCode: CodeableConcept;
+  /** Reference to the Bundle `Patient`. */
+  patient: Reference;
   /** Administration date or dateTime (`Immunization.occurrenceDateTime`). */
   occurrenceDateTime: FhirDate;
-  /**
-   * Immunization status (`Immunization.status`, excluding `entered-in-error`).
-   * Omitted: defaults to `"completed"` on encode/decode.
-   */
-  status?: ImmunizationStatus;
   /**
    * Optional vaccine lot number (`Immunization.lotNumber`), `1..=64` UTF-8 bytes.
    * @maxLength 64
@@ -785,176 +1033,191 @@ export interface Immunization {
 }
 
 /**
- * One historical or ongoing procedure mapped to `Procedure` (profile `shc2-ips-procedure`).
+ * Closed `Procedure` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-procedure`).
  */
-export interface Procedure {
+export interface Shc2IpsProcedure {
+  /** Fixed FHIR resourceType (`"Procedure"`). */
+  resourceType: "Procedure";
+  /** Optional FHIR resource id. */
+  id?: FhirId;
+  /** Optional closed FHIR Meta. */
+  meta?: Shc2IpsMeta;
+  /** Procedure status (excludes `entered-in-error`). */
+  status: ProcedureStatus;
   /** Procedure concept (`Procedure.code`), e.g. SNOMED CT or HCPCS. */
   code: CodeableConcept;
+  /** Reference to the Bundle `Patient`. */
+  subject: Reference;
   /** Date or dateTime the procedure was performed (`Procedure.performedDateTime`). */
   performedDateTime: FhirDate;
-  /**
-   * Procedure status (`Procedure.status`, excluding `entered-in-error`).
-   * Omitted: defaults to `"completed"` on encode/decode.
-   */
-  status?: ProcedureStatus;
 }
 
 /**
- * Shared fields across clinical `Observation` entries (`results`, `vitalSigns`, `socialHistory`, `pregnancy`).
+ * Closed `Observation` covering Lab/Pathology (`shc2-ips-observation-lab`), Radiology
+ * (`shc2-ips-observation-radiology`), Vital Signs (`shc2-ips-observation-vital-sign`),
+ * Social History (`shc2-ips-observation-tobacco-use` / `shc2-ips-observation-alcohol-use`),
+ * and Pregnancy (`shc2-ips-observation-pregnancy-status` / `edd` / `outcome`).
  *
- * Cross-field rule: At most one `value[x]` property MAY be set.
+ * Cross-field rules:
+ * - At most one `value[x]` (`valueQuantity`, `valueCodeableConcept`, `valueString`, `valueDateTime`) may be set.
+ * - Lab/Radiology require `performer` (`data-absent-reason: unknown` or author/custodian `Organization`),
+ *   require a value or `component` (`ips-2`), and Radiology requires day precision `YYYY-MM-DD` (`ips-1`).
+ * - Vital signs, social history, and pregnancy require `status: "final"` and forbid `performer` and `referenceRange`.
+ * - `hasMember` is permitted only on Pregnancy Status (`LOINC#82810-3`) referencing a Pregnancy EDD Observation.
  */
-export interface ObservationBase {
-  /** Observation test or finding concept (`Observation.code`), e.g. LOINC or SNOMED CT. */
+export interface Shc2IpsObservation {
+  /** Fixed FHIR resourceType (`"Observation"`). */
+  resourceType: "Observation";
+  /** Optional FHIR resource id. */
+  id?: FhirId;
+  /** Optional closed FHIR Meta. */
+  meta?: Shc2IpsMeta;
+  /** Observation status (`final` for vitals/social/pregnancy; `final|preliminary|amended|corrected` for lab/radiology). */
+  status: ResultObservationStatus;
+  /**
+   * Observation category (`laboratory`, `imaging`, `vital-signs`, `social-history`, or optional `exam` for pregnancy).
+   * @minItems 1
+   * @maxItems 1
+   */
+  category?: CodeableConcept[];
+  /** Observation code (`Observation.code`), e.g. LOINC or SNOMED CT. */
   code: CodeableConcept;
+  /** Reference to the Bundle `Patient`. */
+  subject: Reference;
   /** Clinical effective date or dateTime (`Observation.effectiveDateTime`). */
   effectiveDateTime: FhirDate;
+  /**
+   * Required on Lab/Radiology observations (`data-absent-reason: unknown` or reference to author/custodian `Organization`).
+   * Forbidden on vital signs, social history, and pregnancy observations.
+   * @minItems 1
+   * @maxItems 1
+   */
+  performer?: (Reference | DataAbsentReasonUnknown)[];
   /** Optional numeric measurement with UCUM unit (`Observation.valueQuantity`). */
   valueQuantity?: Quantity;
   /** Optional coded result value (`Observation.valueCodeableConcept`). */
   valueCodeableConcept?: CodeableConcept;
   /**
-   * Optional free-text result value (`Observation.valueString`), `1..=512` UTF-8 bytes (empty string rejected).
+   * Optional free-text result value (`Observation.valueString`), `1..=512` UTF-8 bytes.
    * @maxLength 512
    */
   valueString?: string;
+  /** Optional date/dateTime result value (`Observation.valueDateTime`, Pregnancy EDD only). */
+  valueDateTime?: FhirDate;
   /**
    * Optional clinical interpretation (`Observation.interpretation`).
-   * Fast-paths `v3-ObservationInterpretation` codes `N`/`H`/`L`/`HH`/`LL`/`A` transparently on the wire.
    * @minItems 1
    * @maxItems 1
    */
   interpretation?: CodeableConcept[];
-}
-
-/**
- * Diagnostic laboratory, pathology, or radiology result (`Observation`, profiles
- * `shc2-ips-observation-lab` or `shc2-ips-observation-radiology`).
- *
- * Cross-field rules:
- * - At least one of `valueQuantity`, `valueCodeableConcept`, `valueString`, or non-empty `component` MUST be set (`ips-2`).
- * - For `category: "imaging"`, `effectiveDateTime` MUST have at least day precision (`YYYY-MM-DD`, `ips-1`).
- */
-export interface ResultObservation extends ObservationBase {
   /**
-   * Result observation status (`Observation.status`).
-   * Omitted: defaults to `"final"` on encode/decode.
-   */
-  status?: ResultObservationStatus;
-  /**
-   * Diagnostic result sub-category: `"laboratory"` (default -> `shc2-ips-observation-lab`)
-   * or `"imaging"` (-> `shc2-ips-observation-radiology`).
-   */
-  category?: ResultCategory;
-  /**
-   * Optional clinical reference range (`Observation.referenceRange`).
+   * Optional reference range (`Observation.referenceRange`, Lab/Radiology only).
    * @minItems 1
    * @maxItems 1
    */
   referenceRange?: ObservationReferenceRange[];
   /**
-   * Optional structured result components (`Observation.component`), up to 8 entries.
-   * @maxItems 8
+   * Optional link from Pregnancy Status (`82810-3`) to Pregnancy EDD (`11778-8`/`11779-6`/`11780-4`).
+   * @minItems 1
+   * @maxItems 1
    */
-  component?: ObservationComponent[];
-}
-
-/**
- * Vital sign observation (`Observation`, profile `shc2-ips-observation-vital-sign`, fixed `status = "final"`).
- * Supports single `valueQuantity` vitals, dual-coded pulse oximetry (`2708-6` + `59408-5`), and
- * multi-component Blood Pressure panels (`85354-9` with `8480-6` Systolic and `8462-4` Diastolic).
- *
- * Cross-field rules:
- * - At least one of `valueQuantity` or non-empty `component` MUST be present (`vs-2`).
- * - Both top-level values and component values MUST be `valueQuantity`.
- */
-export interface VitalSignObservation extends ObservationBase {
+  hasMember?: Reference[];
   /**
-   * Optional structured vital sign components (`Observation.component`), up to 8 entries (e.g. BP systolic/diastolic).
+   * Optional structured observation components (`Observation.component`, Lab/Radiology and Vital Signs only).
+   * @minItems 1
    * @maxItems 8
    */
   component?: ObservationComponent[];
 }
 
 /**
- * Social history observation (`Observation`, fixed `status = "final"`, `category = social-history`):
- * - Tobacco use: `code` includes `http://loinc.org|72166-2`, requires `valueCodeableConcept` (`shc2-ips-observation-tobacco-use`).
- * - Alcohol use: `code` includes `http://loinc.org|74013-4`, requires `valueQuantity` (`shc2-ips-observation-alcohol-use`).
+ * Closed `Device` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-device`),
+ * carried as a top-level Bundle entry referenced by `DeviceUseStatement.device`.
  */
-export interface SocialHistoryObservation extends ObservationBase {}
-
-/**
- * Pregnancy / obstetric history observation (`Observation`, fixed `status = "final"`, `category = exam`):
- * - Pregnancy status (`http://loinc.org|82810-3`): requires `valueCodeableConcept` (`shc2-ips-observation-pregnancy-status`).
- * - Pregnancy EDD (`http://loinc.org|11778-8`, `11779-6`, or `11780-4`): requires `valueDateTime` (`shc2-ips-observation-pregnancy-edd`).
- * - Pregnancy outcome (`http://loinc.org|11636-8`, `11637-6`, `11638-4`, `11639-2`, `11640-0`, `11612-9`, `11613-7`, `11614-5`, `33065-4`): requires `valueQuantity` (`shc2-ips-observation-pregnancy-outcome`).
- */
-export interface PregnancyObservation extends ObservationBase {
-  /** Estimated delivery date or obstetric date/dateTime value (`Observation.valueDateTime`, required for Pregnancy EDD). */
-  valueDateTime?: FhirDate;
-}
-
-/**
- * FHIR R4 `Device` resource (profile `shc2-ips-device`), emitted as a top-level `Bundle`
- * entry referenced via `DeviceUseStatement.device`.
- */
-export interface DeviceResource {
+export interface Shc2IpsDevice {
+  /** Fixed FHIR resourceType (`"Device"`). */
+  resourceType: "Device";
+  /** Optional FHIR resource id. */
+  id?: FhirId;
+  /** Optional closed FHIR Meta. */
+  meta?: Shc2IpsMeta;
   /** Device type concept (`Device.type`), e.g. SNOMED CT. */
   type: CodeableConcept;
+  /** Reference to the Bundle `Patient`. */
+  patient: Reference;
 }
 
 /**
- * One medical device entry mapped to a paired `Device` (profile `shc2-ips-device`) and
- * `DeviceUseStatement` (profile `shc2-ips-device-use-statement`).
+ * Closed `DeviceUseStatement` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-device-use-statement`).
  *
- * Cross-field rules:
- * - `timingDateTime` and `timingPeriod` are mutually exclusive.
- * - When both are omitted, decode emits `_timingDateTime` with `data-absent-reason: unknown` per IPS 2.0.1.
+ * Cross-field rule:
+ * - Exactly one of `timingDateTime`, `timingPeriod`, or `_timingDateTime` (`data-absent-reason: unknown`) MUST be present.
  */
-export interface MedicalDevice {
-  /** Referenced `Device` resource (`DeviceUseStatement.device` -> top-level `shc2-ips-device` Bundle entry). */
-  device: DeviceResource;
-  /**
-   * Device use status (`DeviceUseStatement.status`, excluding `entered-in-error`).
-   * Omitted: defaults to `"active"` on encode/decode.
-   */
-  status?: DeviceUseStatus;
-  /** Optional point-in-time date (`DeviceUseStatement.timingDateTime`). Mutually exclusive with `timingPeriod`. */
+export interface Shc2IpsDeviceUseStatement {
+  /** Fixed FHIR resourceType (`"DeviceUseStatement"`). */
+  resourceType: "DeviceUseStatement";
+  /** Optional FHIR resource id. */
+  id?: FhirId;
+  /** Optional closed FHIR Meta. */
+  meta?: Shc2IpsMeta;
+  /** Device use status (excludes `entered-in-error`). */
+  status: DeviceUseStatus;
+  /** Reference to the Bundle `Patient`. */
+  subject: Reference;
+  /** Point-in-time timing date/dateTime. Mutually exclusive with `timingPeriod` and `_timingDateTime`. */
   timingDateTime?: FhirDate;
-  /** Optional device use period (`DeviceUseStatement.timingPeriod`). Mutually exclusive with `timingDateTime`. */
+  /** Unknown timing date (`data-absent-reason: unknown`). Mutually exclusive with `timingDateTime` and `timingPeriod`. */
+  _timingDateTime?: DataAbsentReasonUnknown;
+  /** Device use period. Mutually exclusive with `timingDateTime` and `_timingDateTime`. */
   timingPeriod?: Period;
+  /** Reference to the top-level `Shc2IpsDevice` Bundle entry. */
+  device: Reference;
 }
 
 /**
- * One advance directive mapped to `Consent` (profile `shc2-ips-consent`, `scope = consentscope|adr`).
+ * Closed `Consent` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-consent`) for IPS Advance Directives.
  */
-export interface AdvanceDirective {
+export interface Shc2IpsConsent {
+  /** Fixed FHIR resourceType (`"Consent"`). */
+  resourceType: "Consent";
+  /** Optional FHIR resource id. */
+  id?: FhirId;
+  /** Optional closed FHIR Meta. */
+  meta?: Shc2IpsMeta;
+  /** Directive status (excludes `entered-in-error`). */
+  status: ConsentStatus;
+  /** Fixed advance directive scope (`consentscope|adr`). */
+  scope: ConsentScopeCC;
   /**
-   * Advance directive category/type (`Consent.category`), e.g. SNOMED CT or LOINC.
+   * Advance directive category/type (`Consent.category`).
    * @minItems 1
    * @maxItems 1
    */
   category: CodeableConcept[];
-  /**
-   * Directive status (`Consent.status`, `http://hl7.org/fhir/consent-state-codes`, excluding `entered-in-error`).
-   * Omitted: defaults to `"active"` on encode/decode.
-   */
-  status?: ConsentStatus;
+  /** Reference to the Bundle `Patient`. */
+  patient: Reference;
   /** Optional date the directive was executed (`Consent.dateTime`). */
   dateTime?: FhirDate;
-  /**
-   * Optional policy rule (`Consent.policyRule`).
-   * Omitted: defaults to `{ text: "Advance directive on file" }` on decode (satisfies FHIR R4 `ppc-1`).
-   */
-  policyRule?: CodeableConcept;
+  /** Policy rule (`Consent.policyRule`, required per FHIR R4 `ppc-1`; `{ text: "Advance directive on file" }` folds to 1 bit). */
+  policyRule: CodeableConcept;
 }
 
 /**
- * One clinical alert mapped to `Flag` (profile `shc2-ips-flag`, fixed `status = "active"`).
+ * Closed `Flag` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-flag`, fixed `status: "active"`).
  */
-export interface Alert {
+export interface Shc2IpsFlag {
+  /** Fixed FHIR resourceType (`"Flag"`). */
+  resourceType: "Flag";
+  /** Optional FHIR resource id. */
+  id?: FhirId;
+  /** Optional closed FHIR Meta. */
+  meta?: Shc2IpsMeta;
+  /** Fixed active alert status (`"active"`). */
+  status: "active";
   /** Alert concept (`Flag.code`), e.g. SNOMED CT or ICD-10-CM. */
   code: CodeableConcept;
+  /** Reference to the Bundle `Patient`. */
+  subject: Reference;
   /** Optional alert effective period (`Flag.period`). */
   period?: Period;
 }
@@ -992,7 +1255,7 @@ export type QuantityComparator =
  * @profile-fixed
  */
 export type SectionEmptyReason =
-  /** Nil Known (default when a mandatory section has 0 entries). @code http://terminology.hl7.org/CodeSystem/list-empty-reason|nilknown */
+  /** Nil Known. @code http://terminology.hl7.org/CodeSystem/list-empty-reason|nilknown */
   | "nilknown"
   /** Information Unavailable. @code http://terminology.hl7.org/CodeSystem/list-empty-reason|unavailable */
   | "unavailable"
@@ -1051,7 +1314,7 @@ export type AllergyType =
 
 /** AllergyIntolerance clinical status (`http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical`). */
 export type AllergyClinicalStatus =
-  /** Active allergy or intolerance (default when omitted). @code http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical|active */
+  /** Active allergy or intolerance. @code http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical|active */
   | "active"
   /** Inactive allergy or intolerance. @code http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical|inactive */
   | "inactive"
@@ -1097,7 +1360,7 @@ export type AllergyCriticality =
  * @profile-fixed
  */
 export type MedicationStatementStatus =
-  /** Currently taking (default when omitted). @code http://hl7.org/fhir/CodeSystem/medication-statement-status|active */
+  /** Currently taking. @code http://hl7.org/fhir/CodeSystem/medication-statement-status|active */
   | "active"
   /** Course completed. @code http://hl7.org/fhir/CodeSystem/medication-statement-status|completed */
   | "completed"
@@ -1118,7 +1381,7 @@ export type MedicationStatementStatus =
  * @profile-fixed
  */
 export type MedicationRequestStatus =
-  /** Active order (default when omitted). @code http://hl7.org/fhir/CodeSystem/medicationrequest-status|active */
+  /** Active order. @code http://hl7.org/fhir/CodeSystem/medicationrequest-status|active */
   | "active"
   /** Order on hold. @code http://hl7.org/fhir/CodeSystem/medicationrequest-status|on-hold */
   | "on-hold"
@@ -1135,7 +1398,7 @@ export type MedicationRequestStatus =
  * @profile-fixed
  */
 export type MedicationRequestIntent =
-  /** Authorization / prescription order (default when omitted). @code http://hl7.org/fhir/CodeSystem/medicationrequest-intent|order */
+  /** Authorization / prescription order. @code http://hl7.org/fhir/CodeSystem/medicationrequest-intent|order */
   | "order"
   /** Intention to ensure something occurs without providing authorization. @code http://hl7.org/fhir/CodeSystem/medicationrequest-intent|plan */
   | "plan";
@@ -1146,7 +1409,7 @@ export type MedicationRequestIntent =
  * @profile-fixed
  */
 export type ImmunizationStatus =
-  /** Vaccine administered (default when omitted). @code http://hl7.org/fhir/event-status|completed */
+  /** Vaccine administered. @code http://hl7.org/fhir/event-status|completed */
   | "completed"
   /** Vaccine not administered. @code http://hl7.org/fhir/event-status|not-done */
   | "not-done";
@@ -1167,7 +1430,7 @@ export type ProcedureStatus =
   | "on-hold"
   /** Procedure terminated before completion. @code http://hl7.org/fhir/event-status|stopped */
   | "stopped"
-  /** Procedure completed (default when omitted). @code http://hl7.org/fhir/event-status|completed */
+  /** Procedure completed. @code http://hl7.org/fhir/event-status|completed */
   | "completed"
   /** Status unknown. @code http://hl7.org/fhir/event-status|unknown */
   | "unknown";
@@ -1177,7 +1440,7 @@ export type ProcedureStatus =
  * @profile-fixed
  */
 export type ResultObservationStatus =
-  /** Final verified result (default when omitted). @code http://hl7.org/fhir/observation-status|final */
+  /** Final verified result. @code http://hl7.org/fhir/observation-status|final */
   | "final"
   /** Preliminary / initial result. @code http://hl7.org/fhir/observation-status|preliminary */
   | "preliminary"
@@ -1187,23 +1450,12 @@ export type ResultObservationStatus =
   | "corrected";
 
 /**
- * Diagnostic result observation category (`http://terminology.hl7.org/CodeSystem/observation-category`),
- * closed to the two IPS 2.0.1 result observation profiles (`shc2-ips-observation-lab` and `shc2-ips-observation-radiology`).
- * @profile-fixed
- */
-export type ResultCategory =
-  /** Laboratory or pathology result (default when omitted in `results`). @code http://terminology.hl7.org/CodeSystem/observation-category|laboratory */
-  | "laboratory"
-  /** Radiology or imaging result. @code http://terminology.hl7.org/CodeSystem/observation-category|imaging */
-  | "imaging";
-
-/**
  * DeviceUseStatement status (`http://hl7.org/fhir/device-statement-status`,
  * bound required to `Shc2IpsDeviceStatusVS` excluding `entered-in-error`).
  * @profile-fixed
  */
 export type DeviceUseStatus =
-  /** Device currently in use / implanted (default when omitted). @code http://hl7.org/fhir/device-statement-status|active */
+  /** Device currently in use / implanted. @code http://hl7.org/fhir/device-statement-status|active */
   | "active"
   /** Device use completed / explanted. @code http://hl7.org/fhir/device-statement-status|completed */
   | "completed"
@@ -1216,7 +1468,7 @@ export type DeviceUseStatus =
 
 /**
  * Consent status (`http://hl7.org/fhir/consent-state-codes`,
- * bound required to `Shc2IpsConsentStatusVS` excluding `entered-in-error`) used by `AdvanceDirective.status`.
+ * bound required to `Shc2IpsConsentStatusVS` excluding `entered-in-error`).
  * @profile-fixed
  */
 export type ConsentStatus =
@@ -1224,7 +1476,7 @@ export type ConsentStatus =
   | "draft"
   /** Proposed directive not yet active. @code http://hl7.org/fhir/consent-state-codes|proposed */
   | "proposed"
-  /** Currently active (default when omitted). @code http://hl7.org/fhir/consent-state-codes|active */
+  /** Currently active. @code http://hl7.org/fhir/consent-state-codes|active */
   | "active"
   /** Rejected directive. @code http://hl7.org/fhir/consent-state-codes|rejected */
   | "rejected"
@@ -1235,41 +1487,32 @@ export type ConsentStatus =
 
 /**
  * Embedded SMART Health Link (`shlink`) payload packed via `shc2_codec_kit::shlink::encode_shlink_pooled`.
- * Text fields (`url` body, custom `flag`, `label`) share the card's `str_pool` while the 32 raw key
- * bytes stay directly in the structured bit-stream so high-entropy key material never degrades pool compression.
  */
 export interface ShlInput {
   /**
-   * Manifest URL (`1..=512` UTF-8 bytes). Leading `"https://"` is elided into a 1-bit wire flag
-   * (`1..=504` B suffix; bare `"https://"` rejected). Non-HTTPS schemes are stored verbatim.
+   * Manifest URL (`1..=512` UTF-8 bytes). Leading `"https://"` is elided into a 1-bit wire flag.
    * @maxLength 512
    * @example "https://shl.example.org/m/8f2c9a71b4e04d3c9f1a6b2e"
    */
   url: string;
   /**
    * Exact 43-character unpadded base64url encoding of the 32-byte (256-bit) AES-256-GCM key.
-   * Trailing 2 unused bits of character 42 MUST be zero.
    */
   key: Base64UrlKey;
   /**
    * Optional expiration timestamp in whole UNIX epoch seconds (canonical ULEB128 `u64`).
-   * Omitted: no expiration.
    * @minimum 0
    * @example 1798761600
    */
   exp?: UnixEpochSeconds;
   /**
    * Optional SMART Health Link flags (`1..=16` UTF-8 bytes; empty string rejected).
-   * `"L"`, `"P"`, and `"LP"` pack in 2 bits; any other non-empty flag string escapes via `str_pool`.
-   * Omitted: not emitted.
    * @maxLength 16
-   * @example "L"
    * @example "LP"
    */
   flag?: string;
   /**
    * Optional human-readable label (`1..=128` UTF-8 bytes; empty string rejected).
-   * Omitted: not emitted.
    * @maxLength 128
    * @example "Full Cardiology EHR Record"
    */
@@ -1279,16 +1522,28 @@ export interface ShlInput {
 /* ── Shared scalar, date & code aliases ── */
 
 /**
- * FHIR `date` or `dateTime` string (`1..=64` UTF-8 bytes, starting with 4 ASCII digits):
- * - `YYYY`, `YYYY-MM`, or `YYYY-MM-DD` with year in `1900..=2155` pack into 10, 14, or 19 bits.
- * - Any other valid FHIR `date`/`dateTime` (e.g. `YYYY-MM-DDThh:mm:ssZ` or year outside `1900..=2155`)
- *   is stored verbatim in the string pool.
+ * FHIR R4 logical resource id (`[A-Za-z0-9\-\.]{1,64}`).
+ * @maxLength 64
+ * @pattern ^[A-Za-z0-9\-\.]{1,64}$
+ * @example "0"
+ */
+export type FhirId = string;
+
+/**
+ * FHIR `date` or `dateTime` string (`1..=64` UTF-8 bytes, starting with 4 ASCII digits).
  * @maxLength 64
  * @example "2026-04-02"
  * @example "2016-03"
  * @example "2026-04-02T14:30:00Z"
  */
 export type FhirDate = string;
+
+/**
+ * FHIR R4 `instant` string (`YYYY-MM-DDThh:mm:ss(.sss)?(Z|±hh:mm)`, `1..=64` UTF-8 bytes).
+ * @maxLength 64
+ * @example "2026-04-02T00:00:00Z"
+ */
+export type FhirInstant = string;
 
 /**
  * UCUM unit code (`http://unitsofmeasure.org`), `1..=64` UTF-8 bytes.

@@ -3,52 +3,205 @@
   "description": "Compact 3-reading 5-minute CGM trace exercising nominal-delta elision, HL7 CGM IG 1.0.0 pure-integer AGP summary metrics, and codec-derived provenance tags.",
   "codec": "cgm-agp",
   "model": {
-    "patient": {
-      "name": [
+    "bundle": {
+      "resourceType": "Bundle",
+      "meta": {
+        "profile": [
+          "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle"
+        ]
+      },
+      "type": "collection",
+      "entry": [
         {
-          "family": "Chen",
-          "given": [
-            "Maya"
-          ]
-        }
-      ],
-      "birthDate": "1991-03-22"
-    },
-    "device": {
-      "identifier": [
+          "fullUrl": "resource:0",
+          "resource": {
+            "resourceType": "Patient",
+            "id": "0",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-patient"
+              ]
+            },
+            "name": [
+              {
+                "family": "Chen",
+                "given": [
+                  "Maya"
+                ]
+              }
+            ],
+            "birthDate": "1991-03-22"
+          }
+        },
         {
-          "system": "https://abbott.example/devices",
-          "value": "FL3-0042"
-        }
-      ],
-      "serialNumber": "FL3-0042",
-      "deviceName": [
+          "fullUrl": "resource:1",
+          "resource": {
+            "resourceType": "Device",
+            "id": "1",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-device"
+              ]
+            },
+            "identifier": [
+              {
+                "system": "https://abbott.example/devices",
+                "value": "FL3-0042"
+              }
+            ],
+            "serialNumber": "FL3-0042",
+            "deviceName": [
+              {
+                "name": "FreeStyle Libre 3",
+                "type": "user-friendly-name"
+              }
+            ]
+          }
+        },
         {
-          "name": "FreeStyle Libre 3"
+          "fullUrl": "resource:2",
+          "resource": {
+            "resourceType": "Observation",
+            "id": "g-0",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading"
+              ]
+            },
+            "status": "final",
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                    "code": "laboratory",
+                    "display": "Laboratory"
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "99504-3",
+                  "display": "Glucose [Mass/volume] in Interstitial fluid"
+                }
+              ]
+            },
+            "subject": {
+              "reference": "resource:0"
+            },
+            "device": {
+              "reference": "resource:1"
+            },
+            "effectiveDateTime": "2026-05-01T08:00:00-05:00",
+            "valueQuantity": {
+              "value": 102,
+              "unit": "mg/dl",
+              "system": "http://unitsofmeasure.org",
+              "code": "mg/dL"
+            }
+          }
+        },
+        {
+          "fullUrl": "resource:3",
+          "resource": {
+            "resourceType": "Observation",
+            "id": "g-1",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading"
+              ]
+            },
+            "status": "final",
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                    "code": "laboratory",
+                    "display": "Laboratory"
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "99504-3",
+                  "display": "Glucose [Mass/volume] in Interstitial fluid"
+                }
+              ]
+            },
+            "subject": {
+              "reference": "resource:0"
+            },
+            "device": {
+              "reference": "resource:1"
+            },
+            "effectiveDateTime": "2026-05-01T08:05:00-05:00",
+            "valueQuantity": {
+              "value": 108,
+              "unit": "mg/dl",
+              "system": "http://unitsofmeasure.org",
+              "code": "mg/dL"
+            }
+          }
+        },
+        {
+          "fullUrl": "resource:4",
+          "resource": {
+            "resourceType": "Observation",
+            "id": "g-2",
+            "meta": {
+              "profile": [
+                "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading"
+              ]
+            },
+            "status": "final",
+            "category": [
+              {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                    "code": "laboratory",
+                    "display": "Laboratory"
+                  }
+                ]
+              }
+            ],
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "99504-3",
+                  "display": "Glucose [Mass/volume] in Interstitial fluid"
+                }
+              ]
+            },
+            "subject": {
+              "reference": "resource:0"
+            },
+            "device": {
+              "reference": "resource:1"
+            },
+            "effectiveDateTime": "2026-05-01T08:10:00-05:00",
+            "valueQuantity": {
+              "value": 114,
+              "unit": "mg/dl",
+              "system": "http://unitsofmeasure.org",
+              "code": "mg/dL"
+            }
+          }
         }
       ]
-    },
-    "utcOffset": "-05:00",
-    "timePrecision": "minute",
-    "nominalIntervalMin": 5,
-    "readings": [
-      {
-        "time": "2026-05-01T08:00-05:00",
-        "mgdl": 102
-      },
-      {
-        "time": "2026-05-01T08:05-05:00",
-        "mgdl": 108
-      },
-      {
-        "time": "2026-05-01T08:10-05:00",
-        "mgdl": 114
-      }
-    ]
+    }
   },
   "inputHex": "01b77306364b41fd9c44781b3d312929bfa4440f3a16ac0fec186726033de6e663ac6b60606284c4005647c12595c0c0f0c9041666c0be2f001c05a40103a012c4016600130025820003cc",
-  "cardHex": "00186b18a2782607a4f8c7d66bf36498508f7eb01287a55acb26adf3fb1356876301b77306364b41fd9c44781b3d312929bfa4440f3a16ac0fec186726033de6e663ac6b60606284c4005647c12595c0c0f0c9041666c0be2f001c05a40103a012c4016600130025820003cce144",
-  "qrText": "shc2:/0002684825386807002151713248537587283149694433157303818093122988798770671481513902519323764525823420441927235680240669753942332771931820044817142045745256499256041231984027730525071755201105792292415593000630542749813967601587699146298052003936254815205140000063758660",
+  "cardHex": "006d54cae5769f21d1e0093744e7fdfbdb434c85856480e6f49fdf4da40013eb4101b77306364b41fd9c44781b3d312929bfa4440f3a16ac0fec186726033de6e663ac6b60606284c4005647c12595c0c0f0c9041666c0be2f001c05a40103a012c4016600130025820003ccd91d",
+  "qrText": "shc2:/0012021094871619109519434388948199714900882532939572828922710601710146161981731832247323764525823420441927235680240669753942332771931820044817142045745256499256041231984027730525071755201105792292415593000630542749813967601587699146298052003936254815205140000063756573",
   "expectedAuthKind": "none",
   "expectedStatus": "OK",
   "expectedEntries": 12,

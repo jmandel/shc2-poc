@@ -2,9 +2,10 @@
 //! plus CGM-specific integer math and ISO 8601 / FHIR R4 date/time helpers.
 
 pub use shc2_codec_kit::date::{civil_from_days, days_from_civil, days_in_month, is_leap_year};
+pub use shc2_codec_kit::fhir_bundle::is_valid_fhir_id;
 pub use shc2_codec_kit::mem::{
-    alloc, at, fail, is_valid_utf8, limit, malformed, put, unsupported, Av, Buf, Mem, Out, Pod,
-    St, StrRef, E, R,
+    alloc, at, fail, is_valid_utf8, limit, malformed, put, unsupported, Av, Buf, Decimal, Mem, Out,
+    Pod, St, StrRef, E, R,
 };
 
 #[inline(always)]
@@ -285,6 +286,88 @@ pub fn parse_local_ts(s: &[u8], second_prec: bool, expected_offset: i16) -> Opti
             return None;
         }
         Some(mins as u32)
+    }
+}
+
+/// Parse a strict FHIR R4 `dateTime` with explicit seconds and UTC offset:
+/// `YYYY-MM-DDTHH:MM:SSZ` (20 bytes) or `YYYY-MM-DDTHH:MM:SS±HH:MM` (25 bytes).
+/// Returns `(local_seconds_since_1970, second_0_59, utc_offset_min)`.
+pub fn parse_fhir_datetime_secs(s: &[u8]) -> Option<(u32, u8, i16)> {
+    let off = match s.len() {
+        20 => {
+            if at(s, 19) != b'Z' {
+                return None;
+            }
+            0i16
+        }
+        25 => parse_utc_offset(s.get(19..25)?)?,
+        _ => return None,
+    };
+    if at(s, 4) != b'-'
+        || at(s, 7) != b'-'
+        || at(s, 10) != b'T'
+        || at(s, 13) != b':'
+        || at(s, 16) != b':'
+    {
+        return None;
+    }
+    let y = dec4(s, 0)?;
+    let m = dec2(s, 5)?;
+    let d = dec2(s, 8)?;
+    let hh = dec2(s, 11)?;
+    let mi = dec2(s, 14)?;
+    let ss = dec2(s, 17)?;
+    if y < 1970 || y > 2099 || m < 1 || m > 12 || d < 1 || d > days_in_month(y, m) {
+        return None;
+    }
+    if hh > 23 || mi > 59 || ss > 59 {
+        return None;
+    }
+    let days = days_from_civil(y as i32, m, d) as u64;
+    let secs = days * 86_400 + (hh as u64) * 3600 + (mi as u64) * 60 + (ss as u64);
+    if secs > MAX_SECOND_1970 as u64 {
+        return None;
+    }
+    Some((secs as u32, ss as u8, off))
+}
+
+/// Deterministically infer `nominal_interval_min` (`1..=60`) as the mode of consecutive
+/// reading intervals in minutes (ignoring gap deltas `> 60` min unless all deltas exceed 60 min;
+/// ties break to the smaller minute value; single-reading traces default to `5`).
+pub fn infer_nominal_interval_min(times: &Av<u32>, second_prec: bool) -> u8 {
+    if times.n < 2 {
+        return 5;
+    }
+    let mut counts = [0u32; 61];
+    for i in 1..times.n {
+        let dt = times.get(i).saturating_sub(times.get(i - 1));
+        let mins = if second_prec {
+            dt.saturating_add(30) / 60
+        } else {
+            dt
+        };
+        if mins == 0 {
+            let c = at(&counts, 1).saturating_add(1);
+            put(&mut counts, 1, c);
+        } else if mins <= 60 {
+            let idx = mins as usize;
+            let c = at(&counts, idx).saturating_add(1);
+            put(&mut counts, idx, c);
+        }
+    }
+    let mut best_m = 0u8;
+    let mut best_c = 0u32;
+    for m in 1..=60usize {
+        let c = at(&counts, m);
+        if c > best_c {
+            best_c = c;
+            best_m = m as u8;
+        }
+    }
+    if best_c == 0 {
+        60
+    } else {
+        best_m
     }
 }
 

@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/cgm-agp/cgm-agp.wasm",
-  "sha256": "186b18a2782607a4f8c7d66bf36498508f7eb01287a55acb26adf3fb13568763",
-  "wasmBytes": 77689,
-  "brotliBytes": 32752,
+  "sha256": "6d54cae5769f21d1e0093744e7fdfbdb434c85856480e6f49fdf4da40013eb41",
+  "wasmBytes": 109054,
+  "brotliBytes": 44881,
   "exports": [
     "memory",
     "shc_alloc",
