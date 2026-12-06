@@ -20,7 +20,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - name: Check docs, manifests, vectors, and schemas
         run: bun run docs:check
-      - name: Run unit and integration tests
-        run: bun test src/ verify/ tools/ viewer/ site/ compose/
       - name: Build static site
         run: bun site/build.ts
+      - name: Run unit and integration tests
+        run: bun test src/ verify/ tools/ viewer/ site/ compose/
