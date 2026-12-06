@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  b64uDecode,
   b64uEncode,
   decodeShlUri,
   decryptShlJwe,
@@ -389,5 +390,120 @@ describe("resolveShl (U-flag direct GET and manifest POST)", () => {
     expect(resolved.shcJwses).toEqual([fakeJws]);
     expect(resolved.fhirBundles).toEqual([bundle]);
     expect(resolved.rawFiles.length).toBe(2);
+  });
+});
+
+describe("SHL security hardening (strict base64url & HTTPS URL enforcement)", () => {
+  test("b64uDecode rejects length % 4 === 1 and non-zero trailing padding bits", () => {
+    // Valid canonical base64url strings round-trip cleanly
+    expect(b64uDecode("")).toEqual(new Uint8Array([]));
+    expect(b64uDecode("AA")).toEqual(new Uint8Array([0x00]));
+    expect(b64uDecode("_w")).toEqual(new Uint8Array([0xff]));
+    expect(b64uDecode("AAA")).toEqual(new Uint8Array([0x00, 0x00]));
+    expect(b64uDecode("__8")).toEqual(new Uint8Array([0xff, 0xff]));
+    expect(b64uDecode("AAAA")).toEqual(new Uint8Array([0x00, 0x00, 0x00]));
+
+    // Invalid length % 4 === 1
+    for (const badLen of ["A", "AAAAA", "key-2026-0001"]) {
+      expect(() => b64uDecode(badLen)).toThrow(/invalid base64url/);
+    }
+
+    // Non-zero trailing padding bits for length % 4 === 2 (bottom 4 bits must be 0)
+    for (const badPad2 of ["AB", "AP", "_x", "_-"]) {
+      expect(() => b64uDecode(badPad2)).toThrow(/non-zero trailing padding bits/);
+    }
+
+    // Non-zero trailing padding bits for length % 4 === 3 (bottom 2 bits must be 0)
+    for (const badPad3 of ["AAB", "AAC", "AAD", "__9", "___"]) {
+      expect(() => b64uDecode(badPad3)).toThrow(/non-zero trailing padding bits/);
+    }
+  });
+
+  test("resolveShl rejects http:// shlink.url and http:// entry.location by default, allows with allowInsecureHttp: true", async () => {
+    const keyBytes = crypto.getRandomValues(new Uint8Array(32));
+    const bundle = { resourceType: "Bundle", type: "collection", entry: [] };
+    const jwe = await encryptShlJwe(
+      new TextEncoder().encode(JSON.stringify(bundle)),
+      keyBytes,
+      "application/fhir+json",
+    );
+
+    let fetchCalls = 0;
+    const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      fetchCalls++;
+      const url = String(input);
+      if (url.startsWith("http://local.example.org/shl/direct")) {
+        return new Response(jwe, { status: 200 });
+      }
+      if (url === "https://issuer.example.org/shl/manifest-http-loc" && init?.method === "POST") {
+        return new Response(
+          JSON.stringify({
+            files: [{ contentType: "application/fhir+json", location: "http://evil.example.org/file.jwe" }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url === "http://evil.example.org/file.jwe") {
+        return new Response(jwe, { status: 200 });
+      }
+      if (url === "https://issuer.example.org/shl/manifest-file-loc" && init?.method === "POST") {
+        return new Response(
+          JSON.stringify({
+            files: [{ contentType: "application/fhir+json", location: "file:///etc/passwd" }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+
+    // 1. Direct http:// shlink.url rejected before any fetch
+    const httpDirectShl: EmbeddedLink = {
+      url: "http://local.example.org/shl/direct",
+      key: b64uEncode(keyBytes),
+      flag: "U",
+    };
+    await expect(resolveShl(httpDirectShl, { fetchFn: mockFetch })).rejects.toThrow(/must use https:/);
+    expect(fetchCalls).toBe(0);
+
+    // 2. Userinfo in https:// shlink.url rejected before any fetch
+    const userinfoShl: EmbeddedLink = {
+      url: "https://user:pass@issuer.example.org/shl/direct",
+      key: b64uEncode(keyBytes),
+      flag: "U",
+    };
+    await expect(resolveShl(userinfoShl, { fetchFn: mockFetch })).rejects.toThrow(/userinfo/);
+    expect(fetchCalls).toBe(0);
+
+    // 3. Manifest POST with http:// entry.location rejected by default
+    const manifestHttpLoc: EmbeddedLink = {
+      url: "https://issuer.example.org/shl/manifest-http-loc",
+      key: b64uEncode(keyBytes),
+      flag: "L",
+    };
+    await expect(resolveShl(manifestHttpLoc, { fetchFn: mockFetch })).rejects.toThrow(/must use https:/);
+
+    // 4. Manifest POST with file:// entry.location rejected even with allowInsecureHttp: true
+    const manifestFileLoc: EmbeddedLink = {
+      url: "https://issuer.example.org/shl/manifest-file-loc",
+      key: b64uEncode(keyBytes),
+      flag: "L",
+    };
+    await expect(
+      resolveShl(manifestFileLoc, { fetchFn: mockFetch, allowInsecureHttp: true }),
+    ).rejects.toThrow(/must use https:/);
+
+    // 5. allowInsecureHttp: true permits explicit local/dev http:// shlink.url and entry.location
+    const allowedDirect = await resolveShl(httpDirectShl, {
+      fetchFn: mockFetch,
+      allowInsecureHttp: true,
+    });
+    expect(allowedDirect.fhirBundles).toEqual([bundle]);
+
+    const allowedManifest = await resolveShl(manifestHttpLoc, {
+      fetchFn: mockFetch,
+      allowInsecureHttp: true,
+    });
+    expect(allowedManifest.fhirBundles).toEqual([bundle]);
   });
 });

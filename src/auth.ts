@@ -18,6 +18,7 @@ import {
   packAuthInline,
   packInnerBody,
   parseEnvelope,
+  validateWireIss,
   type Card,
   type KeyRef,
   type ParsedEnvelope,
@@ -51,8 +52,14 @@ export type InlineVerifyStatus = Extract<
 
 export type HashBucketVerifyStatus = Extract<
   AuthVerifyStatus,
-  "ok" | "revoked" | "not-listed" | "bad-list-sig" | "unreachable"
+  "ok" | "revoked" | "not-listed" | "bad-list-sig" | "unreachable" | "unsupported-alg"
 >;
+
+/** Default reader policy for signed hash-list buckets: post-quantum `ML-DSA-65`. */
+export const DEFAULT_ALLOWED_BUCKET_ALGS: readonly string[] = ["ML-DSA-65"];
+
+/** Default reader policy for linked `application/shc2` cards: post-quantum `ML-DSA-65`. */
+export const DEFAULT_ALLOWED_LINKED_ALGS: readonly number[] = [AUTH_ALG.ML_DSA_65];
 
 const enc = new TextEncoder();
 const dec = new TextDecoder("utf-8", { fatal: true });
@@ -87,15 +94,23 @@ export interface Jwks {
   keys: IssuerJwk[];
 }
 
-/** Normalizes an issuer identifier (`issuer.example.org` or explicit `http(s)://...`) to a base URL without trailing slash. */
+/** Normalizes an HTTPS issuer identifier (`issuer.example.org` or `https://...`) to a canonical `https://...` base URL without trailing slash. Rejects `http://`, relative paths, and malformed issuers. */
 export function normalizeIssUrl(iss: string): string {
-  const trimmed = iss.trim().replace(/\/+$/, "");
-  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith("/")) return trimmed;
-  return `https://${trimmed}`;
+  return `https://${validateWireIss(iss.trim(), { allowHttpsScheme: true })}`;
 }
 
-function stripIssScheme(iss: string): string {
-  return iss.trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+function canonicalHttpsIssOrNull(iss: string): string | null {
+  try {
+    return validateWireIss(iss.trim(), { allowHttpsScheme: true });
+  } catch {
+    return null;
+  }
+}
+
+function issMatches(a: string, b: string): boolean {
+  const normA = canonicalHttpsIssOrNull(a);
+  const normB = canonicalHttpsIssOrNull(b);
+  return normA !== null && normB !== null && normA === normB;
 }
 
 /**
@@ -237,12 +252,8 @@ export async function verifyEs384(
   }
 }
 
-/** Computes an 8-byte `kidPrefix` for signed-card `iss-kid` key references. */
+/** Computes the deterministic 8-byte `kidPrefix` (`SHA-256(UTF-8(kid))[0..8]`) for signed-card `iss-kid` key references. */
 export async function kidPrefix8(kid: string): Promise<Uint8Array> {
-  if (/^[A-Za-z0-9_-]{11,}$/.test(kid)) {
-    const decoded = b64uDecode(kid);
-    if (decoded.length >= 8) return decoded.slice(0, 8);
-  }
   return (await sha256(enc.encode(kid))).slice(0, 8);
 }
 
@@ -251,9 +262,7 @@ export async function keyHint8(pubKeyBytes: Uint8Array): Promise<Uint8Array> {
   return (await sha256(pubKeyBytes)).slice(0, 8);
 }
 
-/** Fetches `<iss>/.well-known/jwks.json`. */
-export async function fetchJwks(iss: string, fetchFn: typeof fetch = fetch): Promise<Jwks> {
-  const url = `${normalizeIssUrl(iss)}/.well-known/jwks.json`;
+async function fetchJwksFromUrl(url: string, fetchFn: typeof fetch = fetch): Promise<Jwks> {
   const res = await fetchFn(url, { method: "GET" });
   if (!res.ok) {
     throw new Error(`failed to fetch JWKS from ${url}: HTTP ${res.status}`);
@@ -265,22 +274,45 @@ export async function fetchJwks(iss: string, fetchFn: typeof fetch = fetch): Pro
   return data;
 }
 
+/** Fetches `<iss>/.well-known/jwks.json` over HTTPS (`iss` must be a valid HTTPS issuer). */
+export async function fetchJwks(iss: string, fetchFn: typeof fetch = fetch): Promise<Jwks> {
+  return fetchJwksFromUrl(`${normalizeIssUrl(iss)}/.well-known/jwks.json`, fetchFn);
+}
+
 function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
 }
 
+function isSigningJwk(k: IssuerJwk): boolean {
+  if (k.use !== undefined && k.use !== "sig") return false;
+  if (Array.isArray(k.key_ops) && !k.key_ops.includes("verify")) return false;
+  return true;
+}
+
+/** Maximum number of colliding candidate JWKs tried per signed-card verification. */
+export const MAX_KEY_CANDIDATES = 4;
+
 /**
- * Matches a JWK strictly by `algId` and the declared `keyRef.kind`:
+ * Matches up to `maxCandidates` signing JWKs strictly by `algId` and the declared `keyRef.kind`:
+ * - Ignores keys whose `use` is set to anything other than `"sig"` or whose `key_ops` omits `"verify"`.
  * - `AUTH_ALG.ML_DSA_65`: considers only `kty === "AKP" && alg === "ML-DSA-65"`; `key-hint` hashes `akpPubKeyFromJwk(k)`.
  * - `AUTH_ALG.ES384`: considers only `kty === "EC" && crv === "P-384" && (!alg || alg === "ES384")`; `key-hint` hashes `ecPubKeyBytesFromJwk(k)`.
  * - `iss-kid`: matches `kidPrefix8(jwk.kid)` (or `kidPrefix8(jwkThumbprint(jwk))` when `jwk.kid` is absent) ONLY — never `keyHint8(pub)`.
  * - `key-hint`: matches `keyHint8(pubBytes)` ONLY — never `kid`.
  */
-export async function findJwkForKeyRef(jwks: Jwks, keyRef: KeyRef, algId: number): Promise<IssuerJwk | null> {
-  if (algId !== AUTH_ALG.ML_DSA_65 && algId !== AUTH_ALG.ES384) return null;
+export async function findJwksForKeyRef(
+  jwks: Jwks,
+  keyRef: KeyRef,
+  algId: number,
+  maxCandidates = MAX_KEY_CANDIDATES,
+): Promise<IssuerJwk[]> {
+  if (algId !== AUTH_ALG.ML_DSA_65 && algId !== AUTH_ALG.ES384) return [];
+  if (maxCandidates <= 0) return [];
+  const matches: IssuerJwk[] = [];
   for (const k of jwks.keys) {
+    if (!isSigningJwk(k)) continue;
     if (algId === AUTH_ALG.ML_DSA_65) {
       if (k.kty !== "AKP" || k.alg !== "ML-DSA-65") continue;
     } else {
@@ -290,21 +322,38 @@ export async function findJwkForKeyRef(jwks: Jwks, keyRef: KeyRef, algId: number
       if (keyRef.kind === "iss-kid") {
         const kidStr = typeof k.kid === "string" && k.kid.length > 0 ? k.kid : await jwkThumbprint(k);
         const prefix = await kidPrefix8(kidStr);
-        if (bytesEqual(prefix, keyRef.kidPrefix)) return k;
+        if (bytesEqual(prefix, keyRef.kidPrefix)) {
+          matches.push(k);
+          if (matches.length >= maxCandidates) break;
+        }
       } else {
         const pubBytes = k.kty === "AKP" ? akpPubKeyFromJwk(k) : ecPubKeyBytesFromJwk(k);
         const hint = await keyHint8(pubBytes);
-        if (bytesEqual(hint, keyRef.hint)) return k;
+        if (bytesEqual(hint, keyRef.hint)) {
+          matches.push(k);
+          if (matches.length >= maxCandidates) break;
+        }
       }
     } catch {
       continue;
     }
   }
-  return null;
+  return matches;
+}
+
+/**
+ * Matches the first signing JWK strictly by `algId` and the declared `keyRef.kind`.
+ * Backward-compatible wrapper around `findJwksForKeyRef(jwks, keyRef, algId, 1)`.
+ */
+export async function findJwkForKeyRef(jwks: Jwks, keyRef: KeyRef, algId: number): Promise<IssuerJwk | null> {
+  const matches = await findJwksForKeyRef(jwks, keyRef, algId, 1);
+  return matches[0] ?? null;
 }
 
 function findJwkByKid(jwks: Jwks, kid: string | undefined, alg = "ML-DSA-65"): AkpJwk | null {
-  const candidates = jwks.keys.filter((k): k is AkpJwk => k.kty === "AKP" && k.alg === alg);
+  const candidates = jwks.keys.filter(
+    (k): k is AkpJwk => k.kty === "AKP" && k.alg === alg && isSigningJwk(k),
+  );
   if (kid) {
     return candidates.find((k) => k.kid === kid) ?? null;
   }
@@ -482,13 +531,17 @@ export async function verifyCardInline(
     return { ...base, valid: false, status: "unsupported-alg", sigValid: false, error: msg, reason: msg };
   }
 
-  let pubBytes = opts.publicKeyBytes;
-  let matchedJwk: IssuerJwk | null = null;
+  let sigValid = false;
   let kid: string | undefined;
 
-  if (!pubBytes) {
+  if (opts.publicKeyBytes) {
+    sigValid =
+      algId === AUTH_ALG.ML_DSA_65
+        ? await verifyMlDsa65(opts.publicKeyBytes, sigInput, sig, opts.wasmBytes, { forceWasm: opts.forceWasm })
+        : await verifyEs384(opts.publicKeyBytes, sigInput, sig);
+  } else {
     if (opts.jwks && opts.jwksIssuer !== undefined && keyRef.kind === "iss-kid") {
-      if (stripIssScheme(opts.jwksIssuer) !== stripIssScheme(keyRef.iss)) {
+      if (!issMatches(opts.jwksIssuer, keyRef.iss)) {
         const msg = `JWKS issuer "${opts.jwksIssuer}" does not match card issuer "${keyRef.iss}"`;
         return { ...base, valid: false, status: "key-not-found", sigValid: false, error: msg, reason: msg };
       }
@@ -507,21 +560,34 @@ export async function verifyCardInline(
       const msg = "no publicKeyBytes or JWKS available";
       return { ...base, valid: false, status: "key-not-found", sigValid: false, error: msg, reason: msg };
     }
-    matchedJwk = await findJwkForKeyRef(jwks, keyRef, algId);
-    if (!matchedJwk) {
+
+    const candidates = await findJwksForKeyRef(jwks, keyRef, algId);
+    if (candidates.length === 0) {
       const msg = `no matching ${algName} key in JWKS`;
       return { ...base, valid: false, status: "key-not-found", sigValid: false, error: msg, reason: msg };
     }
-    kid = matchedJwk.kid;
-    if (algId === AUTH_ALG.ML_DSA_65) {
-      pubBytes = akpPubKeyFromJwk(matchedJwk as AkpJwk);
+
+    kid = candidates[0]?.kid;
+    for (const candidate of candidates) {
+      let ok = false;
+      if (algId === AUTH_ALG.ML_DSA_65) {
+        let candidatePub: Uint8Array;
+        try {
+          candidatePub = akpPubKeyFromJwk(candidate as AkpJwk);
+        } catch {
+          continue;
+        }
+        ok = await verifyMlDsa65(candidatePub, sigInput, sig, opts.wasmBytes, { forceWasm: opts.forceWasm });
+      } else {
+        ok = await verifyEs384(candidate as EcJwk, sigInput, sig);
+      }
+      if (ok) {
+        sigValid = true;
+        kid = candidate.kid;
+        break;
+      }
     }
   }
-
-  const sigValid =
-    algId === AUTH_ALG.ML_DSA_65
-      ? await verifyMlDsa65(pubBytes!, sigInput, sig, opts.wasmBytes, { forceWasm: opts.forceWasm })
-      : await verifyEs384(pubBytes ?? (matchedJwk as EcJwk), sigInput, sig);
 
   if (!sigValid) {
     const msg = `${algName} signature verification failed`;
@@ -575,6 +641,8 @@ export interface VerifyHashBucketOptions {
   expectedIss?: string;
   /** Expected hex prefix; when provided, `payload.prefix` must match case-insensitively. */
   expectedPrefix?: string;
+  /** Reader policy for allowed bucket JWS `alg` values (defaults to `DEFAULT_ALLOWED_BUCKET_ALGS`). */
+  allowedBucketAlgs?: readonly string[];
 }
 
 export interface HashBucketVerifyResult {
@@ -676,24 +744,48 @@ export async function verifyHashBucket(
     return { valid: false, status: "bad-list-sig", reason: "bucket JWS payload must be an object" };
   }
 
-  if (header.alg !== "ML-DSA-65") {
-    return { valid: false, status: "bad-list-sig", reason: `unsupported bucket JWS alg: ${String(header.alg)}` };
-  }
+  const kid = typeof header.kid === "string" ? header.kid : undefined;
+
   if (header.typ !== HASH_BUCKET_JWS_TYP) {
     return {
       valid: false,
       status: "bad-list-sig",
-      kid: typeof header.kid === "string" ? header.kid : undefined,
+      kid,
       reason: `invalid bucket JWS typ: expected "${HASH_BUCKET_JWS_TYP}", got ${JSON.stringify(header.typ)}`,
     };
   }
+  if (typeof header.alg !== "string" || header.alg.length === 0) {
+    return {
+      valid: false,
+      status: "bad-list-sig",
+      kid,
+      reason: `missing or invalid bucket JWS alg: ${String(header.alg)}`,
+    };
+  }
+  const allowedBucketAlgs = opts.allowedBucketAlgs ?? DEFAULT_ALLOWED_BUCKET_ALGS;
+  if (!allowedBucketAlgs.includes(header.alg) || header.alg !== "ML-DSA-65") {
+    const reason =
+      header.alg !== "ML-DSA-65"
+        ? `unsupported bucket JWS alg: ${header.alg}`
+        : `bucket JWS alg ${header.alg} is disallowed by reader policy`;
+    return { valid: false, status: "unsupported-alg", kid, reason };
+  }
 
-  const kid = typeof header.kid === "string" ? header.kid : undefined;
   const jwk = findJwkByKid(jwks, kid, "ML-DSA-65");
   if (!jwk) {
     return { valid: false, status: "bad-list-sig", kid, reason: "no matching ML-DSA-65 key in JWKS" };
   }
-  const pubBytes = akpPubKeyFromJwk(jwk);
+  let pubBytes: Uint8Array;
+  try {
+    pubBytes = akpPubKeyFromJwk(jwk);
+  } catch (e) {
+    return {
+      valid: false,
+      status: "bad-list-sig",
+      kid,
+      reason: `invalid ML-DSA-65 JWK public key: ${(e as Error).message}`,
+    };
+  }
   const sigOk = await verifyMlDsa65(
     pubBytes,
     enc.encode(`${headerB64u}.${payloadB64u}`),
@@ -715,6 +807,15 @@ export async function verifyHashBucket(
   // Required claims per spec/auth.md (Finding #8): iss, prefix, iat, hashes must all be present and valid.
   if (typeof payload.iss !== "string" || payload.iss.trim().length === 0) {
     return { valid: false, status: "bad-list-sig", kid, reason: "bucket payload missing required iss claim" };
+  }
+  if (canonicalHttpsIssOrNull(payload.iss) === null) {
+    return {
+      valid: false,
+      status: "bad-list-sig",
+      iss: payload.iss,
+      kid,
+      reason: `bucket payload iss "${payload.iss}" is not a valid HTTPS issuer`,
+    };
   }
   if (typeof payload.prefix !== "string" || !HEX_RE.test(payload.prefix)) {
     return {
@@ -774,7 +875,7 @@ export async function verifyHashBucket(
     }
   }
 
-  if (opts.expectedIss !== undefined && stripIssScheme(typedPayload.iss) !== stripIssScheme(opts.expectedIss)) {
+  if (opts.expectedIss !== undefined && !issMatches(typedPayload.iss, opts.expectedIss)) {
     return {
       valid: false,
       status: "bad-list-sig",
@@ -891,7 +992,7 @@ export async function verifyCardOnlineHashBucket(
   const prefixLen = opts.prefixLen ?? DEFAULT_HASH_BUCKET_PREFIX_LEN;
   const prefix = hashHex.slice(0, prefixLen);
 
-  if (opts.jwks && opts.jwksIssuer !== undefined && stripIssScheme(opts.jwksIssuer) !== stripIssScheme(iss)) {
+  if (opts.jwks && opts.jwksIssuer !== undefined && !issMatches(opts.jwksIssuer, iss)) {
     return {
       valid: false,
       status: "bad-list-sig",
@@ -911,7 +1012,11 @@ export async function verifyCardOnlineHashBucket(
   try {
     [bucketRes, jwks] = await Promise.all([
       fetchImpl(bucketUrl, { method: "GET" }),
-      opts.jwks ? Promise.resolve(opts.jwks) : fetchJwks(base, fetchImpl),
+      opts.jwks
+        ? Promise.resolve(opts.jwks)
+        : opts.baseUrl
+          ? fetchJwksFromUrl(`${base}/.well-known/jwks.json`, fetchImpl)
+          : fetchJwks(iss, fetchImpl),
     ]);
   } catch (e) {
     return {
@@ -940,7 +1045,7 @@ export async function verifyCardOnlineHashBucket(
     expectedIss: iss,
     expectedPrefix: prefix,
   });
-  if (res.valid && (!res.payload?.iss || stripIssScheme(res.payload.iss) !== stripIssScheme(iss))) {
+  if (res.valid && (!res.payload?.iss || !issMatches(res.payload.iss, iss))) {
     return {
       ...res,
       valid: false,

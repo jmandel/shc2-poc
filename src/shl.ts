@@ -89,6 +89,8 @@ export interface ResolveShlOptions {
   now?: number;
   /** Host policy override: max inflated plaintext bytes for `zip: "DEF"` payloads (default: 32 MiB; pass Infinity to disable). */
   maxInflateBytes?: number;
+  /** Allow insecure `http:` URLs for local development/testing (default: `false`; requires `https:`). */
+  allowInsecureHttp?: boolean;
 }
 
 const enc = new TextEncoder();
@@ -103,16 +105,55 @@ export function b64uEncode(bytes: Uint8Array): string {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+function b64uSextet(code: number): number {
+  if (code >= 65 && code <= 90) return code - 65; // A-Z
+  if (code >= 97 && code <= 122) return code - 97 + 26; // a-z
+  if (code >= 48 && code <= 57) return code - 48 + 52; // 0-9
+  if (code === 45) return 62; // -
+  if (code === 95) return 63; // _
+  return -1;
+}
+
 export function b64uDecode(str: string): Uint8Array {
-  if (!/^[A-Za-z0-9_-]*$/.test(str)) {
+  const rem = str.length % 4;
+  if (rem === 1 || !/^[A-Za-z0-9_-]*$/.test(str)) {
     throw new Error("invalid base64url string");
   }
-  const padLen = (4 - (str.length % 4)) % 4;
+  if (rem === 2) {
+    const lastVal = b64uSextet(str.charCodeAt(str.length - 1));
+    if ((lastVal & 0x0f) !== 0) {
+      throw new Error("invalid base64url string: non-zero trailing padding bits");
+    }
+  } else if (rem === 3) {
+    const lastVal = b64uSextet(str.charCodeAt(str.length - 1));
+    if ((lastVal & 0x03) !== 0) {
+      throw new Error("invalid base64url string: non-zero trailing padding bits");
+    }
+  }
+  const padLen = (4 - rem) % 4;
   const b64 = str.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat(padLen);
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
+}
+
+function validateShlUrl(rawUrl: string, allowInsecureHttp: boolean, label: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error(`invalid ${label} URL: ${rawUrl}`);
+  }
+  const okScheme =
+    parsed.protocol === "https:" || (allowInsecureHttp && parsed.protocol === "http:");
+  if (!okScheme) {
+    throw new Error(`${label} URL must use https: (got ${parsed.protocol})`);
+  }
+  if (parsed.username !== "" || parsed.password !== "") {
+    throw new Error(`${label} URL must not contain userinfo credentials`);
+  }
+  return parsed.toString();
 }
 
 /** Raw DEFLATE compression (RFC 1951), browser and Bun compatible. */
@@ -373,6 +414,9 @@ export async function resolveShl(
     throw new Error("SMART Health Link requires a passcode");
   }
 
+  const allowInsecureHttp = opts?.allowInsecureHttp ?? false;
+  validateShlUrl(shl.url, allowInsecureHttp, "SHL");
+
   const fetchImpl = opts?.fetchFn ?? fetch;
   const recipient = opts?.recipient ?? "SMART Health Cards Viewer";
   const decryptOpts: DecryptShlOptions | undefined =
@@ -415,9 +459,13 @@ export async function resolveShl(
     if (typeof entry.embedded === "string" && entry.embedded.length > 0) {
       jwe = entry.embedded;
     } else if (typeof entry.location === "string" && entry.location.length > 0) {
-      fileLocation = /^https?:\/\//i.test(entry.location)
-        ? entry.location
-        : new URL(entry.location, shl.url).toString();
+      let resolved: string;
+      try {
+        resolved = new URL(entry.location, shl.url).toString();
+      } catch {
+        throw new Error(`invalid SHL manifest entry location URL: ${entry.location}`);
+      }
+      fileLocation = validateShlUrl(resolved, allowInsecureHttp, "SHL manifest entry location");
       const fileRes = await fetchImpl(fileLocation, { method: "GET" });
       if (!fileRes.ok) {
         throw new Error(`SHL file fetch failed (${entry.location}): HTTP ${fileRes.status}`);

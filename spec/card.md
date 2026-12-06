@@ -28,16 +28,19 @@ Unsigned variable-length integers (`codec_id` and signed-card `sig_len`) use can
 
 1. Each byte carries 7 payload bits in bits `0..6` (little-endian base 128); bit 7 (`0x80`) is `1` on every byte except the last and `0` on the final byte.
 2. **Shortest form required:** If an encoding uses more than 1 byte, its final byte MUST NOT be `0x00`. Padded forms such as `0x80 0x00` or `0x81 0x00` are non-canonical and MUST be rejected wherever a canonical ULEB128 integer is expected.
-3. **Length bound:** Encodings of `codec_id` and `sig_len` MUST NOT exceed 8 bytes (representing non-negative safe integers).
+3. **Length and range bound:** Encodings of `codec_id` and `sig_len` MUST NOT exceed 8 bytes and MUST NOT decode to values exceeding the 53-bit safe integer range (`2^53 - 1`); any 8-byte overflow, out-of-range value, or non-canonical encoding MUST be refused outright (D3).
 
 ## 3. Card body (`codec_ref || codec_input`)
 
 A card body begins with a **codec reference** (`codec_ref`), followed immediately by `codec_input` (0 or more bytes passed untouched to the codec):
 
-- **Registered codec (`id >= 1`):** Canonical unsigned LEB128 integer `id`.
-  - Ids `1..127` occupy 1 byte (`0x01..0x7F`).
-  - Ids `128..16,383` occupy 2 bytes.
-- **Hash-addressed codec (`id == 0`):** The single byte `0x00`, followed immediately by the 32 raw bytes of `SHA-256(codec_wasm_bytes)`. If fewer than 32 bytes follow `0x00`, the card body is truncated and MUST be refused.
+- **Hash-addressed codec (`codec_id == 0`, byte `0x00`):** The single byte `0x00`, followed immediately by the 32 raw bytes of `SHA-256(codec_wasm_bytes)` (0 extra tag bytes). If fewer than 32 bytes follow `0x00`, the card body is truncated and MUST be refused.
+- **1-byte registered codec (`codec_id` in `1..119`, bytes `0x01..0x77`):** Canonical 1-byte ULEB128 registered codec IDs assigned in `registry.json` (`1` = `fhir-generic`).
+- **Reserved hash-addressing codepoints (`codec_id` in `120..127`, bytes `0x78..0x7F`):** Reserved **exclusively** for future cryptographic hash-addressing algorithms and MUST NOT be assigned as registered codec IDs in `registry.json`:
+  - `120..126` (`0x78..0x7E`): Reserved for 7 future dedicated 1-byte hash-addressed codec references (`<codepoint> || <fixed_len_digest>`, 0 extra tag bytes on migration; e.g., `SHA-384`, `SHA3-256`, `SHA3-384`, `BLAKE3-256`).
+  - `127` (`0x7F`): Reserved as an extensible hash-addressed escape (`0x7F || hash_alg_id(1 B) || <fixed_len_digest>`), where `hash_alg_id` MUST NOT duplicate any algorithm assigned a dedicated 1-byte codepoint in `{0, 120..126}`.
+  - In Protocol v0.2, encountering any `codec_id` in `120..127` MUST be refused outright (D3).
+- **Multi-byte registered codec (`codec_id >= 128`):** Multi-byte canonical ULEB128 registered codec IDs (`128..16,383` occupy 2 bytes; values exceeding 53-bit safe integers or 8 bytes MUST be refused).
 
 There is no separate version byte or length field on the card body.
 
@@ -66,12 +69,14 @@ Note that `0x80 0x00` with no following tag byte is malformed and MUST be refuse
 
 ## 6. Issuer string encoding (`iss_utf8`)
 
-Where an authentication wrapper encodes an issuer (`ENVELOPE_HASH_LISTED` or `ENVELOPE_SIGNED` `iss-kid`):
+Where an authentication wrapper encodes an issuer (`0x80 0x00 0x01` `ENVELOPE_HASH_LISTED` or `0x80 0x00 0x02` `ENVELOPE_SIGNED` with `key_ref = 0x00`):
 
-1. When packing, the sender strips any leading `https://` (case-insensitive) and any trailing `/` characters, and encodes the result as UTF-8.
-2. `iss_len` is a 1-byte unsigned integer in `1..255`. Length `0` is invalid and MUST be refused.
-3. `iss_utf8` MUST be valid UTF-8 (fatal decoding; invalid sequences MUST be refused).
-4. When constructing URLs from `iss_utf8`, readers prepend `https://` unless an explicit `http://`, `https://`, or relative `/` prefix is present.
+1. `iss_utf8` MUST be a canonical bare HTTPS issuer identifier of the form `<host>[:<port>][/<clean-path>]` with implicit `https://` and no trailing `/`.
+2. When packing, the sender normalizes an `https://` issuer URL by stripping the leading `https://` (case-insensitive) and any trailing `/` characters, validates the canonical syntax below, and encodes the result as UTF-8.
+3. `iss_len` is a 1-byte unsigned integer in `1..255`. Length `0` is invalid and MUST be refused.
+4. `iss_utf8` MUST be valid UTF-8 (fatal decoding; invalid sequences MUST be refused).
+5. `iss_utf8` MUST NOT contain any URI scheme (`http://`, `https://`, or any `://`), leading `/`, trailing `/`, userinfo (`@`), query (`?`), fragment (`#`), backslash (`\`), dot-segments (`.` or `..`), ASCII whitespace, or ASCII control characters (`0x00..0x1F`, `0x7F`).
+6. Readers MUST construct issuer URLs strictly as `https://<iss_utf8>` and MUST NEVER fetch plaintext `http://` from untrusted card bytes (local/development overrides require explicit out-of-band host configuration, never wire-encoded schemes). Encountering an invalid `iss_utf8` on the wire MUST be refused outright (D3).
 
 ## 7. Exact parse order
 
@@ -81,13 +86,14 @@ Where an authentication wrapper encodes an issuer (`ENVELOPE_HASH_LISTED` or `EN
 2. **Sentinel dispatch:**
    - If `outer_body.length >= 2` and `outer_body[0] == 0x80` and `outer_body[1] == 0x00`:
      a. Read 1-byte `tag = outer_body[2]` (refuse if missing).
-     b. If `tag == 0x01`: parse `iss_len` (`1..255`), `iss_utf8` (valid UTF-8), `salt` (16 B), and require at least 1 byte remaining for `card_body`. Parse `card_body` structurally (Step 3). Compute `digest_input = "shc2-hash-v1\0" || salt || card_body`.
-     c. If `tag == 0x02`: parse `alg_id` (1 B), `key_ref`, `bind_bytes`, canonical ULEB128 `sig_len` (`>= 1`), `sig` (`sig_len` B), and require at least 1 byte remaining for `card_body`. Parse `card_body` structurally (Step 3). Compute `sig_input = "shc2-sig-v1\0" || alg_id || key_ref_bytes || bind_bytes || card_body`.
+     b. If `tag == 0x01`: parse `iss_len` (`1..255`), `iss_utf8` (valid UTF-8 and valid canonical bare HTTPS issuer syntax per Section 6), `salt` (16 B), and require at least 1 byte remaining for `card_body`. Parse `card_body` structurally (Step 3). Compute `digest_input = "shc2-hash-v1\0" || salt || card_body`.
+     c. If `tag == 0x02`: parse `alg_id` (1 B), `key_ref` (validating canonical `iss_utf8` syntax per Section 6 when `key_ref = 0x00`), `bind_bytes`, canonical ULEB128 `sig_len` (`>= 1`), `sig` (`sig_len` B), and require at least 1 byte remaining for `card_body`. Parse `card_body` structurally (Step 3). Compute `sig_input = "shc2-sig-v1\0" || alg_id || key_ref_bytes || bind_bytes || card_body`.
      d. For any other `tag` (`0x00`, `0x03..0xFF`): refuse outright.
    - Otherwise, treat `outer_body` directly as an unsigned `card_body` (Step 3).
-3. **Inner card body parse:** Decode canonical ULEB128 `codec_id` from `card_body[0..]`.
-   - If `codec_id != 0`: `codec_ref = { id: codec_id }`, `codec_input = remaining bytes`.
+3. **Inner card body parse:** Decode canonical ULEB128 `codec_id` from `card_body[0..]` (refusing non-canonical encodings, > 8 bytes, or values > `2^53 - 1`).
    - If `codec_id == 0`: require at least 32 remaining bytes; `codec_ref = { sha256: next 32 bytes }`, `codec_input = remaining bytes`.
+   - If `codec_id` in `120..127`: refuse outright (D3 — reserved hash-addressed codec codepoint).
+   - Otherwise (`1..119` or `>= 128`): `codec_ref = { id: codec_id }`, `codec_input = remaining bytes`.
 
 ## 8. Complete table of defined and reserved tags
 
@@ -127,7 +133,17 @@ Where an authentication wrapper encodes an issuer (`ENVELOPE_HASH_LISTED` or `EN
 | `4` | `ES384` | ECDSA P-384 / SHA-384 | `96 B (raw r \|\| s)` / `97 B SEC1 (EC P-384 JWK)` | Active (classical transitional, fits inline in QR) | Verify via WebCrypto ECDSA P-384 / SHA-384 unless disallowed by reader `allowedAlgs` policy (`unsupported-alg` → caution state) |
 | `5..255` | — | Unassigned (future compact PQ schemes) | variable (`sig_len`) | Reserved | Unsupported by v0.2 verifier → reader caution state |
 
-Note the intentional distinction: an unknown structural tag (`envelope tag`, `key_ref` tag, or `bind_kind` tag) makes the framing unparseable and is refused outright (D3), whereas an unrecognized or policy-disallowed `alg_id` has a self-delimited `sig_len` so the envelope parses cleanly and the reader reports `"Signed, but the signature could not be checked."` (D2).
+### 8.5 Codec reference codepoints (`codec_id`)
+
+| `codec_id` | Wire encoding | Meaning | Status | Behavior on encounter |
+|---|---|---|---|---|
+| `0` | `0x00 \|\| sha256(32 B)` | Hash-addressed codec (`SHA-256`, 0 extra tag bytes) | Defined | Verify 32-byte SHA-256 digest of codec WASM |
+| `1..119` | `0x01..0x77` (1 B) | 1-byte registered codec IDs (`1` = `fhir-generic`) | Defined | Look up in `registry.json` and verify digest pins |
+| `120..126` | `0x78..0x7E \|\| digest` | 7 dedicated future 1-byte hash-addressed codec algorithms | Reserved (forbidden in `registry.json`) | MUST refuse outright (D3) in v0.2 |
+| `127` | `0x7F \|\| hash_alg_id(1 B) \|\| digest` | Extensible hash-addressed escape (MUST NOT duplicate `{0, 120..126}`) | Reserved (forbidden in `registry.json`) | MUST refuse outright (D3) in v0.2 |
+| `>= 128` (`<= 2^53 - 1`, max 8 B) | Multi-byte canonical ULEB128 | Multi-byte registered codec IDs | Defined | Look up in `registry.json` and verify digest pins |
+
+Note the intentional distinction: an unknown structural tag (`envelope tag`, `key_ref` tag, `bind_kind` tag, reserved `codec_id` in `120..127`), non-canonical/overflowing ULEB128, or invalid `iss_utf8` makes the framing unparseable or unsafe and is refused outright (D3), whereas an unrecognized or policy-disallowed `alg_id` has a self-delimited `sig_len` so the envelope parses cleanly and the reader reports `"Signed, but the signature could not be checked."` (D2).
 
 ## 9. Test vectors
 

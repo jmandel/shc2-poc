@@ -24,6 +24,15 @@ import { sha256Sync } from "./sha256.ts";
 /** Bytes a card adds at the end as a truncation/corruption check. */
 export const CHECK_BYTES = 2;
 
+/** Reserved codec IDs for future hash-addressed algorithms (SHA-3-256, BLAKE3-256, etc.). */
+export const RESERVED_HASH_CODEC_ID_MIN = 120;
+export const RESERVED_HASH_CODEC_ID_MAX = 127;
+
+/** Returns `true` when `id` falls in the reserved hash-addressed codec ID range (`120..127`). */
+export function isReservedHashCodecId(id: number): boolean {
+  return Number.isInteger(id) && id >= RESERVED_HASH_CODEC_ID_MIN && id <= RESERVED_HASH_CODEC_ID_MAX;
+}
+
 /** Non-canonical LEB128 2-byte sentinel prefix introducing an authentication wrapper. */
 export const ENVELOPE_SENTINEL_0 = 0x80;
 export const ENVELOPE_SENTINEL_1 = 0x00;
@@ -136,19 +145,102 @@ function decodeUleb128(bytes: Uint8Array, start: number, label: string): { value
     value += (b & 0x7f) * scale;
     if (!(b & 0x80)) {
       if (at - start > 1 && b === 0) throw new Error(`${label} is not in its shortest form`);
+      if (!Number.isSafeInteger(value)) throw new Error(`${label} exceeds safe integer range`);
       return { value, next: at };
     }
     if (at - start >= 8) throw new Error(`${label} is too large`);
   }
 }
 
-function normalizeIssForWire(iss: string): Uint8Array {
-  const stripped = iss.replace(/^https:\/\//i, "").replace(/\/+$/, "");
-  const bytes = enc.encode(stripped);
+/**
+ * Validates an issuer identifier for wire encoding/parsing (implicit `https://`, bare host[/path]).
+ * When `allowHttpsScheme` is `true` (used when packing), strips an optional leading `https://`
+ * and trailing `/`. When `false` (default, used when parsing untrusted wire bytes), requires a
+ * canonical bare HTTPS issuer with no scheme, leading/trailing slash, userinfo, query, fragment,
+ * backslash, whitespace/control characters, empty path segments, or dot segments.
+ */
+export function validateWireIss(iss: string, opts?: { allowHttpsScheme?: boolean }): string {
+  if (typeof iss !== "string") throw new Error("issuer must be a string");
+  let candidate = iss;
+  const allowHttpsScheme = opts?.allowHttpsScheme ?? false;
+
+  if (allowHttpsScheme) {
+    if (/^https:\/\//i.test(candidate)) {
+      candidate = candidate.slice("https://".length);
+    }
+    candidate = candidate.replace(/\/+$/, "");
+  }
+
+  if (candidate.length === 0) {
+    throw new Error("issuer must not be empty");
+  }
+  if (/[\x00-\x20\x7f]/.test(candidate)) {
+    throw new Error("issuer must not contain whitespace or control characters");
+  }
+  if (candidate.includes("://")) {
+    throw new Error("issuer must not include a URL scheme");
+  }
+  if (candidate.startsWith("/") || candidate.endsWith("/")) {
+    throw new Error("issuer must not start or end with '/'");
+  }
+  if (
+    candidate.includes("@") ||
+    candidate.includes("?") ||
+    candidate.includes("#") ||
+    candidate.includes("\\")
+  ) {
+    throw new Error("issuer must not contain userinfo, query, fragment, or backslash");
+  }
+  if (candidate.includes("//")) {
+    throw new Error("issuer must not contain empty path segments");
+  }
+
+  const slashIdx = candidate.indexOf("/");
+  if (slashIdx !== -1) {
+    const segments = candidate.slice(slashIdx + 1).split("/");
+    for (const seg of segments) {
+      if (seg === "" || seg === "." || seg === "..") {
+        throw new Error("issuer path must not contain empty or dot segments");
+      }
+    }
+  }
+
+  const bytes = enc.encode(candidate);
   if (bytes.length < 1 || bytes.length > 255) {
     throw new Error("issuer must be 1..255 UTF-8 bytes");
   }
-  return bytes;
+
+  let url: URL;
+  try {
+    url = new URL(`https://${candidate}`);
+  } catch {
+    throw new Error(`invalid HTTPS issuer: "${iss}"`);
+  }
+  if (
+    url.protocol !== "https:" ||
+    url.username !== "" ||
+    url.password !== "" ||
+    url.search !== "" ||
+    url.hash !== "" ||
+    url.hostname.length === 0
+  ) {
+    throw new Error(`invalid HTTPS issuer: "${iss}"`);
+  }
+
+  const authority = slashIdx === -1 ? candidate : candidate.slice(0, slashIdx);
+  if (authority.length === 0 || authority.startsWith(":") || authority.endsWith(":")) {
+    throw new Error(`invalid HTTPS issuer authority: "${iss}"`);
+  }
+  if (/[\x00-\x20\x7f\\/?#@]/.test(url.hostname)) {
+    throw new Error(`invalid HTTPS issuer hostname: "${iss}"`);
+  }
+
+  return candidate;
+}
+
+function normalizeIssForWire(iss: string): Uint8Array {
+  const stripped = validateWireIss(iss, { allowHttpsScheme: true });
+  return enc.encode(stripped);
 }
 
 /** Encodes a `Card` into its inner body (`codec_ref || codec_input`, without the trailing 2-byte check). */
@@ -156,6 +248,11 @@ export function packInnerBody(card: Card): Uint8Array {
   let head: number[];
   if ("id" in card.codec) {
     if (card.codec.id < 1) throw new Error("registered codec ids start at 1");
+    if (isReservedHashCodecId(card.codec.id)) {
+      throw new Error(
+        `codec id ${card.codec.id} is reserved for future hash-addressed algorithms (${RESERVED_HASH_CODEC_ID_MIN}..${RESERVED_HASH_CODEC_ID_MAX})`,
+      );
+    }
     head = encodeUleb128(card.codec.id, "codec id");
   } else {
     if (card.codec.sha256.length !== 32) throw new Error("a codec hash is 32 bytes");
@@ -171,7 +268,14 @@ export function packInnerBody(card: Card): Uint8Array {
 export function parseInnerBody(bytes: Uint8Array): Card {
   if (bytes.length < 1) throw new Error("truncated codec reference");
   const { value: id, next: at } = decodeUleb128(bytes, 0, "codec id");
-  if (id !== 0) return { codec: { id }, input: bytes.subarray(at) };
+  if (id !== 0) {
+    if (isReservedHashCodecId(id)) {
+      throw new Error(
+        `codec id ${id} is reserved for future hash-addressed algorithms (${RESERVED_HASH_CODEC_ID_MIN}..${RESERVED_HASH_CODEC_ID_MAX})`,
+      );
+    }
+    return { codec: { id }, input: bytes.subarray(at) };
+  }
   if (bytes.length < at + 32) throw new Error("truncated codec hash");
   return { codec: { sha256: bytes.subarray(at, at + 32) }, input: bytes.subarray(at + 32) };
 }
@@ -202,22 +306,7 @@ export function pack(card: Card): Uint8Array {
 
 /** Parses an unsigned v0.1 card (`codec_ref || input || check(2 B)`). */
 export function parse(card: Uint8Array): Card {
-  const bytes = verifyAndStripCheck(card);
-  let id = 0, at = 0;
-  for (let scale = 1; ; scale *= 128) {
-    const b = bytes[at++];
-    if (b === undefined) throw new Error("truncated codec reference");
-    id += (b & 0x7f) * scale;
-    if (!(b & 0x80)) {
-      // One spelling per id: no padded forms such as 0x81 0x00 or 0x80 0x00.
-      if (at > 1 && b === 0) throw new Error("codec id is not in its shortest form");
-      break;
-    }
-    if (at >= 8) throw new Error("codec id is too large");
-  }
-  if (id !== 0) return { codec: { id }, input: bytes.subarray(at) };
-  if (bytes.length < at + 32) throw new Error("truncated codec hash");
-  return { codec: { sha256: bytes.subarray(at, at + 32) }, input: bytes.subarray(at + 32) };
+  return parseInnerBody(verifyAndStripCheck(card));
 }
 
 /** Encodes a signed-card key reference (`0x00 || iss_len || iss || kid8` or `0x01 || hint8`). */
@@ -248,7 +337,7 @@ function decodeKeyRef(bytes: Uint8Array, start: number): { keyRef: KeyRef; keyRe
     const issEnd = start + 2 + issLen;
     const end = issEnd + 8;
     if (end > bytes.length) throw new Error("truncated key_ref (iss-kid)");
-    const iss = dec.decode(bytes.subarray(start + 2, issEnd));
+    const iss = validateWireIss(dec.decode(bytes.subarray(start + 2, issEnd)), { allowHttpsScheme: false });
     const kidPrefix = bytes.subarray(issEnd, end);
     return { keyRef: { kind: "iss-kid", iss, kidPrefix }, keyRefBytes: bytes.subarray(start, end), next: end };
   }
@@ -383,7 +472,7 @@ export function parseEnvelope(bytes: Uint8Array): ParsedEnvelope {
       const issEnd = 4 + issLen;
       const saltEnd = issEnd + 16;
       if (saltEnd >= body.length) throw new Error("truncated hash-check auth envelope");
-      const iss = dec.decode(body.subarray(4, issEnd));
+      const iss = validateWireIss(dec.decode(body.subarray(4, issEnd)), { allowHttpsScheme: false });
       const salt = body.subarray(issEnd, saltEnd);
       const rawBody = body.subarray(saltEnd);
       const inner = parseInnerBody(rawBody);

@@ -52,6 +52,9 @@ import { runCodecInWorker } from "../../src/worker-host.ts";
 import {
   computePreviewBinding,
   computeSaltedCardHash,
+  DEFAULT_ALLOWED_BUCKET_ALGS,
+  DEFAULT_ALLOWED_INLINE_ALGS,
+  DEFAULT_ALLOWED_LINKED_ALGS,
   DEFAULT_HASH_BUCKET_PREFIX_LEN,
   normalizeIssUrl,
   verifyCardInline,
@@ -78,6 +81,9 @@ export {
   DEMO_ISSUER_ES384_KID,
   DEMO_ISSUER_URL,
   DEMO_JWKS,
+  DEFAULT_ALLOWED_BUCKET_ALGS,
+  DEFAULT_ALLOWED_INLINE_ALGS,
+  DEFAULT_ALLOWED_LINKED_ALGS,
   ENVELOPE_HASH_LISTED,
   ENVELOPE_SIGNED,
   BIND_NONE,
@@ -100,9 +106,9 @@ export const ES384_VERIFIED_DETAIL =
 export const ML_DSA_65_VERIFIED_DETAIL =
   "Verified offline with FIPS 204 ML-DSA-65 (alg_id = 1, 3,309 B signature). Post-quantum signature algorithm.";
 
-/** Formats an issuer identifier cleanly for D2 UI labels (strips leading `https://` and trailing `/`). */
+/** Formats an issuer identifier cleanly for D2 UI labels (strips leading `https://` and trailing `/`; never strips `http://`). */
 export function displayIssuer(iss: string): string {
-  return iss.trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+  return iss.trim().replace(/^https:\/\//i, "").replace(/\/+$/, "");
 }
 
 export interface SignedEnvelopeMeta {
@@ -160,11 +166,20 @@ export type HashListedAuthStatus =
       reason: string;
     } & HashListedEnvelopeMeta)
   | ({
+      kind: "hash-listed-unchecked";
+      trustLevel: "caution";
+      loud: false;
+      label: string;
+      status: "unsupported-alg";
+      engine?: VerifyEngine;
+      reason: string;
+    } & HashListedEnvelopeMeta)
+  | ({
       kind: "hash-listed-failed";
       trustLevel: "loud";
       loud: true;
       label: string;
-      status: Exclude<HashBucketVerifyStatus, "ok" | "unreachable" | "revoked">;
+      status: Exclude<HashBucketVerifyStatus, "ok" | "unreachable" | "revoked" | "unsupported-alg">;
       expired?: boolean;
       engine?: VerifyEngine;
       reason: string;
@@ -250,7 +265,10 @@ export interface LoadedRecord {
 export interface LoadOptions {
   fetchFn?: typeof fetch;
   jwks?: Jwks;
+  jwksIssuer?: string;
   publicKeyBytes?: Uint8Array;
+  allowedAlgs?: readonly number[];
+  allowedBucketAlgs?: readonly string[];
   wasmBytes?: Uint8Array;
   forceWasm?: boolean;
   useWorker?: boolean;
@@ -493,7 +511,7 @@ async function resolveVerifierConfig(opts?: {
 
 /* ---------- Hash-addressed WASM codec loader ---------- */
 
-/** In-memory cache of SHA-256 verified hash-addressed codec WASM binaries, keyed by lowercase hex digest. */
+/** In-memory cache of SHA-256 verified hash-addressed codec WASM binaries, keyed by `<hash-alg>:<hex>` (e.g., `sha256:<hex>`). */
 const hashCodecWasmCache = new Map<string, Uint8Array>();
 
 async function loadWasmBySha256(
@@ -502,7 +520,8 @@ async function loadWasmBySha256(
   fetchFn: typeof fetch,
   hasCustomFetch: boolean,
 ): Promise<Uint8Array> {
-  const cached = hashCodecWasmCache.get(digest);
+  const cacheKey = `sha256:${digest}`;
+  const cached = hashCodecWasmCache.get(cacheKey);
   if (cached) return cached;
 
   let wasm: Uint8Array;
@@ -557,7 +576,7 @@ async function loadWasmBySha256(
     );
   }
 
-  hashCodecWasmCache.set(digest, wasm);
+  hashCodecWasmCache.set(cacheKey, wasm);
   return wasm;
 }
 
@@ -753,6 +772,8 @@ async function checkHashListedEnvelope(
   opts: {
     fetchFn: typeof fetch;
     jwks?: Jwks;
+    jwksIssuer?: string;
+    allowedBucketAlgs?: readonly string[];
     wasmBytes?: Uint8Array;
     forceWasm?: boolean;
   },
@@ -766,6 +787,7 @@ async function checkHashListedEnvelope(
   const expectedPrefix = expectedHashHex.slice(0, DEFAULT_HASH_BUCKET_PREFIX_LEN);
   const baseIssUrl = normalizeIssUrl(iss);
   const issLabel = displayIssuer(iss);
+  const allowedBucketAlgs = opts.allowedBucketAlgs ?? DEFAULT_ALLOWED_BUCKET_ALGS;
 
   let usedLocalDemoBucket = false;
   let capturedBucketUrl: string | undefined;
@@ -796,31 +818,35 @@ async function checkHashListedEnvelope(
     return r;
   }) as typeof fetch;
 
-  let verCfg: { wasmBytes?: Uint8Array; engine: VerifyEngine };
-  try {
-    verCfg = await resolveVerifierConfig({
-      wasmBytes: opts.wasmBytes,
-      forceWasm: opts.forceWasm,
-      fetchFn: opts.fetchFn,
-    });
-  } catch (e) {
-    return {
-      kind: "hash-listed-offline",
-      trustLevel: "caution",
-      loud: false,
-      label: `Could not reach issuer ${issLabel} to check this card.`,
-      status: "unreachable",
-      envelopeTag: ENVELOPE_HASH_LISTED,
-      iss,
-      issuer: iss,
-      algName: "ML-DSA-65",
-      postQuantum: true,
-      saltHex,
-      prefix: expectedPrefix,
-      hashHex: expectedHashHex,
-      bucketUrl: `${baseIssUrl}/.well-known/shc2-hashes/${expectedPrefix}.json`,
-      reason: (e as Error).message,
-    };
+  let verCfg: { wasmBytes?: Uint8Array; engine?: VerifyEngine };
+  if (!allowedBucketAlgs.includes("ML-DSA-65")) {
+    verCfg = {};
+  } else {
+    try {
+      verCfg = await resolveVerifierConfig({
+        wasmBytes: opts.wasmBytes,
+        forceWasm: opts.forceWasm,
+        fetchFn: opts.fetchFn,
+      });
+    } catch (e) {
+      return {
+        kind: "hash-listed-offline",
+        trustLevel: "caution",
+        loud: false,
+        label: `Could not reach issuer ${issLabel} to check this card.`,
+        status: "unreachable",
+        envelopeTag: ENVELOPE_HASH_LISTED,
+        iss,
+        issuer: iss,
+        algName: "ML-DSA-65",
+        postQuantum: true,
+        saltHex,
+        prefix: expectedPrefix,
+        hashHex: expectedHashHex,
+        bucketUrl: `${baseIssUrl}/.well-known/shc2-hashes/${expectedPrefix}.json`,
+        reason: (e as Error).message,
+      };
+    }
   }
 
   let res;
@@ -829,6 +855,8 @@ async function checkHashListedEnvelope(
       fetchFn: trackingFetch,
       prefixLen: DEFAULT_HASH_BUCKET_PREFIX_LEN,
       jwks: opts.jwks,
+      jwksIssuer: opts.jwksIssuer,
+      allowedBucketAlgs,
       wasmBytes: verCfg.wasmBytes,
       forceWasm: opts.forceWasm,
     });
@@ -838,6 +866,8 @@ async function checkHashListedEnvelope(
         fetchFn: trackingFetch,
         prefixLen: 2,
         jwks: opts.jwks,
+        jwksIssuer: opts.jwksIssuer,
+        allowedBucketAlgs,
         wasmBytes: verCfg.wasmBytes,
         forceWasm: opts.forceWasm,
       });
@@ -871,14 +901,17 @@ async function checkHashListedEnvelope(
   const finalIssLabel = displayIssuer(finalIssuer);
   const bucketUrl = capturedBucketUrl ?? `${baseIssUrl}/.well-known/shc2-hashes/${finalPrefix}.json`;
   const bucketPayload = res.payload ?? capturedBucketPayload;
+  const capturedAlg = typeof capturedBucketJwsHeader?.alg === "string" ? capturedBucketJwsHeader.alg : undefined;
+  const algName = capturedAlg ?? "ML-DSA-65";
+  const postQuantum = algName === "ML-DSA-65";
 
   const baseMeta: HashListedEnvelopeMeta = {
     envelopeTag: ENVELOPE_HASH_LISTED,
     iss: finalIssuer,
     issuer: finalIssuer,
     kid: res.kid,
-    algName: "ML-DSA-65",
-    postQuantum: true,
+    algName,
+    postQuantum,
     saltHex,
     prefix: finalPrefix,
     hashHex: finalHashHex,
@@ -896,7 +929,7 @@ async function checkHashListedEnvelope(
       loud: false,
       label: `Hash-listed by ${finalIssLabel}`,
       status: "ok",
-      engine: verCfg.engine,
+      engine: verCfg.engine!,
       ...baseMeta,
     };
   }
@@ -913,6 +946,19 @@ async function checkHashListedEnvelope(
     };
   }
 
+  if (res.status === "unsupported-alg") {
+    return {
+      kind: "hash-listed-unchecked",
+      trustLevel: "caution",
+      loud: false,
+      label: `Hash-listed by ${finalIssLabel}, but the bucket signature algorithm is not supported by this reader.`,
+      status: "unsupported-alg",
+      ...(verCfg.engine ? { engine: verCfg.engine } : {}),
+      reason: res.reason ?? "Bucket signature algorithm is not supported by this reader",
+      ...baseMeta,
+    };
+  }
+
   if (res.status === "revoked" || res.revoked) {
     return {
       kind: "hash-listed-revoked",
@@ -921,7 +967,7 @@ async function checkHashListedEnvelope(
       label: `Revoked by issuer ${finalIssLabel}`,
       status: "revoked",
       revoked: true,
-      engine: verCfg.engine,
+      ...(verCfg.engine ? { engine: verCfg.engine } : {}),
       reason: res.reason ?? "Card hash has been revoked by issuer",
       ...baseMeta,
     };
@@ -934,7 +980,7 @@ async function checkHashListedEnvelope(
     label: `Issuer ${finalIssLabel} does not list this card`,
     status: res.status === "bad-list-sig" ? "bad-list-sig" : "not-listed",
     expired: res.expired,
-    engine: verCfg.engine,
+    ...(verCfg.engine ? { engine: verCfg.engine } : {}),
     reason: res.reason ?? "Issuer does not list this card",
     ...baseMeta,
   };
@@ -1006,9 +1052,16 @@ export async function loadRecord(
           innerBodyBytes: envelope.inner.rawBody.length,
         };
 
-        let verCfg: { wasmBytes?: Uint8Array; engine: VerifyEngine } | null = null;
+        const allowedAlgs = opts.allowedAlgs ?? DEFAULT_ALLOWED_INLINE_ALGS;
+        const isSupportedAndAllowed =
+          (inlineAuth.algId === AUTH_ALG.ML_DSA_65 || inlineAuth.algId === AUTH_ALG.ES384) &&
+          allowedAlgs.includes(inlineAuth.algId);
+
+        let verCfg: { wasmBytes?: Uint8Array; engine?: VerifyEngine } | null = null;
         let initErr: string | null = null;
-        if (inlineAuth.algId === AUTH_ALG.ES384) {
+        if (!isSupportedAndAllowed) {
+          verCfg = {};
+        } else if (inlineAuth.algId === AUTH_ALG.ES384) {
           verCfg = { engine: "Native WebCrypto" };
         } else {
           try {
@@ -1038,7 +1091,9 @@ export async function loadRecord(
             res = await verifyCardInline(envelope, {
               fetchFn,
               jwks: opts.jwks,
+              jwksIssuer: opts.jwksIssuer,
               publicKeyBytes: opts.publicKeyBytes,
+              allowedAlgs,
               wasmBytes: verCfg.wasmBytes,
               forceWasm: opts.forceWasm,
             });
@@ -1081,7 +1136,7 @@ export async function loadRecord(
               iss: resolvedIss,
               issuer: resolvedIss,
               kid: res.kid,
-              engine: verCfg.engine,
+              engine: verCfg.engine!,
             };
           } else if (res.status === "bad-sig") {
             authStatus = {
@@ -1097,7 +1152,7 @@ export async function loadRecord(
               iss: resolvedIss,
               issuer: resolvedIss,
               kid: res.kid,
-              engine: verCfg.engine,
+              ...(verCfg.engine ? { engine: verCfg.engine } : {}),
               reason: res.reason ?? "Signature does not match",
             };
           } else {
@@ -1120,7 +1175,7 @@ export async function loadRecord(
               iss: resolvedIss,
               issuer: resolvedIss,
               kid: res.kid,
-              engine: verCfg.engine,
+              ...(verCfg.engine ? { engine: verCfg.engine } : {}),
               reason: res.reason ?? "Signature could not be checked",
             };
           }
@@ -1129,6 +1184,8 @@ export async function loadRecord(
         authStatus = await checkHashListedEnvelope(envelope, {
           fetchFn,
           jwks: opts.jwks,
+          jwksIssuer: opts.jwksIssuer,
+          allowedBucketAlgs: opts.allowedBucketAlgs,
           wasmBytes: opts.wasmBytes,
           forceWasm: opts.forceWasm,
         });
@@ -1311,6 +1368,7 @@ export type LinkedTrustKind =
   | "linked-signed-unchecked"
   | "linked-hash-listed-ok"
   | "linked-hash-listed-offline"
+  | "linked-hash-listed-unchecked"
   | "linked-hash-listed-failed"
   | "linked-hash-listed-revoked"
   | "linked-unsigned";
@@ -1377,6 +1435,10 @@ export interface ResolvedShlinkResult {
 export interface ResolveAndVerifyShlinkOptions {
   fetchFn?: typeof fetch;
   jwks?: Jwks;
+  jwksIssuer?: string;
+  allowedLinkedAlgs?: readonly number[];
+  allowedBucketAlgs?: readonly string[];
+  allowInsecureHttp?: boolean;
   innerRawBody?: Uint8Array | null;
   expectedBindsSha256?: Uint8Array;
   passcode?: string;
@@ -1417,6 +1479,7 @@ export async function resolveAndVerifyShlink(
     fetchFn: trackingFetch,
     passcode: opts.passcode,
     recipient: "SMART Health Cards Lab Viewer",
+    allowInsecureHttp: opts.allowInsecureHttp ?? false,
   });
 
   const expectedBindsBytes =
@@ -1473,19 +1536,28 @@ export async function resolveAndVerifyShlink(
           issuer: defaultIssuer,
         };
 
-        let verCfg: { wasmBytes?: Uint8Array; engine: VerifyEngine } | null = null;
+        const allowedLinkedAlgs = opts.allowedLinkedAlgs ?? DEFAULT_ALLOWED_LINKED_ALGS;
+        const isSupportedAndAllowed =
+          (inlineAuth.algId === AUTH_ALG.ML_DSA_65 || inlineAuth.algId === AUTH_ALG.ES384) &&
+          allowedLinkedAlgs.includes(inlineAuth.algId);
+
+        let verCfg: { wasmBytes?: Uint8Array; engine?: VerifyEngine } | null = null;
         let initErr: string | null = null;
-        if (inlineAuth.algId === AUTH_ALG.ES384) {
+        if (!isSupportedAndAllowed) {
+          verCfg = {};
+          engine = null;
+        } else if (inlineAuth.algId === AUTH_ALG.ES384) {
           verCfg = { engine: "Native WebCrypto" };
-          engine = verCfg.engine;
+          engine = "Native WebCrypto";
         } else {
           try {
-            verCfg = await resolveVerifierConfig({
+            const resolvedCfg = await resolveVerifierConfig({
               wasmBytes: opts.wasmBytes,
               forceWasm: opts.forceWasm,
               fetchFn: trackingFetch,
             });
-            engine = verCfg.engine;
+            verCfg = resolvedCfg;
+            engine = resolvedCfg.engine;
           } catch (e) {
             initErr = (e as Error).message;
           }
@@ -1517,6 +1589,8 @@ export async function resolveAndVerifyShlink(
             verRes = await verifyCardInline(env, {
               fetchFn: trackingFetch,
               jwks: opts.jwks,
+              jwksIssuer: opts.jwksIssuer,
+              allowedAlgs: allowedLinkedAlgs,
               expectedBindsSha256: expectedBindsBytes,
               wasmBytes: verCfg.wasmBytes,
               forceWasm: opts.forceWasm,
@@ -1619,6 +1693,8 @@ export async function resolveAndVerifyShlink(
         hashListAuth = await checkHashListedEnvelope(env, {
           fetchFn: trackingFetch,
           jwks: opts.jwks,
+          jwksIssuer: opts.jwksIssuer,
+          allowedBucketAlgs: opts.allowedBucketAlgs,
           wasmBytes: opts.wasmBytes,
           forceWasm: opts.forceWasm,
         });
@@ -1636,6 +1712,17 @@ export async function resolveAndVerifyShlink(
         } else if (hashListAuth.kind === "hash-listed-offline") {
           trust = {
             kind: "linked-hash-listed-offline",
+            trustLevel: "caution",
+            loud: false,
+            label: hashListAuth.label,
+            algName: hashListAuth.algName,
+            postQuantum: hashListAuth.postQuantum,
+            issuer: hashListAuth.issuer,
+            reason: hashListAuth.reason,
+          };
+        } else if (hashListAuth.kind === "hash-listed-unchecked") {
+          trust = {
+            kind: "linked-hash-listed-unchecked",
             trustLevel: "caution",
             loud: false,
             label: hashListAuth.label,

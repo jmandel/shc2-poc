@@ -143,6 +143,13 @@ pub fn parse_shlink_json<M: Mem>(
                 shl.label = s;
                 shl.has_label = true;
             }
+        } else if key == b"v" {
+            if !r.eat_null()? {
+                let v = r.parse_u64()?;
+                if v != 1 {
+                    return Err(malformed("shlink.v must be 1"));
+                }
+            }
         } else {
             return Err(malformed("unknown field in shlink object"));
         }
@@ -388,4 +395,73 @@ pub fn emit_shlink_json<M: Mem>(m: &mut M, out: &mut Buf, pool: &Buf, shl: &ShlI
         out.wjstr(m, pool.slice_ref(shl.label));
     }
     out.wb(m, b'}');
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::boxed::Box;
+    use std::vec;
+
+    struct SafeTestMem {
+        used: usize,
+    }
+
+    impl Mem for SafeTestMem {
+        fn take<T: Pod>(&mut self, n: usize) -> Option<&'static mut [T]> {
+            let slice = Box::leak(vec![T::default(); n].into_boxed_slice());
+            self.used += n * core::mem::size_of::<T>();
+            Some(slice)
+        }
+        fn used(&self) -> usize {
+            self.used
+        }
+    }
+
+    #[test]
+    fn parse_shlink_accepts_v_1_and_null_and_rejects_other_v() {
+        let key = "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA";
+
+        // v: 1 is accepted
+        let json_v1 = std::format!(
+            r#"{{"url":"https://shl.example.org/m/1","key":"{}","v":1,"flag":"L"}}"#,
+            key
+        );
+        let mut mem = SafeTestMem { used: 0 };
+        let mut pool = Buf::new(&mut mem, 256).unwrap();
+        let mut jr = JsonReader::new(json_v1.as_bytes());
+        let parsed = parse_shlink_json(&mut jr, &mut mem, &mut pool).expect("v: 1 should parse");
+        assert!(parsed.present);
+        assert_eq!(pool.slice_ref(parsed.url), b"https://shl.example.org/m/1");
+        assert_eq!(pool.slice_ref(parsed.flag), b"L");
+
+        // v: null is accepted
+        let json_null = std::format!(
+            r#"{{"url":"https://shl.example.org/m/2","key":"{}","v":null}}"#,
+            key
+        );
+        let mut jr2 = JsonReader::new(json_null.as_bytes());
+        let parsed2 = parse_shlink_json(&mut jr2, &mut mem, &mut pool).expect("v: null should parse");
+        assert!(parsed2.present);
+        assert_eq!(pool.slice_ref(parsed2.url), b"https://shl.example.org/m/2");
+
+        // v: 2 is rejected
+        let json_v2 = std::format!(
+            r#"{{"url":"https://shl.example.org/m/3","key":"{}","v":2}}"#,
+            key
+        );
+        let mut jr3 = JsonReader::new(json_v2.as_bytes());
+        let err = parse_shlink_json(&mut jr3, &mut mem, &mut pool).err().expect("v: 2 should fail");
+        assert_eq!(err.st, St::Malformed);
+        assert_eq!(err.msg, "shlink.v must be 1");
+
+        // v: 0 is rejected
+        let json_v0 = std::format!(
+            r#"{{"url":"https://shl.example.org/m/4","key":"{}","v":0}}"#,
+            key
+        );
+        let mut jr4 = JsonReader::new(json_v0.as_bytes());
+        let err0 = parse_shlink_json(&mut jr4, &mut mem, &mut pool).err().expect("v: 0 should fail");
+        assert_eq!(err0.st, St::Malformed);
+    }
 }

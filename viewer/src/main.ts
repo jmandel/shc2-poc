@@ -273,6 +273,8 @@ function hashListInspectBodyHtml(auth: HashListedAuthStatus, suppressPositive = 
   let hashBadge = "";
   if (auth.kind === "hash-listed-offline") {
     hashBadge = `<span class="crypto-badge crypto-badge-warn">offline</span>`;
+  } else if (auth.kind === "hash-listed-unchecked") {
+    hashBadge = `<span class="crypto-badge crypto-badge-warn">! ${esc(auth.reason)}</span>`;
   } else if (inRevoked || auth.kind === "hash-listed-revoked") {
     hashBadge = `<span class="crypto-badge crypto-badge-fail">✕ listed in revoked[]</span>`;
   } else if (inHashes && auth.kind === "hash-listed-ok" && !suppressPositive) {
@@ -285,7 +287,7 @@ function hashListInspectBodyHtml(auth: HashListedAuthStatus, suppressPositive = 
 
   const prefixPart = auth.hashHex.slice(0, auth.prefix.length);
   const restPart = auth.hashHex.slice(auth.prefix.length);
-  const algStr = typeof jwsHeader?.alg === "string" ? jwsHeader.alg : "ML-DSA-65";
+  const algStr = typeof jwsHeader?.alg === "string" ? jwsHeader.alg : auth.algName;
   const algDetail = [
     `<code>${esc(algStr)}</code>${sigBytes ? ` (${count.format(sigBytes)} B sig)` : ""}`,
     ...(kid ? [`<code>kid</code>: <code>${esc(kid)}</code>`] : []),
@@ -294,7 +296,9 @@ function hashListInspectBodyHtml(auth: HashListedAuthStatus, suppressPositive = 
 
   let payloadNote = "";
   if (payload) {
-    if (inRevoked || auth.kind === "hash-listed-revoked") {
+    if (auth.kind === "hash-listed-unchecked") {
+      payloadNote = `<span class="crypto-badge crypto-badge-warn">bucket signature unchecked (${count.format(hashes.length)} in bucket)</span>`;
+    } else if (inRevoked || auth.kind === "hash-listed-revoked") {
       payloadNote = `<span class="crypto-badge crypto-badge-fail">✕ card hash in revoked[] (${count.format(revoked.length)} revoked)</span>`;
     } else if (inHashes && auth.kind === "hash-listed-ok" && !suppressPositive) {
       payloadNote = `<span class="crypto-badge crypto-badge-ok">✓ card hash listed (${count.format(hashes.length)} in bucket)</span>`;
@@ -580,8 +584,8 @@ ${hashListInspectHtml(auth)}
 </div>`;
   }
 
-  // Hash-listed card: unreachable / offline (caution)
-  if (auth.kind === "hash-listed-offline") {
+  // Hash-listed card: unreachable / offline or unsupported bucket algorithm (caution)
+  if (auth.kind === "hash-listed-offline" || auth.kind === "hash-listed-unchecked") {
     return `<div class="trust-banner trust-warn" role="status" id="trust-banner">
 <div class="trust-main">
   <span class="trust-icon" aria-hidden="true">!</span>
@@ -637,6 +641,7 @@ function linkedFileBannerHtml(
   const outerHashList =
     auth.kind === "hash-listed-ok" ||
     auth.kind === "hash-listed-offline" ||
+    auth.kind === "hash-listed-unchecked" ||
     auth.kind === "hash-listed-failed" ||
     auth.kind === "hash-listed-revoked"
       ? auth

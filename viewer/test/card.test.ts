@@ -4,14 +4,17 @@ import { describe, expect, test } from "bun:test";
 import {
   CardError,
   CHECK_FAILED,
+  DEFAULT_ALLOWED_LINKED_ALGS,
   DEMO_CARDS,
   DEMO_ISSUER,
   DEMO_ISSUER_ES384_KID,
   DEMO_JWKS,
+  displayIssuer,
   ES384_VERIFIED_DETAIL,
   lastCard,
   loadBundle,
   loadRecord,
+  resolveAndVerifyShlink,
   SAMPLE_CARDS,
 } from "../src/load.ts";
 import { sha256Sync } from "../../src/sha256.ts";
@@ -22,9 +25,12 @@ const CYCLE_LOG_SHA256 = Uint8Array.from(CYCLE_LOG.sha256.match(/../g)!.map((h) 
 const FHIR_GENERIC = CODECS.find((c) => c.name === "fhir-generic")!;
 import { transformBundle } from "../src/transform.ts";
 import { analyse } from "../src/derive.ts";
-import { CHECK_BYTES, pack, parse } from "../../src/card.ts";
+import { AUTH_ALG, CHECK_BYTES, pack, packAuthHashCheck, packAuthInline, packInnerBody, parse } from "../../src/card.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toLinkText } from "../../src/transport.ts";
 import { encodeGenericWire } from "../../codecs/fhir-generic/wire.ts";
+import { computeSaltedCardHash, exportEcJwk, HASH_BUCKET_JWS_TYP, kidPrefix8, signCardInline } from "../../src/auth.ts";
+import { b64uEncode, encryptShlJwe } from "../../src/shl.ts";
+import { hex } from "../../src/host.ts";
 
 const sampleBundle = (name: string) => JSON.parse(new TextDecoder().decode(Bun.gunzipSync(Buffer.from(SAMPLES.find((s) => s.name === name)!.gz, "base64"))));
 const open = (digits: string) => loadBundle({ kind: "shc2", digits });
@@ -182,5 +188,331 @@ describe("offline ES384 inline-signed QR demo card", () => {
       expect(badRec.auth.postQuantum).toBe(false);
     }
     expect(badRec.bundle?.entry?.length).toBe(43);
+  });
+});
+
+describe("cryptographic agility & security hardening (P0/P1)", () => {
+  const miniBundle = {
+    resourceType: "Bundle" as const,
+    type: "collection",
+    entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0", birthDate: "1991-05-15" } }],
+  };
+  const miniInner = packInnerBody({
+    codec: { id: FHIR_GENERIC.id },
+    input: encodeGenericWire(miniBundle, { compress: "none", preserveIds: true }).payload,
+  });
+
+  test("displayIssuer strips only https:// and trailing /, never http://", () => {
+    expect(displayIssuer("https://clinic.example")).toBe("clinic.example");
+    expect(displayIssuer("HTTPS://clinic.example/")).toBe("clinic.example");
+    expect(displayIssuer("https://clinic.example/org///")).toBe("clinic.example/org");
+    expect(displayIssuer("http://evil.example")).toBe("http://evil.example");
+    expect(displayIssuer("HTTP://evil.example/")).toBe("HTTP://evil.example");
+    expect(displayIssuer("lab.smarthealth.cards")).toBe("lab.smarthealth.cards");
+  });
+
+  test("top-level inline card with unknown future alg_id=5 offline returns unsupported-alg (caution, not unreachable) without fetching WASM", async () => {
+    const futureCard = packAuthInline({
+      algId: 5,
+      keyRef: { kind: "iss-kid", iss: "future-clinic.example", kidPrefix: new Uint8Array(8).fill(0xab) },
+      sig: new Uint8Array(666).fill(0x55),
+      inner: miniInner,
+    });
+    let fetchCount = 0;
+    const offlineFetch = (async () => {
+      fetchCount++;
+      throw new Error("offline: network disabled");
+    }) as unknown as typeof fetch;
+
+    const prevLocation = (globalThis as any).location;
+    try {
+      // Simulate browser HTTP offline environment where loadVerifierWasm would try to fetch verify/ml-dsa-65.wasm
+      (globalThis as any).location = {
+        href: "https://viewer.example/view/",
+        origin: "https://viewer.example",
+      };
+      const rec = await loadRecord(
+        { kind: "shc2", digits: bytesToDigits(futureCard) },
+        { fetchFn: offlineFetch, forceWasm: true, useWorker: false },
+      );
+      expect(fetchCount).toBe(0);
+      expect(rec.auth.kind).toBe("signed-unchecked");
+      expect(rec.auth.trustLevel).toBe("caution");
+      expect(rec.auth.loud).toBe(false);
+      if (rec.auth.kind === "signed-unchecked") {
+        expect(rec.auth.status).toBe("unsupported-alg");
+        expect(rec.auth.algId).toBe(5);
+        expect(rec.auth.algName).toBe("alg-5");
+        expect(rec.auth.postQuantum).toBe(false);
+        expect(rec.auth.engine).toBeUndefined();
+      }
+      expect(rec.bundle).toEqual(miniBundle);
+    } finally {
+      (globalThis as any).location = prevLocation;
+    }
+  });
+
+  test("LoadOptions.allowedAlgs=[ML_DSA_65] rejects an ES384 inline card with unsupported-alg (caution) without touching network or WASM", async () => {
+    const card = DEMO_CARDS.find((c) => c.id === "childhood-vaccines-es384")!;
+    let fetchCount = 0;
+    const noFetch = (async () => {
+      fetchCount++;
+      throw new Error("should not fetch network or WASM");
+    }) as unknown as typeof fetch;
+
+    const prevLocation = (globalThis as any).location;
+    try {
+      (globalThis as any).location = {
+        href: "https://viewer.example/view/",
+        origin: "https://viewer.example",
+      };
+      const rec = await loadRecord(
+        { kind: "shc2", digits: card.cardBody },
+        { fetchFn: noFetch, allowedAlgs: [AUTH_ALG.ML_DSA_65], forceWasm: true, useWorker: false },
+      );
+      expect(fetchCount).toBe(0);
+      expect(rec.auth.kind).toBe("signed-unchecked");
+      expect(rec.auth.trustLevel).toBe("caution");
+      expect(rec.auth.loud).toBe(false);
+      if (rec.auth.kind === "signed-unchecked") {
+        expect(rec.auth.status).toBe("unsupported-alg");
+        expect(rec.auth.algId).toBe(AUTH_ALG.ES384);
+        expect(rec.auth.algName).toBe("ES384");
+        expect(rec.auth.engine).toBeUndefined();
+      }
+      expect(rec.bundle?.resourceType).toBe("Bundle");
+    } finally {
+      (globalThis as any).location = prevLocation;
+    }
+  });
+
+  test("resolveAndVerifyShlink defaults to PQ-only allowedLinkedAlgs, rejecting ES384 linked shc2 until caller opts in; future alg_id=5 returns unsupported-alg offline", async () => {
+    expect(DEFAULT_ALLOWED_LINKED_ALGS).toEqual([AUTH_ALG.ML_DSA_65]);
+
+    const ecPair = (await crypto.subtle.generateKey(
+      { name: "ECDSA", namedCurve: "P-384" },
+      true,
+      ["sign", "verify"],
+    )) as CryptoKeyPair;
+    const ecJwk = await exportEcJwk(ecPair.publicKey);
+    const kp8 = await kidPrefix8(ecJwk.kid!);
+    const issuer = "pq-policy-clinic.example";
+    const es384LinkedCard = await signCardInline({
+      card: miniInner,
+      privateKey: ecPair.privateKey,
+      algId: AUTH_ALG.ES384,
+      keyRef: { kind: "iss-kid", iss: issuer, kidPrefix: kp8 },
+      previewInnerBody: miniInner,
+    });
+    const futureLinkedCard = packAuthInline({
+      algId: 5,
+      keyRef: { kind: "iss-kid", iss: issuer, kidPrefix: kp8 },
+      sig: new Uint8Array(666).fill(0x5a),
+      inner: miniInner,
+    });
+
+    const shlKey = new Uint8Array(32).fill(0x21);
+    const shlKeyB64u = b64uEncode(shlKey);
+    const es384Jwe = await encryptShlJwe(es384LinkedCard, shlKey, "application/shc2");
+    const futureJwe = await encryptShlJwe(futureLinkedCard, shlKey, "application/shc2");
+
+    const fetchedUrls: string[] = [];
+    const customFetch = (async (input: RequestInfo | URL) => {
+      const url = (typeof input === "string" ? input : input instanceof URL ? input.href : input.url).split("?")[0]!;
+      fetchedUrls.push(url);
+      if (url === "https://shl.example/es384.jwe") return new Response(es384Jwe, { status: 200 });
+      if (url === "https://shl.example/future.jwe") return new Response(futureJwe, { status: 200 });
+      if (url === `https://${issuer}/.well-known/jwks.json`) {
+        return new Response(JSON.stringify({ keys: [ecJwk] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }) as typeof fetch;
+
+    const prevLocation = (globalThis as any).location;
+    try {
+      (globalThis as any).location = {
+        href: "https://viewer.example/view/",
+        origin: "https://viewer.example",
+      };
+
+      // 1. Default PQ-only policy rejects ES384 linked card with unsupported-alg (caution, NOT verified, NO WASM/JWKS fetch)
+      fetchedUrls.length = 0;
+      const defaultRes = await resolveAndVerifyShlink(
+        { url: "https://shl.example/es384.jwe", key: shlKeyB64u, flag: "U" },
+        { fetchFn: customFetch, innerRawBody: miniInner, forceWasm: true, useWorker: false },
+      );
+      expect(fetchedUrls).toEqual(["https://shl.example/es384.jwe"]);
+      expect(defaultRes.verifiedShc2).toBeNull();
+      expect(defaultRes.remoteShc2?.status).toBe("unsupported-alg");
+      expect(defaultRes.remoteShc2?.engine).toBeNull();
+      expect(defaultRes.resolvedFiles[0]!.trust.kind).toBe("linked-signed-unchecked");
+      expect(defaultRes.resolvedFiles[0]!.trust.trustLevel).toBe("caution");
+      expect(defaultRes.resolvedFiles[0]!.trust.loud).toBe(false);
+      expect(defaultRes.primaryBundle).toEqual(miniBundle);
+
+      // 2. Explicit opt-in with allowedLinkedAlgs: [ML_DSA_65, ES384] verifies ES384 linked card
+      fetchedUrls.length = 0;
+      const optInRes = await resolveAndVerifyShlink(
+        { url: "https://shl.example/es384.jwe", key: shlKeyB64u, flag: "U" },
+        {
+          fetchFn: customFetch,
+          jwks: { keys: [ecJwk] },
+          jwksIssuer: issuer,
+          allowedLinkedAlgs: [AUTH_ALG.ML_DSA_65, AUTH_ALG.ES384],
+          innerRawBody: miniInner,
+          useWorker: false,
+        },
+      );
+      expect(optInRes.verifiedShc2?.valid).toBe(true);
+      expect(optInRes.verifiedShc2?.status).toBe("ok");
+      expect(optInRes.verifiedShc2?.algName).toBe("ES384");
+      expect(optInRes.verifiedShc2?.engine).toBe("Native WebCrypto");
+      expect(optInRes.resolvedFiles[0]!.trust.kind).toBe("linked-signed-bound");
+      expect(optInRes.resolvedFiles[0]!.trust.trustLevel).toBe("positive");
+
+      // 3. Unknown future alg_id=5 linked card offline -> unsupported-alg (caution, NO WASM/JWKS fetch)
+      fetchedUrls.length = 0;
+      const futureRes = await resolveAndVerifyShlink(
+        { url: "https://shl.example/future.jwe", key: shlKeyB64u, flag: "U" },
+        { fetchFn: customFetch, innerRawBody: miniInner, forceWasm: true, useWorker: false },
+      );
+      expect(fetchedUrls).toEqual(["https://shl.example/future.jwe"]);
+      expect(futureRes.verifiedShc2).toBeNull();
+      expect(futureRes.remoteShc2?.status).toBe("unsupported-alg");
+      expect(futureRes.remoteShc2?.engine).toBeNull();
+      expect(futureRes.resolvedFiles[0]!.trust.kind).toBe("linked-signed-unchecked");
+      expect(futureRes.resolvedFiles[0]!.trust.trustLevel).toBe("caution");
+      expect(futureRes.resolvedFiles[0]!.trust.loud).toBe(false);
+    } finally {
+      (globalThis as any).location = prevLocation;
+    }
+
+    // 4. allowInsecureHttp defaults to false (rejects http:// SHL URL) and can be explicitly enabled
+    const httpFetch = (async () => new Response(es384Jwe, { status: 200 })) as unknown as typeof fetch;
+    await expect(
+      resolveAndVerifyShlink(
+        { url: "http://local-shl.example/es384.jwe", key: shlKeyB64u, flag: "U" },
+        { fetchFn: httpFetch, innerRawBody: miniInner, useWorker: false },
+      ),
+    ).rejects.toThrow(/https/i);
+    const httpAllowedRes = await resolveAndVerifyShlink(
+      { url: "http://local-shl.example/es384.jwe", key: shlKeyB64u, flag: "U" },
+      { fetchFn: httpFetch, allowInsecureHttp: true, innerRawBody: miniInner, useWorker: false },
+    );
+    expect(httpAllowedRes.primaryBundle).toEqual(miniBundle);
+  });
+
+  test("hash-listed bucket JWS with future alg ML-DSA-87 or disallowed allowedBucketAlgs returns caution unsupported-alg (NOT loud forgery)", async () => {
+    const salt = new Uint8Array(16).fill(0x99);
+    const hashHex = hex(await computeSaltedCardHash(salt, miniInner));
+    const prefix = hashHex.slice(0, 4);
+    const issuer = "future-bucket.example";
+    const cardBytes = packAuthHashCheck({ iss: issuer, salt, inner: miniInner });
+    const digits = bytesToDigits(cardBytes);
+
+    const enc = new TextEncoder();
+    const makeBucketJws = (alg: string) => {
+      const h = b64uEncode(enc.encode(JSON.stringify({ alg, typ: HASH_BUCKET_JWS_TYP, kid: "future-kid-1" })));
+      const p = b64uEncode(
+        enc.encode(
+          JSON.stringify({
+            iss: `https://${issuer}`,
+            prefix,
+            iat: Math.floor(Date.now() / 1000),
+            hashes: [hashHex],
+          }),
+        ),
+      );
+      const s = b64uEncode(new Uint8Array(4627).fill(0x33));
+      return `${h}.${p}.${s}`;
+    };
+
+    // 1. Future algorithm ML-DSA-87 in bucket JWS -> caution unsupported-alg (NOT loud bad-list-sig!)
+    const mlDsa87Jws = makeBucketJws("ML-DSA-87");
+    const futureBucketFetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url === `https://${issuer}/.well-known/shc2-hashes/${prefix}.json`) {
+        return new Response(JSON.stringify({ jws: mlDsa87Jws }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (url === `https://${issuer}/.well-known/jwks.json`) {
+        return new Response(JSON.stringify(DEMO_JWKS), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response("Not Found", { status: 404 });
+    }) as typeof fetch;
+
+    const recFuture = await loadRecord(
+      { kind: "shc2", digits },
+      { fetchFn: futureBucketFetch, jwks: DEMO_JWKS, jwksIssuer: issuer, useWorker: false },
+    );
+    expect(recFuture.auth.kind).toBe("hash-listed-unchecked");
+    expect(recFuture.auth.trustLevel).toBe("caution");
+    expect(recFuture.auth.loud).toBe(false);
+    if (recFuture.auth.kind === "hash-listed-unchecked") {
+      expect(recFuture.auth.status).toBe("unsupported-alg");
+      expect(recFuture.auth.algName).toBe("ML-DSA-87");
+      expect(recFuture.auth.label).toContain(issuer);
+    }
+    expect(recFuture.bundle).toEqual(miniBundle);
+
+    // 2. ML-DSA-65 bucket disallowed by caller's allowedBucketAlgs: ["ML-DSA-87"] -> caution unsupported-alg (without WASM)
+    const mlDsa65Jws = makeBucketJws("ML-DSA-65");
+    const policyBucketFetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url === `https://${issuer}/.well-known/shc2-hashes/${prefix}.json`) {
+        return new Response(JSON.stringify({ jws: mlDsa65Jws }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }) as typeof fetch;
+
+    const recDisallowed = await loadRecord(
+      { kind: "shc2", digits },
+      {
+        fetchFn: policyBucketFetch,
+        jwks: DEMO_JWKS,
+        jwksIssuer: issuer,
+        allowedBucketAlgs: ["ML-DSA-87"],
+        useWorker: false,
+      },
+    );
+    expect(recDisallowed.auth.kind).toBe("hash-listed-unchecked");
+    expect(recDisallowed.auth.trustLevel).toBe("caution");
+    expect(recDisallowed.auth.loud).toBe(false);
+    if (recDisallowed.auth.kind === "hash-listed-unchecked") {
+      expect(recDisallowed.auth.status).toBe("unsupported-alg");
+      expect(recDisallowed.auth.engine).toBeUndefined();
+    }
+    expect(recDisallowed.bundle).toEqual(miniBundle);
+
+    // 3. Linked hash-listed application/shc2 with future alg ML-DSA-87 -> caution linked-hash-listed-unchecked
+    const shlKey = new Uint8Array(32).fill(0x44);
+    const linkedHlJwe = await encryptShlJwe(cardBytes, shlKey, "application/shc2");
+    const linkedBucketFetch = (async (input: RequestInfo | URL) => {
+      const url = (typeof input === "string" ? input : input instanceof URL ? input.href : input.url).split("?")[0]!;
+      if (url === "https://shl.example/hl-future.jwe") return new Response(linkedHlJwe, { status: 200 });
+      return futureBucketFetch(input);
+    }) as typeof fetch;
+    const linkedHlRes = await resolveAndVerifyShlink(
+      { url: "https://shl.example/hl-future.jwe", key: b64uEncode(shlKey), flag: "U" },
+      { fetchFn: linkedBucketFetch, jwks: DEMO_JWKS, jwksIssuer: issuer, useWorker: false },
+    );
+    expect(linkedHlRes.resolvedFiles[0]!.trust.kind).toBe("linked-hash-listed-unchecked");
+    expect(linkedHlRes.resolvedFiles[0]!.trust.trustLevel).toBe("caution");
+    expect(linkedHlRes.resolvedFiles[0]!.trust.loud).toBe(false);
+    expect(linkedHlRes.resolvedFiles[0]!.hashListAuth?.kind).toBe("hash-listed-unchecked");
+    if (linkedHlRes.resolvedFiles[0]!.hashListAuth?.kind === "hash-listed-unchecked") {
+      expect(linkedHlRes.resolvedFiles[0]!.hashListAuth.status).toBe("unsupported-alg");
+    }
   });
 });

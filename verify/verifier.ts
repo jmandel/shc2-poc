@@ -5,6 +5,7 @@
 // #![no_std] Rust WASM verifier (`verify/ml-dsa-65.wasm`), verified against its
 // pinned SHA-256 digest before execution.
 
+import { AUTH_ALG, ES384_PK_BYTES, ES384_SIG_BYTES } from "../src/card.ts";
 import { hex, sha256 } from "../src/host.ts";
 import { auditWasm } from "../src/wasm-audit.ts";
 
@@ -16,6 +17,53 @@ export const ML_DSA_65_SIG_BYTES = 3309;
 /** Pinned SHA-256 (lowercase hex) of `verify/ml-dsa-65.wasm`. */
 export const ML_DSA_65_WASM_SHA256 =
   "66bde220bd708bdaadaa94b00fdd19e9f2dc9a20bf6781359e68af2e7974f826";
+
+/** Maximum linear memory pages allowed for VERIFY-ABI v0.1 WASM verifiers (256 pages = 16 MiB). */
+export const VERIFIER_MAX_MEMORY_PAGES = 256;
+
+export interface VerifierDescriptor {
+  algId: number;
+  name: string;
+  postQuantum: boolean;
+  pkBytes: number;
+  sigBytes: number;
+  wasmSha256?: string;
+  wasmPath?: string;
+}
+
+/** Table-driven verifier metadata registry keyed by signed-card `alg_id`. */
+export const VERIFIER_REGISTRY: ReadonlyMap<number, VerifierDescriptor> = new Map<
+  number,
+  VerifierDescriptor
+>([
+  [
+    AUTH_ALG.ML_DSA_65,
+    {
+      algId: AUTH_ALG.ML_DSA_65,
+      name: "ML-DSA-65",
+      postQuantum: true,
+      pkBytes: ML_DSA_65_PK_BYTES,
+      sigBytes: ML_DSA_65_SIG_BYTES,
+      wasmSha256: ML_DSA_65_WASM_SHA256,
+      wasmPath: "verify/ml-dsa-65.wasm",
+    },
+  ],
+  [
+    AUTH_ALG.ES384,
+    {
+      algId: AUTH_ALG.ES384,
+      name: "ES384",
+      postQuantum: false,
+      pkBytes: ES384_PK_BYTES,
+      sigBytes: ES384_SIG_BYTES,
+    },
+  ],
+]);
+
+/** Looks up verifier metadata by signed-card `alg_id`, or `undefined` if not registered. */
+export function getVerifierDescriptor(algId: number): VerifierDescriptor | undefined {
+  return VERIFIER_REGISTRY.get(algId);
+}
 
 export const VERIFY_STATUS = {
   VALID: 0,
@@ -47,10 +95,14 @@ function b64uEncode(bytes: Uint8Array): string {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+function isWebCryptoDataError(err: unknown): boolean {
+  return Boolean(err && typeof err === "object" && (err as { name?: unknown }).name === "DataError");
+}
+
 /**
  * Attempts native WebCrypto ML-DSA-65 verification.
- * Returns `true`/`false` if native WebCrypto supports ML-DSA-65,
- * or `null` if the runtime does not support ML-DSA-65 natively.
+ * Returns `true`/`false` if native WebCrypto supports ML-DSA-65 (including `false` on `DataError`
+ * for malformed key or signature bytes), or `null` if the runtime does not support ML-DSA-65 natively.
  */
 export async function verifyMlDsa65Native(
   publicKeyBytes: Uint8Array,
@@ -70,7 +122,8 @@ export async function verifyMlDsa65Native(
       false,
       ["verify"],
     );
-  } catch {
+  } catch (rawErr) {
+    if (isWebCryptoDataError(rawErr)) return false;
     try {
       key = await crypto.subtle.importKey(
         "jwk",
@@ -79,13 +132,15 @@ export async function verifyMlDsa65Native(
         false,
         ["verify"],
       );
-    } catch {
+    } catch (jwkErr) {
+      if (isWebCryptoDataError(jwkErr)) return false;
       return null;
     }
   }
   try {
     return await crypto.subtle.verify({ name: "ML-DSA-65" }, key, signature, message);
-  } catch {
+  } catch (verifyErr) {
+    if (isWebCryptoDataError(verifyErr)) return false;
     return null;
   }
 }
@@ -113,7 +168,7 @@ export async function verifyMlDsa65WasmStatus(
   let module = compiledCache.get(digest);
   if (!module) {
     if (!opts?.skipAudit) {
-      const audit = auditWasm(wasmBytes, { mode: "verifier", maxMemoryPages: 1024 });
+      const audit = auditWasm(wasmBytes, { mode: "verifier", maxMemoryPages: VERIFIER_MAX_MEMORY_PAGES });
       if (audit.violations.length > 0) {
         throw new Error(`ML-DSA-65 verifier WASM failed audit: ${audit.violations[0]}`);
       }

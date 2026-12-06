@@ -1,10 +1,26 @@
 // The experimental codec registry: id -> module, always checked against the pinned SHA-256 recorded in registry.json.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type CodecRef } from "./card.ts";
+import {
+  isReservedHashCodecId,
+  RESERVED_HASH_CODEC_ID_MAX,
+  RESERVED_HASH_CODEC_ID_MIN,
+  type CodecRef,
+} from "./card.ts";
 import { hex, sha256 } from "./host.ts";
 
 export const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
+const DIGEST_ALG_RE = /^[a-z0-9][a-z0-9-]{1,31}$/;
+const DIGEST_HEX_RE = /^[0-9a-f]{64,}$/;
+const KNOWN_DIGEST_HEX_LEN: Record<string, number> = {
+  sha256: 64,
+  "sha3-256": 64,
+  "blake3-256": 64,
+  sha384: 96,
+  "sha3-384": 96,
+  sha512: 128,
+  "sha3-512": 128,
+};
 
 export interface RegistryEntry {
   id: number;
@@ -12,6 +28,8 @@ export interface RegistryEntry {
   module: string;
   /** Mandatory pinned SHA-256 of the module bytes (64 lowercase hex characters). */
   sha256: string;
+  /** Optional multi-algorithm digest pins (e.g., `{ sha256, "sha3-256", "blake3-256" }`). */
+  digests?: Record<string, string>;
   canonical?: boolean;
   format?: string;
   summary: string;
@@ -30,6 +48,11 @@ export function validateRegistryEntry(raw: unknown): RegistryEntry {
   if (typeof c.id !== "number" || !Number.isInteger(c.id) || c.id < 1) {
     throw new Error(`invalid registry entry id: ${String(c.id)}`);
   }
+  if (isReservedHashCodecId(c.id)) {
+    throw new Error(
+      `codec id ${c.id} is reserved for future hash-addressed algorithms (${RESERVED_HASH_CODEC_ID_MIN}..${RESERVED_HASH_CODEC_ID_MAX})`,
+    );
+  }
   if (typeof c.name !== "string" || c.name.length === 0) {
     throw new Error(`codec ${c.id}: missing required name`);
   }
@@ -40,6 +63,27 @@ export function validateRegistryEntry(raw: unknown): RegistryEntry {
     throw new Error(
       `codec ${c.id} (${c.name}): missing or invalid sha256 pin (expected 64 lowercase hex characters)`,
     );
+  }
+  if (c.digests !== undefined) {
+    if (!c.digests || typeof c.digests !== "object" || Array.isArray(c.digests)) {
+      throw new Error(`codec ${c.id} (${c.name}): digests must be a plain object`);
+    }
+    for (const [alg, digestVal] of Object.entries(c.digests as Record<string, unknown>)) {
+      if (!DIGEST_ALG_RE.test(alg)) {
+        throw new Error(`codec ${c.id} (${c.name}): invalid digest algorithm name "${alg}"`);
+      }
+      if (typeof digestVal !== "string" || !DIGEST_HEX_RE.test(digestVal) || digestVal.length % 2 !== 0) {
+        throw new Error(
+          `codec ${c.id} (${c.name}): invalid digest for "${alg}" (expected even-length lowercase hex >= 64 chars)`,
+        );
+      }
+      const expectedLen = KNOWN_DIGEST_HEX_LEN[alg];
+      if (expectedLen !== undefined && digestVal.length !== expectedLen) {
+        throw new Error(
+          `codec ${c.id} (${c.name}): invalid "${alg}" digest length (expected ${expectedLen} hex chars, got ${digestVal.length})`,
+        );
+      }
+    }
   }
   return c as unknown as RegistryEntry;
 }

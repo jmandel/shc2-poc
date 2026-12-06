@@ -10,7 +10,7 @@ A codec returning card contents ([`spec/codec-abi.md`](codec-abi.md#4-card-conte
 
 | Field | Type | Required | Rule |
 |---|---|---|---|
-| `url` | `string` | Yes | HTTPS endpoint serving a direct compact JWE (when `flag` contains `"U"`) or a SMART Health Links manifest (otherwise). |
+| `url` | `string` | Yes | **HTTPS-only** (`https://`) endpoint serving a direct compact JWE (when `flag` contains `"U"`) or a SMART Health Links manifest (otherwise). Production readers MUST reject plaintext `http://` and non-HTTPS schemes before issuing any request to prevent recipient leakage and SSRF (local/development overrides require explicit out-of-band host configuration). |
 | `key` | `string` | Yes | 43-character unpadded base64url encoding of the 32-byte (256-bit) AES-256-GCM decryption key. Readers MUST verify the decoded key is exactly 32 bytes. |
 | `exp` | `number` | No | Unix timestamp (seconds). If present and `now > exp`, readers MUST refuse to resolve the link. |
 | `flag` | `string` | No | SMART Health Links flags: `"U"` = direct single-file `GET`; `"L"` = long-term; `"P"` = passcode required on manifest `POST`. |
@@ -58,20 +58,22 @@ Readers classify decrypted files by the lowercase base media type (stripping any
 
 Static-hostable with zero server logic (ideal for static sites, object storage, and CDNs):
 
-1. Append `recipient=<encodeURIComponent(recipient)>` to `shlink.url` (using `&` if `url` already contains `?`, otherwise `?`).
-2. Issue `GET` to the resulting URL.
-3. Decrypt the response body as a single compact JWE and classify it using `header.cty`.
+1. Verify `shlink.url` uses the `https://` scheme (production readers MUST reject plaintext `http://` and non-HTTPS schemes).
+2. Append `recipient=<encodeURIComponent(recipient)>` to `shlink.url` (using `&` if `url` already contains `?`, otherwise `?`).
+3. Issue `GET` to the resulting URL.
+4. Decrypt the response body as a single compact JWE and classify it using `header.cty`.
 
 ### 3.2 Manifest mode (`flag` does not contain `"U"`)
 
 Supports passcodes (`P`), long-term links (`L`), multi-file payloads, and legacy `application/fhir+json` sibling fallbacks:
 
-1. If `shlink.flag` includes `"P"` and no passcode was supplied, fail immediately without sending a request.
-2. Issue `POST shlink.url` with `content-type: application/json` and JSON body `{ "recipient": "<recipient>", "passcode"?: "<passcode>" }`.
-3. Parse the JSON response requiring a `files` array of manifest entries `{ contentType: string, location?: string, embedded?: string }`.
-4. For each entry in `files` (preserving manifest order):
+1. Verify `shlink.url` uses the `https://` scheme (production readers MUST reject plaintext `http://` and non-HTTPS schemes).
+2. If `shlink.flag` includes `"P"` and no passcode was supplied, fail immediately without sending a request.
+3. Issue `POST shlink.url` with `content-type: application/json` and JSON body `{ "recipient": "<recipient>", "passcode"?: "<passcode>" }`.
+4. Parse the JSON response requiring a `files` array of manifest entries `{ contentType: string, location?: string, embedded?: string }`.
+5. For each entry in `files` (preserving manifest order):
    - If `embedded` is a non-empty string, use it directly as the compact JWE.
-   - Otherwise, resolve `location` (absolute `http(s)://` URL or relative to `shlink.url`) and fetch the compact JWE via `GET`.
+   - Otherwise, resolve `location` (absolute `https://` URL or relative path resolved against `shlink.url`) and verify the resolved URL uses the `https://` scheme — production readers MUST reject plaintext `http://` and non-HTTPS `entry.location` URLs to prevent recipient leakage and SSRF — then fetch the compact JWE via `GET`.
    - Decrypt the JWE, determine its effective content type (Section 3.3), enforce the `zip: "DEF"` prohibition for `application/shc2`, and classify the file.
 
 > **Deployment note:** Manifest `POST` resolution is fully specified and implemented in the reader (`src/shl.ts` and `viewer/src/load.ts`), and is covered by automated tests. It is **not** demonstrated live on the static GitHub Pages site (`https://lab.smarthealth.cards/`), which can only serve static `GET` responses (Direct `U`-flag mode).
@@ -102,10 +104,20 @@ To bind a remote signed `application/shc2` card to the scanned card that carried
    ```text
    expected_bound_sha256 = SHA-256(scanned_card_body)   // 32 raw bytes
    ```
-3. For each decrypted `application/shc2` file with a signed-card wrapper (`0x80 0x00 0x02`), the reader verifies BOTH the cryptographic signature AND that `bind_kind === 0x01` with `binds_sha256 === expected_bound_sha256` **before** running the remote card's codec.
+3. For each decrypted `application/shc2` file with a signed-card wrapper (`0x80 0x00 0x02`), the reader verifies BOTH the cryptographic signature (using a post-quantum-only algorithm policy by default — see Section 4.1) AND that `bind_kind === 0x01` with `binds_sha256 === expected_bound_sha256` **before** running the remote card's codec.
 4. If the signature is valid and `binds_sha256` matches, the linked record is a **bound linked record** (positive trust label). If the signature is valid but `bind_kind === 0x00` or `binds_sha256` differs, the linked record MUST be shown with loud untrusted treatment: `"Signed by <iss>, but not issued for this card"` ([`spec/reader.md`](reader.md#2-trust-states-and-label-wording-d2)).
 
 If a decrypted `application/shc2` file carries a hash-listed wrapper (`0x80 0x00 0x01`), the reader runs the full hash-list check ([`spec/auth.md`](auth.md#25-verification--revocation-rules)) before decoding it. If it is unsigned, the reader labels it `"Unsigned linked record"`.
+
+### 4.1 Post-quantum-only default for linked `application/shc2`
+
+Because linked `application/shc2` records travel over HTTPS rather than inside a single QR symbol, they have no QR size constraint. Readers SHOULD enforce a post-quantum-only algorithm policy by default (`allowedLinkedAlgs: [AUTH_ALG.ML_DSA_65]`, [`spec/auth.md`](auth.md#32-algorithm-agility-alg_id)) rather than accepting classical transitional `ES384` signatures on linked records.
+
+### 4.2 Revoking hash-listed link-only cards
+
+Because `binds_sha256 = SHA-256(scanned_card_body)` commits only to the inner `card_body` (excluding any outer `0x80 0x00 0x01` hash-listed wrapper), an adversary who strips a revoked hash-listed wrapper from a scanned link-only card obtains an unsigned card carrying the same `shlink` whose bound remote `application/shc2` record still satisfies `binds_sha256`.
+
+Therefore, to revoke a linked record, the issuer **MUST** disable or delete the hosted JWE or manifest at `shlink.url` (not merely mark the outer hash-listed card revoked in its hash bucket). *(If envelope-level binding to the outer authenticated wrapper were ever desired in a future protocol revision, a new self-delimiting `bind_kind = 0x02` tag could commit to the outer envelope bytes.)*
 
 ## 5. Bounded inflate & host-policy limits
 

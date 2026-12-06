@@ -4,20 +4,26 @@ import {
   akpPubKeyFromJwk,
   computePreviewBinding,
   computeSaltedCardHash,
+  DEFAULT_ALLOWED_BUCKET_ALGS,
+  DEFAULT_ALLOWED_LINKED_ALGS,
   ecPubKeyBytesFromJwk,
   exportAkpJwk,
   exportEcJwk,
   findJwkForKeyRef,
+  findJwksForKeyRef,
   HASH_BUCKET_JWS_TYP,
   jwkThumbprint,
   keyHint8,
   kidPrefix8,
+  MAX_KEY_CANDIDATES,
+  normalizeIssUrl,
   signCardInline,
   signHashBucket,
   verifyCardInline,
   verifyCardOnlineHashBucket,
   verifyEs384,
   verifyHashBucket,
+  type AkpJwk,
   type EcJwk,
   type HashBucketPayload,
   type Jwks,
@@ -1042,7 +1048,223 @@ describe("ES384 (AUTH_ALG.ES384 = 4, ECDSA P-384 / SHA-384 — classical transit
     );
     const es384BucketRes = await verifyHashBucket(`${h}.${p}.${b64uEncode(sig)}`, mixedJwks, "0".repeat(64));
     expect(es384BucketRes.valid).toBe(false);
-    expect(es384BucketRes.status).toBe("bad-list-sig");
+    expect(es384BucketRes.status).toBe("unsupported-alg");
     expect(es384BucketRes.reason).toMatch(/unsupported bucket JWS alg/);
+  });
+});
+
+describe("Security hardening & cryptographic agility (HTTPS-only iss, kidPrefix8, multi-candidate JWKS, bucket alg agility)", () => {
+  test("rejects http:// MITM downgrade in normalizeIssUrl, parseEnvelope, and verifyHashBucket", async () => {
+    expect(normalizeIssUrl("issuer.example.org")).toBe("https://issuer.example.org");
+    expect(normalizeIssUrl("https://issuer.example.org/shc2/")).toBe("https://issuer.example.org/shc2");
+    expect(() => normalizeIssUrl("http://issuer.example.org")).toThrow();
+    expect(() => normalizeIssUrl("/relative/path")).toThrow();
+    expect(() => normalizeIssUrl("attacker@issuer.example.org")).toThrow();
+
+    // Wire-level http:// in hash-listed card is rejected by parseEnvelope
+    const innerBody = packInnerBody({ codec: { id: 1 }, input: new Uint8Array([1, 2, 3]) });
+    const badIssBytes = new TextEncoder().encode("http://issuer.example.org");
+    const salt = new Uint8Array(16).fill(0x44);
+    const body = new Uint8Array(4 + badIssBytes.length + 16 + innerBody.length);
+    body[0] = 0x80;
+    body[1] = 0x00;
+    body[2] = 0x01;
+    body[3] = badIssBytes.length;
+    body.set(badIssBytes, 4);
+    body.set(salt, 4 + badIssBytes.length);
+    body.set(innerBody, 4 + badIssBytes.length + 16);
+    const { sha256Sync } = await import("./sha256.ts");
+    const wire = new Uint8Array([...body, ...sha256Sync(body).subarray(0, 2)]);
+    expect(() => parseEnvelope(wire)).toThrow(/scheme/);
+
+    // Bucket JWS with payload.iss = "http://..." is rejected both with and without expectedIss
+    const issuer = await generateIssuer("hospital.example.org");
+    const hashHex = hex(await computeSaltedCardHash(salt, innerBody));
+    const prefix = hashHex.slice(0, 4);
+    const httpIssJws = await signHashBucket(
+      { iss: "http://hospital.example.org", prefix, iat: 1_700_000_000, hashes: [hashHex] },
+      issuer.kp.privateKey,
+      issuer.kid,
+    );
+    const resWithExpected = await verifyHashBucket(httpIssJws, issuer.jwks, hashHex, {
+      expectedIss: "hospital.example.org",
+    });
+    expect(resWithExpected.valid).toBe(false);
+    expect(resWithExpected.status).toBe("bad-list-sig");
+    expect(resWithExpected.reason).toMatch(/HTTPS issuer/);
+
+    const resWithoutExpected = await verifyHashBucket(httpIssJws, issuer.jwks, hashHex);
+    expect(resWithoutExpected.valid).toBe(false);
+    expect(resWithoutExpected.status).toBe("bad-list-sig");
+    expect(resWithoutExpected.reason).toMatch(/HTTPS issuer/);
+
+    // Explicit baseUrl override (e.g. local dev server http://127.0.0.1:8787) still works for verifyCardOnlineHashBucket
+    const card = packAuthHashCheck({ iss: issuer.iss, salt, inner: innerBody });
+    const validBucketJws = await signHashBucket(
+      { iss: `https://${issuer.iss}`, prefix, iat: 1_700_000_000, hashes: [hashHex] },
+      issuer.kp.privateKey,
+      issuer.kid,
+    );
+    const localFetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "http://127.0.0.1:8787/.well-known/jwks.json") {
+        return new Response(JSON.stringify(issuer.jwks), { status: 200 });
+      }
+      if (url === `http://127.0.0.1:8787/.well-known/shc2-hashes/${prefix}.json`) {
+        return new Response(JSON.stringify({ jws: validBucketJws }), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+    const localRes = await verifyCardOnlineHashBucket(card, {
+      baseUrl: "http://127.0.0.1:8787",
+      fetchFn: localFetch,
+    });
+    expect(localRes.valid).toBe(true);
+    expect(localRes.status).toBe("ok");
+  });
+
+  test("kidPrefix8 unconditionally hashes UTF-8(kid) via SHA-256: distinguishes similar prefixes and handles 13-char kids", async () => {
+    const p2026 = await kidPrefix8("hospital-prod-2026");
+    const p2027 = await kidPrefix8("hospital-prod-2027");
+    expect(p2026.length).toBe(8);
+    expect(p2027.length).toBe(8);
+    expect(hex(p2026)).not.toBe(hex(p2027));
+
+    // 13-char kid (13 % 4 === 1) previously crashed b64uDecode; now hashes cleanly
+    const p13 = await kidPrefix8("key-2026-0001");
+    expect(p13.length).toBe(8);
+    const expected13 = new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode("key-2026-0001")),
+    ).slice(0, 8);
+    expect(p13).toEqual(expected13);
+
+    // Base64url thumbprint kid also uses SHA-256(UTF-8(kid))[0..8] unconditionally
+    const thumbKid = "u3q7YJubKG_sKHB9sIxERd5se5A5hlPHLT00yYhG_4U";
+    const expectedThumb = new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(thumbKid)),
+    ).slice(0, 8);
+    expect(await kidPrefix8(thumbKid)).toEqual(expectedThumb);
+  });
+
+  test("multi-candidate key lookup resolves colliding kidPrefix8 and filters use/key_ops", async () => {
+    const issuer1 = await generateIssuer("clinic.example.org");
+    const issuer2 = await generateIssuer("clinic.example.org");
+    const ec1 = await generateEs384Issuer("clinic.example.org");
+    const ec2 = await generateEs384Issuer("clinic.example.org");
+    const card = { codec: { id: 1 }, input: new Uint8Array([5, 6, 7, 8]) };
+
+    // Two ML-DSA-65 JWKs share the exact same kid (simulating kidPrefix8 collision); second key signs
+    const sharedKid = "shared-kid-2026";
+    const jwk1: AkpJwk = { ...issuer1.jwk, kid: sharedKid };
+    const jwk2: AkpJwk = { ...issuer2.jwk, kid: sharedKid };
+    const badPubJwk: AkpJwk = { kty: "AKP", alg: "ML-DSA-65", pub: "not-valid-length", use: "sig", kid: sharedKid };
+    const collidingJwks: Jwks = { keys: [badPubJwk, jwk1, jwk2] };
+
+    const keyRef = { kind: "iss-kid" as const, iss: "clinic.example.org", kidPrefix: await kidPrefix8(sharedKid) };
+    const found = await findJwksForKeyRef(collidingJwks, keyRef, AUTH_ALG.ML_DSA_65);
+    expect(found.length).toBe(3);
+    expect(MAX_KEY_CANDIDATES).toBe(4);
+
+    const signedBy2 = await signCardInline({
+      card,
+      privateKey: issuer2.kp.privateKey,
+      keyRef,
+    });
+    const okRes = await verifyCardInline(signedBy2, { jwks: collidingJwks, wasmBytes, forceWasm: true });
+    expect(okRes.valid).toBe(true);
+    expect(okRes.status).toBe("ok");
+    expect(okRes.kid).toBe(sharedKid);
+
+    // Same collision test for ES384
+    const ecSharedKid = "ec-shared-kid";
+    const ecKeyRef = { kind: "iss-kid" as const, iss: "clinic.example.org", kidPrefix: await kidPrefix8(ecSharedKid) };
+    const ecCollidingJwks: Jwks = {
+      keys: [
+        { ...ec1.jwk, kid: ecSharedKid },
+        { ...ec2.jwk, kid: ecSharedKid },
+      ],
+    };
+    const esSignedBy2 = await signCardInline({
+      card,
+      algId: AUTH_ALG.ES384,
+      privateKey: ec2.kp.privateKey,
+      keyRef: ecKeyRef,
+    });
+    const esOk = await verifyCardInline(esSignedBy2, { jwks: ecCollidingJwks });
+    expect(esOk.valid).toBe(true);
+    expect(esOk.status).toBe("ok");
+    expect(esOk.kid).toBe(ecSharedKid);
+
+    // use: "enc" and key_ops: ["encrypt"] keys MUST be ignored
+    const encOnlyAkp: AkpJwk = { ...issuer2.jwk, kid: sharedKid, use: "enc" };
+    const encryptOpsAkp: AkpJwk = { ...issuer2.jwk, kid: sharedKid, use: "sig", key_ops: ["encrypt"] };
+    const verifyOpsAkp: AkpJwk = { ...issuer2.jwk, kid: sharedKid, use: "sig", key_ops: ["verify"] };
+
+    expect(
+      await findJwksForKeyRef({ keys: [encOnlyAkp, encryptOpsAkp] }, keyRef, AUTH_ALG.ML_DSA_65),
+    ).toEqual([]);
+    const encOnlyRes = await verifyCardInline(signedBy2, { jwks: { keys: [encOnlyAkp, encryptOpsAkp] } });
+    expect(encOnlyRes.valid).toBe(false);
+    expect(encOnlyRes.status).toBe("key-not-found");
+
+    const verifyOpsRes = await verifyCardInline(signedBy2, { jwks: { keys: [encOnlyAkp, verifyOpsAkp] } });
+    expect(verifyOpsRes.valid).toBe(true);
+    expect(verifyOpsRes.status).toBe("ok");
+
+    // Hash bucket also ignores use: "enc" / key_ops: ["encrypt"] keys
+    const bucketJws = await signHashBucket(
+      { iss: "https://clinic.example.org", prefix: "0000", iat: 1_700_000_000, hashes: ["0".repeat(64)] },
+      issuer2.kp.privateKey,
+      sharedKid,
+    );
+    const encBucket = await verifyHashBucket(bucketJws, { keys: [encOnlyAkp, encryptOpsAkp] }, "0".repeat(64));
+    expect(encBucket.valid).toBe(false);
+    expect(encBucket.status).toBe("bad-list-sig");
+    expect(encBucket.reason).toMatch(/no matching ML-DSA-65 key/);
+  });
+
+  test("verifyHashBucket enforces allowedBucketAlgs (unsupported-alg) and never throws on malformed JWK pub", async () => {
+    expect(DEFAULT_ALLOWED_BUCKET_ALGS).toEqual(["ML-DSA-65"]);
+    expect(DEFAULT_ALLOWED_LINKED_ALGS).toEqual([AUTH_ALG.ML_DSA_65]);
+
+    const issuer = await generateIssuer("hospital.example.org");
+    const hashHex = "0".repeat(64);
+    const payload = { iss: `https://${issuer.iss}`, prefix: "0000", iat: 1_700_000_000, hashes: [hashHex] };
+
+    // Unknown future PQ alg "ML-DSA-87" with valid typ returns status: "unsupported-alg"
+    const ml87Jws = await signRawJws(
+      { alg: "ML-DSA-87", typ: HASH_BUCKET_JWS_TYP, kid: issuer.kid },
+      payload,
+      issuer.kp.privateKey,
+    );
+    const rMl87 = await verifyHashBucket(ml87Jws, issuer.jwks, hashHex);
+    expect(rMl87.valid).toBe(false);
+    expect(rMl87.status).toBe("unsupported-alg");
+    expect(rMl87.kid).toBe(issuer.kid);
+
+    // Valid ML-DSA-65 bucket disallowed by caller's allowedBucketAlgs returns status: "unsupported-alg"
+    const validJws = await signHashBucket(payload, issuer.kp.privateKey, issuer.kid);
+    const rDisallowed = await verifyHashBucket(validJws, issuer.jwks, hashHex, {
+      allowedBucketAlgs: ["ML-DSA-87"],
+    });
+    expect(rDisallowed.valid).toBe(false);
+    expect(rDisallowed.status).toBe("unsupported-alg");
+
+    // Malformed JWK pub returns status: "bad-list-sig" cleanly (never throws!)
+    const badJwks: Jwks = {
+      keys: [{ kty: "AKP", alg: "ML-DSA-65", pub: "AAAA", use: "sig", kid: issuer.kid }],
+    };
+    const rBadPub = await verifyHashBucket(validJws, badJwks, hashHex);
+    expect(rBadPub.valid).toBe(false);
+    expect(rBadPub.status).toBe("bad-list-sig");
+    expect(rBadPub.reason).toMatch(/invalid ML-DSA-65 JWK public key/);
+
+    const badB64Jwks: Jwks = {
+      keys: [{ kty: "AKP", alg: "ML-DSA-65", pub: "not+valid+b64u!", use: "sig", kid: issuer.kid }],
+    };
+    const rBadB64 = await verifyHashBucket(validJws, badB64Jwks, hashHex);
+    expect(rBadB64.valid).toBe(false);
+    expect(rBadB64.status).toBe("bad-list-sig");
+    expect(rBadB64.reason).toMatch(/invalid ML-DSA-65 JWK public key/);
   });
 });

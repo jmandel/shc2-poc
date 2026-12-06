@@ -16,6 +16,7 @@ import {
   ES384_PK_BYTES,
   ES384_SIG_BYTES,
   isPostQuantumAlg,
+  isReservedHashCodecId,
   pack,
   packAuthHashCheck,
   packAuthInline,
@@ -23,14 +24,19 @@ import {
   packInnerBody,
   parse,
   parseEnvelope,
+  parseInnerBody,
+  RESERVED_HASH_CODEC_ID_MAX,
+  RESERVED_HASH_CODEC_ID_MIN,
+  validateWireIss,
   type KeyRef,
 } from "./card.ts";
+import { validateRegistryEntry } from "./registry.ts";
 import { sha256Sync } from "./sha256.ts";
 
 describe("unsigned cards (v0.1 backward compatibility)", () => {
   test("single-byte and multi-byte LEB128 codec IDs round-trip identically", () => {
     const input = new Uint8Array([1, 2, 3, 4, 5]);
-    for (const id of [1, 7, 127, 128, 300, 16383, 16384, 1_000_000]) {
+    for (const id of [1, 7, 119, 128, 300, 16383, 16384, 1_000_000]) {
       const packed = pack({ codec: { id }, input });
       expect(parse(packed)).toEqual({ codec: { id }, input });
       const env = parseEnvelope(packed);
@@ -342,5 +348,204 @@ describe("signed card wrapper (0x80 0x00 0x02)", () => {
     expect(env.auth.sig).toEqual(sig);
     expect(env.auth.sigInput).toEqual(buildInlineSigInput(AUTH_ALG.ES384, keyRef, rawBody));
     expect(env.inner.rawBody).toEqual(rawBody);
+  });
+});
+
+describe("cryptographic agility & wire hardening (reserved IDs, ULEB128, wire iss, registry digests)", () => {
+  const withCheck = (body: Uint8Array) =>
+    new Uint8Array([...body, ...sha256Sync(body).subarray(0, CHECK_BYTES)]);
+
+  test("rejects reserved hash-addressed codec IDs 120..127 on pack & parse, while allowing 119 and 128", () => {
+    expect(RESERVED_HASH_CODEC_ID_MIN).toBe(120);
+    expect(RESERVED_HASH_CODEC_ID_MAX).toBe(127);
+    expect(isReservedHashCodecId(119)).toBe(false);
+    expect(isReservedHashCodecId(128)).toBe(false);
+
+    const input = new Uint8Array([0xaa, 0xbb]);
+    for (const allowed of [119, 128]) {
+      const packed = pack({ codec: { id: allowed }, input });
+      expect(parse(packed)).toEqual({ codec: { id: allowed }, input });
+      expect(parseEnvelope(packed).inner.codec).toEqual({ id: allowed });
+    }
+
+    for (let id = 120; id <= 127; id++) {
+      expect(isReservedHashCodecId(id)).toBe(true);
+      expect(() => packInnerBody({ codec: { id }, input })).toThrow(/reserved for future hash-addressed/);
+      expect(() => pack({ codec: { id }, input })).toThrow(/reserved for future hash-addressed/);
+
+      // Crafted wire bytes with reserved codec ID (1-byte LEB128)
+      const rawBody = new Uint8Array([id, 0xaa, 0xbb]);
+      expect(() => parseInnerBody(rawBody)).toThrow(/reserved for future hash-addressed/);
+      const wireCard = withCheck(rawBody);
+      expect(() => parse(wireCard)).toThrow(/reserved for future hash-addressed/);
+      expect(() => parseEnvelope(wireCard)).toThrow(/reserved for future hash-addressed/);
+    }
+  });
+
+  test("rejects ULEB128 values exceeding Number.MAX_SAFE_INTEGER while allowing MAX_SAFE_INTEGER", () => {
+    // Number.MAX_SAFE_INTEGER (2^53 - 1) fits in 8 LEB128 bytes with final byte 0x0f
+    const maxSafeCard = pack({ codec: { id: Number.MAX_SAFE_INTEGER }, input: new Uint8Array([1]) });
+    expect(parse(maxSafeCard).codec).toEqual({ id: Number.MAX_SAFE_INTEGER });
+
+    // 2^53 = 16 * 128^7 -> 8-byte ULEB128: [0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x10]
+    const overflowBody = new Uint8Array([0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x10, 0x01]);
+    expect(() => parseInnerBody(overflowBody)).toThrow(/safe integer/);
+    expect(() => parse(withCheck(overflowBody))).toThrow(/safe integer/);
+    expect(() => parseEnvelope(withCheck(overflowBody))).toThrow(/safe integer/);
+
+    // Max 8-byte ULEB128 (2^56 - 1)
+    const max8ByteBody = new Uint8Array([0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f, 0x01]);
+    expect(() => parseInnerBody(max8ByteBody)).toThrow(/safe integer/);
+  });
+
+  test("validateWireIss rejects insecure/malformed issuers on both pack and wire parse", () => {
+    const enc = new TextEncoder();
+    const inner = { codec: { id: 1 }, input: new Uint8Array([1, 2, 3]) };
+    const rawBody = packInnerBody(inner);
+    const salt = new Uint8Array(16).fill(0x11);
+    const kidPrefix = new Uint8Array(8).fill(0x22);
+    const sig = new Uint8Array(16).fill(0x33);
+
+    const alwaysInvalid = [
+      "",
+      "http://evil.example.org",
+      "HTTP://evil.example.org/path",
+      "ftp://files.example.org",
+      "/relative/path",
+      "attacker@trusted.example.org",
+      "trusted.example.org?foo=1",
+      "trusted.example.org#frag",
+      "trusted.example.org\\evil",
+      "trusted.example.org/a/../b",
+      "trusted.example.org/.",
+      "trusted.example.org/..",
+      "trusted.example.org/a/./b",
+      "trusted.example.org/a//b",
+      "trusted.example.org/bad space",
+      "trusted.example.org/\x00null",
+      "trusted.example.org/\r\n",
+      "a".repeat(256),
+    ];
+
+    for (const badIss of alwaysInvalid) {
+      expect(() => validateWireIss(badIss, { allowHttpsScheme: false })).toThrow();
+      expect(() => validateWireIss(badIss, { allowHttpsScheme: true })).toThrow();
+      expect(() => packAuthHashCheck({ iss: badIss, salt, inner })).toThrow();
+      expect(() => encodeKeyRef({ kind: "iss-kid", iss: badIss, kidPrefix })).toThrow();
+    }
+
+    // Scheme and trailing slash are accepted when packing (allowHttpsScheme: true),
+    // but rejected on wire bytes (allowHttpsScheme: false).
+    expect(validateWireIss("https://issuer.example.org/shc2/", { allowHttpsScheme: true })).toBe(
+      "issuer.example.org/shc2",
+    );
+    expect(() => validateWireIss("https://issuer.example.org", { allowHttpsScheme: false })).toThrow();
+    expect(() => validateWireIss("issuer.example.org/", { allowHttpsScheme: false })).toThrow();
+
+    // Wire-level parseEnvelope rejects crafted hash-listed and signed cards carrying malicious iss_utf8
+    const wireInvalid = [
+      "http://evil.example.org",
+      "https://issuer.example.org",
+      "issuer.example.org/",
+      "/relative",
+      "a@b.example.org",
+      "host.example.org?q=1",
+      "host.example.org#frag",
+      "host.example.org/a/../b",
+      "host.example.org/\t",
+    ];
+
+    for (const badWireIss of wireInvalid) {
+      const issBytes = enc.encode(badWireIss);
+      // Crafted hash-listed card (0x80 0x00 0x01)
+      const hlBody = new Uint8Array(4 + issBytes.length + 16 + rawBody.length);
+      hlBody[0] = ENVELOPE_SENTINEL_0;
+      hlBody[1] = ENVELOPE_SENTINEL_1;
+      hlBody[2] = ENVELOPE_HASH_LISTED;
+      hlBody[3] = issBytes.length;
+      hlBody.set(issBytes, 4);
+      hlBody.set(salt, 4 + issBytes.length);
+      hlBody.set(rawBody, 4 + issBytes.length + 16);
+      expect(() => parseEnvelope(withCheck(hlBody))).toThrow();
+
+      // Crafted signed card (0x80 0x00 0x02) with key_ref 0x00 (iss-kid)
+      const sigBody = new Uint8Array(6 + issBytes.length + 8 + 1 + 1 + sig.length + rawBody.length);
+      let p = 0;
+      sigBody[p++] = ENVELOPE_SENTINEL_0;
+      sigBody[p++] = ENVELOPE_SENTINEL_1;
+      sigBody[p++] = ENVELOPE_SIGNED;
+      sigBody[p++] = AUTH_ALG.ML_DSA_65;
+      sigBody[p++] = 0x00; // iss-kid
+      sigBody[p++] = issBytes.length;
+      sigBody.set(issBytes, p);
+      p += issBytes.length;
+      sigBody.set(kidPrefix, p);
+      p += 8;
+      sigBody[p++] = BIND_NONE;
+      sigBody[p++] = sig.length;
+      sigBody.set(sig, p);
+      p += sig.length;
+      sigBody.set(rawBody, p);
+      expect(() => parseEnvelope(withCheck(sigBody))).toThrow();
+    }
+  });
+
+  test("validateRegistryEntry rejects reserved codec IDs 120..127 and validates optional digests", () => {
+    const sha256Hex = "a".repeat(64);
+    const sha384Hex = "b".repeat(96);
+    const sha512Hex = "c".repeat(128);
+
+    // Valid entry with optional multi-algorithm digests
+    const valid = validateRegistryEntry({
+      id: 1,
+      name: "demo",
+      module: "demo.wasm",
+      sha256: sha256Hex,
+      digests: {
+        sha256: sha256Hex,
+        "sha3-256": sha256Hex,
+        "blake3-256": sha256Hex,
+        sha384: sha384Hex,
+        "sha3-384": sha384Hex,
+        sha512: sha512Hex,
+        "sha3-512": sha512Hex,
+      },
+      summary: "test",
+    });
+    expect(valid.digests?.["blake3-256"]).toBe(sha256Hex);
+
+    // Reserved codec IDs 120..127 rejected in registry
+    for (let id = 120; id <= 127; id++) {
+      expect(() =>
+        validateRegistryEntry({ id, name: "bad", module: "bad.wasm", sha256: sha256Hex, summary: "test" }),
+      ).toThrow(/reserved for future hash-addressed/);
+    }
+
+    // Invalid digests rejected
+    for (const badDigests of [
+      null,
+      [],
+      "not-an-object",
+      { SHA256: sha256Hex }, // uppercase alg name
+      { "x": sha256Hex }, // too short alg name
+      { sha256: sha256Hex.toUpperCase() }, // uppercase hex
+      { sha256: "a".repeat(62) }, // too short
+      { sha256: "a".repeat(65) }, // odd length
+      { sha256: "a".repeat(96) }, // wrong length for sha256
+      { "blake3-256": "a".repeat(128) }, // wrong length for blake3-256
+      { sha384: "b".repeat(64) }, // wrong length for sha384
+      { sha512: "c".repeat(96) }, // wrong length for sha512
+    ]) {
+      expect(() =>
+        validateRegistryEntry({
+          id: 2,
+          name: "demo",
+          module: "demo.wasm",
+          sha256: sha256Hex,
+          digests: badDigests,
+          summary: "test",
+        }),
+      ).toThrow(/digest/);
+    }
   });
 });
