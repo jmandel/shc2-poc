@@ -11,7 +11,7 @@ import {
 import { DOMAIN_PRESETS, FHIR_GENERIC_WASM_SHA256, GENERIC_PRESETS } from "./src/generated/presets.ts";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import { pack } from "../src/card.ts";
-import { hex, sha256 } from "../src/host.ts";
+import { encodeCodec, hex, sha256 } from "../src/host.ts";
 import { measureExtensions } from "../site/extensions.ts";
 
 const extsPromise = measureExtensions();
@@ -21,28 +21,9 @@ async function makeDomainEncoder(codecName: string) {
   const ext = exts.find((e) => e.name === codecName);
   if (!ext) throw new Error(`Missing measured extension: ${codecName}`);
   const mod = await WebAssembly.compile(ext.wasmRaw);
-  const dec = new TextDecoder();
-  const encUtf8 = new TextEncoder();
 
-  return (model: unknown): Uint8Array => {
-    const inst = new WebAssembly.Instance(mod, {});
-    const ex = inst.exports as {
-      memory: WebAssembly.Memory;
-      shc_alloc: (n: number) => number;
-      shc_encode: (p: number, n: number) => number;
-    };
-    const inp = encUtf8.encode(JSON.stringify(model));
-    const ptr = ex.shc_alloc(Math.max(inp.length, 1)) >>> 0;
-    if (inp.length) new Uint8Array(ex.memory.buffer, ptr, inp.length).set(inp);
-    const rec = ex.shc_encode(ptr, inp.length) >>> 0;
-    const dv = new DataView(ex.memory.buffer);
-    const status = dv.getInt32(rec, true);
-    const outPtr = dv.getUint32(rec + 4, true);
-    const outLen = dv.getUint32(rec + 8, true);
-    const bytes = new Uint8Array(ex.memory.buffer, outPtr, outLen).slice();
-    if (status !== 0) {
-      throw new Error(`${codecName}.wasm shc_encode failed: ${dec.decode(bytes)}`);
-    }
+  return async (model: unknown): Promise<Uint8Array> => {
+    const { bytes } = await encodeCodec(mod, model);
     return pack({ codec: { sha256: ext.sha256Bytes }, input: bytes });
   };
 }
@@ -239,8 +220,6 @@ describe("compose computeBudgetAnalysis live wiring", () => {
     const wasmRaw = new Uint8Array(readFileSync(`${import.meta.dir}/../codecs/fhir-generic/fhir-generic.wasm`));
     expect(hex(await sha256(wasmRaw))).toBe(FHIR_GENERIC_WASM_SHA256);
     const mod = await WebAssembly.compile(wasmRaw);
-    const te = new TextEncoder();
-    const td = new TextDecoder();
 
     // Realistic Bundle with high-entropy generated narrative XHTML + server meta that pushes over V22-L even under Zstd-19
     const uniqueLines = Array.from(
@@ -273,24 +252,9 @@ describe("compose computeBudgetAnalysis live wiring", () => {
       ],
     };
 
-    const encodeGeneric = (m: unknown) => {
+    const encodeGeneric = async (m: unknown) => {
       const prepared = prepareBundle(m as any, { preserveIds: false }).bundle;
-      const inp = te.encode(JSON.stringify(prepared));
-      const inst = new WebAssembly.Instance(mod, {});
-      const ex = inst.exports as {
-        memory: WebAssembly.Memory;
-        shc_alloc: (n: number) => number;
-        shc_encode: (p: number, n: number) => number;
-      };
-      const ptr = ex.shc_alloc(Math.max(inp.length, 1)) >>> 0;
-      new Uint8Array(ex.memory.buffer, ptr, inp.length).set(inp);
-      const rec = ex.shc_encode(ptr, inp.length) >>> 0;
-      const dv = new DataView(ex.memory.buffer);
-      const status = dv.getInt32(rec, true);
-      const outPtr = dv.getUint32(rec + 4, true);
-      const outLen = dv.getUint32(rec + 8, true);
-      const bytes = new Uint8Array(ex.memory.buffer, outPtr, outLen).slice();
-      if (status !== 0) throw new Error(`fhir-generic.wasm shc_encode failed: ${td.decode(bytes)}`);
+      const { bytes } = await encodeCodec(mod, prepared);
       return pack({ codec: { id: 1 }, input: bytes });
     };
 

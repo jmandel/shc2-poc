@@ -6,10 +6,9 @@
 import { describe, expect, test } from "bun:test";
 import { deflateRawSync } from "node:zlib";
 import { pack, parse } from "../../src/card.ts";
-import { hex, runCodec, sha256 } from "../../src/host.ts";
+import { callCodecExport, hex, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
 import { bytesToDigits, digitsToBytes, toQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
-import { decodeInput, encodeModel, loadModule, loadWasmBytes, readCodecInfo, ST } from "./codec-host.ts";
 import {
   CGM_PROVENANCE_TAG,
   CGM_SUMMARY_SYSTEM,
@@ -20,10 +19,14 @@ import {
   type CgmRecord,
 } from "./model.ts";
 
-const wasmBytes = await loadWasmBytes();
-const wasmMod = await loadModule();
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+const wasmBytes = new Uint8Array(await Bun.file(new URL("./cgm-agp.wasm", import.meta.url)).arrayBuffer());
+const wasmMod = await WebAssembly.compile(wasmBytes);
 const wasmSha = await sha256(wasmBytes);
 const wasmShaHex = hex(wasmSha);
+
+const encodeModel = (modelJson: string) => callCodecExport(wasmMod, "shc_encode", modelJson);
+const decodeInput = (input: Uint8Array) => callCodecExport(wasmMod, "shc_decode", input);
 
 const EXAMPLE_NAMES = [
   "libre-14d",
@@ -148,7 +151,7 @@ describe("static audit (CODEC-ABI v0.2)", () => {
   });
 
   test("shc_info() returns exact CODEC-ABI v0.2 metadata from static .rodata", async () => {
-    const info = await readCodecInfo(wasmBytes);
+    const info = await readCodecInfo(wasmMod);
     expect(info).toEqual({
       abi: "0.2",
       name: "cgm-agp",
@@ -182,7 +185,7 @@ describe("showcase samples: 100% lossless round-trip & benchmarks", () => {
       expect(validateCgmRecord(rec)).toEqual([]);
 
       // 1. Encode model -> compact codec bytes
-      const encRes = encodeModel(wasmMod, JSON.stringify(rec));
+      const encRes = await encodeModel(JSON.stringify(rec));
       expect(encRes.status).toBe(ST.OK);
       expect(encRes.bytes.length).toBeGreaterThan(0);
       expect(encRes.bytes.length).toBeLessThanOrEqual(4096);
@@ -206,7 +209,7 @@ describe("showcase samples: 100% lossless round-trip & benchmarks", () => {
       }
 
       // 5. Decode via official host runCodec()
-      const run = await runCodec(wasmBytes, parsed.input);
+      const run = await runCodec(wasmMod, parsed.input);
       const bundle = run.bundle;
       expect(bundle.resourceType).toBe("Bundle");
       expect(bundle.type).toBe("collection");
@@ -261,7 +264,7 @@ describe("showcase samples: 100% lossless round-trip & benchmarks", () => {
       // 8. Verify canonicality: decoded output -> CgmRecord -> shc_encode gives identical bytes
       const extracted = fromBundle(JSON.parse(run.text), rec.nominalIntervalMin);
       expect(extracted).toEqual(rec);
-      const reenc = encodeModel(wasmMod, JSON.stringify(extracted));
+      const reenc = await encodeModel(JSON.stringify(extracted));
       expect(reenc.status).toBe(ST.OK);
       expect(reenc.bytes).toEqual(encRes.bytes);
 
@@ -336,9 +339,9 @@ describe("edge cases", () => {
       nominalIntervalMin: 5,
       readings: [{ time: "2024-02-29T12:00+00:00", mgdl: 100 }],
     };
-    const e = encodeModel(wasmMod, JSON.stringify(rec));
+    const e = await encodeModel(JSON.stringify(rec));
     expect(e.status).toBe(ST.OK);
-    const run = await runCodec(wasmBytes, e.bytes);
+    const run = await runCodec(wasmMod, e.bytes);
     expect(run.bundle.entry[0].resource).toEqual({ resourceType: "Patient", id: "0" });
     expect(run.bundle.entry.some((x: any) => x.resource.resourceType === "Device")).toBe(false);
     assertSummaryMatches(run.bundle, rec);
@@ -371,9 +374,9 @@ describe("edge cases", () => {
       patient: rec.patient,
       utcOffset: rec.utcOffset,
     });
-    const e = encodeModel(wasmMod, scrambledJson);
+    const e = await encodeModel(scrambledJson);
     expect(e.status).toBe(ST.OK);
-    const run = await runCodec(wasmBytes, e.bytes);
+    const run = await runCodec(wasmMod, e.bytes);
     expect(fromBundle(run.bundle, 15)).toEqual(rec);
     assertSummaryMatches(run.bundle, rec);
   });
@@ -390,9 +393,9 @@ describe("edge cases", () => {
           { time: `2024-08-01T00:09:59${utcOffset}`, mgdl: 102 },
         ],
       };
-      const e = encodeModel(wasmMod, JSON.stringify(rec));
+      const e = await encodeModel(JSON.stringify(rec));
       expect(e.status).toBe(ST.OK);
-      const run = await runCodec(wasmBytes, e.bytes);
+      const run = await runCodec(wasmMod, e.bytes);
       expect(fromBundle(run.bundle, 5)).toEqual(rec);
     }
   });
@@ -408,16 +411,16 @@ describe("edge cases", () => {
         key: "short-test-key",
       },
     };
-    const e = encodeModel(wasmMod, JSON.stringify(rec));
+    const e = await encodeModel(JSON.stringify(rec));
     expect(e.status).toBe(ST.OK);
-    const run = await runCodec(wasmBytes, e.bytes);
+    const run = await runCodec(wasmMod, e.bytes);
     expect(run.text.startsWith('{"bundle":{"resourceType":"Bundle"')).toBe(true);
     expect(run.shlink).toEqual(rec.shlink);
     expect(fromBundle(JSON.parse(run.text), 5)).toEqual(rec);
     assertSummaryMatches(run.bundle, rec);
   });
 
-  test("shlink rejects malformed JSON & non-canonical wire encodings cleanly", () => {
+  test("shlink rejects malformed JSON & non-canonical wire encodings cleanly", async () => {
     const base = {
       utcOffset: "+00:00",
       timePrecision: "minute",
@@ -433,12 +436,12 @@ describe("edge cases", () => {
       JSON.stringify({ ...base, shlink: { url: "https://example.org/a", key: "abc", extra: "x" } }),
     ];
     for (const s of badJson) {
-      expect(encodeModel(wasmMod, s).status).toBe(ST.MALFORMED);
+      expect((await encodeModel(s)).status).toBe(ST.MALFORMED);
     }
 
     // Non-canonical wire: https:// without SHL_FLAG_HTTPS bit set
     // bare has [MAGIC_V1, 0x00 (empty pool), flags, ...rest]
-    const bare = encodeModel(wasmMod, JSON.stringify(base)).bytes;
+    const bare = (await encodeModel(JSON.stringify(base))).bytes;
     const enc = new TextEncoder();
     const rawPool = (...strs: string[]) => {
       const parts: number[] = [];
@@ -455,7 +458,7 @@ describe("edge cases", () => {
       3,
       ...enc.encode("key"),
     ]);
-    expect(decodeInput(wasmMod, nonCanonHttps).status).toBe(ST.MALFORMED);
+    expect((await decodeInput(nonCanonHttps)).status).toBe(ST.MALFORMED);
 
     // Non-canonical wire: 43-char canonical base64url key without SHL_FLAG_RAW_KEY32 bit
     const b64Key = "Y2dtLWFncC0yMDI2LWxpYnJlMTRkLW1sZHNhNjUtayE";
@@ -468,7 +471,7 @@ describe("edge cases", () => {
       43,
       ...enc.encode(b64Key),
     ]);
-    expect(decodeInput(wasmMod, nonCanonKey).status).toBe(ST.MALFORMED);
+    expect((await decodeInput(nonCanonKey)).status).toBe(ST.MALFORMED);
 
     // Reserved sflags bit set
     const badSflags = new Uint8Array([
@@ -480,7 +483,7 @@ describe("edge cases", () => {
       3,
       ...enc.encode("key"),
     ]);
-    expect(decodeInput(wasmMod, badSflags).status).toBe(ST.MALFORMED);
+    expect((await decodeInput(badSflags)).status).toBe(ST.MALFORMED);
 
     // Extra unconsumed string in pool -> MALFORMED
     const extraPool = new Uint8Array([
@@ -488,7 +491,7 @@ describe("edge cases", () => {
       ...rawPool("extra"),
       ...bare.subarray(2),
     ]);
-    expect(decodeInput(wasmMod, extraPool).status).toBe(ST.MALFORMED);
+    expect((await decodeInput(extraPool)).status).toBe(ST.MALFORMED);
 
     // Reserved pool mode 3 -> UNSUPPORTED
     const badPoolMode = new Uint8Array([
@@ -498,36 +501,36 @@ describe("edge cases", () => {
       0x00,
       ...bare.subarray(2),
     ]);
-    expect(decodeInput(wasmMod, badPoolMode).status).toBe(ST.UNSUPPORTED);
+    expect((await decodeInput(badPoolMode)).status).toBe(ST.UNSUPPORTED);
   });
 });
 
 describe("malformed, corrupted, truncated, and fuzz inputs (0 WASM traps)", () => {
   test("header version & truncation checks", async () => {
     const rec = await loadExample("clinic-3d-compact");
-    const valid = encodeModel(wasmMod, JSON.stringify(rec)).bytes;
+    const valid = (await encodeModel(JSON.stringify(rec))).bytes;
 
     // Empty input
-    expect(decodeInput(wasmMod, new Uint8Array()).status).toBe(ST.MALFORMED);
+    expect((await decodeInput(new Uint8Array())).status).toBe(ST.MALFORMED);
     // Version 0 -> MALFORMED
     const v0 = valid.slice();
     v0[0] = 0x00;
-    expect(decodeInput(wasmMod, v0).status).toBe(ST.MALFORMED);
+    expect((await decodeInput(v0)).status).toBe(ST.MALFORMED);
     // Version 2 -> UNSUPPORTED
     const v2 = valid.slice();
     v2[0] = 0x02;
-    expect(decodeInput(wasmMod, v2).status).toBe(ST.UNSUPPORTED);
+    expect((await decodeInput(v2)).status).toBe(ST.UNSUPPORTED);
     // Trailing zero byte -> non-canonical -> MALFORMED
     const padded = new Uint8Array(valid.length + 1);
     padded.set(valid);
-    expect(decodeInput(wasmMod, padded).status).toBe(ST.MALFORMED);
+    expect((await decodeInput(padded)).status).toBe(ST.MALFORMED);
     // Flip predictor bit in structured header flags -> non-canonical -> MALFORMED
     const poolHdr = valid[1]!;
     const poolLen = poolHdr === 0 ? 0 : (poolHdr & 0x3f);
     const flagsOff = 2 + poolLen; // valid for clinic-3d-compact whose poolLen < 63
     const badPred = valid.slice();
     badPred[flagsOff]! ^= 0x02;
-    expect(decodeInput(wasmMod, badPred).status).toBe(ST.MALFORMED);
+    expect((await decodeInput(badPred)).status).toBe(ST.MALFORMED);
 
     // Every truncation of the packed SHA-256 card is rejected by the card's 2-byte SHA-256 check
     const packedCard = pack({ codec: { sha256: wasmSha }, input: valid });
@@ -539,39 +542,39 @@ describe("malformed, corrupted, truncated, and fuzz inputs (0 WASM traps)", () =
     // (any prefix that decodes as ST.OK is a valid canonical encoding of a different series)
     for (let len = 0; len < valid.length; len++) {
       const sub = valid.subarray(0, len);
-      const res = decodeInput(wasmMod, sub);
+      const res = await decodeInput(sub);
       if (len < 13) {
         expect(res.status).toBe(ST.MALFORMED);
       } else if (res.status === ST.OK) {
         const b = JSON.parse(res.text);
-        const re = encodeModel(wasmMod, JSON.stringify(fromBundle(b, rec.nominalIntervalMin)));
+        const re = await encodeModel(JSON.stringify(fromBundle(b, rec.nominalIntervalMin)));
         expect(re.status).toBe(ST.OK);
         expect(re.bytes).toEqual(sub);
       } else {
         expect([ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
       }
     }
-  });
+  }, 30000);
 
   test("single-byte mutations across a valid card: zero traps, any accepted card is canonical", async () => {
     const rec = await loadExample("clinic-3d-compact");
-    const valid = encodeModel(wasmMod, JSON.stringify(rec)).bytes;
+    const valid = (await encodeModel(JSON.stringify(rec))).bytes;
     for (let i = 0; i < valid.length; i += 7) {
       const mut = valid.slice();
       mut[i] ^= 0x5a;
-      const d = decodeInput(wasmMod, mut);
+      const d = await decodeInput(mut);
       if (d.status === ST.OK) {
         const b = JSON.parse(d.text);
-        const re = encodeModel(wasmMod, JSON.stringify(fromBundle(b, rec.nominalIntervalMin)));
+        const re = await encodeModel(JSON.stringify(fromBundle(b, rec.nominalIntervalMin)));
         expect(re.status).toBe(ST.OK);
         expect(re.bytes).toEqual(mut);
       } else {
         expect([ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(d.status);
       }
     }
-  });
+  }, 30000);
 
-  test("500 deterministic random-byte fuzz inputs never trap", () => {
+  test("500 deterministic random-byte fuzz inputs never trap", async () => {
     let seed = 0x12345678;
     const nextByte = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -581,15 +584,15 @@ describe("malformed, corrupted, truncated, and fuzz inputs (0 WASM traps)", () =
       const len = k % 256;
       const buf = new Uint8Array(len);
       for (let i = 0; i < len; i++) buf[i] = nextByte();
-      const res = decodeInput(wasmMod, buf);
+      const res = await decodeInput(buf);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
       // Also fuzz shc_encode with arbitrary bytes
-      const eres = encodeModel(wasmMod, new TextDecoder().decode(buf));
+      const eres = await encodeModel(new TextDecoder().decode(buf));
       expect([ST.MALFORMED, ST.LIMIT]).toContain(eres.status);
     }
-  });
+  }, 30000);
 
-  test("shc_encode rejects invalid CgmRecord JSON cleanly", () => {
+  test("shc_encode rejects invalid CgmRecord JSON cleanly", async () => {
     const badInputs = [
       "{}",
       "[]",
@@ -610,7 +613,7 @@ describe("malformed, corrupted, truncated, and fuzz inputs (0 WASM traps)", () =
       JSON.stringify({ utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 5, readings: [{ time: "2024-08-01T00:00+00:00", mgdl: 100 }] }) + " trailing",
     ];
     for (const s of badInputs) {
-      const res = encodeModel(wasmMod, s);
+      const res = await encodeModel(s);
       expect(res.status).toBe(ST.MALFORMED);
     }
   });

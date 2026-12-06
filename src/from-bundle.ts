@@ -90,6 +90,37 @@ const TEXT_ENCODER = new TextEncoder();
 export const CODEC_PROVENANCE_SYSTEM = "https://lab.smarthealth.cards/CodeSystem/codec-provenance";
 export const NARRATIVE_LINK_EXT_URL = "http://hl7.org/fhir/StructureDefinition/narrativeLink";
 
+/** Clinical resource types whose subject/patient ownership is verified by single-patient domain codecs. */
+export const CLINICAL_SUBJECT_RESOURCE_TYPES: ReadonlySet<string> = new Set([
+  "Observation",
+  "Goal",
+  "Condition",
+  "AllergyIntolerance",
+  "MedicationStatement",
+  "MedicationRequest",
+  "Immunization",
+  "Procedure",
+  "DeviceUseStatement",
+  "Consent",
+  "Flag",
+  "Composition",
+]);
+
+/** Validated single-patient scope metadata for a FHIR Bundle. */
+export interface SinglePatientScopeOk {
+  ok: true;
+  primaryPatient?: IndexedBundleEntry;
+  subjectKey?: string;
+}
+
+/** Result of checking whether a FHIR Bundle is strictly single-patient scoped. */
+export type SinglePatientScopeResult =
+  | SinglePatientScopeOk
+  | {
+      ok: false;
+      reason: string;
+    };
+
 /** Type guard for plain JSON objects. */
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -738,4 +769,403 @@ export function extractHumanName(
     ...(family ? { family } : {}),
     ...(given && given.length > 0 ? { given } : {}),
   };
+}
+
+/** Returns the standard FHIR R4 patient-reference property name (`"patient"` or `"subject"`) for a resource type. */
+function getSubjectFieldName(resourceType: string): "patient" | "subject" {
+  if (
+    resourceType === "AllergyIntolerance" ||
+    resourceType === "Immunization" ||
+    resourceType === "Consent" ||
+    resourceType === "Device"
+  ) {
+    return "patient";
+  }
+  return "subject";
+}
+
+/** Reads the subject/patient reference property from a FHIR resource without mutating it. */
+function getSubjectRef(res: FhirResource): { field: "patient" | "subject"; ref: unknown } {
+  const rt = typeof res.resourceType === "string" ? res.resourceType : "";
+  const primaryField = getSubjectFieldName(rt);
+  if (res[primaryField] !== undefined) {
+    return { field: primaryField, ref: res[primaryField] };
+  }
+  if (rt !== "Device") {
+    const altField = primaryField === "patient" ? "subject" : "patient";
+    if (res[altField] !== undefined) {
+      return { field: altField, ref: res[altField] };
+    }
+  }
+  return { field: primaryField, ref: undefined };
+}
+
+/** Extracts an explicit FHIR resource type from a reference string (e.g. `"Group/1"` or `"https://…/Location/2"`). */
+function extractExplicitRefType(refStr: string): string | undefined {
+  const stripped = refStr.trim().replace(/\/_history\/[^/?#]+$/, "");
+  const m = stripped.match(/(?:^|\/)([A-Z][A-Za-z0-9]+)\/[^/?#]+(?:[?#].*)?$/);
+  return m ? m[1] : undefined;
+}
+
+/** Normalizes an external reference string for equality comparisons without collapsing distinct server URLs. */
+function normalizeExternalRef(refStr: string): string {
+  return refStr.trim().replace(/\/_history\/[^/?#]+$/, "");
+}
+
+/** Extracts a declared FHIR `Reference.type` resource type name (if present). */
+function extractDeclaredRefType(ref: Record<string, unknown>): string | undefined {
+  if (typeof ref.type !== "string") return undefined;
+  const trimmed = ref.type.trim();
+  if (!trimmed) return undefined;
+  const slashIdx = trimmed.lastIndexOf("/");
+  return slashIdx >= 0 ? trimmed.slice(slashIdx + 1) : trimmed;
+}
+
+/** Returns true if a `Reference.identifier` matches any identifier on the bundled `Patient` resource. */
+function matchesPatientIdentifier(patientRes: FhirResource, refId: Record<string, unknown>): boolean {
+  const val = typeof refId.value === "string" ? refId.value.trim() : "";
+  if (!val) return false;
+  const sys = typeof refId.system === "string" ? refId.system.trim() : "";
+  if (!Array.isArray(patientRes.identifier)) return false;
+  return patientRes.identifier.some((pi) => {
+    if (!isRecord(pi)) return false;
+    const pVal = typeof pi.value === "string" ? pi.value.trim() : "";
+    if (pVal !== val) return false;
+    if (sys) {
+      const pSys = typeof pi.system === "string" ? pi.system.trim() : "";
+      return pSys === sys;
+    }
+    return true;
+  });
+}
+
+/** Builds a canonical comparison key for a `Reference.identifier` (or `undefined` when `value` is empty). */
+function formatIdentifierKey(refId: Record<string, unknown>): string | undefined {
+  const val = typeof refId.value === "string" ? refId.value.trim() : "";
+  if (!val) return undefined;
+  const sys = typeof refId.system === "string" ? refId.system.trim() : "";
+  return `id:${sys}|${val}`;
+}
+
+/**
+ * Validates that a FHIR Bundle is strictly scoped to at most a single `Patient`.
+ *
+ * Refuses Bundles that:
+ * - contain more than one `Patient` resource in `Bundle.entry[]`
+ * - reference a non-`Patient` subject (e.g. `Group`, `Location`, `RelatedPerson`)
+ * - contain clinical resources referencing an unbundled/different `Patient` than the bundled `Patient`
+ * - contain clinical resources referencing multiple distinct external patient references or identifiers
+ *
+ * Never mutates the input Bundle.
+ */
+export function validateSinglePatientScope(
+  refMap: BundleRefMap,
+  primaryPatient?: IndexedBundleEntry,
+): SinglePatientScopeResult {
+  const patientEntries = refMap.entries.filter((e) => e.resourceType === "Patient");
+  if (patientEntries.length > 1) {
+    return {
+      ok: false,
+      reason: `Multi-patient Bundle (found ${patientEntries.length} Patient resources); compact domain codecs only support single-patient records`,
+    };
+  }
+
+  let effectivePrimaryPatient: IndexedBundleEntry | undefined;
+  if (primaryPatient) {
+    if (primaryPatient.resourceType !== "Patient") {
+      return {
+        ok: false,
+        reason: `Primary subject references non-Patient resource (${primaryPatient.resourceType}); compact domain codecs only support Patient subjects`,
+      };
+    }
+    if (patientEntries.length === 1 && primaryPatient.entryIndex !== patientEntries[0]!.entryIndex) {
+      return {
+        ok: false,
+        reason:
+          "Multi-patient Bundle: primary subject Patient differs from bundled Patient resource; compact domain codecs only support single-patient records",
+      };
+    }
+    effectivePrimaryPatient = primaryPatient;
+  } else if (patientEntries.length === 1) {
+    effectivePrimaryPatient = patientEntries[0];
+  }
+
+  const observedKeys = new Set<string>();
+
+  const inspectClinicalResource = (
+    res: FhirResource,
+    label: string,
+    containerResource?: FhirResource,
+  ): string | undefined => {
+    const { field, ref } = getSubjectRef(res);
+    if (ref === undefined || !isRecord(ref)) return undefined;
+
+    const declaredType = extractDeclaredRefType(ref);
+    if (declaredType && declaredType !== "Patient") {
+      return `${label}.${field} references non-Patient resource type "${declaredType}"; compact domain codecs only support Patient subjects`;
+    }
+
+    const resolved = refMap.resolve(ref, containerResource ?? res);
+    if (resolved) {
+      if (resolved.resourceType !== "Patient") {
+        return `${label}.${field} references non-Patient resource ${resolved.resourceType}; compact domain codecs only support Patient subjects`;
+      }
+      if (effectivePrimaryPatient && resolved.entryIndex !== effectivePrimaryPatient.entryIndex) {
+        return `Multi-patient Bundle: ${label}.${field} references a different Patient than primary Patient`;
+      }
+      observedKeys.add(resolved.entryIndex >= 0 ? `entry:${resolved.entryIndex}` : `contained:${resolved.id ?? ""}`);
+      return undefined;
+    }
+
+    if (typeof ref.reference === "string" && ref.reference.trim().length > 0) {
+      const refStr = ref.reference.trim();
+      const explicitType = extractExplicitRefType(refStr);
+      if (explicitType && explicitType !== "Patient") {
+        return `${label}.${field} references non-Patient resource "${refStr}"; compact domain codecs only support Patient subjects`;
+      }
+      if (effectivePrimaryPatient) {
+        return `Multi-patient or mismatched subject reference: ${label}.${field} references "${refStr}", which does not match the bundled Patient`;
+      }
+      observedKeys.add(`ref:${normalizeExternalRef(refStr)}`);
+      return undefined;
+    }
+
+    if (isRecord(ref.identifier)) {
+      const idKey = formatIdentifierKey(ref.identifier);
+      if (idKey) {
+        if (effectivePrimaryPatient) {
+          if (matchesPatientIdentifier(effectivePrimaryPatient.resource, ref.identifier)) {
+            observedKeys.add(`entry:${effectivePrimaryPatient.entryIndex}`);
+            return undefined;
+          }
+          return `Multi-patient or mismatched subject identifier: ${label}.${field} identifier does not match the bundled Patient`;
+        }
+        observedKeys.add(idKey);
+      }
+    }
+
+    return undefined;
+  };
+
+  for (const e of refMap.entries) {
+    if (CLINICAL_SUBJECT_RESOURCE_TYPES.has(e.resourceType) || (e.resourceType === "Device" && e.resource.patient !== undefined)) {
+      const err = inspectClinicalResource(e.resource, `${e.resourceType}[${e.entryIndex}]`);
+      if (err) return { ok: false, reason: err };
+    }
+    if (Array.isArray(e.resource.contained)) {
+      for (let cIdx = 0; cIdx < e.resource.contained.length; cIdx++) {
+        const contained = e.resource.contained[cIdx];
+        if (!isRecord(contained) || typeof contained.resourceType !== "string") continue;
+        if (CLINICAL_SUBJECT_RESOURCE_TYPES.has(contained.resourceType)) {
+          const err = inspectClinicalResource(
+            contained,
+            `${e.resourceType}[${e.entryIndex}].contained[${cIdx}](${contained.resourceType})`,
+            e.resource,
+          );
+          if (err) return { ok: false, reason: err };
+        }
+      }
+    }
+  }
+
+  if (observedKeys.size > 1) {
+    const labels = [...observedKeys].map((k) => k.replace(/^(?:ref|id|entry|contained):/, ""));
+    return {
+      ok: false,
+      reason: `Multi-patient Bundle: clinical resources reference multiple distinct subjects (${labels.join(", ")}); compact domain codecs only support single-patient records`,
+    };
+  }
+
+  const subjectKey = effectivePrimaryPatient
+    ? effectivePrimaryPatient.entryIndex >= 0
+      ? `entry:${effectivePrimaryPatient.entryIndex}`
+      : `contained:${effectivePrimaryPatient.id ?? ""}`
+    : observedKeys.size === 1
+      ? [...observedKeys][0]
+      : undefined;
+
+  return {
+    ok: true,
+    ...(effectivePrimaryPatient ? { primaryPatient: effectivePrimaryPatient } : {}),
+    ...(subjectKey ? { subjectKey } : {}),
+  };
+}
+
+/** Pure evaluator backing `checkResourceSubject` and `isResourceSubjectValid`. */
+function evaluateResourceSubject(
+  res: FhirResource,
+  refMap: BundleRefMap,
+  scope: SinglePatientScopeOk,
+  containerResource?: FhirResource,
+): { ok: true; field: "patient" | "subject" } | { ok: false; field: "patient" | "subject"; reason: string } {
+  const { field, ref } = getSubjectRef(res);
+
+  if (ref === undefined) {
+    if (!scope.primaryPatient && !scope.subjectKey) {
+      return { ok: true, field };
+    }
+    return {
+      ok: false,
+      field,
+      reason: `Missing or unverifiable ${field} reference in a single-patient Bundle; excluded rather than attributing to Patient`,
+    };
+  }
+
+  if (!isRecord(ref)) {
+    return {
+      ok: false,
+      field,
+      reason: `Unverifiable ${field} reference in a single-patient Bundle; excluded rather than attributing to Patient`,
+    };
+  }
+
+  const declaredType = extractDeclaredRefType(ref);
+  if (declaredType && declaredType !== "Patient") {
+    return {
+      ok: false,
+      field,
+      reason: `Non-Patient ${field} type "${declaredType}"; excluded`,
+    };
+  }
+
+  const resolved = refMap.resolve(ref, containerResource ?? res);
+  if (resolved) {
+    if (resolved.resourceType !== "Patient") {
+      return {
+        ok: false,
+        field,
+        reason: `${field} resolves to non-Patient resource ${resolved.resourceType}; excluded`,
+      };
+    }
+    if (scope.primaryPatient && resolved.entryIndex !== scope.primaryPatient.entryIndex) {
+      return {
+        ok: false,
+        field,
+        reason: `${field} resolves to a different Patient than primary Patient; excluded`,
+      };
+    }
+    return { ok: true, field };
+  }
+
+  if (typeof ref.reference === "string" && ref.reference.trim().length > 0) {
+    const refStr = ref.reference.trim();
+    const explicitType = extractExplicitRefType(refStr);
+    if (explicitType && explicitType !== "Patient") {
+      return {
+        ok: false,
+        field,
+        reason: `${field} references non-Patient resource "${refStr}"; excluded`,
+      };
+    }
+    if (scope.primaryPatient) {
+      return {
+        ok: false,
+        field,
+        reason: `${field} reference "${refStr}" does not match bundled Patient; excluded`,
+      };
+    }
+    if (scope.subjectKey === `ref:${normalizeExternalRef(refStr)}`) {
+      return { ok: true, field };
+    }
+    return {
+      ok: false,
+      field,
+      reason: `${field} reference "${refStr}" does not match Bundle subject; excluded`,
+    };
+  }
+
+  if (isRecord(ref.identifier)) {
+    const idKey = formatIdentifierKey(ref.identifier);
+    if (idKey) {
+      if (scope.primaryPatient) {
+        if (matchesPatientIdentifier(scope.primaryPatient.resource, ref.identifier)) {
+          return { ok: true, field };
+        }
+        return {
+          ok: false,
+          field,
+          reason: `${field} identifier does not match bundled Patient; excluded`,
+        };
+      }
+      if (scope.subjectKey === idKey) {
+        return { ok: true, field };
+      }
+      return {
+        ok: false,
+        field,
+        reason: `${field} identifier does not match Bundle subject; excluded`,
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    field,
+    reason: `Missing or unverifiable ${field} reference in a single-patient Bundle; excluded rather than attributing to Patient`,
+  };
+}
+
+/** Pure boolean check matching `checkResourceSubject` without mutating any unmapped list (for `canProject`). */
+export function isResourceSubjectValid(
+  res: FhirResource,
+  refMap: BundleRefMap,
+  scope: SinglePatientScopeOk,
+  containerResource?: FhirResource,
+): boolean {
+  return evaluateResourceSubject(res, refMap, scope, containerResource).ok;
+}
+
+/**
+ * Verifies an individual clinical resource's `subject`/`patient` reference against the validated
+ * single-patient scope. Excludes and logs any resource whose subject is missing or display-only
+ * when a `Patient` or external subject key is present in the Bundle.
+ */
+export function checkResourceSubject(
+  res: FhirResource,
+  entryIndex: number | undefined,
+  refMap: BundleRefMap,
+  scope: SinglePatientScopeOk,
+  clinicalUnmapped: FromBundleUnmappedItem[],
+  containerResource?: FhirResource,
+): boolean {
+  const ev = evaluateResourceSubject(res, refMap, scope, containerResource);
+  if (ev.ok) return true;
+  const resourceType = typeof res.resourceType === "string" ? res.resourceType : "Resource";
+  clinicalUnmapped.push({
+    ...(entryIndex !== undefined && entryIndex >= 0 ? { entryIndex } : {}),
+    resourceType,
+    path: ev.field,
+    reason: ev.reason,
+    summary: summarizeResource(res),
+  });
+  return false;
+}
+
+/**
+ * Verifies that `res[field]` exactly equals `requiredValue` for codecs that hardcode that field
+ * on round-trip decode (e.g. `Observation.status === "final"`, `Goal.lifecycleStatus === "active"`).
+ * If not an exact match, logs an explicit `clinicalUnmapped` item and returns `false`.
+ */
+export function checkExactStatus(
+  res: FhirResource,
+  entryIndex: number | undefined,
+  field: string,
+  requiredValue: string,
+  codecName: string,
+  clinicalUnmapped: FromBundleUnmappedItem[],
+): boolean {
+  const raw = res[field];
+  if (typeof raw === "string" && raw === requiredValue) {
+    return true;
+  }
+  const resourceType = typeof res.resourceType === "string" ? res.resourceType : "Resource";
+  const actual = typeof raw === "string" && raw.trim() ? `"${raw.trim()}"` : "missing";
+  clinicalUnmapped.push({
+    ...(entryIndex !== undefined && entryIndex >= 0 ? { entryIndex } : {}),
+    resourceType,
+    path: field,
+    reason: `${resourceType}.${field} is ${actual} (${codecName} hardcodes ${field}: '${requiredValue}' and cannot represent other statuses without altering clinical meaning); excluded`,
+    summary: summarizeResource(res),
+  });
+  return false;
 }

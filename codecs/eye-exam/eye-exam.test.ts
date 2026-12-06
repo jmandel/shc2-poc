@@ -2,25 +2,49 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { brotliCompressSync, constants as zlibConstants, deflateRawSync } from "node:zlib";
 import { pack, parse, parseEnvelope } from "../../src/card.ts";
-import { CodecError, hex, runCodec } from "../../src/host.ts";
-import { cardBytesFromText } from "../../src/transport.ts";
+import { callCodecExport, CodecError, encodeCodec, hex, hexToBytes, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
+import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
 import { qrVersionViewer } from "../../tools/gen-docs.ts";
-import { encodeGenericCard } from "../fhir-generic/encode.ts";
-import {
-  decodeWire,
-  encodeModel,
-  encodeModelJson,
-  loadCodec,
-  readCodecInfo,
-  roundTripCard,
-  ST,
-} from "./codec-host.ts";
+import { prepareBundle } from "../fhir-generic/prepare.ts";
 import { fromDecodedOutput, snellenFromLogMarHundredths, toDecodedOutput } from "./model.ts";
 import type { EyeExamRecord } from "./model.d.ts";
 
-const { wasm, module: mod, hash, hashHex } = await loadCodec();
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+const wasm = new Uint8Array(await Bun.file(new URL("./eye-exam.wasm", import.meta.url)).arrayBuffer());
+const mod = await WebAssembly.compile(wasm);
+const hash = await sha256(wasm);
+const hashHex = hex(hash);
+const fhirGenericMod = await WebAssembly.compile(
+  new Uint8Array(await Bun.file(new URL("../fhir-generic/fhir-generic.wasm", import.meta.url)).arrayBuffer()),
+);
+
+const encodeModel = (model: EyeExamRecord) => callCodecExport(mod, "shc_encode", JSON.stringify(model));
+const encodeModelJson = (json: string) => callCodecExport(mod, "shc_encode", json);
+const decodeWire = (wire: Uint8Array, maxInputBytes?: number) =>
+  callCodecExport(mod, "shc_decode", wire, maxInputBytes !== undefined ? { maxInputBytes } : undefined);
+
+async function roundTripCard(model: EyeExamRecord) {
+  const encRes = await encodeCodec(mod, model);
+  const cardBytes = pack({ codec: { sha256: hash }, input: encRes.bytes });
+  const digits = bytesToDigits(cardBytes);
+  const recoveredCard = digitsToBytes(digits);
+  const parsed = parse(recoveredCard);
+  if (!("sha256" in parsed.codec) || hex(parsed.codec.sha256) !== hashHex) {
+    throw new Error("parsed card SHA-256 mismatch");
+  }
+  const decoded = await runCodec(mod, parsed.input);
+  const qr = toQr(cardBytes, { ecLevel: "L", maxVersion: 40 });
+  return {
+    wireBytes: encRes.bytes,
+    cardBytes,
+    digits,
+    qr,
+    decoded,
+    encodeMs: encRes.milliseconds,
+  };
+}
 
 const SAMPLE_IDS = [
   "poag-glaucoma-3yr",
@@ -36,13 +60,6 @@ const SAMPLES: { id: string; model: EyeExamRecord }[] = await Promise.all(
     model: (await Bun.file(new URL(`./examples/${id}.json`, import.meta.url)).json()) as EyeExamRecord,
   })),
 );
-
-function hexToBytes(h: string): Uint8Array {
-  const clean = h.replace(/\s+/g, "");
-  const out = new Uint8Array(clean.length / 2);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-  return out;
-}
 
 describe("eye-exam WASM static audit & CODEC-ABI v0.2 compliance", () => {
   test("auditWasm passes with 0 violations, 0 imports, no floats, bounded max memory (256 pages)", () => {
@@ -63,7 +80,7 @@ describe("eye-exam WASM static audit & CODEC-ABI v0.2 compliance", () => {
   });
 
   test("shc_info() returns exact CODEC-ABI v0.2 metadata from static .rodata", async () => {
-    const info = await readCodecInfo(wasm);
+    const info = await readCodecInfo(mod);
     expect(info).toEqual({
       abi: "0.2",
       name: "eye-exam",
@@ -86,10 +103,10 @@ describe("eye-exam WASM static audit & CODEC-ABI v0.2 compliance", () => {
 describe("showcase samples: lossless SHA-256 card round-trip & byte-for-byte FHIR parity", () => {
   for (const sample of SAMPLES) {
     test(`${sample.id}: JSON -> shc_encode -> SHA-256 card -> QR digits -> parse -> runCodec`, async () => {
-      const rt = await roundTripCard(wasm, mod, sample.model);
+      const rt = await roundTripCard(sample.model);
 
       // Byte-for-byte match between Rust WASM shc_decode and TS toDecodedOutput().
-      const rawDecode = decodeWire(mod, rt.wireBytes);
+      const rawDecode = await decodeWire(rt.wireBytes);
       expect(rawDecode.status).toBe(ST.OK);
       const expectedOutput = toDecodedOutput(sample.model);
       expect(rawDecode.text).toBe(JSON.stringify(expectedOutput));
@@ -107,7 +124,7 @@ describe("showcase samples: lossless SHA-256 card round-trip & byte-for-byte FHI
       expect(lifted).toEqual(sample.model);
 
       // Canonical re-encode: encoding the lifted model yields byte-identical wire bytes.
-      const reEncoded = encodeModel(mod, lifted);
+      const reEncoded = await encodeModel(lifted);
       expect(reEncoded.status).toBe(ST.OK);
       expect(reEncoded.bytes).toEqual(rt.wireBytes);
 
@@ -120,7 +137,7 @@ describe("showcase samples: lossless SHA-256 card round-trip & byte-for-byte FHI
 
   test("poag-glaucoma-3yr (12 visits + progressive Rx + shlink) fits comfortably in <620 B card", async () => {
     const poag = SAMPLES.find((s) => s.id === "poag-glaucoma-3yr")!;
-    const rt = await roundTripCard(wasm, mod, poag.model);
+    const rt = await roundTripCard(poag.model);
     expect(rt.wireBytes.length).toBeLessThanOrEqual(580);
     expect(rt.cardBytes.length).toBeLessThanOrEqual(620);
     expect(rt.decoded.shlink?.url).toBe("https://eyecare.example.org/shl/poag-ramirez-2026");
@@ -134,7 +151,7 @@ describe("showcase samples: lossless SHA-256 card round-trip & byte-for-byte FHI
 
   test("glasses-and-contacts-rx (pure Rx card, visits: []) emits 2 VisionPrescriptions + LOINC 79886-8 PD", async () => {
     const rx = SAMPLES.find((s) => s.id === "glasses-and-contacts-rx")!;
-    const rt = await roundTripCard(wasm, mod, rx.model);
+    const rt = await roundTripCard(rx.model);
     expect(rt.cardBytes.length).toBeLessThanOrEqual(250);
     const vps = rt.decoded.bundle.entry.filter((e: any) => e.resource.resourceType === "VisionPrescription");
     expect(vps.length).toBe(2);
@@ -597,8 +614,8 @@ describe("edge cases, optical bounds, tonometry escape hatch, Snellen derivation
 
   for (const tc of edgeCases) {
     test(tc.name, async () => {
-      const rt = await roundTripCard(wasm, mod, tc.model);
-      const raw = decodeWire(mod, rt.wireBytes);
+      const rt = await roundTripCard(tc.model);
+      const raw = await decodeWire(rt.wireBytes);
       expect(raw.status).toBe(ST.OK);
       expect(raw.text).toBe(JSON.stringify(toDecodedOutput(tc.model)));
       expect(fromDecodedOutput(rt.decoded.bundle, rt.decoded.shlink)).toEqual(tc.model);
@@ -622,12 +639,12 @@ describe("edge cases, optical bounds, tonometry escape hatch, Snellen derivation
     expect(snellenFromLogMarHundredths(12)).toBe("20/26");
   });
 
-  test("JSON unicode escapes (\\uXXXX and surrogate pairs) parse identically", () => {
+  test("JSON unicode escapes (\\uXXXX and surrogate pairs) parse identically", async () => {
     const escaped =
       '{"patient":{"family":"caf\\u00e9"},"visits":[{"date":"2026-04-10","od":{"iopMmHgTenths":150},"note":"\\ud83d\\udc41 ok"}]}';
-    const enc = encodeModelJson(mod, escaped);
+    const enc = await encodeModelJson(escaped);
     expect(enc.status).toBe(ST.OK);
-    const dec = decodeWire(mod, enc.bytes);
+    const dec = await decodeWire(enc.bytes);
     expect(dec.status).toBe(ST.OK);
     const lifted = fromDecodedOutput(JSON.parse(dec.text));
     expect(lifted.patient.family).toBe("café");
@@ -636,63 +653,63 @@ describe("edge cases, optical bounds, tonometry escape hatch, Snellen derivation
 });
 
 describe("malformed / corrupted / truncated / bit-flip / fuzz inputs (0 WASM traps)", () => {
-  test("empty input returns MALFORMED", () => {
-    expect(decodeWire(mod, new Uint8Array(0)).status).toBe(ST.MALFORMED);
+  test("empty input returns MALFORMED", async () => {
+    expect((await decodeWire(new Uint8Array(0))).status).toBe(ST.MALFORMED);
   });
 
-  test("oversized input (> 4096 B) returns LIMIT", () => {
+  test("oversized input (> 4096 B) returns LIMIT", async () => {
     const big = new Uint8Array(4097);
     big[0] = 0x10;
-    expect(decodeWire(mod, big).status).toBe(ST.LIMIT);
+    expect((await decodeWire(big, Infinity)).status).toBe(ST.LIMIT);
   });
 
-  test("version 0 returns MALFORMED; version 2..15 returns UNSUPPORTED", () => {
-    expect(decodeWire(mod, new Uint8Array([0x00, 0x00, 0x00, 0x00])).status).toBe(ST.MALFORMED);
+  test("version 0 returns MALFORMED; version 2..15 returns UNSUPPORTED", async () => {
+    expect((await decodeWire(new Uint8Array([0x00, 0x00, 0x00, 0x00]))).status).toBe(ST.MALFORMED);
     for (let v = 2; v <= 15; v++) {
-      expect(decodeWire(mod, new Uint8Array([v << 4, 0, 0, 0])).status).toBe(ST.UNSUPPORTED);
+      expect((await decodeWire(new Uint8Array([v << 4, 0, 0, 0]))).status).toBe(ST.UNSUPPORTED);
     }
   });
 
-  test("every truncated prefix of every showcase sample returns MALFORMED", () => {
+  test("every truncated prefix of every showcase sample returns MALFORMED", async () => {
     for (const sample of SAMPLES) {
-      const wire = encodeModel(mod, sample.model).bytes;
+      const wire = (await encodeModel(sample.model)).bytes;
       for (let len = 0; len < wire.length; len++) {
-        const res = decodeWire(mod, wire.subarray(0, len));
+        const res = await decodeWire(wire.subarray(0, len));
         expect(res.status).toBe(ST.MALFORMED);
       }
     }
   });
 
-  test("extra trailing byte and non-zero trailing padding bit return MALFORMED", () => {
+  test("extra trailing byte and non-zero trailing padding bit return MALFORMED", async () => {
     const minimal: EyeExamRecord = {
       patient: {},
       visits: [{ date: "2026-01-01", od: { iopMmHgTenths: 150 } }],
     };
-    const wire = encodeModel(mod, minimal).bytes;
+    const wire = (await encodeModel(minimal)).bytes;
 
     const extended = new Uint8Array(wire.length + 1);
     extended.set(wire);
-    expect(decodeWire(mod, extended).status).toBe(ST.MALFORMED);
+    expect((await decodeWire(extended)).status).toBe(ST.MALFORMED);
 
     const padTampered = wire.slice();
     padTampered[padTampered.length - 1] |= 0x01;
-    expect(decodeWire(mod, padTampered).status).toBe(ST.MALFORMED);
+    expect((await decodeWire(padTampered)).status).toBe(ST.MALFORMED);
 
     // Reserved pool mode 3 -> UNSUPPORTED
     const badPoolMode = new Uint8Array([wire[0]!, (3 << 6) | 2, 0x61, 0x00, ...wire.subarray(2)]);
-    expect(decodeWire(mod, badPoolMode).status).toBe(ST.UNSUPPORTED);
+    expect((await decodeWire(badPoolMode)).status).toBe(ST.UNSUPPORTED);
   });
 
-  test("single-bit flips across minimal-screening, glasses-and-contacts-rx, and poag-glaucoma-3yr never trap and stay canonical", () => {
+  test("single-bit flips across minimal-screening, glasses-and-contacts-rx, and poag-glaucoma-3yr never trap and stay canonical", async () => {
     for (const id of ["minimal-screening", "glasses-and-contacts-rx", "poag-glaucoma-3yr"]) {
       const sample = SAMPLES.find((s) => s.id === id)!;
-      const wire = encodeModel(mod, sample.model).bytes;
+      const wire = (await encodeModel(sample.model)).bytes;
       const step = Math.max(1, Math.floor(wire.length / 40));
       for (let byteIdx = 0; byteIdx < wire.length; byteIdx += step) {
         for (let bit = 0; bit < 8; bit++) {
           const flipped = wire.slice();
           flipped[byteIdx] ^= 1 << bit;
-          const res = decodeWire(mod, flipped);
+          const res = await decodeWire(flipped);
           expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
           if (res.status === ST.OK) {
             const parsed = JSON.parse(res.text);
@@ -700,7 +717,7 @@ describe("malformed / corrupted / truncated / bit-flip / fuzz inputs (0 WASM tra
               "resourceType" in parsed
                 ? fromDecodedOutput(parsed)
                 : fromDecodedOutput(parsed.bundle, parsed.shlink);
-            const re = encodeModel(mod, lifted);
+            const re = await encodeModel(lifted);
             expect(re.status).toBe(ST.OK);
             expect(re.bytes).toEqual(flipped);
           }
@@ -709,8 +726,8 @@ describe("malformed / corrupted / truncated / bit-flip / fuzz inputs (0 WASM tra
     }
   });
 
-  test("card checksum detects single-bit corruption before codec runs", () => {
-    const wire = encodeModel(mod, SAMPLES[0]!.model).bytes;
+  test("card checksum detects single-bit corruption before codec runs", async () => {
+    const wire = (await encodeModel(SAMPLES[0]!.model)).bytes;
     const card = pack({ codec: { sha256: hash }, input: wire });
     for (const idx of [0, 10, 33, card.length - 1]) {
       const bad = card.slice();
@@ -720,15 +737,15 @@ describe("malformed / corrupted / truncated / bit-flip / fuzz inputs (0 WASM tra
   });
 
   test("runCodec throws CodecError(MALFORMED/UNSUPPORTED) on bad wire inputs without trapping", async () => {
-    await expect(runCodec(wasm, new Uint8Array([0x20, 0x00]))).rejects.toMatchObject({
+    await expect(runCodec(mod, new Uint8Array([0x20, 0x00]))).rejects.toMatchObject({
       status: "UNSUPPORTED",
     } satisfies Partial<CodecError>);
-    await expect(runCodec(wasm, new Uint8Array([0x10]))).rejects.toMatchObject({
+    await expect(runCodec(mod, new Uint8Array([0x10]))).rejects.toMatchObject({
       status: "MALFORMED",
     } satisfies Partial<CodecError>);
   });
 
-  test("1000 deterministic pseudo-random fuzz inputs never trap and maintain canonicality if accepted", () => {
+  test("1000 deterministic pseudo-random fuzz inputs never trap and maintain canonicality if accepted", async () => {
     let seed = 0x7e41_c92b;
     const nextByte = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -739,7 +756,7 @@ describe("malformed / corrupted / truncated / bit-flip / fuzz inputs (0 WASM tra
       const bytes = new Uint8Array(len);
       for (let j = 0; j < len; j++) bytes[j] = nextByte();
       if (len > 0 && (i & 1) === 0) bytes[0] = (bytes[0]! & 0x0f) | 0x10;
-      const res = decodeWire(mod, bytes);
+      const res = await decodeWire(bytes);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
       if (res.status === ST.OK) {
         const parsed = JSON.parse(res.text);
@@ -747,7 +764,7 @@ describe("malformed / corrupted / truncated / bit-flip / fuzz inputs (0 WASM tra
           "resourceType" in parsed
             ? fromDecodedOutput(parsed)
             : fromDecodedOutput(parsed.bundle, parsed.shlink);
-        const re = encodeModel(mod, lifted);
+        const re = await encodeModel(lifted);
         expect(re.status).toBe(ST.OK);
         expect(re.bytes).toEqual(bytes);
       }
@@ -855,8 +872,8 @@ describe("shc_encode strict validation (never drops or approximates)", () => {
   ];
 
   for (const [label, json] of badJsons) {
-    test(`rejects ${label}`, () => {
-      const res = encodeModelJson(mod, json);
+    test(`rejects ${label}`, async () => {
+      const res = await encodeModelJson(json);
       expect(res.status).toBe(ST.MALFORMED);
     });
   }
@@ -881,14 +898,14 @@ describe("checked test vectors & retired-terms compliance", () => {
         }
         const inputBytes = hexToBytes(vec.inputHex);
         if (vec.expectedStatus === "OK") {
-          const run = await runCodec(wasm, inputBytes);
+          const run = await runCodec(mod, inputBytes);
           expect(run.bundle).toEqual(vec.expectedBundle);
           if (vec.expectedShlink !== undefined) {
             expect(run.shlink).toEqual(vec.expectedShlink);
           }
           expect(run.bundle.entry.length).toBe(vec.expectedEntries);
         } else {
-          await expect(runCodec(wasm, inputBytes)).rejects.toMatchObject({
+          await expect(runCodec(mod, inputBytes)).rejects.toMatchObject({
             status: vec.expectedStatus,
           } satisfies Partial<CodecError>);
         }
@@ -909,14 +926,15 @@ describe("benchmark summary table", () => {
     const br = brotliCompressSync(wasm, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11 } });
     const rows = [];
     for (const s of SAMPLES) {
-      const rt = await roundTripCard(wasm, mod, s.model);
+      const rt = await roundTripCard(s.model);
       const bundleJson = JSON.stringify(rt.decoded.bundle);
       const fhirBytes = new TextEncoder().encode(bundleJson).length;
       const deflateBytes = deflateRawSync(bundleJson, { level: 9 }).length;
+      const prepared = prepareBundle(rt.decoded.bundle).bundle;
       const genericInput = s.model.shlink
-        ? { bundle: rt.decoded.bundle, shlink: rt.decoded.shlink }
-        : rt.decoded.bundle;
-      const { payload: genPayload } = encodeGenericCard(genericInput);
+        ? { bundle: prepared, shlink: rt.decoded.shlink }
+        : prepared;
+      const { bytes: genPayload } = await encodeCodec(fhirGenericMod, genericInput);
       const genCard = pack({ codec: { id: 1 }, input: genPayload });
       const genQrL = qrVersionViewer(genCard.length, "L");
       const qrL = qrVersionViewer(rt.cardBytes.length, "L");

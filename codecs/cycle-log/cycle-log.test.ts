@@ -9,14 +9,18 @@ import {
   type ShlInput, type SymptomKind, type TempEntry,
 } from "./model.ts";
 import { SUBJECT, SUBSETTED, KEY_ORDER, PROFILE_URL, fromBundle, profileNameOf, stringify, stringifyCardContents, toBundle, toCardContents } from "./to-bundle.ts";
-import { MODULE, ST, decodeCard, encodeModel, load } from "./codec-host.ts";
+import { callCodecExport } from "../../src/host.ts";
 import { SAMPLES, coarsen, generate, rng, PERSONAS } from "./sample.ts";
 import { CALENDAR_YEAR_ICS } from "./calendar-sample.ts";
 import { goldenNow } from "./golden.ts";
 import { checkBundle, loadDefs, DEFAULT_DEF_FILES } from "./r4-structure.ts";
-import { entropyBits } from "./report.ts";
 import { CROSS_FIELD_RULES, buildSchema } from "./make-schema.ts";
 import { compile } from "./json-schema-lite.ts";
+
+const cycleLogMod = await WebAssembly.compile(
+  new Uint8Array(await Bun.file(new URL("./cycle-log.wasm", import.meta.url)).arrayBuffer()),
+);
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
 
 /** The JSON Schema as a checker of parsed model JSON. */
 const schemaCheck = compile(buildSchema());
@@ -1040,15 +1044,6 @@ describe("R4 structure (offline checker)", () => {
   }, 120000);
 });
 
-describe("report", () => {
-  test("entropy estimate is finite and positive for every sample", () => {
-    for (const s of SAMPLES) {
-      const bits = Object.values(entropyBits(s.model)).reduce((a, b) => a + b, 0);
-      expect(Number.isFinite(bits) && bits > 0).toBe(true);
-    }
-  });
-});
-
 describe("JSON Schema (model.schema.json) accepts everything validate accepts", () => {
   test("every sample, raw and normalized", () => {
     for (const x of SAMPLES) {
@@ -1087,11 +1082,10 @@ describe("JSON Schema (model.schema.json) accepts everything validate accepts", 
   }, 120000);
 });
 
-describe("ConditionStatus (all 6 FHIR R4 condition-clinical codes), Bleeding escapes, and embedded shlink", async () => {
-  const mod = await load(MODULE);
+describe("ConditionStatus (all 6 FHIR R4 condition-clinical codes), Bleeding escapes, and embedded shlink", () => {
   const SAMPLE_KEY = "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA";
 
-  test("all 6 ConditionStatus codes validate, pass JSON Schema, round-trip toBundle/fromBundle, and round-trip cycle-log.wasm", () => {
+  test("all 6 ConditionStatus codes validate, pass JSON Schema, round-trip toBundle/fromBundle, and round-trip cycle-log.wasm", async () => {
     const m: CycleLog = {
       conditions: CONDITION_STATUS.map((status, i) => ({
         code: i % 2 === 0 ? "pcos" : { text: `Condition ${status}` },
@@ -1106,14 +1100,14 @@ describe("ConditionStatus (all 6 FHIR R4 condition-clinical codes), Bleeding esc
     expect(conds.map((c: any) => c.clinicalStatus.coding[0].code).sort()).toEqual([...CONDITION_STATUS].sort());
     expect(fromBundle(JSON.parse(stringify(bdl)))).toEqual(normalize(m));
 
-    const encRes = encodeModel(mod, JSON.stringify(m));
+    const encRes = await callCodecExport(cycleLogMod, "shc_encode", JSON.stringify(m));
     expect(encRes.status).toBe(ST.OK);
-    const decRes = decodeCard(mod, encRes.bytes);
+    const decRes = await callCodecExport(cycleLogMod, "shc_decode", encRes.bytes);
     expect(decRes.status).toBe(ST.OK);
     expect(decRes.text).toBe(stringify(bdl));
   });
 
-  test("Bleeding | CodeableConcept escape emits verbatim menstrual-flow valueCodeableConcept, folds built-in flow codes, and round-trips WASM", () => {
+  test("Bleeding | CodeableConcept escape emits verbatim menstrual-flow valueCodeableConcept, folds built-in flow codes, and round-trips WASM", async () => {
     const m: CycleLog = {
       bleeding: [
         { date: "2026-02-01", value: "light" },
@@ -1141,14 +1135,14 @@ describe("ConditionStatus (all 6 FHIR R4 condition-clinical codes), Bleeding esc
     expect(escText.valueCodeableConcept).toEqual({ text: "Brown spotting after exercise" });
     expect(fromBundle(JSON.parse(stringify(bdl)))).toEqual(norm);
 
-    const encRes = encodeModel(mod, JSON.stringify(m));
+    const encRes = await callCodecExport(cycleLogMod, "shc_encode", JSON.stringify(m));
     expect(encRes.status).toBe(ST.OK);
-    const decRes = decodeCard(mod, encRes.bytes);
+    const decRes = await callCodecExport(cycleLogMod, "shc_decode", encRes.bytes);
     expect(decRes.status).toBe(ST.OK);
     expect(decRes.text).toBe(stringify(bdl));
   });
 
-  test("embedded shlink: clinical-only -> bare Bundle, clinical+shlink -> {bundle, shlink}, shlink-only -> {shlink}", () => {
+  test("embedded shlink: clinical-only -> bare Bundle, clinical+shlink -> {bundle, shlink}, shlink-only -> {shlink}", async () => {
     const shl: ShlInput = {
       url: "https://shl.example.org/m/k9x2v4p8q1r7n5m3",
       key: SAMPLE_KEY,
@@ -1159,10 +1153,10 @@ describe("ConditionStatus (all 6 FHIR R4 condition-clinical codes), Bleeding esc
 
     // 1. Clinical-only (0 extra bytes: lead byte top 2 bits != 3)
     const clinicalOnly: CycleLog = { bleeding: [{ date: "2026-03-01", value: "moderate" }], conditions: [{ code: "pcos", status: "remission" }] };
-    const eClin = encodeModel(mod, JSON.stringify(clinicalOnly));
+    const eClin = await callCodecExport(cycleLogMod, "shc_encode", JSON.stringify(clinicalOnly));
     expect(eClin.status).toBe(ST.OK);
     expect(eClin.bytes[0]! >> 6).not.toBe(3);
-    const dClin = decodeCard(mod, eClin.bytes);
+    const dClin = await callCodecExport(cycleLogMod, "shc_decode", eClin.bytes);
     expect(dClin.status).toBe(ST.OK);
     expect(dClin.text).toBe(stringifyCardContents(clinicalOnly));
     expect(JSON.parse(dClin.text).resourceType).toBe("Bundle");
@@ -1171,10 +1165,10 @@ describe("ConditionStatus (all 6 FHIR R4 condition-clinical codes), Bleeding esc
     const both: CycleLog = { ...clinicalOnly, shlink: shl };
     expect(errors(both)).toEqual([]);
     expect(schemaCheck(viaJson(both))).toEqual([]);
-    const eBoth = encodeModel(mod, JSON.stringify(both));
+    const eBoth = await callCodecExport(cycleLogMod, "shc_encode", JSON.stringify(both));
     expect(eBoth.status).toBe(ST.OK);
     expect(eBoth.bytes[0]).toBe(0xc1);
-    const dBoth = decodeCard(mod, eBoth.bytes);
+    const dBoth = await callCodecExport(cycleLogMod, "shc_decode", eBoth.bytes);
     expect(dBoth.status).toBe(ST.OK);
     expect(dBoth.text).toBe(stringifyCardContents(both));
     expect(JSON.parse(dBoth.text)).toEqual(toCardContents(both));
@@ -1183,10 +1177,10 @@ describe("ConditionStatus (all 6 FHIR R4 condition-clinical codes), Bleeding esc
     const linkOnly: CycleLog = { shlink: shl };
     expect(errors(linkOnly)).toEqual([]);
     expect(schemaCheck(viaJson(linkOnly))).toEqual([]);
-    const eLink = encodeModel(mod, JSON.stringify(linkOnly));
+    const eLink = await callCodecExport(cycleLogMod, "shc_encode", JSON.stringify(linkOnly));
     expect(eLink.status).toBe(ST.OK);
     expect(eLink.bytes[0]).toBe(0xc0);
-    const dLink = decodeCard(mod, eLink.bytes);
+    const dLink = await callCodecExport(cycleLogMod, "shc_decode", eLink.bytes);
     expect(dLink.status).toBe(ST.OK);
     expect(dLink.text).toBe(stringifyCardContents(linkOnly));
     expect(JSON.parse(dLink.text)).toEqual({ shlink: shl });
@@ -1195,21 +1189,21 @@ describe("ConditionStatus (all 6 FHIR R4 condition-clinical codes), Bleeding esc
     const linkCustom: CycleLog = { shlink: { url: "http://local.example/shl/1", key: SAMPLE_KEY, flag: "X" } };
     expect(errors(linkCustom)).toEqual([]);
     expect(schemaCheck(viaJson(linkCustom))).toEqual([]);
-    const eCustom = encodeModel(mod, JSON.stringify(linkCustom));
+    const eCustom = await callCodecExport(cycleLogMod, "shc_encode", JSON.stringify(linkCustom));
     expect(eCustom.status).toBe(ST.OK);
     expect(eCustom.bytes[0]).toBe(0xc0);
-    const dCustom = decodeCard(mod, eCustom.bytes);
+    const dCustom = await callCodecExport(cycleLogMod, "shc_decode", eCustom.bytes);
     expect(dCustom.status).toBe(ST.OK);
     expect(dCustom.text).toBe(stringifyCardContents(linkCustom));
 
     // Empty clinical fields alongside shlink normalize to link-only (0xC0)
     const emptyPlusLink: CycleLog = { bleeding: [], reduced: false, patient: {}, shlink: shl };
-    const eEmptyLink = encodeModel(mod, JSON.stringify(emptyPlusLink));
+    const eEmptyLink = await callCodecExport(cycleLogMod, "shc_encode", JSON.stringify(emptyPlusLink));
     expect(eEmptyLink.status).toBe(ST.OK);
     expect(Buffer.from(eEmptyLink.bytes).equals(Buffer.from(eLink.bytes))).toBe(true);
 
     // Unsupported header 0xC2 rejected with UNSUPPORTED
-    expect(decodeCard(mod, new Uint8Array([0xc2, 0x00])).status).toBe(ST.UNSUPPORTED);
+    expect((await callCodecExport(cycleLogMod, "shc_decode", new Uint8Array([0xc2, 0x00]))).status).toBe(ST.UNSUPPORTED);
 
     // Invalid shlink inputs rejected by both validate() and WASM
     const badShlinks: any[] = [
@@ -1222,7 +1216,7 @@ describe("ConditionStatus (all 6 FHIR R4 condition-clinical codes), Bleeding esc
     ];
     for (const bad of badShlinks) {
       expect(errors(bad).length).toBeGreaterThan(0);
-      expect(encodeModel(mod, JSON.stringify(bad)).status).not.toBe(ST.OK);
+      expect((await callCodecExport(cycleLogMod, "shc_encode", JSON.stringify(bad))).status).not.toBe(ST.OK);
     }
   });
 });

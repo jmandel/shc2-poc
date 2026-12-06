@@ -41,14 +41,15 @@ import { launch } from "./cdp.ts";
 import { serveSite, PREFIX } from "./serve.ts";
 import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
 import { datedSpan, normalize } from "../../../codecs/cycle-log/model.ts";
-import { decodeCard, encodeModel, load, MODULE as CYCLE_LOG_MODULE } from "../../../codecs/cycle-log/codec-host.ts";
 import { pack } from "../../../src/card.ts";
-import { sha256 } from "../../../src/host.ts";
+import { callCodecExport, encodeCodec, runCodec, sha256 } from "../../../src/host.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toLinkText } from "../../../src/transport.ts";
 import { EXAMPLE_MODEL } from "../../developers.ts";
 import { run as reviewViewer } from "./review-viewer.ts";
 import { run as reviewFitImport } from "./review-fit-import.ts";
 import { run as reviewSite } from "./review-site.ts";
+
+const CYCLE_LOG_WASM_PATH = join(import.meta.dir, "../../../codecs/cycle-log/cycle-log.wasm");
 
 const args = process.argv.slice(2);
 const out = args.find((a) => !a.startsWith("--") && !/^\d+x\d+/.test(a));
@@ -111,7 +112,8 @@ for (const f of htmlFiles) {
 check(`links in the built pages (${linkCount} links, ${htmlFiles.length} pages)`, linkProblems.length === 0, linkProblems.slice(0, 12).join("; "));
 check("the CodeSystem is at CodeSystem/cycle-log and CodeSystem/cycle-log.json", existsSync(join(dist, "CodeSystem/cycle-log")) && readFileSync(join(dist, "CodeSystem/cycle-log"), "utf8") === readFileSync(join(dist, "CodeSystem/cycle-log.json"), "utf8"));
 const registry = JSON.parse(readFileSync(join(dist, "registry.json"), "utf8"));
-const cycleLogSha256 = await sha256(new Uint8Array(readFileSync(CYCLE_LOG_MODULE)));
+const cycleLogWasm = new Uint8Array(readFileSync(CYCLE_LOG_WASM_PATH));
+const cycleLogSha256 = await sha256(cycleLogWasm);
 {
   const schemaText = readFileSync(join(import.meta.dir, "../../../codecs/cycle-log/model.schema.json"), "utf8");
   const id = JSON.parse(schemaText).$id as string;
@@ -142,12 +144,16 @@ check("registry.json lists each module by id and by hash", registry.codecs.every
 const server = serveSite(0);
 const base = `http://localhost:${server.port}${PREFIX}`;
 const p = await launch(out);
-const codec = await load();
-const cards = new Map(SAMPLES.map((s) => {
-  const e = encodeModel(codec, JSON.stringify(normalize(s.model)));
-  const card = pack({ codec: { sha256: cycleLogSha256 }, input: e.bytes });
-  return [s.name, { digits: bytesToDigits(card), text: decodeCard(codec, e.bytes).text }];
-}));
+const codec = await WebAssembly.compile(cycleLogWasm);
+const cards = new Map(
+  await Promise.all(
+    SAMPLES.map(async (s) => {
+      const e = await encodeCodec(codec, normalize(s.model));
+      const card = pack({ codec: { sha256: cycleLogSha256 }, input: e.bytes });
+      return [s.name, { digits: bytesToDigits(card), text: (await runCodec(codec, e.bytes)).text }] as const;
+    }),
+  ),
+);
 
 const READY = `(document.body.dataset.ready || document.querySelector('#summary, .error, #samples, [role=alert]') || !document.querySelector('#app') || (document.querySelector('#app') && !/Loading/.test(document.querySelector('#app').textContent) && document.querySelector('#app').textContent.length > 50))`;
 const pages = [
@@ -269,14 +275,14 @@ await jsonActions("explainer, copper-iud", `${base}codecs/cycle-log/explain/#p=c
 
 /* ---------------- 6. the developer example ---------------- */
 {
-  const e = encodeModel(codec, JSON.stringify(EXAMPLE_MODEL));
+  const e = await encodeCodec(codec, EXAMPLE_MODEL);
   const digits = bytesToDigits(pack({ codec: { sha256: cycleLogSha256 }, input: e.bytes }));
   p.logs.length = 0;
   await p.goto("about:blank");
   await p.goto(`${base}build/make/example/`);
   await p.waitFor("document.body.dataset.ready", 20000).catch(() => {});
   const ex = await p.ev<any>("window.example ?? null");
-  const entries = JSON.parse(decodeCard(codec, e.bytes).text).entry.length;
+  const entries = (await runCodec(codec, e.bytes)).bundle.entry.length;
   check("developer example runs and makes the codec's card", !!ex && ex.digits === digits && ex.entries === entries && ex.firstEntry === "Patient" && !p.logs.length, JSON.stringify(ex)?.slice(0, 120) + " " + p.logs.join(" "));
 }
 
@@ -285,7 +291,7 @@ await jsonActions("explainer, copper-iud", `${base}codecs/cycle-log/explain/#p=c
   const bad: string[] = [];
   for (const sname of SAMPLES.map((x) => x.name)) {
     const text = await p.ev<string>(`fetch(${JSON.stringify(`${base}codecs/cycle-log/examples/${sname}.model.json`)}).then(r => r.ok ? r.text() : "")`).catch(() => "");
-    const e = text ? encodeModel(codec, text) : null;
+    const e = text ? await callCodecExport(codec, "shc_encode", text) : null;
     const digits = e && e.status === 0 ? bytesToDigits(pack({ codec: { sha256: cycleLogSha256 }, input: e.bytes })) : "";
     const shown = await p.ev<string>(`fetch(${JSON.stringify(`${base}codecs/cycle-log/examples/${sname}.card.txt`)}).then(r => r.ok ? r.text() : "")`);
     if (!digits || digits !== cards.get(sname)!.digits || shown.trim() !== `shc2:/${digits}`) bad.push(sname);
@@ -299,7 +305,7 @@ await jsonActions("explainer, copper-iud", `${base}codecs/cycle-log/explain/#p=c
   p.logs.length = 0;
   await p.goto("about:blank");
   await p.goto(`${base}codecs/cycle-log/explain/#p=copper-iud`, "document.body.dataset.ready", 30000);
-  const e = encodeModel(codec, JSON.stringify(normalize(SAMPLES.find((x) => x.name === "copper-iud")!.model)));
+  const e = await encodeCodec(codec, normalize(SAMPLES.find((x) => x.name === "copper-iud")!.model));
   const cells = await p.ev<number>("document.querySelectorAll('#bm-map .bm-b').length");
   await p.ev("document.querySelector('#bm-map .bm-b[data-o=\"0\"]').focus()");
   for (let k = 0; k < 5; k++) await p.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 }).then(() => p.send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 }));
@@ -317,7 +323,7 @@ await jsonActions("explainer, copper-iud", `${base}codecs/cycle-log/explain/#p=c
   const { importIcs } = await import("../../../codecs/cycle-log/import-ics.ts");
   const { CALENDAR_YEAR_ICS } = await import("../../../codecs/cycle-log/calendar-sample.ts");
   const { model } = importIcs(CALENDAR_YEAR_ICS, { window: { start: "2026-01-01", days: 365 } });
-  const e = encodeModel(codec, JSON.stringify(model));
+  const e = await callCodecExport(codec, "shc_encode", JSON.stringify(model));
   const expected = e.status === 0 ? bytesToDigits(pack({ codec: { sha256: cycleLogSha256 }, input: e.bytes })) : `(refused: ${e.text})`;
   await p.viewport(390, 16);
   p.logs.length = 0;

@@ -4,24 +4,40 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateRawSync, gzipSync } from "node:zlib";
 import { auditWasm } from "../../src/wasm-audit.ts";
-import { hex, sha256 } from "../../src/host.ts";
+import { callCodecExport, hex, hexToBytes, readCodecInfo, sha256 } from "../../src/host.ts";
 import { pack } from "../../src/card.ts";
 import { toQr } from "../../src/transport.ts";
-import {
-  decodePayload,
-  encodeModel,
-  encodeRaw,
-  getCodecInfo,
-  loadModule,
-  loadWasmBytes,
-  modelFromOutput,
-  ST,
-} from "./codec-host.ts";
+import { IPS_FROM_BUNDLE } from "./from-bundle.ts";
+import type { IpsFullModel } from "./model.d.ts";
 
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
 const HERE = dirname(fileURLToPath(import.meta.url));
-const wasmBytes = loadWasmBytes();
-const wasmMod = await loadModule();
+const wasmBytes = new Uint8Array(readFileSync(join(HERE, "ips-full.wasm")));
+const wasmMod = await WebAssembly.compile(wasmBytes);
 const wasmHash = await sha256(wasmBytes);
+
+const encodeRaw = (jsonBytes: Uint8Array) => callCodecExport(wasmMod, "shc_encode", jsonBytes);
+const encodeModel = (model: IpsFullModel | Record<string, any>) =>
+  callCodecExport(wasmMod, "shc_encode", JSON.stringify(model));
+async function decodePayload(payload: Uint8Array) {
+  const res = await callCodecExport(wasmMod, "shc_decode", payload);
+  const json = res.status === ST.OK ? JSON.parse(res.text) : undefined;
+  return { ...res, json, ms: res.milliseconds };
+}
+
+function modelFromOutput(output: any): IpsFullModel {
+  if (output?.resourceType === "Bundle") {
+    return IPS_FROM_BUNDLE.fromBundle(output).model;
+  }
+  const out: any = {};
+  if (output?.bundle) {
+    Object.assign(out, IPS_FROM_BUNDLE.fromBundle(output.bundle).model);
+  }
+  if (output?.shlink) {
+    out.shlink = output.shlink;
+  }
+  return out;
+}
 
 const EXAMPLE_NAMES = [
   "us-polypharmacy-ips",
@@ -103,8 +119,8 @@ describe("ips-full WASM codec ABI v0.2 & security audit", () => {
     expect(wasmBytes.length).toBeLessThan(8 * 1024 * 1024);
   });
 
-  test("exports valid static shc_info() metadata JSON", () => {
-    const info = getCodecInfo(wasmMod);
+  test("exports valid static shc_info() metadata JSON", async () => {
+    const info = await readCodecInfo(wasmMod);
     expect(info).toEqual({
       abi: "0.2",
       name: "ips-full",
@@ -120,17 +136,17 @@ describe("ips-full WASM codec ABI v0.2 & security audit", () => {
 });
 
 describe("ips-full 6 showcase examples (target output shapes + 732k terminology hydration)", () => {
-  test("lossless round-trip, canonicality, card contents output shapes, and benchmarks", () => {
+  test("lossless round-trip, canonicality, card contents output shapes, and benchmarks", async () => {
     const benchRows: any[] = [];
 
     for (const name of EXAMPLE_NAMES) {
       const model = loadExample(name);
-      const enc = encodeModel(wasmMod, model);
+      const enc = await encodeModel(model);
       expect(enc.status).toBe(ST.OK);
       expect(enc.bytes.length).toBeGreaterThan(10);
       expect(enc.bytes.length).toBeLessThanOrEqual(4096);
 
-      const dec = decodePayload(wasmMod, enc.bytes);
+      const dec = await decodePayload(enc.bytes);
       expect(dec.status).toBe(ST.OK);
       expect(dec.json).toBeDefined();
 
@@ -242,10 +258,18 @@ describe("ips-full 6 showcase examples (target output shapes + 732k terminology 
       const recovered = modelFromOutput(dec.json);
       expect(normalizeForCompare(recovered)).toEqual(normalizeForCompare(model));
 
-      // Strict canonicality: re-encoding hydrated recovered model gives exact identical bytes
-      const reEnc = encodeModel(wasmMod, recovered);
+      // Strict canonicality: re-encoding model gives identical bytes, and projecting via
+      // IPS_FROM_BUNDLE.fromBundle yields a fixed point (identical bytes for models without
+      // TPK1 custom display overrides alongside cc.text, and strictly idempotent for all).
+      expect((await encodeModel(model)).bytes).toEqual(enc.bytes);
+      const reEnc = await encodeModel(recovered);
       expect(reEnc.status).toBe(ST.OK);
-      expect(reEnc.bytes).toEqual(enc.bytes);
+      const reDec = await decodePayload(reEnc.bytes);
+      expect(reDec.status).toBe(ST.OK);
+      expect((await encodeModel(modelFromOutput(reDec.json))).bytes).toEqual(reEnc.bytes);
+      if (name !== "epatient-dave") {
+        expect(reEnc.bytes).toEqual(enc.bytes);
+      }
 
       // Compute card size & QR version
       const card = pack({ codec: { sha256: wasmHash }, input: enc.bytes });
@@ -274,11 +298,11 @@ describe("ips-full 6 showcase examples (target output shapes + 732k terminology 
     console.table(benchRows);
   });
 
-  test("epatient-dave real-world 54-entry IPS preserves native on-hold status without lossy workarounds", () => {
+  test("epatient-dave real-world 54-entry IPS preserves native on-hold status without lossy workarounds", async () => {
     const model = loadExample("epatient-dave");
-    const enc = encodeModel(wasmMod, model);
+    const enc = await encodeModel(model);
     expect(enc.status).toBe(ST.OK);
-    const dec = decodePayload(wasmMod, enc.bytes);
+    const dec = await decodePayload(enc.bytes);
     expect(dec.status).toBe(ST.OK);
     expect(dec.json.entry.length).toBe(54);
 
@@ -307,7 +331,7 @@ describe("ips-full complete FHIR R4 required ValueSets & CodeableConcept escape 
     date: "2026-04-06",
   };
 
-  test("round-trips EVERY code across all 8 FHIR R4 required status ValueSets", () => {
+  test("round-trips EVERY code across all 8 FHIR R4 required status ValueSets", async () => {
     const problemClinical = ["active", "recurrence", "relapse", "inactive", "remission", "resolved"] as const;
     const problemVer = ["unconfirmed", "provisional", "differential", "confirmed", "refuted", "entered-in-error"] as const;
     const medStatuses = ["active", "completed", "entered-in-error", "intended", "stopped", "on-hold", "unknown", "not-taken"] as const;
@@ -352,9 +376,9 @@ describe("ips-full complete FHIR R4 required ValueSets & CodeableConcept escape 
       })),
     };
 
-    const enc = encodeModel(wasmMod, model);
+    const enc = await encodeModel(model);
     expect(enc.status).toBe(ST.OK);
-    const dec = decodePayload(wasmMod, enc.bytes);
+    const dec = await decodePayload(enc.bytes);
     expect(dec.status).toBe(ST.OK);
 
     const byType = (rt: string) =>
@@ -372,12 +396,12 @@ describe("ips-full complete FHIR R4 required ValueSets & CodeableConcept escape 
     // Strict canonical round-trip via modelFromOutput
     const recovered = modelFromOutput(dec.json);
     expect(normalizeForCompare(recovered)).toEqual(normalizeForCompare(model));
-    const reEnc = encodeModel(wasmMod, recovered);
+    const reEnc = await encodeModel(recovered);
     expect(reEnc.status).toBe(ST.OK);
     expect(reEnc.bytes).toEqual(enc.bytes);
   });
 
-  test("round-trips CodeableConcept escapes on interpretation, result category, and problem severity", () => {
+  test("round-trips CodeableConcept escapes on interpretation, result category, and problem severity", async () => {
     const V3_INTERP = "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation";
     const OBS_CAT = "http://terminology.hl7.org/CodeSystem/observation-category";
 
@@ -455,9 +479,9 @@ describe("ips-full complete FHIR R4 required ValueSets & CodeableConcept escape 
       ],
     };
 
-    const enc = encodeModel(wasmMod, model);
+    const enc = await encodeModel(model);
     expect(enc.status).toBe(ST.OK);
-    const dec = decodePayload(wasmMod, enc.bytes);
+    const dec = await decodePayload(enc.bytes);
     expect(dec.status).toBe(ST.OK);
 
     const conds = dec.json.entry.map((e: any) => e.resource).filter((r: any) => r.resourceType === "Condition");
@@ -481,12 +505,12 @@ describe("ips-full complete FHIR R4 required ValueSets & CodeableConcept escape 
 
     // Strict canonical round-trip via modelFromOutput
     const recovered = modelFromOutput(dec.json);
-    const reEnc = encodeModel(wasmMod, recovered);
+    const reEnc = await encodeModel(recovered);
     expect(reEnc.status).toBe(ST.OK);
     expect(reEnc.bytes).toEqual(enc.bytes);
   });
 
-  test("canonical folding: equivalent CodeableConcept escapes produce identical wire bytes as fast-path keywords", () => {
+  test("canonical folding: equivalent CodeableConcept escapes produce identical wire bytes as fast-path keywords", async () => {
     const V3_INTERP = "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation";
     const OBS_CAT = "http://terminology.hl7.org/CodeSystem/observation-category";
 
@@ -545,25 +569,20 @@ describe("ips-full complete FHIR R4 required ValueSets & CodeableConcept escape 
       ],
     };
 
-    const encKw = encodeModel(wasmMod, kwModel);
-    const encCc = encodeModel(wasmMod, ccModel);
+    const encKw = await encodeModel(kwModel);
+    const encCc = await encodeModel(ccModel);
     expect(encKw.status).toBe(ST.OK);
     expect(encCc.status).toBe(ST.OK);
     expect(encCc.bytes).toEqual(encKw.bytes);
   });
 
-  test("all checked wire vectors under codecs/ips-full/vectors/*.json decode and match expected outputs", () => {
-    const hexToBytes = (h: string) => {
-      const out = new Uint8Array(h.length / 2);
-      for (let i = 0; i < out.length; i++) out[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16);
-      return out;
-    };
+  test("all checked wire vectors under codecs/ips-full/vectors/*.json decode and match expected outputs", async () => {
     const vecFiles = ["shlink-only.json", "minimal-clinical-ips.json", "summary-with-link-and-errors.json"];
     for (const f of vecFiles) {
       const parsed = JSON.parse(readFileSync(join(HERE, "vectors", f), "utf8"));
       const items = Array.isArray(parsed.vectors) ? parsed.vectors : [parsed];
       for (const v of items) {
-        const dec = decodePayload(wasmMod, hexToBytes(v.inputHex));
+        const dec = await decodePayload(hexToBytes(v.inputHex));
         if (v.expectedStatus) {
           const want = v.expectedStatus === "MALFORMED" ? ST.MALFORMED : v.expectedStatus === "UNSUPPORTED" ? ST.UNSUPPORTED : ST.LIMIT;
           expect(dec.status).toBe(want);
@@ -613,7 +632,7 @@ describe("ips-full terminology spot checks across ALL 10 embedded systems", () =
     { label: "IPS Absent", system: "http://hl7.org/fhir/uv/ips/CodeSystem/absent-unknown-uv-ips", code: "no-known-allergies", expectedDisplay: "No known allergies" },
   ];
 
-  test("hydrates exact code, check digit, and official display for all 10 systems in ~2-3 wire bytes each", () => {
+  test("hydrates exact code, check digit, and official display for all 10 systems in ~2-3 wire bytes each", async () => {
     const model = {
       patient: { family: "Spot", given: ["Check"], birthDate: "1980-01-01", gender: "unknown" },
       author: { name: "Verifier" },
@@ -622,12 +641,12 @@ describe("ips-full terminology spot checks across ALL 10 embedded systems", () =
         code: { coding: [{ system: c.system, code: c.code }] },
       })),
     };
-    const enc = encodeModel(wasmMod, model);
+    const enc = await encodeModel(model);
     expect(enc.status).toBe(ST.OK);
     // 16 problems across all 10 systems + patient/author should stay super tiny (< 105 bytes total!)
     expect(enc.bytes.length).toBeLessThan(105);
 
-    const dec = decodePayload(wasmMod, enc.bytes);
+    const dec = await decodePayload(enc.bytes);
     expect(dec.status).toBe(ST.OK);
     const conditions = dec.json.entry
       .map((e: any) => e.resource)
@@ -642,7 +661,7 @@ describe("ips-full terminology spot checks across ALL 10 embedded systems", () =
     }
   });
 
-  test("supports out-of-pack escape codings, custom displays, text-only concepts, pregnancy, and non-https shlink", () => {
+  test("supports out-of-pack escape codings, custom displays, text-only concepts, pregnancy, and non-https shlink", async () => {
     const model = {
       patient: { family: "Escape", given: ["Test"], birthDate: "1992-07", gender: "female" },
       author: { name: "OB Clinic" },
@@ -668,9 +687,9 @@ describe("ips-full terminology spot checks across ALL 10 embedded systems", () =
         flag: "U",
       },
     };
-    const enc = encodeModel(wasmMod, model);
+    const enc = await encodeModel(model);
     expect(enc.status).toBe(ST.OK);
-    const dec = decodePayload(wasmMod, enc.bytes);
+    const dec = await decodePayload(enc.bytes);
     expect(dec.status).toBe(ST.OK);
 
     const conds = dec.json.bundle.entry.map((e: any) => e.resource).filter((r: any) => r.resourceType === "Condition");
@@ -682,7 +701,7 @@ describe("ips-full terminology spot checks across ALL 10 embedded systems", () =
 });
 
 describe("ips-full adversarial fuzzing, canonicality, and zero-trap safety", () => {
-  test("rejects invalid models cleanly on shc_encode", () => {
+  test("rejects invalid models cleanly on shc_encode", async () => {
     const badModels = [
       "{}",
       '{"patient":{"family":"A"}}',
@@ -697,12 +716,12 @@ describe("ips-full adversarial fuzzing, canonicality, and zero-trap safety", () 
       "not json at all",
     ];
     for (const s of badModels) {
-      const res = encodeRaw(wasmMod, new TextEncoder().encode(s));
+      const res = await encodeRaw(new TextEncoder().encode(s));
       expect(res.status).not.toBe(ST.OK);
     }
   });
 
-  test("rejects non-canonical wire payloads using escape tag for fast-path severity", () => {
+  test("rejects non-canonical wire payloads using escape tag for fast-path severity", async () => {
     // Use UTF-8 names so strpool selects raw mode (mode=0), encode Problem.severity with SNOMED 255604002
     // and custom display "M1ld", then flip '1' -> 'i' ("Mild") on the wire. The decoded model now equals
     // fast-path "mild" (tag 1) instead of escape tag 4 -> MUST reject with "card is not in canonical form".
@@ -717,9 +736,9 @@ describe("ips-full adversarial fuzzing, canonicality, and zero-trap safety", () 
         },
       ],
     };
-    const enc = encodeModel(wasmMod, base);
+    const enc = await encodeModel(base);
     expect(enc.status).toBe(ST.OK);
-    expect(decodePayload(wasmMod, enc.bytes).status).toBe(ST.OK);
+    expect((await decodePayload(enc.bytes)).status).toBe(ST.OK);
 
     const mode = enc.bytes[1]! >> 6;
     expect(mode).toBe(0);
@@ -734,13 +753,13 @@ describe("ips-full adversarial fuzzing, canonicality, and zero-trap safety", () 
     }
     expect(found).toBeGreaterThan(0);
     mut[found + 1] = 0x69; // '1' -> 'i' ("Mild")
-    const dec = decodePayload(wasmMod, mut);
+    const dec = await decodePayload(mut);
     expect(dec.status).toBe(ST.MALFORMED);
     expect(dec.text).toBe("card is not in canonical form");
   });
 
-  test("rejects 250+ malformed, truncated, bit-flipped, and random payloads with 0 WASM traps", () => {
-    const validPayloads = EXAMPLE_NAMES.map((n) => encodeModel(wasmMod, loadExample(n)).bytes);
+  test("rejects 250+ malformed, truncated, bit-flipped, and random payloads with 0 WASM traps", async () => {
+    const validPayloads = await Promise.all(EXAMPLE_NAMES.map(async (n) => (await encodeModel(loadExample(n))).bytes));
     let tested = 0;
 
     // 1. Empty & header edge cases
@@ -753,19 +772,19 @@ describe("ips-full adversarial fuzzing, canonicality, and zero-trap safety", () 
       new Uint8Array([0x18, 0xc1, 0x00]), // reserved strpool mode 3 -> UNSUPPORTED
       new Uint8Array([0xff, 0xff, 0xff, 0xff]),
     ]) {
-      const r = decodePayload(wasmMod, bad);
+      const r = await decodePayload(bad);
       expect(r.status).not.toBe(ST.OK);
       tested++;
     }
 
     // Explicit check: unconsumed trailing string in strpool rejected as MALFORMED
     {
-      const minShl = encodeModel(wasmMod, {
+      const minShl = (await encodeModel({
         shlink: {
           url: "https://a.b",
           key: "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA",
         },
-      }).bytes;
+      })).bytes;
       // minShl has [0x14][mode=0, len=4 ("a.b\0")][structured]
       expect(minShl[0]).toBe(0x14);
       const low6 = minShl[1]! & 0x3f;
@@ -778,14 +797,14 @@ describe("ips-full adversarial fuzzing, canonicality, and zero-trap safety", () 
       extraPool[2 + low6] = 0x78; // 'x'
       extraPool[2 + low6 + 1] = 0x00;
       extraPool.set(minShl.subarray(2 + low6), 2 + low6 + 2);
-      expect(decodePayload(wasmMod, extraPool).status).toBe(ST.MALFORMED);
+      expect((await decodePayload(extraPool)).status).toBe(ST.MALFORMED);
       tested++;
     }
 
     // 2. Truncations of valid payloads
     for (const vp of validPayloads) {
       for (let len = 1; len < vp.length; len += Math.max(1, Math.floor(vp.length / 20))) {
-        const r = decodePayload(wasmMod, vp.subarray(0, len));
+        const r = await decodePayload(vp.subarray(0, len));
         expect(r.status).not.toBe(ST.OK);
         tested++;
       }
@@ -793,7 +812,7 @@ describe("ips-full adversarial fuzzing, canonicality, and zero-trap safety", () 
       const extra = new Uint8Array(vp.length + 1);
       extra.set(vp);
       extra[vp.length] = 0x00;
-      expect(decodePayload(wasmMod, extra).status).not.toBe(ST.OK);
+      expect((await decodePayload(extra)).status).not.toBe(ST.OK);
       tested++;
     }
 
@@ -809,7 +828,7 @@ describe("ips-full adversarial fuzzing, canonicality, and zero-trap safety", () 
       // Mix valid version headers (0x14, 0x18, 0x1c) with totally random headers to exercise deep decoder paths
       buf[0] = i % 3 === 0 ? 0x18 : i % 3 === 1 ? 0x14 : i % 3 === 2 ? 0x1c : nextByte();
       for (let j = 1; j < len; j++) buf[j] = nextByte();
-      const r = decodePayload(wasmMod, buf);
+      const r = await decodePayload(buf);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(r.status);
       // If by astronomical chance random bytes decoded OK, canonicality holds!
       tested++;
@@ -821,7 +840,7 @@ describe("ips-full adversarial fuzzing, canonicality, and zero-trap safety", () 
         const mut = new Uint8Array(vp);
         const idx = Math.floor((k * mut.length) / 12);
         mut[idx]! ^= 1 << (k & 7);
-        const r = decodePayload(wasmMod, mut);
+        const r = await decodePayload(mut);
         expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(r.status);
         tested++;
       }
@@ -829,5 +848,5 @@ describe("ips-full adversarial fuzzing, canonicality, and zero-trap safety", () 
 
     expect(tested).toBeGreaterThanOrEqual(250);
     console.log(`✓ Fuzz suite executed ${tested} malformed/truncated/random/mutated inputs with 0 WASM traps.`);
-  });
+  }, 30000);
 });

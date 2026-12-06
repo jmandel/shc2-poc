@@ -8,13 +8,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pack } from "../src/card.ts";
-import { hex, sha256 } from "../src/host.ts";
-import { bytesToDigits, toViewerQr } from "../src/transport.ts";
+import { encodeCodec, hex, LIMITS, runCodec, sha256 } from "../src/host.ts";
+import { bytesToDigits, qrVersionForBytes } from "../src/transport.ts";
 import { versionFor } from "./shared/qrfit.ts";
 
 const repo = join(import.meta.dir, "..");
 const utf8 = new TextEncoder();
-const decUtf8 = new TextDecoder();
 
 export interface ExtensionSampleSpec {
   name: string;
@@ -305,39 +304,6 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
   },
 ];
 
-function callAbi(
-  mod: WebAssembly.Module,
-  fnName: "shc_encode" | "shc_decode",
-  input: Uint8Array,
-): { status: number; bytes: Uint8Array } {
-  const inst = new WebAssembly.Instance(mod, {});
-  const ex = inst.exports as {
-    memory: WebAssembly.Memory;
-    shc_alloc: (n: number) => number;
-    shc_encode?: (p: number, n: number) => number;
-    shc_decode: (p: number, n: number) => number;
-  };
-  const fn = ex[fnName];
-  if (!fn) throw new Error(`missing export ${fnName}`);
-  const inPtr = ex.shc_alloc(Math.max(input.length, 1)) >>> 0;
-  if (input.length) new Uint8Array(ex.memory.buffer, inPtr, input.length).set(input);
-  const record = fn(inPtr, input.length) >>> 0;
-  const view = new DataView(ex.memory.buffer);
-  const status = view.getInt32(record, true);
-  const outPtr = view.getUint32(record + 4, true);
-  const outLen = view.getUint32(record + 8, true);
-  const bytes = new Uint8Array(ex.memory.buffer, outPtr, outLen).slice();
-  return { status, bytes };
-}
-
-function qrVersion(card: Uint8Array, ecLevel: "L" | "M"): number | null {
-  try {
-    return toViewerQr(card, { ecLevel, maxVersion: 40 }).version;
-  } catch {
-    return null;
-  }
-}
-
 let cachedPromise: Promise<MeasuredExtensionCodec[]> | null = null;
 
 /** Measure the 13 additional hash-addressed domain codecs and every showcase sample through its real WASM module. */
@@ -357,24 +323,18 @@ export function measureExtensions(): Promise<MeasuredExtensionCodec[]> {
       for (const s of spec.samples) {
         const modelText = readFileSync(join(repo, s.file), "utf8");
         const modelBytes = utf8.encode(modelText).length;
-        const enc = callAbi(compiled, "shc_encode", utf8.encode(modelText));
-        if (enc.status !== 0) {
-          throw new Error(`${spec.name}/${s.name}: shc_encode failed (${enc.status}): ${decUtf8.decode(enc.bytes)}`);
-        }
-        const dec = callAbi(compiled, "shc_decode", enc.bytes);
-        if (dec.status !== 0) {
-          throw new Error(`${spec.name}/${s.name}: shc_decode failed (${dec.status}): ${decUtf8.decode(dec.bytes)}`);
-        }
-        const bundleText = decUtf8.decode(dec.bytes);
-        const parsed = JSON.parse(bundleText);
-        const bundleObj = parsed?.resourceType === "Bundle" ? parsed : parsed?.bundle?.resourceType === "Bundle" ? parsed.bundle : null;
-        const hasShlink = !!(parsed?.shlink && typeof parsed.shlink.url === "string" && typeof parsed.shlink.key === "string");
+        const enc = await encodeCodec(compiled, modelText);
+        const dec = await runCodec(compiled, enc.bytes, { maxInputBytes: LIMITS.linkedInputBytes });
+        const bundleText = dec.text;
+        const bundleRaw = utf8.encode(bundleText);
+        const bundleObj = dec.bundle ?? null;
+        const hasShlink = Boolean(dec.shlink);
         if (!bundleObj && !hasShlink) {
           throw new Error(`${spec.name}/${s.name}: decoded output is neither a FHIR Bundle nor a { bundle?, shlink? } card contents object`);
         }
         const cardRaw = pack({ codec: { sha256: sha256Bytes }, input: enc.bytes });
         const digits = bytesToDigits(cardRaw);
-        const deflateBytes = Bun.deflateSync(dec.bytes, { level: 9 }).length;
+        const deflateBytes = Bun.deflateSync(bundleRaw, { level: 9 }).length;
         samples.push({
           name: s.name,
           title: s.title,
@@ -384,9 +344,9 @@ export function measureExtensions(): Promise<MeasuredExtensionCodec[]> {
           cardBytes: cardRaw.length,
           cardRaw,
           digits,
-          qrL: qrVersion(cardRaw, "L"),
-          qrM: qrVersion(cardRaw, "M"),
-          bundleBytes: dec.bytes.length,
+          qrL: qrVersionForBytes(cardRaw.length, { ecLevel: "L" }),
+          qrM: qrVersionForBytes(cardRaw.length, { ecLevel: "M" }),
+          bundleBytes: bundleRaw.length,
           bundleText,
           entries: Array.isArray(bundleObj?.entry) ? bundleObj.entry.length : 0,
           deflateBytes,

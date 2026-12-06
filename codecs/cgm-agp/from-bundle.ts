@@ -4,7 +4,9 @@
 
 import {
   buildBundleRefMap,
+  checkExactStatus,
   checkResourceNarrative,
+  checkResourceSubject,
   chooseDominantOffsetMinutes,
   codeableConceptLabel,
   extractHumanName,
@@ -15,10 +17,12 @@ import {
   hasCoding,
   isFhirBundle,
   isRecord,
+  isResourceSubjectValid,
   parseFhirTimestamp,
   recordStructuralMeta,
   sanitizeText,
   summarizeResource,
+  validateSinglePatientScope,
   type FhirResource,
   type FromBundleIgnoredItem,
   type FromBundleProcessor,
@@ -159,6 +163,9 @@ export function canProjectCgmBundle(bundle: unknown): number {
     return 0;
   }
   const refMap = buildBundleRefMap(bundle);
+  const scope = validateSinglePatientScope(refMap);
+  if (!scope.ok) return 0;
+
   let glucoseCount = 0;
   let interstitialCount = 0;
   let summaryCount = 0;
@@ -170,8 +177,10 @@ export function canProjectCgmBundle(bundle: unknown): number {
       hasIpsComp = true;
     } else if (e.resourceType === "Observation") {
       if (isRawGlucoseObs(e.resource)) {
-        glucoseCount++;
-        if (hasCoding(e.resource.code, CGM_INTERSTITIAL_LOINC)) interstitialCount++;
+        if (e.resource.status === "final" && isResourceSubjectValid(e.resource, refMap, scope)) {
+          glucoseCount++;
+          if (hasCoding(e.resource.code, CGM_INTERSTITIAL_LOINC)) interstitialCount++;
+        }
       } else if (isDerivedCgmSummary(e.resource)) {
         summaryCount++;
       } else {
@@ -208,14 +217,20 @@ export function fromBundle(bundle: unknown): FromBundleResult<CgmRecord> {
   }
 
   const refMap = buildBundleRefMap(bundle);
+  const scope = validateSinglePatientScope(refMap);
+  if (!scope.ok) {
+    throw new Error(scope.reason);
+  }
+
   const sourceEntries = Array.isArray(bundle.entry) ? bundle.entry.length : 0;
   const clinicalUnmapped: FromBundleUnmappedItem[] = [];
   const structuralIgnored: FromBundleIgnoredItem[] = [];
   const mappedEntries = new Set<number>();
+  const skippedEntries = new Set<number>();
 
   // 1. Patient (optional; omit when empty; note CgmPatient has family/given/birthDate only)
   let patient: CgmPatient | undefined;
-  const patEntry = refMap.entries.find((e) => e.resourceType === "Patient");
+  const patEntry = scope.primaryPatient;
   if (patEntry) {
     const pRes = patEntry.resource;
     mappedEntries.add(patEntry.entryIndex);
@@ -253,6 +268,13 @@ export function fromBundle(bundle: unknown): FromBundleResult<CgmRecord> {
     }
 
     if (!isRawGlucoseObs(res)) continue;
+
+    const subjectOk = checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped);
+    const statusOk = checkExactStatus(res, e.entryIndex, "status", "final", "cgm-agp", clinicalUnmapped);
+    if (!subjectOk || !statusOk) {
+      skippedEntries.add(e.entryIndex);
+      continue;
+    }
 
     const parsedTs = parseFhirTimestamp(res.effectiveDateTime);
     if (!parsedTs) {
@@ -294,7 +316,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<CgmRecord> {
   }
 
   if (rawReadings.length === 0) {
-    throw new Error("Bundle contains no valid glucose readings for cgm-agp");
+    throw new Error("Bundle contains no valid finalized glucose readings for cgm-agp");
   }
 
   // 3. Device (optional; prefer one referenced by glucose observations)
@@ -396,7 +418,12 @@ export function fromBundle(bundle: unknown): FromBundleResult<CgmRecord> {
   );
 
   for (const e of refMap.entries) {
-    if (mappedEntries.has(e.entryIndex) || ignoredEntryIndices.has(e.entryIndex) || reportedUnmappedIndices.has(e.entryIndex)) {
+    if (
+      mappedEntries.has(e.entryIndex) ||
+      skippedEntries.has(e.entryIndex) ||
+      ignoredEntryIndices.has(e.entryIndex) ||
+      reportedUnmappedIndices.has(e.entryIndex)
+    ) {
       continue;
     }
     checkResourceNarrative(e.resource, e.entryIndex, clinicalUnmapped, structuralIgnored);

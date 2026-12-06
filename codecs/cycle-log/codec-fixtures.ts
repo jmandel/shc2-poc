@@ -1,5 +1,5 @@
 /**
- * codec-fixtures.ts — inputs for the codec tests and sizes.ts.
+ * codec-fixtures.ts — inputs for the codec tests.
  *
  * `randomModel` and the invalid cases (`BAD`) are VERBATIM copies of the
  * generator and the rejection table in cycle-log.test.ts (which does not export

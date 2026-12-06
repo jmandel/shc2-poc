@@ -7,6 +7,7 @@
 
 import { AUTH_ALG, ES384_PK_BYTES, ES384_SIG_BYTES } from "../src/card.ts";
 import { hex, sha256 } from "../src/host.ts";
+import { b64uEncode } from "../src/shl.ts";
 import { auditWasm } from "../src/wasm-audit.ts";
 
 /** FIPS 204 ML-DSA-65 public key length in bytes. */
@@ -85,15 +86,6 @@ export interface VerifyOptions {
 }
 
 const compiledCache = new Map<string, WebAssembly.Module>();
-
-function b64uEncode(bytes: Uint8Array): string {
-  let bin = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
 
 function isWebCryptoDataError(err: unknown): boolean {
   return Boolean(err && typeof err === "object" && (err as { name?: unknown }).name === "DataError");

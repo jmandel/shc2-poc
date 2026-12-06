@@ -2,23 +2,43 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { deflateRawSync } from "node:zlib";
 import { pack, parse, parseEnvelope } from "../../src/card.ts";
-import { CodecError, hex, runCodec } from "../../src/host.ts";
-import { cardBytesFromText } from "../../src/transport.ts";
+import { callCodecExport, CodecError, encodeCodec, hex, hexToBytes, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
+import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
 import { qrVersionViewer } from "../../tools/gen-docs.ts";
-import {
-  decodeWire,
-  encodeModel,
-  encodeModelJson,
-  loadCodec,
-  readCodecInfo,
-  roundTripCard,
-  ST,
-} from "./codec-host.ts";
 import type { CiedImplant } from "./model.d.ts";
 
-const { wasm, module: mod, hash, hashHex } = await loadCodec();
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+const wasm = new Uint8Array(await Bun.file(new URL("./cied-implant.wasm", import.meta.url)).arrayBuffer());
+const mod = await WebAssembly.compile(wasm);
+const hash = await sha256(wasm);
+const hashHex = hex(hash);
+
+const encodeModel = (model: CiedImplant) => callCodecExport(mod, "shc_encode", JSON.stringify(model));
+const encodeModelJson = (json: string) => callCodecExport(mod, "shc_encode", json);
+const decodeWire = (wire: Uint8Array) => callCodecExport(mod, "shc_decode", wire);
+
+async function roundTripCard(model: CiedImplant) {
+  const encRes = await encodeCodec(mod, model);
+  const cardBytes = pack({ codec: { sha256: hash }, input: encRes.bytes });
+  const digits = bytesToDigits(cardBytes);
+  const recoveredCard = digitsToBytes(digits);
+  const parsed = parse(recoveredCard);
+  if (!("sha256" in parsed.codec) || hex(parsed.codec.sha256) !== hashHex) {
+    throw new Error("parsed card SHA-256 mismatch");
+  }
+  const decoded = await runCodec(mod, parsed.input);
+  const qr = toQr(cardBytes, { ecLevel: "L", maxVersion: 40 });
+  return {
+    wireBytes: encRes.bytes,
+    cardBytes,
+    digits,
+    qr,
+    decoded,
+    encodeMs: encRes.milliseconds,
+  };
+}
 
 const EXAMPLE_IDS = [
   "dual-chamber-pacemaker",
@@ -31,13 +51,6 @@ function loadExample(id: (typeof EXAMPLE_IDS)[number]): CiedImplant {
   return JSON.parse(
     readFileSync(new URL(`./examples/${id}.json`, import.meta.url), "utf8"),
   ) as CiedImplant;
-}
-
-function hexToBytes(h: string): Uint8Array {
-  const clean = h.replace(/\s+/g, "");
-  const out = new Uint8Array(clean.length / 2);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-  return out;
 }
 
 describe("cied-implant WASM static audit & CODEC-ABI v0.2 compliance", () => {
@@ -59,7 +72,7 @@ describe("cied-implant WASM static audit & CODEC-ABI v0.2 compliance", () => {
   });
 
   test("shc_info() returns exact CODEC-ABI v0.2 metadata", async () => {
-    const info = await readCodecInfo(wasm);
+    const info = await readCodecInfo(mod);
     expect(info).toEqual({
       abi: "0.2",
       name: "cied-implant",
@@ -84,7 +97,7 @@ describe("4 clinical sample cards: round-trip, canonical determinism, and FHIR R
   for (const id of EXAMPLE_IDS) {
     test(`${id}: encode -> pack(sha256) -> QR digits -> parse -> runCodec`, async () => {
       const model = loadExample(id);
-      const rt = await roundTripCard(wasm, mod, model);
+      const rt = await roundTripCard(model);
 
       // Card framing: 0x00 || sha256(wasm) (33 bytes) + wire + 2-byte check.
       expect(rt.cardBytes[0]).toBe(0);
@@ -92,13 +105,13 @@ describe("4 clinical sample cards: round-trip, canonical determinism, and FHIR R
       expect(rt.cardBytes.length).toBe(33 + rt.wireBytes.length + 2);
 
       // Canonical determinism: repeated encode + reversed top-level key order yield identical bytes.
-      const again = encodeModel(mod, model);
+      const again = await encodeModel(model);
       expect(again.status).toBe(ST.OK);
       expect(again.bytes).toEqual(rt.wireBytes);
 
       const reversedEntries = Object.entries(model).reverse();
       const reordered = Object.fromEntries(reversedEntries);
-      const reEnc = encodeModelJson(mod, JSON.stringify(reordered));
+      const reEnc = await encodeModelJson(JSON.stringify(reordered));
       expect(reEnc.status).toBe(ST.OK);
       expect(reEnc.bytes).toEqual(rt.wireBytes);
 
@@ -117,7 +130,7 @@ describe("4 clinical sample cards: round-trip, canonical determinism, and FHIR R
 
   test("crt-d-heart-failure flagship: 3 active leads, UDI, VT/VF zones, pacemaker-dependent, telemetry & shlink", async () => {
     const model = loadExample("crt-d-heart-failure");
-    const rt = await roundTripCard(wasm, mod, model);
+    const rt = await roundTripCard(model);
     const entries = rt.decoded.bundle.entry.map((e: any) => e.resource);
 
     expect(entries.length).toBe(14);
@@ -189,7 +202,7 @@ describe("4 clinical sample cards: round-trip, canonical determinism, and FHIR R
 
   test("icd-abandoned-lead-mri-unsafe: MR Unsafe alert + abandoned inactive lead has no parent", async () => {
     const model = loadExample("icd-abandoned-lead-mri-unsafe");
-    const rt = await roundTripCard(wasm, mod, model);
+    const rt = await roundTripCard(model);
     const entries = rt.decoded.bundle.entry.map((e: any) => e.resource);
 
     expect(rt.decoded.shlink).toBeUndefined();
@@ -213,7 +226,7 @@ describe("4 clinical sample cards: round-trip, canonical determinism, and FHIR R
 
   test("leadless-micra: 0 transvenous leads, ultra-compact card (< 100 bytes)", async () => {
     const model = loadExample("leadless-micra");
-    const rt = await roundTripCard(wasm, mod, model);
+    const rt = await roundTripCard(model);
     expect(rt.cardBytes.length).toBeLessThan(100);
     expect(rt.decoded.bundle.entry.length).toBe(5);
     expect(rt.decoded.bundle.entry[1].resource.type.text).toBe("Leadless cardiac pacemaker");
@@ -342,7 +355,7 @@ describe("edge cases, custom manufacturers, boundaries, and all enum variants", 
       },
     };
 
-    const rt = await roundTripCard(wasm, mod, extreme);
+    const rt = await roundTripCard(extreme);
     expect(rt.decoded.bundle.entry[1].resource.manufacturer).toBe("LivaNova Custom CRM");
     expect(rt.decoded.bundle.entry[4].resource.manufacturer).toBe("Custom Lead Co");
     expect(rt.decoded.shlink).toEqual(extreme.shlink);
@@ -358,7 +371,7 @@ describe("edge cases, custom manufacturers, boundaries, and all enum variants", 
         settings: { pacingMode, lowerRateBpm: 150 },
         interrogation: { date: "2026-01-01", batteryStatus: "eri", batteryYearsRemainingTenths: 250 },
       };
-      const rt = await roundTripCard(wasm, mod, m);
+      const rt = await roundTripCard(m);
       const settingsObs = rt.decoded.bundle.entry.find(
         (e: any) => e.resource.code?.coding?.[0]?.code === "739536",
       );
@@ -379,9 +392,9 @@ describe("edge cases, custom manufacturers, boundaries, and all enum variants", 
       mriSafety: { status: "conditional", conditionsNote: "Monitor 💓 ok" },
       leads: [],
     }).replace("café", "caf\\u00e9");
-    const enc = encodeModelJson(mod, ilrJson);
+    const enc = await encodeModelJson(ilrJson);
     expect(enc.status).toBe(ST.OK);
-    const run = await runCodec(wasm, enc.bytes);
+    const run = await runCodec(mod, enc.bytes);
     expect(run.bundle.entry[0].resource.name[0].family).toBe("café");
     expect(run.bundle.entry[1].resource.type.coding[0].code).toBe("468875000");
   });
@@ -421,7 +434,7 @@ describe("Bucket B: new built-ins (mr-safe, quadripolar, off, unknown) and Codea
       interrogation: undefined,
     };
 
-    const rt = await roundTripCard(wasm, mod, m);
+    const rt = await roundTripCard(m);
     const entries = rt.decoded.bundle.entry.map((e: any) => e.resource);
     const gen = entries[1];
     const quadLead = entries[2];
@@ -452,7 +465,7 @@ describe("Bucket B: new built-ins (mr-safe, quadripolar, off, unknown) and Codea
     expect(magComp.valueCodeableConcept).toEqual({ text: "off" });
 
     // Canonical determinism
-    const reEnc = encodeModel(mod, m);
+    const reEnc = await encodeModel(m);
     expect(reEnc.status).toBe(ST.OK);
     expect(reEnc.bytes).toEqual(rt.wireBytes);
   });
@@ -560,7 +573,7 @@ describe("Bucket B: new built-ins (mr-safe, quadripolar, off, unknown) and Codea
   };
 
   test("coded CodeableConcept across all 10 clinical enums + custom chamber linking & bodySite", async () => {
-    const rt = await roundTripCard(wasm, mod, codedAll10);
+    const rt = await roundTripCard(codedAll10);
     const entries = rt.decoded.bundle.entry.map((e: any) => e.resource);
     const gen = entries[1];
     const lead0 = entries[2];
@@ -602,7 +615,7 @@ describe("Bucket B: new built-ins (mr-safe, quadripolar, off, unknown) and Codea
 
     // Key-order canonical determinism
     const reversed = Object.fromEntries(Object.entries(codedAll10).reverse());
-    const reEnc = encodeModelJson(mod, JSON.stringify(reversed));
+    const reEnc = await encodeModelJson(JSON.stringify(reversed));
     expect(reEnc.status).toBe(ST.OK);
     expect(reEnc.bytes).toEqual(rt.wireBytes);
   });
@@ -643,7 +656,7 @@ describe("Bucket B: new built-ins (mr-safe, quadripolar, off, unknown) and Codea
       },
     };
 
-    const rt = await roundTripCard(wasm, mod, textOnlyAll10);
+    const rt = await roundTripCard(textOnlyAll10);
     const entries = rt.decoded.bundle.entry.map((e: any) => e.resource);
     expect(entries[1].type).toEqual({ text: 'Cardiac Contractility Modulation (CCM) "Optimizer"' });
     expect(entries[1].type.coding).toBeUndefined();
@@ -656,7 +669,7 @@ describe("Bucket B: new built-ins (mr-safe, quadripolar, off, unknown) and Codea
     expect(entries[6].bodySite).toEqual({ text: "RV septum (anterior)" });
   });
 
-  test("rejects duplicate custom CodeableConcept chamber in leadMeasurements and malformed CodeableConcept escapes", () => {
+  test("rejects duplicate custom CodeableConcept chamber in leadMeasurements and malformed CodeableConcept escapes", async () => {
     const base = loadExample("leadless-micra");
     const badEscapes: [string, string][] = [
       [
@@ -684,21 +697,21 @@ describe("Bucket B: new built-ins (mr-safe, quadripolar, off, unknown) and Codea
       ["unknown key in Coding", JSON.stringify({ ...base, mriSafety: { status: { coding: [{ code: "X", extra: "y" }] } } })],
     ];
     for (const [, json] of badEscapes) {
-      const res = encodeModelJson(mod, json);
+      const res = await encodeModelJson(json);
       expect([ST.MALFORMED, ST.LIMIT]).toContain(res.status);
     }
   });
 
-  test("single-bit flips & truncated prefixes on escape-heavy CIED card never trap", () => {
-    const wire = encodeModel(mod, codedAll10).bytes;
+  test("single-bit flips & truncated prefixes on escape-heavy CIED card never trap", async () => {
+    const wire = (await encodeModel(codedAll10)).bytes;
     for (let len = 0; len < wire.length; len += 7) {
-      expect(decodeWire(mod, wire.subarray(0, len)).status).toBe(ST.MALFORMED);
+      expect((await decodeWire(wire.subarray(0, len))).status).toBe(ST.MALFORMED);
     }
     for (let i = 0; i < wire.length; i += 3) {
       for (const mask of [0x01, 0x10, 0x80]) {
         const mutated = wire.slice();
         mutated[i] = mutated[i]! ^ mask;
-        const res = decodeWire(mod, mutated);
+        const res = await decodeWire(mutated);
         expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
       }
     }
@@ -744,68 +757,68 @@ describe("shc_encode strict validation (never silently drops or approximates)", 
   ];
 
   for (const [label, json] of badCases) {
-    test(`rejects ${label}`, () => {
-      const res = encodeModelJson(mod, json);
+    test(`rejects ${label}`, async () => {
+      const res = await encodeModelJson(json);
       expect([ST.MALFORMED, ST.LIMIT]).toContain(res.status);
     });
   }
 });
 
 describe("malformed / truncated / bit-flip / fuzz wire inputs: 0 WASM traps", () => {
-  test("empty input -> MALFORMED; version 0 -> MALFORMED; version 2..15 & reserved bit -> UNSUPPORTED", () => {
-    expect(decodeWire(mod, new Uint8Array(0)).status).toBe(ST.MALFORMED);
-    expect(decodeWire(mod, new Uint8Array([0x00, 0x00, 0x00])).status).toBe(ST.MALFORMED);
+  test("empty input -> MALFORMED; version 0 -> MALFORMED; version 2..15 & reserved bit -> UNSUPPORTED", async () => {
+    expect((await decodeWire(new Uint8Array(0))).status).toBe(ST.MALFORMED);
+    expect((await decodeWire(new Uint8Array([0x00, 0x00, 0x00]))).status).toBe(ST.MALFORMED);
     for (let v = 2; v <= 15; v++) {
-      expect(decodeWire(mod, new Uint8Array([v << 4, 0x00, 0x00])).status).toBe(ST.UNSUPPORTED);
+      expect((await decodeWire(new Uint8Array([v << 4, 0x00, 0x00]))).status).toBe(ST.UNSUPPORTED);
     }
-    expect(decodeWire(mod, new Uint8Array([0x11, 0x00, 0x00])).status).toBe(ST.UNSUPPORTED);
+    expect((await decodeWire(new Uint8Array([0x11, 0x00, 0x00]))).status).toBe(ST.UNSUPPORTED);
   });
 
-  test("every truncated prefix of all 4 examples returns MALFORMED", () => {
+  test("every truncated prefix of all 4 examples returns MALFORMED", async () => {
     for (const id of EXAMPLE_IDS) {
-      const wire = encodeModel(mod, loadExample(id)).bytes;
+      const wire = (await encodeModel(loadExample(id))).bytes;
       for (let len = 0; len < wire.length; len++) {
-        const res = decodeWire(mod, wire.subarray(0, len));
+        const res = await decodeWire(wire.subarray(0, len));
         expect(res.status).toBe(ST.MALFORMED);
       }
     }
   });
 
-  test("trailing byte, non-zero pad bits, and reserved pool mode rejected cleanly", () => {
-    const wire = encodeModel(mod, loadExample("leadless-micra")).bytes;
+  test("trailing byte, non-zero pad bits, and reserved pool mode rejected cleanly", async () => {
+    const wire = (await encodeModel(loadExample("leadless-micra"))).bytes;
 
     // Extra trailing byte -> MALFORMED
     const ext = new Uint8Array(wire.length + 1);
     ext.set(wire);
-    expect(decodeWire(mod, ext).status).toBe(ST.MALFORMED);
+    expect((await decodeWire(ext)).status).toBe(ST.MALFORMED);
 
     // Reserved pool mode 3 -> UNSUPPORTED
     const badPool = new Uint8Array([wire[0]!, (3 << 6) | 2, 0x61, 0x00, ...wire.subarray(2)]);
-    expect(decodeWire(mod, badPool).status).toBe(ST.UNSUPPORTED);
+    expect((await decodeWire(badPool)).status).toBe(ST.UNSUPPORTED);
   });
 
-  test("single-bit flips across every byte of leadless-micra never trap", () => {
-    const wire = encodeModel(mod, loadExample("leadless-micra")).bytes;
+  test("single-bit flips across every byte of leadless-micra never trap", async () => {
+    const wire = (await encodeModel(loadExample("leadless-micra"))).bytes;
     for (let i = 0; i < wire.length; i++) {
       for (const mask of [0x01, 0x10, 0x80]) {
         const mutated = wire.slice();
         mutated[i] = mutated[i]! ^ mask;
-        const res = decodeWire(mod, mutated);
+        const res = await decodeWire(mutated);
         expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
       }
     }
   });
 
   test("runCodec throws CodecError cleanly on bad wire inputs without trapping", async () => {
-    await expect(runCodec(wasm, new Uint8Array([0x20, 0x00]))).rejects.toMatchObject({
+    await expect(runCodec(mod, new Uint8Array([0x20, 0x00]))).rejects.toMatchObject({
       status: "UNSUPPORTED",
     } satisfies Partial<CodecError>);
-    await expect(runCodec(wasm, new Uint8Array([0x10]))).rejects.toMatchObject({
+    await expect(runCodec(mod, new Uint8Array([0x10]))).rejects.toMatchObject({
       status: "MALFORMED",
     } satisfies Partial<CodecError>);
   });
 
-  test("500 deterministic pseudo-random fuzz inputs never trap", () => {
+  test("500 deterministic pseudo-random fuzz inputs never trap", async () => {
     let seed = 0xc1ed_5a1e;
     const nextByte = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -816,7 +829,7 @@ describe("malformed / truncated / bit-flip / fuzz wire inputs: 0 WASM traps", ()
       const bytes = new Uint8Array(len);
       for (let j = 0; j < len; j++) bytes[j] = nextByte();
       if (len > 0 && (i & 1) === 0) bytes[0] = (bytes[0]! & 0x0e) | 0x10;
-      const res = decodeWire(mod, bytes);
+      const res = await decodeWire(bytes);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
     }
   });
@@ -841,14 +854,14 @@ describe("checked test vectors & documentation retired-terms hygiene", () => {
         }
         const inputBytes = hexToBytes(vec.inputHex);
         if (vec.expectedStatus === "OK") {
-          const run = await runCodec(wasm, inputBytes);
+          const run = await runCodec(mod, inputBytes);
           expect(run.bundle).toEqual(vec.expectedBundle);
           if (vec.expectedShlink !== undefined) {
             expect(run.shlink).toEqual(vec.expectedShlink);
           }
           expect(run.bundle.entry.length).toBe(vec.expectedEntries);
         } else {
-          await expect(runCodec(wasm, inputBytes)).rejects.toMatchObject({
+          await expect(runCodec(mod, inputBytes)).rejects.toMatchObject({
             status: vec.expectedStatus,
           } satisfies Partial<CodecError>);
         }
@@ -872,7 +885,7 @@ describe("benchmark summary table", () => {
     const rows = [];
     for (const id of EXAMPLE_IDS) {
       const model = loadExample(id);
-      const rt = await roundTripCard(wasm, mod, model);
+      const rt = await roundTripCard(model);
       const fhirBytes = new TextEncoder().encode(rt.decoded.text).length;
       const deflateBytes = deflateRawSync(rt.decoded.text, { level: 9 }).length;
       const qrL = qrVersionViewer(rt.cardBytes.length, "L");

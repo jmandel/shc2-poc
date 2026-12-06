@@ -202,7 +202,7 @@ export type ProfileFixedConsentStatus =
 5. **Avoid `any`:**
    Use `unknown` for open pass-through maps (e.g., `[key: string]: unknown` in `FhirBundle`) and exact unions everywhere else.
 6. **Preserve existing exported symbol names and compatibility:**
-   When improving an existing `model.d.ts`, keep every currently exported type name, property name, optionality (`?`), and compatible structural shape intact so all imports (`codec-host.ts`, `model.ts`, `samples.ts`, `*.test.ts`, `site/`) compile without breakage.
+   When improving an existing `model.d.ts`, keep every currently exported type name, property name, optionality (`?`), and compatible structural shape intact so all imports (`model.ts`, `samples.ts`, `*.test.ts`, `site/`) compile without breakage.
 7. **Keep derived JSON Schemas in sync:**
    Every codec's `model.d.ts` is the normative source of truth for its derived JSON Schema 2020-12 (`codecs/<name>/model.schema.json`). The shared zero-dependency generator ([`tools/gen-schema.ts`](../tools/gen-schema.ts)) derives `model.schema.json` directly from `model.d.ts` for all 14 non-`cycle-log` codecs and verifies `codecs/cycle-log/model.schema.json` against [`codecs/cycle-log/make-schema.ts`](../codecs/cycle-log/make-schema.ts). After any `model.d.ts` edit, run:
    - `bun run schemas:gen` — regenerates all 14 derived `model.schema.json` files (also run automatically by `bun run docs:gen`) and checks `cycle-log`.

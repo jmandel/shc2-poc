@@ -27,10 +27,8 @@ import {
 } from "../src/load.ts";
 import {
   registerPlugin,
-  registerRenderer,
   renderGenericBundle,
   resolvePlugins,
-  resolveRenderer,
   scoreCgmAgp,
   scoreCycleLog,
   scoreDentalChart,
@@ -66,12 +64,15 @@ import {
   parseEnvelope,
 } from "../../src/card.ts";
 import { computeSaltedCardHash, kidPrefix8, signCardInline } from "../../src/auth.ts";
-import { hex } from "../../src/host.ts";
+import { encodeCodec, hex } from "../../src/host.ts";
 import { b64uEncode, encryptShlJwe } from "../../src/shl.ts";
 import { signHashBucketBrowser } from "../../verify/demo-signer.ts";
-import { encodeGenericWire } from "../../codecs/fhir-generic/wire.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
+const FHIR_GENERIC_MOD = await WebAssembly.compile(
+  new Uint8Array(readFileSync(join(import.meta.dir, "../../codecs/fhir-generic/fhir-generic.wasm"))),
+);
 
 // Register all 15 clinical plugins using FHIR-native scoring
 registerPlugin({ id: "ecg-strip", label: "ECG Rhythm Strip", canRender: scoreEcgStrip, render: renderEcgStrip });
@@ -191,18 +192,24 @@ function appendCheck(body: Uint8Array): Uint8Array {
 }
 
 describe("codec renderer plugin registry & FHIR-native dispatch", () => {
-  test("falls back to the universal FHIR Bundle renderer for unregistered codec names", () => {
-    const { renderer, isGeneric } = resolveRenderer("immunization-card");
-    expect(isGeneric).toBe(true);
-    expect(renderer).toBe(renderGenericBundle);
+  test("falls back to the universal FHIR Bundle renderer when no domain plugin matches", () => {
+    const unknownBundle = { resourceType: "Bundle", type: "collection", entry: [] };
+    const [top] = resolvePlugins(unknownBundle, "immunization-card");
+    expect(top?.isGeneric).toBe(true);
+    expect(top?.renderer).toBe(renderGenericBundle);
   });
 
-  test("dispatches to a registered codec visualization plugin by codec name", () => {
+  test("dispatches to a custom plugin registered via registerPlugin", () => {
     const custom = () => ({ html: "<header class=\"top\"><h1>Custom</h1></header>", downloadName: "custom.fhir.json" });
-    registerRenderer("demo-vitals", custom);
-    const { renderer, isGeneric } = resolveRenderer("demo-vitals");
-    expect(isGeneric).toBe(false);
-    expect(renderer).toBe(custom);
+    registerPlugin({
+      id: "demo-vitals",
+      label: "Demo Vitals",
+      canRender: (bundle) => (bundle?.meta?.tag?.[0]?.code === "demo-vitals" ? 90 : 0),
+      render: custom,
+    });
+    const [top] = resolvePlugins({ resourceType: "Bundle", type: "collection", meta: { tag: [{ code: "demo-vitals" }] }, entry: [] });
+    expect(top?.isGeneric).toBe(false);
+    expect(top?.renderer).toBe(custom);
   });
 
   test("FHIR-native canRender(bundle) scores all 15 clinical domains without any codecName hint and zero cross-domain false positives", () => {
@@ -756,13 +763,14 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
   });
 
   test("D3 Refusals: damaged 2-byte check, reserved envelope tag, reserved key_ref tag, and reserved bind_kind tag throw CardError without decoding", async () => {
+    const emptyEncoded = (await encodeCodec(FHIR_GENERIC_MOD, { resourceType: "Bundle", type: "collection", entry: [] })).bytes;
     const inner = packInnerBody({
       codec: { id: 1 },
-      input: encodeGenericWire({ resourceType: "Bundle", type: "collection", entry: [] }, { compress: "none" }).payload,
+      input: emptyEncoded,
     });
 
     // 1. Damaged 2-byte check
-    const good = pack({ codec: { id: 1 }, input: encodeGenericWire({ resourceType: "Bundle", type: "collection", entry: [] }, { compress: "none" }).payload });
+    const good = pack({ codec: { id: 1 }, input: emptyEncoded });
     const badCheck = good.slice();
     badCheck[badCheck.length - 1] ^= 0x01;
     await expect(loadRecord({ kind: "shc2", digits: bytesToDigits(badCheck) })).rejects.toThrow(CardError);
@@ -845,8 +853,8 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       type: "collection",
       entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", birthDate: "1990-01-01" } }],
     };
-    const encoded = encodeGenericWire(sampleBundle, { compress: "none" });
-    const innerBody = packInnerBody({ codec: { id: 1 }, input: encoded.payload });
+    const encoded = await encodeCodec(FHIR_GENERIC_MOD, sampleBundle);
+    const innerBody = packInnerBody({ codec: { id: 1 }, input: encoded.bytes });
     const salt = new Uint8Array(16).fill(0x42);
     const hashHex = hex(await computeSaltedCardHash(salt, innerBody));
     const prefix = hashHex.slice(0, 4);
@@ -993,8 +1001,8 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     });
     const bundleA = makeSampleBundle("1985-04-12");
     const bundleB = makeSampleBundle("1992-11-08");
-    const innerA = packInnerBody({ codec: { id: 1 }, input: encodeGenericWire(bundleA, { compress: "none" }).payload });
-    const innerB = packInnerBody({ codec: { id: 1 }, input: encodeGenericWire(bundleB, { compress: "none" }).payload });
+    const innerA = packInnerBody({ codec: { id: 1 }, input: (await encodeCodec(FHIR_GENERIC_MOD, bundleA)).bytes });
+    const innerB = packInnerBody({ codec: { id: 1 }, input: (await encodeCodec(FHIR_GENERIC_MOD, bundleB)).bytes });
     const previewBody = innerA;
 
     // 3a. Tampered signature application/shc2

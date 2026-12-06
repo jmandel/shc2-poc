@@ -8,8 +8,8 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { decodeCard, encodeModel, load } from "../codecs/cycle-log/codec-host.ts";
 import { pack } from "../src/card.ts";
+import { callCodecExport, encodeCodec, runCodec, STATUS } from "../src/host.ts";
 import { bytesToDigits, SCHEME, toViewerQr, VIEWER } from "../src/transport.ts";
 import { capacity } from "./shared/qrfit.ts";
 import { esc, num, page } from "./layout.ts";
@@ -48,27 +48,27 @@ export interface BuildPagesOutput {
 export async function buildPages(opts?: { codecCount?: number }): Promise<BuildPagesOutput> {
   const codecCountLabel = opts?.codecCount ? `all ${opts.codecCount}` : "all";
   /* ---- Live measurements for /build/make/ (reusing EXAMPLE_MODEL from developers.ts) ---- */
-  const mod = await load();
-  const enc = encodeModel(mod, JSON.stringify(EXAMPLE_MODEL));
-  if (enc.status !== 0) throw new Error(`the developer example model is refused: ${enc.text}`);
-  const dec = decodeCard(mod, enc.bytes);
-  if (dec.status !== 0) throw new Error(`the developer example card does not decode: ${dec.text}`);
+  const mod = await WebAssembly.compile(new Uint8Array(readFileSync(join(repo, "codecs/cycle-log/cycle-log.wasm"))));
+  const enc = await encodeCodec(mod, EXAMPLE_MODEL);
+  const dec = await runCodec(mod, enc.bytes);
   const card = pack({ codec: { sha256: CYCLE_LOG_SHA256_BYTES }, input: enc.bytes });
   const digits = bytesToDigits(card);
   const qr = toViewerQr(card, { ecLevel: "L" });
-  const refusals = [
-    { change: `bleeding: [{ date: "2026-01-01", value: "gushing" }]`, model: { ...EXAMPLE_MODEL, bleeding: [{ date: "2026-01-01", value: "gushing" }] } },
-    { change: `pain: [{ date: "2026-01-01", value: 11 }]`, model: { ...EXAMPLE_MODEL, pain: [{ date: "2026-01-01", value: 11 }] } },
-    { change: `bleeding: [{ date: "2026-02-30", value: "light" }]`, model: { ...EXAMPLE_MODEL, bleeding: [{ date: "2026-02-30", value: "light" }] } },
-  ].map((r) => {
-    const out = encodeModel(mod, JSON.stringify(r.model));
-    if (out.status === 0) throw new Error(`expected the codec to refuse ${r.change}`);
-    return { change: r.change, message: `${["OK", "MALFORMED", "UNSUPPORTED", "LIMIT"][out.status]}: ${out.text}` };
-  });
+  const refusals = await Promise.all(
+    [
+      { change: `bleeding: [{ date: "2026-01-01", value: "gushing" }]`, model: { ...EXAMPLE_MODEL, bleeding: [{ date: "2026-01-01", value: "gushing" }] } },
+      { change: `pain: [{ date: "2026-01-01", value: 11 }]`, model: { ...EXAMPLE_MODEL, pain: [{ date: "2026-01-01", value: 11 }] } },
+      { change: `bleeding: [{ date: "2026-02-30", value: "light" }]`, model: { ...EXAMPLE_MODEL, bleeding: [{ date: "2026-02-30", value: "light" }] } },
+    ].map(async (r) => {
+      const out = await callCodecExport(mod, "shc_encode", JSON.stringify(r.model));
+      if (out.status === 0) throw new Error(`expected the codec to refuse ${r.change}`);
+      return { change: r.change, message: `${STATUS[out.status]}: ${out.text}` };
+    }),
+  );
   const facts: DevFacts = {
     cardBytes: card.length,
     digits,
-    entries: JSON.parse(dec.text).entry.length,
+    entries: dec.bundle.entry.length,
     bundleBytes: dec.text.length,
     qrVersion: qr.version,
     refusals,

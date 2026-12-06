@@ -2,25 +2,63 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { deflateRawSync } from "node:zlib";
 import { pack, parse } from "../../src/card.ts";
-import { CodecError, hex, runCodec, sha256 } from "../../src/host.ts";
+import { callCodecExport, CodecError, encodeCodec, hex, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
 import { fromQrText, toQr, toQrText } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
-import { callWasm, decodeSha256Card, decodeWireWasm, encodeModelWasm, loadModule, packSha256Card, readCodecInfo, ST } from "./codec-host.ts";
 import type { PgxPanel } from "./model.d.ts";
 import { canonicalizePanel, CPIC_PROVENANCE_TAG, CPIC_SNAPSHOT_LABEL, extractPanelFromBundle, GENE_SPECS } from "./model.ts";
-import { HYBRID_SAMPLE, SAMPLES } from "./samples.ts";
 
-const loaded = await loadModule();
-const { bytes: WASM_BYTES, mod: WASM_MOD, hash: WASM_HASH, hashHex: WASM_SHA256 } = loaded;
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+const WASM_BYTES = new Uint8Array(await Bun.file(new URL("./pgx-cpic.wasm", import.meta.url)).arrayBuffer());
+const WASM_MOD = await WebAssembly.compile(WASM_BYTES);
+const WASM_HASH = await sha256(WASM_BYTES);
+const WASM_SHA256 = hex(WASM_HASH);
 
-function encodePanelWasm(panel: PgxPanel): Uint8Array {
-  const res = encodeModelWasm(WASM_MOD, panel);
-  if (res.status !== ST.OK) {
-    throw new Error(`shc_encode failed (${res.status}): ${res.text}`);
-  }
-  return res.bytes;
+const callWasm = (fn: "shc_encode" | "shc_decode", input: Uint8Array | string) =>
+  callCodecExport(WASM_MOD, fn, input);
+const encodeModelWasm = (panel: PgxPanel | string) =>
+  callCodecExport(WASM_MOD, "shc_encode", typeof panel === "string" ? panel : JSON.stringify(panel));
+const decodeWireWasm = (wire: Uint8Array) => callCodecExport(WASM_MOD, "shc_decode", wire);
+
+async function packSha256Card(panel: PgxPanel) {
+  const { bytes: wire } = await encodeCodec(WASM_MOD, panel);
+  const card = pack({ codec: { sha256: WASM_HASH }, input: wire });
+  const qrText = toQrText(card);
+  const qr = toQr(card, { ecLevel: "L", maxVersion: 40 });
+  return { wire, card, qrText, qrVersionL: qr.version, sha256Hex: WASM_SHA256 };
 }
+
+async function decodeSha256Card(cardOrQrText: Uint8Array | string) {
+  const cardBytes = typeof cardOrQrText === "string" ? fromQrText(cardOrQrText) : cardOrQrText;
+  const parsed = parse(cardBytes);
+  if (!("sha256" in parsed.codec)) throw new Error("expected a SHA-256 extension card (codec ref 0x00 || sha256)");
+  const actualHex = hex(parsed.codec.sha256);
+  if (actualHex !== WASM_SHA256) throw new Error(`codec SHA-256 mismatch: card=${actualHex}, wasm=${WASM_SHA256}`);
+  return runCodec(WASM_MOD, parsed.input);
+}
+
+const SAMPLE_IDS = [
+  "high-risk-multi",
+  "cardio-warfarin",
+  "oncology-immuno",
+  "all-normal-14",
+] as const;
+
+const SAMPLES: { id: (typeof SAMPLE_IDS)[number]; panel: PgxPanel }[] = await Promise.all(
+  SAMPLE_IDS.map(async (id) => ({
+    id,
+    panel: (await Bun.file(new URL(`./examples/${id}.model.json`, import.meta.url)).json()) as PgxPanel,
+  })),
+);
+
+const HYBRID_SAMPLE: { id: "high-risk-hybrid-shl"; panel: PgxPanel } = {
+  id: "high-risk-hybrid-shl",
+  panel: (await Bun.file(new URL("./examples/high-risk-hybrid-shl.model.json", import.meta.url)).json()) as PgxPanel,
+};
+
+const encodePanelWasm = async (panel: PgxPanel): Promise<Uint8Array> =>
+  (await encodeCodec(WASM_MOD, panel)).bytes;
 
 describe("pgx-cpic WASM static audit & ABI v0.2 compliance", () => {
   test("auditWasm reports 0 violations, 0 imports, integer-only ops, declared max memory 256 pages", () => {
@@ -33,7 +71,7 @@ describe("pgx-cpic WASM static audit & ABI v0.2 compliance", () => {
   });
 
   test("shc_info() returns exact CODEC-ABI v0.2 metadata from static .rodata", async () => {
-    const info = await readCodecInfo(WASM_BYTES);
+    const info = await readCodecInfo(WASM_MOD);
     expect(info).toEqual({
       abi: "0.2",
       name: "pgx-cpic",
@@ -56,24 +94,19 @@ describe("pgx-cpic WASM static audit & ABI v0.2 compliance", () => {
 
 describe("pgx-cpic 4 clinical showcase samples: SHA-256 card round-trip & CPIC expansion", () => {
   for (const sample of SAMPLES) {
-    test(`${sample.id}: JSON example matches samples.ts, 100% lossless pooled SHA-256 FHIR round-trip`, async () => {
-      // Example JSON file matches samples.ts
-      const exPath = new URL(`./examples/${sample.id}.model.json`, import.meta.url);
-      const exJson = await Bun.file(exPath).json();
-      expect(exJson).toEqual(sample.panel);
-
+    test(`${sample.id}: 100% lossless pooled SHA-256 FHIR round-trip`, async () => {
       // WASM shc_encode produces canonical pooled wire bytes
-      const wasmEnc = encodeModelWasm(WASM_MOD, sample.panel);
+      const wasmEnc = await encodeModelWasm(sample.panel);
       expect(wasmEnc.status).toBe(ST.OK);
       const wire = wasmEnc.bytes;
 
       // SHA-256 extension card framing: pack -> QR text -> fromQrText -> parse -> runCodec
-      const packed = await packSha256Card(sample.panel, WASM_BYTES);
+      const packed = await packSha256Card(sample.panel);
       expect(packed.card[0]).toBe(0x00); // unregistered SHA-256 codec reference
       expect(hex(packed.card.subarray(1, 33))).toBe(WASM_SHA256);
       expect(packed.qrVersionL).toBeLessThanOrEqual(7); // tiny QR code!
 
-      const decodedFromQr = await decodeSha256Card(packed.qrText, WASM_BYTES);
+      const decodedFromQr = await decodeSha256Card(packed.qrText);
       expect(decodedFromQr.shlink).toBeUndefined();
       expect(decodedFromQr.text.startsWith('{"resourceType":"Bundle"')).toBe(true);
       const bundle = decodedFromQr.bundle;
@@ -81,7 +114,7 @@ describe("pgx-cpic 4 clinical showcase samples: SHA-256 card round-trip & CPIC e
       expect(bundle.type).toBe("collection");
 
       // Deterministic byte-for-byte output across independent runs
-      const run2 = await runCodec(WASM_BYTES, wire);
+      const run2 = await runCodec(WASM_MOD, wire);
       expect(JSON.stringify(run2.bundle)).toBe(JSON.stringify(bundle));
 
       // 100% lossless extraction of patient, lab, testDate, and every gene/diplotype
@@ -89,7 +122,7 @@ describe("pgx-cpic 4 clinical showcase samples: SHA-256 card round-trip & CPIC e
       expect(extracted).toEqual(canonicalizePanel(sample.panel));
 
       // Re-encoding extracted model produces identical wire bytes (canonicality)
-      expect(encodeModelWasm(WASM_MOD, extracted).bytes).toEqual(wire);
+      expect((await encodeModelWasm(extracted)).bytes).toEqual(wire);
 
       // Verify FHIR R4 Genomics Reporting structure
       const entries = bundle.entry;
@@ -145,7 +178,7 @@ describe("pgx-cpic 4 clinical showcase samples: SHA-256 card round-trip & CPIC e
 
   test("high-risk-multi expands exact expected CPIC phenotypes & life-saving drug-gene alerts", async () => {
     const sample = SAMPLES.find((s) => s.id === "high-risk-multi")!;
-    const { bundle } = await runCodec(WASM_BYTES, encodePanelWasm(sample.panel));
+    const { bundle } = await runCodec(WASM_MOD, await encodePanelWasm(sample.panel));
     const resources = bundle.entry.map((e: any) => e.resource);
 
     const phenos = new Map<string, string>();
@@ -178,7 +211,7 @@ describe("pgx-cpic 4 clinical showcase samples: SHA-256 card round-trip & CPIC e
 
   test("cardio-warfarin expands CYP2C19 Rapid, CYP2C9 Intermediate, VKORC1 High Sensitivity, SLCO1B1 Decreased", async () => {
     const sample = SAMPLES.find((s) => s.id === "cardio-warfarin")!;
-    const { bundle } = await runCodec(WASM_BYTES, encodePanelWasm(sample.panel));
+    const { bundle } = await runCodec(WASM_MOD, await encodePanelWasm(sample.panel));
     const resources = bundle.entry.map((e: any) => e.resource);
     const issues = resources.filter((r: any) => r.resourceType === "DetectedIssue");
 
@@ -191,7 +224,7 @@ describe("pgx-cpic 4 clinical showcase samples: SHA-256 card round-trip & CPIC e
 
   test("oncology-immuno expands DPYD AVOID 5-FU/capecitabine, TPMT/NUDT15 thiopurines, UGT1A1 irinotecan, CYP3A5 tacrolimus", async () => {
     const sample = SAMPLES.find((s) => s.id === "oncology-immuno")!;
-    const { bundle } = await runCodec(WASM_BYTES, encodePanelWasm(sample.panel));
+    const { bundle } = await runCodec(WASM_MOD, await encodePanelWasm(sample.panel));
     const resources = bundle.entry.map((e: any) => e.resource);
     const issues = resources.filter((r: any) => r.resourceType === "DetectedIssue");
 
@@ -207,7 +240,7 @@ describe("pgx-cpic 4 clinical showcase samples: SHA-256 card round-trip & CPIC e
 
   test("all-normal-14 expands all 14 genes with 0 DetectedIssue clinical alerts", async () => {
     const sample = SAMPLES.find((s) => s.id === "all-normal-14")!;
-    const { bundle } = await runCodec(WASM_BYTES, encodePanelWasm(sample.panel));
+    const { bundle } = await runCodec(WASM_MOD, await encodePanelWasm(sample.panel));
     const resources = bundle.entry.map((e: any) => e.resource);
     const obs = resources.filter((r: any) => r.resourceType === "Observation");
     const issues = resources.filter((r: any) => r.resourceType === "DetectedIssue");
@@ -220,19 +253,15 @@ describe("pgx-cpic 4 clinical showcase samples: SHA-256 card round-trip & CPIC e
 
 describe("pgx-cpic 1A embedded shlink hybrid showcase & canonicality", () => {
   test("high-risk-hybrid-shl.model.json: 14-gene high-risk + embedded SHLink round-trips in 1A envelope", async () => {
-    const exPath = new URL("./examples/high-risk-hybrid-shl.model.json", import.meta.url);
-    const exJson = await Bun.file(exPath).json();
-    expect(exJson).toEqual(HYBRID_SAMPLE.panel);
-
-    const wasmEnc = encodeModelWasm(WASM_MOD, HYBRID_SAMPLE.panel);
+    const wasmEnc = await encodeModelWasm(HYBRID_SAMPLE.panel);
     expect(wasmEnc.status).toBe(ST.OK);
     const wire = wasmEnc.bytes;
 
-    const packed = await packSha256Card(HYBRID_SAMPLE.panel, WASM_BYTES);
+    const packed = await packSha256Card(HYBRID_SAMPLE.panel);
     expect(packed.card[0]).toBe(0x00);
     expect(packed.qrVersionL).toBeLessThanOrEqual(12);
 
-    const decoded = await decodeSha256Card(packed.qrText, WASM_BYTES);
+    const decoded = await decodeSha256Card(packed.qrText);
     expect(decoded.text.startsWith('{"bundle":{"resourceType":"Bundle"')).toBe(true);
     expect(decoded.shlink).toEqual(HYBRID_SAMPLE.panel.shlink);
     expect(decoded.bundle.resourceType).toBe("Bundle");
@@ -242,7 +271,7 @@ describe("pgx-cpic 1A embedded shlink hybrid showcase & canonicality", () => {
     const rawEnvelope = JSON.parse(decoded.text);
     const extracted = extractPanelFromBundle(rawEnvelope);
     expect(extracted).toEqual(canonicalizePanel(HYBRID_SAMPLE.panel));
-    expect(encodeModelWasm(WASM_MOD, extracted).bytes).toEqual(wire);
+    expect((await encodeModelWasm(extracted)).bytes).toEqual(wire);
 
     // Verify all 14 genes, phenotype provenance tags, and high-risk CPIC alerts with snapshot version
     const resources = decoded.bundle.entry.map((e: any) => e.resource);
@@ -268,17 +297,17 @@ describe("pgx-cpic 1A embedded shlink hybrid showcase & canonicality", () => {
         flag: "LPX",
       },
     };
-    const wasmEnc = encodeModelWasm(WASM_MOD, panel);
+    const wasmEnc = await encodeModelWasm(panel);
     expect(wasmEnc.status).toBe(ST.OK);
     const wire = wasmEnc.bytes;
 
-    const run = await runCodec(WASM_BYTES, wire);
+    const run = await runCodec(WASM_MOD, wire);
     expect(run.shlink).toEqual(panel.shlink);
     expect(extractPanelFromBundle(JSON.parse(run.text))).toEqual(panel);
-    expect(encodeModelWasm(WASM_MOD, extractPanelFromBundle(JSON.parse(run.text))).bytes).toEqual(wire);
+    expect((await encodeModelWasm(extractPanelFromBundle(JSON.parse(run.text)))).bytes).toEqual(wire);
   });
 
-  test("shlink rejects malformed JSON & non-canonical wire encodings cleanly", () => {
+  test("shlink rejects malformed JSON & non-canonical wire encodings cleanly", async () => {
     const base = { patient: {}, testDate: "2026-04-12", results: [{ gene: "CYP2C19", diplotype: "*1/*1" }] };
     const badJson = [
       JSON.stringify({ ...base, shlink: {} }),
@@ -289,11 +318,11 @@ describe("pgx-cpic 1A embedded shlink hybrid showcase & canonicality", () => {
       JSON.stringify({ ...base, shlink: { url: "https://example.org/a", key: "abc", unknown: "x" } }),
     ];
     for (const s of badJson) {
-      expect(encodeModelWasm(WASM_MOD, s).status).toBe(ST.MALFORMED);
+      expect((await encodeModelWasm(s)).status).toBe(ST.MALFORMED);
     }
 
     // Helper: bare has [header=0x00, empty_pool=0x00, ...structured]
-    const bare = encodePanelWasm(base as PgxPanel);
+    const bare = await encodePanelWasm(base as PgxPanel);
     const enc = new TextEncoder();
     const rawPool = (...strs: string[]) => {
       const parts: number[] = [];
@@ -312,7 +341,7 @@ describe("pgx-cpic 1A embedded shlink hybrid showcase & canonicality", () => {
       3,
       ...enc.encode("key"),
     ]);
-    expect(decodeWireWasm(WASM_MOD, nonCanonHttps).status).toBe(ST.MALFORMED);
+    expect((await decodeWireWasm(nonCanonHttps)).status).toBe(ST.MALFORMED);
 
     // Non-canonical wire: 43-char canonical base64url key stored without SHL_FLAG_RAW_KEY32 bit
     const b64Key = "cGd4LWNwaWMtMjAyNi1zaGwtbWwtZHNhLTY1LWtleSE";
@@ -324,7 +353,7 @@ describe("pgx-cpic 1A embedded shlink hybrid showcase & canonicality", () => {
       43,
       ...enc.encode(b64Key),
     ]);
-    expect(decodeWireWasm(WASM_MOD, nonCanonKey).status).toBe(ST.MALFORMED);
+    expect((await decodeWireWasm(nonCanonKey)).status).toBe(ST.MALFORMED);
 
     // Reserved sflags bit 7 set
     const badSflags = new Uint8Array([
@@ -335,7 +364,7 @@ describe("pgx-cpic 1A embedded shlink hybrid showcase & canonicality", () => {
       3,
       ...enc.encode("key"),
     ]);
-    expect(decodeWireWasm(WASM_MOD, badSflags).status).toBe(ST.MALFORMED);
+    expect((await decodeWireWasm(badSflags)).status).toBe(ST.MALFORMED);
 
     // Non-canonical custom flag duplicating common flag "L"
     const nonCanonFlag = new Uint8Array([
@@ -346,7 +375,7 @@ describe("pgx-cpic 1A embedded shlink hybrid showcase & canonicality", () => {
       3,
       ...enc.encode("key"),
     ]);
-    expect(decodeWireWasm(WASM_MOD, nonCanonFlag).status).toBe(ST.MALFORMED);
+    expect((await decodeWireWasm(nonCanonFlag)).status).toBe(ST.MALFORMED);
   });
 });
 
@@ -359,11 +388,11 @@ describe("pgx-cpic edge cases: all 14 genes, escape diplotypes, minimal patient,
           testDate: "2026-01-15",
           results: [{ gene: spec.gene, diplotype: entry.diplotype }],
         };
-        const wasmEnc = encodeModelWasm(WASM_MOD, panel);
+        const wasmEnc = await encodeModelWasm(panel);
         expect(wasmEnc.status).toBe(ST.OK);
         const wire = wasmEnc.bytes;
 
-        const { bundle } = await runCodec(WASM_BYTES, wire);
+        const { bundle } = await runCodec(WASM_MOD, wire);
         expect(extractPanelFromBundle(bundle)).toEqual(panel);
 
         const phenoObs = bundle.entry
@@ -390,10 +419,10 @@ describe("pgx-cpic edge cases: all 14 genes, escape diplotypes, minimal patient,
         { gene: "G6PD", diplotype: "deficient" },
       ],
     };
-    const encRes = encodeModelWasm(WASM_MOD, panel);
+    const encRes = await encodeModelWasm(panel);
     expect(encRes.status).toBe(ST.OK);
 
-    const { bundle } = await runCodec(WASM_BYTES, encRes.bytes);
+    const { bundle } = await runCodec(WASM_MOD, encRes.bytes);
     expect(extractPanelFromBundle(bundle)).toEqual(canonicalizePanel(panel));
 
     const resources = bundle.entry.map((e: any) => e.resource);
@@ -406,7 +435,7 @@ describe("pgx-cpic edge cases: all 14 genes, escape diplotypes, minimal patient,
     expect(highDrugs).toEqual(["allopurinol", "carbamazepine", "oxcarbazepine", "rasburicase", "primaquine"]);
   });
 
-  test("input results order is canonicalized to identical bytes", () => {
+  test("input results order is canonicalized to identical bytes", async () => {
     const a: PgxPanel = {
       patient: {},
       testDate: "2026-03-01",
@@ -423,7 +452,7 @@ describe("pgx-cpic edge cases: all 14 genes, escape diplotypes, minimal patient,
         { gene: "G6PD", diplotype: "normal" },
       ],
     };
-    expect(encodeModelWasm(WASM_MOD, a).bytes).toEqual(encodeModelWasm(WASM_MOD, b).bytes);
+    expect((await encodeModelWasm(a)).bytes).toEqual((await encodeModelWasm(b)).bytes);
   });
 
   test("custom CodeableConcept genes (HLA-A*31:01, CYP2B6, RYR1, text-only MT-RNR1) round-trip losslessly with LOINC 48018-6 & Indeterminate phenotype (0 alerts)", async () => {
@@ -461,14 +490,14 @@ describe("pgx-cpic edge cases: all 14 genes, escape diplotypes, minimal patient,
       ],
     };
 
-    const encMixed = encodeModelWasm(WASM_MOD, mixed);
+    const encMixed = await encodeModelWasm(mixed);
     expect(encMixed.status).toBe(ST.OK);
-    const { bundle } = await runCodec(WASM_BYTES, encMixed.bytes);
+    const { bundle } = await runCodec(WASM_MOD, encMixed.bytes);
 
     // Exact lossless extraction & canonical re-encode
     const extracted = extractPanelFromBundle(bundle);
     expect(extracted).toEqual(canonicalizePanel(mixed));
-    expect(encodeModelWasm(WASM_MOD, extracted).bytes).toEqual(encMixed.bytes);
+    expect((await encodeModelWasm(extracted)).bytes).toEqual(encMixed.bytes);
 
     const resources = bundle.entry.map((e: any) => e.resource);
     const report = resources.find((r: any) => r.resourceType === "DiagnosticReport");
@@ -511,76 +540,76 @@ describe("pgx-cpic edge cases: all 14 genes, escape diplotypes, minimal patient,
         },
       ],
     };
-    const encOnly = encodeModelWasm(WASM_MOD, customOnly);
+    const encOnly = await encodeModelWasm(customOnly);
     expect(encOnly.status).toBe(ST.OK);
-    const { bundle: bOnly } = await runCodec(WASM_BYTES, encOnly.bytes);
+    const { bundle: bOnly } = await runCodec(WASM_MOD, encOnly.bytes);
     expect(extractPanelFromBundle(bOnly)).toEqual(customOnly);
-    expect(encodeModelWasm(WASM_MOD, extractPanelFromBundle(bOnly)).bytes).toEqual(encOnly.bytes);
+    expect((await encodeModelWasm(extractPanelFromBundle(bOnly))).bytes).toEqual(encOnly.bytes);
     const issuesOnly = bOnly.entry.filter((e: any) => e.resource.resourceType === "DetectedIssue");
     expect(issuesOnly.length).toBe(0);
   });
 });
 
 describe("pgx-cpic negative, truncation, corruption & fuzz tests (0 WASM traps)", () => {
-  test("truncated wire bytes return clean MALFORMED status", () => {
-    const valid = encodePanelWasm(SAMPLES[0]!.panel);
+  test("truncated wire bytes return clean MALFORMED status", async () => {
+    const valid = await encodePanelWasm(SAMPLES[0]!.panel);
     for (let len = 0; len < valid.length; len++) {
-      const res = decodeWireWasm(WASM_MOD, valid.subarray(0, len));
+      const res = await decodeWireWasm(valid.subarray(0, len));
       expect(res.status).toBe(ST.MALFORMED);
     }
   });
 
-  test("trailing byte rejected as MALFORMED", () => {
-    const valid = encodePanelWasm(SAMPLES[0]!.panel);
+  test("trailing byte rejected as MALFORMED", async () => {
+    const valid = await encodePanelWasm(SAMPLES[0]!.panel);
     const extra = new Uint8Array(valid.length + 1);
     extra.set(valid);
     extra[valid.length] = 0x00;
-    expect(decodeWireWasm(WASM_MOD, extra).status).toBe(ST.MALFORMED);
+    expect((await decodeWireWasm(extra)).status).toBe(ST.MALFORMED);
   });
 
-  test("unsupported format version returns UNSUPPORTED (status 2)", () => {
-    const valid = encodePanelWasm(SAMPLES[0]!.panel);
+  test("unsupported format version returns UNSUPPORTED (status 2)", async () => {
+    const valid = await encodePanelWasm(SAMPLES[0]!.panel);
     const badVer = valid.slice();
     badVer[0] = (badVer[0]! & 0x1f) | 0x20; // version 1
-    expect(decodeWireWasm(WASM_MOD, badVer).status).toBe(ST.UNSUPPORTED);
+    expect((await decodeWireWasm(badVer)).status).toBe(ST.UNSUPPORTED);
   });
 
-  test("non-canonical padding bits, escape, extra pool string, and reserved pool mode", () => {
+  test("non-canonical padding bits, escape, extra pool string, and reserved pool mode", async () => {
     // 1 gene (VKORC1 = 2 bits), no strings -> [header=0, empty_pool=0, td0, td1, gm0, gm1, dip]
-    const wire = encodePanelWasm({
+    const wire = await encodePanelWasm({
       patient: {},
       testDate: "2026-01-01",
       results: [{ gene: "VKORC1", diplotype: "G/G" }],
     });
     const badPad = wire.slice();
     badPad[6]! |= 0x80; // set high padding bit
-    expect(decodeWireWasm(WASM_MOD, badPad).status).toBe(ST.MALFORMED);
+    expect((await decodeWireWasm(badPad)).status).toBe(ST.MALFORMED);
 
     // Non-canonical escape duplicating built-in "G/G" (VKORC1 escape code = 3)
     const badEsc = new Uint8Array([0, 4, 0x47, 0x2f, 0x47, 0x00, wire[2]!, wire[3]!, wire[4]!, wire[5]!, 3]);
-    expect(decodeWireWasm(WASM_MOD, badEsc).status).toBe(ST.MALFORMED);
+    expect((await decodeWireWasm(badEsc)).status).toBe(ST.MALFORMED);
 
     // Invalid HLA diplotype code 3 (only 0, 1, 2=escape valid for 2-bit HLA)
-    const hlaWire = encodePanelWasm({
+    const hlaWire = await encodePanelWasm({
       patient: {},
       testDate: "2026-01-01",
       results: [{ gene: "HLA-B*57:01", diplotype: "negative" }],
     });
     const badHla = hlaWire.slice();
     badHla[6] = 3;
-    expect(decodeWireWasm(WASM_MOD, badHla).status).toBe(ST.MALFORMED);
+    expect((await decodeWireWasm(badHla)).status).toBe(ST.MALFORMED);
 
     // Extra unconsumed string in pool -> MALFORMED
     const extraPool = new Uint8Array([0, 6, 0x65, 0x78, 0x74, 0x72, 0x61, 0x00, ...wire.subarray(2)]);
-    expect(decodeWireWasm(WASM_MOD, extraPool).status).toBe(ST.MALFORMED);
+    expect((await decodeWireWasm(extraPool)).status).toBe(ST.MALFORMED);
 
     // Reserved pool mode 3 -> UNSUPPORTED
     const badPoolMode = new Uint8Array([0, (3 << 6) | 2, 0x61, 0x00, ...wire.subarray(2)]);
-    expect(decodeWireWasm(WASM_MOD, badPoolMode).status).toBe(ST.UNSUPPORTED);
+    expect((await decodeWireWasm(badPoolMode)).status).toBe(ST.UNSUPPORTED);
   });
 
   test("card-level 2-byte SHA-256 check detects single-bit flips & truncation before codec runs", async () => {
-    const { card } = await packSha256Card(SAMPLES[0]!.panel, WASM_BYTES);
+    const { card } = await packSha256Card(SAMPLES[0]!.panel);
     expect(() => parse(card.subarray(0, card.length - 1))).toThrow();
     for (let i = 0; i < card.length; i += 7) {
       const flipped = card.slice();
@@ -589,7 +618,7 @@ describe("pgx-cpic negative, truncation, corruption & fuzz tests (0 WASM traps)"
     }
   });
 
-  test("shc_encode rejects malformed JSON, unknown fields, duplicate genes, empty results, bad dates", () => {
+  test("shc_encode rejects malformed JSON, unknown fields, duplicate genes, empty results, bad dates", async () => {
     const badInputs = [
       "{",
       "{}",
@@ -622,11 +651,11 @@ describe("pgx-cpic negative, truncation, corruption & fuzz tests (0 WASM traps)"
       JSON.stringify({ patient: {}, testDate: "2026-01-01", extraField: "nope", results: [{ gene: "CYP2C19", diplotype: "*1/*1" }] }),
     ];
     for (const bad of badInputs) {
-      expect(encodeModelWasm(WASM_MOD, bad).status).toBe(ST.MALFORMED);
+      expect((await encodeModelWasm(bad)).status).toBe(ST.MALFORMED);
     }
   });
 
-  test("deterministic PRNG fuzzing (500 random wire inputs + 200 random JSON inputs): 0 traps", () => {
+  test("deterministic PRNG fuzzing (500 random wire inputs + 200 random JSON inputs): 0 traps", async () => {
     let seed = 0x5eed1234;
     const nextByte = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -636,20 +665,20 @@ describe("pgx-cpic negative, truncation, corruption & fuzz tests (0 WASM traps)"
       const len = nextByte() % 80;
       const buf = new Uint8Array(len);
       for (let j = 0; j < len; j++) buf[j] = nextByte();
-      const res = decodeWireWasm(WASM_MOD, buf);
+      const res = await decodeWireWasm(buf);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
     }
     for (let i = 0; i < 200; i++) {
       const len = nextByte() % 120;
       const buf = new Uint8Array(len);
       for (let j = 0; j < len; j++) buf[j] = nextByte();
-      const res = callWasm(WASM_MOD, "shc_encode", buf);
+      const res = await callWasm("shc_encode", buf);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
     }
   });
 
   test("runCodec surfaces CodecError cleanly on bad wire input", async () => {
-    await expect(runCodec(WASM_BYTES, new Uint8Array([0, 1, 2]))).rejects.toThrow(CodecError);
+    await expect(runCodec(WASM_MOD, new Uint8Array([0, 1, 2]))).rejects.toThrow(CodecError);
   });
 
   test("0 retired terms across README.md, FORMAT.md, MAPPING.md, and model.d.ts", () => {
@@ -664,8 +693,8 @@ describe("pgx-cpic size & expansion benchmarks", () => {
   test("prints exact benchmark table across all 4 bare samples + 1A hybrid SHL sample", async () => {
     const rows: Record<string, string | number>[] = [];
     for (const s of [...SAMPLES, HYBRID_SAMPLE]) {
-      const wire = encodePanelWasm(s.panel);
-      const { bundle, shlink, text, outputBytes, milliseconds } = await runCodec(WASM_BYTES, wire);
+      const wire = await encodePanelWasm(s.panel);
+      const { bundle, shlink, text, outputBytes, milliseconds } = await runCodec(WASM_MOD, wire);
       const rawBytes = new TextEncoder().encode(text);
       const deflateBytes = deflateRawSync(rawBytes, { level: 9 }).length;
       const shaCard = pack({ codec: { sha256: WASM_HASH }, input: wire });

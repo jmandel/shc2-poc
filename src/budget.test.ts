@@ -10,7 +10,7 @@ import {
   type BudgetStep,
 } from "./budget.ts";
 import { pack } from "./card.ts";
-import { runCodec } from "./host.ts";
+import { encodeCodec, runCodec } from "./host.ts";
 import { sha256Sync } from "./sha256.ts";
 
 import { BUDGET_STEPS as CGM_STEPS } from "../codecs/cgm-agp/budget.ts";
@@ -38,12 +38,10 @@ import { BUDGET_STEPS as ONC_STEPS } from "../codecs/oncology-mcode/budget.ts";
 import type { OncologySummary } from "../codecs/oncology-mcode/model.d.ts";
 
 import { BUDGET_STEPS as GENERIC_STEPS } from "../codecs/fhir-generic/budget.ts";
-import { encodeGenericPayload } from "../codecs/fhir-generic/encode.ts";
+import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import type { FhirBundle, FhirGenericInput } from "../codecs/fhir-generic/model.d.ts";
 
 const ROOT = join(import.meta.dir, "..");
-const utf8 = new TextEncoder();
-const decUtf8 = new TextDecoder("utf-8", { fatal: true });
 
 interface LoadedWasmCodec {
   wasm: Uint8Array;
@@ -64,43 +62,26 @@ function loadWasmCodec(name: string): LoadedWasmCodec {
   return loaded;
 }
 
-function wasmEncodeWire(codec: LoadedWasmCodec, model: unknown): Uint8Array {
-  const input = utf8.encode(JSON.stringify(model));
-  const inst = new WebAssembly.Instance(codec.module, {});
-  const ex = inst.exports as {
-    memory: WebAssembly.Memory;
-    shc_alloc: (n: number) => number;
-    shc_encode?: (p: number, n: number) => number;
-  };
-  if (typeof ex.shc_encode !== "function") {
-    throw new Error("codec missing shc_encode export");
-  }
-  const ptr = ex.shc_alloc(Math.max(input.length, 1)) >>> 0;
-  if (input.length > 0) {
-    new Uint8Array(ex.memory.buffer, ptr, input.length).set(input);
-  }
-  const rec = ex.shc_encode(ptr, input.length) >>> 0;
-  const dv = new DataView(ex.memory.buffer);
-  const status = dv.getInt32(rec, true);
-  const outPtr = dv.getUint32(rec + 4, true);
-  const outLen = dv.getUint32(rec + 8, true);
-  const bytes = new Uint8Array(ex.memory.buffer, outPtr, outLen).slice();
-  if (status !== 0) {
-    throw new Error(`shc_encode failed (status=${status}): ${decUtf8.decode(bytes)}`);
-  }
-  return bytes;
-}
-
-function makeHashCardEncoder(codecName: string): (model: unknown) => Uint8Array {
+function makeHashCardEncoder(codecName: string): (model: unknown) => Promise<Uint8Array> {
   const codec = loadWasmCodec(codecName);
-  return (model: unknown) => {
-    const wire = wasmEncodeWire(codec, model);
-    return pack({ codec: { sha256: codec.sha256 }, input: wire });
+  return async (model: unknown) => {
+    const { bytes } = await encodeCodec(codec.module, model);
+    return pack({ codec: { sha256: codec.sha256 }, input: bytes });
   };
 }
 
-function encodeGenericCardBytes(model: FhirGenericInput): Uint8Array {
-  const wire = encodeGenericPayload(model);
+async function encodeGenericPayloadWasm(model: FhirGenericInput): Promise<Uint8Array> {
+  const prepared =
+    "resourceType" in model && model.resourceType === "Bundle"
+      ? prepareBundle(model).bundle
+      : "bundle" in model && model.bundle
+        ? { ...model, bundle: prepareBundle(model.bundle).bundle }
+        : model;
+  return (await encodeCodec(loadWasmCodec("fhir-generic").module, prepared)).bytes;
+}
+
+async function encodeGenericCardBytes(model: FhirGenericInput): Promise<Uint8Array> {
+  const wire = await encodeGenericPayloadWasm(model);
   return pack({ codec: { id: 1 }, input: wire });
 }
 
@@ -462,7 +443,7 @@ describe("codecs/eye-exam/budget.ts", () => {
     const rxLatest = EYE_STEPS.find((s) => s.id === "keep-latest-visit-and-rx")!.apply(rxOnly);
     expect(rxLatest.changed).toBe(true);
     expect(rxLatest.model.prescriptions).toHaveLength(1);
-    expect(encodeEye(rxLatest.model).length).toBeGreaterThan(0);
+    expect((await encodeEye(rxLatest.model)).length).toBeGreaterThan(0);
   });
 });
 
@@ -744,7 +725,7 @@ describe("codecs/fhir-generic/budget.ts", () => {
     expect(pat.contained[0].meta).toBeUndefined();
 
     // Real fhir-generic.wasm decode succeeds on encoded narrowed bundle
-    const wire = encodeGenericPayload(finalBundle);
+    const wire = await encodeGenericPayloadWasm(finalBundle);
     const decoded = await runCodec(genericWasm, wire);
     expect(decoded.bundle?.resourceType).toBe("Bundle");
   });

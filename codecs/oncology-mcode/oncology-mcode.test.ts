@@ -2,20 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { deflateRawSync } from "node:zlib";
 import { pack, parse } from "../../src/card.ts";
-import { CodecError, hex, runCodec } from "../../src/host.ts";
-import { toQr } from "../../src/transport.ts";
+import { callCodecExport, CodecError, encodeCodec, hex, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
+import { fromQrText, toQr, toQrText } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
-import {
-  callWasm,
-  decodeSha256Card,
-  decodeWireWasm,
-  encodeModelWasm,
-  loadModule,
-  packSha256Card,
-  readCodecInfo,
-  ST,
-} from "./codec-host.ts";
 import type {
   BiomarkerStatus,
   CancerClinicalStatus,
@@ -26,8 +16,35 @@ import type {
   TherapyStopReason,
 } from "./model.d.ts";
 
-const loaded = await loadModule();
-const { bytes: WASM_BYTES, mod: WASM_MOD, hash: WASM_HASH, hashHex: WASM_SHA256 } = loaded;
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+const WASM_BYTES = new Uint8Array(await Bun.file(new URL("./oncology-mcode.wasm", import.meta.url)).arrayBuffer());
+const WASM_MOD = await WebAssembly.compile(WASM_BYTES);
+const WASM_HASH = await sha256(WASM_BYTES);
+const WASM_SHA256 = hex(WASM_HASH);
+
+const callWasm = (fn: "shc_encode" | "shc_decode", input: Uint8Array | string) =>
+  callCodecExport(WASM_MOD, fn, input);
+const encodeModelWasm = (summary: OncologySummary | string) =>
+  callCodecExport(WASM_MOD, "shc_encode", typeof summary === "string" ? summary : JSON.stringify(summary));
+const decodeWireWasm = (wire: Uint8Array) => callCodecExport(WASM_MOD, "shc_decode", wire);
+
+async function packSha256Card(summary: OncologySummary) {
+  const { bytes: wire } = await encodeCodec(WASM_MOD, summary);
+  const card = pack({ codec: { sha256: WASM_HASH }, input: wire });
+  const qrText = toQrText(card);
+  const qrL = toQr(card, { ecLevel: "L", maxVersion: 40 });
+  const qrM = toQr(card, { ecLevel: "M", maxVersion: 40 });
+  return { wire, card, qrText, qrVersionL: qrL.version, qrVersionM: qrM.version, sha256Hex: WASM_SHA256 };
+}
+
+async function decodeSha256Card(cardOrQrText: Uint8Array | string) {
+  const cardBytes = typeof cardOrQrText === "string" ? fromQrText(cardOrQrText) : cardOrQrText;
+  const parsed = parse(cardBytes);
+  if (!("sha256" in parsed.codec)) throw new Error("expected a hash-addressed card (codec ref 0x00 || sha256)");
+  const actualHex = hex(parsed.codec.sha256);
+  if (actualHex !== WASM_SHA256) throw new Error(`codec SHA-256 mismatch: card=${actualHex}, wasm=${WASM_SHA256}`);
+  return runCodec(WASM_MOD, parsed.input);
+}
 
 const EXAMPLE_IDS = [
   "nsclc-egfr-targeted",
@@ -41,13 +58,8 @@ function loadExample(id: string): OncologySummary {
   return JSON.parse(readFileSync(url, "utf8")) as OncologySummary;
 }
 
-function encodeSummaryWasm(summary: OncologySummary): Uint8Array {
-  const res = encodeModelWasm(WASM_MOD, summary);
-  if (res.status !== ST.OK) {
-    throw new Error(`shc_encode failed (${res.status}): ${res.text}`);
-  }
-  return res.bytes;
-}
+const encodeSummaryWasm = async (summary: OncologySummary): Promise<Uint8Array> =>
+  (await encodeCodec(WASM_MOD, summary)).bytes;
 
 describe("oncology-mcode WASM static audit & CODEC-ABI v0.2 compliance", () => {
   test("auditWasm reports 0 violations, 0 imports, integer-only ops, declared max memory 256 pages", () => {
@@ -60,7 +72,7 @@ describe("oncology-mcode WASM static audit & CODEC-ABI v0.2 compliance", () => {
   });
 
   test("shc_info() returns exact CODEC-ABI v0.2 metadata from static .rodata", async () => {
-    const info = await readCodecInfo(WASM_BYTES);
+    const info = await readCodecInfo(WASM_MOD);
     expect(info).toEqual({
       abi: "0.2",
       name: "oncology-mcode",
@@ -89,7 +101,7 @@ describe("oncology-mcode WASM static audit & CODEC-ABI v0.2 compliance", () => {
   });
 
   test("docs & model.d.ts contain 0 retired protocol terms", () => {
-    const files = ["README.md", "FORMAT.md", "MAPPING.md", "model.d.ts", "codec-host.ts"];
+    const files = ["README.md", "FORMAT.md", "MAPPING.md", "model.d.ts"];
     for (const f of files) {
       const text = readFileSync(new URL(`./${f}`, import.meta.url), "utf8");
       expect(checkSpecRetiredTerms(text)).toEqual([]);
@@ -101,19 +113,19 @@ describe("oncology-mcode 4 showcase examples: round-trip, determinism, FHIR mCOD
   for (const id of EXAMPLE_IDS) {
     test(`${id}: hash-addressed card round-trips deterministically through runCodec`, async () => {
       const model = loadExample(id);
-      const wire = encodeSummaryWasm(model);
+      const wire = await encodeSummaryWasm(model);
 
       // Re-encode identical model -> byte-identical wire payload (canonical determinism)
-      expect(encodeSummaryWasm(model)).toEqual(wire);
+      expect(await encodeSummaryWasm(model)).toEqual(wire);
 
       // Hash-addressed card pack -> QR text -> parse -> runCodec
-      const packed = await packSha256Card(model, WASM_BYTES);
+      const packed = await packSha256Card(model);
       expect(packed.card[0]).toBe(0x00);
       expect(hex(packed.card.subarray(1, 33))).toBe(WASM_SHA256);
       expect(packed.qrVersionL).toBeLessThanOrEqual(20);
 
-      const decoded = await decodeSha256Card(packed.qrText, WASM_BYTES);
-      const run2 = await runCodec(WASM_BYTES, wire);
+      const decoded = await decodeSha256Card(packed.qrText);
+      const run2 = await runCodec(WASM_MOD, wire);
       expect(run2.text).toBe(decoded.text);
 
       const bundle = decoded.bundle;
@@ -148,8 +160,8 @@ describe("oncology-mcode 4 showcase examples: round-trip, determinism, FHIR mCOD
 
   test("nsclc-egfr-targeted: verifies mCODE NSCLC, clinical TNM, metastases, EGFR/PD-L1/TMB, irAE Flag, SBRT, and SHLink", async () => {
     const model = loadExample("nsclc-egfr-targeted");
-    const wire = encodeSummaryWasm(model);
-    const { bundle, shlink } = await runCodec(WASM_BYTES, wire);
+    const wire = await encodeSummaryWasm(model);
+    const { bundle, shlink } = await runCodec(WASM_MOD, wire);
     const resources = bundle.entry.map((e: any) => e.resource);
 
     expect(shlink).toEqual(model.shlink);
@@ -220,7 +232,7 @@ describe("oncology-mcode 4 showcase examples: round-trip, determinism, FHIR mCOD
 
   test("breast-cancer-survivorship: verifies pathologic staging (21902-2), ER/PR/HER2, cardiotoxic note, IMRT 50 Gy, R0 surgery", async () => {
     const model = loadExample("breast-cancer-survivorship");
-    const { bundle } = await runCodec(WASM_BYTES, encodeSummaryWasm(model));
+    const { bundle } = await runCodec(WASM_MOD, await encodeSummaryWasm(model));
     const resources = bundle.entry.map((e: any) => e.resource);
 
     const tnm = resources.find((r: any) => r.resourceType === "Observation" && r.code.coding[0].code === "21902-2");
@@ -248,7 +260,7 @@ describe("oncology-mcode 4 showcase examples: round-trip, determinism, FHIR mCOD
 
   test("colorectal-msi-h-immunotherapy: verifies MSI 81695-9, BRAF V600E, stopped + toxicity statusReason, active irAE Flag", async () => {
     const model = loadExample("colorectal-msi-h-immunotherapy");
-    const { bundle } = await runCodec(WASM_BYTES, encodeSummaryWasm(model));
+    const { bundle } = await runCodec(WASM_MOD, await encodeSummaryWasm(model));
     const resources = bundle.entry.map((e: any) => e.resource);
 
     const msi = resources.find((r: any) => r.resourceType === "Observation" && r.code.coding[0].code === "81695-9");
@@ -291,8 +303,8 @@ describe("oncology-mcode edge cases: all sites, custom escapes, fractional Gy, p
           },
         },
       };
-      const wire = encodeSummaryWasm(summary);
-      const { bundle } = await runCodec(WASM_BYTES, wire);
+      const wire = await encodeSummaryWasm(summary);
+      const { bundle } = await runCodec(WASM_MOD, wire);
       expect(bundle.entry.length).toBe(3);
     }
   });
@@ -339,8 +351,8 @@ describe("oncology-mcode edge cases: all sites, custom escapes, fractional Gy, p
         { procedure: "Pleurectomy/decortication", date: "2024-09-20", margins: "r1-microscopic" },
       ],
     };
-    const wire = encodeSummaryWasm(summary);
-    const { bundle } = await runCodec(WASM_BYTES, wire);
+    const wire = await encodeSummaryWasm(summary);
+    const { bundle } = await runCodec(WASM_MOD, wire);
     const resources = bundle.entry.map((e: any) => e.resource);
 
     expect(resources[0].name[0].family).toBe("García-Müller");
@@ -366,9 +378,9 @@ describe("oncology-mcode edge cases: all sites, custom escapes, fractional Gy, p
         patient: { family: "StatusTest", given: ["Pat"], birthDate: "1970-01-01" },
         primaryCancer: { site: "breast", diagnosisDate: "2024-01-01", clinicalStatus: cs },
       };
-      const wire = encodeSummaryWasm(summary);
-      expect(encodeSummaryWasm(summary)).toEqual(wire);
-      const { bundle } = await runCodec(WASM_BYTES, wire);
+      const wire = await encodeSummaryWasm(summary);
+      expect(await encodeSummaryWasm(summary)).toEqual(wire);
+      const { bundle } = await runCodec(WASM_MOD, wire);
       const cond = bundle.entry[1].resource;
       expect(cond.clinicalStatus.coding[0].system).toBe("http://terminology.hl7.org/CodeSystem/condition-clinical");
       expect(cond.clinicalStatus.coding[0].code).toBe(cs);
@@ -422,9 +434,9 @@ describe("oncology-mcode edge cases: all sites, custom escapes, fractional Gy, p
       ],
     };
 
-    const wire = encodeSummaryWasm(summary);
-    expect(encodeSummaryWasm(summary)).toEqual(wire);
-    const { bundle } = await runCodec(WASM_BYTES, wire);
+    const wire = await encodeSummaryWasm(summary);
+    expect(await encodeSummaryWasm(summary)).toEqual(wire);
+    const { bundle } = await runCodec(WASM_MOD, wire);
     const resources = bundle.entry.map((e: any) => e.resource);
 
     const cond = resources.find((r: any) => r.resourceType === "Condition");
@@ -544,9 +556,9 @@ describe("oncology-mcode edge cases: all sites, custom escapes, fractional Gy, p
       ],
     };
 
-    const wire1 = encodeSummaryWasm(codedSummary);
-    expect(encodeSummaryWasm(codedSummary)).toEqual(wire1);
-    const { bundle: b1 } = await runCodec(WASM_BYTES, wire1);
+    const wire1 = await encodeSummaryWasm(codedSummary);
+    expect(await encodeSummaryWasm(codedSummary)).toEqual(wire1);
+    const { bundle: b1 } = await runCodec(WASM_MOD, wire1);
     const r1 = b1.entry.map((e: any) => e.resource);
 
     const cond1 = r1.find((r: any) => r.resourceType === "Condition");
@@ -651,9 +663,9 @@ describe("oncology-mcode edge cases: all sites, custom escapes, fractional Gy, p
       ],
     };
 
-    const wire2 = encodeSummaryWasm(textOnlySummary);
-    expect(encodeSummaryWasm(textOnlySummary)).toEqual(wire2);
-    const { bundle: b2 } = await runCodec(WASM_BYTES, wire2);
+    const wire2 = await encodeSummaryWasm(textOnlySummary);
+    expect(await encodeSummaryWasm(textOnlySummary)).toEqual(wire2);
+    const { bundle: b2 } = await runCodec(WASM_MOD, wire2);
     const r2 = b2.entry.map((e: any) => e.resource);
 
     const cond2 = r2.find((r: any) => r.resourceType === "Condition");
@@ -690,13 +702,13 @@ describe("oncology-mcode edge cases: all sites, custom escapes, fractional Gy, p
 
     // Truncation & bit-flip safety on CodeableConcept-heavy wire payload
     for (let len = 0; len < wire1.length; len += 5) {
-      const res = decodeWireWasm(WASM_MOD, wire1.subarray(0, len));
+      const res = await decodeWireWasm(wire1.subarray(0, len));
       expect([ST.MALFORMED, ST.UNSUPPORTED]).toContain(res.status);
     }
     for (let i = 0; i < wire1.length; i += 7) {
       const flipped = wire1.slice();
       flipped[i]! ^= 1 << (i % 8);
-      const res = decodeWireWasm(WASM_MOD, flipped);
+      const res = await decodeWireWasm(flipped);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
     }
   });
@@ -711,14 +723,14 @@ describe("oncology-mcode checked test vectors", () => {
       for (const vec of items) {
         const inputBytes = new Uint8Array(Buffer.from(vec.inputHex, "hex"));
         if (vec.expectedStatus === "OK") {
-          const decoded = await decodeSha256Card(vec.qrText, WASM_BYTES);
+          const decoded = await decodeSha256Card(vec.qrText);
           expect(decoded.bundle).toEqual(vec.expectedBundle);
           expect(decoded.bundle.entry.length).toBe(vec.expectedEntries);
           if (vec.expectedShlink) expect(decoded.shlink).toEqual(vec.expectedShlink);
-          const direct = await runCodec(WASM_BYTES, inputBytes);
+          const direct = await runCodec(WASM_MOD, inputBytes);
           expect(direct.bundle).toEqual(vec.expectedBundle);
         } else {
-          const res = decodeWireWasm(WASM_MOD, inputBytes);
+          const res = await decodeWireWasm(inputBytes);
           const wantCode = vec.expectedStatus === "UNSUPPORTED" ? ST.UNSUPPORTED : ST.MALFORMED;
           expect(res.status).toBe(wantCode);
         }
@@ -728,21 +740,21 @@ describe("oncology-mcode checked test vectors", () => {
 });
 
 describe("oncology-mcode negative, truncation, bit-flip, malformed & PRNG fuzz tests (0 WASM traps)", () => {
-  test("every truncated prefix returns clean MALFORMED", () => {
-    const valid = encodeSummaryWasm(loadExample("nsclc-egfr-targeted"));
+  test("every truncated prefix returns clean MALFORMED", async () => {
+    const valid = await encodeSummaryWasm(loadExample("nsclc-egfr-targeted"));
     for (let len = 0; len < valid.length; len++) {
-      const res = decodeWireWasm(WASM_MOD, valid.subarray(0, len));
+      const res = await decodeWireWasm(valid.subarray(0, len));
       expect([ST.MALFORMED, ST.UNSUPPORTED]).toContain(res.status);
     }
   });
 
-  test("single-bit flips across wire payload never trap and never silently decode to original", () => {
-    const valid = encodeSummaryWasm(loadExample("breast-cancer-survivorship"));
-    const origOut = decodeWireWasm(WASM_MOD, valid).text;
+  test("single-bit flips across wire payload never trap and never silently decode to original", async () => {
+    const valid = await encodeSummaryWasm(loadExample("breast-cancer-survivorship"));
+    const origOut = (await decodeWireWasm(valid)).text;
     for (let i = 0; i < valid.length; i += 3) {
       const flipped = valid.slice();
       flipped[i]! ^= 1 << (i % 8);
-      const res = decodeWireWasm(WASM_MOD, flipped);
+      const res = await decodeWireWasm(flipped);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
       if (res.status === ST.OK) {
         expect(res.text).not.toBe(origOut);
@@ -751,28 +763,28 @@ describe("oncology-mcode negative, truncation, bit-flip, malformed & PRNG fuzz t
   });
 
   test("trailing byte, bad version, reserved pool mode, and card-level check detection", async () => {
-    const valid = encodeSummaryWasm(loadExample("minimal-early-prostate"));
+    const valid = await encodeSummaryWasm(loadExample("minimal-early-prostate"));
 
     const trailing = new Uint8Array(valid.length + 1);
     trailing.set(valid);
     trailing[valid.length] = 0x00;
-    expect(decodeWireWasm(WASM_MOD, trailing).status).toBe(ST.MALFORMED);
+    expect((await decodeWireWasm(trailing)).status).toBe(ST.MALFORMED);
 
     const badVer = valid.slice();
     badVer[0] = 0x02;
-    expect(decodeWireWasm(WASM_MOD, badVer).status).toBe(ST.UNSUPPORTED);
+    expect((await decodeWireWasm(badVer)).status).toBe(ST.UNSUPPORTED);
 
     const badPoolMode = new Uint8Array([0x01, (3 << 6) | 2, 0x61, 0x00, ...valid.subarray(2)]);
-    expect(decodeWireWasm(WASM_MOD, badPoolMode).status).toBe(ST.UNSUPPORTED);
+    expect((await decodeWireWasm(badPoolMode)).status).toBe(ST.UNSUPPORTED);
 
-    const { card } = await packSha256Card(loadExample("minimal-early-prostate"), WASM_BYTES);
+    const { card } = await packSha256Card(loadExample("minimal-early-prostate"));
     expect(() => parse(card.subarray(0, card.length - 1))).toThrow();
     const flipCard = card.slice();
     flipCard[40]! ^= 0x01;
     expect(() => parse(flipCard)).toThrow();
   });
 
-  test("shc_encode rejects malformed JSON, duplicate keys, unknown keys, and invalid clinical bounds", () => {
+  test("shc_encode rejects malformed JSON, duplicate keys, unknown keys, and invalid clinical bounds", async () => {
     const base = loadExample("minimal-early-prostate");
     const badInputs = [
       "",
@@ -806,7 +818,7 @@ describe("oncology-mcode negative, truncation, bit-flip, malformed & PRNG fuzz t
       '{"patient":{"family":"A","family":"B","given":["C"],"birthDate":"1980-01-01"},"primaryCancer":{"site":"breast","diagnosisDate":"2025-01-01","clinicalStatus":"active"}}',
     ];
     for (const s of badInputs) {
-      expect(encodeModelWasm(WASM_MOD, s).status).toBe(ST.MALFORMED);
+      expect((await encodeModelWasm(s)).status).toBe(ST.MALFORMED);
     }
     // > 4 codings in CodeableConcept returns LIMIT
     const tooManyCodings = JSON.stringify({
@@ -824,10 +836,10 @@ describe("oncology-mcode negative, truncation, bit-flip, malformed & PRNG fuzz t
         },
       },
     });
-    expect(encodeModelWasm(WASM_MOD, tooManyCodings).status).toBe(ST.LIMIT);
+    expect((await encodeModelWasm(tooManyCodings)).status).toBe(ST.LIMIT);
   });
 
-  test("deterministic PRNG fuzzing (600 random wire buffers + 200 random JSON inputs): 0 traps", () => {
+  test("deterministic PRNG fuzzing (600 random wire buffers + 200 random JSON inputs): 0 traps", async () => {
     let seed = 0x5eedcafe;
     const nextByte = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -838,20 +850,20 @@ describe("oncology-mcode negative, truncation, bit-flip, malformed & PRNG fuzz t
       const buf = new Uint8Array(len);
       for (let j = 0; j < len; j++) buf[j] = nextByte();
       if (i % 3 === 0 && len > 0) buf[0] = 1; // force version 1 to exercise strpool & bitreader deeply
-      const res = decodeWireWasm(WASM_MOD, buf);
+      const res = await decodeWireWasm(buf);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
     }
     for (let i = 0; i < 200; i++) {
       const len = nextByte() % 160;
       const buf = new Uint8Array(len);
       for (let j = 0; j < len; j++) buf[j] = nextByte();
-      const res = callWasm(WASM_MOD, "shc_encode", buf);
+      const res = await callWasm("shc_encode", buf);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
     }
   });
 
   test("runCodec surfaces CodecError cleanly on bad wire input", async () => {
-    await expect(runCodec(WASM_BYTES, new Uint8Array([1, 2, 3]))).rejects.toThrow(CodecError);
+    await expect(runCodec(WASM_MOD, new Uint8Array([1, 2, 3]))).rejects.toThrow(CodecError);
   });
 });
 
@@ -860,8 +872,8 @@ describe("oncology-mcode size & compression benchmarks", () => {
     const rows: Record<string, string | number>[] = [];
     for (const id of EXAMPLE_IDS) {
       const model = loadExample(id);
-      const wire = encodeSummaryWasm(model);
-      const { bundle, shlink, text, outputBytes, milliseconds } = await runCodec(WASM_BYTES, wire);
+      const wire = await encodeSummaryWasm(model);
+      const { bundle, shlink, text, outputBytes, milliseconds } = await runCodec(WASM_MOD, wire);
       const rawBytes = new TextEncoder().encode(text);
       const deflateBytes = deflateRawSync(rawBytes, { level: 9 }).length;
       const shaCard = pack({ codec: { sha256: WASM_HASH }, input: wire });

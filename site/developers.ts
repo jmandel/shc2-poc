@@ -6,13 +6,15 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { decodeCard, encodeModel, load, MODULE } from "../codecs/cycle-log/codec-host.ts";
 import { pack } from "../src/card.ts";
+import { callCodecExport, encodeCodec, runCodec, STATUS } from "../src/host.ts";
 import { bytesToDigits, SCHEME, toViewerQr, VIEWER } from "../src/transport.ts";
 import { capacity } from "./shared/qrfit.ts";
 import { esc, num, page } from "./layout.ts";
 import { codeBlock } from "./highlight.ts";
 import { PAGE_NAMES } from "./shared/terms.ts";
+
+const CYCLE_LOG_WASM_PATH = join(import.meta.dir, "../codecs/cycle-log/cycle-log.wasm");
 
 /** The published teaching example: three months of bleeding days (codecs/cycle-log/examples). */
 export const EXAMPLE_PATH = "codecs/cycle-log/examples/minimal-teaching.model.json";
@@ -28,7 +30,7 @@ const FHIR_GENERIC_ID = registryCodecs.find((c) => c.name === "fhir-generic")!.i
 const hexByte = (n: number) => `0x${n.toString(16).padStart(2, "0")}`;
 
 export const CYCLE_LOG_SHA256_BYTES = new Uint8Array(
-  createHash("sha256").update(readFileSync(MODULE)).digest(),
+  createHash("sha256").update(readFileSync(CYCLE_LOG_WASM_PATH)).digest(),
 );
 export const CYCLE_LOG_SHA256 = Buffer.from(CYCLE_LOG_SHA256_BYTES).toString("hex");
 
@@ -80,24 +82,24 @@ console.log(\`card \${card.length} bytes, \${digits.length} digits, QR Version \
 export interface DevFacts { cardBytes: number; digits: string; entries: number; bundleBytes: number; qrVersion: number; refusals: { change: string; message: string }[] }
 
 export async function developerPages(): Promise<{ index: string; example: string; facts: DevFacts }> {
-  const mod = await load();
-  const enc = encodeModel(mod, JSON.stringify(EXAMPLE_MODEL));
-  if (enc.status !== 0) throw new Error(`the developer example model is refused: ${enc.text}`);
-  const dec = decodeCard(mod, enc.bytes);
-  if (dec.status !== 0) throw new Error(`the developer example card does not decode: ${dec.text}`);
+  const mod = await WebAssembly.compile(new Uint8Array(readFileSync(CYCLE_LOG_WASM_PATH)));
+  const enc = await encodeCodec(mod, EXAMPLE_MODEL);
+  const dec = await runCodec(mod, enc.bytes);
   const card = pack({ codec: { sha256: CYCLE_LOG_SHA256_BYTES }, input: enc.bytes });
   const digits = bytesToDigits(card);
   const qr = toViewerQr(card, { ecLevel: "L" });
-  const refusals = [
-    { change: `bleeding: [{ date: "2026-01-01", value: "gushing" }]`, model: { ...EXAMPLE_MODEL, bleeding: [{ date: "2026-01-01", value: "gushing" }] } },
-    { change: `pain: [{ date: "2026-01-01", value: 11 }]`, model: { ...EXAMPLE_MODEL, pain: [{ date: "2026-01-01", value: 11 }] } },
-    { change: `bleeding: [{ date: "2026-02-30", value: "light" }]`, model: { ...EXAMPLE_MODEL, bleeding: [{ date: "2026-02-30", value: "light" }] } },
-  ].map((r) => {
-    const out = encodeModel(mod, JSON.stringify(r.model));
-    if (out.status === 0) throw new Error(`expected the codec to refuse ${r.change}`);
-    return { change: r.change, message: `${["OK", "MALFORMED", "UNSUPPORTED", "LIMIT"][out.status]}: ${out.text}` };
-  });
-  const facts: DevFacts = { cardBytes: card.length, digits, entries: JSON.parse(dec.text).entry.length, bundleBytes: dec.text.length, qrVersion: qr.version, refusals };
+  const refusals = await Promise.all(
+    [
+      { change: `bleeding: [{ date: "2026-01-01", value: "gushing" }]`, model: { ...EXAMPLE_MODEL, bleeding: [{ date: "2026-01-01", value: "gushing" }] } },
+      { change: `pain: [{ date: "2026-01-01", value: 11 }]`, model: { ...EXAMPLE_MODEL, pain: [{ date: "2026-01-01", value: 11 }] } },
+      { change: `bleeding: [{ date: "2026-02-30", value: "light" }]`, model: { ...EXAMPLE_MODEL, bleeding: [{ date: "2026-02-30", value: "light" }] } },
+    ].map(async (r) => {
+      const out = await callCodecExport(mod, "shc_encode", JSON.stringify(r.model));
+      if (out.status === 0) throw new Error(`expected the codec to refuse ${r.change}`);
+      return { change: r.change, message: `${STATUS[out.status]}: ${out.text}` };
+    }),
+  );
+  const facts: DevFacts = { cardBytes: card.length, digits, entries: dec.bundle.entry.length, bundleBytes: dec.text.length, qrVersion: qr.version, refusals };
   const v40 = capacity(40, "viewer");
 
   const body = `<div class="pagehead">

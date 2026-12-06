@@ -3,7 +3,7 @@
  * pages (/codecs/fhir-generic/, /codecs/cycle-log/, and all other hash-addressed domain codecs).
  * Reads live manifests from codecs/<name>/codec.json and benchmarks from measurements/codecs.json.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as zlib from "node:zlib";
@@ -11,12 +11,12 @@ import { esc, num, page } from "./layout.ts";
 import { enhanceCodeBlocks } from "./highlight.ts";
 import { REPO } from "./nav.ts";
 import { PAGE_NAMES, qrVersionText, TERMS } from "./shared/terms.ts";
-import { bytesToDigits, toLinkText, toViewerQr } from "../src/transport.ts";
+import { bytesToDigits, qrVersionForBytes, toLinkText } from "../src/transport.ts";
 import { pack } from "../src/card.ts";
-import { runCodec } from "../src/host.ts";
+import { encodeCodec, runCodec } from "../src/host.ts";
 import type { BudgetStep } from "../src/budget.ts";
 import { versionFor } from "./shared/qrfit.ts";
-import { encodeGenericCard, loadFhirDict } from "../codecs/fhir-generic/encode.ts";
+import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import type { FhirGenericInput } from "../codecs/fhir-generic/model.d.ts";
 import { slugify } from "./docs.ts";
 import { resultsSection, type PersonaRow } from "./home.ts";
@@ -166,14 +166,6 @@ const FHIR_GENERIC_SPECS: { name: string; title: string; fhirVersion: string }[]
 
 const utf8Enc = new TextEncoder();
 
-function safeQrVersion(card: Uint8Array, ecLevel: "L" | "M"): number | null {
-  try {
-    return toViewerQr(card, { ecLevel, maxVersion: 40 }).version;
-  } catch {
-    return null;
-  }
-}
-
 /** Measure all showcase examples for fhir-generic in both default and preserveIds modes. */
 export async function measureFhirGenericSamples(codecId = 1): Promise<{
   samples: FhirGenericSampleRow[];
@@ -181,7 +173,8 @@ export async function measureFhirGenericSamples(codecId = 1): Promise<{
   dictBytes: number;
 }> {
   const wasmBytes = new Uint8Array(readFileSync(join(repo, "codecs/fhir-generic/fhir-generic.wasm")));
-  const dict = loadFhirDict();
+  const wasmMod = await WebAssembly.compile(wasmBytes);
+  const dictBytes = statSync(join(repo, "codecs/fhir-generic/fhir112k.dict")).size;
   const brotliBytes = zlib.brotliCompressSync(wasmBytes, {
     params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 },
   }).length;
@@ -193,13 +186,28 @@ export async function measureFhirGenericSamples(codecId = 1): Promise<{
     const minifiedOrig = JSON.stringify(input);
     const origJsonBytes = utf8Enc.encode(minifiedOrig).length;
 
-    const encDefault = encodeGenericCard(input, { dictionary: dict, preserveIds: false });
-    const encPreserve = encodeGenericCard(input, { dictionary: dict, preserveIds: true });
+    let defaultInput: unknown = input;
+    let prepareStats = { rewrittenEntries: 0, rewrittenRefs: 0, strippedIds: 0, savedBytes: 0 };
+    let preparedJsonBytes = origJsonBytes;
+    if ("resourceType" in input && input.resourceType === "Bundle") {
+      const prep = prepareBundle(input, { preserveIds: false });
+      defaultInput = prep.bundle;
+      prepareStats = prep.stats;
+      preparedJsonBytes = utf8Enc.encode(JSON.stringify(prep.bundle)).length;
+    } else if ("bundle" in input && input.bundle) {
+      const prep = prepareBundle(input.bundle, { preserveIds: false });
+      defaultInput = { ...input, bundle: prep.bundle };
+      prepareStats = prep.stats;
+      preparedJsonBytes = utf8Enc.encode(JSON.stringify(prep.bundle)).length;
+    }
 
-    const cardDefault = pack({ codec: { id: codecId }, input: encDefault.payload });
-    const cardPreserve = pack({ codec: { id: codecId }, input: encPreserve.payload });
+    const encDefault = await encodeCodec(wasmMod, defaultInput);
+    const encPreserve = await encodeCodec(wasmMod, input);
 
-    const decoded = await runCodec(wasmBytes, encDefault.payload);
+    const cardDefault = pack({ codec: { id: codecId }, input: encDefault.bytes });
+    const cardPreserve = pack({ codec: { id: codecId }, input: encPreserve.bytes });
+
+    const decoded = await runCodec(wasmMod, encDefault.bytes);
     const deflateOrigBytes = Bun.deflateSync(utf8Enc.encode(minifiedOrig), { level: 9 }).length;
 
     const hasBundle = Boolean(decoded.bundle);
@@ -211,28 +219,28 @@ export async function measureFhirGenericSamples(codecId = 1): Promise<{
       title: spec.title,
       fhirVersion: spec.fhirVersion,
       origJsonBytes,
-      preparedJsonBytes: encDefault.bundleJsonBytes || origJsonBytes,
-      zstdDefaultPayloadBytes: encDefault.payload.length,
+      preparedJsonBytes,
+      zstdDefaultPayloadBytes: encDefault.bytes.length,
       zstdDefaultCardBytes: cardDefault.length,
-      zstdPreservePayloadBytes: encPreserve.payload.length,
+      zstdPreservePayloadBytes: encPreserve.bytes.length,
       zstdPreserveCardBytes: cardPreserve.length,
       deflateOrigBytes,
       deflateQrL: versionFor(deflateOrigBytes, "viewer"),
-      qrL: safeQrVersion(cardDefault, "L"),
-      qrM: safeQrVersion(cardDefault, "M"),
+      qrL: qrVersionForBytes(cardDefault.length, { ecLevel: "L" }),
+      qrM: qrVersionForBytes(cardDefault.length, { ecLevel: "M" }),
       digits: bytesToDigits(cardDefault),
       linkHash: toLinkText(cardDefault, "#"),
       entries,
       hasBundle,
       hasShlink,
-      rewrittenRefs: encDefault.prepareStats.rewrittenRefs,
-      strippedIds: encDefault.prepareStats.strippedIds,
+      rewrittenRefs: prepareStats.rewrittenRefs,
+      strippedIds: prepareStats.strippedIds,
       origText: rawText,
       decodedText: decoded.text,
     });
   }
 
-  return { samples, brotliBytes, dictBytes: dict.length };
+  return { samples, brotliBytes, dictBytes };
 }
 
 const decodeEntities = (s: string) =>
@@ -790,7 +798,7 @@ ${codecTabs({ name: "fhir-generic", active: "overview", base: "" })}
 
 <section id="benchmarks">
 <h2>Showcase benchmarks &amp; sample records (${samples.length})</h2>
-<p class="prose">Each ${TERMS.sample} below was encoded at build time with <code>encodeGenericCard()</code> (Zstd level 19 with the ${dictKiB} KiB multi-version FHIR dictionary) in both modes — default deep <code>resource:N</code> reference rewriting (<code>preserveIds: false</code>) and verbatim ID preservation (<code>preserveIds: true</code>) — verified through <code>codecs/${codec.id}.wasm</code>, and compared against raw DEFLATE (level 9) of the original minified JSON. Card byte totals include the 1-byte registry reference (<code>${idHex}</code>) and 2-byte SHA-256 check. Click any record to open its live QR card in the viewer, or paste your own FHIR Bundle in <a href="../../compose/">Compose</a>.</p>
+<p class="prose">Each ${TERMS.sample} below was encoded at build time with <code>shc_encode</code> in <code>fhir-generic.wasm</code> (Zstd with the embedded ${dictKiB} KiB multi-version FHIR dictionary) in both modes — default deep <code>resource:N</code> reference rewriting via <code>prepareBundle()</code> (<code>preserveIds: false</code>) and verbatim ID preservation (<code>preserveIds: true</code>) — verified through <code>codecs/${codec.id}.wasm</code>, and compared against raw DEFLATE (level 9) of the original minified JSON. Card byte totals include the 1-byte registry reference (<code>${idHex}</code>) and 2-byte SHA-256 check. Click any record to open its live QR card in the viewer, or paste your own FHIR Bundle in <a href="../../compose/">Compose</a>.</p>
 <div class="tablewrap" tabindex="0" role="region" aria-label="fhir-generic showcase benchmarks">
 <table class="samplefiles">
 <thead><tr><th>Record</th><th class="n">Original JSON</th><th class="n">Zstd (<code>resource:N</code> default)</th><th class="n">Zstd (<code>preserveIds: true</code>)</th><th class="n">Savings</th><th class="n">Raw DEFLATE</th><th class="n">QR Version-L</th><th>Files</th></tr></thead>

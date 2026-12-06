@@ -11,15 +11,16 @@
  * explainer's totals and symbol count against the trace computed here. Writes screenshots.
  */
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { launch, type Page } from "./cdp.ts";
 import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
 import { normalize } from "../../../codecs/cycle-log/model.ts";
-import { encodeModel, load, MODULE, TOOLS, traceCard } from "../../../codecs/cycle-log/codec-host.ts";
+import { compile, traceInput } from "../codec.ts";
 import { editModel, FULL_RESOLUTION, spans, type LabSettings, type ToggleId } from "../model-edit.ts";
 import { fmtBits, parseTrace, reconcile } from "../trace.ts";
 import { prefixFor, qrFor } from "../qrfit.ts";
 import { pack } from "../../../src/card.ts";
-import { sha256 } from "../../../src/host.ts";
+import { encodeCodec, sha256 } from "../../../src/host.ts";
 import { bytesToDigits } from "../../../src/transport.ts";
 
 const [base, out] = process.argv.slice(2) as [string, string];
@@ -27,15 +28,16 @@ if (!base || !out) { console.error("usage: verify.ts <base URL> <output dir>"); 
 await Bun.$`mkdir -p ${out}`;
 const overall = setTimeout(() => { console.error("OVERALL TIMEOUT"); process.exit(3); }, 8 * 60_000);
 
-const CYCLE_LOG_SHA256 = await sha256(new Uint8Array(readFileSync(MODULE)));
-const mod = await load(MODULE), tools = await load(TOOLS);
+const CYCLE_LOG_WASM = new Uint8Array(readFileSync(join(import.meta.dir, "../../../codecs/cycle-log/cycle-log.wasm")));
+const CYCLE_LOG_TOOLS_WASM = new Uint8Array(readFileSync(join(import.meta.dir, "../../../codecs/cycle-log/cycle-log-tools.wasm")));
+const CYCLE_LOG_SHA256 = await sha256(CYCLE_LOG_WASM);
+const mod = await compile(CYCLE_LOG_WASM), tools = await compile(CYCLE_LOG_TOOLS_WASM);
 const results: { name: string; ok: boolean; detail?: string }[] = [];
 const check = (name: string, ok: boolean, detail?: string) => { results.push({ name, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`); };
 
-function independent(persona: string, s: LabSettings) {
+async function independent(persona: string, s: LabSettings) {
   const m = editModel(normalize(SAMPLES.find((x) => x.name === persona)!.model), s);
-  const e = encodeModel(mod, JSON.stringify(m));
-  if (e.status !== 0) throw new Error(`independent encode refused: ${e.text}`);
+  const e = await encodeCodec(mod, m);
   return { input: e.bytes, card: pack({ codec: { sha256: CYCLE_LOG_SHA256 }, input: e.bytes }) };
 }
 
@@ -94,7 +96,7 @@ async function act(label: string, js: string, update: () => void, persona = "pow
   update();
   await waitReady(before);
   await Bun.sleep(50);
-  const ind = independent(persona, settings);
+  const ind = await independent(persona, settings);
   const disp = await shown();
   const qr = qrFor(ind.card, settings.form);
   const fit = await p.ev<string>("document.getElementById('qr-fit').textContent");
@@ -108,7 +110,7 @@ const pt = SAMPLES.find((x) => x.name === "power-tracker")!.model;
 const span = (key: string) => spans(pt).find((s) => s.key === key)!.days;
 
 const record: Record<string, number> = {};
-let ind = independent("power-tracker", settings);
+let ind = await independent("power-tracker", settings);
 check("lab power-tracker unedited", (await shown()) === ind.card.length, `${await shown()} B`);
 record["power-tracker, unedited, viewer link"] = ind.card.length;
 for (const key of ["1m", "3m", "6m", "9m"]) await act(`span ${key}`, click(`input[name=span][value="${key}"]`), () => (settings.spanDays = span(key)));
@@ -133,13 +135,13 @@ async function scan(tag: string, expected: string) {
   check(`lab QR scans (${tag})`, text === expected, `${text.length} chars scanned, expected ${expected.length}`);
   return text;
 }
-const editedCard = independent("power-tracker", settings).card;
+const editedCard = (await independent("power-tracker", settings)).card;
 const scannedBare = await scan("bare-edited", prefixFor("bare") + bytesToDigits(editedCard));
 
 /* reset to persona, viewer form, scan, open in the viewer, compare with the sample page */
 await act("persona select copper-iud", choose("persona", "copper-iud"), () => { settings.spanDays = 365; settings.off = []; settings.resolution = { ...FULL_RESOLUTION }; }, "copper-iud");
 await act("viewer QR form", click(`input[name=form][value="viewer"]`), () => (settings.form = "viewer"), "copper-iud");
-const copper = independent("copper-iud", settings).card;
+const copper = (await independent("copper-iud", settings)).card;
 record["copper-iud, unedited, viewer link"] = copper.length;
 const scanned = await scan("copper-viewer", prefixFor("viewer") + bytesToDigits(copper));
 const link = await p.ev<string>("document.getElementById('open-viewer').getAttribute('href')");
@@ -165,8 +167,8 @@ check("scanned bare QR (edited power tracker) opens in the viewer", !/could not|
 for (const s of SAMPLES) {
   await p.goto("about:blank");
   await p.goto(`${base}codecs/cycle-log/explain/#p=${s.name}`, "document.body.dataset.ready", 20000);
-  const e = encodeModel(mod, JSON.stringify(s.model));
-  const t = parseTrace(traceCard(tools, e.bytes).text);
+  const e = await encodeCodec(mod, s.model);
+  const t = parseTrace((await traceInput(tools, e.bytes)).text);
   const rec = reconcile(t, e.bytes.length, 33);
   const recText = await p.ev<string>("document.getElementById('reconcile').textContent");
   const allText = await p.ev<string>("document.querySelector('#all summary').textContent");
@@ -183,7 +185,7 @@ await p.goto(`${base}codecs/cycle-log/explain/#p=power-tracker`, "document.body.
 await p.ev("document.querySelector('details.cat[data-cat=bbt]').open = true");
 await Bun.sleep(200);
 const bbtRows = await p.ev<number>("document.querySelectorAll('details.cat[data-cat=bbt] ol.syms li').length");
-const bbtCount = parseTrace(traceCard(tools, encodeModel(mod, JSON.stringify(SAMPLES[0]!.model)).bytes).text).symbols.filter((x) => x.cat === "bbt").length;
+const bbtCount = parseTrace((await traceInput(tools, (await encodeCodec(mod, SAMPLES[0]!.model)).bytes)).text).symbols.filter((x) => x.cat === "bbt").length;
 check("explain: category drill-down lists every symbol", bbtRows === bbtCount, `${bbtRows} rows, trace ${bbtCount}`);
 await p.ev("document.querySelector('ul.moments button[data-day]').click()");
 const dayShown = await p.ev<string>("document.getElementById('daynum').value");

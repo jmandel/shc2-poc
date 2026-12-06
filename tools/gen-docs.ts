@@ -12,12 +12,20 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join, relative } from "node:path";
 import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
 import { pack } from "../src/card.ts";
-import { hex, parseDecodedOutput, readCodecInfo, sha256, type CodecInfo } from "../src/host.ts";
-import { qrDataCapacityBits, qrSegmentsBitLength, type QrSegment } from "../src/qr.ts";
+import {
+  callCodecExport,
+  encodeCodec,
+  hex,
+  LIMITS,
+  parseDecodedOutput,
+  readCodecInfo,
+  sha256,
+  type CodecInfo,
+} from "../src/host.ts";
 import { validateRegistryEntry, type RegistryEntry } from "../src/registry.ts";
-import { bytesToDigits, SCHEME, VIEWER } from "../src/transport.ts";
+import { qrVersionForBytes } from "../src/transport.ts";
 import { auditWasm } from "../src/wasm-audit.ts";
-import { encodeGenericCard, loadFhirDict } from "../codecs/fhir-generic/encode.ts";
+import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import { normalize } from "../codecs/cycle-log/model.ts";
 import { SAMPLES as CYCLE_LOG_SAMPLES } from "../codecs/cycle-log/sample.ts";
 import { EXTENSION_SPECS } from "../site/extensions.ts";
@@ -161,59 +169,23 @@ function median(xs: number[]): number {
 }
 
 /** Exact QR version for viewer-prefixed card bytes at the given EC level (null if > Version 40). */
-export function qrVersionViewer(byteLen: number, ecLevel: "L" | "M"): number | null {
-  const digits = bytesToDigits(new Uint8Array(byteLen)).length;
-  const segs: QrSegment[] = [
-    { mode: "byte", data: VIEWER + SCHEME },
-    { mode: "numeric", data: "0".repeat(digits) },
-  ];
-  for (let v = 1; v <= 40; v++) {
-    if (qrSegmentsBitLength(segs, v) <= qrDataCapacityBits(v, ecLevel)) return v;
-  }
-  return null;
-}
+export const qrVersionViewer = (byteLen: number, ecLevel: "L" | "M"): number | null =>
+  qrVersionForBytes(byteLen, { ecLevel });
 
-function callWasmAbi(
-  mod: WebAssembly.Module,
-  fnName: "shc_encode" | "shc_decode",
-  input: Uint8Array,
-): { status: number; bytes: Uint8Array; ms: number } {
-  const t0 = performance.now();
-  const inst = new WebAssembly.Instance(mod, {});
-  const ex = inst.exports as {
-    memory: WebAssembly.Memory;
-    shc_alloc: (n: number) => number;
-    shc_encode?: (p: number, n: number) => number;
-    shc_decode: (p: number, n: number) => number;
-  };
-  const fn = ex[fnName];
-  if (!fn) throw new Error(`missing export ${fnName}`);
-  const inPtr = ex.shc_alloc(Math.max(input.length, 1)) >>> 0;
-  if (input.length) new Uint8Array(ex.memory.buffer, inPtr, input.length).set(input);
-  const rec = fn(inPtr, input.length) >>> 0;
-  const dv = new DataView(ex.memory.buffer);
-  const status = dv.getInt32(rec, true);
-  const outPtr = dv.getUint32(rec + 4, true);
-  const outLen = dv.getUint32(rec + 8, true);
-  const bytes = new Uint8Array(ex.memory.buffer, outPtr, outLen).slice();
-  const ms = performance.now() - t0;
-  return { status, bytes, ms };
-}
-
-function benchmarkDecode(
+async function benchmarkDecode(
   mod: WebAssembly.Module,
   input: Uint8Array,
   runs = 5,
-): { bytes: Uint8Array; decodeMs: number } {
+): Promise<{ bytes: Uint8Array; decodeMs: number }> {
   const times: number[] = [];
   let lastBytes: Uint8Array = new Uint8Array(0);
   for (let i = 0; i < runs; i++) {
-    const res = callWasmAbi(mod, "shc_decode", input);
+    const res = await callCodecExport(mod, "shc_decode", input, { maxInputBytes: LIMITS.linkedInputBytes });
     if (res.status !== 0) {
-      throw new Error(`shc_decode failed (${res.status}): ${decUtf8.decode(res.bytes)}`);
+      throw new Error(`shc_decode failed (${res.status}): ${res.text}`);
     }
     lastBytes = res.bytes;
-    times.push(res.ms);
+    times.push(res.milliseconds);
   }
   return { bytes: lastBytes, decodeMs: Number(median(times).toFixed(2)) };
 }
@@ -290,37 +262,40 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
 
   // 1. fhir-generic (6 samples)
   const fgId = regByName.get("fhir-generic")!.id;
-  const fgDict = loadFhirDict();
-  const measureFhirGenericBaseline = (parsed: { bundle?: any; shlink?: any }): {
-    fhirGenericBytes: number;
-    fhirGenericQrL: number | null;
-  } => {
-    const fgInput =
-      parsed.bundle && parsed.shlink
-        ? { bundle: parsed.bundle, shlink: parsed.shlink }
-        : parsed.bundle
-          ? parsed.bundle
-          : { shlink: parsed.shlink! };
-    const fgEnc = encodeGenericCard(fgInput, { dictionary: fgDict, preserveIds: false });
-    const fgCard = pack({ codec: { id: fgId }, input: fgEnc.payload });
-    return {
-      fhirGenericBytes: fgCard.length,
-      fhirGenericQrL: qrVersionViewer(fgCard.length, "L"),
-    };
-  };
   const fgWasm = new Uint8Array(readFileSync(join(root, "codecs/fhir-generic/fhir-generic.wasm")));
   const fgMod = await WebAssembly.compile(fgWasm);
+  const measureFhirGenericBaseline = async (parsed: { bundle?: any; shlink?: any }): Promise<{
+    fhirGenericBytes: number;
+    fhirGenericQrL: number | null;
+  }> => {
+    const preparedBundle = parsed.bundle ? prepareBundle(parsed.bundle, { preserveIds: false }).bundle : undefined;
+    const fgInput =
+      preparedBundle && parsed.shlink
+        ? { bundle: preparedBundle, shlink: parsed.shlink }
+        : preparedBundle
+          ? preparedBundle
+          : { shlink: parsed.shlink! };
+    const fgEnc = await encodeCodec(fgMod, fgInput);
+    const fgCard = pack({ codec: { id: fgId }, input: fgEnc.bytes });
+    return {
+      fhirGenericBytes: fgCard.length,
+      fhirGenericQrL: qrVersionForBytes(fgCard.length, { ecLevel: "L" }),
+    };
+  };
   const fgSamples: FhirGenericSampleMeasurement[] = [];
   for (const s of FHIR_GENERIC_SAMPLES) {
     const inputObj = JSON.parse(readFileSync(join(root, s.file), "utf8"));
     const origMinified = utf8.encode(JSON.stringify(inputObj));
-    const encDefault = encodeGenericCard(inputObj, { preserveIds: false });
-    const encPreserve = encodeGenericCard(inputObj, { preserveIds: true });
-    const cardDefault = pack({ codec: { id: fgId }, input: encDefault.payload });
-    const cardPreserve = pack({ codec: { id: fgId }, input: encPreserve.payload });
+    const isBundle = Boolean(inputObj && typeof inputObj === "object" && inputObj.resourceType === "Bundle");
+    const preparedObj = isBundle ? prepareBundle(inputObj, { preserveIds: false }).bundle : inputObj;
+    const preparedJsonBytes = isBundle ? utf8.encode(JSON.stringify(preparedObj)).length : origMinified.length;
+    const encDefault = (await encodeCodec(fgMod, preparedObj)).bytes;
+    const encPreserve = (await encodeCodec(fgMod, inputObj)).bytes;
+    const cardDefault = pack({ codec: { id: fgId }, input: encDefault });
+    const cardPreserve = pack({ codec: { id: fgId }, input: encPreserve });
     const rawDeflateBytes = Bun.deflateSync(origMinified, { level: 9 }).length;
 
-    const { bytes: decBytes, decodeMs } = benchmarkDecode(fgMod, encDefault.payload, 5);
+    const { bytes: decBytes, decodeMs } = await benchmarkDecode(fgMod, encDefault, 5);
     const parsed = parseDecodedOutput(decUtf8.decode(decBytes), { preserveOriginalIds: true });
     const entries = Array.isArray(parsed.bundle?.entry) ? parsed.bundle.entry.length : 0;
     const fhirBytes = decBytes.length;
@@ -329,15 +304,15 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
       name: s.name,
       file: s.file,
       origJsonBytes: origMinified.length,
-      preparedJsonBytes: encDefault.bundleJsonBytes || origMinified.length,
-      payloadBytes: encDefault.payload.length,
-      preserveIdsPayloadBytes: encPreserve.payload.length,
+      preparedJsonBytes,
+      payloadBytes: encDefault.length,
+      preserveIdsPayloadBytes: encPreserve.length,
       rawDeflateBytes,
-      deflateQrL: qrVersionViewer(rawDeflateBytes, "L"),
+      deflateQrL: qrVersionForBytes(rawDeflateBytes, { ecLevel: "L" }),
       cardBytes: cardDefault.length,
       preserveIdsCardBytes: cardPreserve.length,
-      qrL: qrVersionViewer(cardDefault.length, "L"),
-      qrM: qrVersionViewer(cardDefault.length, "M"),
+      qrL: qrVersionForBytes(cardDefault.length, { ecLevel: "L" }),
+      qrM: qrVersionForBytes(cardDefault.length, { ecLevel: "M" }),
       fhirBytes,
       entries,
       ratio: Number((fhirBytes / cardDefault.length).toFixed(1)),
@@ -351,28 +326,24 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
   const clMod = await WebAssembly.compile(clWasm);
   const clSamples: DomainSampleMeasurement[] = [];
   for (const s of CYCLE_LOG_SAMPLES) {
-    const modelJson = utf8.encode(JSON.stringify(normalize(s.model)));
-    const enc = callWasmAbi(clMod, "shc_encode", modelJson);
-    if (enc.status !== 0) {
-      throw new Error(`cycle-log/${s.name}: shc_encode failed (${enc.status}): ${decUtf8.decode(enc.bytes)}`);
-    }
+    const enc = await encodeCodec(clMod, normalize(s.model));
     const card = pack({ codec: { sha256: clSha256 }, input: enc.bytes });
-    const { bytes: decBytes, decodeMs } = benchmarkDecode(clMod, enc.bytes, 5);
+    const { bytes: decBytes, decodeMs } = await benchmarkDecode(clMod, enc.bytes, 5);
     const parsed = parseDecodedOutput(decUtf8.decode(decBytes));
     const entries = Array.isArray(parsed.bundle?.entry) ? parsed.bundle.entry.length : 0;
     const deflateBytes = Bun.deflateSync(decBytes, { level: 9 }).length;
-    const { fhirGenericBytes, fhirGenericQrL } = measureFhirGenericBaseline(parsed);
+    const { fhirGenericBytes, fhirGenericQrL } = await measureFhirGenericBaseline(parsed);
     clSamples.push({
       name: s.name,
       title: s.title,
       payloadBytes: enc.bytes.length,
       cardBytes: card.length,
-      qrL: qrVersionViewer(card.length, "L"),
-      qrM: qrVersionViewer(card.length, "M"),
+      qrL: qrVersionForBytes(card.length, { ecLevel: "L" }),
+      qrM: qrVersionForBytes(card.length, { ecLevel: "M" }),
       fhirBytes: decBytes.length,
       entries,
       deflateBytes,
-      deflateQrL: qrVersionViewer(deflateBytes, "L"),
+      deflateQrL: qrVersionForBytes(deflateBytes, { ecLevel: "L" }),
       fhirGenericBytes,
       fhirGenericQrL,
       ratio: Number((decBytes.length / card.length).toFixed(1)),
@@ -391,29 +362,26 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
     const mod = await WebAssembly.compile(wasmBytes);
     const samples: DomainSampleMeasurement[] = [];
     for (const s of spec.samples) {
-      const modelBytes = utf8.encode(readFileSync(join(root, s.file), "utf8"));
-      const enc = callWasmAbi(mod, "shc_encode", modelBytes);
-      if (enc.status !== 0) {
-        throw new Error(`${spec.name}/${s.name}: shc_encode failed (${enc.status}): ${decUtf8.decode(enc.bytes)}`);
-      }
+      const modelText = readFileSync(join(root, s.file), "utf8");
+      const enc = await encodeCodec(mod, modelText);
       const card = pack({ codec: { sha256: hashBytes }, input: enc.bytes });
-      const { bytes: decBytes, decodeMs } = benchmarkDecode(mod, enc.bytes, 5);
+      const { bytes: decBytes, decodeMs } = await benchmarkDecode(mod, enc.bytes, 5);
       const parsed = parseDecodedOutput(decUtf8.decode(decBytes));
       const entries = Array.isArray(parsed.bundle?.entry) ? parsed.bundle.entry.length : 0;
       const deflateBytes = Bun.deflateSync(decBytes, { level: 9 }).length;
-      const { fhirGenericBytes, fhirGenericQrL } = measureFhirGenericBaseline(parsed);
+      const { fhirGenericBytes, fhirGenericQrL } = await measureFhirGenericBaseline(parsed);
       samples.push({
         name: s.name,
         title: s.title,
         file: s.file,
         payloadBytes: enc.bytes.length,
         cardBytes: card.length,
-        qrL: qrVersionViewer(card.length, "L"),
-        qrM: qrVersionViewer(card.length, "M"),
+        qrL: qrVersionForBytes(card.length, { ecLevel: "L" }),
+        qrM: qrVersionForBytes(card.length, { ecLevel: "M" }),
         fhirBytes: decBytes.length,
         entries,
         deflateBytes,
-        deflateQrL: qrVersionViewer(deflateBytes, "L"),
+        deflateQrL: qrVersionForBytes(deflateBytes, { ecLevel: "L" }),
         fhirGenericBytes,
         fhirGenericQrL,
         ratio: Number((decBytes.length / card.length).toFixed(1)),

@@ -68,6 +68,22 @@ export interface CodecRun {
   info?: CodecInfo | null;
 }
 
+export interface CodecEncodeRun {
+  bytes: Uint8Array;
+  outputBytes: number;
+  memoryBytes: number;
+  milliseconds: number;
+}
+
+export interface RawCodecCallResult {
+  status: number;
+  bytes: Uint8Array;
+  text: string;
+  outputBytes: number;
+  memoryBytes: number;
+  milliseconds: number;
+}
+
 export interface ValidateBundleOptions {
   /** Skip strict `resource:N` fullUrl and relative-reference checks (declared baseline codec exception). */
   preserveOriginalIds?: boolean;
@@ -125,6 +141,17 @@ export function resolveHostLimits(opts?: RunCodecOptions): ResolvedHostLimits {
 export const sha256 = async (bytes: Uint8Array): Promise<Uint8Array> =>
   globalThis.crypto?.subtle ? new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)) : sha256Sync(bytes);
 export const hex = (bytes: Uint8Array) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+export function hexToBytes(s: string): Uint8Array {
+  const clean = s.trim();
+  if (clean.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(clean)) {
+    throw new Error(`invalid hex string (length ${clean.length})`);
+  }
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
 
 /** True when the module has a start section (id 8), which would run code before the host calls anything. */
 export function hasStartSection(wasm: Uint8Array): boolean {
@@ -369,39 +396,67 @@ export async function readCodecInfo(
   return validateCodecInfo(parsed);
 }
 
-export async function runCodec(wasm: Uint8Array, input: Uint8Array, opts?: RunCodecOptions): Promise<CodecRun> {
+async function prepareCodecModule(
+  wasm: Uint8Array | WebAssembly.Module,
+  limits: ResolvedHostLimits,
+  skipAudit?: boolean,
+): Promise<WebAssembly.Module> {
   const refuse = (message: string): never => { throw new CodecError("HOST", message); };
-  const limits = resolveHostLimits(opts);
-  if (wasm.length > limits.maxModuleBytes) refuse("codec module is too large");
-  if (input.length > limits.maxInputBytes) {
-    refuse(`input is larger than the host input limit (${input.length} > ${limits.maxInputBytes} bytes)`);
-  }
-  if (!opts?.skipAudit) {
-    let audit;
-    try {
-      audit = auditWasm(wasm, {
-        mode: "codec",
-        maxModuleBytes: limits.maxModuleBytes,
-        maxMemoryPages: limits.maxMemoryPages,
-      });
-    } catch (e) {
-      throw new CodecError("HOST", `codec module is malformed: ${(e as Error).message}`);
-    }
-    if (audit.violations.length > 0) {
-      refuse(`codec failed static audit: ${audit.violations[0]}`);
-    }
-  }
   let module: WebAssembly.Module;
-  try {
-    module = await WebAssembly.compile(wasm);
-  } catch (e) {
-    throw new CodecError("HOST", `codec module failed to compile: ${(e as Error).message}`);
+  if (wasm instanceof Uint8Array) {
+    if (wasm.length > limits.maxModuleBytes) refuse("codec module is too large");
+    if (!skipAudit) {
+      let audit;
+      try {
+        audit = auditWasm(wasm, {
+          mode: "codec",
+          maxModuleBytes: limits.maxModuleBytes,
+          maxMemoryPages: limits.maxMemoryPages,
+        });
+      } catch (e) {
+        throw new CodecError("HOST", `codec module is malformed: ${(e as Error).message}`);
+      }
+      if (audit.violations.length > 0) {
+        refuse(`codec failed static audit: ${audit.violations[0]}`);
+      }
+    }
+    try {
+      module = await WebAssembly.compile(wasm);
+    } catch (e) {
+      throw new CodecError("HOST", `codec module failed to compile: ${(e as Error).message}`);
+    }
+    if (hasStartSection(wasm)) refuse("codec has a start function");
+  } else {
+    module = wasm;
   }
   const imports = WebAssembly.Module.imports(module);
   if (imports.length) refuse(`codec declares imports (${imports.map((i) => `${i.module}.${i.name}`).join(", ")})`);
-  if (hasStartSection(wasm)) refuse("codec has a start function");
+  return module;
+}
 
-  // A fresh instance for every card: nothing carries over from one to the next.
+/**
+ * Low-level CODEC-ABI v0.2 export invocation returning raw status + output bytes
+ * (useful for negative/fuzz tests that inspect non-zero codec status codes directly).
+ */
+export async function callCodecExport(
+  wasm: Uint8Array | WebAssembly.Module,
+  exportName: "shc_decode" | "shc_encode",
+  input: Uint8Array | string,
+  opts?: RunCodecOptions,
+): Promise<RawCodecCallResult> {
+  const refuse = (message: string): never => { throw new CodecError("HOST", message); };
+  const limits = resolveHostLimits({
+    ...opts,
+    maxInputBytes:
+      opts?.maxInputBytes ?? (exportName === "shc_encode" ? LIMITS.linkedInputBytes : LIMITS.inputBytes),
+  });
+  const inputBytes = typeof input === "string" ? new TextEncoder().encode(input) : input;
+  if (inputBytes.length > limits.maxInputBytes) {
+    refuse(`input is larger than the host input limit (${inputBytes.length} > ${limits.maxInputBytes} bytes)`);
+  }
+  const module = await prepareCodecModule(wasm, limits, opts?.skipAudit);
+
+  // A fresh instance for every call: nothing carries over from one to the next.
   let instance: WebAssembly.Instance;
   try {
     instance = await WebAssembly.instantiate(module, {});
@@ -414,20 +469,20 @@ export async function runCodec(wasm: Uint8Array, input: Uint8Array, opts?: RunCo
   const { exports } = instance;
   const memory = exports.memory as WebAssembly.Memory;
   const alloc = exports.shc_alloc as (len: number) => number;
-  const decode = exports.shc_decode as (ptr: number, len: number) => number;
-  if (!(memory instanceof WebAssembly.Memory) || typeof alloc !== "function" || typeof decode !== "function") {
-    refuse("codec does not export memory, shc_alloc and shc_decode");
+  const fn = exports[exportName] as ((ptr: number, len: number) => number) | undefined;
+  if (!(memory instanceof WebAssembly.Memory) || typeof alloc !== "function" || typeof fn !== "function") {
+    refuse(`codec does not export memory, shc_alloc and ${exportName}`);
   }
 
   const started = performance.now();
   let ptr: number;
   let record: number;
   try {
-    ptr = alloc(input.length) >>> 0;
+    ptr = alloc(inputBytes.length) >>> 0;
     if (ptr === 0) throw new CodecError("LIMIT", "codec could not allocate space for the input");
-    if (ptr + input.length > memory.buffer.byteLength) refuse("codec returned a bad allocation");
-    new Uint8Array(memory.buffer, ptr, input.length).set(input);
-    record = decode(ptr, input.length) >>> 0;
+    if (ptr + inputBytes.length > memory.buffer.byteLength) refuse("codec returned a bad allocation");
+    new Uint8Array(memory.buffer, ptr, inputBytes.length).set(inputBytes);
+    record = fn(ptr, inputBytes.length) >>> 0;
   } catch (e) {
     if (e instanceof CodecError) throw e;
     if (e instanceof WebAssembly.RuntimeError) {
@@ -445,13 +500,57 @@ export async function runCodec(wasm: Uint8Array, input: Uint8Array, opts?: RunCo
   const outPtr = view.getUint32(record + 4, true);
   const outLen = view.getUint32(record + 8, true);
   if (outLen > limits.maxOutputBytes || outPtr + outLen > memoryBytes) refuse("codec returned a bad output range");
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(memory.buffer, outPtr, outLen));
-  if (status !== 0) {
-    throw new CodecError(STATUS[status] && status > 0 ? (STATUS[status] as Exclude<Status, "OK">) : "HOST", text);
+  const bytes = new Uint8Array(memory.buffer, outPtr, outLen).slice();
+  const text = status === 0 && exportName === "shc_encode" ? "" : new TextDecoder("utf-8", { fatal: exportName === "shc_decode" && status === 0 }).decode(bytes);
+  return { status, bytes, text, outputBytes: outLen, memoryBytes, milliseconds };
+}
+
+/**
+ * Encodes a typed model, JSON string, or raw UTF-8 bytes through a CODEC-ABI v0.2 WASM module's
+ * `shc_encode` export in a fresh isolated instance.
+ */
+export async function encodeCodec(
+  wasm: Uint8Array | WebAssembly.Module,
+  input: Uint8Array | string | unknown,
+  opts?: RunCodecOptions,
+): Promise<CodecEncodeRun> {
+  const payload =
+    input instanceof Uint8Array
+      ? input
+      : typeof input === "string"
+        ? input
+        : JSON.stringify(input);
+  const res = await callCodecExport(wasm, "shc_encode", payload, opts);
+  if (res.status !== 0) {
+    throw new CodecError(
+      STATUS[res.status] && res.status > 0 ? (STATUS[res.status] as Exclude<Status, "OK">) : "HOST",
+      res.text,
+    );
+  }
+  return {
+    bytes: res.bytes,
+    outputBytes: res.outputBytes,
+    memoryBytes: res.memoryBytes,
+    milliseconds: res.milliseconds,
+  };
+}
+
+export async function runCodec(wasm: Uint8Array | WebAssembly.Module, input: Uint8Array, opts?: RunCodecOptions): Promise<CodecRun> {
+  const limits = resolveHostLimits(opts);
+  const module = await prepareCodecModule(wasm, limits, opts?.skipAudit);
+  const res = await callCodecExport(module, "shc_decode", input, { ...opts, skipAudit: true });
+  if (res.status !== 0) {
+    throw new CodecError(
+      STATUS[res.status] && res.status > 0 ? (STATUS[res.status] as Exclude<Status, "OK">) : "HOST",
+      res.text,
+    );
   }
 
   let info: CodecInfo | null | undefined;
-  if (opts?.readInfo !== false && typeof exports.shc_info === "function") {
+  if (
+    opts?.readInfo !== false &&
+    WebAssembly.Module.exports(module).some((e) => e.name === "shc_info" && e.kind === "function")
+  ) {
     info = await readCodecInfo(module, {
       maxModuleBytes: limits.maxModuleBytes,
       maxMemoryBytes: limits.maxMemoryBytes,
@@ -459,9 +558,16 @@ export async function runCodec(wasm: Uint8Array, input: Uint8Array, opts?: RunCo
   }
 
   const preserveOriginalIds = opts?.preserveOriginalIds ?? info?.preserveOriginalIds;
-  const { bundle, shlink } = parseDecodedOutput(text, { preserveOriginalIds });
+  const { bundle, shlink } = parseDecodedOutput(res.text, { preserveOriginalIds });
 
-  const result: CodecRun = { bundle, shlink, text, outputBytes: outLen, memoryBytes, milliseconds };
+  const result: CodecRun = {
+    bundle,
+    shlink,
+    text: res.text,
+    outputBytes: res.outputBytes,
+    memoryBytes: res.memoryBytes,
+    milliseconds: res.milliseconds,
+  };
   if (info !== undefined) result.info = info;
   return result;
 }

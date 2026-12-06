@@ -4,20 +4,24 @@
 
 import {
   buildBundleRefMap,
+  checkExactStatus,
   checkNarrativeObject,
   checkResourceNarrative,
+  checkResourceSubject,
   codeableConceptLabel,
   extractHumanName,
   firstCoding,
   hasCoding,
   isFhirBundle,
   isRecord,
+  isResourceSubjectValid,
   normalizeFhirDate,
   recordStructuralMeta,
   sanitizeText,
   summarizeResource,
   truncateUtf8,
   utf8ByteLength,
+  validateSinglePatientScope,
   type BundleRefMap,
   type FhirResource,
   type FromBundleIgnoredItem,
@@ -867,6 +871,20 @@ export function canProjectIpsBundle(bundle: unknown): number {
   const refMap = buildBundleRefMap(bundle);
   if (refMap.entries.length === 0) return 0;
 
+  const compEntry =
+    refMap.entries.find((e) => isIpsComposition(e.resource)) ??
+    refMap.entries.find((e) => e.resourceType === "Composition");
+  const compSubject = compEntry ? refMap.resolve(compEntry.resource.subject, compEntry.resource) : undefined;
+  const primaryPatient = compSubject ?? refMap.entries.find((e) => e.resourceType === "Patient");
+
+  const scope = validateSinglePatientScope(refMap, primaryPatient);
+  if (!scope.ok) return 0;
+
+  if (compEntry) {
+    if (compEntry.resource.status !== "final") return 0;
+    if (!isResourceSubjectValid(compEntry.resource, refMap, scope)) return 0;
+  }
+
   let hasIpsComp = false;
   let hasAnyComp = false;
   let hasPatient = false;
@@ -927,10 +945,34 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   const mappedEntries = new Set<number>();
   const skippedEntries = new Set<number>();
 
-  // 1. Composition
+  // 1. Composition & single-patient / status safety checks
   const compEntry =
     refMap.entries.find((e) => isIpsComposition(e.resource)) ??
     refMap.entries.find((e) => e.resourceType === "Composition");
+  const compSubject = compEntry ? refMap.resolve(compEntry.resource.subject, compEntry.resource) : undefined;
+  const primaryPatient = compSubject ?? refMap.entries.find((e) => e.resourceType === "Patient");
+
+  const scope = validateSinglePatientScope(refMap, primaryPatient);
+  if (!scope.ok) {
+    throw new Error(scope.reason);
+  }
+
+  if (compEntry) {
+    if (compEntry.resource.status !== "final") {
+      const actual =
+        typeof compEntry.resource.status === "string" && compEntry.resource.status.trim()
+          ? `"${compEntry.resource.status.trim()}"`
+          : "missing";
+      throw new Error(
+        `Composition.status is ${actual} (ips-full hardcodes Composition.status: 'final' and cannot represent non-final summaries without altering clinical meaning)`,
+      );
+    }
+    if (!isResourceSubjectValid(compEntry.resource, refMap, scope)) {
+      throw new Error(
+        "Composition.subject is missing or unverifiable in a single-patient Bundle; cannot safely attribute Composition to Patient",
+      );
+    }
+  }
 
   const entrySectionLoinc = new Map<number, string>();
   const sectionOrderedIndices = new Map<string, number[]>();
@@ -1025,9 +1067,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   }
 
   // 3. Patient
-  const patEntry =
-    (compEntry ? refMap.resolve(compEntry.resource.subject, compEntry.resource) : undefined) ??
-    refMap.entries.find((e) => e.resourceType === "Patient");
+  const patEntry = scope.primaryPatient;
 
   let family = "Unknown";
   let given: string[] = ["Unknown"];
@@ -1245,6 +1285,10 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   const allergies: Allergy[] = [];
   for (const e of orderedEntriesFor(SECTION_LOINC.allergies, (x) => x.resourceType === "AllergyIntolerance")) {
     const res = e.resource;
+    if (!checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped)) {
+      skippedEntries.add(e.entryIndex);
+      continue;
+    }
     if (allergies.length >= CAPS.allergies) {
       skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
@@ -1381,6 +1425,10 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   const problems: Problem[] = [];
   for (const e of orderedEntriesFor(SECTION_LOINC.problems, (x) => x.resourceType === "Condition")) {
     const res = e.resource;
+    if (!checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped)) {
+      skippedEntries.add(e.entryIndex);
+      continue;
+    }
     if (problems.length >= CAPS.problems) {
       skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
@@ -1502,6 +1550,10 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
     (x) => x.resourceType === "MedicationStatement" || x.resourceType === "MedicationRequest",
   )) {
     const res = e.resource;
+    if (!checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped)) {
+      skippedEntries.add(e.entryIndex);
+      continue;
+    }
     if (medications.length >= CAPS.medications) {
       skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
@@ -1683,6 +1735,10 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   const immunizations: Immunization[] = [];
   for (const e of orderedEntriesFor(SECTION_LOINC.immunizations, (x) => x.resourceType === "Immunization")) {
     const res = e.resource;
+    if (!checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped)) {
+      skippedEntries.add(e.entryIndex);
+      continue;
+    }
     if (immunizations.length >= CAPS.immunizations) {
       skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
@@ -1745,6 +1801,10 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   const procedures: Procedure[] = [];
   for (const e of orderedEntriesFor(SECTION_LOINC.procedures, (x) => x.resourceType === "Procedure")) {
     const res = e.resource;
+    if (!checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped)) {
+      skippedEntries.add(e.entryIndex);
+      continue;
+    }
     if (procedures.length >= CAPS.procedures) {
       skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
@@ -1815,8 +1875,13 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
 
   // Preserve section ordering across the 4 Observation sections, then remaining Observations
   const seenObs = new Set<number>();
-  const orderedObs: IndexedBundleEntry[] = [];
-  const pushObsAndMembers = (e: IndexedBundleEntry, inheritedSecCode?: string) => {
+  const seenContainedObs = new WeakSet<FhirResource>();
+  const orderedObs: Array<{ entry: IndexedBundleEntry; containerResource?: FhirResource }> = [];
+  const pushObsAndMembers = (
+    e: IndexedBundleEntry,
+    inheritedSecCode?: string,
+    containerResource?: FhirResource,
+  ) => {
     if (e.resourceType !== "Observation") return;
     if (e.entryIndex >= 0) {
       if (seenObs.has(e.entryIndex)) return;
@@ -1824,15 +1889,18 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
       if (inheritedSecCode && !entrySectionLoinc.has(e.entryIndex)) {
         entrySectionLoinc.set(e.entryIndex, inheritedSecCode);
       }
+    } else {
+      if (seenContainedObs.has(e.resource)) return;
+      seenContainedObs.add(e.resource);
     }
-    orderedObs.push(e);
+    orderedObs.push({ entry: e, containerResource });
     const secForChildren =
       (e.entryIndex >= 0 ? entrySectionLoinc.get(e.entryIndex) : undefined) ?? inheritedSecCode;
     if (Array.isArray(e.resource.hasMember)) {
       for (const mRef of e.resource.hasMember) {
         const member = refMap.resolve(mRef, e.resource);
         if (member && member.resourceType === "Observation") {
-          pushObsAndMembers(member, secForChildren);
+          pushObsAndMembers(member, secForChildren, member.entryIndex < 0 ? e.resource : undefined);
         }
       }
     }
@@ -1857,8 +1925,66 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
     }
   }
 
-  for (const e of orderedObs) {
+  // If a `hasMember` grouper panel itself is non-final or lacks a valid subject, suppress all of its
+  // transitive member Observations so we never silently emit members of an entered-in-error/cancelled panel.
+  const suppressedByInvalidPanel = new WeakMap<FhirResource, { path: string; reason: string }>();
+  const markSuppressedMembers = (
+    panelRes: FhirResource,
+    path: string,
+    reason: string,
+    visited = new WeakSet<FhirResource>(),
+  ) => {
+    if (!Array.isArray(panelRes.hasMember)) return;
+    for (const mRef of panelRes.hasMember) {
+      const member = refMap.resolve(mRef, panelRes);
+      if (!member || member.resourceType !== "Observation") continue;
+      if (visited.has(member.resource)) continue;
+      visited.add(member.resource);
+      if (!suppressedByInvalidPanel.has(member.resource)) {
+        suppressedByInvalidPanel.set(member.resource, { path, reason });
+      }
+      markSuppressedMembers(member.resource, path, reason, visited);
+    }
+  };
+  for (const { entry: obsEntry, containerResource } of orderedObs) {
+    const res = obsEntry.resource;
+    if (!Array.isArray(res.hasMember) || res.hasMember.length === 0) continue;
+    const statusOk = res.status === "final";
+    const subjectOk = isResourceSubjectValid(res, refMap, scope, containerResource);
+    if (!statusOk || !subjectOk) {
+      const actualStatus =
+        typeof res.status === "string" && res.status.trim() ? `"${res.status.trim()}"` : "missing";
+      const path = !statusOk ? "status" : "subject";
+      const reason = !statusOk
+        ? `Member of excluded grouper Observation (parent Observation.status is ${actualStatus}; ips-full hardcodes status: 'final'); excluded rather than emitting member as final`
+        : "Member of excluded grouper Observation with missing or unverifiable subject; excluded";
+      markSuppressedMembers(res, path, reason);
+    }
+  }
+
+  for (const { entry: e, containerResource } of orderedObs) {
     const res = e.resource;
+
+    const panelSuppression = suppressedByInvalidPanel.get(res);
+    if (panelSuppression) {
+      if (e.entryIndex >= 0) skippedEntries.add(e.entryIndex);
+      clinicalUnmapped.push({
+        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
+        resourceType: e.resourceType,
+        path: panelSuppression.path,
+        reason: panelSuppression.reason,
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+
+    const subjectOk = checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped, containerResource);
+    const statusOk = checkExactStatus(res, e.entryIndex, "status", "final", "ips-full", clinicalUnmapped);
+    if (!subjectOk || !statusOk) {
+      if (e.entryIndex >= 0) skippedEntries.add(e.entryIndex);
+      continue;
+    }
+
     const bucketKey = classifyObservationSection(
       res,
       e.entryIndex >= 0 ? entrySectionLoinc.get(e.entryIndex) : undefined,
@@ -2195,6 +2321,10 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   const devices: MedicalDevice[] = [];
   for (const e of orderedEntriesFor(SECTION_LOINC.devices, (x) => x.resourceType === "DeviceUseStatement")) {
     const res = e.resource;
+    if (!checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped)) {
+      skippedEntries.add(e.entryIndex);
+      continue;
+    }
     if (devices.length >= CAPS.devices) {
       skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
@@ -2291,6 +2421,10 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   const advanceDirectives: AdvanceDirective[] = [];
   for (const e of orderedEntriesFor(SECTION_LOINC.advanceDirectives, (x) => x.resourceType === "Consent")) {
     const res = e.resource;
+    if (!checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped)) {
+      skippedEntries.add(e.entryIndex);
+      continue;
+    }
     if (advanceDirectives.length >= CAPS.advanceDirectives) {
       skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
@@ -2344,6 +2478,10 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   const alerts: Alert[] = [];
   for (const e of orderedEntriesFor(SECTION_LOINC.alerts, (x) => x.resourceType === "Flag")) {
     const res = e.resource;
+    if (!checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped)) {
+      skippedEntries.add(e.entryIndex);
+      continue;
+    }
     if (alerts.length >= CAPS.alerts) {
       skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({

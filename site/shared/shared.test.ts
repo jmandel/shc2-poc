@@ -9,17 +9,19 @@ import { applyTimes, dropLabels, editModel, hasData, hasTimes, lastDays, multiEn
 import { capacity, digitCount, qrFor, versionFor } from "./qrfit.ts";
 import { categoryName, categoryRows, cycleRows, cycleSpans, moments, onsets, parseTrace, reconcile, symbolsForDay } from "./trace.ts";
 import { PAGE_NAMES, retiredTerms, sampleTitle, TERMS } from "./terms.ts";
+import { join } from "node:path";
 import { FILE_NAME, safeFileName } from "./share.ts";
-import { MODULE, TOOLS } from "../../codecs/cycle-log/codec-host.ts";
 import { CHECK_BYTES, pack } from "../../src/card.ts";
 import { sha256 } from "../../src/host.ts";
 
-const CYCLE_LOG_WASM = new Uint8Array(await Bun.file(MODULE).arrayBuffer());
+const CYCLE_LOG_WASM_PATH = join(import.meta.dir, "../../codecs/cycle-log/cycle-log.wasm");
+const CYCLE_LOG_TOOLS_PATH = join(import.meta.dir, "../../codecs/cycle-log/cycle-log-tools.wasm");
+const CYCLE_LOG_WASM = new Uint8Array(await Bun.file(CYCLE_LOG_WASM_PATH).arrayBuffer());
 const CYCLE_LOG_SHA256 = await sha256(CYCLE_LOG_WASM);
 
 const sample = (name: string) => structuredClone(SAMPLES.find((s) => s.name === name)!.model);
 const codec = await compile(CYCLE_LOG_WASM);
-const tools = await compile(new Uint8Array(await Bun.file(TOOLS).arrayBuffer()));
+const tools = await compile(new Uint8Array(await Bun.file(CYCLE_LOG_TOOLS_PATH).arrayBuffer()));
 const valid = (m: CycleLog) => { const e = validate(m).filter((p) => p.level === "error"); if (e.length) throw new Error(JSON.stringify(e.slice(0, 3))); };
 
 describe("time span", () => {

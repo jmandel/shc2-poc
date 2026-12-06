@@ -44,17 +44,22 @@ Measure all four FHIR Bundles through `fhir-generic` (`id: 1`, Zstd level 19 + `
 ```ts
 // Run from repo root: bun benchmark-generic.ts sample1.json sample2.json ...
 import { readFileSync } from "node:fs";
-import { encodeGenericCard } from "./codecs/fhir-generic/encode.ts";
+import { prepareBundle } from "./codecs/fhir-generic/prepare.ts";
 import { pack } from "./src/card.ts";
-import { toViewerQr } from "./src/transport.ts";
+import { encodeCodec } from "./src/host.ts";
+import { qrVersionForBytes } from "./src/transport.ts";
 
+const wasm = await WebAssembly.compile(new Uint8Array(readFileSync("./codecs/fhir-generic/fhir-generic.wasm")));
 for (const file of Bun.argv.slice(2)) {
-  const input = JSON.parse(readFileSync(file, "utf8")); // bare Bundle or { bundle, shlink }
-  const { payload } = encodeGenericCard(input);          // default: zstd-19 + fhir112k.dict + resource:N
-  const card = pack({ codec: { id: 1 }, input: payload });
-  let qr = "> Version 40-L";
-  try { qr = `Version ${toViewerQr(card, { ecLevel: "L" }).version}-L`; } catch {}
-  console.log(`${file}: ${card.length} B card -> ${qr} (minified JSON ${JSON.stringify(input).length} B)`);
+  const raw = JSON.parse(readFileSync(file, "utf8")); // bare Bundle or { bundle, shlink }
+  const input = raw.resourceType === "Bundle"
+    ? prepareBundle(raw).bundle
+    : raw.bundle ? { ...raw, bundle: prepareBundle(raw.bundle).bundle } : raw;
+  const { bytes } = await encodeCodec(wasm, input);   // zstd + embedded fhir112k.dict + resource:N
+  const card = pack({ codec: { id: 1 }, input: bytes });
+  const ver = qrVersionForBytes(card.length, { ecLevel: "L" });
+  const qr = ver != null ? `Version ${ver}-L` : "> Version 40-L";
+  console.log(`${file}: ${card.length} B card -> ${qr} (minified JSON ${JSON.stringify(raw).length} B)`);
 }
 ```
 

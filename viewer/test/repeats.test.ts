@@ -4,19 +4,22 @@
  * or resolved silently in favour of one entry.
  */
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { addDays, datedSpan, normalize } from "../../codecs/cycle-log/model.ts";
-import { decodeCard, encodeModel, load } from "../../codecs/cycle-log/codec-host.ts";
+import { encodeCodec, runCodec } from "../../src/host.ts";
 import { REPEAT_DAYS, REPEAT_START, repeatsModel } from "../../site/shared/repeats-record.ts";
 import { transformBundle } from "../src/transform.ts";
 import { analyse } from "../src/derive.ts";
 import { renderRecord } from "../src/render.ts";
 import { dayBody, rowsFor } from "../src/daypanel.ts";
 
-const codec = await load();
+const codec = await WebAssembly.compile(
+  new Uint8Array(readFileSync(join(import.meta.dir, "../../codecs/cycle-log/cycle-log.wasm"))),
+);
 const model = normalize(repeatsModel());
-const enc = encodeModel(codec, JSON.stringify(model));
-if (enc.status !== 0) throw new Error(`the codec refused the record: ${enc.text}`);
-const bundle = JSON.parse(decodeCard(codec, enc.bytes).text);
+const enc = await encodeCodec(codec, model);
+const bundle = (await runCodec(codec, enc.bytes)).bundle;
 const vm = transformBundle(bundle);
 const a = analyse(vm);
 const rows = rowsFor(vm, a);

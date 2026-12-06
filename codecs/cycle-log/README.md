@@ -57,9 +57,6 @@ cargo test --release --manifest-path codecs/cycle-log/rust/Cargo.toml -p cycle_l
 
 # Refresh golden hashes after intentional model or sample changes
 bun codecs/cycle-log/golden.ts --write
-
-# Print detailed category breakdown and sensitivity report
-bun codecs/cycle-log/sizes.ts
 ```
 
 Target features are pinned in `rust/.cargo/config.toml`: `target-cpu=mvp` with `mutable-globals`, `sign-ext`, `bulk-memory`, and `multivalue`, built at `opt-level = "s"` with LTO and `--max-memory=67108864` (1,024 pages = 64 MiB). The panic handler calls an undefined external symbol so any surviving panic fails linking.

@@ -2,10 +2,9 @@
  * compose/src/main.ts — Zero-server interactive SMART Health Cards Lab Card Composer.
  *
  * Runs 100% locally in the browser:
- *  - Baseline codec (`fhir-generic`, FHIR R4–R6) presets with pre-compressed Zstd-19+112K
- *    (both `resource:#` rewritten and `preserveIds`) plus live in-browser WASM `shc_encode`
- *    (`../codecs/sha256/<sha256>.wasm`, Zstd-19 + embedded 112 KiB FHIR dict) + `prepareBundle`
- *    for any edited/custom FHIR R4–R6 Bundle and `fitToBudget`
+ *  - Baseline codec (`fhir-generic`, FHIR R4–R6) presets and custom Bundles encoded live via
+ *    in-browser WASM `shc_encode` (`../codecs/sha256/<sha256>.wasm`, Zstd-19 + embedded
+ *    112 KiB FHIR dict) + `prepareBundle` (`resource:#` rewriting or `preserveIds`) and `fitToBudget`
  *  - All 14 hash-addressed domain codecs (`cycle-log` + 13 additional clinical domain codecs)
  *    with instant pre-encoded fast path AND on-demand browser WASM `shc_encode`
  *    (`../codecs/sha256/<sha256>.wasm`) for live model editing and embedded SMART Health Links
@@ -32,11 +31,6 @@ import {
   type GenericPreset,
   type ShlTargetPreset,
 } from "./generated/presets.ts";
-import {
-  encodeShlinkBits,
-  FLAG_HAS_BUNDLE,
-  FLAG_HAS_SHLINK,
-} from "../../codecs/fhir-generic/wire.ts";
 import { prepareBundle, type PrepareStats } from "../../codecs/fhir-generic/prepare.ts";
 import {
   AUTH_ALG,
@@ -55,7 +49,7 @@ import {
   signCardInline,
   type HashBucketPayload,
 } from "../../src/auth.ts";
-import { hex, sha256 } from "../../src/host.ts";
+import { encodeCodec, hex, hexToBytes, LIMITS, runCodec, sha256 } from "../../src/host.ts";
 import {
   b64uEncode,
   encryptShlJwe,
@@ -63,13 +57,15 @@ import {
 } from "../../src/shl.ts";
 import {
   encodeQr,
-  qrDataCapacityBits,
-  qrSegmentsBitLength,
   qrToSvg,
   type QrCode,
-  type QrSegment,
 } from "../../src/qr.ts";
-import type { FromBundleProcessor, FromBundleResult } from "../../src/from-bundle.ts";
+import {
+  buildBundleRefMap,
+  validateSinglePatientScope,
+  type FromBundleProcessor,
+  type FromBundleResult,
+} from "../../src/from-bundle.ts";
 import { IPS_FROM_BUNDLE } from "../../codecs/ips-full/from-bundle.ts";
 import { BP_SMBP_FROM_BUNDLE } from "../../codecs/bp-smbp/from-bundle.ts";
 import { CGM_AGP_FROM_BUNDLE } from "../../codecs/cgm-agp/from-bundle.ts";
@@ -80,7 +76,12 @@ const FROM_BUNDLE_PROCESSORS: readonly FromBundleProcessor<any>[] = [
   CGM_AGP_FROM_BUNDLE,
 ];
 
-function detectFromBundleMatch(jsonText: string): { processor: FromBundleProcessor<any>; score: number; parsed: unknown } | null {
+type FromBundleDetection =
+  | { kind: "match"; processor: FromBundleProcessor<any>; score: number; parsed: unknown }
+  | { kind: "blocked"; reason: string; parsed: unknown }
+  | null;
+
+function detectFromBundleMatch(jsonText: string): FromBundleDetection {
   let parsed: unknown;
   try {
     parsed = JSON.parse(jsonText);
@@ -88,12 +89,21 @@ function detectFromBundleMatch(jsonText: string): { processor: FromBundleProcess
     return null;
   }
   if (!parsed || typeof parsed !== "object" || (parsed as any).resourceType !== "Bundle") return null;
-  let best: { processor: FromBundleProcessor<any>; score: number; parsed: unknown } | null = null;
+
+  const refMap = buildBundleRefMap(parsed);
+  const compEntry = refMap.entries.find((e) => e.resourceType === "Composition");
+  const compSubject = compEntry ? refMap.resolve(compEntry.resource.subject, compEntry.resource) : undefined;
+  const scope = validateSinglePatientScope(refMap, compSubject);
+  if (!scope.ok) {
+    return { kind: "blocked", reason: scope.reason, parsed };
+  }
+
+  let best: { kind: "match"; processor: FromBundleProcessor<any>; score: number; parsed: unknown } | null = null;
   for (const processor of FROM_BUNDLE_PROCESSORS) {
     try {
       const score = processor.canProject(parsed);
       if (score >= 50 && (!best || score > best.score)) {
-        best = { processor, score, parsed };
+        best = { kind: "match", processor, score, parsed };
       }
     } catch {
       // ignore processor check failure on malformed inputs
@@ -101,7 +111,7 @@ function detectFromBundleMatch(jsonText: string): { processor: FromBundleProcess
   }
   return best;
 }
-import { bytesToDigits, SCHEME, toLinkText } from "../../src/transport.ts";
+import { bytesToDigits, qrVersionForBytes, SCHEME, toLinkText } from "../../src/transport.ts";
 import {
   decodeMlDsa65PrivateKey,
   ML_DSA_65_DEMO_SIGNER_WASM_SHA256,
@@ -167,7 +177,6 @@ const CUSTOM_STARTER_JSON = JSON.stringify(
 );
 
 const utf8 = new TextEncoder();
-const utf8Dec = new TextDecoder("utf-8", { fatal: false });
 const countFmt = new Intl.NumberFormat("en-US");
 
 const DEMO_BUCKET_PREFIX = "shc2-demo-bucket:";
@@ -205,39 +214,12 @@ function b64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
-function hexToBytes(h: string): Uint8Array {
-  const out = new Uint8Array(h.length / 2);
-  for (let i = 0; i < out.length; i++) {
-    out[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16);
-  }
-  return out;
-}
-
 function siteRoot(): string {
   return new URL("../", location.href).href.replace(/#.*$/, "");
 }
 
 function viewRoot(): string {
   return new URL("../view/", location.href).href.replace(/#.*$/, "");
-}
-
-function qrDigitCount(cardBytes: number): number {
-  const full = Math.floor(cardBytes / 7);
-  const rem = cardBytes % 7;
-  const tailDigits = rem === 0 ? 0 : [0, 3, 5, 8, 10, 13, 15][rem]!;
-  return full * 17 + tailDigits;
-}
-
-function qrVersionForCardBytes(cardBytes: number, prefix: string, ecLevel: "L" | "M"): number | null {
-  const digits = qrDigitCount(cardBytes);
-  const segs: QrSegment[] = [
-    { mode: "byte", data: prefix },
-    { mode: "numeric", data: "0".repeat(digits) },
-  ];
-  for (let v = 1; v <= 40; v++) {
-    if (qrSegmentsBitLength(segs, v) <= qrDataCapacityBits(v, ecLevel)) return v;
-  }
-  return null;
 }
 
 /** Exact authentication wrapper overhead (excluding the universal 2-byte check) for `DEMO_ISSUER`. */
@@ -445,7 +427,7 @@ async function generateDecoyHashes(prefix: string, realHashHex: string): Promise
   return decoys;
 }
 
-/* ---------- Lazy Cached Browser Domain Codec WASM Loader & shc_encode ---------- */
+/* ---------- Lazy Cached Browser Codec WASM Loader ---------- */
 
 const wasmModuleCache = new Map<string, WebAssembly.Module>();
 const wasmLoadPromises = new Map<string, Promise<WebAssembly.Module>>();
@@ -463,7 +445,7 @@ function prettyDomainModel(dom: DomainPreset): string {
   return cached;
 }
 
-function loadDomainCodecWasm(codecName: string, wasmSha256: string): Promise<WebAssembly.Module> {
+function loadCodecWasm(codecName: string, wasmSha256: string): Promise<WebAssembly.Module> {
   const ready = wasmModuleCache.get(wasmSha256);
   if (ready) return Promise.resolve(ready);
   const existing = wasmLoadPromises.get(wasmSha256);
@@ -483,10 +465,6 @@ function loadDomainCodecWasm(codecName: string, wasmSha256: string): Promise<Web
       );
     }
     const mod = await WebAssembly.compile(wasmBytes);
-    const imports = WebAssembly.Module.imports(mod);
-    if (imports.length > 0) {
-      throw new Error(`${codecName}.wasm declares ${imports.length} unexpected WASM import(s)`);
-    }
     wasmModuleCache.set(wasmSha256, mod);
     return mod;
   })();
@@ -496,44 +474,6 @@ function loadDomainCodecWasm(codecName: string, wasmSha256: string): Promise<Web
     wasmLoadPromises.delete(wasmSha256);
   });
   return p;
-}
-
-function callWasmCodec(
-  mod: WebAssembly.Module,
-  fnName: "shc_encode" | "shc_decode",
-  input: Uint8Array,
-): { status: number; bytes: Uint8Array; text: string; ms: number } {
-  const inst = new WebAssembly.Instance(mod, {});
-  const ex = inst.exports as {
-    memory?: WebAssembly.Memory;
-    shc_alloc?: (n: number) => number;
-    shc_encode?: (p: number, n: number) => number;
-    shc_decode?: (p: number, n: number) => number;
-  };
-  const fn = ex[fnName];
-  if (!(ex.memory instanceof WebAssembly.Memory) || typeof ex.shc_alloc !== "function" || typeof fn !== "function") {
-    throw new Error(`WASM codec does not export memory, shc_alloc, and ${fnName}`);
-  }
-  const t0 = performance.now();
-  const inPtr = ex.shc_alloc(Math.max(input.length, 1)) >>> 0;
-  if (inPtr === 0) throw new Error("WASM codec shc_alloc returned 0");
-  if (input.length) new Uint8Array(ex.memory.buffer, inPtr, input.length).set(input);
-  const rec = fn(inPtr, input.length) >>> 0;
-  const ms = Math.max(1, Math.round(performance.now() - t0));
-  const mem = ex.memory.buffer;
-  if (rec === 0 || rec + 12 > mem.byteLength) {
-    throw new Error(`WASM codec ${fnName} returned an out-of-bounds result record`);
-  }
-  const dv = new DataView(mem);
-  const status = dv.getInt32(rec, true);
-  const outPtr = dv.getUint32(rec + 4, true);
-  const outLen = dv.getUint32(rec + 8, true);
-  if (outPtr + outLen > mem.byteLength) {
-    throw new Error(`WASM codec ${fnName} returned an out-of-bounds output buffer`);
-  }
-  const bytes = new Uint8Array(mem, outPtr, outLen).slice();
-  const text = status !== 0 || fnName === "shc_decode" ? utf8Dec.decode(bytes) : "";
-  return { status, bytes, text, ms };
 }
 
 /* ---------- Composer State ---------- */
@@ -573,9 +513,8 @@ interface ComposedOutput {
   offlineSummary: string;
   preparedJsonBytes: number;
   prepareStats: PrepareStats;
-  compressionLabel: "zstd" | "zstd-wasm" | "domain" | "domain-wasm" | "link-only";
+  compressionLabel: "zstd-wasm" | "domain" | "domain-wasm" | "link-only";
   wasmEncodeMs: number | null;
-  zstdSavedVsPreserve: number | null;
   qr: QrCode | null;
   qrL: number | null;
   qrM: number | null;
@@ -725,6 +664,31 @@ function resetBudgetState(restoreJson = false): void {
   }
 }
 
+function estimateShlinkWireBytes(link: EmbeddedLink): number {
+  const smallLenBits = (n: number) => (n < 31 ? 5 : 5 + (n - 31 < 128 ? 8 : 16));
+  const urlBody = utf8.encode(link.url.startsWith("https://") ? link.url.slice(8) : link.url);
+  let bits = 1 + smallLenBits(urlBody.length) + urlBody.length * 8 + 256 + 3;
+  if (link.exp !== undefined) {
+    let v = Math.max(0, Math.floor(link.exp));
+    do {
+      bits += 8;
+      v = Math.floor(v / 128);
+    } while (v > 0);
+  }
+  if (link.flag) {
+    bits += 2;
+    if (link.flag !== "L" && link.flag !== "P" && link.flag !== "LP") {
+      const flLen = utf8.encode(link.flag).length;
+      bits += smallLenBits(flLen) + flLen * 8;
+    }
+  }
+  if (link.label) {
+    const lbLen = utf8.encode(link.label).length;
+    bits += smallLenBits(lbLen) + lbLen * 8;
+  }
+  return Math.ceil(bits / 8);
+}
+
 function estimateShlinkReserveBytes(): number {
   const gen = findGenericPreset(state.presetId);
   const effectiveLinkMode: LinkMode = gen?.shlinkOnly ? "link-only" : state.linkMode;
@@ -747,7 +711,7 @@ function estimateShlinkReserveBytes(): number {
           exp: target.exp,
           ...(label ? { label } : {}),
         };
-    return Math.max(1, encodeShlinkBits(sampleLink).length);
+    return Math.max(1, estimateShlinkWireBytes(sampleLink));
   } catch {
     return 110;
   }
@@ -832,7 +796,7 @@ async function applyBudgetAndRecompute(): Promise<void> {
       }
       let mod: WebAssembly.Module;
       try {
-        mod = await loadDomainCodecWasm(dom.codecName, dom.wasmSha256);
+        mod = await loadCodecWasm(dom.codecName, dom.wasmSha256);
       } finally {
         if (bSeq === budgetSeq) {
           state.codecBusy = null;
@@ -845,17 +809,12 @@ async function applyBudgetAndRecompute(): Promise<void> {
         ? pack({ codec: codecRef, input: b64ToBytes(dom.inputB64) })
         : null;
 
-      encodeCardBytes = (m: unknown) => {
+      encodeCardBytes = async (m: unknown) => {
         const serialized = JSON.stringify(m);
         if (fastOrigCardBytes && serialized === origCompact) {
           return fastOrigCardBytes;
         }
-        const enc = callWasmCodec(mod, "shc_encode", utf8.encode(serialized));
-        if (enc.status !== 0) {
-          throw new Error(
-            `${dom.codecName}.wasm shc_encode refused (status ${enc.status}): ${enc.text || "invalid model input"}`,
-          );
-        }
+        const enc = await encodeCodec(mod, serialized);
         return pack({ codec: codecRef, input: enc.bytes });
       };
     } else {
@@ -867,7 +826,7 @@ async function applyBudgetAndRecompute(): Promise<void> {
       }
       let mod: WebAssembly.Module;
       try {
-        mod = await loadDomainCodecWasm("fhir-generic", FHIR_GENERIC_WASM_SHA256);
+        mod = await loadCodecWasm("fhir-generic", FHIR_GENERIC_WASM_SHA256);
       } finally {
         if (bSeq === budgetSeq) {
           state.codecBusy = null;
@@ -875,29 +834,9 @@ async function applyBudgetAndRecompute(): Promise<void> {
       }
       if (bSeq !== budgetSeq) return;
 
-      const origCompact = JSON.stringify(baseModel);
-      const unmodifiedGeneric = Boolean(gen && !gen.shlinkOnly && !computeJsonDirty(state.originalJsonText));
-      let fastOrigCardBytes: Uint8Array | null = null;
-      if (unmodifiedGeneric && gen) {
-        const bundleWire = state.preserveIds ? b64ToBytes(gen.zstdPreservedB64) : b64ToBytes(gen.zstdRewrittenB64);
-        const payload = new Uint8Array(1 + bundleWire.length);
-        payload[0] = FLAG_HAS_BUNDLE;
-        payload.set(bundleWire, 1);
-        fastOrigCardBytes = pack({ codec: codecRef, input: payload });
-      }
-
-      encodeCardBytes = (m: unknown) => {
-        const serialized = JSON.stringify(m);
-        if (fastOrigCardBytes && serialized === origCompact) {
-          return fastOrigCardBytes;
-        }
+      encodeCardBytes = async (m: unknown) => {
         const prepared = prepareBundle(m as any, { preserveIds: state.preserveIds });
-        const enc = callWasmCodec(mod, "shc_encode", utf8.encode(JSON.stringify(prepared.bundle)));
-        if (enc.status !== 0) {
-          throw new Error(
-            `fhir-generic.wasm shc_encode refused (status ${enc.status}): ${enc.text || "invalid FHIR Bundle"}`,
-          );
-        }
+        const enc = await encodeCodec(mod, prepared.bundle);
         return pack({ codec: codecRef, input: enc.bytes });
       };
     }
@@ -971,9 +910,8 @@ interface BuiltInner {
   offlineSummary: string;
   preparedJsonBytes: number;
   prepareStats: PrepareStats;
-  compressionLabel: "zstd" | "zstd-wasm" | "domain" | "domain-wasm" | "link-only";
+  compressionLabel: "zstd-wasm" | "domain" | "domain-wasm" | "link-only";
   wasmEncodeMs: number | null;
-  zstdSavedVsPreserve: number | null;
   boundShlRequest: BoundShlRequest | null;
   staticShlInfo: LinkedRecordInfo | null;
 }
@@ -1074,25 +1012,34 @@ async function buildInnerPayload(seq: number): Promise<BuiltInner> {
       "link-only",
       label,
     );
-    const shlWire = encodeShlinkBits(activeShlink!);
-    const payload = new Uint8Array(1 + shlWire.length);
-    payload[0] = FLAG_HAS_SHLINK;
-    payload.set(shlWire, 1);
+    const isCached = wasmModuleCache.has(FHIR_GENERIC_WASM_SHA256);
+    if (!isCached) {
+      state.codecBusy = "Loading fhir-generic.wasm…";
+      renderDynamicRegions();
+    }
+    let mod: WebAssembly.Module;
+    try {
+      mod = await loadCodecWasm("fhir-generic", FHIR_GENERIC_WASM_SHA256);
+    } finally {
+      if (seq === recomputeSeq) {
+        state.codecBusy = null;
+      }
+    }
+    const enc = await encodeCodec(mod, { shlink: activeShlink! });
     const codecRef: CodecRef = { id: 1 };
-    const innerBody = packInnerBody({ codec: codecRef, input: payload });
+    const innerBody = packInnerBody({ codec: codecRef, input: enc.bytes });
     return {
       codecRef,
       innerBody,
       codecRefBytes: 1,
-      shlinkBytes: shlWire.length,
+      shlinkBytes: Math.max(0, enc.bytes.length - 1),
       origFhirBytes: 0,
       entries: 0,
       offlineSummary: "Link-only card (zero inline health data)",
       preparedJsonBytes: 0,
       prepareStats: zeroStats,
       compressionLabel: "link-only",
-      wasmEncodeMs: null,
-      zstdSavedVsPreserve: null,
+      wasmEncodeMs: Math.max(1, Math.round(enc.milliseconds)),
       boundShlRequest,
       staticShlInfo,
     };
@@ -1119,7 +1066,6 @@ async function buildInnerPayload(seq: number): Promise<BuiltInner> {
         prepareStats: zeroStats,
         compressionLabel: "domain",
         wasmEncodeMs: null,
-        zstdSavedVsPreserve: null,
         boundShlRequest: null,
         staticShlInfo: null,
       };
@@ -1154,7 +1100,7 @@ async function buildInnerPayload(seq: number): Promise<BuiltInner> {
     }
     let mod: WebAssembly.Module;
     try {
-      mod = await loadDomainCodecWasm(dom.codecName, dom.wasmSha256);
+      mod = await loadCodecWasm(dom.codecName, dom.wasmSha256);
     } finally {
       if (seq === recomputeSeq) {
         state.codecBusy = null;
@@ -1162,12 +1108,7 @@ async function buildInnerPayload(seq: number): Promise<BuiltInner> {
     }
 
     const encodeInputObj = activeShlink ? { ...cleanModel, shlink: activeShlink } : cleanModel;
-    const enc = callWasmCodec(mod, "shc_encode", utf8.encode(JSON.stringify(encodeInputObj)));
-    if (enc.status !== 0) {
-      throw new Error(
-        `${dom.codecName}.wasm shc_encode refused (status ${enc.status}): ${enc.text || "invalid model input"}`,
-      );
-    }
+    const enc = await encodeCodec(mod, encodeInputObj);
 
     let shlinkBytes = 0;
     if (activeShlink) {
@@ -1175,8 +1116,12 @@ async function buildInnerPayload(seq: number): Promise<BuiltInner> {
         const baseLen = b64ToBytes(dom.inputB64).length;
         shlinkBytes = Math.max(0, enc.bytes.length - baseLen);
       } else {
-        const baseEnc = callWasmCodec(mod, "shc_encode", contentSeedBytes);
-        shlinkBytes = baseEnc.status === 0 ? Math.max(0, enc.bytes.length - baseEnc.bytes.length) : 0;
+        try {
+          const baseEnc = await encodeCodec(mod, contentSeedBytes);
+          shlinkBytes = Math.max(0, enc.bytes.length - baseEnc.bytes.length);
+        } catch {
+          shlinkBytes = 0;
+        }
       }
     }
 
@@ -1184,13 +1129,9 @@ async function buildInnerPayload(seq: number): Promise<BuiltInner> {
     let entries = dom.entries;
     if (state.jsonDirty) {
       try {
-        const dec = callWasmCodec(mod, "shc_decode", enc.bytes);
-        if (dec.status === 0) {
-          origFhirBytes = dec.bytes.length;
-          const decoded = JSON.parse(dec.text);
-          const bundleObj = decoded?.resourceType === "Bundle" ? decoded : decoded?.bundle;
-          if (Array.isArray(bundleObj?.entry)) entries = bundleObj.entry.length;
-        }
+        const dec = await runCodec(mod, enc.bytes, { readInfo: false, maxInputBytes: LIMITS.linkedInputBytes });
+        origFhirBytes = dec.outputBytes;
+        if (Array.isArray(dec.bundle?.entry)) entries = dec.bundle.entry.length;
       } catch {
         // Keep preset baseline metrics if decode preview fails
       }
@@ -1218,39 +1159,33 @@ async function buildInnerPayload(seq: number): Promise<BuiltInner> {
       preparedJsonBytes: origFhirBytes,
       prepareStats: zeroStats,
       compressionLabel: "domain-wasm",
-      wasmEncodeMs: enc.ms,
-      zstdSavedVsPreserve: null,
+      wasmEncodeMs: Math.max(1, Math.round(enc.milliseconds)),
       boundShlRequest,
       staticShlInfo,
     };
   }
 
-  // Baseline codec (fhir-generic) preset or Custom FHIR R4–R6 JSON
-  let parsedBundle: any = null;
-  let contentSeedBytes: Uint8Array = new Uint8Array(0);
-  let zstdRew: Uint8Array | null = null;
-  let zstdPres: Uint8Array | null = null;
-
-  if (gen && !gen.shlinkOnly && !state.jsonDirty) {
-    zstdRew = b64ToBytes(gen.zstdRewrittenB64);
-    zstdPres = b64ToBytes(gen.zstdPreservedB64);
-    contentSeedBytes = state.preserveIds ? zstdPres : zstdRew;
-  } else {
-    try {
-      parsedBundle = JSON.parse(state.jsonText);
-    } catch (e) {
-      throw new Error(`Invalid JSON: ${(e as Error).message}`);
-    }
-    if (
-      !parsedBundle ||
-      typeof parsedBundle !== "object" ||
-      parsedBundle.resourceType !== "Bundle" ||
-      !Array.isArray(parsedBundle.entry)
-    ) {
-      throw new Error('Expected a FHIR Bundle JSON object with "resourceType": "Bundle" and an "entry" array.');
-    }
-    contentSeedBytes = utf8.encode(JSON.stringify(parsedBundle));
+  // Baseline codec (fhir-generic) preset or Custom FHIR R4–R6 JSON — unified live WASM shc_encode
+  let parsedBundle: any;
+  try {
+    parsedBundle = JSON.parse(state.jsonText);
+  } catch (e) {
+    throw new Error(`Invalid JSON: ${(e as Error).message}`);
   }
+  if (
+    !parsedBundle ||
+    typeof parsedBundle !== "object" ||
+    parsedBundle.resourceType !== "Bundle" ||
+    !Array.isArray(parsedBundle.entry)
+  ) {
+    throw new Error('Expected a FHIR Bundle JSON object with "resourceType": "Bundle" and an "entry" array.');
+  }
+
+  const contentSeedBytes = utf8.encode(JSON.stringify(parsedBundle));
+  const origFhirBytes = contentSeedBytes.length;
+  const entries = parsedBundle.entry.length;
+  const prepared = prepareBundle(parsedBundle, { preserveIds: state.preserveIds });
+  const preparedJsonBytes = utf8.encode(JSON.stringify(prepared.bundle)).length;
 
   const { activeShlink, boundShlRequest, staticShlInfo } = await resolveActiveShlink(
     contentSeedBytes,
@@ -1259,43 +1194,6 @@ async function buildInnerPayload(seq: number): Promise<BuiltInner> {
     label,
   );
 
-  // Pre-compressed Zstd-19 + 112 KiB FHIR dict fast path for unmodified fhir-generic presets
-  if (gen && !gen.shlinkOnly && !state.jsonDirty && zstdRew && zstdPres) {
-    const bundleWire = state.preserveIds ? zstdPres : zstdRew;
-    const shlWire = activeShlink ? encodeShlinkBits(activeShlink) : new Uint8Array(0);
-    const flags = FLAG_HAS_BUNDLE | (activeShlink ? FLAG_HAS_SHLINK : 0);
-    const payload = new Uint8Array(1 + shlWire.length + bundleWire.length);
-    payload[0] = flags;
-    payload.set(shlWire, 1);
-    payload.set(bundleWire, 1 + shlWire.length);
-    const codecRef: CodecRef = { id: 1 };
-    const innerBody = packInnerBody({ codec: codecRef, input: payload });
-    const stats = state.preserveIds ? zeroStats : gen.rewrittenStats;
-    const preparedJsonBytes = state.preserveIds ? gen.origJsonBytes : gen.preparedJsonBytes;
-    return {
-      codecRef,
-      innerBody,
-      codecRefBytes: 1,
-      shlinkBytes: shlWire.length,
-      origFhirBytes: gen.origJsonBytes,
-      entries: gen.entries,
-      offlineSummary: gen.offlineSummary,
-      preparedJsonBytes,
-      prepareStats: stats,
-      compressionLabel: "zstd",
-      wasmEncodeMs: null,
-      zstdSavedVsPreserve: zstdPres.length - zstdRew.length,
-      boundShlRequest,
-      staticShlInfo,
-    };
-  }
-
-  // Live in-browser WASM shc_encode for edited preset JSON or Custom FHIR R4–R6 JSON (Zstd-19 + embedded 112 KiB FHIR dict)
-  const origFhirBytes = contentSeedBytes.length;
-  const entries = Array.isArray(parsedBundle?.entry) ? parsedBundle.entry.length : 0;
-  const prepared = prepareBundle(parsedBundle, { preserveIds: state.preserveIds });
-  const preparedJsonBytes = utf8.encode(JSON.stringify(prepared.bundle)).length;
-
   const isCached = wasmModuleCache.has(FHIR_GENERIC_WASM_SHA256);
   if (!isCached) {
     state.codecBusy = "Loading fhir-generic.wasm…";
@@ -1303,7 +1201,7 @@ async function buildInnerPayload(seq: number): Promise<BuiltInner> {
   }
   let mod: WebAssembly.Module;
   try {
-    mod = await loadDomainCodecWasm("fhir-generic", FHIR_GENERIC_WASM_SHA256);
+    mod = await loadCodecWasm("fhir-generic", FHIR_GENERIC_WASM_SHA256);
   } finally {
     if (seq === recomputeSeq) {
       state.codecBusy = null;
@@ -1311,14 +1209,8 @@ async function buildInnerPayload(seq: number): Promise<BuiltInner> {
   }
 
   const encodeInputObj = activeShlink ? { bundle: prepared.bundle, shlink: activeShlink } : prepared.bundle;
-  const enc = callWasmCodec(mod, "shc_encode", utf8.encode(JSON.stringify(encodeInputObj)));
-  if (enc.status !== 0) {
-    throw new Error(
-      `fhir-generic.wasm shc_encode refused (status ${enc.status}): ${enc.text || "invalid FHIR Bundle"}`,
-    );
-  }
-
-  const shlinkBytes = activeShlink ? encodeShlinkBits(activeShlink).length : 0;
+  const enc = await encodeCodec(mod, encodeInputObj);
+  const shlinkBytes = activeShlink ? Math.max(0, (await encodeCodec(mod, { shlink: activeShlink })).bytes.length - 1) : 0;
   const codecRef: CodecRef = { id: 1 };
   const innerBody = packInnerBody({ codec: codecRef, input: enc.bytes });
   return {
@@ -1329,13 +1221,14 @@ async function buildInnerPayload(seq: number): Promise<BuiltInner> {
     origFhirBytes,
     entries,
     offlineSummary: gen
-      ? `Edited ${gen.offlineSummary} (${countFmt.format(entries)} entries)`
+      ? state.jsonDirty
+        ? `Edited ${gen.offlineSummary} (${countFmt.format(entries)} entries)`
+        : gen.offlineSummary
       : `Custom FHIR Bundle (${countFmt.format(entries)} ${entries === 1 ? "entry" : "entries"})`,
     preparedJsonBytes,
     prepareStats: prepared.stats,
     compressionLabel: "zstd-wasm",
-    wasmEncodeMs: enc.ms,
-    zstdSavedVsPreserve: null,
+    wasmEncodeMs: Math.max(1, Math.round(enc.milliseconds)),
     boundShlRequest,
     staticShlInfo,
   };
@@ -1490,8 +1383,8 @@ async function recompute(): Promise<void> {
 
   const authBytes = cardBytes.length - innerBody.length - checkBytes;
   const qrPrefix = siteRoot() + "#" + SCHEME;
-  const qrL = qrVersionForCardBytes(cardBytes.length, qrPrefix, "L");
-  const qrM = qrVersionForCardBytes(cardBytes.length, qrPrefix, "M");
+  const qrL = qrVersionForBytes(cardBytes.length, { prefix: qrPrefix, ecLevel: "L" });
+  const qrM = qrVersionForBytes(cardBytes.length, { prefix: qrPrefix, ecLevel: "M" });
   const digits = bytesToDigits(cardBytes);
 
   let qr: QrCode | null = null;
@@ -1528,7 +1421,6 @@ async function recompute(): Promise<void> {
     prepareStats: built.prepareStats,
     compressionLabel: built.compressionLabel,
     wasmEncodeMs: built.wasmEncodeMs,
-    zstdSavedVsPreserve: built.zstdSavedVsPreserve,
     qr,
     qrL,
     qrM,
@@ -2014,8 +1906,6 @@ function renderDynamicRegions(): void {
         ? ` · Live WASM${out.wasmEncodeMs != null ? ` (${out.wasmEncodeMs} ms)` : ""}`
         : "";
     compTag.innerHTML = `<span class="tag tag-domain">${esc(dom.codecLabel + liveBit)}</span>`;
-  } else if (gen && !state.jsonDirty) {
-    compTag.innerHTML = `<span class="tag tag-zstd">fhir-generic · Zstd-19 + 112K Dict</span>`;
   } else {
     const msBit =
       out?.compressionLabel === "zstd-wasm" && out.wasmEncodeMs != null ? ` (${out.wasmEncodeMs} ms)` : "";
@@ -2066,19 +1956,30 @@ function renderDynamicRegions(): void {
   const suggestEl = document.getElementById("from-bundle-suggest")!;
   const receiptEl = document.getElementById("from-bundle-receipt")!;
   if (!dom && !isShlOnlyPreset && !state.jsonError) {
-    const match = detectFromBundleMatch(state.originalJsonText || state.jsonText);
-    if (match) {
+    const detection = detectFromBundleMatch(state.originalJsonText || state.jsonText);
+    if (detection?.kind === "match") {
+      suggestEl.classList.remove("is-blocked");
       suggestEl.innerHTML =
         `<div class="from-bundle-suggest-copy">` +
-          `<p class="from-bundle-suggest-title">Detected <strong>${esc(match.processor.igLabel)}</strong> — project to <code>${esc(match.processor.codecName)}</code>?</p>` +
-          `<p class="from-bundle-suggest-desc">Runs <code>codecs/${esc(match.processor.codecName)}/from-bundle.ts</code> locally to build a compact domain model and explicitly report any unmapped clinical items.</p>` +
+          `<p class="from-bundle-suggest-title">Detected <strong>${esc(detection.processor.igLabel)}</strong> — project to <code>${esc(detection.processor.codecName)}</code>?</p>` +
+          `<p class="from-bundle-suggest-desc">Runs <code>codecs/${esc(detection.processor.codecName)}/from-bundle.ts</code> locally to build a compact domain model and explicitly report any unmapped clinical items.</p>` +
         `</div>` +
-        `<button type="button" class="small primary" id="run-from-bundle-btn" data-project-codec="${esc(match.processor.codecName)}">Project to ${esc(match.processor.codecName)} →</button>`;
+        `<button type="button" class="small primary" id="run-from-bundle-btn" data-project-codec="${esc(detection.processor.codecName)}">Project to ${esc(detection.processor.codecName)} →</button>`;
+      suggestEl.hidden = false;
+    } else if (detection?.kind === "blocked") {
+      suggestEl.classList.add("is-blocked");
+      suggestEl.innerHTML =
+        `<div class="from-bundle-suggest-copy">` +
+          `<p class="from-bundle-suggest-title">Domain projection blocked — keeping <code>fhir-generic</code></p>` +
+          `<p class="from-bundle-suggest-desc">Domain projection blocked: ${esc(detection.reason)}. Keeping <code>fhir-generic</code>, which preserves all Patient entries and subject references verbatim.</p>` +
+        `</div>`;
       suggestEl.hidden = false;
     } else {
+      suggestEl.classList.remove("is-blocked");
       suggestEl.hidden = true;
     }
   } else {
+    suggestEl.classList.remove("is-blocked");
     suggestEl.hidden = true;
   }
 
@@ -2161,12 +2062,8 @@ function renderDynamicRegions(): void {
     pills.push(`<span class="metric-pill">Rewritten refs <strong>${countFmt.format(st.rewrittenRefs)}</strong></span>`);
     pills.push(`<span class="metric-pill">Stripped IDs <strong>${countFmt.format(st.strippedIds)}</strong></span>`);
     const savedClass = st.savedBytes > 0 ? " is-saved" : "";
-    const zstdExtra =
-      out.compressionLabel === "zstd" && !state.preserveIds && out.zstdSavedVsPreserve && out.zstdSavedVsPreserve > 0
-        ? ` (-${countFmt.format(out.zstdSavedVsPreserve)} B Zstd)`
-        : "";
     pills.push(
-      `<span class="metric-pill${savedClass}">Rewrite saved <strong>${st.savedBytes > 0 ? `${countFmt.format(st.savedBytes)} B` : "0 B"}${esc(zstdExtra)}</strong></span>`,
+      `<span class="metric-pill${savedClass}">Rewrite saved <strong>${st.savedBytes > 0 ? `${countFmt.format(st.savedBytes)} B` : "0 B"}</strong></span>`,
     );
     metricsEl.innerHTML = pills.join("");
   } else {
@@ -2322,7 +2219,7 @@ function renderDynamicRegions(): void {
     const innerLen = out.innerBody.length;
 
     const fmtBudget = (totalBytes: number): string => {
-      const v = qrVersionForCardBytes(totalBytes, qrPrefix, "L");
+      const v = qrVersionForBytes(totalBytes, { prefix: qrPrefix, ecLevel: "L" });
       return v !== null ? `${countFmt.format(totalBytes)} B · Version ${v}-L` : `${countFmt.format(totalBytes)} B · >Version 40 (Link)`;
     };
 

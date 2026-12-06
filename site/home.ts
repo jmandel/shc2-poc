@@ -8,13 +8,12 @@ import { join } from "node:path";
 import { SAMPLES } from "../codecs/cycle-log/sample.ts";
 import { normalize } from "../codecs/cycle-log/model.ts";
 import { stringify, toBundle } from "../codecs/cycle-log/to-bundle.ts";
-import { decodeCard, encodeModel, load, MODULE } from "../codecs/cycle-log/codec-host.ts";
-import { encodeGenericCard, loadFhirDict } from "../codecs/fhir-generic/encode.ts";
+import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import type { FhirGenericInput } from "../codecs/fhir-generic/model.d.ts";
 import { CHECK_BYTES, ES384_SIG_BYTES, pack } from "../src/card.ts";
-import { hex, sha256 } from "../src/host.ts";
+import { encodeCodec, hex, runCodec, sha256 } from "../src/host.ts";
 import { qrToSvg } from "../src/qr.ts";
-import { bytesToDigits, SCHEME, toLinkText, toViewerQr } from "../src/transport.ts";
+import { bytesToDigits, qrVersionForBytes, SCHEME, toLinkText, toViewerQr } from "../src/transport.ts";
 import { ML_DSA_65_SIG_BYTES } from "../verify/verifier.ts";
 import { capacity, versionFor } from "./shared/qrfit.ts";
 import { OUT_OF_VOCABULARY } from "./shared/build-page.ts";
@@ -48,13 +47,7 @@ export interface PersonaRow {
   bundleText: string;
 }
 
-function qrVersion(card: Uint8Array, ecLevel: "L" | "M"): number | null {
-  try {
-    return toViewerQr(card, { ecLevel, maxVersion: 40 }).version;
-  } catch {
-    return null;
-  }
-}
+const CYCLE_LOG_WASM_PATH = join(repo, "codecs/cycle-log/cycle-log.wasm");
 
 export async function measure(): Promise<{
   rows: PersonaRow[];
@@ -74,46 +67,45 @@ export async function measure(): Promise<{
   const fhirGenericEntry = registry.find((c) => c.name === "fhir-generic")!;
   const fhirGenericId = fhirGenericEntry.id;
   const fhirGenericBytes = readFileSync(join(repo, fhirGenericEntry.module)).length;
-  const wasm = new Uint8Array(readFileSync(MODULE));
+  const wasm = new Uint8Array(readFileSync(CYCLE_LOG_WASM_PATH));
   const cycleLogSha256Bytes = await sha256(wasm);
   const cycleLogSha256 = hex(cycleLogSha256Bytes);
-  const mod = await load();
-  const rows: PersonaRow[] = SAMPLES.map((s) => {
-    const model = JSON.stringify(normalize(s.model));
-    const enc = encodeModel(mod, model);
-    if (enc.status !== 0) throw new Error(`${s.name}: the codec refused the sample: ${enc.text}`);
-    const dec = decodeCard(mod, enc.bytes);
-    if (dec.status !== 0) throw new Error(`${s.name}: the codec could not decode its own card: ${dec.text}`);
-    if (dec.text !== stringify(toBundle(s.model))) {
-      throw new Error(`${s.name}: the decoded card differs from the Bundle built by to-bundle.ts`);
-    }
-    const card = pack({ codec: { sha256: cycleLogSha256Bytes }, input: enc.bytes });
-    const bundle = utf8.encode(dec.text);
-    const deflateBytes = Bun.deflateSync(bundle, { level: 9 }).length;
-    const deflateDefaultBytes = Bun.deflateSync(bundle).length;
-    const entries = JSON.parse(dec.text).entry as { resource: { resourceType: string } }[];
-    const types = new Map<string, number>();
-    for (const e of entries) types.set(e.resource.resourceType, (types.get(e.resource.resourceType) ?? 0) + 1);
-    return {
-      name: s.name,
-      title: sampleTitle(s.title),
-      outOfVocabulary: OUT_OF_VOCABULARY.includes(s.name),
-      modelBytes: utf8.encode(model).length,
-      cardBytes: card.length,
-      digits: bytesToDigits(card),
-      qrL: qrVersion(card, "L"),
-      qrM: qrVersion(card, "M"),
-      bundleBytes: bundle.length,
-      entries: entries.length,
-      deflateBytes,
-      deflateDefaultBytes,
-      deflateQr: versionFor(deflateBytes, "viewer"),
-      types,
-      firstBytes: card,
-      bundleText: dec.text,
-    };
-  });
   const compiled = await WebAssembly.compile(wasm);
+  const rows: PersonaRow[] = await Promise.all(
+    SAMPLES.map(async (s) => {
+      const model = JSON.stringify(normalize(s.model));
+      const enc = await encodeCodec(compiled, model);
+      const dec = await runCodec(compiled, enc.bytes);
+      if (dec.text !== stringify(toBundle(s.model))) {
+        throw new Error(`${s.name}: the decoded card differs from the Bundle built by to-bundle.ts`);
+      }
+      const card = pack({ codec: { sha256: cycleLogSha256Bytes }, input: enc.bytes });
+      const bundle = utf8.encode(dec.text);
+      const deflateBytes = Bun.deflateSync(bundle, { level: 9 }).length;
+      const deflateDefaultBytes = Bun.deflateSync(bundle).length;
+      const entries = dec.bundle.entry as { resource: { resourceType: string } }[];
+      const types = new Map<string, number>();
+      for (const e of entries) types.set(e.resource.resourceType, (types.get(e.resource.resourceType) ?? 0) + 1);
+      return {
+        name: s.name,
+        title: sampleTitle(s.title),
+        outOfVocabulary: OUT_OF_VOCABULARY.includes(s.name),
+        modelBytes: utf8.encode(model).length,
+        cardBytes: card.length,
+        digits: bytesToDigits(card),
+        qrL: qrVersionForBytes(card.length, { ecLevel: "L" }),
+        qrM: qrVersionForBytes(card.length, { ecLevel: "M" }),
+        bundleBytes: bundle.length,
+        entries: entries.length,
+        deflateBytes,
+        deflateDefaultBytes,
+        deflateQr: versionFor(deflateBytes, "viewer"),
+        types,
+        firstBytes: card,
+        bundleText: dec.text,
+      };
+    }),
+  );
   return {
     rows,
     cycleLogSha256,
@@ -253,14 +245,15 @@ function readMeasurementsSnapshot(): MeasurementsSnapshot | null {
   return JSON.parse(readFileSync(p, "utf8")) as MeasurementsSnapshot;
 }
 
-function measureGenericChildhoodVaccines(fhirGenericId: number): ShowcaseTile {
+async function measureGenericChildhoodVaccines(fhirGenericId: number): Promise<ShowcaseTile> {
   const rawText = readFileSync(join(repo, "codecs/fhir-generic/examples/childhood-immunizations-2020.json"), "utf8");
   const input = JSON.parse(rawText) as FhirGenericInput;
   const minified = JSON.stringify(input);
   const origBytes = utf8.encode(minified).length;
-  const dict = loadFhirDict();
-  const enc = encodeGenericCard(input, { dictionary: dict, preserveIds: false });
-  const card = pack({ codec: { id: fhirGenericId }, input: enc.payload });
+  const fhirGenericWasm = new Uint8Array(readFileSync(join(repo, "codecs/fhir-generic/fhir-generic.wasm")));
+  const prepared = prepareBundle(input, { preserveIds: false });
+  const enc = await encodeCodec(fhirGenericWasm, prepared.bundle);
+  const card = pack({ codec: { id: fhirGenericId }, input: enc.bytes });
   const deflateBytes = Bun.deflateSync(utf8.encode(minified), { level: 9 }).length;
   const entries = Array.isArray((input as { entry?: unknown[] }).entry)
     ? (input as { entry: unknown[] }).entry.length
@@ -275,7 +268,7 @@ function measureGenericChildhoodVaccines(fhirGenericId: number): ShowcaseTile {
     fhirBytes: origBytes,
     deflateBytes,
     deflateQr: versionFor(deflateBytes, "viewer"),
-    qrL: qrVersion(card, "L"),
+    qrL: qrVersionForBytes(card.length, { ecLevel: "L" }),
     ratio: Math.round(origBytes / card.length),
     viewHref: `view/${toLinkText(card, "#")}`,
   };
@@ -349,12 +342,12 @@ const DOMAIN_META: Record<string, { domain: string; sample: string; detail: (ent
   },
 };
 
-function buildShowcaseTiles(opts: {
+async function buildShowcaseTiles(opts: {
   fhirGenericId: number;
   hero: PersonaRow;
   extensions: MeasuredExtensionCodec[];
   measurements: MeasurementsSnapshot | null;
-}): ShowcaseTile[] {
+}): Promise<ShowcaseTile[]> {
   const { fhirGenericId, hero, extensions, measurements } = opts;
   const extByName = new Map(extensions.map((e) => [e.name, e]));
 
@@ -415,7 +408,7 @@ function buildShowcaseTiles(opts: {
   };
 
   const ordered: (ShowcaseTile | null)[] = [
-    measureGenericChildhoodVaccines(fhirGenericId),
+    await measureGenericChildhoodVaccines(fhirGenericId),
     fromExt("ips-full"),
     cycleTile,
     fromExt("bp-smbp"),
@@ -616,7 +609,7 @@ export async function homePage(opts?: {
 
   // Showcase tiles across all codecs (live measured) on ONE shared log10 byte axis
   const sharedScale = makeSharedScale();
-  const tiles = buildShowcaseTiles({ fhirGenericId, hero, extensions, measurements });
+  const tiles = await buildShowcaseTiles({ fhirGenericId, hero, extensions, measurements });
   const totalCodecs = tiles.length;
   const domainCodecs = totalCodecs - 1;
   const maxRatioAcrossCodecs = Math.max(...tiles.map((t) => t.ratio), ratio);

@@ -1,26 +1,48 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseEnvelope } from "../../src/card.ts";
-import { CodecError, hex, runCodec } from "../../src/host.ts";
-import { cardBytesFromText } from "../../src/transport.ts";
+import { pack, parse, parseEnvelope } from "../../src/card.ts";
+import { callCodecExport, CodecError, encodeCodec, hex, hexToBytes, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
+import { cardBytesFromText, fromQrText, toQr, toQrText } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
-import {
-  callWasm,
-  decodeSha256Card,
-  decodeWireWasm,
-  encodeModelWasm,
-  loadModule,
-  packSha256Card,
-  readCodecInfo,
-  ST,
-} from "./codec-host.ts";
 import { canonicalizePedigree, extractPedigreeFromDecoded } from "./model.ts";
 import type { GeneticPedigree, HereditaryCondition, PedigreeMember, RelationToProband } from "./model.d.ts";
 
-const loaded = await loadModule();
-const { bytes: WASM_BYTES, mod: WASM_MOD, hashHex: WASM_SHA256 } = loaded;
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+const WASM_BYTES = new Uint8Array(await Bun.file(new URL("./genetic-pedigree.wasm", import.meta.url)).arrayBuffer());
+const WASM_MOD = await WebAssembly.compile(WASM_BYTES);
+const WASM_HASH = await sha256(WASM_BYTES);
+const WASM_SHA256 = hex(WASM_HASH);
+
+const callWasm = (fn: "shc_encode" | "shc_decode", input: Uint8Array | string, maxInputBytes?: number) =>
+  callCodecExport(WASM_MOD, fn, input, maxInputBytes !== undefined ? { maxInputBytes } : undefined);
+const encodeModelWasm = (pedigree: GeneticPedigree | string) =>
+  callCodecExport(WASM_MOD, "shc_encode", typeof pedigree === "string" ? pedigree : JSON.stringify(pedigree));
+const decodeWireWasm = (wire: Uint8Array, maxInputBytes?: number) =>
+  callCodecExport(WASM_MOD, "shc_decode", wire, maxInputBytes !== undefined ? { maxInputBytes } : undefined);
+
+async function packSha256Card(pedigree: GeneticPedigree) {
+  const { bytes: wire } = await encodeCodec(WASM_MOD, pedigree);
+  const card = pack({ codec: { sha256: WASM_HASH }, input: wire });
+  const qrText = toQrText(card);
+  const qrL = toQr(card, { ecLevel: "L", maxVersion: 40 });
+  const qrM = toQr(card, { ecLevel: "M", maxVersion: 40 });
+  return { wire, card, qrText, qrVersionL: qrL.version, qrVersionM: qrM.version, sha256Hex: WASM_SHA256 };
+}
+
+async function decodeSha256Card(cardOrQrText: Uint8Array | string) {
+  const cardBytes = typeof cardOrQrText === "string" ? fromQrText(cardOrQrText) : cardOrQrText;
+  const parsed = parse(cardBytes);
+  if (!("sha256" in parsed.codec)) {
+    throw new Error("expected a hash-addressed card (codec ref 0x00 || sha256)");
+  }
+  const actualHex = hex(parsed.codec.sha256);
+  if (actualHex !== WASM_SHA256) {
+    throw new Error(`codec SHA-256 mismatch: card=${actualHex}, wasm=${WASM_SHA256}`);
+  }
+  return runCodec(WASM_MOD, parsed.input);
+}
 
 const CODEC_DIR = new URL(".", import.meta.url).pathname;
 
@@ -28,13 +50,7 @@ function loadExample(name: string): GeneticPedigree {
   return JSON.parse(readFileSync(join(CODEC_DIR, "examples", `${name}.json`), "utf8")) as GeneticPedigree;
 }
 
-function encodeOk(ped: GeneticPedigree): Uint8Array {
-  const res = encodeModelWasm(WASM_MOD, ped);
-  if (res.status !== ST.OK) {
-    throw new Error(`shc_encode failed (${res.status}): ${res.text}`);
-  }
-  return res.bytes;
-}
+const encodeOk = async (ped: GeneticPedigree): Promise<Uint8Array> => (await encodeCodec(WASM_MOD, ped)).bytes;
 
 describe("genetic-pedigree WASM static audit & CODEC-ABI v0.2 compliance", () => {
   test("auditWasm reports 0 violations, 0 imports, 0 table ops, declared max memory 256 pages", () => {
@@ -49,7 +65,7 @@ describe("genetic-pedigree WASM static audit & CODEC-ABI v0.2 compliance", () =>
   });
 
   test("shc_info() returns exact CODEC-ABI v0.2 metadata", async () => {
-    const info = await readCodecInfo(WASM_BYTES);
+    const info = await readCodecInfo(WASM_MOD);
     expect(info).toEqual({
       abi: "0.2",
       name: "genetic-pedigree",
@@ -90,12 +106,12 @@ describe("genetic-pedigree 4 showcase examples: lossless round-trip, QR framing 
       const ped = loadExample(spec.name);
       expect(ped.members.length).toBe(spec.members);
 
-      const packed = await packSha256Card(ped, WASM_BYTES);
+      const packed = await packSha256Card(ped);
       expect(packed.card[0]).toBe(0x00);
       expect(hex(packed.card.subarray(1, 33))).toBe(WASM_SHA256);
       expect(packed.card.length).toBeLessThanOrEqual(spec.maxCardBytes);
 
-      const decoded = await decodeSha256Card(packed.qrText, WASM_BYTES);
+      const decoded = await decodeSha256Card(packed.qrText);
       if (spec.hasShlink) {
         expect(decoded.shlink).toEqual(ped.shlink);
       } else {
@@ -108,7 +124,7 @@ describe("genetic-pedigree 4 showcase examples: lossless round-trip, QR framing 
       expect(bundle.type).toBe("collection");
 
       // Deterministic byte-for-byte output across independent runs
-      const run2 = await runCodec(WASM_BYTES, packed.wire);
+      const run2 = await runCodec(WASM_MOD, packed.wire);
       expect(run2.text).toBe(decoded.text);
 
       // 100% lossless round-trip extraction from FHIR R4 Bundle
@@ -116,7 +132,7 @@ describe("genetic-pedigree 4 showcase examples: lossless round-trip, QR framing 
       expect(extracted).toEqual(canonicalizePedigree(ped));
 
       // Re-encoding extracted model produces identical wire bytes (canonicality)
-      expect(encodeOk(extracted)).toEqual(packed.wire);
+      expect(await encodeOk(extracted)).toEqual(packed.wire);
 
       // Verify FHIR R4 structure: Patient at resource:0, Group referencing all members, FamilyMemberHistory for 1..N-1
       const entries = bundle.entry as Array<{ fullUrl: string; resource: Record<string, any> }>;
@@ -146,7 +162,7 @@ describe("genetic-pedigree 4 showcase examples: lossless round-trip, QR framing 
 
   test("brca1-hboc-3gen hydrates BRCA1 HGNC:1100, monozygotic twins, and SNOMED CT oncology codings", async () => {
     const ped = loadExample("brca1-hboc-3gen");
-    const run = await runCodec(WASM_BYTES, encodeOk(ped));
+    const run = await runCodec(WASM_MOD, await encodeOk(ped));
     const resources = run.bundle.entry.map((e: any) => e.resource);
 
     const probandVar = resources.find(
@@ -174,7 +190,7 @@ describe("genetic-pedigree 4 showcase examples: lossless round-trip, QR framing 
 
   test("hcm-cardiomyopathy-family handles custom escape gene (FLNC) and custom condition (other) losslessly", async () => {
     const ped = loadExample("hcm-cardiomyopathy-family");
-    const run = await runCodec(WASM_BYTES, encodeOk(ped));
+    const run = await runCodec(WASM_MOD, await encodeOk(ped));
     const resources = run.bundle.entry.map((e: any) => e.resource);
     const cousin = resources.find(
       (r: any) => r.resourceType === "FamilyMemberHistory" && r.id === "member-13",
@@ -194,67 +210,67 @@ describe("genetic-pedigree 4 showcase examples: lossless round-trip, QR framing 
 describe("genetic-pedigree graph & semantic invariant rejections", () => {
   const baseTrio = (): GeneticPedigree => loadExample("minimal-nuclear-trio");
 
-  test("rejects self-mother and self-father parent pointers", () => {
+  test("rejects self-mother and self-father parent pointers", async () => {
     const selfMother = baseTrio();
     selfMother.members[1]!.motherIndex = 1;
-    expect(encodeModelWasm(WASM_MOD, selfMother).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(selfMother)).status).toBe(ST.MALFORMED);
 
     const selfFather = baseTrio();
     selfFather.members[2]!.fatherIndex = 2;
-    expect(encodeModelWasm(WASM_MOD, selfFather).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(selfFather)).status).toBe(ST.MALFORMED);
   });
 
-  test("rejects 2-node and 3-node parent graph cycles", () => {
+  test("rejects 2-node and 3-node parent graph cycles", async () => {
     const cycle2 = baseTrio();
     cycle2.members[1]!.motherIndex = 0; // 0 -> 1 -> 0
-    const r2 = encodeModelWasm(WASM_MOD, cycle2);
+    const r2 = await encodeModelWasm(cycle2);
     expect(r2.status).toBe(ST.MALFORMED);
     expect(r2.text).toContain("cycle");
 
     const cycle3 = baseTrio();
     cycle3.members[1]!.fatherIndex = 2;
     cycle3.members[2]!.motherIndex = 0; // 0 -> 1 -> 2 -> 0
-    const r3 = encodeModelWasm(WASM_MOD, cycle3);
+    const r3 = await encodeModelWasm(cycle3);
     expect(r3.status).toBe(ST.MALFORMED);
     expect(r3.text).toContain("cycle");
   });
 
-  test("rejects identical motherIndex === fatherIndex and out-of-bounds parent indices", () => {
+  test("rejects identical motherIndex === fatherIndex and out-of-bounds parent indices", async () => {
     const sameParents = baseTrio();
     sameParents.members[0]!.motherIndex = 1;
     sameParents.members[0]!.fatherIndex = 1;
-    expect(encodeModelWasm(WASM_MOD, sameParents).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(sameParents)).status).toBe(ST.MALFORMED);
 
     const oob = baseTrio();
     oob.members[0]!.motherIndex = 9;
-    expect(encodeModelWasm(WASM_MOD, oob).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(oob)).status).toBe(ST.MALFORMED);
   });
 
-  test("rejects self-consanguineous partner and out-of-bounds consanguineous partner", () => {
+  test("rejects self-consanguineous partner and out-of-bounds consanguineous partner", async () => {
     const selfPartner = baseTrio();
     selfPartner.members[1]!.consanguineousPartnerIndex = 1;
-    expect(encodeModelWasm(WASM_MOD, selfPartner).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(selfPartner)).status).toBe(ST.MALFORMED);
 
     const oobPartner = baseTrio();
     oobPartner.members[1]!.consanguineousPartnerIndex = 12;
-    expect(encodeModelWasm(WASM_MOD, oobPartner).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(oobPartner)).status).toBe(ST.MALFORMED);
   });
 
-  test("rejects invalid proband relation, duplicate IDs, empty members, and > 48 members", () => {
+  test("rejects invalid proband relation, duplicate IDs, empty members, and > 48 members", async () => {
     const badProband = baseTrio();
     badProband.members[0]!.relationToProband = "mother";
-    expect(encodeModelWasm(WASM_MOD, badProband).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(badProband)).status).toBe(ST.MALFORMED);
 
     const dupSelf = baseTrio();
     dupSelf.members[1]!.relationToProband = "self";
-    expect(encodeModelWasm(WASM_MOD, dupSelf).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(dupSelf)).status).toBe(ST.MALFORMED);
 
     const dupId = baseTrio();
     dupId.members[1]!.id = "P0";
-    expect(encodeModelWasm(WASM_MOD, dupId).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(dupId)).status).toBe(ST.MALFORMED);
 
     const empty = { recordedDate: "2026-04-12", members: [] };
-    expect(encodeModelWasm(WASM_MOD, empty as unknown as GeneticPedigree).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(empty as unknown as GeneticPedigree)).status).toBe(ST.MALFORMED);
 
     const tooMany: GeneticPedigree = {
       recordedDate: "2026-04-12",
@@ -264,44 +280,44 @@ describe("genetic-pedigree graph & semantic invariant rejections", () => {
         relationToProband: i === 0 ? ("self" as const) : ("other" as const),
       })),
     };
-    expect(encodeModelWasm(WASM_MOD, tooMany).status).toBe(ST.LIMIT);
+    expect((await encodeModelWasm(tooMany)).status).toBe(ST.LIMIT);
   });
 
-  test("rejects clinical cross-field contradictions and unknown/duplicate JSON keys", () => {
+  test("rejects clinical cross-field contradictions and unknown/duplicate JSON keys", async () => {
     const monoNoTwin = baseTrio();
     monoNoTwin.members[0]!.monozygotic = true;
-    expect(encodeModelWasm(WASM_MOD, monoNoTwin).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(monoNoTwin)).status).toBe(ST.MALFORMED);
 
     const deceasedYrLiving = baseTrio();
     deceasedYrLiving.members[1]!.deceasedYear = 2020;
-    expect(encodeModelWasm(WASM_MOD, deceasedYrLiving).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(deceasedYrLiving)).status).toBe(ST.MALFORMED);
 
     const diedBeforeBorn = baseTrio();
     diedBeforeBorn.members[1]!.vitalStatus = "deceased";
     diedBeforeBorn.members[1]!.birthYear = 1980;
     diedBeforeBorn.members[1]!.deceasedYear = 1975;
-    expect(encodeModelWasm(WASM_MOD, diedBeforeBorn).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(diedBeforeBorn)).status).toBe(ST.MALFORMED);
 
     const ctdLiving = baseTrio();
     ctdLiving.members[1]!.conditions = [{ condition: "hypertension", contributedToDeath: true }];
-    expect(encodeModelWasm(WASM_MOD, ctdLiving).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(ctdLiving)).status).toBe(ST.MALFORMED);
 
     const onsetGtAge = baseTrio();
     onsetGtAge.members[1]!.conditions = [{ condition: "hypertension", onsetAgeYears: 80 }];
-    expect(encodeModelWasm(WASM_MOD, onsetGtAge).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(onsetGtAge)).status).toBe(ST.MALFORMED);
 
     const otherNoLabel = baseTrio();
     otherNoLabel.members[1]!.conditions = [{ condition: "other" }];
-    expect(encodeModelWasm(WASM_MOD, otherNoLabel).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(otherNoLabel)).status).toBe(ST.MALFORMED);
 
     const badKey = JSON.stringify({ ...baseTrio(), extraKey: 123 });
-    expect(encodeModelWasm(WASM_MOD, badKey).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(badKey)).status).toBe(ST.MALFORMED);
 
     const dupKey = '{"recordedDate":"2026-04-12","recordedDate":"2026-04-12","members":[]}';
-    expect(encodeModelWasm(WASM_MOD, dupKey).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(dupKey)).status).toBe(ST.MALFORMED);
 
     const badDate = { ...baseTrio(), recordedDate: "2026-02-30" };
-    expect(encodeModelWasm(WASM_MOD, badDate).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(badDate)).status).toBe(ST.MALFORMED);
   });
 });
 
@@ -365,9 +381,9 @@ describe("genetic-pedigree full coverage: 48 members, consanguinity, all enums &
       members,
     };
 
-    const wire = encodeOk(ped);
+    const wire = await encodeOk(ped);
     expect(wire.length).toBeLessThan(1500);
-    const run = await runCodec(WASM_BYTES, wire);
+    const run = await runCodec(WASM_MOD, wire);
     const extracted = extractPedigreeFromDecoded(run.bundle, run.shlink);
     expect(extracted).toEqual(canonicalizePedigree(ped));
   });
@@ -480,9 +496,9 @@ describe("genetic-pedigree full coverage: 48 members, consanguinity, all enums &
       ],
     };
 
-    const wire = encodeOk(ped);
-    expect(encodeOk(ped)).toEqual(wire);
-    const run = await runCodec(WASM_BYTES, wire);
+    const wire = await encodeOk(ped);
+    expect(await encodeOk(ped)).toEqual(wire);
+    const run = await runCodec(WASM_MOD, wire);
     const resources = run.bundle.entry.map((e: any) => e.resource);
 
     // Proband Condition carries MONDO + OMIM codings losslessly
@@ -535,26 +551,26 @@ describe("genetic-pedigree full coverage: 48 members, consanguinity, all enums &
     expect(extracted.members[5]!.relationToProband).toEqual(textOnlyRel);
   });
 
-  test("rejects non-completed status on proband, customLabel with CodeableConcept condition, and empty CodeableConcepts", () => {
+  test("rejects non-completed status on proband, customLabel with CodeableConcept condition, and empty CodeableConcepts", async () => {
     const base = loadExample("minimal-nuclear-trio");
 
     const badProbandStatus = structuredClone(base);
     badProbandStatus.members[0]!.status = "partial";
-    expect(encodeModelWasm(WASM_MOD, badProbandStatus).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(badProbandStatus)).status).toBe(ST.MALFORMED);
 
     const badCondLabel = structuredClone(base);
     badCondLabel.members[1]!.conditions = [
       { condition: { text: "Rare disorder" }, customLabel: "Conflict" },
     ];
-    expect(encodeModelWasm(WASM_MOD, badCondLabel).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(badCondLabel)).status).toBe(ST.MALFORMED);
 
     const emptyRelCc = structuredClone(base);
     (emptyRelCc.members[1] as any).relationToProband = {};
-    expect(encodeModelWasm(WASM_MOD, emptyRelCc).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(emptyRelCc)).status).toBe(ST.MALFORMED);
 
     const emptyVarCc = structuredClone(base);
     emptyVarCc.members[0]!.variants = [{ gene: "BRCA1", status: { coding: [] } as any }];
-    expect(encodeModelWasm(WASM_MOD, emptyVarCc).status).toBe(ST.MALFORMED);
+    expect((await encodeModelWasm(emptyVarCc)).status).toBe(ST.MALFORMED);
   });
 });
 
@@ -574,27 +590,23 @@ describe("genetic-pedigree checked test vectors (vectors/*.json)", () => {
           inputBytes = env.inner.input;
           expect(hex(inputBytes)).toBe(vec.inputHex);
         } else {
-          const clean = (vec.inputHex as string).replace(/\s+/g, "");
-          inputBytes = new Uint8Array(clean.length / 2);
-          for (let i = 0; i < inputBytes.length; i++) {
-            inputBytes[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-          }
+          inputBytes = hexToBytes((vec.inputHex as string).replace(/\s+/g, ""));
         }
 
         if (expectedStatus === "OK") {
-          const run = await runCodec(WASM_BYTES, inputBytes);
+          const run = await runCodec(WASM_MOD, inputBytes);
           expect(run.bundle.entry.length).toBe(vec.expectedEntries);
           expect(JSON.stringify(run.bundle)).toBe(JSON.stringify(vec.expectedBundle));
           if (vec.expectedShlink !== undefined) {
             expect(run.shlink).toEqual(vec.expectedShlink);
           }
           if (vec.model) {
-            expect(hex(encodeOk(vec.model))).toBe(vec.inputHex);
+            expect(hex(await encodeOk(vec.model))).toBe(vec.inputHex);
           }
         } else {
           let threw = false;
           try {
-            await runCodec(WASM_BYTES, inputBytes);
+            await runCodec(WASM_MOD, inputBytes);
           } catch (e) {
             threw = true;
             expect(e).toBeInstanceOf(CodecError);
@@ -608,45 +620,45 @@ describe("genetic-pedigree checked test vectors (vectors/*.json)", () => {
 });
 
 describe("genetic-pedigree canonicality, truncation, bit-flip & malformed fuzzing (0 WASM traps)", () => {
-  test("rejects oversized payload (> 4096 bytes) with LIMIT", () => {
+  test("rejects oversized payload (> 4096 bytes) with LIMIT", async () => {
     const big = new Uint8Array(4097);
-    const res = decodeWireWasm(WASM_MOD, big);
+    const res = await decodeWireWasm(big, Infinity);
     expect(res.status).toBe(ST.LIMIT);
   });
 
-  test("rejects non-canonical raw string pool when Huffman/Deflate is strictly smaller", () => {
+  test("rejects non-canonical raw string pool when Huffman/Deflate is strictly smaller", async () => {
     const trio = loadExample("minimal-nuclear-trio");
-    const wire = encodeOk(trio);
+    const wire = await encodeOk(trio);
     // Re-verify normal wire decodes
-    expect(decodeWireWasm(WASM_MOD, wire).status).toBe(ST.OK);
+    expect((await decodeWireWasm(wire)).status).toBe(ST.OK);
     // Corrupt last padding bit if non-byte-aligned or append trailing byte
     const withTrail = new Uint8Array(wire.length + 1);
     withTrail.set(wire);
-    expect(decodeWireWasm(WASM_MOD, withTrail).status).toBe(ST.MALFORMED);
+    expect((await decodeWireWasm(withTrail)).status).toBe(ST.MALFORMED);
   });
 
-  test("all prefix truncations of all 4 examples return clean errors with 0 traps", () => {
+  test("all prefix truncations of all 4 examples return clean errors with 0 traps", async () => {
     for (const name of [
       "brca1-hboc-3gen",
       "lynch-syndrome-4gen",
       "hcm-cardiomyopathy-family",
       "minimal-nuclear-trio",
     ]) {
-      const wire = encodeOk(loadExample(name));
+      const wire = await encodeOk(loadExample(name));
       for (let len = 0; len < wire.length; len++) {
-        const res = decodeWireWasm(WASM_MOD, wire.subarray(0, len));
+        const res = await decodeWireWasm(wire.subarray(0, len));
         expect(res.status).not.toBe(ST.OK);
       }
     }
   }, 15_000);
 
-  test("every single-bit flip of minimal-nuclear-trio never traps and never silently accepts corrupted non-canonical bytes", () => {
-    const wire = encodeOk(loadExample("minimal-nuclear-trio"));
+  test("every single-bit flip of minimal-nuclear-trio never traps and never silently accepts corrupted non-canonical bytes", async () => {
+    const wire = await encodeOk(loadExample("minimal-nuclear-trio"));
     for (let byteIdx = 0; byteIdx < wire.length; byteIdx++) {
       for (let bit = 0; bit < 8; bit++) {
         const mutated = wire.slice();
         mutated[byteIdx]! ^= 1 << bit;
-        const res = decodeWireWasm(WASM_MOD, mutated);
+        const res = await decodeWireWasm(mutated);
         expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
         // If a bit-flip happens to land on another valid canonical pedigree (e.g. sex or birthYear bit),
         // it must still produce valid UTF-8 JSON Bundle!
@@ -658,7 +670,7 @@ describe("genetic-pedigree canonicality, truncation, bit-flip & malformed fuzzin
     }
   }, 15_000);
 
-  test("500 deterministic pseudorandom payloads never trap shc_decode or shc_encode", () => {
+  test("500 deterministic pseudorandom payloads never trap shc_decode or shc_encode", async () => {
     let seed = 0x9e3779b9;
     const nextByte = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -668,9 +680,9 @@ describe("genetic-pedigree canonicality, truncation, bit-flip & malformed fuzzin
       const len = i % 96;
       const buf = new Uint8Array(len);
       for (let j = 0; j < len; j++) buf[j] = nextByte();
-      const d = callWasm(WASM_MOD, "shc_decode", buf);
+      const d = await callWasm("shc_decode", buf);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(d.status);
-      const e = callWasm(WASM_MOD, "shc_encode", buf);
+      const e = await callWasm("shc_encode", buf);
       expect([ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(e.status);
     }
   });
@@ -684,7 +696,6 @@ describe("genetic-pedigree documentation & retired-terms compliance", () => {
       "MAPPING.md",
       "model.d.ts",
       "model.ts",
-      "codec-host.ts",
       "codec.json",
     ];
     for (const f of files) {

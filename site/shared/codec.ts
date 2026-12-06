@@ -1,9 +1,9 @@
-// Runs cycle-log.wasm and cycle-log-tools.wasm in the page the way CODEC-ABI.md describes: no
-// imports, a fresh instance for every call, input through shc_alloc, a 12-byte result record.
-// Asynchronous instantiation, because browsers refuse synchronous compilation of large modules on
-// the main thread. Works unchanged in Bun, which the tests use.
+// Thin browser/Bun wrapper around `src/host.ts` (`callCodecExport`) for cycle-log.wasm and
+// cycle-log-tools.wasm (`cy_trace`). Keeps the exported API used by lab/, explain/, and import/.
 
-export const STATUS = ["OK", "MALFORMED", "UNSUPPORTED", "LIMIT"] as const;
+import { callCodecExport, LIMITS, STATUS } from "../../src/host.ts";
+
+export { STATUS };
 
 export interface CallResult { status: number; statusName: string; bytes: Uint8Array; text: string; ms: number }
 
@@ -13,9 +13,18 @@ export async function compile(wasm: Uint8Array): Promise<WebAssembly.Module> {
   return mod;
 }
 
-const BINARY_OUTPUT = new Set(["shc_encode"]);
-
 export async function call(mod: WebAssembly.Module, fn: string, input: Uint8Array): Promise<CallResult> {
+  if (fn === "shc_encode" || fn === "shc_decode") {
+    const r = await callCodecExport(mod, fn, input, { maxInputBytes: LIMITS.linkedInputBytes });
+    return {
+      status: r.status,
+      statusName: STATUS[r.status] ?? `status ${r.status}`,
+      bytes: r.bytes,
+      text: r.text,
+      ms: r.milliseconds,
+    };
+  }
+  // Tool-only exports such as `cy_trace` on cycle-log-tools.wasm.
   const inst = await WebAssembly.instantiate(mod, {});
   const ex = inst.exports as any;
   const t0 = performance.now();
@@ -28,9 +37,9 @@ export async function call(mod: WebAssembly.Module, fn: string, input: Uint8Arra
   if (rec === 0 || rec + 12 > mem.byteLength) throw new Error("bad result record");
   const dv = new DataView(mem);
   const status = dv.getInt32(rec, true), outPtr = dv.getUint32(rec + 4, true), outLen = dv.getUint32(rec + 8, true);
-  if (outPtr + outLen > mem.byteLength || outLen > 4 * 1024 * 1024) throw new Error("output out of bounds");
+  if (outPtr + outLen > mem.byteLength || outLen > LIMITS.outputBytes) throw new Error("output out of bounds");
   const bytes = new Uint8Array(mem, outPtr, outLen).slice();
-  const text = status === 0 && BINARY_OUTPUT.has(fn) ? "" : new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   return { status, statusName: STATUS[status] ?? `status ${status}`, bytes, text, ms };
 }
 

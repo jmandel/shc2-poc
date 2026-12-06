@@ -4,8 +4,8 @@
  *   compose/dist/index.html, compose/dist/app.js, compose/dist/style.css
  *
  * Generates compose/src/generated/presets.ts containing:
- *  - All 6 baseline (`fhir-generic`) examples with BOTH pre-compressed Zstd-19+112K payloads
- *    (resource:# rewritten AND preserveIds) plus raw JSON for live editing
+ *  - All 6 baseline (`fhir-generic`) examples carrying raw FHIR JSON + `prepareBundle` metrics
+ *    for live in-browser `fhir-generic.wasm` (`shc_encode`) compression
  *  - All 14 hash-addressed domain codec presets (`cycle-log` + 13 additional domain codecs)
  *    carrying BOTH pre-encoded fallback bytes (instant fast path) AND compact model JSON +
  *    `wasmSha256` for live in-browser `shc_encode` with embedded links or live model edits
@@ -16,17 +16,16 @@
 import { mkdir, rm } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { fillChrome } from "../site/nav.ts";
-import { encodeGenericCard, encodeGenericPayload } from "../codecs/fhir-generic/encode.ts";
+import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import { SAMPLES } from "../codecs/cycle-log/sample.ts";
 import { normalize } from "../codecs/cycle-log/model.ts";
 import { stringify, toBundle } from "../codecs/cycle-log/to-bundle.ts";
-import { encodeModel, load as loadCycleLog, MODULE as CYCLE_LOG_MODULE } from "../codecs/cycle-log/codec-host.ts";
 import { buildFullLongitudinalIpsBundle } from "../site/demo-ips-full-bundle.ts";
 import { measureExtensions } from "../site/extensions.ts";
 import { buildDemoIssuer, DEMO_ISSUER, DEMO_ISSUER_URL } from "../site/demo-issuer.ts";
 import { kidPrefix8 } from "../src/auth.ts";
 import { pack, packInnerBody, parse } from "../src/card.ts";
-import { hex, sha256 } from "../src/host.ts";
+import { encodeCodec, hex, sha256 } from "../src/host.ts";
 
 const root = import.meta.dir;
 const repo = `${root}/..`;
@@ -36,6 +35,7 @@ await mkdir(`${root}/src/generated`, { recursive: true });
 
 // 1. Baseline codec (fhir-generic) presets (all 6 examples from codecs/fhir-generic/examples/)
 const fhirGenericWasm = new Uint8Array(readFileSync(`${repo}/codecs/fhir-generic/fhir-generic.wasm`));
+const fhirGenericMod = await WebAssembly.compile(fhirGenericWasm);
 const fhirGenericWasmSha256Hex = hex(await sha256(fhirGenericWasm));
 const GENERIC_PRESET_SPECS: {
   id: string;
@@ -123,17 +123,12 @@ const genericPresets = GENERIC_PRESET_SPECS.map((spec) => {
       origJsonBytes,
       entries: 0,
       preparedJsonBytes: 0,
-      zstdRewrittenB64: "",
-      zstdPreservedB64: "",
       rewrittenStats: { rewrittenEntries: 0, rewrittenRefs: 0, strippedIds: 0, savedBytes: 0 },
     };
   }
 
-  const encRew = encodeGenericCard(parsed, { compress: "zstd", preserveIds: false });
-  const encPres = encodeGenericCard(parsed, { compress: "zstd", preserveIds: true });
-  // Byte 0 is the flags byte (0x01); bytes 1..end are the raw Zstd-19+112K frame
-  const zstdRewrittenB64 = Buffer.from(encRew.payload.subarray(1)).toString("base64");
-  const zstdPreservedB64 = Buffer.from(encPres.payload.subarray(1)).toString("base64");
+  const prepared = prepareBundle(parsed, { preserveIds: false });
+  const preparedJsonBytes = Buffer.byteLength(JSON.stringify(prepared.bundle), "utf8");
 
   return {
     id: spec.id,
@@ -146,25 +141,19 @@ const genericPresets = GENERIC_PRESET_SPECS.map((spec) => {
     rawJson: rawText,
     origJsonBytes,
     entries,
-    preparedJsonBytes: encRew.bundleJsonBytes,
-    zstdRewrittenB64,
-    zstdPreservedB64,
-    rewrittenStats: encRew.prepareStats,
+    preparedJsonBytes,
+    rewrittenStats: prepared.stats,
   };
 });
 
 // 2. Domain codec presets (all 14 hash-addressed domain codecs including cycle-log)
-const cycleLogWasm = new Uint8Array(readFileSync(CYCLE_LOG_MODULE));
+const cycleLogWasm = new Uint8Array(readFileSync(`${repo}/codecs/cycle-log/cycle-log.wasm`));
 const cycleLogSha256 = await sha256(cycleLogWasm);
 const cycleLogSha256Hex = hex(cycleLogSha256);
-const cycleLogCodec = await loadCycleLog();
 const copperIud = SAMPLES.find((s) => s.name === "copper-iud")!;
 const copperModel = normalize(copperIud.model);
 const copperModelJson = JSON.stringify(copperModel);
-const copperEncoded = encodeModel(cycleLogCodec, copperModelJson);
-if (copperEncoded.status !== 0) {
-  throw new Error(`cycle-log/copper-iud encode failed: ${copperEncoded.text}`);
-}
+const copperEncoded = await encodeCodec(cycleLogWasm, copperModelJson);
 const copperCardBytes = pack({ codec: { sha256: cycleLogSha256 }, input: copperEncoded.bytes }).length;
 const copperBundle = toBundle(copperIud.model);
 const copperFhirBytes = Buffer.byteLength(stringify(copperBundle), "utf8");
@@ -339,12 +328,12 @@ const demoIssuer = await buildDemoIssuer(measuredExtensions);
 const es384KeyFile = JSON.parse(readFileSync(`${repo}/site/demo-key-es384.jwk.json`, "utf8"));
 const es384KidPrefix8Hex = hex(await kidPrefix8(demoIssuer.es384Kid));
 
-function computeTargetStats(id: string): {
+async function computeTargetStats(id: string): Promise<{
   remoteInnerB64: string;
   remoteCodecName: string;
   targetEntries: number;
   targetFhirBytes: number;
-} {
+}> {
   const byName = (name: string) => {
     const ext = measuredExtensions.find((e) => e.name === name);
     if (!ext) throw new Error(`Missing codec ${name} for linked-record target ${id}`);
@@ -356,7 +345,7 @@ function computeTargetStats(id: string): {
     const fullBundle = buildFullLongitudinalIpsBundle(offlineBundle);
     const fullJsonBytes = Buffer.byteLength(JSON.stringify(fullBundle), "utf8");
     const fullEntries = Array.isArray(fullBundle.entry) ? fullBundle.entry.length : 0;
-    const encRemote = encodeGenericPayload({ bundle: fullBundle });
+    const encRemote = (await encodeCodec(fhirGenericMod, prepareBundle(fullBundle).bundle)).bytes;
     const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
     return {
       remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
@@ -429,24 +418,26 @@ function targetSubtitle(id: string, fallback: string): string {
   }
 }
 
-const shlTargets = demoIssuer.shlTargets.map((t) => {
-  const maybe = t as typeof t & { remoteInnerB64?: string; remoteCodecName?: string };
-  const stats = computeTargetStats(t.id);
-  return {
-    id: t.id,
-    title: cleanShlinkLabel(t.id, t.title),
-    subtitle: targetSubtitle(t.id, t.subtitle),
-    url: t.url,
-    key: t.key,
-    flag: t.flag,
-    exp: t.exp,
-    label: cleanShlinkLabel(t.id, t.label),
-    remoteInnerB64: maybe.remoteInnerB64 ?? stats.remoteInnerB64,
-    remoteCodecName: maybe.remoteCodecName ?? stats.remoteCodecName,
-    targetEntries: stats.targetEntries,
-    targetFhirBytes: stats.targetFhirBytes,
-  };
-});
+const shlTargets = await Promise.all(
+  demoIssuer.shlTargets.map(async (t) => {
+    const maybe = t as typeof t & { remoteInnerB64?: string; remoteCodecName?: string };
+    const stats = await computeTargetStats(t.id);
+    return {
+      id: t.id,
+      title: cleanShlinkLabel(t.id, t.title),
+      subtitle: targetSubtitle(t.id, t.subtitle),
+      url: t.url,
+      key: t.key,
+      flag: t.flag,
+      exp: t.exp,
+      label: cleanShlinkLabel(t.id, t.label),
+      remoteInnerB64: maybe.remoteInnerB64 ?? stats.remoteInnerB64,
+      remoteCodecName: maybe.remoteCodecName ?? stats.remoteCodecName,
+      targetEntries: stats.targetEntries,
+      targetFhirBytes: stats.targetFhirBytes,
+    };
+  }),
+);
 
 await Bun.write(
   `${root}/src/generated/presets.ts`,
@@ -463,8 +454,6 @@ await Bun.write(
     `  origJsonBytes: number;\n` +
     `  entries: number;\n` +
     `  preparedJsonBytes: number;\n` +
-    `  zstdRewrittenB64: string;\n` +
-    `  zstdPreservedB64: string;\n` +
     `  rewrittenStats: { rewrittenEntries: number; rewrittenRefs: number; strippedIds: number; savedBytes: number };\n` +
     `}\n\n` +
     `export interface DomainPreset {\n` +

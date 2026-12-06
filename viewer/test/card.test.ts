@@ -25,12 +25,17 @@ const CYCLE_LOG_SHA256 = Uint8Array.from(CYCLE_LOG.sha256.match(/../g)!.map((h) 
 const FHIR_GENERIC = CODECS.find((c) => c.name === "fhir-generic")!;
 import { transformBundle } from "../src/transform.ts";
 import { analyse } from "../src/derive.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { AUTH_ALG, CHECK_BYTES, pack, packAuthHashCheck, packAuthInline, packInnerBody, parse } from "../../src/card.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toLinkText } from "../../src/transport.ts";
-import { encodeGenericWire } from "../../codecs/fhir-generic/wire.ts";
 import { computeSaltedCardHash, exportEcJwk, HASH_BUCKET_JWS_TYP, kidPrefix8, signCardInline } from "../../src/auth.ts";
 import { b64uEncode, encryptShlJwe } from "../../src/shl.ts";
-import { hex } from "../../src/host.ts";
+import { encodeCodec, hex } from "../../src/host.ts";
+
+const FHIR_GENERIC_MOD = await WebAssembly.compile(
+  new Uint8Array(readFileSync(join(import.meta.dir, "../../codecs/fhir-generic/fhir-generic.wasm"))),
+);
 
 const sampleBundle = (name: string) => JSON.parse(new TextDecoder().decode(Bun.gunzipSync(Buffer.from(SAMPLES.find((s) => s.name === name)!.gz, "base64"))));
 const open = (digits: string) => loadBundle({ kind: "shc2", digits });
@@ -107,8 +112,8 @@ describe("cards that do not open say why", () => {
 
     const fhirDigest = Uint8Array.from(FHIR_GENERIC.sha256.match(/../g)!.map((h) => parseInt(h, 16)));
     const miniBundle = { resourceType: "Bundle", type: "collection", entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0" } }] };
-    const encoded = encodeGenericWire(miniBundle, { compress: "none", preserveIds: true });
-    const decoded = await open(bytesToDigits(pack({ codec: { sha256: fhirDigest }, input: encoded.payload })));
+    const encoded = await encodeCodec(FHIR_GENERIC_MOD, miniBundle);
+    const decoded = await open(bytesToDigits(pack({ codec: { sha256: fhirDigest }, input: encoded.bytes })));
     expect(decoded).toEqual(miniBundle);
     expect(lastCard).toMatchObject({ codecId: FHIR_GENERIC.id, codecName: "fhir-generic", codecSha256: FHIR_GENERIC.sha256 });
   });
@@ -191,16 +196,19 @@ describe("offline ES384 inline-signed QR demo card", () => {
   });
 });
 
+const SECURITY_MINI_BUNDLE = {
+  resourceType: "Bundle" as const,
+  type: "collection",
+  entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0", birthDate: "1991-05-15" } }],
+};
+const SECURITY_MINI_INNER = packInnerBody({
+  codec: { id: FHIR_GENERIC.id },
+  input: (await encodeCodec(FHIR_GENERIC_MOD, SECURITY_MINI_BUNDLE)).bytes,
+});
+
 describe("cryptographic agility & security hardening (P0/P1)", () => {
-  const miniBundle = {
-    resourceType: "Bundle" as const,
-    type: "collection",
-    entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0", birthDate: "1991-05-15" } }],
-  };
-  const miniInner = packInnerBody({
-    codec: { id: FHIR_GENERIC.id },
-    input: encodeGenericWire(miniBundle, { compress: "none", preserveIds: true }).payload,
-  });
+  const miniBundle = SECURITY_MINI_BUNDLE;
+  const miniInner = SECURITY_MINI_INNER;
 
   test("displayIssuer strips only https:// and trailing /, never http://", () => {
     expect(displayIssuer("https://clinic.example")).toBe("clinic.example");

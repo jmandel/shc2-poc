@@ -13,19 +13,20 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
 import { normalize } from "../../codecs/cycle-log/model.ts";
-import { MODULE, TOOLS } from "../../codecs/cycle-log/codec-host.ts";
 import { hex, sha256 } from "../../src/host.ts";
 import { fillChrome, type SitePage } from "../nav.ts";
 import { sampleTitle } from "./terms.ts";
 
 const here = import.meta.dir;
+const CYCLE_LOG_WASM = join(here, "../../codecs/cycle-log/cycle-log.wasm");
+const CYCLE_LOG_TOOLS_WASM = join(here, "../../codecs/cycle-log/cycle-log-tools.wasm");
 
 /** Personas whose data lie mostly outside the built-in vocabularies (MODEL.md 7.2 h, i, s). */
 export const OUT_OF_VOCABULARY = ["own-vocabulary", "wellness-diary", "text-tags"];
 
 export async function writeData(): Promise<void> {
   const gz = (b: Uint8Array | string) => Buffer.from(Bun.gzipSync(b, { level: 9 })).toString("base64");
-  const codecWasm = new Uint8Array(readFileSync(MODULE));
+  const codecWasm = new Uint8Array(readFileSync(CYCLE_LOG_WASM));
   const codecSha256Hex = hex(await sha256(codecWasm));
   const personas = SAMPLES.map((s) => ({
     name: s.name,
@@ -35,7 +36,7 @@ export async function writeData(): Promise<void> {
   }));
   const modules = {
     codec: gz(codecWasm),
-    tools: gz(new Uint8Array(readFileSync(TOOLS))),
+    tools: gz(new Uint8Array(readFileSync(CYCLE_LOG_TOOLS_WASM))),
   };
   await mkdir(join(here, "generated"), { recursive: true });
   await Bun.write(

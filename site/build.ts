@@ -17,7 +17,7 @@
 
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { hex, sha256 } from "../src/host.ts";
+import { encodeCodec, hex, sha256 } from "../src/host.ts";
 import { fillChrome, REPO, type SitePage } from "./nav.ts";
 import { esc, page } from "./layout.ts";
 import { homePage } from "./home.ts";
@@ -27,7 +27,6 @@ import { buildPages } from "./build-page.ts";
 import { evidencePage } from "./evidence-page.ts";
 import { inputModelPage, MODEL_FILES, modelFilesPresent } from "./model-page.ts";
 import { bytesToDigits } from "../src/transport.ts";
-import { encodeModel, load } from "../codecs/cycle-log/codec-host.ts";
 import { pack } from "../src/card.ts";
 import { profilesPage } from "./profiles-page.ts";
 import {
@@ -268,12 +267,12 @@ cpSync(join(import.meta.dir, "home.css"), join(out, "home.css"));
 
 /* ---- cycle-log sample artifacts (model, card, FHIR Bundle) ---- */
 {
-  const codec = await load();
+  const codec = await WebAssembly.compile(cycleLogWasm);
   for (const r of home.rows) {
     const file = join(MODEL_FILES.examples, `${r.name}.model.json`);
     if (!existsSync(file)) throw new Error(`no published example model for ${r.name}`);
-    const e = encodeModel(codec, readFileSync(file, "utf8"));
-    const card = e.status === 0 ? bytesToDigits(pack({ codec: { sha256: cycleLogSha256Bytes }, input: e.bytes })) : null;
+    const e = await encodeCodec(codec, readFileSync(file, "utf8"));
+    const card = bytesToDigits(pack({ codec: { sha256: cycleLogSha256Bytes }, input: e.bytes }));
     if (card !== r.digits) throw new Error(`examples/${r.name}.model.json does not encode to the ${r.name} sample's card`);
     write(`codecs/cycle-log/examples/${r.name}.card.txt`, `shc2:/${r.digits}\n`);
     write(`codecs/cycle-log/examples/${r.name}.fhir.json`, r.bundleText);

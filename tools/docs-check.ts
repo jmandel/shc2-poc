@@ -27,7 +27,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { verifyCardInline } from "../src/auth.ts";
 import { parseEnvelope } from "../src/card.ts";
-import { CodecError, hex, readCodecInfo, runCodec } from "../src/host.ts";
+import { callCodecExport, CodecError, hex, hexToBytes, readCodecInfo, runCodec } from "../src/host.ts";
 import { verifyModuleSha256 } from "../src/registry.ts";
 import { cardBytesFromText } from "../src/transport.ts";
 import { auditWasm } from "../src/wasm-audit.ts";
@@ -58,16 +58,6 @@ function walkFiles(rootPath: string, exts: RegExp, skipDirs = new Set(["node_mod
   return out;
 }
 
-function hexToBytes(h: string): Uint8Array {
-  const clean = h.replace(/\s+/g, "");
-  if (clean.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(clean)) {
-    throw new Error(`invalid hex string (${h.slice(0, 32)})`);
-  }
-  const out = new Uint8Array(clean.length / 2);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-  return out;
-}
-
 function fromBase64(b64: string): Uint8Array {
   return new Uint8Array(Buffer.from(b64, "base64"));
 }
@@ -89,7 +79,7 @@ async function verifySingleVector(
     } else if (typeof vec.linkText === "string") {
       cardBytes = cardBytesFromText(vec.linkText);
     } else if (typeof vec.cardHex === "string") {
-      cardBytes = hexToBytes(vec.cardHex);
+      cardBytes = hexToBytes(vec.cardHex.replace(/\s+/g, ""));
     } else if (typeof vec.cardBase64 === "string") {
       cardBytes = fromBase64(vec.cardBase64);
     }
@@ -144,7 +134,7 @@ async function verifySingleVector(
     }
 
     if (typeof vec.inputHex === "string") {
-      codecInput = hexToBytes(vec.inputHex);
+      codecInput = hexToBytes(vec.inputHex.replace(/\s+/g, ""));
     } else if (typeof vec.inputBase64 === "string") {
       codecInput = fromBase64(vec.inputBase64);
     }
@@ -271,33 +261,6 @@ const SMOKE_SHLINK = {
   flag: "U",
 } as const;
 
-function callShcEncode(
-  wasm: Uint8Array,
-  inputJsonBytes: Uint8Array,
-): { status: number; bytes: Uint8Array } {
-  const mod = new WebAssembly.Module(wasm);
-  const inst = new WebAssembly.Instance(mod, {});
-  const ex = inst.exports as {
-    memory: WebAssembly.Memory;
-    shc_alloc: (n: number) => number;
-    shc_encode?: (p: number, n: number) => number;
-  };
-  if (typeof ex.shc_encode !== "function") {
-    throw new Error("missing export shc_encode");
-  }
-  const ptr = ex.shc_alloc(Math.max(inputJsonBytes.length, 1)) >>> 0;
-  if (inputJsonBytes.length > 0) {
-    new Uint8Array(ex.memory.buffer, ptr, inputJsonBytes.length).set(inputJsonBytes);
-  }
-  const rec = ex.shc_encode(ptr, inputJsonBytes.length) >>> 0;
-  const dv = new DataView(ex.memory.buffer);
-  const status = dv.getInt32(rec, true);
-  const outPtr = dv.getUint32(rec + 4, true);
-  const outLen = dv.getUint32(rec + 8, true);
-  const bytes = new Uint8Array(ex.memory.buffer, outPtr, outLen).slice();
-  return { status, bytes };
-}
-
 function loadFirstClinicalExample(root: string, codecName: string): Record<string, unknown> | null {
   const exDir = join(root, "codecs", codecName, "examples");
   if (!existsSync(exDir)) return null;
@@ -325,9 +288,7 @@ async function checkShlinkSmoke(
   root: string,
   manifests: Map<CodecName, CodecManifest>,
 ): Promise<{ checkedCount: number; errors: string[] }> {
-  const te = new TextEncoder();
-  const td = new TextDecoder();
-  const shlinkOnlyBytes = te.encode(JSON.stringify({ shlink: SMOKE_SHLINK }));
+  const shlinkOnlyJson = JSON.stringify({ shlink: SMOKE_SHLINK });
   const errors: string[] = [];
   let checkedCount = 0;
 
@@ -341,8 +302,9 @@ async function checkShlinkSmoke(
     const wasm = new Uint8Array(readFileSync(wasmPath));
 
     try {
+      const mod = await WebAssembly.compile(wasm);
       // 1. Try shlink-only first (`{ shlink }`)
-      let enc = callShcEncode(wasm, shlinkOnlyBytes);
+      let enc = await callCodecExport(mod, "shc_encode", shlinkOnlyJson);
       let mode = "shlink-only";
 
       // 2. If clinical fields are required alongside shlink, test clinical example + `shlink`
@@ -350,23 +312,20 @@ async function checkShlinkSmoke(
         const sample = loadFirstClinicalExample(root, name);
         if (!sample) {
           errors.push(
-            `${name}: shlink smoke encode failed (${enc.status}: ${td.decode(enc.bytes)}) and no clinical example JSON found`,
+            `${name}: shlink smoke encode failed (${enc.status}: ${enc.text}) and no clinical example JSON found`,
           );
           continue;
         }
         mode = "clinical+shlink";
-        const combinedBytes = te.encode(JSON.stringify({ ...sample, shlink: SMOKE_SHLINK }));
-        enc = callShcEncode(wasm, combinedBytes);
+        enc = await callCodecExport(mod, "shc_encode", JSON.stringify({ ...sample, shlink: SMOKE_SHLINK }));
       }
 
       if (enc.status !== 0) {
-        errors.push(
-          `${name}: shlink smoke encode (${mode}) failed (${enc.status}): ${td.decode(enc.bytes)}`,
-        );
+        errors.push(`${name}: shlink smoke encode (${mode}) failed (${enc.status}): ${enc.text}`);
         continue;
       }
 
-      const decoded = await runCodec(wasm, enc.bytes, { skipAudit: true, readInfo: false });
+      const decoded = await runCodec(mod, enc.bytes, { skipAudit: true, readInfo: false });
       if (!decoded.shlink || decoded.shlink.url !== SMOKE_SHLINK.url) {
         errors.push(
           `${name}: shlink smoke decode (${mode}) expected shlink.url === ${JSON.stringify(SMOKE_SHLINK.url)}, got ${JSON.stringify(decoded.shlink?.url)}`,

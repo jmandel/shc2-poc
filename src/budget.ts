@@ -5,8 +5,8 @@
 // classified steps, while accounting for reserved bytes when a narrowed card should pair
 // with an embedded SMART Health Link (`shlink`) to the full remote record.
 
-import { encodeQr, type QrEcLevel, type QrSegment } from "./qr.ts";
-import { bytesToDigits } from "./transport.ts";
+import { type QrEcLevel } from "./qr.ts";
+import { qrVersionForBytes } from "./transport.ts";
 
 /** Semantic classification of how a budget step reduces card size. */
 export type BudgetLossKind =
@@ -116,30 +116,7 @@ export function measureCardQrVersion(
   const viewerPrefix = opts?.viewerPrefix ?? DEFAULT_VIEWER_PREFIX;
   const ecLevel = opts?.ecLevel ?? DEFAULT_EC_LEVEL;
   const extraBytes = Math.max(0, Math.trunc(opts?.extraBytes ?? 0));
-
-  let payloadBytes = cardBytes;
-  if (extraBytes > 0) {
-    payloadBytes = new Uint8Array(cardBytes.length + extraBytes);
-    payloadBytes.set(cardBytes);
-  }
-
-  const digits = bytesToDigits(payloadBytes);
-  const segments: QrSegment[] =
-    viewerPrefix.length > 0
-      ? [
-          { mode: "byte", data: viewerPrefix },
-          { mode: "numeric", data: digits },
-        ]
-      : [{ mode: "numeric", data: digits }];
-
-  try {
-    return encodeQr(segments, { ecLevel, maxVersion: 40 }).version;
-  } catch (err) {
-    if (err instanceof Error && err.message === "QR_TOO_LARGE") {
-      return null;
-    }
-    throw err;
-  }
+  return qrVersionForBytes(cardBytes.length + extraBytes, { ecLevel, prefix: viewerPrefix });
 }
 
 interface ResolvedBudgetOpts {

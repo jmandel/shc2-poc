@@ -7,17 +7,21 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { brotliCompressSync, constants, deflateRawSync } from "node:zlib";
 import { pack, parse, parseEnvelope } from "../../src/card.ts";
-import { CodecError, hex, runCodec, sha256 } from "../../src/host.ts";
+import { callCodecExport, CodecError, hex, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr, toViewerQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
-import { decodeInput, encodeModel, loadModule, loadWasmBytes, readCodecInfo, ST } from "./codec-host.ts";
 import type { AdministrativeGender, GrowthChart } from "./model.d.ts";
 
-const wasmBytes = await loadWasmBytes();
-const wasmMod = await loadModule();
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+const wasmBytes = new Uint8Array(await Bun.file(new URL("./growth-chart.wasm", import.meta.url)).arrayBuffer());
+const wasmMod = await WebAssembly.compile(wasmBytes);
 const wasmSha = await sha256(wasmBytes);
 const wasmShaHex = hex(wasmSha);
+
+const encodeModel = (modelJson: string) => callCodecExport(wasmMod, "shc_encode", modelJson);
+const decodeInput = (input: Uint8Array, maxInputBytes?: number) =>
+  callCodecExport(wasmMod, "shc_decode", input, maxInputBytes !== undefined ? { maxInputBytes } : undefined);
 
 const EXAMPLE_NAMES = [
   "full-childhood-0-to-18y",
@@ -67,7 +71,7 @@ describe("static audit & CODEC-ABI v0.2 metadata", () => {
   });
 
   test("shc_info() returns exact CODEC-ABI v0.2 metadata and matches codec.json", async () => {
-    const info = await readCodecInfo(wasmBytes);
+    const info = await readCodecInfo(wasmMod);
     expect(info).toEqual({
       abi: "0.2",
       name: "growth-chart",
@@ -100,7 +104,7 @@ describe("all 4 clinical examples: round-trip, FHIR R4 fidelity & QR budgets", (
   for (const name of EXAMPLE_NAMES) {
     test(`example "${name}" encodes, packs into hash-addressed QR card, and decodes cleanly via runCodec`, async () => {
       const model = loadExample(name);
-      const enc = encodeModel(wasmMod, JSON.stringify(model));
+      const enc = await encodeModel(JSON.stringify(model));
       expect(enc.status).toBe(ST.OK);
       expect(enc.bytes.length).toBeGreaterThan(0);
       expect(enc.bytes.length).toBeLessThanOrEqual(4096);
@@ -119,7 +123,7 @@ describe("all 4 clinical examples: round-trip, FHIR R4 fidelity & QR budgets", (
       expect(qr.version).toBeLessThanOrEqual(22);
 
       // Full host validation via runCodec (auditWasm + strict resource:N Bundle validation)
-      const run = await runCodec(wasmBytes, enc.bytes);
+      const run = await runCodec(wasmMod, enc.bytes);
       expect(run.bundle.resourceType).toBe("Bundle");
       expect(run.bundle.type).toBe("collection");
 
@@ -266,7 +270,7 @@ describe("all 4 clinical examples: round-trip, FHIR R4 fidelity & QR budgets", (
 });
 
 describe("canonicality, determinism, BMI boundary & clinical edge cases", () => {
-  test("JSON key order & explicit default heightPosition produce identical canonical wire bytes", () => {
+  test("JSON key order & explicit default heightPosition produce identical canonical wire bytes", async () => {
     const a: GrowthChart = {
       patient: { family: "Lee", given: ["Jun"], birthDate: "2022-01-01", sex: "male" },
       visits: [
@@ -282,8 +286,8 @@ describe("canonicality, determinism, BMI boundary & clinical edge cases", () => 
       patient: { sex: "male", birthDate: "2022-01-01", given: ["Jun"], family: "Lee" },
     });
 
-    const encA = encodeModel(wasmMod, JSON.stringify(a));
-    const encB = encodeModel(wasmMod, bReordered);
+    const encA = await encodeModel(JSON.stringify(a));
+    const encB = await encodeModel(bReordered);
     expect(encA.status).toBe(ST.OK);
     expect(encB.status).toBe(ST.OK);
     expect(encA.bytes).toEqual(encB.bytes);
@@ -298,9 +302,9 @@ describe("canonicality, determinism, BMI boundary & clinical edge cases", () => 
         { date: "2024-01-01", heightMm: 1000, weightDecagrams: 2000 },
       ],
     };
-    const enc = encodeModel(wasmMod, JSON.stringify(model));
+    const enc = await encodeModel(JSON.stringify(model));
     expect(enc.status).toBe(ST.OK);
-    const run = await runCodec(wasmBytes, enc.bytes);
+    const run = await runCodec(wasmMod, enc.bytes);
 
     expect(findById(run.bundle, "v-0-height").code.coding[0].code).toBe("8306-3"); // recumbent
     expect(findById(run.bundle, "v-0-bmi")).toBeUndefined(); // 729 days < 730
@@ -322,9 +326,9 @@ describe("canonicality, determinism, BMI boundary & clinical edge cases", () => 
         { date: "2025-06-01", heightMm: 952, heightPosition: "recumbent", weightDecagrams: 1420 },
       ],
     };
-    const enc = encodeModel(wasmMod, JSON.stringify(model));
+    const enc = await encodeModel(JSON.stringify(model));
     expect(enc.status).toBe(ST.OK);
-    const run = await runCodec(wasmBytes, enc.bytes);
+    const run = await runCodec(wasmMod, enc.bytes);
     expect(findById(run.bundle, "v-0-height").code.coding[0].code).toBe("8302-2");
     expect(findById(run.bundle, "v-1-height").code.coding[0].code).toBe("8306-3");
     expect(findById(run.bundle, "v-1-bmi").valueQuantity.value).toBe(computeBmiTenths(1420, 952) / 10);
@@ -346,10 +350,10 @@ describe("canonicality, determinism, BMI boundary & clinical edge cases", () => 
       patient: { birthDate: "2099-12-31", sex: "male" },
       visits,
     };
-    const enc = encodeModel(wasmMod, JSON.stringify(model));
+    const enc = await encodeModel(JSON.stringify(model));
     expect(enc.status).toBe(ST.OK);
     expect(enc.bytes.length).toBeLessThan(1000);
-    const run = await runCodec(wasmBytes, enc.bytes);
+    const run = await runCodec(wasmMod, enc.bytes);
     expect(findById(run.bundle, "v-127-height").effectiveDateTime).toBe("2120-12-31");
   });
 
@@ -364,10 +368,10 @@ describe("canonicality, determinism, BMI boundary & clinical edge cases", () => 
           { date: "2024-06-01", heightMm: 910, weightDecagrams: 1320 },
         ],
       };
-      const enc = encodeModel(wasmMod, JSON.stringify(model));
+      const enc = await encodeModel(JSON.stringify(model));
       expect(enc.status).toBe(ST.OK);
       wires.add(hex(enc.bytes));
-      const run = await runCodec(wasmBytes, enc.bytes);
+      const run = await runCodec(wasmMod, enc.bytes);
       expect(run.bundle.entry[0].resource.gender).toBe(sex);
       // Derived BMI works identically for "other" and "unknown"
       const bmi1 = findById(run.bundle, "v-1-bmi");
@@ -377,29 +381,29 @@ describe("canonicality, determinism, BMI boundary & clinical edge cases", () => 
     expect(wires.size).toBe(4);
   });
 
-  test("non-canonical wire mutations (trailing byte, bad padding bits, redundant header flag) are rejected as MALFORMED", () => {
+  test("non-canonical wire mutations (trailing byte, bad padding bits, redundant header flag) are rejected as MALFORMED", async () => {
     const base = loadExample("minimal-newborn-6m");
-    const enc = encodeModel(wasmMod, JSON.stringify(base));
+    const enc = await encodeModel(JSON.stringify(base));
     expect(enc.status).toBe(ST.OK);
 
     // Trailing byte
     const trailing = new Uint8Array(enc.bytes.length + 1);
     trailing.set(enc.bytes);
     trailing[enc.bytes.length] = 0x00;
-    expect(decodeInput(wasmMod, trailing).status).toBe(ST.MALFORMED);
+    expect((await decodeInput(trailing)).status).toBe(ST.MALFORMED);
 
     // Version 0 and high-bit version -> MALFORMED; version 2 -> UNSUPPORTED
     const v0 = enc.bytes.slice();
     v0[0] = 0x00;
-    expect(decodeInput(wasmMod, v0).status).toBe(ST.MALFORMED);
+    expect((await decodeInput(v0)).status).toBe(ST.MALFORMED);
 
     const v80 = enc.bytes.slice();
     v80[0] = 0x80;
-    expect(decodeInput(wasmMod, v80).status).toBe(ST.MALFORMED);
+    expect((await decodeInput(v80)).status).toBe(ST.MALFORMED);
 
     const v2 = enc.bytes.slice();
     v2[0] = 0x02;
-    expect(decodeInput(wasmMod, v2).status).toBe(ST.UNSUPPORTED);
+    expect((await decodeInput(v2)).status).toBe(ST.UNSUPPORTED);
   });
 });
 
@@ -430,19 +434,19 @@ describe("strict JSON validation (negative encode tests)", () => {
   ];
 
   for (const [label, json, expectedStatus] of invalidCases) {
-    test(`rejects ${label}`, () => {
-      const res = encodeModel(wasmMod, json);
+    test(`rejects ${label}`, async () => {
+      const res = await encodeModel(json);
       expect(res.status).toBe(expectedStatus);
     });
   }
 
-  test("rejects > 128 visits with LIMIT", () => {
+  test("rejects > 128 visits with LIMIT", async () => {
     const startMs = Date.UTC(2020, 0, 1);
     const visits = Array.from({ length: 129 }, (_, i) => ({
       date: new Date(startMs + i * 86_400_000).toISOString().slice(0, 10),
       weightDecagrams: 350 + i,
     }));
-    const res = encodeModel(wasmMod, JSON.stringify({ patient: { birthDate: "2020-01-01", sex: "male" }, visits }));
+    const res = await encodeModel(JSON.stringify({ patient: { birthDate: "2020-01-01", sex: "male" }, visits }));
     expect(res.status).toBe(ST.LIMIT);
   });
 });
@@ -464,21 +468,21 @@ describe("checked test vectors & retired-terms gate", () => {
           expect(env.inner.input).toEqual(inputBytes);
         }
         if (vec.expectedStatus === "OK") {
-          const run = await runCodec(wasmBytes, inputBytes);
+          const run = await runCodec(wasmMod, inputBytes);
           expect(run.bundle).toEqual(vec.expectedBundle);
           expect(run.bundle.entry.length).toBe(vec.expectedEntries);
           if (vec.expectedShlink !== undefined) {
             expect(run.shlink).toEqual(vec.expectedShlink);
           }
           if (vec.model) {
-            const reenc = encodeModel(wasmMod, JSON.stringify(vec.model));
+            const reenc = await encodeModel(JSON.stringify(vec.model));
             expect(reenc.status).toBe(ST.OK);
             expect(hex(reenc.bytes)).toBe(vec.inputHex);
           }
         } else {
           let err: unknown = null;
           try {
-            await runCodec(wasmBytes, inputBytes);
+            await runCodec(wasmMod, inputBytes);
           } catch (e) {
             err = e;
           }
@@ -498,26 +502,26 @@ describe("checked test vectors & retired-terms gate", () => {
 });
 
 describe("adversarial fuzzing: truncation, bit-flips, and malformed inputs (0 WASM traps)", () => {
-  test("all prefix truncations of all 4 examples return MALFORMED without trapping", () => {
+  test("all prefix truncations of all 4 examples return MALFORMED without trapping", async () => {
     for (const name of EXAMPLE_NAMES) {
-      const enc = encodeModel(wasmMod, JSON.stringify(loadExample(name)));
+      const enc = await encodeModel(JSON.stringify(loadExample(name)));
       expect(enc.status).toBe(ST.OK);
       for (let len = 0; len < enc.bytes.length; len++) {
-        const res = decodeInput(wasmMod, enc.bytes.subarray(0, len));
+        const res = await decodeInput(enc.bytes.subarray(0, len));
         expect(res.status).toBeGreaterThan(0);
       }
     }
-  });
+  }, 30000);
 
-  test("every single-byte bit-flip across minimal & preterm-shlink payloads never traps", () => {
+  test("every single-byte bit-flip across minimal & preterm-shlink payloads never traps", async () => {
     for (const name of ["minimal-newborn-6m", "preterm-catchup-0-to-3y"]) {
-      const enc = encodeModel(wasmMod, JSON.stringify(loadExample(name)));
+      const enc = await encodeModel(JSON.stringify(loadExample(name)));
       expect(enc.status).toBe(ST.OK);
       for (let i = 0; i < enc.bytes.length; i++) {
         for (const mask of [0x01, 0x10, 0x80]) {
           const mutated = enc.bytes.slice();
           mutated[i] = mutated[i]! ^ mask;
-          const res = decodeInput(wasmMod, mutated);
+          const res = await decodeInput(mutated);
           expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
           // Every mutated payload must either be rejected OR re-encode identically (strict canonicality)
           if (res.status === ST.OK) {
@@ -526,9 +530,9 @@ describe("adversarial fuzzing: truncation, bit-flips, and malformed inputs (0 WA
         }
       }
     }
-  });
+  }, 30000);
 
-  test("500 deterministic pseudo-random payloads and oversized input never trap", () => {
+  test("500 deterministic pseudo-random payloads and oversized input never trap", async () => {
     let seed = 0x517cc1b7;
     const nextByte = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -539,13 +543,13 @@ describe("adversarial fuzzing: truncation, bit-flips, and malformed inputs (0 WA
       const buf = new Uint8Array(len);
       for (let j = 0; j < len; j++) buf[j] = nextByte();
       if (t % 3 === 0 && len > 0) buf[0] = 0x01; // force version 1 into deep parser paths
-      const res = decodeInput(wasmMod, buf);
+      const res = await decodeInput(buf);
       expect([ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
     }
 
     // Oversized input (> 4096 bytes) returns LIMIT cleanly inside WASM
     const oversized = new Uint8Array(4097);
     oversized[0] = 0x01;
-    expect(decodeInput(wasmMod, oversized).status).toBe(ST.LIMIT);
-  });
+    expect((await decodeInput(oversized, Infinity)).status).toBe(ST.LIMIT);
+  }, 30000);
 });

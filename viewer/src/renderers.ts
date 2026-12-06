@@ -50,7 +50,6 @@ export interface ResolvedPlugin {
   isGeneric: boolean;
 }
 
-const legacyPlugins = new Map<string, CodecRenderer>();
 const scoredPlugins = new Map<string, ViewerPlugin>();
 
 /* ---------- Pure FHIR Bundle inspection helpers ---------- */
@@ -180,45 +179,11 @@ export function scoreCycleLog(bundle: any, codecNameHint?: string): number {
   return 0;
 }
 
-const DEFAULT_SCORERS: Record<string, { label: string; canRender: (bundle: any, hint?: string) => number }> = {
-  "ips-summary": { label: "Patient Summary (IPS)", canRender: scoreIps },
-  "vision-rx": { label: "Vision Prescription", canRender: scoreVisionRx },
-  "ecg-strip": { label: "ECG Rhythm Strip", canRender: scoreEcgStrip },
-  "cgm-agp": { label: "CGM / AGP", canRender: scoreCgmAgp },
-  "pgx-cpic": { label: "Pharmacogenomics (CPIC)", canRender: scorePgxCpic },
-  "dental-chart": { label: "Dental & Periodontal Chart", canRender: scoreDentalChart },
-  "cycle-log": { label: "Cycle & Symptom Log", canRender: scoreCycleLog },
-};
-
 /* ---------- Plugin registration & resolution ---------- */
 
 /** Register a scored FHIR-native clinical viewer plugin. */
 export function registerPlugin(plugin: ViewerPlugin): void {
   scoredPlugins.set(plugin.id, plugin);
-  legacyPlugins.set(plugin.id, plugin.render);
-}
-
-/**
- * Backward-compatible registration by codec name (e.g. "cycle-log", "ecg-strip").
- * If `codecName` matches a built-in FHIR domain scorer, it is automatically wired into
- * `resolvePlugins(bundle)` as well!
- */
-export function registerRenderer(codecName: string, renderer: CodecRenderer): void {
-  legacyPlugins.set(codecName, renderer);
-  const existing = scoredPlugins.get(codecName);
-  if (existing) {
-    scoredPlugins.set(codecName, { ...existing, render: renderer });
-    return;
-  }
-  const builtIn = DEFAULT_SCORERS[codecName];
-  if (builtIn) {
-    scoredPlugins.set(codecName, {
-      id: codecName,
-      label: builtIn.label,
-      canRender: builtIn.canRender,
-      render: renderer,
-    });
-  }
 }
 
 /**
@@ -243,18 +208,6 @@ export function resolvePlugins(bundle: any, codecNameHint?: string): ResolvedPlu
     }
   }
 
-  // Backward-compatible hint match for custom codecs registered only via registerRenderer(name, fn)
-  if (codecNameHint && !seen.has(codecNameHint) && legacyPlugins.has(codecNameHint)) {
-    matches.push({
-      id: codecNameHint,
-      label: codecNameHint,
-      priority: 60,
-      renderer: legacyPlugins.get(codecNameHint)!,
-      isGeneric: false,
-    });
-    seen.add(codecNameHint);
-  }
-
   if (!seen.has("generic-fhir")) {
     matches.push({
       id: "generic-fhir",
@@ -269,20 +222,8 @@ export function resolvePlugins(bundle: any, codecNameHint?: string): ResolvedPlu
   return matches;
 }
 
-/** Return the registered plugin for `codecName` (legacy name lookup), or fall back to universal FHIR view. */
-export function resolveRenderer(codecName?: string): { renderer: CodecRenderer; isGeneric: boolean } {
-  if (codecName && legacyPlugins.has(codecName)) {
-    return { renderer: legacyPlugins.get(codecName)!, isGeneric: false };
-  }
-  // Map ips-full transparently to ips-summary if registered
-  if (codecName === "ips-full" && legacyPlugins.has("ips-summary")) {
-    return { renderer: legacyPlugins.get("ips-summary")!, isGeneric: false };
-  }
-  return { renderer: renderGenericBundle, isGeneric: true };
-}
-
 export function registeredRenderers(): string[] {
-  return [...new Set([...legacyPlugins.keys(), ...scoredPlugins.keys()])];
+  return [...scoredPlugins.keys()];
 }
 
 /* ---------- Generic FHIR R4 Bundle fallback renderer ---------- */

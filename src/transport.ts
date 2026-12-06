@@ -7,10 +7,45 @@
 // each 7-byte block becomes a 17-digit decimal number: 10^17 > 2^56, so it always fits, the
 // arithmetic stays inside 64-bit integers, and 56 bits ride in 56.67 bits of QR (98.8%).
 
-import { type QrCode, type QrSegment, encodeQr } from "./qr.ts";
+import { type QrCode, type QrEcLevel, type QrSegment, encodeQr, qrDataCapacityBits, qrSegmentsBitLength } from "./qr.ts";
 
 /** Digits needed for a final block of 1..6 bytes: the smallest d with 10^d >= 256^n. */
 const TAIL_DIGITS = [0, 3, 5, 8, 10, 13, 15];
+
+/** Exact decimal digit length of `bytesToDigits` for `byteLength` bytes (O(1), zero allocation). */
+export function digitCountForBytes(byteLength: number): number {
+  if (byteLength <= 0) return 0;
+  return Math.floor(byteLength / 7) * 17 + TAIL_DIGITS[byteLength % 7]!;
+}
+
+/**
+ * Smallest QR version (`1..=40`) that holds a card of `byteLength` bytes at `ecLevel` (default `"L"`),
+ * or `null` if it exceeds Version 40. Uses exact QR segment bit-length math without building a matrix.
+ */
+export function qrVersionForBytes(
+  byteLength: number,
+  opts?: { ecLevel?: QrEcLevel; form?: "viewer" | "bare"; prefix?: string; viewer?: string },
+): number | null {
+  const ecLevel = opts?.ecLevel ?? "L";
+  const prefix =
+    opts?.prefix !== undefined
+      ? opts.prefix
+      : opts?.form === "bare"
+        ? SCHEME
+        : (opts?.viewer ?? VIEWER) + SCHEME;
+  const digits = digitCountForBytes(byteLength);
+  const segs: QrSegment[] =
+    prefix.length > 0
+      ? [
+          { mode: "byte", data: prefix },
+          { mode: "numeric", data: "0".repeat(digits) },
+        ]
+      : [{ mode: "numeric", data: "0".repeat(digits) }];
+  for (let v = 1; v <= 40; v++) {
+    if (qrSegmentsBitLength(segs, v) <= qrDataCapacityBits(v, ecLevel)) return v;
+  }
+  return null;
+}
 
 export function bytesToDigits(bytes: Uint8Array): string {
   let out = "";

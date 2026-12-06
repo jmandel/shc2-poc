@@ -67,6 +67,6 @@ The reference encoder ([`prepare.ts`](prepare.ts)) rewrites any R4, R4B, R5, or 
 
 ### 4.2 Opt-Out Exception (`preserveIds: true`)
 
-When an issuer must preserve original `fullUrl` values, resource `id` values, or relative/server-scoped `Reference.reference` strings (for example, to preserve existing FHIR digital signatures or server-assigned identifiers), it MAY pass `preserveIds: true` to `prepareBundle` / `encodeGenericCard`.
+When an issuer must preserve original `fullUrl` values, resource `id` values, or relative/server-scoped `Reference.reference` strings (for example, to preserve existing FHIR digital signatures or server-assigned identifiers), it MAY pass `preserveIds: true` to `prepareBundle` (or pass the unmodified Bundle directly to `fhir-generic.wasm` `shc_encode` via `encodeCodec` in [`src/host.ts`](../../src/host.ts)).
 
 Because `fhir-generic` declares `"preserveOriginalIds": true` in `shc_info()`, hosts executing `validateBundle` allow non-`resource:N` `fullUrl` and relative internal references for `fhir-generic` outputs while enforcing strict `resource:N` conformance on all other codecs.

@@ -8,15 +8,15 @@
  * `p` is a cdp.ts Page; `base` the site URL ending in `/`. Every wait is bounded.
  */
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { CYCLE_LOG_CS } from "../../../codecs/cycle-log/vocab.ts";
 import type { Page } from "./cdp.ts";
 import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
 import { addDays, normalize } from "../../../codecs/cycle-log/model.ts";
-import { decodeCard, encodeModel, load, MODULE } from "../../../codecs/cycle-log/codec-host.ts";
 import { REPEAT_DAYS, repeatsModel } from "../repeats-record.ts";
 import { stringify, toBundle } from "../../../codecs/cycle-log/to-bundle.ts";
 import { pack } from "../../../src/card.ts";
-import { sha256 } from "../../../src/host.ts";
+import { encodeCodec, runCodec, sha256 } from "../../../src/host.ts";
 import { bytesToDigits } from "../../../src/transport.ts";
 
 type Check = (name: string, ok: boolean, detail?: string) => void;
@@ -24,12 +24,12 @@ export interface Ctx { p: Page; base: string; check: Check; out: string; shots: 
 
 const READY = "!!document.querySelector('#summary') && !!document.querySelector('#day .dp-body')";
 const CYC = CYCLE_LOG_CS;
-const CYCLE_LOG_SHA256 = await sha256(new Uint8Array(readFileSync(MODULE)));
+const CYCLE_LOG_WASM = new Uint8Array(readFileSync(join(import.meta.dir, "../../../codecs/cycle-log/cycle-log.wasm")));
+const CYCLE_LOG_SHA256 = await sha256(CYCLE_LOG_WASM);
 
 /** A card of a model, as the viewer's samples are made (hash-addressed cycle-log codec). */
-function cardDigits(codec: Awaited<ReturnType<typeof load>>, model: any): string {
-  const enc = encodeModel(codec, JSON.stringify(normalize(model)));
-  if (enc.status !== 0) throw new Error(`the codec refused the model: ${enc.text}`);
+async function cardDigits(codec: WebAssembly.Module, model: any): Promise<string> {
+  const enc = await encodeCodec(codec, normalize(model));
   return bytesToDigits(pack({ codec: { sha256: CYCLE_LOG_SHA256 }, input: enc.bytes }));
 }
 
@@ -55,7 +55,7 @@ export async function run({ p, base, check, out, shots }: Ctx): Promise<void> {
   const view = `${base}view/`;
   const open = async (hash: string, ready = READY) => { await p.goto("about:blank"); await p.goto(view + hash, ready, 30000); await Bun.sleep(150); };
   const text = () => p.ev<string>("document.querySelector('#app').innerText");
-  const codec = await load();
+  const codec = await WebAssembly.compile(CYCLE_LOG_WASM);
 
   /* V3: no SVG attribute "undefined", "NaN" or "null", on any sample, with every chart drawn */
   await p.viewport(390, 16);
@@ -80,7 +80,7 @@ export async function run({ p, base, check, out, shots }: Ctx): Promise<void> {
   check("viewer (V17): every chart fits inside its box and its section at 390 px", !fert.over.length, fert.over.join(", "));
 
   /* V1: a reduced card opened from its link never says "not tracked", "not recorded" or "no entries at all" */
-  const reduced = cardDigits(codec, reducedModel());
+  const reduced = await cardDigits(codec, reducedModel());
   await open(`#shc2:/${reduced}`);
   const rt = await text();
   const panelText = await p.ev<string>("(() => { document.querySelector('.cal [data-i=\"100\"]').click(); return document.getElementById('day').innerText; })()");
@@ -109,8 +109,8 @@ export async function run({ p, base, check, out, shots }: Ctx): Promise<void> {
   /* repeats and disagreements (MODEL.md §8): a card made from site/shared/repeats-record.ts; each day lists every entry the card holds */
   {
     const m = normalize(repeatsModel());
-    const enc = encodeModel(codec, JSON.stringify(m));
-    const b = JSON.parse(decodeCard(codec, enc.bytes).text);
+    const enc = await encodeCodec(codec, m);
+    const b = (await runCodec(codec, enc.bytes)).bundle;
     await open(`#shc2:/${bytesToDigits(pack({ codec: { sha256: CYCLE_LOG_SHA256 }, input: enc.bytes }))}`);
     const code = (r: any) => r.code?.coding?.[0]?.code ?? (r.resourceType === "MedicationStatement" ? "med" : "");
     const LABEL: Record<string, string> = { "menstrual-bleeding": "Bleeding", "72514-3": "Pain, 0–10", symptom: "Symptoms", "8310-5": "Basal temperature", med: "Medications", "85354-9": "Blood pressure" };

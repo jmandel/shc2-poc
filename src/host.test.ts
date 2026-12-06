@@ -3,9 +3,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  callCodecExport,
   CodecError,
   DEFAULT_LIMITS,
+  encodeCodec,
   hex,
+  hexToBytes,
   LIMITS,
   parseDecodedOutput,
   readCodecInfo,
@@ -14,6 +17,7 @@ import {
   validateBundle,
 } from "./host.ts";
 import { loadRegistry, resolve, validateRegistryEntry } from "./registry.ts";
+import { bytesToDigits, digitCountForBytes, qrVersionForBytes, toQr, toViewerQr } from "./transport.ts";
 import { auditWasm } from "./wasm-audit.ts";
 import { runCodecInWorker, runCodecIsolated } from "./worker-host.ts";
 
@@ -559,5 +563,46 @@ describe("Finding #9: registry.ts mandatory sha256 pins", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("encodeCodec, callCodecExport, hexToBytes, and qrVersionForBytes work end-to-end", async () => {
+    // hexToBytes round-trip + validation
+    const sampleBytes = new Uint8Array([0x00, 0x0a, 0x7f, 0xff]);
+    expect(hexToBytes(hex(sampleBytes))).toEqual(sampleBytes);
+    expect(hexToBytes(" 000A7fFF ")).toEqual(sampleBytes);
+    expect(() => hexToBytes("abc")).toThrow(/invalid hex/);
+    expect(() => hexToBytes("zz")).toThrow(/invalid hex/);
+
+    // digitCountForBytes and qrVersionForBytes match bytesToDigits + toQr / toViewerQr
+    for (const n of [0, 1, 6, 7, 8, 50, 250, 1200, 2800]) {
+      const buf = new Uint8Array(n);
+      expect(digitCountForBytes(n)).toBe(bytesToDigits(buf).length);
+      if (n > 0) {
+        expect(qrVersionForBytes(n, { form: "bare" })).toBe(toQr(buf, { ecLevel: "L", maxVersion: 40 }).version);
+        expect(qrVersionForBytes(n, { form: "viewer" })).toBe(toViewerQr(buf, { ecLevel: "L", maxVersion: 40 }).version);
+      }
+    }
+    expect(qrVersionForBytes(5000, { form: "viewer" })).toBeNull();
+
+    // encodeCodec + runCodec round-trip on fhir-generic.wasm (both Uint8Array and pre-compiled WebAssembly.Module)
+    const repoRoot = join(import.meta.dir, "..");
+    const wasmBytes = new Uint8Array(readFileSync(join(repoRoot, "codecs/fhir-generic/fhir-generic.wasm")));
+    const compiled = await WebAssembly.compile(wasmBytes);
+    const bundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", name: [{ family: "HostTest" }] } }],
+    };
+    const enc1 = await encodeCodec(wasmBytes, bundle);
+    const enc2 = await encodeCodec(compiled, JSON.stringify(bundle));
+    expect(enc1.bytes).toEqual(enc2.bytes);
+    const dec = await runCodec(compiled, enc1.bytes);
+    expect(dec.bundle.entry[0].resource.name[0].family).toBe("HostTest");
+
+    // callCodecExport returns raw non-zero status without throwing
+    const bad = await callCodecExport(compiled, "shc_encode", "not-json");
+    expect(bad.status).toBe(1);
+    expect(bad.text.length).toBeGreaterThan(0);
+    await expect(encodeCodec(compiled, "not-json")).rejects.toThrow(CodecError);
   });
 });

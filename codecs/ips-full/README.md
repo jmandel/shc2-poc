@@ -38,7 +38,7 @@
 - **Normative FHIR mapping:** [`MAPPING.md`](MAPPING.md)
 - **Checked test vectors:** [`vectors/`](vectors/)
 - **Sample models:** [`examples/`](examples/)
-- **Host helper & tests:** [`codec-host.ts`](codec-host.ts), [`ips-full.test.ts`](ips-full.test.ts)
+- **Tests:** [`ips-full.test.ts`](ips-full.test.ts)
 - **Rust source:** [`rust/core/src/lib.rs`](rust/core/src/lib.rs), [`rust/core/src/wire.rs`](rust/core/src/wire.rs), [`rust/core/src/bundle.rs`](rust/core/src/bundle.rs), [`rust/wasm/src/lib.rs`](rust/wasm/src/lib.rs)
 
 ## Measured Sample Sizes

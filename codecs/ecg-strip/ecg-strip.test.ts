@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { deflateRawSync } from "node:zlib";
 import { pack, parse } from "../../src/card.ts";
-import { CodecError, hex, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
+import { callCodecExport, CodecError, encodeCodec, hex, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
 import { bytesToDigits, digitsToBytes, toQr, toViewerQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
@@ -20,49 +20,16 @@ import {
 import { BUDGET_STEPS } from "./budget.ts";
 
 const WASM_BYTES = new Uint8Array(await Bun.file(new URL("./ecg-strip.wasm", import.meta.url)).arrayBuffer());
-const WASM_MOD = new WebAssembly.Module(WASM_BYTES);
+const WASM_MOD = await WebAssembly.compile(WASM_BYTES);
 const WASM_SHA256 = await sha256(WASM_BYTES);
 const WASM_SHA256_HEX = hex(WASM_SHA256);
 
 const enc = new TextEncoder();
-const dec = new TextDecoder("utf-8", { fatal: true });
 
-interface RawCallResult {
-  status: number;
-  bytes: Uint8Array;
-  text: string;
-  ms: number;
-}
+const callWasm = (fn: "shc_encode" | "shc_decode", input: Uint8Array | string, maxInputBytes?: number) =>
+  callCodecExport(WASM_MOD, fn, input, maxInputBytes !== undefined ? { maxInputBytes } : undefined);
 
-function callWasm(fn: "shc_encode" | "shc_decode", input: Uint8Array): RawCallResult {
-  const inst = new WebAssembly.Instance(WASM_MOD, {});
-  const ex = inst.exports as {
-    memory: WebAssembly.Memory;
-    shc_alloc: (len: number) => number;
-    shc_encode: (ptr: number, len: number) => number;
-    shc_decode: (ptr: number, len: number) => number;
-  };
-  const t0 = performance.now();
-  const ptr = ex.shc_alloc(input.length) >>> 0;
-  if (ptr === 0) throw new Error("shc_alloc returned 0");
-  new Uint8Array(ex.memory.buffer, ptr, input.length).set(input);
-  const rec = ex[fn](ptr, input.length) >>> 0;
-  const ms = performance.now() - t0;
-  const mem = ex.memory.buffer;
-  const dv = new DataView(mem);
-  const status = dv.getInt32(rec, true);
-  const outPtr = dv.getUint32(rec + 4, true);
-  const outLen = dv.getUint32(rec + 8, true);
-  const bytes = new Uint8Array(mem, outPtr, outLen).slice();
-  const text = fn === "shc_encode" && status === 0 ? "" : dec.decode(bytes);
-  return { status, bytes, text, ms };
-}
-
-function encodeStrip(strip: EcgStripInput): Uint8Array {
-  const res = callWasm("shc_encode", enc.encode(JSON.stringify(strip)));
-  if (res.status !== 0) throw new Error(`shc_encode failed (${res.status}): ${res.text}`);
-  return res.bytes;
-}
+const encodeStrip = async (strip: EcgStripInput): Promise<Uint8Array> => (await encodeCodec(WASM_MOD, strip)).bytes;
 
 const EXAMPLE_IDS = [
   "nsr",
@@ -94,7 +61,7 @@ describe("ecg-strip WASM static audit (CODEC-ABI v0.2)", () => {
   });
 
   test("shc_info() returns exact CODEC-ABI v0.2 metadata from static .rodata", async () => {
-    const info = await readCodecInfo(WASM_BYTES);
+    const info = await readCodecInfo(WASM_MOD);
     expect(info).toEqual({
       abi: "0.2",
       name: "ecg-strip",
@@ -107,12 +74,12 @@ describe("ecg-strip WASM static audit (CODEC-ABI v0.2)", () => {
     });
   });
 
-  test("shc_alloc(0) returns a valid non-zero pointer", () => {
+  test("shc_alloc(0) returns a valid non-zero pointer", async () => {
     const inst = new WebAssembly.Instance(WASM_MOD, {});
     const ex = inst.exports as { shc_alloc: (len: number) => number; shc_decode: (ptr: number, len: number) => number };
     const ptr = ex.shc_alloc(0) >>> 0;
     expect(ptr).toBeGreaterThan(0);
-    const res = callWasm("shc_decode", new Uint8Array(0));
+    const res = await callWasm("shc_decode", new Uint8Array(0));
     expect(res.status).toBe(1);
   });
 });
@@ -126,7 +93,7 @@ describe("8 real open-access PhysioNet ECG rhythm strips (100% lossless round-tr
       expect(validateEcgStrip(strip)).toEqual([]);
 
       // 1. Encode model -> codec bytes
-      const codecBytes = encodeStrip(strip);
+      const codecBytes = await encodeStrip(strip);
       expect(codecBytes.length).toBeGreaterThan(0);
       expect(codecBytes.length).toBeLessThanOrEqual(4096);
 
@@ -153,7 +120,7 @@ describe("8 real open-access PhysioNet ECG rhythm strips (100% lossless round-tr
       }
 
       // 5. Run codec via official host runner
-      const run = await runCodec(WASM_BYTES, parsed.input);
+      const run = await runCodec(WASM_MOD, parsed.input);
       const bundle = run.bundle;
       expect(bundle.resourceType).toBe("Bundle");
       expect(bundle.type).toBe("collection");
@@ -246,8 +213,8 @@ describe("multi-lead, edge cases, and metadata formatting", () => {
         { lead: "MLIII", samples: samplesB },
       ],
     };
-    const encoded = encodeStrip(twoLead);
-    const { bundle } = await runCodec(WASM_BYTES, encoded);
+    const encoded = await encodeStrip(twoLead);
+    const { bundle } = await runCodec(WASM_MOD, encoded);
     expect(bundle.entry.length).toBe(4);
     expect(bundle.entry[2].resource.valueSampledData.data.split(" ").map(Number)).toEqual(samplesA);
     expect(bundle.entry[3].resource.valueSampledData.data.split(" ").map(Number)).toEqual(samplesB);
@@ -264,8 +231,8 @@ describe("multi-lead, edge cases, and metadata formatting", () => {
         samples: Array.from({ length: 120 }, (_, i) => Math.round(Math.sin((i + idx * 7) / 8) * (100 + idx * 20))),
       })),
     };
-    const encoded = encodeStrip(strip);
-    const { bundle } = await runCodec(WASM_BYTES, encoded);
+    const encoded = await encodeStrip(strip);
+    const { bundle } = await runCodec(WASM_MOD, encoded);
     expect(bundle.entry.length).toBe(1 + 12);
     for (let k = 0; k < 12; k++) {
       const obs = bundle.entry[1 + k].resource;
@@ -294,8 +261,8 @@ describe("multi-lead, edge cases, and metadata formatting", () => {
         { lead: "II", samples: [-32768, 32767, -32768, 0, 1, -1, 32767, -32768, 0, 0, 0] },
       ],
     };
-    const enc1 = encodeStrip(extremes);
-    const { bundle: b1 } = await runCodec(WASM_BYTES, enc1);
+    const enc1 = await encodeStrip(extremes);
+    const { bundle: b1 } = await runCodec(WASM_MOD, enc1);
     expect(b1.entry[0].resource.name[0].family).toBe("Álvarez-Łódź");
     expect(b1.entry[0].resource.birthDate).toBe("1840-02-29");
     expect(b1.entry[1].resource.deviceName[0].name).toBe("CardioBox \"Pro\" \\ v2");
@@ -313,8 +280,8 @@ describe("multi-lead, edge cases, and metadata formatting", () => {
       microvoltsPerUnit: 1000,
       leads: [{ lead: "I", samples: [42] }],
     };
-    const enc2 = encodeStrip(minimal);
-    const { bundle: b2 } = await runCodec(WASM_BYTES, enc2);
+    const enc2 = await encodeStrip(minimal);
+    const { bundle: b2 } = await runCodec(WASM_MOD, enc2);
     expect(b2.entry[0].resource).toEqual({ resourceType: "Patient", id: "0" });
     expect(b2.entry[1].resource.valueSampledData.period).toBe(4);
     expect(b2.entry[1].resource.valueSampledData.factor).toBe(1);
@@ -378,8 +345,8 @@ describe("multi-lead, edge cases, and metadata formatting", () => {
       ],
     };
     expect(validateEcgStrip(customStrip)).toEqual([]);
-    const wire = encodeStrip(customStrip);
-    const run = await runCodec(WASM_BYTES, wire);
+    const wire = await encodeStrip(customStrip);
+    const run = await runCodec(WASM_MOD, wire);
     expect(run.shlink).toBeUndefined();
     expect(run.bundle.entry.length).toBe(1 + 6);
 
@@ -420,10 +387,10 @@ describe("multi-lead, edge cases, and metadata formatting", () => {
         label: "Full 24h Holter ECG PDF & 12-lead archive",
       },
     };
-    const wireHybrid = encodeStrip(withShlink);
+    const wireHybrid = await encodeStrip(withShlink);
     expect(wireHybrid[0]! & 0x40).toBe(0x40);
     expect(wireHybrid[0]! & 0x80).toBe(0);
-    const runHybrid = await runCodec(WASM_BYTES, wireHybrid);
+    const runHybrid = await runCodec(WASM_MOD, wireHybrid);
     expect(runHybrid.text.startsWith('{"bundle":{"resourceType":"Bundle"')).toBe(true);
     expect(runHybrid.bundle.entry.length).toBe(3);
     expect(runHybrid.shlink).toEqual({
@@ -447,9 +414,9 @@ describe("multi-lead, edge cases, and metadata formatting", () => {
       },
     };
     expect(validateEcgStrip(shlinkOnly)).toEqual([]);
-    const wireOnly = encodeStrip(shlinkOnly);
+    const wireOnly = await encodeStrip(shlinkOnly);
     expect(wireOnly[0]).toBe(0xc0);
-    const runOnly = await runCodec(WASM_BYTES, wireOnly);
+    const runOnly = await runCodec(WASM_MOD, wireOnly);
     expect(runOnly.text.startsWith('{"shlink":')).toBe(true);
     expect(runOnly.bundle).toBeUndefined();
     expect(runOnly.shlink).toEqual({
@@ -468,8 +435,8 @@ describe("multi-lead, edge cases, and metadata formatting", () => {
         v: null,
       },
     };
-    const wireMin = encodeStrip(shlinkMinimal);
-    const runMin = await runCodec(WASM_BYTES, wireMin);
+    const wireMin = await encodeStrip(shlinkMinimal);
+    const runMin = await runCodec(WASM_MOD, wireMin);
     expect(runMin.bundle).toBeUndefined();
     expect(runMin.shlink).toEqual({
       url: "http://localhost:8080/shl/test",
@@ -488,14 +455,14 @@ describe("6-lead wearable limb ECG (deriveLimbLeads: true -> Einthoven/Goldberge
     expect(strip.leads.map((l) => l.lead)).toEqual(["I", "II"]);
     expect(validateEcgStrip(strip)).toEqual([]);
 
-    const wire = encodeStrip(strip);
+    const wire = await encodeStrip(strip);
     const card = pack({ codec: { sha256: WASM_SHA256 }, input: wire });
     const qrBare = toQr(card, { ecLevel: "L", maxVersion: 40 });
     const qrViewer = toViewerQr(card, { ecLevel: "L", maxVersion: 40 });
     expect(qrBare.version).toBeLessThanOrEqual(25);
     expect(qrViewer.version).toBeLessThanOrEqual(25);
 
-    const run = await runCodec(WASM_BYTES, wire);
+    const run = await runCodec(WASM_MOD, wire);
     const bundle = run.bundle;
     expect(bundle.resourceType).toBe("Bundle");
     expect(bundle.type).toBe("collection");
@@ -556,8 +523,8 @@ describe("6-lead wearable limb ECG (deriveLimbLeads: true -> Einthoven/Goldberge
       expect(r2.changed).toBe(false);
       expect(r2.model).toEqual(r1.model);
       expect((r1.model as EcgStrip).deriveLimbLeads).toBe(true);
-      const stepWire = encodeStrip(r1.model);
-      const stepRun = await runCodec(WASM_BYTES, stepWire);
+      const stepWire = await encodeStrip(r1.model);
+      const stepRun = await runCodec(WASM_MOD, stepWire);
       expect(stepRun.bundle.entry.length).toBe(8);
       cur = r1.model;
     }
@@ -581,8 +548,8 @@ describe("6-lead wearable limb ECG (deriveLimbLeads: true -> Einthoven/Goldberge
         flag: "L",
       },
     };
-    const wire = encodeStrip(strip);
-    const run = await runCodec(WASM_BYTES, wire);
+    const wire = await encodeStrip(strip);
+    const run = await runCodec(WASM_MOD, wire);
     expect(run.shlink?.url).toBe("https://cardiology.example.org/shl/6lead-full");
     // Anonymous Patient (0) + 6 Observations (1..6) = 7 entries
     expect(run.bundle.entry.length).toBe(7);
@@ -607,7 +574,7 @@ describe("6-lead wearable limb ECG (deriveLimbLeads: true -> Einthoven/Goldberge
     }
   });
 
-  test("deriveLimbLeads canonicality & strict refusal of invalid lead combos or wire flags", () => {
+  test("deriveLimbLeads canonicality & strict refusal of invalid lead combos or wire flags", async () => {
     const baseTwoLead: EcgStrip = {
       recordedAt: "2026-04-14T10:00:00Z",
       sampleRateHz: 250,
@@ -619,8 +586,8 @@ describe("6-lead wearable limb ECG (deriveLimbLeads: true -> Einthoven/Goldberge
     };
 
     // deriveLimbLeads: false encodes bit-for-bit identically to omitting deriveLimbLeads
-    const wireOmitted = encodeStrip(baseTwoLead);
-    const wireFalse = encodeStrip({ ...baseTwoLead, deriveLimbLeads: false });
+    const wireOmitted = await encodeStrip(baseTwoLead);
+    const wireFalse = await encodeStrip({ ...baseTwoLead, deriveLimbLeads: false });
     expect(wireFalse).toEqual(wireOmitted);
 
     // Invalid models with deriveLimbLeads
@@ -667,11 +634,11 @@ describe("6-lead wearable limb ECG (deriveLimbLeads: true -> Einthoven/Goldberge
       },
     ];
     for (const m of badDeriveModels) {
-      expect(callWasm("shc_encode", enc.encode(JSON.stringify(m))).status).toBe(1);
+      expect((await callWasm("shc_encode", JSON.stringify(m))).status).toBe(1);
     }
 
     // Wire-level tamper: setting bit 7 on a non-["I","II"] card or reserved bits 6..4 of leads_byte -> MALFORMED (1)
-    const flippedOrderWire = encodeStrip({
+    const flippedOrderWire = await encodeStrip({
       ...baseTwoLead,
       leads: [baseTwoLead.leads[1]!, baseTwoLead.leads[0]!],
     });
@@ -679,44 +646,44 @@ describe("6-lead wearable limb ECG (deriveLimbLeads: true -> Einthoven/Goldberge
     expect(flippedOrderWire[10]).toBe(0x02);
     const badDeriveWire = flippedOrderWire.slice();
     badDeriveWire[10] = 0x82;
-    expect(callWasm("shc_decode", badDeriveWire).status).toBe(1);
+    expect((await callWasm("shc_decode", badDeriveWire)).status).toBe(1);
 
     const badReservedWire = wireOmitted.slice();
     badReservedWire[10] = 0x12;
-    expect(callWasm("shc_decode", badReservedWire).status).toBe(1);
+    expect((await callWasm("shc_decode", badReservedWire)).status).toBe(1);
   });
 });
 
 describe("canonicality, error handling, and fuzz resilience (0 WASM traps)", () => {
   test("rejects non-canonical cards (trailing byte, suboptimal predictor, non-compact timestamp)", async () => {
     const nsr = await loadExample("nsr");
-    const valid = encodeStrip(nsr);
+    const valid = await encodeStrip(nsr);
 
     // 1. Trailing zero byte
     const withTrail = new Uint8Array(valid.length + 1);
     withTrail.set(valid);
-    expect(callWasm("shc_decode", withTrail).status).toBe(1);
+    expect((await callWasm("shc_decode", withTrail)).status).toBe(1);
 
     // 2. Trailing non-zero byte
     withTrail[valid.length] = 0x55;
-    expect(callWasm("shc_decode", withTrail).status).toBe(1);
+    expect((await callWasm("shc_decode", withTrail)).status).toBe(1);
 
     // 3. Unsupported format version bits (version = 1, 2, 3)
     for (const ver of [1, 2, 3]) {
       const badVer = valid.slice();
       badVer[0] = (badVer[0]! & ~0x03) | ver;
-      expect(callWasm("shc_decode", badVer).status).toBe(2);
+      expect((await callWasm("shc_decode", badVer)).status).toBe(2);
     }
 
     // 4. Invalid shlink_only header flags (bit 7 without bit 6, or bit 6 set without shlink payload)
     const badRes = valid.slice();
     badRes[0] |= 0x40;
-    expect(callWasm("shc_decode", badRes).status).toBe(1);
+    expect((await callWasm("shc_decode", badRes)).status).toBe(1);
     const badShlOnly = valid.slice();
     badShlOnly[0] |= 0x80;
-    expect(callWasm("shc_decode", badShlOnly).status).toBe(1);
+    expect((await callWasm("shc_decode", badShlOnly)).status).toBe(1);
     const badShlOnlyWithPat = new Uint8Array([0xc4, 0x00]);
-    expect(callWasm("shc_decode", badShlOnlyWithPat).status).toBe(1);
+    expect((await callWasm("shc_decode", badShlOnlyWithPat)).status).toBe(1);
 
     // 5. Non-compact UTC timestamp (tag 0 with 20-byte ASCII in raw strpool instead of tag 1 + 4-byte epoch)
     const tiny: EcgStrip = {
@@ -725,7 +692,7 @@ describe("canonicality, error handling, and fuzz resilience (0 WASM traps)", () 
       microvoltsPerUnit: 5,
       leads: [{ lead: "I", samples: [0, 0, 0, 0, 0] }],
     };
-    const tinyValid = encodeStrip(tiny);
+    const tinyValid = await encodeStrip(tiny);
     expect(tinyValid[1]).toBe(0); // empty string pool section
     expect(tinyValid[2]).toBe(1); // compact UTC tag
     const nonCompact = new Uint8Array([
@@ -736,7 +703,7 @@ describe("canonicality, error handling, and fuzz resilience (0 WASM traps)", () 
       0, // literal tag instead of compact tag 1
       ...tinyValid.slice(7),
     ]);
-    expect(callWasm("shc_decode", nonCompact).status).toBe(1);
+    expect((await callWasm("shc_decode", nonCompact)).status).toBe(1);
 
     // 6. Extra unconsumed string in pool -> MALFORMED (1)
     const extraStr = new Uint8Array([
@@ -746,14 +713,14 @@ describe("canonicality, error handling, and fuzz resilience (0 WASM traps)", () 
       0,
       ...tinyValid.slice(2),
     ]);
-    expect(callWasm("shc_decode", extraStr).status).toBe(1);
+    expect((await callWasm("shc_decode", extraStr)).status).toBe(1);
 
     // 7. Reserved string pool mode 3 -> UNSUPPORTED (2)
     const badPoolMode = new Uint8Array([tinyValid[0]!, 0b11_000001, 0x00, ...tinyValid.slice(2)]);
-    expect(callWasm("shc_decode", badPoolMode).status).toBe(2);
+    expect((await callWasm("shc_decode", badPoolMode)).status).toBe(2);
   });
 
-  test("rejects invalid models cleanly on shc_encode", () => {
+  test("rejects invalid models cleanly on shc_encode", async () => {
     const base: EcgStrip = {
       recordedAt: "2026-04-12T08:15:00Z",
       sampleRateHz: 250,
@@ -803,14 +770,14 @@ describe("canonicality, error handling, and fuzz resilience (0 WASM traps)", () 
       { patient: { family: "Incomplete" }, shlink: { url: "https://example.org/a", key: "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA" } },
     ];
     for (const m of badModels) {
-      const r = callWasm("shc_encode", enc.encode(JSON.stringify(m)));
+      const r = await callWasm("shc_encode", JSON.stringify(m));
       expect(r.status).toBe(1);
     }
   });
 
   test("truncation, bit-flips, and 500 random fuzz inputs never trap", async () => {
     const stemi = await loadExample("stemi");
-    const valid = encodeStrip(stemi);
+    const valid = await encodeStrip(stemi);
     const packedCard = pack({ codec: { sha256: WASM_SHA256 }, input: valid });
 
     // Every prefix truncation of a packed card is caught by the 2-byte SHA-256 check
@@ -822,7 +789,7 @@ describe("canonicality, error handling, and fuzz resilience (0 WASM traps)", () 
     // a valid canonical encoding of another waveform, its data must differ from stemi)
     const origData = stemi.leads[0]!.samples.join(" ");
     for (let len = 0; len < Math.min(valid.length, 250); len++) {
-      const r = callWasm("shc_decode", valid.subarray(0, len));
+      const r = await callWasm("shc_decode", valid.subarray(0, len));
       expect([0, 1, 2, 3]).toContain(r.status);
       if (r.status === 0) {
         const b = JSON.parse(r.text);
@@ -831,7 +798,7 @@ describe("canonicality, error handling, and fuzz resilience (0 WASM traps)", () 
     }
     // Truncations near end
     for (let len = Math.max(0, valid.length - 60); len < valid.length; len++) {
-      const r = callWasm("shc_decode", valid.subarray(0, len));
+      const r = await callWasm("shc_decode", valid.subarray(0, len));
       expect([0, 1, 2, 3]).toContain(r.status);
       if (r.status === 0) {
         const b = JSON.parse(r.text);
@@ -844,7 +811,7 @@ describe("canonicality, error handling, and fuzz resilience (0 WASM traps)", () 
       const pos = Math.floor((i * valid.length) / 50);
       const mut = valid.slice();
       mut[pos] ^= 1 << (i % 8);
-      const r = callWasm("shc_decode", mut);
+      const r = await callWasm("shc_decode", mut);
       expect([0, 1, 2, 3]).toContain(r.status);
       // If status is 0, it MUST differ from original (or be an exact valid canonical different waveform)
       if (r.status === 0) {
@@ -862,16 +829,16 @@ describe("canonicality, error handling, and fuzz resilience (0 WASM traps)", () 
       const len = nextByte() % 200;
       const buf = new Uint8Array(len);
       for (let i = 0; i < len; i++) buf[i] = nextByte();
-      const r = callWasm("shc_decode", buf);
+      const r = await callWasm("shc_decode", buf);
       expect([1, 2, 3]).toContain(r.status);
     }
 
     // Oversized > 4096 bytes -> LIMIT (3)
     const big = new Uint8Array(4097);
-    expect(callWasm("shc_decode", big).status).toBe(3);
+    expect((await callWasm("shc_decode", big, Infinity)).status).toBe(3);
 
     // Host runCodec rejects invalid input with CodecError
-    await expect(runCodec(WASM_BYTES, new Uint8Array([0xff, 0x00]))).rejects.toBeInstanceOf(CodecError);
+    await expect(runCodec(WASM_MOD, new Uint8Array([0xff, 0x00]))).rejects.toBeInstanceOf(CodecError);
   });
 
   test("0 retired terms across README.md, FORMAT.md, MAPPING.md, and model.d.ts", () => {

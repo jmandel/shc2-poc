@@ -33,7 +33,7 @@ Because `fhir-generic` accepts any valid FHIR `Bundle` (and any valid Zstd level
   - **Zstd + dictionary (default):** Uses `fhir112k.dict` (112 KiB, trained on held-out R4/R5 FHIR packages with zero overlap against this repository's samples) and minimal Zstd framing (`dictIDFlag=0`, `checksumFlag=0`, `contentSizeFlag=0`).
   - **Uncompressed UTF-8 JSON (`compress: "none"`):** Sets the `raw_uncompressed` flag so browsers and constrained issuers can encode cards with zero compression dependencies.
 - **Deep `resource:N` rewriting (`prepare.ts`):** Enabled by default (`preserveIds: false`) to replace verbose UUIDs, server base URLs, and top-level `resource.id` values with compact `resource:0`, `resource:1`, … internal references. Callers that must keep original server URLs or IDs intact can opt out via `preserveIds: true` (declared to hosts via `preserveOriginalIds: true` in `shc_info()`).
-- **Self-contained encode + decode WASM module:** `fhir-generic.wasm` exports `shc_encode`, `shc_decode`, and `shc_info` (`hasEncode: true`), reusing the embedded 112 KiB `fhir112k.dict` for both live Zstd-19 encoding and decoding with zero host imports. TypeScript helpers are also provided in [`encode.ts`](encode.ts) (Bun/Node native Zstd), [`wire.ts`](wire.ts), and [`prepare.ts`](prepare.ts).
+- **Self-contained encode + decode WASM module:** `fhir-generic.wasm` exports `shc_encode`, `shc_decode`, and `shc_info` (`hasEncode: true`), reusing the embedded 112 KiB `fhir112k.dict` for both live Zstd-19 encoding and decoding with zero host imports. Call `encodeCodec` / `runCodec` from [`src/host.ts`](../../src/host.ts) directly against `fhir-generic.wasm`, pairing with [`prepare.ts`](prepare.ts) for optional `resource:N` rewriting.
 
 ## Documentation & Files
 
@@ -42,8 +42,8 @@ Because `fhir-generic` accepts any valid FHIR `Bundle` (and any valid Zstd level
 - **Normative FHIR mapping & `prepareBundle` rules:** [`MAPPING.md`](MAPPING.md)
 - **Checked test vectors:** [`vectors/`](vectors/)
 - **Sample inputs:** [`examples/`](examples/)
-- **Encoders & reference rewriter:** [`encode.ts`](encode.ts), [`wire.ts`](wire.ts), [`prepare.ts`](prepare.ts)
-- **Rust decoder source:** [`rust/core/src/lib.rs`](rust/core/src/lib.rs), [`rust/wasm/src/lib.rs`](rust/wasm/src/lib.rs)
+- **Reference rewriter & WASM host:** [`prepare.ts`](prepare.ts), [`src/host.ts`](../../src/host.ts) (`encodeCodec` / `runCodec`)
+- **Rust encoder/decoder source:** [`rust/core/src/lib.rs`](rust/core/src/lib.rs), [`rust/wasm/src/lib.rs`](rust/wasm/src/lib.rs)
 
 ## Measured Sample Sizes
 

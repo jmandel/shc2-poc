@@ -2,19 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { deflateRawSync } from "node:zlib";
 import { pack, parse, parseEnvelope } from "../../src/card.ts";
-import { CodecError, hex, runCodec } from "../../src/host.ts";
-import { cardBytesFromText } from "../../src/transport.ts";
+import { callCodecExport, CodecError, encodeCodec, hex, hexToBytes, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
+import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
-import {
-  decodeWire,
-  encodeModel,
-  encodeModelJson,
-  loadCodec,
-  readCodecInfo,
-  roundTripCard,
-  ST,
-} from "./codec-host.ts";
 import { fromBundle, toDecodedOutput } from "./model.ts";
 import type {
   CodeableConcept,
@@ -23,16 +14,51 @@ import type {
   PlanType,
   SubscriberRelationship,
 } from "./model.d.ts";
-import { SAMPLES } from "./samples.ts";
 
-const { wasm, module: mod, hash, hashHex } = await loadCodec();
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+const wasm = new Uint8Array(await Bun.file(new URL("./insurance-card.wasm", import.meta.url)).arrayBuffer());
+const mod = await WebAssembly.compile(wasm);
+const hash = await sha256(wasm);
+const hashHex = hex(hash);
 
-function hexToBytes(h: string): Uint8Array {
-  const clean = h.replace(/\s+/g, "");
-  const out = new Uint8Array(clean.length / 2);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-  return out;
+const encodeModel = (model: InsuranceCard) => callCodecExport(mod, "shc_encode", JSON.stringify(model));
+const encodeModelJson = (json: string) => callCodecExport(mod, "shc_encode", json);
+const decodeWire = (wire: Uint8Array) => callCodecExport(mod, "shc_decode", wire);
+
+async function roundTripCard(model: InsuranceCard) {
+  const encRes = await encodeCodec(mod, model);
+  const cardBytes = pack({ codec: { sha256: hash }, input: encRes.bytes });
+  const digits = bytesToDigits(cardBytes);
+  const recoveredCard = digitsToBytes(digits);
+  const parsed = parse(recoveredCard);
+  if (!("sha256" in parsed.codec) || hex(parsed.codec.sha256) !== hashHex) {
+    throw new Error("parsed card SHA-256 mismatch");
+  }
+  const decoded = await runCodec(mod, parsed.input);
+  const qr = toQr(cardBytes, { ecLevel: "L", maxVersion: 40 });
+  return {
+    wireBytes: encRes.bytes,
+    cardBytes,
+    digits,
+    qr,
+    decoded,
+    encodeMs: encRes.milliseconds,
+  };
 }
+
+const SAMPLE_IDS = [
+  "family-ppo-full",
+  "hdhp-hsa-individual",
+  "medicare-advantage-hmo",
+  "minimal-pharmacy-card",
+] as const;
+
+const SAMPLES: { id: (typeof SAMPLE_IDS)[number]; model: InsuranceCard }[] = await Promise.all(
+  SAMPLE_IDS.map(async (id) => ({
+    id,
+    model: (await Bun.file(new URL(`./examples/${id}.json`, import.meta.url)).json()) as InsuranceCard,
+  })),
+);
 
 describe("insurance-card WASM static audit & CODEC-ABI v0.2 compliance", () => {
   test("auditWasm(mode: 'codec') passes with 0 violations, 0 imports, 0 floats, max memory 256 pages", () => {
@@ -53,7 +79,7 @@ describe("insurance-card WASM static audit & CODEC-ABI v0.2 compliance", () => {
   });
 
   test("shc_info() returns exact CODEC-ABI v0.2 metadata", async () => {
-    const info = await readCodecInfo(wasm);
+    const info = await readCodecInfo(mod);
     expect(info).toEqual({
       abi: "0.2",
       name: "insurance-card",
@@ -81,22 +107,17 @@ describe("insurance-card WASM static audit & CODEC-ABI v0.2 compliance", () => {
     expect(manifest.wasmBytes).toBe(wasm.length);
     expect(manifest.declaredMaxMemoryPages).toBe(256);
     expect(manifest.canonical).toBe(true);
-    expect(manifest.shcInfo).toEqual(await readCodecInfo(wasm));
+    expect(manifest.shcInfo).toEqual(await readCodecInfo(mod));
   });
 });
 
 describe("showcase examples: lossless SHA-256 card round-trip & byte-for-byte Bundle parity", () => {
   for (const sample of SAMPLES) {
     test(`${sample.id}: JSON -> shc_encode -> SHA-256 card -> QR digits -> parse -> runCodec`, async () => {
-      const diskModel = await Bun.file(
-        new URL(`./examples/${sample.id}.json`, import.meta.url),
-      ).json();
-      expect(diskModel).toEqual(sample.model);
-
-      const rt = await roundTripCard(wasm, mod, sample.model);
+      const rt = await roundTripCard(sample.model);
 
       // Byte-for-byte match between Rust WASM shc_decode and TS toDecodedOutput().
-      const rawDecode = decodeWire(mod, rt.wireBytes);
+      const rawDecode = await decodeWire(rt.wireBytes);
       expect(rawDecode.status).toBe(ST.OK);
       const expectedJson = JSON.stringify(toDecodedOutput(sample.model));
       expect(rawDecode.text).toBe(expectedJson);
@@ -106,7 +127,7 @@ describe("showcase examples: lossless SHA-256 card round-trip & byte-for-byte Bu
       expect(lifted).toEqual(sample.model);
 
       // Canonical re-encode: encoding the lifted model yields byte-identical wire bytes.
-      const reEncoded = encodeModel(mod, lifted);
+      const reEncoded = await encodeModel(lifted);
       expect(reEncoded.status).toBe(ST.OK);
       expect(reEncoded.bytes).toEqual(rt.wireBytes);
 
@@ -119,7 +140,7 @@ describe("showcase examples: lossless SHA-256 card round-trip & byte-for-byte Bu
 
   test("flagship family-ppo-full stays compact (<= 480 B card) with 4 entries + embedded shlink", async () => {
     const full = SAMPLES[0]!;
-    const rt = await roundTripCard(wasm, mod, full.model);
+    const rt = await roundTripCard(full.model);
     expect(rt.cardBytes.length).toBeLessThanOrEqual(480);
     expect(rt.decoded.bundle.entry.length).toBe(4);
     expect(rt.decoded.bundle.entry[3].resource.resourceType).toBe("InsurancePlan");
@@ -128,7 +149,7 @@ describe("showcase examples: lossless SHA-256 card round-trip & byte-for-byte Bu
 
   test("minimal-pharmacy-card emits 3 entries (no InsurancePlan, no shlink) in <= 140 B", async () => {
     const min = SAMPLES[3]!;
-    const rt = await roundTripCard(wasm, mod, min.model);
+    const rt = await roundTripCard(min.model);
     expect(rt.cardBytes.length).toBeLessThanOrEqual(140);
     expect(rt.decoded.bundle.entry.length).toBe(3);
     expect(rt.decoded.shlink).toBeUndefined();
@@ -151,14 +172,14 @@ describe("checked JSON test vectors in vectors/", () => {
         }
         const input = hexToBytes(vec.inputHex);
         if (vec.expectedStatus === "OK") {
-          const run = await runCodec(wasm, input);
+          const run = await runCodec(mod, input);
           expect(run.bundle).toEqual(vec.expectedBundle);
           if (vec.expectedShlink !== undefined) {
             expect(run.shlink).toEqual(vec.expectedShlink);
           }
           expect(run.bundle.entry.length).toBe(vec.expectedEntries);
         } else {
-          await expect(runCodec(wasm, input)).rejects.toMatchObject({
+          await expect(runCodec(mod, input)).rejects.toMatchObject({
             status: vec.expectedStatus,
           } satisfies Partial<CodecError>);
         }
@@ -168,24 +189,24 @@ describe("checked JSON test vectors in vectors/", () => {
 });
 
 describe("canonical determinism, boundaries, and FHIR mapping edge cases", () => {
-  test("reordering costSharing produces byte-identical canonical wire output", () => {
+  test("reordering costSharing produces byte-identical canonical wire output", async () => {
     const base = SAMPLES[0]!.model;
     const reversed: InsuranceCard = {
       ...base,
       costSharing: [...(base.costSharing ?? [])].reverse(),
     };
-    const e1 = encodeModel(mod, base);
-    const e2 = encodeModel(mod, reversed);
+    const e1 = await encodeModel(base);
+    const e2 = await encodeModel(reversed);
     expect(e1.status).toBe(ST.OK);
     expect(e2.status).toBe(ST.OK);
     expect(e2.bytes).toEqual(e1.bytes);
   });
 
-  test("omitted costSharing and empty costSharing: [] produce identical wire bytes", () => {
+  test("omitted costSharing and empty costSharing: [] produce identical wire bytes", async () => {
     const min = SAMPLES[3]!.model;
     const withEmpty: InsuranceCard = { ...min, costSharing: [] };
-    const e1 = encodeModel(mod, min);
-    const e2 = encodeModel(mod, withEmpty);
+    const e1 = await encodeModel(min);
+    const e2 = await encodeModel(withEmpty);
     expect(e1.status).toBe(ST.OK);
     expect(e2.status).toBe(ST.OK);
     expect(e2.bytes).toEqual(e1.bytes);
@@ -199,7 +220,7 @@ describe("canonical determinism, boundaries, and FHIR mapping edge cases", () =>
         { benefit: "specialist", network: "in-network", kind: "copay-cents", value: 4505 },
       ],
     };
-    const rt1 = await roundTripCard(wasm, mod, copaysOnly);
+    const rt1 = await roundTripCard(copaysOnly);
     expect(rt1.decoded.bundle.entry.length).toBe(3);
     expect(rt1.decoded.bundle.entry[2].resource.costToBeneficiary[0].valueMoney.value).toBe(20.5);
     expect(rt1.decoded.bundle.entry[2].resource.costToBeneficiary[1].valueMoney.value).toBe(45.05);
@@ -212,7 +233,7 @@ describe("canonical determinism, boundaries, and FHIR mapping edge cases", () =>
         { benefit: "deductible-ind", network: "in-network", kind: "amount-dollars", value: 1000 },
       ],
     };
-    const rt2 = await roundTripCard(wasm, mod, withDed);
+    const rt2 = await roundTripCard(withDed);
     expect(rt2.decoded.bundle.entry.length).toBe(4);
     expect(rt2.decoded.bundle.entry[3].resource.resourceType).toBe("InsurancePlan");
   });
@@ -235,7 +256,7 @@ describe("canonical determinism, boundaries, and FHIR mapping edge cases", () =>
         ...SAMPLES[3]!.model,
         planType: pt,
       };
-      const rt = await roundTripCard(wasm, mod, m);
+      const rt = await roundTripCard(m);
       expect(fromBundle(rt.decoded.bundle)).toEqual(m);
     }
 
@@ -284,16 +305,16 @@ describe("canonical determinism, boundaries, and FHIR mapping edge cases", () =>
         flag: "CUSTOM",
       },
     };
-    const rt = await roundTripCard(wasm, mod, extreme);
+    const rt = await roundTripCard(extreme);
     expect(rt.decoded.bundle.entry[3].resource.status).toBe("retired");
     expect(fromBundle(rt.decoded.bundle, rt.decoded.shlink)).toEqual(extreme);
   });
 
-  test("JSON unicode escapes (\\uXXXX and surrogate pairs) parse identically", () => {
+  test("JSON unicode escapes (\\uXXXX and surrogate pairs) parse identically", async () => {
     const escaped = JSON.stringify(SAMPLES[3]!.model).replace("Kenji", "K\\u00e9nji \\ud83e\\ude7a");
-    const enc = encodeModelJson(mod, escaped);
+    const enc = await encodeModelJson(escaped);
     expect(enc.status).toBe(ST.OK);
-    const dec = decodeWire(mod, enc.bytes);
+    const dec = await decodeWire(enc.bytes);
     expect(dec.status).toBe(ST.OK);
     const lifted = fromBundle(JSON.parse(dec.text));
     expect(lifted.member.given[0]).toBe("Kénji 🩺");
@@ -315,8 +336,8 @@ describe("canonical determinism, boundaries, and FHIR mapping edge cases", () =>
           { benefit: "deductible-ind", network: "in-network", kind: "amount-dollars", value: 500 },
         ],
       };
-      const rt = await roundTripCard(wasm, mod, m);
-      const rawDecode = decodeWire(mod, rt.wireBytes);
+      const rt = await roundTripCard(m);
+      const rawDecode = await decodeWire(rt.wireBytes);
       expect(rawDecode.status).toBe(ST.OK);
       expect(rawDecode.text).toBe(JSON.stringify(toDecodedOutput(m)));
       expect(rt.decoded.bundle.entry[2].resource.status).toBe(status);
@@ -340,8 +361,8 @@ describe("canonical determinism, boundaries, and FHIR mapping edge cases", () =>
         ...SAMPLES[3]!.model,
         member: { ...SAMPLES[3]!.model.member, relationship },
       };
-      const rt = await roundTripCard(wasm, mod, m);
-      const rawDecode = decodeWire(mod, rt.wireBytes);
+      const rt = await roundTripCard(m);
+      const rawDecode = await decodeWire(rt.wireBytes);
       expect(rawDecode.text).toBe(JSON.stringify(toDecodedOutput(m)));
       expect(rt.decoded.bundle.entry[2].resource.relationship.coding[0].code).toBe(relationship);
       expect(fromBundle(rt.decoded.bundle)).toEqual(m);
@@ -358,8 +379,8 @@ describe("canonical determinism, boundaries, and FHIR mapping edge cases", () =>
         { benefit: "deductible-ind", network: "other", kind: "amount-dollars", value: 2500 },
       ],
     };
-    const rt = await roundTripCard(wasm, mod, m);
-    const rawDecode = decodeWire(mod, rt.wireBytes);
+    const rt = await roundTripCard(m);
+    const rawDecode = await decodeWire(rt.wireBytes);
     expect(rawDecode.status).toBe(ST.OK);
     expect(rawDecode.text).toBe(JSON.stringify(toDecodedOutput(m)));
     expect(rt.decoded.bundle.entry.length).toBe(4);
@@ -419,8 +440,8 @@ describe("canonical determinism, boundaries, and FHIR mapping edge cases", () =>
       ],
     };
 
-    const rt1 = await roundTripCard(wasm, mod, cardCoded);
-    const raw1 = decodeWire(mod, rt1.wireBytes);
+    const rt1 = await roundTripCard(cardCoded);
+    const raw1 = await decodeWire(rt1.wireBytes);
     expect(raw1.status).toBe(ST.OK);
     expect(raw1.text).toBe(JSON.stringify(toDecodedOutput(cardCoded)));
     // Verify canonical sorting matches reversed input byte-for-byte
@@ -428,7 +449,7 @@ describe("canonical determinism, boundaries, and FHIR mapping edge cases", () =>
       ...cardCoded,
       costSharing: [...cardCoded.costSharing!].reverse(),
     };
-    expect(encodeModel(mod, reversed).bytes).toEqual(rt1.wireBytes);
+    expect((await encodeModel(reversed)).bytes).toEqual(rt1.wireBytes);
     // Verify emitted FHIR CodeableConcepts contain exact user objects with zero synthetic URIs
     const cov1 = rt1.decoded.bundle.entry[2].resource;
     expect(cov1.relationship).toEqual(relCoded);
@@ -442,7 +463,7 @@ describe("canonical determinism, boundaries, and FHIR mapping edge cases", () =>
     expect(otherCat).toBeDefined();
     expect(otherCat.benefit.length).toBe(3); // telehealth (2 networks), tier3Rx (1), labs (1)
     const lifted1 = fromBundle(rt1.decoded.bundle);
-    expect(encodeModel(mod, lifted1).bytes).toEqual(rt1.wireBytes);
+    expect((await encodeModel(lifted1)).bytes).toEqual(rt1.wireBytes);
 
     // Pure text-only escapes on relationship & planType (zero coding array, zero fake URIs)
     const cardTextOnly: InsuranceCard = {
@@ -453,8 +474,8 @@ describe("canonical determinism, boundaries, and FHIR mapping edge cases", () =>
         { benefit: { text: "Ambulance Transport" }, network: "in-network", kind: "copay-cents", value: 15000 },
       ],
     };
-    const rt2 = await roundTripCard(wasm, mod, cardTextOnly);
-    const raw2 = decodeWire(mod, rt2.wireBytes);
+    const rt2 = await roundTripCard(cardTextOnly);
+    const raw2 = await decodeWire(rt2.wireBytes);
     expect(raw2.text).toBe(JSON.stringify(toDecodedOutput(cardTextOnly)));
     expect(rt2.decoded.bundle.entry[2].resource.relationship).toEqual({
       text: "Court-Ordered Dependent",
@@ -465,38 +486,38 @@ describe("canonical determinism, boundaries, and FHIR mapping edge cases", () =>
 });
 
 describe("malformed / corrupted / truncated / fuzz wire inputs: 0 WASM traps", () => {
-  test("empty input returns MALFORMED; version 0 returns MALFORMED; versions 2..15 return UNSUPPORTED", () => {
-    expect(decodeWire(mod, new Uint8Array(0)).status).toBe(ST.MALFORMED);
-    expect(decodeWire(mod, new Uint8Array([0x00, 0x00, 0x00, 0x00])).status).toBe(ST.MALFORMED);
+  test("empty input returns MALFORMED; version 0 returns MALFORMED; versions 2..15 return UNSUPPORTED", async () => {
+    expect((await decodeWire(new Uint8Array(0))).status).toBe(ST.MALFORMED);
+    expect((await decodeWire(new Uint8Array([0x00, 0x00, 0x00, 0x00]))).status).toBe(ST.MALFORMED);
     for (let v = 2; v <= 15; v++) {
-      expect(decodeWire(mod, new Uint8Array([v << 4, 0, 0, 0])).status).toBe(ST.UNSUPPORTED);
+      expect((await decodeWire(new Uint8Array([v << 4, 0, 0, 0]))).status).toBe(ST.UNSUPPORTED);
     }
   });
 
-  test("every truncated prefix of every encoded showcase example returns MALFORMED", () => {
+  test("every truncated prefix of every encoded showcase example returns MALFORMED", async () => {
     for (const sample of SAMPLES) {
-      const wire = encodeModel(mod, sample.model).bytes;
+      const wire = (await encodeModel(sample.model)).bytes;
       for (let len = 0; len < wire.length; len++) {
-        const res = decodeWire(mod, wire.subarray(0, len));
+        const res = await decodeWire(wire.subarray(0, len));
         expect(res.status).toBe(ST.MALFORMED);
       }
     }
   });
 
-  test("single-bit flips across minimal-pharmacy-card never trap and never produce non-canonical acceptance", () => {
-    const wire = encodeModel(mod, SAMPLES[3]!.model).bytes;
+  test("single-bit flips across minimal-pharmacy-card never trap and never produce non-canonical acceptance", async () => {
+    const wire = (await encodeModel(SAMPLES[3]!.model)).bytes;
     for (let byteIdx = 0; byteIdx < wire.length; byteIdx++) {
       for (let bit = 0; bit < 8; bit++) {
         const flipped = wire.slice();
         flipped[byteIdx] ^= 1 << bit;
-        const res = decodeWire(mod, flipped);
+        const res = await decodeWire(flipped);
         expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
         if (res.status === ST.OK) {
           const parsed = JSON.parse(res.text);
           const lifted = parsed.bundle
             ? fromBundle(parsed.bundle, parsed.shlink)
             : fromBundle(parsed);
-          const re = encodeModel(mod, lifted);
+          const re = await encodeModel(lifted);
           expect(re.status).toBe(ST.OK);
           expect(re.bytes).toEqual(flipped);
         }
@@ -504,22 +525,22 @@ describe("malformed / corrupted / truncated / fuzz wire inputs: 0 WASM traps", (
     }
   });
 
-  test("extra trailing byte and non-zero trailing padding bits return MALFORMED", () => {
-    const wire = encodeModel(mod, SAMPLES[3]!.model).bytes;
+  test("extra trailing byte and non-zero trailing padding bits return MALFORMED", async () => {
+    const wire = (await encodeModel(SAMPLES[3]!.model)).bytes;
     const extended = new Uint8Array(wire.length + 1);
     extended.set(wire);
-    expect(decodeWire(mod, extended).status).toBe(ST.MALFORMED);
+    expect((await decodeWire(extended)).status).toBe(ST.MALFORMED);
 
     // Non-zero low padding bit on a card with known trailing pad bits
     const tampered = wire.slice();
     tampered[tampered.length - 1] ^= 0x01;
     // Flipping the last bit must either fail or (if it's a live payload bit) re-encode canonically
-    const r = decodeWire(mod, tampered);
+    const r = await decodeWire(tampered);
     expect([ST.OK, ST.MALFORMED]).toContain(r.status);
   });
 
-  test("card checksum detects single-bit corruption before codec runs", () => {
-    const wire = encodeModel(mod, SAMPLES[0]!.model).bytes;
+  test("card checksum detects single-bit corruption before codec runs", async () => {
+    const wire = (await encodeModel(SAMPLES[0]!.model)).bytes;
     const card = pack({ codec: { sha256: hash }, input: wire });
     for (const idx of [0, 12, 33, card.length - 1]) {
       const bad = card.slice();
@@ -528,7 +549,7 @@ describe("malformed / corrupted / truncated / fuzz wire inputs: 0 WASM traps", (
     }
   });
 
-  test("500 deterministic pseudo-random fuzz inputs never trap and maintain canonicality if accepted", () => {
+  test("500 deterministic pseudo-random fuzz inputs never trap and maintain canonicality if accepted", async () => {
     let seed = 0x8a4c_71d5;
     const nextByte = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -539,14 +560,14 @@ describe("malformed / corrupted / truncated / fuzz wire inputs: 0 WASM traps", (
       const bytes = new Uint8Array(len);
       for (let j = 0; j < len; j++) bytes[j] = nextByte();
       if (len > 0 && (i & 1) === 0) bytes[0] = (bytes[0]! & 0x0f) | 0x10;
-      const res = decodeWire(mod, bytes);
+      const res = await decodeWire(bytes);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
       if (res.status === ST.OK) {
         const parsed = JSON.parse(res.text);
         const lifted = parsed.bundle
           ? fromBundle(parsed.bundle, parsed.shlink)
           : fromBundle(parsed);
-        const re = encodeModel(mod, lifted);
+        const re = await encodeModel(lifted);
         expect(re.status).toBe(ST.OK);
         expect(re.bytes).toEqual(bytes);
       }
@@ -692,8 +713,8 @@ describe("shc_encode strict validation (never silently drops or approximates)", 
   ];
 
   for (const [label, json] of badJsons) {
-    test(`rejects ${label}`, () => {
-      const res = encodeModelJson(mod, json);
+    test(`rejects ${label}`, async () => {
+      const res = await encodeModelJson(json);
       expect([ST.MALFORMED, ST.LIMIT]).toContain(res.status);
     });
   }
@@ -712,7 +733,7 @@ describe("benchmark summary table", () => {
   test("prints exact byte comparison table and WASM stats", async () => {
     const rows = [];
     for (const s of SAMPLES) {
-      const rt = await roundTripCard(wasm, mod, s.model);
+      const rt = await roundTripCard(s.model);
       const bundleJson = JSON.stringify(rt.decoded.bundle);
       const fhirBytes = new TextEncoder().encode(bundleJson).length;
       const deflateBytes = deflateRawSync(bundleJson, { level: 9 }).length;

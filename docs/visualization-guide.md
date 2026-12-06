@@ -260,7 +260,7 @@ registerPlugin(bpLogPlugin);
 
 ## 6. Verification Checklist
 
-Before merging any clinical visualization plugin, verify all three layers (note: when testing directly against a codec's `codec-host.ts` outside `viewer/src/load.ts`, hybrid cards with an embedded SMART Health Link decode to `{ bundle, shlink }` rather than a bare `Bundle`—unwrap `decoded.bundle ?? decoded` before passing to `canRender`):
+Before merging any clinical visualization plugin, verify all three layers (note: when testing directly via `runCodec()` in `src/host.ts` outside `viewer/src/load.ts`, summary-with-link cards decode to `{ bundle, shlink, ... }`—pass `decoded.bundle` to `canRender`):
 
 ### Automated Unit Tests (`bun test viewer/test/renderers.test.ts`)
 

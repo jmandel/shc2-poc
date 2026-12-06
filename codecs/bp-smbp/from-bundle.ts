@@ -4,7 +4,9 @@
 
 import {
   buildBundleRefMap,
+  checkExactStatus,
   checkResourceNarrative,
+  checkResourceSubject,
   chooseDominantOffsetMinutes,
   codeableConceptLabel,
   extractCodeableConcept,
@@ -16,10 +18,12 @@ import {
   hasCoding,
   isFhirBundle,
   isRecord,
+  isResourceSubjectValid,
   parseFhirTimestamp,
   recordStructuralMeta,
   sanitizeText,
   summarizeResource,
+  validateSinglePatientScope,
   type FhirResource,
   type FromBundleIgnoredItem,
   type FromBundleProcessor,
@@ -257,6 +261,9 @@ export function canProjectBpBundle(bundle: unknown): number {
     return 0;
   }
   const refMap = buildBundleRefMap(bundle);
+  const scope = validateSinglePatientScope(refMap);
+  if (!scope.ok) return 0;
+
   let bpReadings = 0;
   let derivedBp = 0;
   let hasIpsComp = false;
@@ -266,8 +273,11 @@ export function canProjectBpBundle(bundle: unknown): number {
     if (e.resourceType === "Composition" && hasCoding(e.resource.type, ["60591-5"])) {
       hasIpsComp = true;
     } else if (e.resourceType === "Observation") {
-      if (isRawBpReading(e.resource)) bpReadings++;
-      else if (isDerivedBpSummary(e.resource)) derivedBp++;
+      if (isRawBpReading(e.resource)) {
+        if (e.resource.status === "final" && isResourceSubjectValid(e.resource, refMap, scope)) {
+          bpReadings++;
+        }
+      } else if (isDerivedBpSummary(e.resource)) derivedBp++;
       else if (!isStandaloneHrObs(e.resource)) otherClinical++;
     } else if (
       e.resourceType !== "Patient" &&
@@ -308,14 +318,20 @@ export function fromBundle(bundle: unknown): FromBundleResult<BpSmbpRecord> {
   }
 
   const refMap = buildBundleRefMap(bundle);
+  const scope = validateSinglePatientScope(refMap);
+  if (!scope.ok) {
+    throw new Error(scope.reason);
+  }
+
   const sourceEntries = Array.isArray(bundle.entry) ? bundle.entry.length : 0;
   const clinicalUnmapped: FromBundleUnmappedItem[] = [];
   const structuralIgnored: FromBundleIgnoredItem[] = [];
   const mappedEntries = new Set<number>();
+  const skippedEntries = new Set<number>();
 
   // 1. Patient (optional; omit when empty)
   let patient: BpPatient | undefined;
-  const patEntry = refMap.entries.find((e) => e.resourceType === "Patient");
+  const patEntry = scope.primaryPatient;
   if (patEntry) {
     const pRes = patEntry.resource;
     mappedEntries.add(patEntry.entryIndex);
@@ -359,6 +375,12 @@ export function fromBundle(bundle: unknown): FromBundleResult<BpSmbpRecord> {
     }
 
     if (isStandaloneHrObs(res)) {
+      const subjectOk = checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped);
+      const statusOk = checkExactStatus(res, e.entryIndex, "status", "final", "bp-smbp", clinicalUnmapped);
+      if (!subjectOk || !statusOk) {
+        skippedEntries.add(e.entryIndex);
+        continue;
+      }
       const parsedTs = parseFhirTimestamp(res.effectiveDateTime);
       const val = isRecord(res.valueQuantity) && typeof res.valueQuantity.value === "number"
         ? Math.round(res.valueQuantity.value)
@@ -373,6 +395,13 @@ export function fromBundle(bundle: unknown): FromBundleResult<BpSmbpRecord> {
     }
 
     if (!isRawBpReading(res)) continue;
+
+    const subjectOk = checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped);
+    const statusOk = checkExactStatus(res, e.entryIndex, "status", "final", "bp-smbp", clinicalUnmapped);
+    if (!subjectOk || !statusOk) {
+      skippedEntries.add(e.entryIndex);
+      continue;
+    }
 
     const parsedTs = parseFhirTimestamp(res.effectiveDateTime);
     if (!parsedTs) {
@@ -470,7 +499,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<BpSmbpRecord> {
   }
 
   if (rawReadings.length === 0) {
-    throw new Error("Bundle contains no valid blood pressure readings for bp-smbp");
+    throw new Error("Bundle contains no valid finalized blood pressure readings for bp-smbp");
   }
 
   // 3. Attach matching-timestamp standalone HR Observations to BP readings lacking an HR component
@@ -505,6 +534,12 @@ export function fromBundle(bundle: unknown): FromBundleResult<BpSmbpRecord> {
   let targetBp: BpTarget | undefined;
   for (const e of refMap.entries) {
     if (e.resourceType !== "Goal") continue;
+    const subjectOk = checkResourceSubject(e.resource, e.entryIndex, refMap, scope, clinicalUnmapped);
+    const statusOk = checkExactStatus(e.resource, e.entryIndex, "lifecycleStatus", "active", "bp-smbp", clinicalUnmapped);
+    if (!subjectOk || !statusOk) {
+      skippedEntries.add(e.entryIndex);
+      continue;
+    }
     const extracted = extractGoalTarget(e.resource);
     if (extracted.target) {
       if (!targetBp) {
@@ -635,7 +670,12 @@ export function fromBundle(bundle: unknown): FromBundleResult<BpSmbpRecord> {
   );
 
   for (const e of refMap.entries) {
-    if (mappedEntries.has(e.entryIndex) || ignoredEntryIndices.has(e.entryIndex) || reportedUnmappedIndices.has(e.entryIndex)) {
+    if (
+      mappedEntries.has(e.entryIndex) ||
+      skippedEntries.has(e.entryIndex) ||
+      ignoredEntryIndices.has(e.entryIndex) ||
+      reportedUnmappedIndices.has(e.entryIndex)
+    ) {
       continue;
     }
     checkResourceNarrative(e.resource, e.entryIndex, clinicalUnmapped, structuralIgnored);

@@ -3,34 +3,31 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   buildBundleRefMap,
+  checkExactStatus,
   checkResourceNarrative,
+  checkResourceSubject,
   recordStructuralMeta,
+  validateSinglePatientScope,
   type FromBundleIgnoredItem,
   type FromBundleUnmappedItem,
 } from "./from-bundle.ts";
 import { IPS_FROM_BUNDLE } from "../codecs/ips-full/from-bundle.ts";
 import { BP_SMBP_FROM_BUNDLE } from "../codecs/bp-smbp/from-bundle.ts";
 import { CGM_AGP_FROM_BUNDLE } from "../codecs/cgm-agp/from-bundle.ts";
-import {
-  decodePayload as decodeIps,
-  encodeModel as encodeIps,
-  loadModule as loadIpsModule,
-  ST as IPS_ST,
-} from "../codecs/ips-full/codec-host.ts";
-import {
-  decodeInput as decodeBp,
-  encodeModel as encodeBp,
-  loadModule as loadBpModule,
-  ST as BP_ST,
-} from "../codecs/bp-smbp/codec-host.ts";
-import {
-  decodeInput as decodeCgm,
-  encodeModel as encodeCgm,
-  loadModule as loadCgmModule,
-  ST as CGM_ST,
-} from "../codecs/cgm-agp/codec-host.ts";
+import { encodeCodec, runCodec } from "./host.ts";
 
 const REPO_ROOT = join(import.meta.dir, "..");
+const wasmModCache = new Map<string, Promise<WebAssembly.Module>>();
+
+function loadCodecModule(codecName: string): Promise<WebAssembly.Module> {
+  let mod = wasmModCache.get(codecName);
+  if (!mod) {
+    const wasm = new Uint8Array(readFileSync(join(REPO_ROOT, "codecs", codecName, `${codecName}.wasm`)));
+    mod = WebAssembly.compile(wasm);
+    wasmModCache.set(codecName, mod);
+  }
+  return mod;
+}
 
 function loadJson(relPath: string): any {
   return JSON.parse(readFileSync(join(REPO_ROOT, relPath), "utf8"));
@@ -162,7 +159,7 @@ describe("shared from-bundle helpers", () => {
 
 describe("ips-full fromBundle processor", () => {
   test("round-trips decoded FHIR Bundles from real ips-full examples through ips-full.wasm", async () => {
-    const mod = await loadIpsModule();
+    const mod = await loadCodecModule("ips-full");
     const examples = [
       "codecs/ips-full/examples/ed-trauma-transfer.model.json",
       "codecs/ips-full/examples/epatient-dave.model.json",
@@ -172,12 +169,10 @@ describe("ips-full fromBundle processor", () => {
 
     for (const relPath of examples) {
       const origModel = loadJson(relPath);
-      const enc1 = encodeIps(mod, origModel);
-      expect(enc1.status).toBe(IPS_ST.OK);
+      const enc1 = await encodeCodec(mod, origModel);
 
-      const dec1 = decodeIps(mod, enc1.bytes);
-      expect(dec1.status).toBe(IPS_ST.OK);
-      const bundle = dec1.json;
+      const dec1 = await runCodec(mod, enc1.bytes, { readInfo: false });
+      const bundle = dec1.bundle!;
       const snapshot = JSON.stringify(bundle);
 
       expect(IPS_FROM_BUNDLE.canProject(bundle)).toBeGreaterThanOrEqual(90);
@@ -188,17 +183,15 @@ describe("ips-full fromBundle processor", () => {
       expect(projected.clinicalUnmapped).toEqual([]);
       expect(projected.mappedEntries).toBe(projected.sourceEntries);
 
-      const enc2 = encodeIps(mod, projected.model);
-      expect(enc2.status).toBe(IPS_ST.OK);
+      const enc2 = await encodeCodec(mod, projected.model);
 
-      const dec2 = decodeIps(mod, enc2.bytes);
-      expect(dec2.status).toBe(IPS_ST.OK);
-      expect(dec2.json.entry.length).toBe(bundle.entry.length);
+      const dec2 = await runCodec(mod, enc2.bytes, { readInfo: false });
+      expect(dec2.bundle!.entry.length).toBe(bundle.entry.length);
     }
   });
 
   test("handles messy real-world IPS Bundle: on-hold meds, medicationReference, absent-unknown allergy, narratives, and unmapped resources", async () => {
-    const mod = await loadIpsModule();
+    const mod = await loadCodecModule("ips-full");
     const messyIpsBundle = {
       resourceType: "Bundle",
       type: "document",
@@ -399,14 +392,13 @@ describe("ips-full fromBundle processor", () => {
     expect(model.allergies?.[0]?.code.coding?.[0]?.code).toBe("no-allergy-info");
 
     // WASM shc_encode MUST succeed with status 0
-    const enc = encodeIps(mod, res.model);
-    expect(enc.status).toBe(IPS_ST.OK);
-    const dec = decodeIps(mod, enc.bytes);
-    expect(dec.status).toBe(IPS_ST.OK);
+    const enc = await encodeCodec(mod, res.model);
+    const dec = await runCodec(mod, enc.bytes, { readInfo: false });
+    expect(dec.bundle?.resourceType).toBe("Bundle");
   });
 
   test("stress test 1 (HL7 Official IPS IG style): urn:uuid, Practitioner+Organization author & custodian, multi-coding Medication, hasMember panel + BP component[], valueCodeableConcept, AllergyIntolerance without clinicalStatus", async () => {
-    const mod = await loadIpsModule();
+    const mod = await loadCodecModule("ips-full");
     const hl7IpsBundle = {
       resourceType: "Bundle",
       id: "IPS-examples-Bundle-01-stress",
@@ -690,16 +682,14 @@ describe("ips-full fromBundle processor", () => {
     expect(model.pregnancy?.[1]?.valueString).toBe("2026-10-20");
 
     // Real ips-full.wasm round-trip
-    const enc = encodeIps(mod, res.model);
-    expect(enc.status).toBe(IPS_ST.OK);
-    const dec = decodeIps(mod, enc.bytes);
-    expect(dec.status).toBe(IPS_ST.OK);
-    expect(dec.json.resourceType).toBe("Bundle");
-    expect(dec.json.type).toBe("document");
+    const enc = await encodeCodec(mod, res.model);
+    const dec = await runCodec(mod, enc.bytes, { readInfo: false });
+    expect(dec.bundle!.resourceType).toBe("Bundle");
+    expect(dec.bundle!.type).toBe("document");
   });
 
   test("stress test 2 (EU eHDSI / MyHealth@EU IPS style): diacritics, ATC, ICD-10 WHO, Device+UDI, Procedure performedPeriod, Condition onsetAge/onsetString, MedicationStatement missing status, comparator lab", async () => {
-    const mod = await loadIpsModule();
+    const mod = await loadCodecModule("ips-full");
     const euIpsBundle = {
       resourceType: "Bundle",
       type: "document",
@@ -896,17 +886,15 @@ describe("ips-full fromBundle processor", () => {
     expect(res.clinicalUnmapped.some((u) => u.path === "valueQuantity.comparator")).toBe(true);
 
     // Real ips-full.wasm round-trip preserves UTF-8 diacritics verbatim
-    const enc = encodeIps(mod, res.model);
-    expect(enc.status).toBe(IPS_ST.OK);
-    const dec = decodeIps(mod, enc.bytes);
-    expect(dec.status).toBe(IPS_ST.OK);
-    const patDec = dec.json.entry.find((e: any) => e.resource?.resourceType === "Patient")?.resource;
+    const enc = await encodeCodec(mod, res.model);
+    const dec = await runCodec(mod, enc.bytes, { readInfo: false });
+    const patDec = dec.bundle!.entry.find((e: any) => e.resource?.resourceType === "Patient")?.resource;
     expect(patDec.name[0].family).toBe("García-López");
     expect(patDec.name[0].given).toEqual(["José", "María"]);
   });
 
   test("stress test 3 (Canadian PS-CA / US Core messy EHR style): RESTful fullUrls, MedicationRequest PRN + oversized note truncation, Immunization CVX+lot, Consent+Flag, additional/extensions narratives, and unsupported Goal/Encounter/DocumentReference/CarePlan", async () => {
-    const mod = await loadIpsModule();
+    const mod = await loadCodecModule("ips-full");
     const longNote = "Patient instructed to hold dose 48 hours prior to contrast CT; ".repeat(12).trim(); // > 512 UTF-8 bytes
     const caUsIpsBundle = {
       resourceType: "Bundle",
@@ -1113,14 +1101,13 @@ describe("ips-full fromBundle processor", () => {
     }
 
     // Real ips-full.wasm round-trip succeeds without rejecting anything
-    const enc = encodeIps(mod, res.model);
-    expect(enc.status).toBe(IPS_ST.OK);
-    const dec = decodeIps(mod, enc.bytes);
-    expect(dec.status).toBe(IPS_ST.OK);
+    const enc = await encodeCodec(mod, res.model);
+    const dec = await runCodec(mod, enc.bytes, { readInfo: false });
+    expect(dec.bundle?.resourceType).toBe("Bundle");
   });
 
   test("stress test 4 (Minimal / Edge-case IPS Bundle): missing Patient.gender, missing Composition.author, empty sections with emptyReason, no-known-allergies, duplicate codings, valueString lab + referenceRange", async () => {
-    const mod = await loadIpsModule();
+    const mod = await loadCodecModule("ips-full");
     const oversizedVal = "Moderate polymorphonuclear leukocytes seen; ".repeat(15).trim(); // > 512 UTF-8 bytes
     const minimalEdgeBundle = {
       resourceType: "Bundle",
@@ -1239,17 +1226,15 @@ describe("ips-full fromBundle processor", () => {
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Observation" && u.path === "referenceRange" && u.summary === "No organisms seen")).toBe(true);
 
     // Real ips-full.wasm round-trip succeeds
-    const enc = encodeIps(mod, res.model);
-    expect(enc.status).toBe(IPS_ST.OK);
-    const dec = decodeIps(mod, enc.bytes);
-    expect(dec.status).toBe(IPS_ST.OK);
-    expect(dec.json.resourceType).toBe("Bundle");
+    const enc = await encodeCodec(mod, res.model);
+    const dec = await runCodec(mod, enc.bytes, { readInfo: false });
+    expect(dec.bundle!.resourceType).toBe("Bundle");
   });
 });
 
 describe("bp-smbp fromBundle processor", () => {
   test("round-trips decoded FHIR Bundles from real bp-smbp examples through bp-smbp.wasm", async () => {
-    const mod = await loadBpModule();
+    const mod = await loadCodecModule("bp-smbp");
     const examples = [
       "codecs/bp-smbp/examples/minimal-7d.json",
       "codecs/bp-smbp/examples/controlled-30d.json",
@@ -1259,15 +1244,11 @@ describe("bp-smbp fromBundle processor", () => {
     for (const relPath of examples) {
       const origModel = loadJson(relPath);
       const { shlink: _shlink, ...clinicalOnly } = origModel;
-      const enc1 = encodeBp(mod, JSON.stringify(origModel));
-      expect(enc1.status).toBe(BP_ST.OK);
-      const encClinical = encodeBp(mod, JSON.stringify(clinicalOnly));
-      expect(encClinical.status).toBe(BP_ST.OK);
+      const enc1 = await encodeCodec(mod, origModel);
+      const encClinical = await encodeCodec(mod, clinicalOnly);
 
-      const dec1 = decodeBp(mod, enc1.bytes);
-      expect(dec1.status).toBe(BP_ST.OK);
-      const decoded = JSON.parse(dec1.text);
-      const bundle = decoded.resourceType === "Bundle" ? decoded : decoded.bundle;
+      const dec1 = await runCodec(mod, enc1.bytes, { readInfo: false });
+      const bundle = dec1.bundle!;
       const snapshot = JSON.stringify(bundle);
 
       expect(BP_SMBP_FROM_BUNDLE.canProject(bundle)).toBeGreaterThanOrEqual(90);
@@ -1280,14 +1261,13 @@ describe("bp-smbp fromBundle processor", () => {
       expect(projected.structuralIgnored.some((i) => i.reason.includes("Derived BP summary"))).toBe(true);
       expect(projected.model.readings.length).toBe(origModel.readings.length);
 
-      const enc2 = encodeBp(mod, JSON.stringify(projected.model));
-      expect(enc2.status).toBe(BP_ST.OK);
+      const enc2 = await encodeCodec(mod, projected.model);
       expect(enc2.bytes.length).toBe(encClinical.bytes.length);
     }
   });
 
   test("handles messy US Core BP Bundle with standing posture, standalone HR, Goal, additional narrative, and unmapped Condition", async () => {
-    const mod = await loadBpModule();
+    const mod = await loadCodecModule("bp-smbp");
     const messyBpBundle = {
       resourceType: "Bundle",
       type: "collection",
@@ -1349,6 +1329,7 @@ describe("bp-smbp fromBundle processor", () => {
             status: "final",
             text: { status: "additional", div: "<div>Felt lightheaded upon standing.</div>" },
             code: { coding: [{ system: "http://loinc.org", code: "85354-9" }] },
+            subject: { reference: "urn:uuid:pat-bp" },
             effectiveDateTime: "2026-04-02T08:05:00-05:00",
             device: { reference: "urn:uuid:dev-bp" },
             bodySite: { coding: [{ system: "http://snomed.info/sct", code: "368208006", display: "Left upper arm" }] },
@@ -1368,6 +1349,7 @@ describe("bp-smbp fromBundle processor", () => {
             resourceType: "Observation",
             status: "final",
             code: { coding: [{ system: "http://loinc.org", code: "55284-4" }] },
+            subject: { reference: "urn:uuid:pat-bp" },
             effectiveDateTime: "2026-04-01T08:00:00-05:00",
             bodySite: { coding: [{ system: "http://snomed.info/sct", code: "368208006" }] },
             component: [
@@ -1383,6 +1365,7 @@ describe("bp-smbp fromBundle processor", () => {
             resourceType: "Observation",
             status: "final",
             code: { coding: [{ system: "http://loinc.org", code: "8867-4", display: "Heart rate" }] },
+            subject: { reference: "urn:uuid:pat-bp" },
             effectiveDateTime: "2026-04-01T08:00:00-05:00",
             valueQuantity: { value: 66, unit: "/min" },
           },
@@ -1391,6 +1374,7 @@ describe("bp-smbp fromBundle processor", () => {
           fullUrl: "urn:uuid:cond-extra",
           resource: {
             resourceType: "Condition",
+            subject: { reference: "urn:uuid:pat-bp" },
             code: { text: "Essential hypertension" },
           },
         },
@@ -1422,14 +1406,14 @@ describe("bp-smbp fromBundle processor", () => {
       ),
     ).toBe(true);
 
-    const enc = encodeBp(mod, JSON.stringify(res.model));
-    expect(enc.status).toBe(BP_ST.OK);
+    const enc = await encodeCodec(mod, res.model);
+    expect(enc.bytes.length).toBeGreaterThan(0);
   });
 });
 
 describe("cgm-agp fromBundle processor", () => {
   test("round-trips decoded FHIR Bundles from real cgm-agp examples through cgm-agp.wasm", async () => {
-    const mod = await loadCgmModule();
+    const mod = await loadCodecModule("cgm-agp");
     const examples = [
       "codecs/cgm-agp/examples/clinic-3d-compact.json",
       "codecs/cgm-agp/examples/libre-7d-exact.json",
@@ -1437,12 +1421,10 @@ describe("cgm-agp fromBundle processor", () => {
 
     for (const relPath of examples) {
       const origModel = loadJson(relPath);
-      const enc1 = encodeCgm(mod, JSON.stringify(origModel));
-      expect(enc1.status).toBe(CGM_ST.OK);
+      const enc1 = await encodeCodec(mod, origModel);
 
-      const dec1 = decodeCgm(mod, enc1.bytes);
-      expect(dec1.status).toBe(CGM_ST.OK);
-      const bundle = JSON.parse(dec1.text);
+      const dec1 = await runCodec(mod, enc1.bytes, { readInfo: false });
+      const bundle = dec1.bundle!;
       const snapshot = JSON.stringify(bundle);
 
       expect(CGM_AGP_FROM_BUNDLE.canProject(bundle)).toBeGreaterThanOrEqual(90);
@@ -1460,14 +1442,13 @@ describe("cgm-agp fromBundle processor", () => {
       expect(projected.model.readings.length).toBe(origModel.readings.length);
       expect(projected.model.nominalIntervalMin).toBe(origModel.nominalIntervalMin);
 
-      const enc2 = encodeCgm(mod, JSON.stringify(projected.model));
-      expect(enc2.status).toBe(CGM_ST.OK);
+      const enc2 = await encodeCodec(mod, projected.model);
       expect(Buffer.from(enc2.bytes).equals(Buffer.from(enc1.bytes))).toBe(true);
     }
   });
 
   test("handles messy HL7 CGM IG Bundle: mg/dL + mmol/L conversion, AGP summaries, additional narrative, and unmapped MedicationRequest", async () => {
-    const mod = await loadCgmModule();
+    const mod = await loadCodecModule("cgm-agp");
     const messyCgmBundle = {
       resourceType: "Bundle",
       type: "collection",
@@ -1514,6 +1495,7 @@ describe("cgm-agp fromBundle processor", () => {
             resourceType: "Observation",
             status: "final",
             code: { coding: [{ system: "http://loinc.org", code: "14745-4" }] },
+            subject: { reference: "urn:uuid:pat-cgm" },
             effectiveDateTime: "2026-04-01T08:15:00Z",
             valueQuantity: { value: 7.0, unit: "mmol/L", code: "mmol/L" }, // 7.0 * 18.0182 = 126
           },
@@ -1525,6 +1507,7 @@ describe("cgm-agp fromBundle processor", () => {
             status: "final",
             text: { status: "additional", div: "<div>Post-breakfast rise noted by patient.</div>" },
             code: { coding: [{ system: "http://loinc.org", code: "99504-3" }] },
+            subject: { reference: "urn:uuid:pat-cgm" },
             effectiveDateTime: "2026-04-01T08:00:00Z",
             device: { reference: "urn:uuid:dev-cgm" },
             valueQuantity: { value: 108, unit: "mg/dL", code: "mg/dL" },
@@ -1536,6 +1519,7 @@ describe("cgm-agp fromBundle processor", () => {
             resourceType: "Observation",
             status: "final",
             code: { coding: [{ system: "http://loinc.org", code: "15074-8" }] },
+            subject: { reference: "urn:uuid:pat-cgm" },
             effectiveDateTime: "2026-04-01T08:05:00Z",
             valueQuantity: { value: 6.2, unit: "mmol/L", code: "mmol/L" }, // 6.2 * 18.0182 = 112
           },
@@ -1546,6 +1530,7 @@ describe("cgm-agp fromBundle processor", () => {
             resourceType: "Observation",
             status: "final",
             code: { coding: [{ system: "http://loinc.org", code: "99504-3" }] },
+            subject: { reference: "urn:uuid:pat-cgm" },
             effectiveDateTime: "2026-04-01T08:10:00Z",
             valueQuantity: { value: 119, unit: "mg/dL", code: "mg/dL" },
           },
@@ -1555,6 +1540,7 @@ describe("cgm-agp fromBundle processor", () => {
           resource: {
             resourceType: "MedicationRequest",
             status: "active",
+            subject: { reference: "urn:uuid:pat-cgm" },
             medicationCodeableConcept: { text: "Insulin lispro" },
           },
         },
@@ -1587,7 +1573,640 @@ describe("cgm-agp fromBundle processor", () => {
       ),
     ).toBe(true);
 
-    const enc = encodeCgm(mod, JSON.stringify(res.model));
-    expect(enc.status).toBe(CGM_ST.OK);
+    const enc = await encodeCodec(mod, res.model);
+    expect(enc.bytes.length).toBeGreaterThan(0);
+  });
+});
+
+describe("clinical-safety guardrails: single-patient scope & exact-match status", () => {
+  const makePatient = (id: string, family: string, given: string, mrn?: string) => ({
+    fullUrl: `urn:uuid:${id}`,
+    resource: {
+      resourceType: "Patient",
+      id,
+      ...(mrn ? { identifier: [{ system: "https://hosp.example/mrn", value: mrn }] } : {}),
+      name: [{ family, given: [given] }],
+      birthDate: "1980-01-01",
+      gender: "female",
+    },
+  });
+
+  const makeBpObs = (opts: {
+    id: string;
+    sys: number;
+    dia: number;
+    time: string;
+    status?: string;
+    subject?: Record<string, unknown>;
+  }) => ({
+    fullUrl: `urn:uuid:${opts.id}`,
+    resource: {
+      resourceType: "Observation",
+      id: opts.id,
+      ...(opts.status !== undefined ? { status: opts.status } : {}),
+      code: { coding: [{ system: "http://loinc.org", code: "85354-9", display: "Blood pressure panel" }] },
+      ...(opts.subject !== undefined ? { subject: opts.subject } : {}),
+      effectiveDateTime: opts.time,
+      component: [
+        { code: { coding: [{ system: "http://loinc.org", code: "8480-6" }] }, valueQuantity: { value: opts.sys, unit: "mmHg", code: "mm[Hg]" } },
+        { code: { coding: [{ system: "http://loinc.org", code: "8462-4" }] }, valueQuantity: { value: opts.dia, unit: "mmHg", code: "mm[Hg]" } },
+      ],
+    },
+  });
+
+  const makeHrObs = (opts: {
+    id: string;
+    bpm: number;
+    time: string;
+    status?: string;
+    subject?: Record<string, unknown>;
+  }) => ({
+    fullUrl: `urn:uuid:${opts.id}`,
+    resource: {
+      resourceType: "Observation",
+      id: opts.id,
+      ...(opts.status !== undefined ? { status: opts.status } : {}),
+      code: { coding: [{ system: "http://loinc.org", code: "8867-4", display: "Heart rate" }] },
+      ...(opts.subject !== undefined ? { subject: opts.subject } : {}),
+      effectiveDateTime: opts.time,
+      valueQuantity: { value: opts.bpm, unit: "/min", code: "/min" },
+    },
+  });
+
+  const makeGlucoseObs = (opts: {
+    id: string;
+    mgdl: number;
+    time: string;
+    status?: string;
+    subject?: Record<string, unknown>;
+  }) => ({
+    fullUrl: `urn:uuid:${opts.id}`,
+    resource: {
+      resourceType: "Observation",
+      id: opts.id,
+      ...(opts.status !== undefined ? { status: opts.status } : {}),
+      code: { coding: [{ system: "http://loinc.org", code: "99504-3", display: "Glucose [Mass/volume] in Interstitial fluid" }] },
+      ...(opts.subject !== undefined ? { subject: opts.subject } : {}),
+      effectiveDateTime: opts.time,
+      valueQuantity: { value: opts.mgdl, unit: "mg/dL", code: "mg/dL" },
+    },
+  });
+
+  test("1. Multi-patient BP Bundle (both Patient entry orders) is hard-refused by canProject and fromBundle", () => {
+    const patAlpha = makePatient("alpha", "Alpha", "Alice");
+    const patBeta = makePatient("beta", "Beta", "Bob");
+    const obsAlpha = makeBpObs({
+      id: "bp-alpha",
+      sys: 120,
+      dia: 80,
+      time: "2026-04-01T08:00:00Z",
+      status: "final",
+      subject: { reference: "Patient/alpha" },
+    });
+    const obsBeta = makeBpObs({
+      id: "bp-beta",
+      sys: 190,
+      dia: 110,
+      time: "2026-04-01T09:00:00Z",
+      status: "final",
+      subject: { reference: "Patient/beta" },
+    });
+
+    const bundleAlphaFirst = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [patAlpha, patBeta, obsAlpha, obsBeta],
+    };
+    const bundleBetaFirst = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [patBeta, patAlpha, obsAlpha, obsBeta],
+    };
+
+    for (const b of [bundleAlphaFirst, bundleBetaFirst]) {
+      expect(BP_SMBP_FROM_BUNDLE.canProject(b)).toBe(0);
+      expect(() => BP_SMBP_FROM_BUNDLE.fromBundle(b)).toThrow(/Multi-patient/i);
+    }
+  });
+
+  test("2. Multi-patient CGM Bundle (both Patient entry orders) is hard-refused by canProject and fromBundle", () => {
+    const patAlpha = makePatient("alpha", "Alpha", "Alice");
+    const patBeta = makePatient("beta", "Beta", "Bob");
+    const gAlpha = makeGlucoseObs({
+      id: "g-alpha",
+      mgdl: 120,
+      time: "2026-04-01T08:00:00Z",
+      status: "final",
+      subject: { reference: "Patient/alpha" },
+    });
+    const gBeta = makeGlucoseObs({
+      id: "g-beta",
+      mgdl: 190,
+      time: "2026-04-01T08:05:00Z",
+      status: "final",
+      subject: { reference: "Patient/beta" },
+    });
+
+    const bundleAlphaFirst = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [patAlpha, patBeta, gAlpha, gBeta],
+    };
+    const bundleBetaFirst = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [patBeta, patAlpha, gAlpha, gBeta],
+    };
+
+    for (const b of [bundleAlphaFirst, bundleBetaFirst]) {
+      expect(CGM_AGP_FROM_BUNDLE.canProject(b)).toBe(0);
+      expect(() => CGM_AGP_FROM_BUNDLE.fromBundle(b)).toThrow(/Multi-patient/i);
+    }
+  });
+
+  test("3. Multi-patient IPS Bundle (2 Patients OR 1 Patient + mismatched Condition/Observation ref) is hard-refused", () => {
+    const patAlpha = makePatient("alpha", "Alpha", "Alice");
+    const patBeta = makePatient("beta", "Beta", "Bob");
+    const comp = {
+      fullUrl: "urn:uuid:comp-alpha",
+      resource: {
+        resourceType: "Composition",
+        status: "final",
+        type: { coding: [{ system: "http://loinc.org", code: "60591-5" }] },
+        subject: { reference: "Patient/alpha" },
+        date: "2026-04-10",
+        title: "Patient Summary",
+      },
+    };
+    const condBeta = {
+      fullUrl: "urn:uuid:cond-beta",
+      resource: {
+        resourceType: "Condition",
+        code: { text: "Hypertension" },
+        subject: { reference: "Patient/beta" },
+      },
+    };
+
+    const twoPatientsBundle = {
+      resourceType: "Bundle",
+      type: "document",
+      entry: [comp, patAlpha, patBeta],
+    };
+    expect(IPS_FROM_BUNDLE.canProject(twoPatientsBundle)).toBe(0);
+    expect(() => IPS_FROM_BUNDLE.fromBundle(twoPatientsBundle)).toThrow(/Multi-patient/i);
+
+    const mismatchedRefBundle = {
+      resourceType: "Bundle",
+      type: "document",
+      entry: [comp, patAlpha, condBeta],
+    };
+    expect(IPS_FROM_BUNDLE.canProject(mismatchedRefBundle)).toBe(0);
+    expect(() => IPS_FROM_BUNDLE.fromBundle(mismatchedRefBundle)).toThrow(/Multi-patient|mismatched subject/i);
+  });
+
+  test("4. Unbundled external multi-patient refs, non-Patient subjects (Group/Location/RelatedPerson), and identifier mismatch are refused", () => {
+    // 0 Patients, 2 distinct external Patient refs -> refused
+    const externalMultiBp = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        makeBpObs({ id: "bp-1", sys: 120, dia: 80, time: "2026-04-01T08:00:00Z", status: "final", subject: { reference: "Patient/alpha" } }),
+        makeBpObs({ id: "bp-2", sys: 185, dia: 105, time: "2026-04-01T09:00:00Z", status: "final", subject: { reference: "Patient/beta" } }),
+      ],
+    };
+    expect(BP_SMBP_FROM_BUNDLE.canProject(externalMultiBp)).toBe(0);
+    expect(() => BP_SMBP_FROM_BUNDLE.fromBundle(externalMultiBp)).toThrow(/multiple distinct subjects/i);
+
+    // 1 Patient + external ref to Patient/beta -> refused
+    const onePatMismatchedCgm = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        makePatient("alpha", "Alpha", "Alice"),
+        makeGlucoseObs({ id: "g-1", mgdl: 120, time: "2026-04-01T08:00:00Z", status: "final", subject: { reference: "Patient/alpha" } }),
+        makeGlucoseObs({ id: "g-2", mgdl: 190, time: "2026-04-01T08:05:00Z", status: "final", subject: { reference: "Patient/beta" } }),
+      ],
+    };
+    expect(CGM_AGP_FROM_BUNDLE.canProject(onePatMismatchedCgm)).toBe(0);
+    expect(() => CGM_AGP_FROM_BUNDLE.fromBundle(onePatMismatchedCgm)).toThrow(/mismatched subject/i);
+
+    // Non-Patient subject reference (Group/1, Location/1, RelatedPerson/1) -> refused
+    for (const nonPatRef of ["Group/1", "Location/1", "RelatedPerson/1"]) {
+      const nonPatBundle = {
+        resourceType: "Bundle",
+        type: "collection",
+        entry: [
+          makeBpObs({ id: "bp-1", sys: 120, dia: 80, time: "2026-04-01T08:00:00Z", status: "final", subject: { reference: nonPatRef } }),
+        ],
+      };
+      expect(BP_SMBP_FROM_BUNDLE.canProject(nonPatBundle)).toBe(0);
+      expect(() => BP_SMBP_FROM_BUNDLE.fromBundle(nonPatBundle)).toThrow(/non-Patient/i);
+    }
+
+    // Mismatched Reference.identifier against bundled Patient -> refused
+    const mismatchedIdentBundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        makePatient("alpha", "Alpha", "Alice", "MRN-111"),
+        makeBpObs({
+          id: "bp-1",
+          sys: 120,
+          dia: 80,
+          time: "2026-04-01T08:00:00Z",
+          status: "final",
+          subject: { identifier: { system: "https://hosp.example/mrn", value: "MRN-999" } },
+        }),
+      ],
+    };
+    expect(BP_SMBP_FROM_BUNDLE.canProject(mismatchedIdentBundle)).toBe(0);
+    expect(() => BP_SMBP_FROM_BUNDLE.fromBundle(mismatchedIdentBundle)).toThrow(/identifier/i);
+
+    // Positive control: completely anonymous Bundle (0 Patients, 0 subject refs) is STILL allowed
+    const anonymousBp = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        makeBpObs({ id: "bp-1", sys: 120, dia: 80, time: "2026-04-01T08:00:00Z", status: "final" }),
+      ],
+    };
+    expect(BP_SMBP_FROM_BUNDLE.canProject(anonymousBp)).toBeGreaterThanOrEqual(90);
+    expect(BP_SMBP_FROM_BUNDLE.fromBundle(anonymousBp).model.readings.length).toBe(1);
+
+    // Positive control: 0 Patients, all observations share the same external subject ref -> allowed
+    const singleExternalBp = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        makeBpObs({ id: "bp-1", sys: 120, dia: 80, time: "2026-04-01T08:00:00Z", status: "final", subject: { reference: "Patient/alpha" } }),
+        makeBpObs({ id: "bp-2", sys: 126, dia: 82, time: "2026-04-01T09:00:00Z", status: "final", subject: { reference: "Patient/alpha" } }),
+      ],
+    };
+    expect(BP_SMBP_FROM_BUNDLE.canProject(singleExternalBp)).toBeGreaterThanOrEqual(90);
+    expect(BP_SMBP_FROM_BUNDLE.fromBundle(singleExternalBp).model.readings.length).toBe(2);
+  });
+
+  test("5. Missing or display-only subject in single-Patient Bundle is excluded and logged in clinicalUnmapped", async () => {
+    const bpMod = await loadCodecModule("bp-smbp");
+    const bundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        makePatient("alpha", "Alpha", "Alice"),
+        makeBpObs({ id: "bp-good", sys: 120, dia: 80, time: "2026-04-01T08:00:00Z", status: "final", subject: { reference: "Patient/alpha" } }),
+        makeBpObs({ id: "bp-missing-subj", sys: 190, dia: 110, time: "2026-04-01T09:00:00Z", status: "final" }),
+        makeBpObs({ id: "bp-display-only", sys: 200, dia: 115, time: "2026-04-01T10:00:00Z", status: "final", subject: { display: "Beta" } }),
+      ],
+    };
+
+    expect(BP_SMBP_FROM_BUNDLE.canProject(bundle)).toBeGreaterThanOrEqual(75);
+    const res = BP_SMBP_FROM_BUNDLE.fromBundle(bundle);
+    expect(res.model.readings.length).toBe(1);
+    expect(res.model.readings[0]!.systolicMmHg).toBe(120);
+    const subjUnmapped = res.clinicalUnmapped.filter((u) => u.path === "subject");
+    expect(subjUnmapped.length).toBe(2);
+    expect(subjUnmapped.map((u) => u.entryIndex).sort()).toEqual([2, 3]);
+
+    // Encode/decode through bp-smbp.wasm and confirm derived mean systolic is 120 (never contaminated)
+    const enc = await encodeCodec(bpMod, res.model);
+    const dec = await runCodec(bpMod, enc.bytes, { readInfo: false });
+    const meanObs = dec.bundle!.entry.find(
+      (e: any) => e.resource?.resourceType === "Observation" && e.resource.code?.coding?.some((c: any) => c.code === "96607-7"),
+    )?.resource;
+    const meanSys = meanObs.component.find((c: any) => c.code?.coding?.some((x: any) => x.code === "96608-5")).valueQuantity.value;
+    expect(meanSys).toBe(120);
+
+    // IPS: missing patient on AllergyIntolerance & missing subject on Condition / Observation are excluded & logged
+    const ipsBundle = {
+      resourceType: "Bundle",
+      type: "document",
+      entry: [
+        {
+          fullUrl: "urn:uuid:comp-1",
+          resource: {
+            resourceType: "Composition",
+            status: "final",
+            type: { coding: [{ system: "http://loinc.org", code: "60591-5" }] },
+            subject: { reference: "Patient/alpha" },
+            date: "2026-04-10",
+            title: "Patient Summary",
+          },
+        },
+        makePatient("alpha", "Alpha", "Alice"),
+        {
+          fullUrl: "urn:uuid:allergy-nosubj",
+          resource: {
+            resourceType: "AllergyIntolerance",
+            code: { text: "Penicillin" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:cond-display",
+          resource: {
+            resourceType: "Condition",
+            code: { text: "Asthma" },
+            subject: { display: "Someone Else" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:lab-good",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "718-7", display: "Hemoglobin" }] },
+            subject: { reference: "Patient/alpha" },
+            effectiveDateTime: "2026-04-10",
+            valueQuantity: { value: 13.5, unit: "g/dL", code: "g/dL" },
+          },
+        },
+      ],
+    };
+    const ipsRes = IPS_FROM_BUNDLE.fromBundle(ipsBundle);
+    const ipsModel = ipsRes.model as Extract<typeof ipsRes.model, { patient: unknown }>;
+    expect(ipsModel.allergies ?? []).toEqual([]);
+    expect(ipsModel.problems ?? []).toEqual([]);
+    expect(ipsModel.results?.length).toBe(1);
+    expect(ipsRes.clinicalUnmapped.some((u) => u.resourceType === "AllergyIntolerance" && u.path === "patient")).toBe(true);
+    expect(ipsRes.clinicalUnmapped.some((u) => u.resourceType === "Condition" && u.path === "subject")).toBe(true);
+  });
+
+  test("6. Standalone HR join safety (bp-smbp): non-final or missing-subject HR is NOT joined & logged; mismatched-patient HR refuses Bundle", () => {
+    for (const badHr of [
+      makeHrObs({ id: "hr-err", bpm: 99, time: "2026-04-01T08:00:00Z", status: "entered-in-error", subject: { reference: "Patient/alpha" } }),
+      makeHrObs({ id: "hr-prelim", bpm: 99, time: "2026-04-01T08:00:00Z", status: "preliminary", subject: { reference: "Patient/alpha" } }),
+      makeHrObs({ id: "hr-amended", bpm: 99, time: "2026-04-01T08:00:00Z", status: "amended", subject: { reference: "Patient/alpha" } }),
+      makeHrObs({ id: "hr-nosubj", bpm: 99, time: "2026-04-01T08:00:00Z", status: "final" }),
+    ]) {
+      const b = {
+        resourceType: "Bundle",
+        type: "collection",
+        entry: [
+          makePatient("alpha", "Alpha", "Alice"),
+          makeBpObs({ id: "bp-1", sys: 120, dia: 80, time: "2026-04-01T08:00:00Z", status: "final", subject: { reference: "Patient/alpha" } }),
+          badHr,
+        ],
+      };
+      const res = BP_SMBP_FROM_BUNDLE.fromBundle(b);
+      expect(res.model.readings.length).toBe(1);
+      expect(res.model.readings[0]!.heartRateBpm).toBeUndefined();
+      expect(res.clinicalUnmapped.some((u) => u.entryIndex === 2 && (u.path === "status" || u.path === "subject"))).toBe(true);
+    }
+
+    // Standalone HR referencing Patient/beta -> whole Bundle hard-refused
+    const crossPatientHrBundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        makePatient("alpha", "Alpha", "Alice"),
+        makeBpObs({ id: "bp-1", sys: 120, dia: 80, time: "2026-04-01T08:00:00Z", status: "final", subject: { reference: "Patient/alpha" } }),
+        makeHrObs({ id: "hr-beta", bpm: 88, time: "2026-04-01T08:00:00Z", status: "final", subject: { reference: "Patient/beta" } }),
+      ],
+    };
+    expect(BP_SMBP_FROM_BUNDLE.canProject(crossPatientHrBundle)).toBe(0);
+    expect(() => BP_SMBP_FROM_BUNDLE.fromBundle(crossPatientHrBundle)).toThrow(/mismatched subject|Multi-patient/i);
+  });
+
+  test("7a. BP exact-match status safety: 120/80 (final) + 210/130 (entered-in-error) + other non-final statuses yields mean systolic 120 via bp-smbp.wasm", async () => {
+    const bpMod = await loadCodecModule("bp-smbp");
+    const bundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        makePatient("alpha", "Alpha", "Alice"),
+        makeBpObs({ id: "bp-final", sys: 120, dia: 80, time: "2026-04-01T08:00:00Z", status: "final", subject: { reference: "Patient/alpha" } }),
+        makeBpObs({ id: "bp-eie", sys: 210, dia: 130, time: "2026-04-01T09:00:00Z", status: "entered-in-error", subject: { reference: "Patient/alpha" } }),
+        makeBpObs({ id: "bp-cancelled", sys: 200, dia: 120, time: "2026-04-01T10:00:00Z", status: "cancelled", subject: { reference: "Patient/alpha" } }),
+        makeBpObs({ id: "bp-prelim", sys: 185, dia: 110, time: "2026-04-01T11:00:00Z", status: "preliminary", subject: { reference: "Patient/alpha" } }),
+        makeBpObs({ id: "bp-amended", sys: 175, dia: 105, time: "2026-04-01T12:00:00Z", status: "amended", subject: { reference: "Patient/alpha" } }),
+        makeBpObs({ id: "bp-corrected", sys: 170, dia: 100, time: "2026-04-01T13:00:00Z", status: "corrected", subject: { reference: "Patient/alpha" } }),
+        makeBpObs({ id: "bp-missing", sys: 165, dia: 95, time: "2026-04-01T14:00:00Z", subject: { reference: "Patient/alpha" } }),
+      ],
+    };
+
+    const res = BP_SMBP_FROM_BUNDLE.fromBundle(bundle);
+    expect(res.model.readings.length).toBe(1);
+    expect(res.model.readings[0]!.systolicMmHg).toBe(120);
+    expect(res.model.readings[0]!.diastolicMmHg).toBe(80);
+    const statusExclusions = res.clinicalUnmapped.filter((u) => u.path === "status");
+    expect(statusExclusions.length).toBe(6);
+
+    const enc = await encodeCodec(bpMod, res.model);
+    const dec = await runCodec(bpMod, enc.bytes, { readInfo: false });
+    const meanObs = dec.bundle!.entry.find(
+      (e: any) => e.resource?.resourceType === "Observation" && e.resource.code?.coding?.some((c: any) => c.code === "96607-7"),
+    )?.resource;
+    const meanSys = meanObs.component.find((c: any) => c.code?.coding?.some((x: any) => x.code === "96608-5")).valueQuantity.value;
+    expect(meanSys).toBe(120);
+
+    // All readings non-final -> canProject returns 0 and fromBundle throws clear error
+    const allBadBp = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        makePatient("alpha", "Alpha", "Alice"),
+        makeBpObs({ id: "bp-eie", sys: 210, dia: 130, time: "2026-04-01T09:00:00Z", status: "entered-in-error", subject: { reference: "Patient/alpha" } }),
+      ],
+    };
+    expect(BP_SMBP_FROM_BUNDLE.canProject(allBadBp)).toBe(0);
+    expect(() => BP_SMBP_FROM_BUNDLE.fromBundle(allBadBp)).toThrow(/no valid finalized blood pressure readings/i);
+  });
+
+  test("7b. CGM exact-match status safety: 120 (final) + entered-in-error/amended/corrected/preliminary yields mean 120 via cgm-agp.wasm", async () => {
+    const cgmMod = await loadCodecModule("cgm-agp");
+    const bundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        makePatient("alpha", "Alpha", "Alice"),
+        makeGlucoseObs({ id: "g-final", mgdl: 120, time: "2026-04-01T08:00:00Z", status: "final", subject: { reference: "Patient/alpha" } }),
+        makeGlucoseObs({ id: "g-eie", mgdl: 210, time: "2026-04-01T08:05:00Z", status: "entered-in-error", subject: { reference: "Patient/alpha" } }),
+        makeGlucoseObs({ id: "g-amended", mgdl: 180, time: "2026-04-01T08:10:00Z", status: "amended", subject: { reference: "Patient/alpha" } }),
+        makeGlucoseObs({ id: "g-corrected", mgdl: 150, time: "2026-04-01T08:15:00Z", status: "corrected", subject: { reference: "Patient/alpha" } }),
+        makeGlucoseObs({ id: "g-prelim", mgdl: 95, time: "2026-04-01T08:20:00Z", status: "preliminary", subject: { reference: "Patient/alpha" } }),
+      ],
+    };
+
+    const res = CGM_AGP_FROM_BUNDLE.fromBundle(bundle);
+    expect(res.model.readings).toEqual([{ time: "2026-04-01T08:00+00:00", mgdl: 120 }]);
+    const statusExclusions = res.clinicalUnmapped.filter((u) => u.path === "status");
+    expect(statusExclusions.length).toBe(4);
+
+    const enc = await encodeCodec(cgmMod, res.model);
+    const dec = await runCodec(cgmMod, enc.bytes, { readInfo: false });
+    const meanObs = dec.bundle!.entry.find(
+      (e: any) =>
+        e.resource?.resourceType === "Observation" &&
+        e.resource.code?.coding?.some((c: any) => c.code === "mean-glucose-mass-per-volume" || c.code === "97507-8"),
+    )?.resource;
+    expect(meanObs.valueQuantity.value).toBe(120);
+
+    // All readings non-final -> canProject returns 0 and fromBundle throws clear error
+    const allBadCgm = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        makePatient("alpha", "Alpha", "Alice"),
+        makeGlucoseObs({ id: "g-eie", mgdl: 210, time: "2026-04-01T08:05:00Z", status: "entered-in-error", subject: { reference: "Patient/alpha" } }),
+      ],
+    };
+    expect(CGM_AGP_FROM_BUNDLE.canProject(allBadCgm)).toBe(0);
+    expect(() => CGM_AGP_FROM_BUNDLE.fromBundle(allBadCgm)).toThrow(/no valid finalized glucose readings/i);
+  });
+
+  test("7c. IPS exact-match status safety: non-final Observations & non-final hasMember grouper panels excluded; non-final Composition hard-refused", () => {
+    const makeLab = (id: string, value: number, status?: string) => ({
+      fullUrl: `urn:uuid:${id}`,
+      resource: {
+        resourceType: "Observation",
+        id,
+        ...(status !== undefined ? { status } : {}),
+        code: { coding: [{ system: "http://loinc.org", code: "718-7", display: "Hemoglobin" }] },
+        subject: { reference: "Patient/alpha" },
+        effectiveDateTime: "2026-04-10",
+        valueQuantity: { value, unit: "g/dL", code: "g/dL" },
+      },
+    });
+
+    const ipsWithStatuses = {
+      resourceType: "Bundle",
+      type: "document",
+      entry: [
+        {
+          fullUrl: "urn:uuid:comp-1",
+          resource: {
+            resourceType: "Composition",
+            status: "final",
+            type: { coding: [{ system: "http://loinc.org", code: "60591-5" }] },
+            subject: { reference: "Patient/alpha" },
+            date: "2026-04-10",
+            title: "Patient Summary",
+          },
+        },
+        makePatient("alpha", "Alpha", "Alice"),
+        makeLab("lab-final", 13.4, "final"),
+        makeLab("lab-eie", 5.0, "entered-in-error"),
+        makeLab("lab-prelim", 11.2, "preliminary"),
+        makeLab("lab-amended", 12.1, "amended"),
+        makeLab("lab-corrected", 12.8, "corrected"),
+        makeLab("lab-missing", 9.9),
+        // Cancelled grouper panel whose member has status: "final" -> NEITHER panel nor member may be emitted!
+        {
+          fullUrl: "urn:uuid:panel-cancelled",
+          resource: {
+            resourceType: "Observation",
+            id: "panel-cancelled",
+            status: "cancelled",
+            code: { coding: [{ system: "http://loinc.org", code: "24357-6", display: "Hematology panel" }] },
+            subject: { reference: "Patient/alpha" },
+            effectiveDateTime: "2026-04-10",
+            hasMember: [{ reference: "urn:uuid:panel-member-1" }],
+          },
+        },
+        makeLab("panel-member-1", 16.2, "final"),
+      ],
+    };
+
+    const res = IPS_FROM_BUNDLE.fromBundle(ipsWithStatuses);
+    const model = res.model as Extract<typeof res.model, { patient: unknown }>;
+    expect(model.results?.length).toBe(1);
+    expect(model.results?.[0]?.valueQuantity?.value).toBe(13.4);
+    const statusUnmapped = res.clinicalUnmapped.filter((u) => u.resourceType === "Observation" && u.path === "status");
+    // 5 leaf non-final + 1 cancelled grouper panel + 1 suppressed member of cancelled panel = 7
+    expect(statusUnmapped.length).toBe(7);
+
+    // Non-final Composition (preliminary / entered-in-error / amended / missing) -> canProject === 0 & throws
+    for (const compStatus of ["preliminary", "entered-in-error", "amended", undefined]) {
+      const badCompBundle = {
+        resourceType: "Bundle",
+        type: "document",
+        entry: [
+          {
+            fullUrl: "urn:uuid:comp-bad",
+            resource: {
+              resourceType: "Composition",
+              ...(compStatus !== undefined ? { status: compStatus } : {}),
+              type: { coding: [{ system: "http://loinc.org", code: "60591-5" }] },
+              subject: { reference: "Patient/alpha" },
+              date: "2026-04-10",
+              title: "Draft Summary",
+            },
+          },
+          makePatient("alpha", "Alpha", "Alice"),
+        ],
+      };
+      expect(IPS_FROM_BUNDLE.canProject(badCompBundle)).toBe(0);
+      expect(() => IPS_FROM_BUNDLE.fromBundle(badCompBundle)).toThrow(/Composition\.status/i);
+    }
+  });
+
+  test("7d. BP Goal.lifecycleStatus exact-match safety: active accepted; entered-in-error/cancelled/completed/proposed/missing excluded & logged", () => {
+    const makeGoal = (lifecycleStatus?: string) => ({
+      fullUrl: "urn:uuid:goal-1",
+      resource: {
+        resourceType: "Goal",
+        ...(lifecycleStatus !== undefined ? { lifecycleStatus } : {}),
+        description: { text: "Home BP target" },
+        subject: { reference: "Patient/alpha" },
+        target: [
+          { measure: { coding: [{ system: "http://loinc.org", code: "8480-6" }] }, detailQuantity: { value: 130, unit: "mmHg" } },
+          { measure: { coding: [{ system: "http://loinc.org", code: "8462-4" }] }, detailQuantity: { value: 80, unit: "mmHg" } },
+        ],
+      },
+    });
+
+    const activeRes = BP_SMBP_FROM_BUNDLE.fromBundle({
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        makePatient("alpha", "Alpha", "Alice"),
+        makeBpObs({ id: "bp-1", sys: 120, dia: 80, time: "2026-04-01T08:00:00Z", status: "final", subject: { reference: "Patient/alpha" } }),
+        makeGoal("active"),
+      ],
+    });
+    expect(activeRes.model.targetBp).toEqual({ systolicMmHg: 130, diastolicMmHg: 80 });
+    expect(activeRes.clinicalUnmapped).toEqual([]);
+
+    for (const badStatus of ["entered-in-error", "cancelled", "completed", "proposed", undefined]) {
+      const res = BP_SMBP_FROM_BUNDLE.fromBundle({
+        resourceType: "Bundle",
+        type: "collection",
+        entry: [
+          makePatient("alpha", "Alpha", "Alice"),
+          makeBpObs({ id: "bp-1", sys: 120, dia: 80, time: "2026-04-01T08:00:00Z", status: "final", subject: { reference: "Patient/alpha" } }),
+          makeGoal(badStatus),
+        ],
+      });
+      expect(res.model.targetBp).toBeUndefined();
+      expect(res.clinicalUnmapped.some((u) => u.resourceType === "Goal" && u.path === "lifecycleStatus")).toBe(true);
+    }
+  });
+
+  test("shared helpers unit check: validateSinglePatientScope, checkResourceSubject, checkExactStatus", () => {
+    const bundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [makePatient("p1", "Doe", "Jane")],
+    };
+    const refMap = buildBundleRefMap(bundle);
+    const scope = validateSinglePatientScope(refMap);
+    expect(scope.ok).toBe(true);
+    if (!scope.ok) throw new Error("unreachable");
+
+    const unmapped: FromBundleUnmappedItem[] = [];
+    expect(
+      checkResourceSubject({ resourceType: "Observation", subject: { reference: "Patient/p1" } }, 1, refMap, scope, unmapped),
+    ).toBe(true);
+    expect(
+      checkResourceSubject({ resourceType: "Observation", subject: { display: "Other" } }, 2, refMap, scope, unmapped),
+    ).toBe(false);
+    expect(
+      checkExactStatus({ resourceType: "Observation", status: "final" }, 1, "status", "final", "bp-smbp", unmapped),
+    ).toBe(true);
+    expect(
+      checkExactStatus({ resourceType: "Observation", status: "amended" }, 3, "status", "final", "bp-smbp", unmapped),
+    ).toBe(false);
+    expect(unmapped.length).toBe(2);
+    expect(unmapped[0]!.path).toBe("subject");
+    expect(unmapped[1]!.path).toBe("status");
   });
 });

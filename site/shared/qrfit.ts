@@ -1,7 +1,7 @@
-// Where a card falls against the QR size lines. No DOM; tested in qrfit.test.ts.
+// Where a card falls against the QR size lines. No DOM; tested in shared.test.ts.
 
-import { qrDataCapacityBits, qrSegmentsBitLength, type QrCode, type QrSegment } from "../../src/qr.ts";
-import { bytesToDigits, SCHEME, toQr, toViewerQr, VIEWER } from "../../src/transport.ts";
+import type { QrCode } from "../../src/qr.ts";
+import { digitCountForBytes, qrVersionForBytes, SCHEME, toQr, toViewerQr, VIEWER } from "../../src/transport.ts";
 
 /**
  * Marked QR versions, all at error correction level L.
@@ -31,27 +31,20 @@ export function qrFor(bytes: Uint8Array, form: QrForm): QrCode | null {
 }
 
 /** Digits written for n bytes: 17 per 7-byte block, and a shorter tail (src/transport.ts). */
-export const digitCount = (n: number) => bytesToDigits(new Uint8Array(n)).length;
+export const digitCount = digitCountForBytes;
 
-function fits(n: number, version: number, form: QrForm): boolean {
-  const segs: QrSegment[] = [{ mode: "byte", data: prefixFor(form) }, { mode: "numeric", data: "0".repeat(digitCount(n)) }];
-  return qrSegmentsBitLength(segs, version) <= qrDataCapacityBits(version, "L");
-}
+/** The smallest version that holds n bytes in this form, or null. */
+export const versionFor = (n: number, form: QrForm): number | null => qrVersionForBytes(n, { form, ecLevel: "L" });
 
 /** The most bytes (codec reference included) a QR code of this version holds in this form, at level L. */
 export function capacity(version: number, form: QrForm): number {
   let lo = 0, hi = 4096;
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1;
-    if (fits(mid, version, form)) lo = mid; else hi = mid - 1;
+    const v = versionFor(mid, form);
+    if (v !== null && v <= version) lo = mid; else hi = mid - 1;
   }
   return lo;
-}
-
-/** The smallest version that holds n bytes in this form, or null. */
-export function versionFor(n: number, form: QrForm): number | null {
-  for (let v = 1; v <= 40; v++) if (fits(n, v, form)) return v;
-  return null;
 }
 
 export const modulesFor = (version: number) => version * 4 + 17;

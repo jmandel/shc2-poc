@@ -2,23 +2,44 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { brotliCompressSync, constants as zlibConstants, deflateRawSync } from "node:zlib";
 import { pack, parse, parseEnvelope } from "../../src/card.ts";
-import { CodecError, hex, runCodec } from "../../src/host.ts";
-import { cardBytesFromText } from "../../src/transport.ts";
+import { callCodecExport, CodecError, encodeCodec, hex, hexToBytes, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
+import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms, qrVersionText } from "../../site/shared/terms.ts";
 import { qrVersionViewer } from "../../tools/gen-docs.ts";
-import {
-  decodeWire,
-  encodeModel,
-  encodeModelJson,
-  loadCodec,
-  readCodecInfo,
-  roundTripCard,
-  ST,
-} from "./codec-host.ts";
 import type { AdiPolst, AdiPolstFhirBundle, ShlInput } from "./model.d.ts";
 
-const { wasm, module: mod, hash, hashHex } = await loadCodec();
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+const wasm = new Uint8Array(await Bun.file(new URL("./adi-polst.wasm", import.meta.url)).arrayBuffer());
+const mod = await WebAssembly.compile(wasm);
+const hash = await sha256(wasm);
+const hashHex = hex(hash);
+
+const encodeModel = (model: AdiPolst) => callCodecExport(mod, "shc_encode", JSON.stringify(model));
+const encodeModelJson = (json: string) => callCodecExport(mod, "shc_encode", json);
+const decodeWire = (wire: Uint8Array, maxInputBytes?: number) =>
+  callCodecExport(mod, "shc_decode", wire, maxInputBytes !== undefined ? { maxInputBytes } : undefined);
+
+async function roundTripCard(model: AdiPolst) {
+  const encRes = await encodeCodec(mod, model);
+  const cardBytes = pack({ codec: { sha256: hash }, input: encRes.bytes });
+  const digits = bytesToDigits(cardBytes);
+  const recoveredCard = digitsToBytes(digits);
+  const parsed = parse(recoveredCard);
+  if (!("sha256" in parsed.codec) || hex(parsed.codec.sha256) !== hashHex) {
+    throw new Error("parsed card SHA-256 mismatch");
+  }
+  const decoded = await runCodec(mod, parsed.input);
+  const qr = toQr(cardBytes, { ecLevel: "L", maxVersion: 40 });
+  return {
+    wireBytes: encRes.bytes,
+    cardBytes,
+    digits,
+    qr,
+    decoded,
+    encodeMs: encRes.milliseconds,
+  };
+}
 
 const EXAMPLE_NAMES = [
   "dnr-comfort-polst",
@@ -29,13 +50,6 @@ const EXAMPLE_NAMES = [
 
 function loadExample(name: string): AdiPolst {
   return JSON.parse(readFileSync(new URL(`./examples/${name}.json`, import.meta.url), "utf8"));
-}
-
-function hexToBytes(h: string): Uint8Array {
-  const clean = h.replace(/\s+/g, "");
-  const out = new Uint8Array(clean.length / 2);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-  return out;
 }
 
 /** Losslessly lifts a decoded FHIR R4 Document Bundle (+ optional shlink) back into canonical AdiPolst. */
@@ -335,7 +349,7 @@ describe("adi-polst WASM static audit & CODEC-ABI v0.2 compliance", () => {
   });
 
   test("shc_info() returns exact CODEC-ABI v0.2 metadata", async () => {
-    const info = await readCodecInfo(wasm);
+    const info = await readCodecInfo(mod);
     expect(info).toEqual({
       abi: "0.2",
       name: "adi-polst",
@@ -372,7 +386,7 @@ describe("showcase examples: lossless SHA-256 card round-trip & FHIR R4 Document
   for (const name of EXAMPLE_NAMES) {
     test(`${name}: JSON -> shc_encode -> SHA-256 card -> QR digits -> parse -> runCodec -> lift -> re-encode`, async () => {
       const model = loadExample(name);
-      const rt = await roundTripCard(wasm, mod, model);
+      const rt = await roundTripCard(model);
 
       // Strict hash-addressed envelope format
       expect(rt.cardBytes[0]).toBe(0);
@@ -396,7 +410,7 @@ describe("showcase examples: lossless SHA-256 card round-trip & FHIR R4 Document
 
       // Lossless lift back to canonical AdiPolst and byte-identical re-encode!
       const lifted = liftFromDecoded(bundle, rt.decoded.shlink);
-      const reEncoded = encodeModel(mod, lifted);
+      const reEncoded = await encodeModel(lifted);
       expect(reEncoded.status).toBe(ST.OK);
       expect(reEncoded.bytes).toEqual(rt.wireBytes);
     });
@@ -404,7 +418,7 @@ describe("showcase examples: lossless SHA-256 card round-trip & FHIR R4 Document
 
   test("dnr-comfort-polst clinical codes: POLST 100821-8, DNR 304253006, Comfort 133918004, HPOWATT, shlink", async () => {
     const model = loadExample("dnr-comfort-polst");
-    const rt = await roundTripCard(wasm, mod, model);
+    const rt = await roundTripCard(model);
     const entries = rt.decoded.bundle.entry.map((e: any) => e.resource);
     const comp = entries[0];
     expect(comp.type.coding.map((c: any) => c.code)).toEqual(["100821-8", "42348-3"]);
@@ -440,19 +454,19 @@ describe("checked JSON vectors match tools/docs-check.ts contract", () => {
         }
         const input = hexToBytes(vec.inputHex);
         if (vec.expectedStatus === "OK") {
-          const run = await runCodec(wasm, input);
+          const run = await runCodec(mod, input);
           expect(run.bundle).toEqual(vec.expectedBundle);
           if (vec.expectedShlink !== undefined) {
             expect(run.shlink).toEqual(vec.expectedShlink);
           }
           expect(run.bundle.entry.length).toBe(vec.expectedEntries);
           if (vec.model) {
-            const re = encodeModel(mod, vec.model);
+            const re = await encodeModel(vec.model);
             expect(re.status).toBe(ST.OK);
             expect(hex(re.bytes)).toBe(vec.inputHex);
           }
         } else {
-          await expect(runCodec(wasm, input)).rejects.toMatchObject({
+          await expect(runCodec(mod, input)).rejects.toMatchObject({
             status: vec.expectedStatus,
           } satisfies Partial<CodecError>);
         }
@@ -556,20 +570,20 @@ describe("edge cases, boundaries, unicode, XML escaping, and all enum variants",
 
   for (const tc of edgeCases) {
     test(tc.name, async () => {
-      const rt = await roundTripCard(wasm, mod, tc.model);
+      const rt = await roundTripCard(tc.model);
       const lifted = liftFromDecoded(rt.decoded.bundle, rt.decoded.shlink);
-      const re = encodeModel(mod, lifted);
+      const re = await encodeModel(lifted);
       expect(re.status).toBe(ST.OK);
       expect(re.bytes).toEqual(rt.wireBytes);
     });
   }
 
-  test("JSON unicode escapes (\\uXXXX and surrogate pairs) round-trip cleanly", () => {
+  test("JSON unicode escapes (\\uXXXX and surrogate pairs) round-trip cleanly", async () => {
     const escaped =
       '{"patient":{"family":"caf\\u00e9","given":["Yuki"],"birthDate":"1988-01-01"},"documentType":"advance-directive","effectiveDate":"2026-04-01","preferences":{"whatMattersMost":"Peace \\ud83d\\udd4a ok"}}';
-    const enc = encodeModelJson(mod, escaped);
+    const enc = await encodeModelJson(escaped);
     expect(enc.status).toBe(ST.OK);
-    const dec = decodeWire(mod, enc.bytes);
+    const dec = await decodeWire(enc.bytes);
     expect(dec.status).toBe(ST.OK);
     const bundle = JSON.parse(dec.text) as AdiPolstFhirBundle;
     const lifted = liftFromDecoded(bundle);
@@ -700,7 +714,7 @@ describe("CodeableConcept escape hatches across all 14 closed enums", () => {
   };
 
   test("coded CodeableConcept across all 14 enums round-trips losslessly with exact FHIR output", async () => {
-    const rt = await roundTripCard(wasm, mod, codedAll14);
+    const rt = await roundTripCard(codedAll14);
     const resources = rt.decoded.bundle.entry.map((e: any) => e.resource);
     const comp = resources[0];
     const consent = resources.find((r: any) => r.resourceType === "Consent");
@@ -735,13 +749,13 @@ describe("CodeableConcept escape hatches across all 14 closed enums", () => {
 
     // Lossless lift + byte-identical canonical re-encode
     const lifted = liftFromDecoded(rt.decoded.bundle);
-    const re = encodeModel(mod, lifted);
+    const re = await encodeModel(lifted);
     expect(re.status).toBe(ST.OK);
     expect(re.bytes).toEqual(rt.wireBytes);
   });
 
   test("{ text } free-text CodeableConcept across all 14 enums preserves offline text with zero fake URIs", async () => {
-    const rt = await roundTripCard(wasm, mod, textOnlyAll14);
+    const rt = await roundTripCard(textOnlyAll14);
     const resources = rt.decoded.bundle.entry.map((e: any) => e.resource);
     const comp = resources[0];
     const rp = resources.find((r: any) => r.resourceType === "RelatedPerson");
@@ -760,7 +774,7 @@ describe("CodeableConcept escape hatches across all 14 closed enums", () => {
     expect(pract.qualification[0].code).toEqual({ text: "Licensed Clinical Social Worker (LCSW)" });
 
     const lifted = liftFromDecoded(rt.decoded.bundle);
-    const re = encodeModel(mod, lifted);
+    const re = await encodeModel(lifted);
     expect(re.status).toBe(ST.OK);
     expect(re.bytes).toEqual(rt.wireBytes);
   });
@@ -782,27 +796,27 @@ describe("CodeableConcept escape hatches across all 14 closed enums", () => {
         clinicianRole: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/v2-0360", code: "RN", display: "Registered Nurse" }] },
       },
     };
-    const rt = await roundTripCard(wasm, mod, m);
+    const rt = await roundTripCard(m);
     expect(rt.decoded.bundle.entry[0].resource.title).toBe("75789-8");
     const lifted = liftFromDecoded(rt.decoded.bundle);
-    const re = encodeModel(mod, lifted);
+    const re = await encodeModel(lifted);
     expect(re.status).toBe(ST.OK);
     expect(re.bytes).toEqual(rt.wireBytes);
   });
 
-  test("single-bit flips across escape-heavy wire never trap and preserve canonicality", () => {
-    const wire = encodeModel(mod, codedAll14).bytes;
+  test("single-bit flips across escape-heavy wire never trap and preserve canonicality", async () => {
+    const wire = (await encodeModel(codedAll14)).bytes;
     for (let i = 0; i < wire.length; i += 3) {
       for (const mask of [0x01, 0x08, 0x80]) {
         const flipped = wire.slice();
         flipped[i]! ^= mask;
-        const res = decodeWire(mod, flipped);
+        const res = await decodeWire(flipped);
         expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
         if (res.status === ST.OK) {
           const parsed = JSON.parse(res.text);
           const bundle = parsed.resourceType === "Bundle" ? parsed : parsed.bundle;
           const lifted = liftFromDecoded(bundle, parsed.shlink);
-          const re = encodeModel(mod, lifted);
+          const re = await encodeModel(lifted);
           expect(re.status).toBe(ST.OK);
           expect(re.bytes).toEqual(flipped);
         }
@@ -810,7 +824,7 @@ describe("CodeableConcept escape hatches across all 14 closed enums", () => {
     }
   });
 
-  test("rejects malformed CodeableConcept and Coding escapes", () => {
+  test("rejects malformed CodeableConcept and Coding escapes", async () => {
     const base = loadExample("minimal-proxy-only");
     const badEscapes: [string, string, number][] = [
       ["empty CodeableConcept {}", JSON.stringify({ ...base, documentType: {} }), ST.MALFORMED],
@@ -825,45 +839,45 @@ describe("CodeableConcept escape hatches across all 14 closed enums", () => {
       ["duplicate text key in CC", '{"patient":{"family":"A","given":["B"],"birthDate":"1980-01-01"},"documentType":{"text":"a","text":"b"},"effectiveDate":"2026-04-01","preferences":{"organDonation":"yes-any"}}', ST.MALFORMED],
     ];
     for (const [, json, want] of badEscapes) {
-      expect(encodeModelJson(mod, json).status).toBe(want);
+      expect((await encodeModelJson(json)).status).toBe(want);
     }
   });
 });
 
 describe("malformed / corrupted / truncated / non-canonical / fuzz inputs: 0 WASM traps", () => {
-  test("empty input returns MALFORMED", () => {
-    expect(decodeWire(mod, new Uint8Array(0)).status).toBe(ST.MALFORMED);
+  test("empty input returns MALFORMED", async () => {
+    expect((await decodeWire(new Uint8Array(0))).status).toBe(ST.MALFORMED);
   });
 
-  test("version 0 returns MALFORMED; versions 2..15 return UNSUPPORTED", () => {
-    expect(decodeWire(mod, new Uint8Array([0x00, 0x00, 0x00])).status).toBe(ST.MALFORMED);
+  test("version 0 returns MALFORMED; versions 2..15 return UNSUPPORTED", async () => {
+    expect((await decodeWire(new Uint8Array([0x00, 0x00, 0x00]))).status).toBe(ST.MALFORMED);
     for (let v = 2; v <= 15; v++) {
-      expect(decodeWire(mod, new Uint8Array([v << 4, 0x00, 0x00])).status).toBe(ST.UNSUPPORTED);
+      expect((await decodeWire(new Uint8Array([v << 4, 0x00, 0x00]))).status).toBe(ST.UNSUPPORTED);
     }
   });
 
-  test("every truncated prefix of every encoded example returns MALFORMED", () => {
+  test("every truncated prefix of every encoded example returns MALFORMED", async () => {
     for (const name of EXAMPLE_NAMES) {
-      const wire = encodeModel(mod, loadExample(name)).bytes;
+      const wire = (await encodeModel(loadExample(name))).bytes;
       for (let len = 0; len < wire.length; len++) {
-        expect(decodeWire(mod, wire.subarray(0, len)).status).toBe(ST.MALFORMED);
+        expect((await decodeWire(wire.subarray(0, len))).status).toBe(ST.MALFORMED);
       }
     }
   });
 
-  test("single bit flips across encoded wire never trap and preserve canonicality if accepted", () => {
-    const wire = encodeModel(mod, loadExample("minimal-proxy-only")).bytes;
+  test("single bit flips across encoded wire never trap and preserve canonicality if accepted", async () => {
+    const wire = (await encodeModel(loadExample("minimal-proxy-only"))).bytes;
     for (let byteIdx = 0; byteIdx < wire.length; byteIdx++) {
       for (let bit = 0; bit < 8; bit++) {
         const flipped = wire.slice();
         flipped[byteIdx]! ^= 1 << bit;
-        const res = decodeWire(mod, flipped);
+        const res = await decodeWire(flipped);
         expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
         if (res.status === ST.OK) {
           const parsed = JSON.parse(res.text);
           const bundle = parsed.resourceType === "Bundle" ? parsed : parsed.bundle;
           const lifted = liftFromDecoded(bundle, parsed.shlink);
-          const re = encodeModel(mod, lifted);
+          const re = await encodeModel(lifted);
           expect(re.status).toBe(ST.OK);
           expect(re.bytes).toEqual(flipped);
         }
@@ -871,21 +885,21 @@ describe("malformed / corrupted / truncated / non-canonical / fuzz inputs: 0 WAS
     }
   });
 
-  test("extra trailing byte and non-zero trailing pad bits return MALFORMED", () => {
-    const wire = encodeModel(mod, loadExample("minimal-proxy-only")).bytes;
+  test("extra trailing byte and non-zero trailing pad bits return MALFORMED", async () => {
+    const wire = (await encodeModel(loadExample("minimal-proxy-only"))).bytes;
     const extended = new Uint8Array(wire.length + 1);
     extended.set(wire);
-    expect(decodeWire(mod, extended).status).toBe(ST.MALFORMED);
+    expect((await decodeWire(extended)).status).toBe(ST.MALFORMED);
 
     // Flip trailing pad bit(s) on selective-treatment-polst (verify non-zero pad rejected)
-    const dnrWire = encodeModel(mod, loadExample("dnr-comfort-polst")).bytes;
+    const dnrWire = (await encodeModel(loadExample("dnr-comfort-polst"))).bytes;
     const ext2 = new Uint8Array(dnrWire.length + 1);
     ext2.set(dnrWire);
-    expect(decodeWire(mod, ext2).status).toBe(ST.MALFORMED);
+    expect((await decodeWire(ext2)).status).toBe(ST.MALFORMED);
   });
 
-  test("card checksum detects single-bit corruption before codec runs", () => {
-    const wire = encodeModel(mod, loadExample("dnr-comfort-polst")).bytes;
+  test("card checksum detects single-bit corruption before codec runs", async () => {
+    const wire = (await encodeModel(loadExample("dnr-comfort-polst"))).bytes;
     const card = pack({ codec: { sha256: hash }, input: wire });
     for (const idx of [0, 12, 33, card.length - 1]) {
       const bad = card.slice();
@@ -894,13 +908,13 @@ describe("malformed / corrupted / truncated / non-canonical / fuzz inputs: 0 WAS
     }
   });
 
-  test("oversized wire (>4096 B) returns LIMIT", () => {
+  test("oversized wire (>4096 B) returns LIMIT", async () => {
     const huge = new Uint8Array(4097);
     huge[0] = 0x10;
-    expect(decodeWire(mod, huge).status).toBe(ST.LIMIT);
+    expect((await decodeWire(huge, Infinity)).status).toBe(ST.LIMIT);
   });
 
-  test("600 deterministic pseudo-random fuzz inputs never trap and uphold canonicality", () => {
+  test("600 deterministic pseudo-random fuzz inputs never trap and uphold canonicality", async () => {
     let seed = 0x9e37_79b9;
     const nextByte = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -911,13 +925,13 @@ describe("malformed / corrupted / truncated / non-canonical / fuzz inputs: 0 WAS
       const bytes = new Uint8Array(len);
       for (let j = 0; j < len; j++) bytes[j] = nextByte();
       if (len > 0 && (i & 1) === 0) bytes[0] = (bytes[0]! & 0x0f) | 0x10;
-      const res = decodeWire(mod, bytes);
+      const res = await decodeWire(bytes);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
       if (res.status === ST.OK) {
         const parsed = JSON.parse(res.text);
         const bundle = parsed.resourceType === "Bundle" ? parsed : parsed.bundle;
         const lifted = liftFromDecoded(bundle, parsed.shlink);
-        const re = encodeModel(mod, lifted);
+        const re = await encodeModel(lifted);
         expect(re.status).toBe(ST.OK);
         expect(re.bytes).toEqual(bytes);
       }
@@ -957,8 +971,8 @@ describe("shc_encode strict validation", () => {
   ];
 
   for (const [label, json, wantStatus] of badInputs) {
-    test(`rejects ${label}`, () => {
-      const res = encodeModelJson(mod, json);
+    test(`rejects ${label}`, async () => {
+      const res = await encodeModelJson(json);
       expect(res.status).toBe(wantStatus);
     });
   }
@@ -981,7 +995,7 @@ describe("benchmark summary table", () => {
     const rows = [];
     for (const name of EXAMPLE_NAMES) {
       const model = loadExample(name);
-      const rt = await roundTripCard(wasm, mod, model);
+      const rt = await roundTripCard(model);
       const fhirBytes = new TextEncoder().encode(rt.decoded.text).length;
       const deflateBytes = deflateRawSync(rt.decoded.text, { level: 9 }).length;
       const qrViewerL = qrVersionViewer(rt.cardBytes.length, "L");

@@ -23,10 +23,10 @@ import {
   signHashBucket,
 } from "../src/auth.ts";
 import { AUTH_ALG, packAuthHashCheck, packInnerBody, parse } from "../src/card.ts";
-import { hex, sha256 } from "../src/host.ts";
+import { encodeCodec, hex, sha256 } from "../src/host.ts";
 import { b64uEncode, encryptShlJwe } from "../src/shl.ts";
-import { bytesToDigits, toLinkText, toViewerQr } from "../src/transport.ts";
-import { encodeGenericPayload } from "../codecs/fhir-generic/encode.ts";
+import { bytesToDigits, qrVersionForBytes, toLinkText } from "../src/transport.ts";
+import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import { buildFullLongitudinalIpsBundle } from "./demo-ips-full-bundle.ts";
 import { measureExtensions, type MeasuredExtensionCodec } from "./extensions.ts";
 
@@ -83,34 +83,6 @@ export interface DemoIssuerBundle {
 
 const utf8 = new TextEncoder();
 const repo = join(import.meta.dir, "..");
-
-function callEncode(mod: WebAssembly.Module, jsonText: string): Uint8Array {
-  const inst = new WebAssembly.Instance(mod, {});
-  const ex = inst.exports as {
-    memory: WebAssembly.Memory;
-    shc_alloc: (n: number) => number;
-    shc_encode: (p: number, n: number) => number;
-  };
-  const input = utf8.encode(jsonText);
-  const inPtr = ex.shc_alloc(Math.max(input.length, 1)) >>> 0;
-  if (input.length) new Uint8Array(ex.memory.buffer, inPtr, input.length).set(input);
-  const rec = ex.shc_encode(inPtr, input.length) >>> 0;
-  const dv = new DataView(ex.memory.buffer);
-  const status = dv.getInt32(rec, true);
-  const outPtr = dv.getUint32(rec + 4, true);
-  const outLen = dv.getUint32(rec + 8, true);
-  const bytes = new Uint8Array(ex.memory.buffer, outPtr, outLen).slice();
-  if (status !== 0) throw new Error(`shc_encode failed (${status}): ${new TextDecoder().decode(bytes)}`);
-  return bytes;
-}
-
-function qrL(card: Uint8Array): number | null {
-  try {
-    return toViewerQr(card, { ecLevel: "L", maxVersion: 40 }).version;
-  } catch {
-    return null;
-  }
-}
 
 /** Deterministic 32-byte key / 16-byte salt from a seed label so builds stay reproducible. */
 async function detBytes(label: string, len: number): Promise<Uint8Array> {
@@ -189,7 +161,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
 
       const cardBytes = packAuthHashCheck({ iss: DEMO_ISSUER, salt, inner: opts.innerBody });
       const digits = bytesToDigits(cardBytes);
-      const ver = qrL(cardBytes);
+      const ver = qrVersionForBytes(cardBytes.length, { ecLevel: "L" });
       const subtitle = typeof opts.subtitle === "function" ? opts.subtitle(cardBytes.length, ver) : opts.subtitle;
       cards.push({
         id: opts.id,
@@ -216,6 +188,9 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
     const ipsFullMod = await WebAssembly.compile(ipsFull.wasmRaw);
     const cgmAgpMod = await WebAssembly.compile(cgmAgp.wasmRaw);
     const pgxCpicMod = await WebAssembly.compile(pgxCpic.wasmRaw);
+    const fhirGenericMod = await WebAssembly.compile(
+      new Uint8Array(readFileSync(join(repo, "codecs/fhir-generic/fhir-generic.wasm"))),
+    );
 
     // -------------------------------------------------------------------------
     // 1. Summary with bound linked record — Flagship Offline IPS → Full Longitudinal EHR Record
@@ -232,7 +207,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         exp: 1924905600,
         label: "Full Longitudinal EHR IPS · 3-Year Labs, Echo/ECG Reports & Care Plan",
       };
-      const encPayload = callEncode(ipsFullMod, JSON.stringify(baseModel));
+      const encPayload = (await encodeCodec(ipsFullMod, baseModel)).bytes;
       const innerBody = packInnerBody({ codec: { sha256: ipsFull.sha256Bytes }, input: encPayload });
       const offlineIpsBundle = JSON.parse(ipsFull.samples.find((s) => s.name === "us-polypharmacy-ips")!.bundleText);
       const fullIpsBundle = buildFullLongitudinalIpsBundle(offlineIpsBundle);
@@ -240,7 +215,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       const fullIpsResources = Array.isArray(fullIpsBundle.entry) ? fullIpsBundle.entry.length : 0;
       const fullIpsKb = Math.round(utf8.encode(fullIpsJson).length / 1024);
 
-      const encRemote = encodeGenericPayload({ bundle: fullIpsBundle });
+      const encRemote = (await encodeCodec(fhirGenericMod, prepareBundle(fullIpsBundle, { preserveIds: false }).bundle)).bytes;
       const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
       const signedRemote = await signCardInline({
         card: remoteInner,
@@ -275,7 +250,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         subtitle: `Opens Elena Martinez's clinical IPS snapshot offline in ${cardBytes.length} B (6 diagnoses, 2 high-criticality allergies, 5 active meds, recent labs & vitals, advance directive); its embedded link fetches the full ${fullIpsResources}-resource (${fullIpsKb} KB) longitudinal EHR record as an ML-DSA-65 signed card bound to this card's exact bytes.`,
         codecName: "ips-full",
         cardBytes: cardBytes.length,
-        qrL: qrL(cardBytes),
+        qrL: qrVersionForBytes(cardBytes.length, { ecLevel: "L" }),
         viewerHash: toLinkText(cardBytes, "#"),
         cardBody: digits,
         isLinkForm: false,
@@ -298,7 +273,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         exp: 1924905600,
         label: "Full 14-Day CGM Trace (4,019 readings)",
       };
-      const encPayload = callEncode(cgmAgpMod, JSON.stringify(baseModel));
+      const encPayload = (await encodeCodec(cgmAgpMod, baseModel)).bytes;
       const innerBody = packInnerBody({ codec: { sha256: cgmAgp.sha256Bytes }, input: encPayload });
       const libreSample = cgmAgp.samples.find((s) => s.name === "libre-14d")!;
       const remoteInner = packInnerBody(parse(libreSample.cardRaw));
@@ -335,7 +310,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         subtitle: "Opens 864 readings immediately offline; its embedded link decrypts an AES-256-GCM signed application/shc2 4,019-reading trace and checks the ML-DSA-65 signature and card binding.",
         codecName: "cgm-agp",
         cardBytes: cardBytes.length,
-        qrL: qrL(cardBytes),
+        qrL: qrVersionForBytes(cardBytes.length, { ecLevel: "L" }),
         viewerHash: toLinkText(cardBytes, "#"),
         cardBody: digits,
         isLinkForm: false,
@@ -358,7 +333,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         exp: 1924905600,
         label: "Complete PGx Report & Drug-Gene Dosing Guidance",
       };
-      const encPayload = callEncode(pgxCpicMod, JSON.stringify(baseModel));
+      const encPayload = (await encodeCodec(pgxCpicMod, baseModel)).bytes;
       const innerBody = packInnerBody({ codec: { sha256: pgxCpic.sha256Bytes }, input: encPayload });
       const pgxSample = pgxCpic.samples.find((s) => s.name === "high-risk-multi")!;
       const remoteInner = packInnerBody(parse(pgxSample.cardRaw));
@@ -387,7 +362,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       cardBytes.set(innerBody, 0);
       cardBytes.set((await sha256(innerBody)).subarray(0, 2), innerBody.length);
       const digits = bytesToDigits(cardBytes);
-      const pgxQrL = qrL(cardBytes);
+      const pgxQrL = qrVersionForBytes(cardBytes.length, { ecLevel: "L" });
       cards.push({
         id: "pgx-hybrid-report",
         kind: "linked",
@@ -419,7 +394,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         exp: 1924905600,
         label: "Full ED Trauma Transfer Summary + Labs",
       };
-      const encPayload = encodeGenericPayload({ shlink: shlObj });
+      const encPayload = (await encodeCodec(fhirGenericMod, { shlink: shlObj })).bytes;
       const innerBody = packInnerBody({ codec: { id: 1 }, input: encPayload });
       const traumaSample = ipsFull.samples.find((s) => s.name === "ed-trauma-transfer")!;
       const remoteInner = packInnerBody(parse(traumaSample.cardRaw));
@@ -525,7 +500,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       const childhoodBundle = JSON.parse(
         readFileSync(join(repo, "codecs/fhir-generic/examples/childhood-immunizations-2020.json"), "utf8"),
       );
-      const input = encodeGenericPayload({ bundle: childhoodBundle });
+      const input = (await encodeCodec(fhirGenericMod, prepareBundle(childhoodBundle, { preserveIds: false }).bundle)).bytes;
       const innerBody = packInnerBody({ codec: { id: 1 }, input });
       const signedCard = await signCardInline({
         card: innerBody,
@@ -534,7 +509,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: es384Kp8 },
       });
       const digits = bytesToDigits(signedCard);
-      const ver = qrL(signedCard);
+      const ver = qrVersionForBytes(signedCard.length, { ecLevel: "L" });
       cards.push({
         id: "childhood-vaccines-es384",
         kind: "signed",

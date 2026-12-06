@@ -1,13 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { deflateRawSync } from "node:zlib";
-import { parse, parseEnvelope } from "../../src/card.ts";
-import { CodecError, hex, runCodec } from "../../src/host.ts";
+import { pack, parse, parseEnvelope } from "../../src/card.ts";
+import { callCodecExport, CodecError, encodeCodec, hex, hexToBytes, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
 import { cardBytesFromText, fromQrText, toQr, toQrText } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
-import { decodeInput, encodeModel, loadModule, packDentalCard, readCodecInfo, runDentalCard, ST } from "./codec-host.ts";
-import type { DentalChart, DentalShLinkOnly, ShLink } from "./model.d.ts";
+import type { DentalChart, DentalChartInput, DentalShLinkOnly, ShLink } from "./model.d.ts";
 import {
   bundleToModel,
   canonicalizeChart,
@@ -18,7 +17,49 @@ import {
   TEETH_INFO,
   UNIVERSAL_SYSTEM,
 } from "./model.ts";
-import { SAMPLES } from "./samples.ts";
+
+const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+const wasmBytes = new Uint8Array(await Bun.file(new URL("./dental-chart.wasm", import.meta.url)).arrayBuffer());
+const wasmMod = await WebAssembly.compile(wasmBytes);
+const wasmHash = await sha256(wasmBytes);
+const wasmHashHex = hex(wasmHash);
+
+const encodeModel = (chart: DentalChartInput | string) =>
+  callCodecExport(wasmMod, "shc_encode", typeof chart === "string" ? chart : JSON.stringify(chart));
+const decodeInput = (codecInput: Uint8Array) => callCodecExport(wasmMod, "shc_decode", codecInput);
+
+async function packDentalCard(chart: DentalChartInput) {
+  const res = await encodeCodec(wasmMod, chart);
+  const card = pack({ codec: { sha256: wasmHash }, input: res.bytes });
+  return { codecInput: res.bytes, card, hash: wasmHash };
+}
+
+async function runDentalCard(cardBytes: Uint8Array) {
+  const parsed = parse(cardBytes);
+  if (!("sha256" in parsed.codec)) {
+    throw new Error("expected a content-addressed SHA-256 extension card");
+  }
+  if (hex(parsed.codec.sha256) !== wasmHashHex) {
+    throw new Error("card SHA-256 does not match dental-chart.wasm");
+  }
+  return runCodec(wasmMod, parsed.input);
+}
+
+const SAMPLE_IDS = [
+  "healthy-adult",
+  "stage3-periodontitis",
+  "restorative-implants",
+  "caries-recall",
+] as const;
+
+const SAMPLES: Record<(typeof SAMPLE_IDS)[number], DentalChart> = Object.fromEntries(
+  await Promise.all(
+    SAMPLE_IDS.map(async (id) => [
+      id,
+      canonicalizeChart(await Bun.file(new URL(`./examples/${id}.model.json`, import.meta.url)).json()),
+    ]),
+  ),
+) as Record<(typeof SAMPLE_IDS)[number], DentalChart>;
 
 // Verhoeff check-digit validator for SNOMED CT identifiers.
 const VD = [
@@ -53,24 +94,22 @@ function isValidSctid(id: string): boolean {
   return c === 0;
 }
 
-const loaded = await loadModule();
-
 describe("dental-chart WASM ABI & audit", () => {
   test("passes auditWasm with 0 violations, lean binary size, and 256 max pages", () => {
-    const audit = auditWasm(loaded.bytes);
+    const audit = auditWasm(wasmBytes);
     expect(audit.violations).toEqual([]);
     expect(audit.memoryMaxPages).toBe(256);
-    expect(WebAssembly.Module.imports(loaded.module)).toEqual([]);
-    expect(loaded.bytes.length).toBeLessThan(96_000);
+    expect(WebAssembly.Module.imports(wasmMod)).toEqual([]);
+    expect(wasmBytes.length).toBeLessThan(96_000);
     expect(
-      WebAssembly.Module.exports(loaded.module)
+      WebAssembly.Module.exports(wasmMod)
         .map((e) => e.name)
         .sort(),
     ).toEqual(["memory", "shc_alloc", "shc_decode", "shc_encode", "shc_info"]);
   });
 
   test("shc_info() returns exact CODEC-ABI v0.2 metadata from static .rodata", async () => {
-    const info = await readCodecInfo(loaded.bytes);
+    const info = await readCodecInfo(wasmMod);
     expect(info).toEqual({
       abi: "0.2",
       name: "dental-chart",
@@ -93,14 +132,11 @@ describe("dental-chart WASM ABI & audit", () => {
 });
 
 describe("4 clinical showcase samples: 100% lossless round-trip via SHA-256 card", () => {
-  for (const [id, sample] of Object.entries(SAMPLES)) {
-    test(`${id} — ${sample.label}`, async () => {
-      // Example JSON file matches sample exactly
-      const exampleJson = await Bun.file(new URL(`./examples/${id}.model.json`, import.meta.url)).json();
-      expect(canonicalizeChart(exampleJson)).toEqual(sample.chart);
-
+  for (const id of SAMPLE_IDS) {
+    const chart = SAMPLES[id];
+    test(`${id}`, async () => {
       // Encode & wrap in SHA-256 extension card (0x00 || sha256(wasm) || input || check2)
-      const { codecInput, card, hash } = await packDentalCard(loaded.bytes, loaded.module, sample.chart);
+      const { codecInput, card, hash } = await packDentalCard(chart);
       expect(card[0]).toBe(0x00);
       expect(card.subarray(1, 33)).toEqual(hash);
       expect(card.length).toBe(1 + 32 + codecInput.length + 2);
@@ -114,8 +150,8 @@ describe("4 clinical showcase samples: 100% lossless round-trip via SHA-256 card
       // Parse card & decode through src/host.ts:runCodec
       const parsed = parse(card);
       expect("sha256" in parsed.codec).toBe(true);
-      const run1 = await runDentalCard(loaded.bytes, card);
-      const run2 = await runCodec(loaded.bytes, parsed.input);
+      const run1 = await runDentalCard(card);
+      const run2 = await runCodec(wasmMod, parsed.input);
       expect(JSON.stringify(run1.bundle)).toBe(JSON.stringify(run2.bundle));
 
       const bundle = run1.bundle;
@@ -124,15 +160,15 @@ describe("4 clinical showcase samples: 100% lossless round-trip via SHA-256 card
 
       // 100% lossless clinical model round-trip through FHIR R4 Bundle
       const extracted = bundleToModel(bundle);
-      expect(extracted).toEqual(sample.chart);
+      expect(extracted).toEqual(chart);
 
       // Bijective canonicality: re-encoding extracted model produces identical bytes
-      const reEnc = encodeModel(loaded.module, extracted);
+      const reEnc = await encodeModel(extracted);
       expect(reEnc.status).toBe(ST.OK);
       expect(reEnc.bytes).toEqual(codecInput);
 
       // Verify zero-float computed Periodontal Summary Observation
-      const wantSummary = computePeriodontalSummary(sample.chart);
+      const wantSummary = computePeriodontalSummary(chart);
       const summaryObs = bundle.entry
         .map((e: any) => e.resource)
         .find((r: any) => r.resourceType === "Observation" && r.id === "perio-summary");
@@ -154,7 +190,7 @@ describe("4 clinical showcase samples: 100% lossless round-trip via SHA-256 card
       const perioObs = bundle.entry
         .map((e: any) => e.resource)
         .filter((r: any) => r.resourceType === "Observation" && r.id.startsWith("perio-") && r.id !== "perio-summary");
-      expect(perioObs.length).toBe(sample.chart.teeth.filter((t) => t.probingMm).length);
+      expect(perioObs.length).toBe(chart.teeth.filter((t) => t.probingMm).length);
       for (const obs of perioObs) {
         expect(obs.code.coding[0].system).toBe(SNOMED_SYSTEM);
         expect(obs.code.coding[0].code).toBe("736535008");
@@ -172,8 +208,8 @@ describe("4 clinical showcase samples: 100% lossless round-trip via SHA-256 card
 describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
   test("minimal empty chart emits valid FHIR Patient and round-trips", async () => {
     const chart: DentalChart = { patient: {}, examDate: "2026-01-01", teeth: [] };
-    const { card } = await packDentalCard(loaded.bytes, loaded.module, chart);
-    const { bundle } = await runDentalCard(loaded.bytes, card);
+    const { card } = await packDentalCard(chart);
+    const { bundle } = await runDentalCard(card);
     expect(bundle.entry[0].resource).toEqual({ resourceType: "Patient", id: "0", active: true });
     expect(bundleToModel(bundle)).toEqual(chart);
   });
@@ -235,13 +271,13 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
     };
 
     const canonical = canonicalizeChart(chart);
-    const { codecInput, card } = await packDentalCard(loaded.bytes, loaded.module, chart);
-    const { bundle } = await runDentalCard(loaded.bytes, card);
+    const { codecInput, card } = await packDentalCard(chart);
+    const { bundle } = await runDentalCard(card);
     expect(bundleToModel(bundle)).toEqual(canonical);
 
     // Shuffled tooth order produces identical canonical bytes
     const shuffled: DentalChart = { ...chart, teeth: [...chart.teeth].reverse() };
-    const r2 = encodeModel(loaded.module, shuffled);
+    const r2 = await encodeModel(shuffled);
     expect(r2.status).toBe(ST.OK);
     expect(r2.bytes).toEqual(codecInput);
   });
@@ -293,8 +329,8 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
       ],
     };
 
-    const { codecInput, card } = await packDentalCard(loaded.bytes, loaded.module, chart);
-    const run = await runDentalCard(loaded.bytes, card);
+    const { codecInput, card } = await packDentalCard(chart);
+    const run = await runDentalCard(card);
     expect(run.shlink).toBeUndefined();
     expect(run.text.startsWith('{"resourceType":"Bundle"')).toBe(true);
 
@@ -334,7 +370,7 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
     expect(onlayObs.valueCodeableConcept.text).toBe("M,O,D");
 
     // Canonical determinism
-    const reEnc = encodeModel(loaded.module, chart);
+    const reEnc = await encodeModel(chart);
     expect(reEnc.status).toBe(ST.OK);
     expect(reEnc.bytes).toEqual(codecInput);
   });
@@ -350,15 +386,15 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
 
     // 1. Clinical + shlink
     const withShlink: DentalChart = {
-      ...SAMPLES["caries-recall"]!.chart,
+      ...SAMPLES["caries-recall"],
       shlink,
     };
-    const packed1 = await packDentalCard(loaded.bytes, loaded.module, withShlink);
-    const run1 = await runDentalCard(loaded.bytes, packed1.card);
+    const packed1 = await packDentalCard(withShlink);
+    const run1 = await runDentalCard(packed1.card);
     expect(run1.text.startsWith('{"bundle":{"resourceType":"Bundle"')).toBe(true);
     expect(run1.bundle).toBeDefined();
     expect(run1.shlink).toEqual(shlink);
-    expect(bundleToModel(run1.bundle)).toEqual(SAMPLES["caries-recall"]!.chart);
+    expect(bundleToModel(run1.bundle)).toEqual(SAMPLES["caries-recall"]);
 
     // 2. { shlink }-only (with non-HTTPS URL and custom flag)
     const linkOnly: DentalShLinkOnly = {
@@ -369,8 +405,8 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
         label: "Local dental archive",
       },
     };
-    const packed2 = await packDentalCard(loaded.bytes, loaded.module, linkOnly);
-    const run2 = await runDentalCard(loaded.bytes, packed2.card);
+    const packed2 = await packDentalCard(linkOnly);
+    const run2 = await runDentalCard(packed2.card);
     expect(run2.text.startsWith('{"shlink":')).toBe(true);
     expect(run2.bundle).toBeUndefined();
     expect(run2.shlink).toEqual(linkOnly.shlink);
@@ -378,13 +414,13 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
 
     // Partial clinical + shlink (missing examDate/teeth) must be rejected
     const badPartial = { patient: {}, shlink };
-    expect(encodeModel(loaded.module, JSON.stringify(badPartial)).status).toBe(ST.MALFORMED);
+    expect((await encodeModel(JSON.stringify(badPartial))).status).toBe(ST.MALFORMED);
   });
 
   test("vectors/*.json verify end-to-end and docs have 0 retired terms", async () => {
     const manifest = JSON.parse(readFileSync(new URL("./codec.json", import.meta.url), "utf8"));
-    expect(manifest.sha256).toBe(loaded.hashHex);
-    expect(manifest.wasmBytes).toBe(loaded.bytes.length);
+    expect(manifest.sha256).toBe(wasmHashHex);
+    expect(manifest.wasmBytes).toBe(wasmBytes.length);
 
     const minVec = JSON.parse(readFileSync(new URL("./vectors/minimal-exam.json", import.meta.url), "utf8"));
     const negDoc = JSON.parse(readFileSync(new URL("./vectors/negative-cases.json", import.meta.url), "utf8"));
@@ -395,19 +431,17 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
         const env = parseEnvelope(cb);
         expect(hex(env.inner.input)).toBe(vec.inputHex);
       }
-      const raw = vec.inputHex
-        ? new Uint8Array(vec.inputHex.match(/../g)!.map((h: string) => parseInt(h, 16)))
-        : new Uint8Array(0);
+      const raw = vec.inputHex ? hexToBytes(vec.inputHex) : new Uint8Array(0);
       if (vec.expectedStatus === "OK") {
-        const enc = encodeModel(loaded.module, vec.model);
+        const enc = await encodeModel(vec.model);
         expect(enc.status).toBe(ST.OK);
         expect(hex(enc.bytes)).toBe(vec.inputHex);
-        const run = await runCodec(loaded.bytes, raw);
+        const run = await runCodec(wasmMod, raw);
         expect(run.bundle).toEqual(vec.expectedBundle);
       } else {
         let err: unknown = null;
         try {
-          await runCodec(loaded.bytes, raw);
+          await runCodec(wasmMod, raw);
         } catch (e) {
           err = e;
         }
@@ -425,16 +459,12 @@ describe("edge cases, omitted teeth, all enums, extremes, and Unicode", () => {
 
 describe("malformed, corrupted, truncated, unsupported, and fuzz inputs (0 WASM traps)", () => {
   test("rejects empty, version 0, unsupported version, truncated, and trailing bytes cleanly", async () => {
-    expect(decodeInput(loaded.module, new Uint8Array([])).status).toBe(ST.MALFORMED);
-    expect(decodeInput(loaded.module, new Uint8Array([0])).status).toBe(ST.MALFORMED);
-    expect(decodeInput(loaded.module, new Uint8Array([2, 1, 2, 3, 4])).status).toBe(ST.UNSUPPORTED);
-    expect(decodeInput(loaded.module, new Uint8Array([99, 0, 0, 0, 0])).status).toBe(ST.UNSUPPORTED);
+    expect((await decodeInput(new Uint8Array([]))).status).toBe(ST.MALFORMED);
+    expect((await decodeInput(new Uint8Array([0]))).status).toBe(ST.MALFORMED);
+    expect((await decodeInput(new Uint8Array([2, 1, 2, 3, 4]))).status).toBe(ST.UNSUPPORTED);
+    expect((await decodeInput(new Uint8Array([99, 0, 0, 0, 0]))).status).toBe(ST.UNSUPPORTED);
 
-    const { codecInput, card } = await packDentalCard(
-      loaded.bytes,
-      loaded.module,
-      SAMPLES["stage3-periodontitis"]!.chart,
-    );
+    const { codecInput, card } = await packDentalCard(SAMPLES["stage3-periodontitis"]);
 
     // Every truncated SHA-256 card is rejected cleanly by card framing check
     for (let len = 0; len < card.length; len++) {
@@ -446,12 +476,12 @@ describe("malformed, corrupted, truncated, unsupported, and fuzz inputs (0 WASM 
     let malformedPrefixes = 0;
     for (let len = 0; len < codecInput.length; len++) {
       const prefix = codecInput.subarray(0, len);
-      const res = decodeInput(loaded.module, prefix);
+      const res = await decodeInput(prefix);
       expect([ST.OK, ST.MALFORMED]).toContain(res.status);
       if (res.status === ST.MALFORMED) {
         malformedPrefixes++;
       } else {
-        const re = encodeModel(loaded.module, bundleToModel(JSON.parse(res.text)));
+        const re = await encodeModel(bundleToModel(JSON.parse(res.text)));
         expect(re.status).toBe(ST.OK);
         expect(re.bytes).toEqual(prefix);
       }
@@ -464,13 +494,13 @@ describe("malformed, corrupted, truncated, unsupported, and fuzz inputs (0 WASM 
       const padded = new Uint8Array(codecInput.length + 1);
       padded.set(codecInput);
       padded[codecInput.length] = extra;
-      const res = decodeInput(loaded.module, padded);
+      const res = await decodeInput(padded);
       if (extra === 0x00) {
         expect(res.status).toBe(ST.MALFORMED);
       } else {
         expect([ST.OK, ST.MALFORMED]).toContain(res.status);
         if (res.status === ST.OK) {
-          const re = encodeModel(loaded.module, bundleToModel(JSON.parse(res.text)));
+          const re = await encodeModel(bundleToModel(JSON.parse(res.text)));
           expect(re.status).toBe(ST.OK);
           expect(re.bytes).toEqual(padded);
         }
@@ -479,7 +509,7 @@ describe("malformed, corrupted, truncated, unsupported, and fuzz inputs (0 WASM 
 
     // Extra unconsumed string in string pool must be rejected as MALFORMED
     const emptyChart: DentalChart = { patient: {}, examDate: "2026-01-01", teeth: [] };
-    const emptyEnc = encodeModel(loaded.module, emptyChart);
+    const emptyEnc = await encodeModel(emptyChart);
     expect(emptyEnc.status).toBe(ST.OK);
     expect(emptyEnc.bytes[0]).toBe(1); // version 1
     expect(emptyEnc.bytes[1]).toBe(0); // empty pool section
@@ -489,7 +519,7 @@ describe("malformed, corrupted, truncated, unsupported, and fuzz inputs (0 WASM 
       0x65, 0x78, 0x74, 0x72, 0x61, 0x00,
       ...emptyEnc.bytes.subarray(2),
     ]);
-    expect(decodeInput(loaded.module, withExtraStr).status).toBe(ST.MALFORMED);
+    expect((await decodeInput(withExtraStr)).status).toBe(ST.MALFORMED);
 
     // Unsupported string pool mode 3 must be rejected as UNSUPPORTED
     const badPoolMode = new Uint8Array([
@@ -498,7 +528,7 @@ describe("malformed, corrupted, truncated, unsupported, and fuzz inputs (0 WASM 
       0x00,
       ...emptyEnc.bytes.subarray(2),
     ]);
-    expect(decodeInput(loaded.module, badPoolMode).status).toBe(ST.UNSUPPORTED);
+    expect((await decodeInput(badPoolMode)).status).toBe(ST.UNSUPPORTED);
 
     // Corrupting SHA-256 card check bytes fails before codec runs
     const badCard = card.slice();
@@ -506,10 +536,10 @@ describe("malformed, corrupted, truncated, unsupported, and fuzz inputs (0 WASM 
     expect(() => parse(badCard)).toThrow();
 
     // Host runCodec surfaces CodecError cleanly on bad codec input
-    await expect(runCodec(loaded.bytes, new Uint8Array([1, 0xff, 0xff, 0xff, 0xff]))).rejects.toBeInstanceOf(CodecError);
+    await expect(runCodec(wasmMod, new Uint8Array([1, 0xff, 0xff, 0xff, 0xff]))).rejects.toBeInstanceOf(CodecError);
   });
 
-  test("200 pseudo-random fuzz inputs never trap WASM", () => {
+  test("200 pseudo-random fuzz inputs never trap WASM", async () => {
     let seed = 0x1234_5678;
     const nextByte = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -520,12 +550,12 @@ describe("malformed, corrupted, truncated, unsupported, and fuzz inputs (0 WASM 
       const buf = new Uint8Array(len);
       if (len > 0) buf[0] = i % 5 === 0 ? nextByte() : 1;
       for (let j = 1; j < len; j++) buf[j] = nextByte();
-      const res = decodeInput(loaded.module, buf);
+      const res = await decodeInput(buf);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
     }
   });
 
-  test("shc_encode refuses invalid models with MALFORMED (never drops or approximates)", () => {
+  test("shc_encode refuses invalid models with MALFORMED (never drops or approximates)", async () => {
     const badInputs: unknown[] = [
       {},
       { patient: {}, examDate: "2026-02-30", teeth: [] },
@@ -549,7 +579,7 @@ describe("malformed, corrupted, truncated, unsupported, and fuzz inputs (0 WASM 
       { patient: {}, examDate: "2026-04-01", teeth: [], unknownField: 1 },
     ];
     for (const bad of badInputs) {
-      const r = encodeModel(loaded.module, JSON.stringify(bad));
+      const r = await encodeModel(JSON.stringify(bad));
       expect(r.status).toBe(ST.MALFORMED);
     }
   });
@@ -558,9 +588,9 @@ describe("malformed, corrupted, truncated, unsupported, and fuzz inputs (0 WASM 
 describe("benchmark table", () => {
   test("reports exact sizes across all 4 clinical showcase samples", async () => {
     const rows: Record<string, string | number>[] = [];
-    for (const [id, sample] of Object.entries(SAMPLES)) {
-      const { codecInput, card } = await packDentalCard(loaded.bytes, loaded.module, sample.chart);
-      const run = await runDentalCard(loaded.bytes, card);
+    for (const id of SAMPLE_IDS) {
+      const { codecInput, card } = await packDentalCard(SAMPLES[id]);
+      const run = await runDentalCard(card);
       const fhirBytes = run.outputBytes;
       const fhirText = JSON.stringify(run.bundle);
       const deflateBytes = deflateRawSync(Buffer.from(fhirText), { level: 9 }).length;
@@ -577,7 +607,7 @@ describe("benchmark table", () => {
         decodeMs: Number(run.milliseconds.toFixed(2)),
       });
     }
-    console.log("\nDental Chart WASM:", loaded.bytes.length, "bytes, SHA-256:", loaded.hashHex);
+    console.log("\nDental Chart WASM:", wasmBytes.length, "bytes, SHA-256:", wasmHashHex);
     console.table(rows);
     expect(rows.length).toBe(4);
   });
