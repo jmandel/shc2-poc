@@ -8,7 +8,7 @@
       "format": "codecs/fhir-generic/FORMAT.md",
       "canonical": false,
       "summary": "Universal FHIR-version-agnostic (R4/R4B/R5/R6) baseline codec using Zstd with a trained 112 KiB multi-version FHIR dictionary, default deep resource:N reference rewriting (with preserveIds opt-out), and native embedded SMART Health Link support.",
-      "sha256": "4beb26432e91cf3b46264f75ece23ad2a8edfab7b442c6b6001228d3b1cf0f49"
+      "sha256": "960c3fa2bb55bc3aed5c823a82d8c5dc2608bf87fe6769b1a90a709535cb321c"
     }
   ]
 }

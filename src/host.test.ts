@@ -194,16 +194,23 @@ describe("CODEC-ABI v0.2 host & audit hardening", () => {
     expect(LIMITS.timeoutMs).toBe(2000);
   });
 
-  test("accepts bare FHIR Bundle and returns text directly", async () => {
+  test("rejects bare FHIR Bundle and unknown top-level keys in parseDecodedOutput & runCodec", async () => {
     const bundle = { resourceType: "Bundle", type: "collection", entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient" } }] };
-    const text = JSON.stringify(bundle);
-    const wasm = buildTestCodecWasm({ decodeOutput: text });
+    const bareText = JSON.stringify(bundle);
+    expect(() => parseDecodedOutput(bareText)).toThrow(CodecError);
+    expect(() => parseDecodedOutput(bareText)).toThrow(/unsupported top-level key "resourceType"/);
+    expect(() => parseDecodedOutput(JSON.stringify({ bundle, extra: 1 }))).toThrow(/unsupported top-level key "extra"/);
 
-    const run = await runCodec(wasm, new Uint8Array([1, 2, 3]));
+    const bareWasm = buildTestCodecWasm({ decodeOutput: bareText });
+    await expect(runCodec(bareWasm, new Uint8Array([1, 2, 3]))).rejects.toThrow(/unsupported top-level key "resourceType"/);
+
+    const envText = JSON.stringify({ bundle });
+    const envWasm = buildTestCodecWasm({ decodeOutput: envText });
+    const run = await runCodec(envWasm, new Uint8Array([1, 2, 3]));
     expect(run.bundle).toEqual(bundle);
     expect(run.shlink).toBeUndefined();
-    expect(run.text).toBe(text);
-    expect(run.outputBytes).toBe(text.length);
+    expect(run.text).toBe(envText);
+    expect(run.outputBytes).toBe(envText.length);
   });
 
   test("accepts card contents: { bundle }, { shlink }, and { bundle, shlink }", async () => {
@@ -307,7 +314,7 @@ describe("CODEC-ABI v0.2 host & audit hardening", () => {
 
     // End-to-end through runCodec and runCodecIsolated when shc_info declares preserveOriginalIds: true
     const preservedWasm = buildTestCodecWasm({
-      decodeOutput: JSON.stringify(badFullUrl),
+      decodeOutput: JSON.stringify({ bundle: badFullUrl }),
       infoJson: JSON.stringify({
         abi: "0.2",
         name: "fhir-generic-sim",
@@ -323,7 +330,7 @@ describe("CODEC-ABI v0.2 host & audit hardening", () => {
     expect(rWorker.bundle).toEqual(badFullUrl);
 
     // Without preserveOriginalIds, both runCodec and runCodecIsolated reject relative fullUrl
-    const strictWasm = buildTestCodecWasm({ decodeOutput: JSON.stringify(badFullUrl) });
+    const strictWasm = buildTestCodecWasm({ decodeOutput: JSON.stringify({ bundle: badFullUrl }) });
     await expect(runCodec(strictWasm, new Uint8Array([1]))).rejects.toThrow(/must match resource:N/);
     await expect(runCodecIsolated(strictWasm, new Uint8Array([1]))).rejects.toThrow(/must match resource:N/);
   });
@@ -342,7 +349,7 @@ describe("CODEC-ABI v0.2 host & audit hardening", () => {
       hasEncode: false,
     };
     const bundle = { resourceType: "Bundle", type: "document", entry: [] };
-    const wasmWithInfo = buildTestCodecWasm({ decodeOutput: JSON.stringify(bundle), infoJson: JSON.stringify(info) });
+    const wasmWithInfo = buildTestCodecWasm({ decodeOutput: JSON.stringify({ bundle }), infoJson: JSON.stringify(info) });
 
     expect(auditWasm(wasmWithInfo, { mode: "codec" }).violations).toEqual([]);
     expect(await readCodecInfo(wasmWithInfo)).toEqual(info);
@@ -352,7 +359,7 @@ describe("CODEC-ABI v0.2 host & audit hardening", () => {
 
     // Unknown ABI version rejected in readCodecInfo, runCodec, and runCodecIsolated
     const badAbiWasm = buildTestCodecWasm({
-      decodeOutput: JSON.stringify(bundle),
+      decodeOutput: JSON.stringify({ bundle }),
       infoJson: JSON.stringify({ abi: "0.9", name: "future", version: "1.0.0", fhirVersion: "4.0.1" }),
     });
     await expect(readCodecInfo(badAbiWasm)).rejects.toThrow(/unsupported shc_info\.abi/);
@@ -360,12 +367,12 @@ describe("CODEC-ABI v0.2 host & audit hardening", () => {
     await expect(runCodecIsolated(badAbiWasm, new Uint8Array([0]))).rejects.toThrow(/unsupported shc_info\.abi/);
 
     // Module without shc_info returns null from readCodecInfo
-    const wasmNoInfo = buildTestCodecWasm({ decodeOutput: JSON.stringify(bundle) });
+    const wasmNoInfo = buildTestCodecWasm({ decodeOutput: JSON.stringify({ bundle }) });
     expect(await readCodecInfo(wasmNoInfo)).toBeNull();
   });
 
   test("Findings #6 & #16: auditWasm enforces default memory caps (overrideable / Infinity), memory-only 0xFC ops, and rejects table.*", async () => {
-    const bundle = JSON.stringify({ resourceType: "Bundle", type: "collection", entry: [] });
+    const bundle = JSON.stringify({ bundle: { resourceType: "Bundle", type: "collection", entry: [] } });
 
     // Float and unexpected export still rejected
     const floatWasm = buildTestCodecWasm({ decodeOutput: bundle, includeFloat: true });
@@ -448,7 +455,7 @@ describe("CODEC-ABI v0.2 host & audit hardening", () => {
     // Large linked-record input (5 MiB > 4 MiB, < 16 MiB LIMITS.linkedInputBytes)
     const bigInput = new Uint8Array(5 * 1024 * 1024);
     const largeMemWasm = buildTestCodecWasm({
-      decodeOutput: JSON.stringify({ resourceType: "Bundle", type: "collection", entry: [] }),
+      decodeOutput: JSON.stringify({ bundle: { resourceType: "Bundle", type: "collection", entry: [] } }),
       memMinPages: 96, // 6 MiB
       memMaxPages: 128, // 8 MiB
       inputPtr: 0x4000,
@@ -509,7 +516,7 @@ describe("Finding #9: registry.ts mandatory sha256 pins", () => {
     const dir = mkdtempSync(join(tmpdir(), "shc2-reg-test-"));
     try {
       const wasmBytes = buildTestCodecWasm({
-        decodeOutput: JSON.stringify({ resourceType: "Bundle", type: "collection", entry: [] }),
+        decodeOutput: JSON.stringify({ bundle: { resourceType: "Bundle", type: "collection", entry: [] } }),
       });
       const goodHash = hex(await sha256(wasmBytes));
       writeFileSync(join(dir, "demo.wasm"), wasmBytes);
@@ -596,11 +603,15 @@ describe("Finding #9: registry.ts mandatory sha256 pins", () => {
       type: "collection",
       entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", name: [{ family: "HostTest" }] } }],
     };
-    const enc1 = await encodeCodec(wasmBytes, bundle);
-    const enc2 = await encodeCodec(compiled, JSON.stringify(bundle));
+    const enc1 = await encodeCodec(wasmBytes, { bundle });
+    const enc2 = await encodeCodec(compiled, JSON.stringify({ bundle }));
     expect(enc1.bytes).toEqual(enc2.bytes);
     const dec = await runCodec(compiled, enc1.bytes);
     expect(dec.bundle.entry[0].resource.name[0].family).toBe("HostTest");
+    expect(dec.text).toBe(JSON.stringify({ bundle }));
+
+    // Bare Bundle is rejected by fhir-generic shc_encode
+    await expect(encodeCodec(compiled, bundle)).rejects.toThrow(CodecError);
 
     // callCodecExport returns raw non-zero status without throwing
     const bad = await callCodecExport(compiled, "shc_encode", "not-json");

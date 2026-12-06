@@ -14,8 +14,8 @@ Because `fhir-generic` accepts any valid FHIR `Bundle` (and any valid Zstd level
 | Name | `fhir-generic` |
 | Addressing | registered (id `1`) |
 | Module | `codecs/fhir-generic/fhir-generic.wasm` |
-| SHA-256 | `4beb26432e91cf3b46264f75ece23ad2a8edfab7b442c6b6001228d3b1cf0f49` |
-| Module size | `304,386` B (`98,143` B brotli) |
+| SHA-256 | `960c3fa2bb55bc3aed5c823a82d8c5dc2608bf87fe6769b1a90a709535cb321c` |
+| Module size | `303,888` B (`97,878` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `512` pages (`32` MiB) |
 | Canonical | `false` |
@@ -28,7 +28,7 @@ Because `fhir-generic` accepts any valid FHIR `Bundle` (and any valid Zstd level
 ## Scope & Design
 
 - **Arbitrary FHIR Bundles across R4, R4B, R5, and R6:** Accepts any `Bundle.type` (`collection`, `document`, `transaction`, `searchset`, etc.) without restricting resource types or profiles.
-- **Card contents:** Encodes a FHIR `Bundle` alone, a link-only card (`{ "shlink": ... }`), or a summary with link (`{ "bundle": ..., "shlink": ... }`).
+- **Card contents:** Encodes and decodes the universal card-contents JSON envelope: a FHIR `Bundle` (`{ "bundle": ... }`), a link-only card (`{ "shlink": ... }`), or a summary with link (`{ "bundle": ..., "shlink": ... }`). Bare top-level `Bundle` objects are rejected with `MALFORMED`.
 - **Two wire modes for Bundles:**
   - **Zstd + dictionary (default):** Uses `fhir112k.dict` (112 KiB, trained on held-out R4/R5 FHIR packages with zero overlap against this repository's samples) and minimal Zstd framing (`dictIDFlag=0`, `checksumFlag=0`, `contentSizeFlag=0`).
   - **Uncompressed UTF-8 JSON (`compress: "none"`):** Sets the `raw_uncompressed` flag so browsers and constrained issuers can encode cards with zero compression dependencies.

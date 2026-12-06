@@ -767,7 +767,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
   });
 
   test("D3 Refusals: damaged 2-byte check, reserved envelope tag, reserved key_ref tag, and reserved bind_kind tag throw CardError without decoding", async () => {
-    const emptyEncoded = (await encodeCodec(FHIR_GENERIC_MOD, { resourceType: "Bundle", type: "collection", entry: [] })).bytes;
+    const emptyEncoded = (await encodeCodec(FHIR_GENERIC_MOD, { bundle: { resourceType: "Bundle", type: "collection", entry: [] } })).bytes;
     const inner = packInnerBody({
       codec: { id: 1 },
       input: emptyEncoded,
@@ -857,7 +857,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       type: "collection",
       entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", birthDate: "1990-01-01" } }],
     };
-    const encoded = await encodeCodec(FHIR_GENERIC_MOD, sampleBundle);
+    const encoded = await encodeCodec(FHIR_GENERIC_MOD, { bundle: sampleBundle });
     const innerBody = packInnerBody({ codec: { id: 1 }, input: encoded.bytes });
     const salt = new Uint8Array(16).fill(0x42);
     const hashHex = hex(await computeSaltedCardHash(salt, innerBody));
@@ -1005,8 +1005,8 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     });
     const bundleA = makeSampleBundle("1985-04-12");
     const bundleB = makeSampleBundle("1992-11-08");
-    const innerA = packInnerBody({ codec: { id: 1 }, input: (await encodeCodec(FHIR_GENERIC_MOD, bundleA)).bytes });
-    const innerB = packInnerBody({ codec: { id: 1 }, input: (await encodeCodec(FHIR_GENERIC_MOD, bundleB)).bytes });
+    const innerA = packInnerBody({ codec: { id: 1 }, input: (await encodeCodec(FHIR_GENERIC_MOD, { bundle: bundleA })).bytes });
+    const innerB = packInnerBody({ codec: { id: 1 }, input: (await encodeCodec(FHIR_GENERIC_MOD, { bundle: bundleB })).bytes });
     const previewBody = innerA;
 
     // 3a. Tampered signature application/shc2

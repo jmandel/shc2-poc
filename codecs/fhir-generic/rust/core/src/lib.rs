@@ -85,37 +85,31 @@ where
     let mut has_shlink = false;
     let mut bundle_min: Option<Vec<u8>> = None;
 
-    if root.has_rt_bundle {
-        if !root.has_entry_array {
-            return Err(malformed("Bundle JSON missing \"entry\" array"));
+    if root.other_keys > 0 {
+        if root.bundle_count == 0 && root.shlink_count == 0 {
+            return Err(malformed("expected card contents envelope {bundle?, shlink?}"));
         }
-        bundle_min = Some(minify_json(trimmed)?);
-    } else if root.bundle_count > 0 || root.shlink_count > 0 {
-        if root.other_keys > 0 || root.has_entry_array {
-            return Err(malformed("unknown field in fhir-generic envelope"));
-        }
-        if root.bundle_count > 1 {
-            return Err(malformed("duplicate \"bundle\" field"));
-        }
-        if root.shlink_count > 1 {
-            return Err(malformed("duplicate \"shlink\" field"));
-        }
-        if let Some((s, e)) = root.shlink_span {
-            let slice = trimmed.get(s..e).unwrap_or(&[]);
-            let mut jr = JsonReader::new(slice);
-            shl = parse_shlink_json(&mut jr, m, &mut pool)?;
-            has_shlink = true;
-        }
-        if let Some((s, e)) = root.bundle_span {
-            let slice = trimmed.get(s..e).unwrap_or(&[]);
-            let validated = validate_fhir_bundle_json(slice)?;
-            bundle_min = Some(minify_json(validated)?);
-        }
-        if !has_shlink && bundle_min.is_none() {
-            return Err(malformed("fhir-generic input must contain bundle and/or shlink"));
-        }
-    } else {
-        return Err(malformed("expected FHIR Bundle or {bundle, shlink} envelope"));
+        return Err(malformed("unknown field in card contents envelope {bundle?, shlink?}"));
+    }
+    if root.bundle_count > 1 {
+        return Err(malformed("duplicate \"bundle\" field"));
+    }
+    if root.shlink_count > 1 {
+        return Err(malformed("duplicate \"shlink\" field"));
+    }
+    if let Some((s, e)) = root.shlink_span {
+        let slice = trimmed.get(s..e).unwrap_or(&[]);
+        let mut jr = JsonReader::new(slice);
+        shl = parse_shlink_json(&mut jr, m, &mut pool)?;
+        has_shlink = true;
+    }
+    if let Some((s, e)) = root.bundle_span {
+        let slice = trimmed.get(s..e).unwrap_or(&[]);
+        let validated = validate_fhir_bundle_json(slice)?;
+        bundle_min = Some(minify_json(validated)?);
+    }
+    if !has_shlink && bundle_min.is_none() {
+        return Err(malformed("expected card contents envelope {bundle?, shlink?}"));
     }
 
     let mut flags: u8 = 0;
@@ -272,22 +266,20 @@ fn decode_inner<M: Mem>(m: &mut M, inp: &[u8]) -> R<&'static [u8]> {
 
     let bundle_trimmed = validate_fhir_bundle_json(bundle_raw)?;
 
-    // Emit bare Bundle when shlink is absent, or {"bundle":...,"shlink":...} envelope when both present.
-    let extra = if has_shlink { 512 } else { 0 };
+    // Always emit card contents envelope: {"bundle":<Bundle>} or {"bundle":<Bundle>,"shlink":<ShLink>}.
+    let extra = if has_shlink { 512 } else { 11 };
     let cap = bundle_trimmed.len().saturating_add(extra);
     if cap > MAX_OUTPUT_BYTES {
         return Err(limit("output exceeds 16 MiB limit"));
     }
     let mut out = Buf::new(m, cap)?;
+    out.ws(m, b"{\"bundle\":");
+    out.ws(m, bundle_trimmed);
     if has_shlink {
-        out.ws(m, b"{\"bundle\":");
-        out.ws(m, bundle_trimmed);
         out.ws(m, b",\"shlink\":");
         emit_shlink_json(m, &mut out, &pool, &shl);
-        out.wb(m, b'}');
-    } else {
-        out.ws(m, bundle_trimmed);
     }
+    out.wb(m, b'}');
     if out.oom {
         return Err(limit("out of memory"));
     }
@@ -700,27 +692,7 @@ impl<'a> JsonValidator<'a> {
             self.skip_ws();
 
             let val_start = self.p;
-            if key == Some(b"resourceType") {
-                if self.peek() == Some(b'"') {
-                    let val = self.parse_string()?;
-                    if val == Some(b"Bundle") {
-                        scan.has_rt_bundle = true;
-                    } else {
-                        scan.other_keys += 1;
-                    }
-                } else {
-                    scan.other_keys += 1;
-                    self.parse_value(1)?;
-                }
-            } else if key == Some(b"entry") {
-                if self.peek() == Some(b'[') {
-                    scan.has_entry_array = true;
-                    self.parse_array(1)?;
-                } else {
-                    scan.other_keys += 1;
-                    self.parse_value(1)?;
-                }
-            } else if key == Some(b"bundle") {
+            if key == Some(b"bundle") {
                 scan.bundle_count += 1;
                 let is_null = self.peek() == Some(b'n');
                 self.parse_value(1)?;
@@ -756,11 +728,67 @@ impl<'a> JsonValidator<'a> {
 
 #[derive(Default)]
 struct RootEncodeScan {
-    has_rt_bundle: bool,
-    has_entry_array: bool,
     bundle_count: usize,
     bundle_span: Option<(usize, usize)>,
     shlink_count: usize,
     shlink_span: Option<(usize, usize)>,
     other_keys: usize,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::boxed::Box;
+    use alloc::vec;
+
+    struct TestArena {
+        used: usize,
+    }
+
+    impl Mem for TestArena {
+        fn take<T: Pod>(&mut self, n: usize) -> Option<&'static mut [T]> {
+            self.used += n * core::mem::size_of::<T>();
+            let v = vec![T::default(); n];
+            Some(Box::leak(v.into_boxed_slice()))
+        }
+        fn used(&self) -> usize {
+            self.used
+        }
+    }
+
+    #[test]
+    fn rejects_bare_bundle_on_encode() {
+        let mut mem = TestArena { used: 0 };
+        let out = encode(&mut mem, br#"{"resourceType":"Bundle","entry":[]}"#, |b| Ok(b.to_vec()));
+        assert_eq!(out.status, St::Malformed as u32);
+        assert!(core::str::from_utf8(out.data).unwrap().contains("envelope"));
+    }
+
+    #[test]
+    fn encodes_and_decodes_bundle_envelope_only() {
+        let mut mem = TestArena { used: 0 };
+        let inp = br#"{"bundle":{"resourceType":"Bundle","type":"collection","entry":[]}}"#;
+        let enc = encode(&mut mem, inp, |b| Ok(alloc::vec![0u8; b.len() + 10]));
+        assert_eq!(enc.status, St::Ok as u32);
+        assert_eq!(enc.data[0], FLAG_HAS_BUNDLE | FLAG_RAW_UNCOMPRESSED);
+        // Wire bytes contain ONLY the raw bundle JSON after flags byte (0 extra wire bytes).
+        assert_eq!(&enc.data[1..], br#"{"resourceType":"Bundle","type":"collection","entry":[]}"#);
+
+        let dec = decode(&mut mem, enc.data);
+        assert_eq!(dec.status, St::Ok as u32);
+        assert_eq!(dec.data, inp);
+    }
+
+    #[test]
+    fn rejects_unknown_and_duplicate_keys_on_encode() {
+        let mut mem = TestArena { used: 0 };
+        let dup = br#"{"bundle":{"resourceType":"Bundle","entry":[]},"bundle":null}"#;
+        assert_eq!(encode(&mut mem, dup, |b| Ok(b.to_vec())).status, St::Malformed as u32);
+
+        let extra = br#"{"bundle":{"resourceType":"Bundle","entry":[]},"foo":1}"#;
+        assert_eq!(encode(&mut mem, extra, |b| Ok(b.to_vec())).status, St::Malformed as u32);
+
+        let empty = br#"{}"#;
+        assert_eq!(encode(&mut mem, empty, |b| Ok(b.to_vec())).status, St::Malformed as u32);
+    }
 }

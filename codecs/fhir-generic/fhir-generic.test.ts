@@ -21,10 +21,6 @@ const dictBytes = new Uint8Array(readFileSync(join(HERE, "fhir112k.dict")));
 const te = new TextEncoder();
 
 function prepareGenericInput(input: any, preserveIds = false): { value: any; bundleJsonBytes: number } {
-  if (input && typeof input === "object" && input.resourceType === "Bundle") {
-    const prepared = prepareBundle(input, { preserveIds }).bundle;
-    return { value: prepared, bundleJsonBytes: te.encode(JSON.stringify(prepared)).length };
-  }
   if (input && typeof input === "object" && input.bundle) {
     const prepared = prepareBundle(input.bundle, { preserveIds }).bundle;
     return { value: { ...input, bundle: prepared }, bundleJsonBytes: te.encode(JSON.stringify(prepared)).length };
@@ -100,7 +96,7 @@ describe("fhir-generic WASM ABI v0.2 & security audit", () => {
 
 describe("deep resource:# reference rewrite engine (prepareBundle)", () => {
   test("rewrites full HTTP URLs, relative Type/id, ./Type/id, /_history/v, nested Composition.section[].entry[], while preserving #contained and external URLs", () => {
-    const ips = loadExample("ips-with-urls");
+    const ips = loadExample("ips-with-urls").bundle;
     const origSnapshot = JSON.stringify(ips);
     const { bundle, stats } = prepareBundle(ips);
 
@@ -149,7 +145,7 @@ describe("deep resource:# reference rewrite engine (prepareBundle)", () => {
   });
 
   test("rewrites urn:uuid:, R5 medication.reference.reference, extension[].valueReference, hasMember[], and Provenance.target[]", () => {
-    const r5 = loadExample("r5-medication-summary");
+    const r5 = loadExample("r5-medication-summary").bundle;
     const { bundle: r5Prep, stats: r5Stats } = prepareBundle(r5);
     expect(r5Stats.rewrittenEntries).toBe(5);
     expect(r5Stats.strippedIds).toBe(5);
@@ -206,7 +202,7 @@ describe("deep resource:# reference rewrite engine (prepareBundle)", () => {
   });
 
   test("preserveIds: true returns exact deep clone with zero mutations", () => {
-    const ips = loadExample("ips-with-urls");
+    const ips = loadExample("ips-with-urls").bundle;
     const { bundle, stats } = prepareBundle(ips, { preserveIds: true });
     expect(stats).toEqual({ rewrittenEntries: 0, rewrittenRefs: 0, strippedIds: 0, savedBytes: 0 });
     expect(bundle).toEqual(ips);
@@ -221,7 +217,7 @@ describe("fhir-generic 6 showcase examples: Zstd+112K dict, raw_uncompressed, pr
 
     for (const name of EXAMPLE_NAMES) {
       const example = loadExample(name);
-      const isShlinkOnly = !example.resourceType && !!example.shlink && !example.bundle;
+      const isShlinkOnly = !!example.shlink && !example.bundle;
 
       // 1. Default mode: Zstd + 112K dict + resource:# rewriting ON
       const prepDefault = prepareGenericInput(example, false);
@@ -237,12 +233,13 @@ describe("fhir-generic 6 showcase examples: Zstd+112K dict, raw_uncompressed, pr
         expect(encDefaultPayload[0]).toBe(FLAG_HAS_SHLINK);
         expect(decDefault.bundle).toBeUndefined();
         expect(decDefault.shlink).toEqual(example.shlink);
+        expect(decDefault.text).toBe(JSON.stringify({ shlink: example.shlink }));
       } else {
         expect(encDefaultPayload[0]).toBe(FLAG_HAS_BUNDLE);
         expect(decDefault.shlink).toBeUndefined();
-        const expectedPrepared = prepareBundle(example).bundle;
+        const expectedPrepared = prepareBundle(example.bundle).bundle;
         expect(decDefault.bundle).toEqual(expectedPrepared);
-        expect(decDefault.text).toBe(JSON.stringify(expectedPrepared));
+        expect(decDefault.text).toBe(JSON.stringify({ bundle: expectedPrepared }));
       }
 
       // 2. preserveIds: true (exact original URLs & IDs round-trip losslessly!)
@@ -251,32 +248,34 @@ describe("fhir-generic 6 showcase examples: Zstd+112K dict, raw_uncompressed, pr
       if (isShlinkOnly) {
         expect(decPreserved.shlink).toEqual(example.shlink);
       } else {
-        expect(decPreserved.bundle).toEqual(example);
-        expect(decPreserved.text).toBe(JSON.stringify(example));
+        expect(decPreserved.bundle).toEqual(example.bundle);
+        expect(decPreserved.text).toBe(JSON.stringify({ bundle: example.bundle }));
       }
 
       // 3. Raw uncompressed wire mode (FLAG_RAW_UNCOMPRESSED = 0x04)
       if (!isShlinkOnly) {
-        const encRaw = encodeRawBundle(example);
+        const encRaw = encodeRawBundle(example.bundle);
         if (encRaw.length <= 4096) {
           expect(encRaw[0]).toBe(FLAG_HAS_BUNDLE | FLAG_RAW_UNCOMPRESSED);
           const decRaw = await runCodec(wasmBytes, encRaw);
           expect(decRaw.text).toBe(decDefault.text);
         } else {
           // Test raw_uncompressed on a smaller slice when raw JSON exceeds 4 KiB QR ceiling
-          const small = { resourceType: "Bundle" as const, type: "collection", entry: example.entry.slice(0, 2) };
+          const small = { resourceType: "Bundle" as const, type: "collection", entry: example.bundle.entry.slice(0, 2) };
           const encSmallRaw = encodeRawBundle(small);
           expect(encSmallRaw[0]).toBe(FLAG_HAS_BUNDLE | FLAG_RAW_UNCOMPRESSED);
           const decSmallRaw = await runCodec(wasmBytes, encSmallRaw);
           expect(decSmallRaw.bundle).toEqual(prepareBundle(small).bundle);
+          expect(decSmallRaw.text).toBe(JSON.stringify({ bundle: prepareBundle(small).bundle }));
         }
       }
 
       // Compute card size & QR version using registered fhir-generic (id = 1)
       const card = pack({ codec: { id: 1 }, input: encDefaultPayload });
       const qr = toQr(card, { ecLevel: "L" });
-      const rawJsonBytes = te.encode(JSON.stringify(example)).length;
-      const deflateBytes = deflateRawSync(te.encode(JSON.stringify(example)), { level: 9 }).length;
+      const rawBasis = isShlinkOnly ? example : example.bundle;
+      const rawJsonBytes = te.encode(JSON.stringify(rawBasis)).length;
+      const deflateBytes = deflateRawSync(te.encode(JSON.stringify(rawBasis)), { level: 9 }).length;
 
       rows.push({
         sample: name,
@@ -304,7 +303,7 @@ describe("fhir-generic 6 showcase examples: Zstd+112K dict, raw_uncompressed, pr
   });
 
   test("round-trips hybrid { bundle, shlink } card-contents envelopes in both Zstd and raw_uncompressed modes", async () => {
-    const r5Bundle = loadExample("r5-medication-summary");
+    const r5Bundle = loadExample("r5-medication-summary").bundle;
     const shl = loadExample("shlink-only").shlink;
 
     // Zstd + resource:# + shlink
@@ -313,6 +312,7 @@ describe("fhir-generic 6 showcase examples: Zstd+112K dict, raw_uncompressed, pr
     const decZstd = await runCodec(wasmBytes, encZstd);
     expect(decZstd.bundle).toEqual(prepareBundle(r5Bundle).bundle);
     expect(decZstd.shlink).toEqual(shl);
+    expect(decZstd.text).toBe(JSON.stringify({ bundle: prepareBundle(r5Bundle).bundle, shlink: shl }));
 
     // Also via isolated worker
     const decIso = await runCodecIsolated(wasmBytes, encZstd);
@@ -501,7 +501,11 @@ describe("fhir-generic malformed, limit, and fuzz resilience (200+ inputs, 0 tra
 });
 
 describe("WASM shc_encode -> shc_decode (libzstd 1.5.7 + embedded fhir112k.dict)", () => {
-  test("round-trips all 6 examples (bare Bundles, resource:# prepared, and shlink-only) deterministically", async () => {
+  test("round-trips all 6 examples ({ bundle } and { shlink }) deterministically with identical wire bytes", async () => {
+    const r5Vector = JSON.parse(readFileSync(join(HERE, "vectors", "zstd-hybrid-and-errors.json"), "utf8")).vectors.find(
+      (v: any) => v.name === "zstd-r5-medication-summary",
+    );
+
     for (const name of EXAMPLE_NAMES) {
       const example = loadExample(name);
       if (name === "shlink-only") {
@@ -518,25 +522,34 @@ describe("WASM shc_encode -> shc_decode (libzstd 1.5.7 + embedded fhir112k.dict)
           flag: example.shlink.flag,
           label: example.shlink.label,
         });
+        expect(dec.text).toBe(JSON.stringify({ shlink: example.shlink }));
         continue;
       }
 
-      // Pretty-printed prepared Bundle produces identical wire bytes to minified JSON
-      const prepared = prepareBundle(example).bundle;
-      const enc = await callCodecExport(wasmMod, "shc_encode", JSON.stringify(prepared, null, 2));
+      // Pretty-printed prepared { bundle } produces identical wire bytes to minified JSON
+      const prepared = prepareBundle(example.bundle).bundle;
+      const env = { bundle: prepared };
+      const enc = await callCodecExport(wasmMod, "shc_encode", JSON.stringify(env, null, 2));
       expect(enc.status).toBe(0);
       expect(enc.bytes[0]).toBe(FLAG_HAS_BUNDLE);
 
-      const minEnc = await encodeCodec(wasmMod, prepared);
+      const minEnc = await encodeCodec(wasmMod, env);
       expect(enc.bytes).toEqual(minEnc.bytes);
 
+      // Confirm 0 wire byte change against checked vector
+      if (name === "r5-medication-summary") {
+        expect(Buffer.from(enc.bytes).toString("hex")).toBe(r5Vector.inputHex);
+      }
+
       const dec = await runCodec(wasmBytes, enc.bytes);
-      expect(dec.text).toBe(JSON.stringify(prepared));
+      expect(dec.text).toBe(JSON.stringify(env));
+      expect(dec.bundle).toEqual(prepared);
+      expect(dec.shlink).toBeUndefined();
     }
   });
 
   test("round-trips { bundle, shlink } envelopes in either key order and handles null optional fields", async () => {
-    const bundle = prepareBundle(loadExample("r5-medication-summary")).bundle;
+    const bundle = prepareBundle(loadExample("r5-medication-summary").bundle).bundle;
     const shlink = {
       url: "https://shl.example.org/manifest/live-wasm-test.jwe",
       key: "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA",
@@ -555,6 +568,7 @@ describe("WASM shc_encode -> shc_decode (libzstd 1.5.7 + embedded fhir112k.dict)
       const dec = await runCodec(wasmBytes, enc.bytes);
       expect(dec.bundle).toEqual(bundle);
       expect(dec.shlink).toEqual(shlink);
+      expect(dec.text).toBe(JSON.stringify({ bundle, shlink }));
     }
 
     // { bundle: null, shlink } -> link-only
@@ -563,13 +577,14 @@ describe("WASM shc_encode -> shc_decode (libzstd 1.5.7 + embedded fhir112k.dict)
     expect(linkOnly.bytes[0]).toBe(FLAG_HAS_SHLINK);
     const decLink = await runCodec(wasmBytes, linkOnly.bytes);
     expect(decLink.shlink).toEqual(shlink);
+    expect(decLink.text).toBe(JSON.stringify({ shlink }));
 
     // { bundle, shlink: null } -> bundle-only
     const bundleOnly = await callCodecExport(wasmMod, "shc_encode", JSON.stringify({ bundle, shlink: null }));
     expect(bundleOnly.status).toBe(0);
     expect(bundleOnly.bytes[0]).toBe(FLAG_HAS_BUNDLE);
     const decBundle = await runCodec(wasmBytes, bundleOnly.bytes);
-    expect(decBundle.text).toBe(JSON.stringify(bundle));
+    expect(decBundle.text).toBe(JSON.stringify({ bundle }));
   });
 
   test("compresses large real-world IPS Bundles (epatient-dave ~60 KB & full 106 KB IPS) >= 10x and round-trips", async () => {
@@ -589,8 +604,9 @@ describe("WASM shc_encode -> shc_decode (libzstd 1.5.7 + embedded fhir112k.dict)
       ["full-longitudinal-ips", fullIpsRaw],
     ] as const) {
       const prepared = prepareBundle(raw).bundle;
-      const pretty = JSON.stringify(prepared, null, 2);
-      const min = JSON.stringify(prepared);
+      const env = { bundle: prepared };
+      const pretty = JSON.stringify(env, null, 2);
+      const min = JSON.stringify(env);
       const enc = await callCodecExport(wasmMod, "shc_encode", pretty);
       expect(enc.status).toBe(0);
       expect(enc.bytes[0]).toBe(FLAG_HAS_BUNDLE);
@@ -608,16 +624,27 @@ describe("WASM shc_encode -> shc_decode (libzstd 1.5.7 + embedded fhir112k.dict)
 
   test("falls back to FLAG_RAW_UNCOMPRESSED only if minified UTF-8 is strictly smaller than Zstd frame", async () => {
     const tiny = { resourceType: "Bundle", entry: [] };
-    const min = JSON.stringify(tiny);
-    const enc = await callCodecExport(wasmMod, "shc_encode", min);
+    const minBundle = JSON.stringify(tiny);
+    const env = { bundle: tiny };
+    const enc = await callCodecExport(wasmMod, "shc_encode", JSON.stringify(env));
     expect(enc.status).toBe(0);
-    // Whether Zstd or raw won, payload must not exceed 1 + min.length and must decode cleanly
-    expect(enc.bytes.length).toBeLessThanOrEqual(1 + min.length);
+    // Whether Zstd or raw won, payload must not exceed 1 + minBundle.length and must decode cleanly
+    expect(enc.bytes.length).toBeLessThanOrEqual(1 + minBundle.length);
     const dec = await runCodec(wasmBytes, enc.bytes);
-    expect(dec.text).toBe(min);
+    expect(dec.text).toBe(JSON.stringify(env));
   });
 
-  test("rejects malformed and out-of-limit shc_encode inputs cleanly with 0 WASM traps", async () => {
+  test("rejects bare FHIR Bundle, unknown/duplicate keys, malformed, and out-of-limit shc_encode inputs cleanly with 0 WASM traps", async () => {
+    // Bare FHIR Bundle MUST be rejected with MALFORMED
+    for (const bare of [
+      '{"resourceType":"Bundle","entry":[]}',
+      JSON.stringify(loadExample("immunization-4doses").bundle),
+    ]) {
+      const res = await callCodecExport(wasmMod, "shc_encode", bare);
+      expect(res.status).toBe(1); // MALFORMED
+      expect(res.text).toContain("envelope");
+    }
+
     const badMalformed: (string | Uint8Array)[] = [
       "",
       "not json",
@@ -628,6 +655,11 @@ describe("WASM shc_encode -> shc_decode (libzstd 1.5.7 + embedded fhir112k.dict)
       '{"resourceType":"Bundle","entry":{}}',
       '{"resourceType":"Bundle","entry":[]} trailing',
       '{"bundle":null,"shlink":null}',
+      '{"bundle":{"resourceType":"Patient","id":"1"}}',
+      '{"bundle":{"resourceType":"Bundle"}}',
+      '{"bundle":{"resourceType":"Bundle","entry":{}}}',
+      '{"bundle":{"resourceType":"Bundle","entry":[]},"bundle":null}',
+      '{"shlink":{"url":"https://a.co/x","key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},"shlink":null}',
       '{"bundle":{"resourceType":"Bundle","entry":[]},"extra":1}',
       '{"entry":[],"shlink":{"url":"https://a.co/x","key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}',
       '{"shlink":{"url":"https://a.co/x","key":"short"}}',
@@ -639,7 +671,7 @@ describe("WASM shc_encode -> shc_decode (libzstd 1.5.7 + embedded fhir112k.dict)
       expect(res.status).toBe(1); // MALFORMED
     }
 
-    const deep = '{"resourceType":"Bundle","entry":' + "[".repeat(150) + "]".repeat(150) + "}";
+    const deep = '{"bundle":{"resourceType":"Bundle","entry":' + "[".repeat(150) + "]".repeat(150) + "}}";
     const deepRes = await callCodecExport(wasmMod, "shc_encode", deep);
     expect(deepRes.status).toBe(3); // LIMIT
   });

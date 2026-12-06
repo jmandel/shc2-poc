@@ -174,7 +174,7 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
       preparedBundle && parsed.shlink
         ? { bundle: preparedBundle, shlink: parsed.shlink }
         : preparedBundle
-          ? preparedBundle
+          ? { bundle: preparedBundle }
           : { shlink: parsed.shlink! };
     const fgEnc = await encodeCodec(fgMod, fgInput);
     const fgCard = pack({ codec: { id: fgId }, input: fgEnc.bytes });
@@ -186,10 +186,12 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
   const fgSamples: FhirGenericSampleMeasurement[] = [];
   for (const s of FHIR_GENERIC_SAMPLES) {
     const inputObj = JSON.parse(readFileSync(join(root, s.file), "utf8"));
-    const origMinified = utf8.encode(JSON.stringify(inputObj));
-    const isBundle = Boolean(inputObj && typeof inputObj === "object" && inputObj.resourceType === "Bundle");
-    const preparedObj = isBundle ? prepareBundle(inputObj, { preserveIds: false }).bundle : inputObj;
-    const preparedJsonBytes = isBundle ? utf8.encode(JSON.stringify(preparedObj)).length : origMinified.length;
+    const hasBundle = Boolean(inputObj && typeof inputObj === "object" && inputObj.bundle);
+    const origBasis = hasBundle ? inputObj.bundle : inputObj;
+    const origMinified = utf8.encode(JSON.stringify(origBasis));
+    const preparedBundle = hasBundle ? prepareBundle(inputObj.bundle, { preserveIds: false }).bundle : undefined;
+    const preparedObj = hasBundle ? { ...inputObj, bundle: preparedBundle } : inputObj;
+    const preparedJsonBytes = hasBundle ? utf8.encode(JSON.stringify(preparedBundle)).length : origMinified.length;
     const encDefault = (await encodeCodec(fgMod, preparedObj)).bytes;
     const encPreserve = (await encodeCodec(fgMod, inputObj)).bytes;
     const cardDefault = pack({ codec: { id: fgId }, input: encDefault });

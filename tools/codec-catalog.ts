@@ -338,18 +338,14 @@ export function measureFhirGenericSamples(codecId = 1): Promise<MeasuredFhirGene
       for (const spec of FHIR_GENERIC_EXAMPLES) {
         const rawText = readFileSync(join(REPO_ROOT, spec.file), "utf8");
         const input = JSON.parse(rawText) as FhirGenericInput;
-        const minifiedOrig = JSON.stringify(input);
+        const origBasis = input.bundle ?? input;
+        const minifiedOrig = JSON.stringify(origBasis);
         const origJsonBytes = utf8.encode(minifiedOrig).length;
 
-        let defaultInput: unknown = input;
+        let defaultInput: FhirGenericInput = input;
         let prepareStats = { rewrittenEntries: 0, rewrittenRefs: 0, strippedIds: 0, savedBytes: 0 };
         let preparedJsonBytes = origJsonBytes;
-        if ("resourceType" in input && input.resourceType === "Bundle") {
-          const prep = prepareBundle(input, { preserveIds: false });
-          defaultInput = prep.bundle;
-          prepareStats = prep.stats;
-          preparedJsonBytes = utf8.encode(JSON.stringify(prep.bundle)).length;
-        } else if ("bundle" in input && input.bundle) {
+        if (input.bundle) {
           const prep = prepareBundle(input.bundle, { preserveIds: false });
           defaultInput = { ...input, bundle: prep.bundle };
           prepareStats = prep.stats;
@@ -726,7 +722,7 @@ export function measureExtensions(): Promise<MeasuredExtensionCodec[]> {
         const hasShlink = Boolean(dec.shlink);
         if (!bundleObj && !hasShlink) {
           throw new Error(
-            `${spec.name}/${s.name}: decoded output is neither a FHIR Bundle nor a { bundle?, shlink? } card contents object`,
+            `${spec.name}/${s.name}: decoded output is not a valid { bundle?, shlink? } card contents object`,
           );
         }
         const cardRaw = pack({ codec: { sha256: sha256Bytes }, input: enc.bytes });

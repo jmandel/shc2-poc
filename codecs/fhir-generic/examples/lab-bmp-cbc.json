@@ -1,155 +1,425 @@
 {
-  "resourceType": "Bundle",
-  "type": "collection",
-  "timestamp": "2026-03-12T08:15:00Z",
-  "entry": [
-    {
-      "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555500",
-      "resource": {
-        "resourceType": "Patient",
-        "id": "pat-bmp-01",
-        "name": [{ "family": "Chen", "given": ["Mei"] }],
-        "gender": "female",
-        "birthDate": "1978-09-04"
-      }
-    },
-    {
-      "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555501",
-      "resource": {
-        "resourceType": "DiagnosticReport",
-        "id": "dr-bmp-cbc-01",
-        "status": "final",
-        "category": [
-          {
+  "bundle": {
+    "resourceType": "Bundle",
+    "type": "collection",
+    "timestamp": "2026-03-12T08:15:00Z",
+    "entry": [
+      {
+        "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555500",
+        "resource": {
+          "resourceType": "Patient",
+          "id": "pat-bmp-01",
+          "name": [
+            {
+              "family": "Chen",
+              "given": [
+                "Mei"
+              ]
+            }
+          ],
+          "gender": "female",
+          "birthDate": "1978-09-04"
+        }
+      },
+      {
+        "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555501",
+        "resource": {
+          "resourceType": "DiagnosticReport",
+          "id": "dr-bmp-cbc-01",
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                  "code": "LAB",
+                  "display": "Laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
             "coding": [
               {
-                "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
-                "code": "LAB",
-                "display": "Laboratory"
+                "system": "http://loinc.org",
+                "code": "24321-2",
+                "display": "Basic metabolic 2000 panel - Serum or Plasma"
               }
             ]
-          }
-        ],
-        "code": {
-          "coding": [
+          },
+          "subject": {
+            "reference": "urn:uuid:11111111-2222-4333-8444-555555555500"
+          },
+          "effectiveDateTime": "2026-03-12T07:40:00Z",
+          "issued": "2026-03-12T08:12:00Z",
+          "result": [
             {
-              "system": "http://loinc.org",
-              "code": "24321-2",
-              "display": "Basic metabolic 2000 panel - Serum or Plasma"
+              "reference": "urn:uuid:11111111-2222-4333-8444-555555555502"
+            },
+            {
+              "reference": "urn:uuid:11111111-2222-4333-8444-555555555503"
+            },
+            {
+              "reference": "urn:uuid:11111111-2222-4333-8444-555555555504"
+            },
+            {
+              "reference": "urn:uuid:11111111-2222-4333-8444-555555555505"
+            },
+            {
+              "reference": "urn:uuid:11111111-2222-4333-8444-555555555506"
+            },
+            {
+              "reference": "urn:uuid:11111111-2222-4333-8444-555555555507"
+            },
+            {
+              "reference": "urn:uuid:11111111-2222-4333-8444-555555555508"
             }
           ]
-        },
-        "subject": { "reference": "urn:uuid:11111111-2222-4333-8444-555555555500" },
-        "effectiveDateTime": "2026-03-12T07:40:00Z",
-        "issued": "2026-03-12T08:12:00Z",
-        "result": [
-          { "reference": "urn:uuid:11111111-2222-4333-8444-555555555502" },
-          { "reference": "urn:uuid:11111111-2222-4333-8444-555555555503" },
-          { "reference": "urn:uuid:11111111-2222-4333-8444-555555555504" },
-          { "reference": "urn:uuid:11111111-2222-4333-8444-555555555505" },
-          { "reference": "urn:uuid:11111111-2222-4333-8444-555555555506" },
-          { "reference": "urn:uuid:11111111-2222-4333-8444-555555555507" },
-          { "reference": "urn:uuid:11111111-2222-4333-8444-555555555508" }
-        ]
+        }
+      },
+      {
+        "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555502",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "obs-na",
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "2951-2",
+                "display": "Sodium [Moles/volume] in Serum or Plasma"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "urn:uuid:11111111-2222-4333-8444-555555555500"
+          },
+          "effectiveDateTime": "2026-03-12T07:40:00Z",
+          "valueQuantity": {
+            "value": 140,
+            "unit": "mmol/L",
+            "system": "http://unitsofmeasure.org",
+            "code": "mmol/L"
+          },
+          "referenceRange": [
+            {
+              "low": {
+                "value": 136,
+                "unit": "mmol/L"
+              },
+              "high": {
+                "value": 145,
+                "unit": "mmol/L"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555503",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "obs-k",
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "2823-3",
+                "display": "Potassium [Moles/volume] in Serum or Plasma"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "urn:uuid:11111111-2222-4333-8444-555555555500"
+          },
+          "effectiveDateTime": "2026-03-12T07:40:00Z",
+          "valueQuantity": {
+            "value": 4.2,
+            "unit": "mmol/L",
+            "system": "http://unitsofmeasure.org",
+            "code": "mmol/L"
+          },
+          "referenceRange": [
+            {
+              "low": {
+                "value": 3.5,
+                "unit": "mmol/L"
+              },
+              "high": {
+                "value": 5.1,
+                "unit": "mmol/L"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555504",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "obs-cl",
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "2075-0",
+                "display": "Chloride [Moles/volume] in Serum or Plasma"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "urn:uuid:11111111-2222-4333-8444-555555555500"
+          },
+          "effectiveDateTime": "2026-03-12T07:40:00Z",
+          "valueQuantity": {
+            "value": 102,
+            "unit": "mmol/L",
+            "system": "http://unitsofmeasure.org",
+            "code": "mmol/L"
+          },
+          "referenceRange": [
+            {
+              "low": {
+                "value": 98,
+                "unit": "mmol/L"
+              },
+              "high": {
+                "value": 107,
+                "unit": "mmol/L"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555505",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "obs-glu",
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "2345-7",
+                "display": "Glucose [Mass/volume] in Serum or Plasma"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "urn:uuid:11111111-2222-4333-8444-555555555500"
+          },
+          "effectiveDateTime": "2026-03-12T07:40:00Z",
+          "valueQuantity": {
+            "value": 94,
+            "unit": "mg/dL",
+            "system": "http://unitsofmeasure.org",
+            "code": "mg/dL"
+          },
+          "referenceRange": [
+            {
+              "low": {
+                "value": 70,
+                "unit": "mg/dL"
+              },
+              "high": {
+                "value": 99,
+                "unit": "mg/dL"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555506",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "obs-cr",
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "2160-0",
+                "display": "Creatinine [Mass/volume] in Serum or Plasma"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "urn:uuid:11111111-2222-4333-8444-555555555500"
+          },
+          "effectiveDateTime": "2026-03-12T07:40:00Z",
+          "valueQuantity": {
+            "value": 0.84,
+            "unit": "mg/dL",
+            "system": "http://unitsofmeasure.org",
+            "code": "mg/dL"
+          },
+          "referenceRange": [
+            {
+              "low": {
+                "value": 0.6,
+                "unit": "mg/dL"
+              },
+              "high": {
+                "value": 1.1,
+                "unit": "mg/dL"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555507",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "obs-hgb",
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "718-7",
+                "display": "Hemoglobin [Mass/volume] in Blood"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "urn:uuid:11111111-2222-4333-8444-555555555500"
+          },
+          "effectiveDateTime": "2026-03-12T07:40:00Z",
+          "valueQuantity": {
+            "value": 13.4,
+            "unit": "g/dL",
+            "system": "http://unitsofmeasure.org",
+            "code": "g/dL"
+          },
+          "referenceRange": [
+            {
+              "low": {
+                "value": 12,
+                "unit": "g/dL"
+              },
+              "high": {
+                "value": 15.5,
+                "unit": "g/dL"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555508",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "obs-wbc",
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "6690-2",
+                "display": "Leukocytes [#/volume] in Blood by Automated count"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "urn:uuid:11111111-2222-4333-8444-555555555500"
+          },
+          "effectiveDateTime": "2026-03-12T07:40:00Z",
+          "valueQuantity": {
+            "value": 6.8,
+            "unit": "10*3/uL",
+            "system": "http://unitsofmeasure.org",
+            "code": "10*3/uL"
+          },
+          "referenceRange": [
+            {
+              "low": {
+                "value": 4.5,
+                "unit": "10*3/uL"
+              },
+              "high": {
+                "value": 11,
+                "unit": "10*3/uL"
+              }
+            }
+          ]
+        }
       }
-    },
-    {
-      "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555502",
-      "resource": {
-        "resourceType": "Observation",
-        "id": "obs-na",
-        "status": "final",
-        "category": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/observation-category", "code": "laboratory" }] }],
-        "code": { "coding": [{ "system": "http://loinc.org", "code": "2951-2", "display": "Sodium [Moles/volume] in Serum or Plasma" }] },
-        "subject": { "reference": "urn:uuid:11111111-2222-4333-8444-555555555500" },
-        "effectiveDateTime": "2026-03-12T07:40:00Z",
-        "valueQuantity": { "value": 140, "unit": "mmol/L", "system": "http://unitsofmeasure.org", "code": "mmol/L" },
-        "referenceRange": [{ "low": { "value": 136, "unit": "mmol/L" }, "high": { "value": 145, "unit": "mmol/L" } }]
-      }
-    },
-    {
-      "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555503",
-      "resource": {
-        "resourceType": "Observation",
-        "id": "obs-k",
-        "status": "final",
-        "category": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/observation-category", "code": "laboratory" }] }],
-        "code": { "coding": [{ "system": "http://loinc.org", "code": "2823-3", "display": "Potassium [Moles/volume] in Serum or Plasma" }] },
-        "subject": { "reference": "urn:uuid:11111111-2222-4333-8444-555555555500" },
-        "effectiveDateTime": "2026-03-12T07:40:00Z",
-        "valueQuantity": { "value": 4.2, "unit": "mmol/L", "system": "http://unitsofmeasure.org", "code": "mmol/L" },
-        "referenceRange": [{ "low": { "value": 3.5, "unit": "mmol/L" }, "high": { "value": 5.1, "unit": "mmol/L" } }]
-      }
-    },
-    {
-      "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555504",
-      "resource": {
-        "resourceType": "Observation",
-        "id": "obs-cl",
-        "status": "final",
-        "category": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/observation-category", "code": "laboratory" }] }],
-        "code": { "coding": [{ "system": "http://loinc.org", "code": "2075-0", "display": "Chloride [Moles/volume] in Serum or Plasma" }] },
-        "subject": { "reference": "urn:uuid:11111111-2222-4333-8444-555555555500" },
-        "effectiveDateTime": "2026-03-12T07:40:00Z",
-        "valueQuantity": { "value": 102, "unit": "mmol/L", "system": "http://unitsofmeasure.org", "code": "mmol/L" },
-        "referenceRange": [{ "low": { "value": 98, "unit": "mmol/L" }, "high": { "value": 107, "unit": "mmol/L" } }]
-      }
-    },
-    {
-      "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555505",
-      "resource": {
-        "resourceType": "Observation",
-        "id": "obs-glu",
-        "status": "final",
-        "category": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/observation-category", "code": "laboratory" }] }],
-        "code": { "coding": [{ "system": "http://loinc.org", "code": "2345-7", "display": "Glucose [Mass/volume] in Serum or Plasma" }] },
-        "subject": { "reference": "urn:uuid:11111111-2222-4333-8444-555555555500" },
-        "effectiveDateTime": "2026-03-12T07:40:00Z",
-        "valueQuantity": { "value": 94, "unit": "mg/dL", "system": "http://unitsofmeasure.org", "code": "mg/dL" },
-        "referenceRange": [{ "low": { "value": 70, "unit": "mg/dL" }, "high": { "value": 99, "unit": "mg/dL" } }]
-      }
-    },
-    {
-      "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555506",
-      "resource": {
-        "resourceType": "Observation",
-        "id": "obs-cr",
-        "status": "final",
-        "category": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/observation-category", "code": "laboratory" }] }],
-        "code": { "coding": [{ "system": "http://loinc.org", "code": "2160-0", "display": "Creatinine [Mass/volume] in Serum or Plasma" }] },
-        "subject": { "reference": "urn:uuid:11111111-2222-4333-8444-555555555500" },
-        "effectiveDateTime": "2026-03-12T07:40:00Z",
-        "valueQuantity": { "value": 0.84, "unit": "mg/dL", "system": "http://unitsofmeasure.org", "code": "mg/dL" },
-        "referenceRange": [{ "low": { "value": 0.6, "unit": "mg/dL" }, "high": { "value": 1.1, "unit": "mg/dL" } }]
-      }
-    },
-    {
-      "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555507",
-      "resource": {
-        "resourceType": "Observation",
-        "id": "obs-hgb",
-        "status": "final",
-        "category": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/observation-category", "code": "laboratory" }] }],
-        "code": { "coding": [{ "system": "http://loinc.org", "code": "718-7", "display": "Hemoglobin [Mass/volume] in Blood" }] },
-        "subject": { "reference": "urn:uuid:11111111-2222-4333-8444-555555555500" },
-        "effectiveDateTime": "2026-03-12T07:40:00Z",
-        "valueQuantity": { "value": 13.4, "unit": "g/dL", "system": "http://unitsofmeasure.org", "code": "g/dL" },
-        "referenceRange": [{ "low": { "value": 12.0, "unit": "g/dL" }, "high": { "value": 15.5, "unit": "g/dL" } }]
-      }
-    },
-    {
-      "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555508",
-      "resource": {
-        "resourceType": "Observation",
-        "id": "obs-wbc",
-        "status": "final",
-        "category": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/observation-category", "code": "laboratory" }] }],
-        "code": { "coding": [{ "system": "http://loinc.org", "code": "6690-2", "display": "Leukocytes [#/volume] in Blood by Automated count" }] },
-        "subject": { "reference": "urn:uuid:11111111-2222-4333-8444-555555555500" },
-        "effectiveDateTime": "2026-03-12T07:40:00Z",
-        "valueQuantity": { "value": 6.8, "unit": "10*3/uL", "system": "http://unitsofmeasure.org", "code": "10*3/uL" },
-        "referenceRange": [{ "low": { "value": 4.5, "unit": "10*3/uL" }, "high": { "value": 11.0, "unit": "10*3/uL" } }]
-      }
-    }
-  ]
+    ]
+  }
 }

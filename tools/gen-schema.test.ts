@@ -412,11 +412,12 @@ describe("tools/gen-schema.ts drift gate & all 15 codecs", () => {
           expect(validate(bad).length).toBeGreaterThan(0);
         }
 
-        // 2. Unknown root property (except fhir-generic which allows open FhirBundle properties)
-        if (codec !== "fhir-generic") {
-          expect(validate({ __definitely_unknown_root_field__: 123 }).length).toBeGreaterThan(0);
-        } else {
-          // For fhir-generic, an object with wrong resourceType and not an envelope fails
+        // 2. Unknown root property (all 15 codecs enforce closed root objects)
+        expect(validate({ __definitely_unknown_root_field__: 123 }).length).toBeGreaterThan(0);
+        if (codec === "fhir-generic") {
+          // fhir-generic strictly requires { bundle?, shlink? } and rejects bare Bundle or {}
+          expect(validate({}).length).toBeGreaterThan(0);
+          expect(validate({ resourceType: "Bundle", entry: [] }).length).toBeGreaterThan(0);
           expect(validate({ resourceType: "Patient", entry: [] }).length).toBeGreaterThan(0);
         }
 

@@ -96,12 +96,9 @@ function makeHashCardEncoder(codecName: string): (model: unknown) => Promise<Uin
 }
 
 async function encodeGenericPayloadWasm(model: FhirGenericInput): Promise<Uint8Array> {
-  const prepared =
-    "resourceType" in model && model.resourceType === "Bundle"
-      ? prepareBundle(model).bundle
-      : "bundle" in model && model.bundle
-        ? { ...model, bundle: prepareBundle(model.bundle).bundle }
-        : model;
+  const prepared: FhirGenericInput = model.bundle
+    ? { ...model, bundle: prepareBundle(model.bundle).bundle }
+    : model;
   return (await encodeCodec(loadWasmCodec("fhir-generic").module, prepared)).bytes;
 }
 
@@ -1358,13 +1355,15 @@ describe("codecs/fhir-generic/budget.ts", () => {
       ],
     };
 
-    await assertUniversalStepInvariants("fhir-generic-rich", GENERIC_STEPS, bundle, encodeGenericCardBytes);
+    const richInput: FhirGenericInput = { bundle };
+    await assertUniversalStepInvariants("fhir-generic-rich", GENERIC_STEPS, richInput, encodeGenericCardBytes);
 
-    const evalRes = await evaluateBudgetSteps(bundle, GENERIC_STEPS, encodeGenericCardBytes);
+    const evalRes = await evaluateBudgetSteps(richInput, GENERIC_STEPS, encodeGenericCardBytes);
     expect(evalRes.individual[0]!.savedBytes).toBeGreaterThan(0);
     expect(evalRes.individual[1]!.savedBytes).toBeGreaterThan(0);
 
-    const finalBundle = evalRes.cumulative[1]!.measurement.model as FhirBundle;
+    const finalInput = evalRes.cumulative[1]!.measurement.model as FhirGenericInput;
+    const finalBundle = finalInput.bundle as FhirBundle;
     const comp = finalBundle.entry[0]!.resource as any;
     const pat = finalBundle.entry[1]!.resource as any;
 
@@ -1390,7 +1389,7 @@ describe("codecs/fhir-generic/budget.ts", () => {
     expect(pat.contained[0].meta).toBeUndefined();
 
     // Real fhir-generic.wasm decode succeeds on encoded narrowed bundle
-    const wire = await encodeGenericPayloadWasm(finalBundle);
+    const wire = await encodeGenericPayloadWasm(finalInput);
     const decoded = await runCodec(genericWasm, wire);
     expect(decoded.bundle?.resourceType).toBe("Bundle");
   });

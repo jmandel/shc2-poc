@@ -3,9 +3,9 @@
   "addressing": "registered",
   "id": 1,
   "module": "codecs/fhir-generic/fhir-generic.wasm",
-  "sha256": "4beb26432e91cf3b46264f75ece23ad2a8edfab7b442c6b6001228d3b1cf0f49",
-  "wasmBytes": 304386,
-  "brotliBytes": 98143,
+  "sha256": "960c3fa2bb55bc3aed5c823a82d8c5dc2608bf87fe6769b1a90a709535cb321c",
+  "wasmBytes": 303888,
+  "brotliBytes": 97878,
   "exports": [
     "memory",
     "shc_alloc",

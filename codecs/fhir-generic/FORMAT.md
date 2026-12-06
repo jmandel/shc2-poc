@@ -102,7 +102,7 @@ Both uncompressed and Zstd-decompressed Bundle bytes MUST pass strict validation
 5. The root value MUST be a JSON object containing:
    - `"resourceType": "Bundle"` (exact unescaped string key and value), and
    - `"entry": [...]` (exact unescaped string key whose value is a JSON array).
-6. Final emitted output (including the `{"bundle":...,"shlink":...}` wrapper when `has_shlink == 1`) MUST NOT exceed `MAX_OUTPUT_BYTES` (`16 MiB`), else return `LIMIT`.
+6. Final emitted output (the `{"bundle":...}` or `{"bundle":...,"shlink":...}` card-contents envelope) MUST NOT exceed `MAX_OUTPUT_BYTES` (`16 MiB`), else return `LIMIT`.
 
 ## 5. Encoder Pre-Processing (`prepareBundle`)
 

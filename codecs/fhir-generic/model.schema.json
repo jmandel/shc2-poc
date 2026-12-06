@@ -3,7 +3,7 @@
   "$id": "https://lab.smarthealth.cards/codecs/fhir-generic/model.schema.json",
   "$comment": "Derived from codecs/fhir-generic/model.d.ts by tools/gen-schema.ts. Do not edit by hand; model.d.ts is normative.",
   "title": "fhir-generic model",
-  "description": "Root input accepted by `encodeGenericCard()` and `encodeGenericWire()`: either a bare FHIR `Bundle` (shorthand for `{ bundle }`) or a card-contents envelope carrying `bundle`, `shlink`, or both.\n\nCross-field rule: At least one of `bundle` or `shlink` MUST be provided; passing `{}` is rejected.",
+  "description": "Card-contents JSON envelope accepted by `fhir-generic.wasm` (`shc_encode`) and emitted by `fhir-generic.wasm` (`shc_decode`), carrying a FHIR `Bundle`, an embedded SMART Health Link (`shlink`), or both.\n\nCross-field rule: At least one of `bundle` or `shlink` MUST be provided; bare top-level `{ \"resourceType\": \"Bundle\", ... }`, `{}`, and unknown top-level keys are rejected with `MALFORMED`.",
   "$ref": "#/$defs/FhirGenericInput",
   "$defs": {
     "Base64UrlKey": {
@@ -133,33 +133,47 @@
       ],
       "additionalProperties": false
     },
-    "FhirGenericEnvelope": {
-      "title": "Card-contents envelope carrying an optional FHIR `Bundle` and/or an optional embedded SMART Health Link (`shlink`)",
-      "description": "Card-contents envelope carrying an optional FHIR `Bundle` and/or an optional embedded SMART Health Link (`shlink`).\n\nCross-field rule: At least one of `bundle` or `shlink` MUST be present.",
-      "type": "object",
-      "properties": {
-        "bundle": {
-          "title": "Optional FHIR Bundle (R4, R4B, R5, or R6)",
-          "description": "Optional FHIR Bundle (R4, R4B, R5, or R6). Sets wire header bit `0x01` (`has_bundle`). Omitted: encodes a link-only card (`flags = 0x02`); `shlink` MUST then be present.",
-          "$ref": "#/$defs/FhirBundle"
-        },
-        "shlink": {
-          "title": "Optional embedded SMART Health Link (`shlink`)",
-          "description": "Optional embedded SMART Health Link (`shlink`). Sets wire header bit `0x02` (`has_shlink`). Omitted: encodes a Bundle-only card (`flags = 0x01` or `0x05`); `bundle` MUST then be present.",
-          "$ref": "#/$defs/ShlPayload"
-        }
-      },
-      "additionalProperties": false
-    },
     "FhirGenericInput": {
-      "title": "Root input accepted by `encodeGenericCard()` and `encodeGenericWire()`: either a bare FHIR `Bundle` (shorthand for `{ bundle }`) or a card-contents envelope carrying `bundle`, `shlink`, or both",
-      "description": "Root input accepted by `encodeGenericCard()` and `encodeGenericWire()`: either a bare FHIR `Bundle` (shorthand for `{ bundle }`) or a card-contents envelope carrying `bundle`, `shlink`, or both.\n\nCross-field rule: At least one of `bundle` or `shlink` MUST be provided; passing `{}` is rejected.",
+      "title": "Card-contents JSON envelope accepted by `fhir-generic.wasm` (`shc_encode`) and emitted by `fhir-generic.wasm` (`shc_decode`), carrying a FHIR `Bundle`, an embedded SMART Health Link (`shlink`), or both",
+      "description": "Card-contents JSON envelope accepted by `fhir-generic.wasm` (`shc_encode`) and emitted by `fhir-generic.wasm` (`shc_decode`), carrying a FHIR `Bundle`, an embedded SMART Health Link (`shlink`), or both.\n\nCross-field rule: At least one of `bundle` or `shlink` MUST be provided; bare top-level `{ \"resourceType\": \"Bundle\", ... }`, `{}`, and unknown top-level keys are rejected with `MALFORMED`.",
       "anyOf": [
         {
-          "$ref": "#/$defs/FhirBundle"
+          "type": "object",
+          "properties": {
+            "bundle": {
+              "title": "FHIR Bundle (R4, R4B, R5, or R6)",
+              "description": "FHIR Bundle (R4, R4B, R5, or R6). Sets wire header bit `0x01` (`has_bundle`).",
+              "$ref": "#/$defs/FhirBundle"
+            },
+            "shlink": {
+              "title": "Optional embedded SMART Health Link (`shlink`)",
+              "description": "Optional embedded SMART Health Link (`shlink`). Sets wire header bit `0x02` (`has_shlink`).",
+              "$ref": "#/$defs/ShlPayload"
+            }
+          },
+          "required": [
+            "bundle"
+          ],
+          "additionalProperties": false
         },
         {
-          "$ref": "#/$defs/FhirGenericEnvelope"
+          "type": "object",
+          "properties": {
+            "bundle": {
+              "title": "Optional FHIR Bundle (R4, R4B, R5, or R6)",
+              "description": "Optional FHIR Bundle (R4, R4B, R5, or R6). Sets wire header bit `0x01` (`has_bundle`).",
+              "$ref": "#/$defs/FhirBundle"
+            },
+            "shlink": {
+              "title": "Embedded SMART Health Link (`shlink`)",
+              "description": "Embedded SMART Health Link (`shlink`). Sets wire header bit `0x02` (`has_shlink`).",
+              "$ref": "#/$defs/ShlPayload"
+            }
+          },
+          "required": [
+            "shlink"
+          ],
+          "additionalProperties": false
         }
       ]
     },

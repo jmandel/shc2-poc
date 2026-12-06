@@ -254,10 +254,9 @@ export function validateBundle(raw: unknown, opts?: ValidateBundleOptions): any 
 }
 
 /**
- * Validates and parses CODEC-ABI v0.2 JSON output.
- * Accepts either:
- *  1. Bare FHIR Bundle (`{ resourceType: "Bundle", entry: [...] }`)
- *  2. Card contents (`{ bundle?: Bundle, shlink?: EmbeddedLink }`, at least one present)
+ * Validates and parses CODEC-ABI v0.2 card-contents JSON output:
+ * `{ bundle?: Bundle, shlink?: EmbeddedLink }`, with at least one present
+ * and no unknown top-level keys.
  */
 export function parseDecodedOutput(
   text: string,
@@ -272,8 +271,13 @@ export function parseDecodedOutput(
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new CodecError("HOST", "codec output must be a JSON object");
   }
-  if ("resourceType" in parsed) {
-    return { bundle: validateBundle(parsed, opts), shlink: undefined };
+  for (const key of Object.keys(parsed)) {
+    if (key !== "bundle" && key !== "shlink") {
+      throw new CodecError(
+        "HOST",
+        `codec output envelope contains unsupported top-level key "${key}" (expected { bundle?, shlink? })`,
+      );
+    }
   }
   const hasBundle = parsed.bundle !== undefined;
   const hasShlink = parsed.shlink !== undefined;

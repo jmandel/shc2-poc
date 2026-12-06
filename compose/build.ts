@@ -201,10 +201,9 @@ export async function buildCompose(ctx?: ComposeBuildContext): Promise<void> {
   const genericPresets = FHIR_GENERIC_EXAMPLES.map((spec) => {
     const rawText = readFileSync(`${repo}/${spec.file}`, "utf8").trim();
     const parsed = JSON.parse(rawText);
-    const origJsonBytes = Buffer.byteLength(JSON.stringify(parsed), "utf8");
-    const entries = Array.isArray(parsed?.entry) ? parsed.entry.length : 0;
 
     if (spec.shlinkOnly) {
+      const origJsonBytes = Buffer.byteLength(JSON.stringify(parsed), "utf8");
       return {
         id: spec.composeId,
         name: spec.composeName,
@@ -221,7 +220,11 @@ export async function buildCompose(ctx?: ComposeBuildContext): Promise<void> {
       };
     }
 
-    const prepared = prepareBundle(parsed, { preserveIds: false });
+    const bundle = parsed.bundle ?? parsed;
+    const bundleJson = JSON.stringify(bundle, null, 2);
+    const origJsonBytes = Buffer.byteLength(JSON.stringify(bundle), "utf8");
+    const entries = Array.isArray(bundle?.entry) ? bundle.entry.length : 0;
+    const prepared = prepareBundle(bundle, { preserveIds: false });
     const preparedJsonBytes = Buffer.byteLength(JSON.stringify(prepared.bundle), "utf8");
 
     return {
@@ -232,7 +235,7 @@ export async function buildCompose(ctx?: ComposeBuildContext): Promise<void> {
       offlineSummary: spec.offlineSummary,
       fhirVersion: spec.badge,
       shlinkOnly: false,
-      rawJson: rawText,
+      rawJson: bundleJson,
       origJsonBytes,
       entries,
       preparedJsonBytes,
@@ -314,11 +317,12 @@ export async function buildCompose(ctx?: ComposeBuildContext): Promise<void> {
     };
     if (id === "ips-polypharmacy-full") {
       const ipsFull = byName("ips-full");
-      const offlineBundle = JSON.parse(ipsFull.samples.find((s) => s.name === "us-polypharmacy-ips")!.bundleText);
+      const offlineDecoded = JSON.parse(ipsFull.samples.find((s) => s.name === "us-polypharmacy-ips")!.bundleText);
+      const offlineBundle = offlineDecoded.bundle ?? offlineDecoded;
       const fullBundle = buildFullLongitudinalIpsBundle(offlineBundle);
       const fullJsonBytes = Buffer.byteLength(JSON.stringify(fullBundle), "utf8");
       const fullEntries = Array.isArray(fullBundle.entry) ? fullBundle.entry.length : 0;
-      const encRemote = (await encodeCodec(fhirGenericMod, prepareBundle(fullBundle).bundle)).bytes;
+      const encRemote = (await encodeCodec(fhirGenericMod, { bundle: prepareBundle(fullBundle).bundle })).bytes;
       const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
       return {
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),

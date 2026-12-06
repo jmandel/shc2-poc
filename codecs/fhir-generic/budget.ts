@@ -2,7 +2,7 @@
 // Pure, deterministic, and idempotent; never mutates input models.
 
 import type { BudgetStep } from "../../src/budget.ts";
-import type { FhirBundle, FhirGenericEnvelope, FhirGenericInput } from "./model.d.ts";
+import type { FhirBundle, FhirGenericInput } from "./model.d.ts";
 
 function cloneInput(model: FhirGenericInput): FhirGenericInput {
   return structuredClone(model);
@@ -12,14 +12,8 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function isBareBundle(model: FhirGenericInput): model is FhirBundle {
-  return isPlainObject(model) && model.resourceType === "Bundle";
-}
-
 function getBundle(model: FhirGenericInput): FhirBundle | undefined {
-  if (isBareBundle(model)) return model;
-  const env = model as FhirGenericEnvelope;
-  return env.bundle;
+  return model.bundle;
 }
 
 function isGeneratedNarrative(val: unknown): boolean {

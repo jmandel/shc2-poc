@@ -256,14 +256,15 @@ describe("compose computeBudgetAnalysis live wiring", () => {
     };
 
     const encodeGeneric = async (m: unknown) => {
-      const prepared = prepareBundle(m as any, { preserveIds: false }).bundle;
-      const { bytes } = await encodeCodec(mod, prepared);
+      const env = m as { bundle?: any; shlink?: any };
+      const prepared = env.bundle ? prepareBundle(env.bundle, { preserveIds: false }).bundle : undefined;
+      const { bytes } = await encodeCodec(mod, prepared ? { ...env, bundle: prepared } : env);
       return pack({ codec: { id: 1 }, input: bytes });
     };
 
     const fit22 = await computeBudgetAnalysis({
       codecName: "fhir-generic",
-      originalModel: noisyBundle,
+      originalModel: { bundle: noisyBundle },
       steps,
       encodeCardBytes: encodeGeneric,
       mode: "manual",

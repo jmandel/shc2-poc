@@ -2,8 +2,8 @@
  * fhir-generic model: version-agnostic FHIR Bundle (R4 / R4B / R5 / R6) with an optional
  * embedded SMART Health Link (`shlink`).
  *
- * Normative TypeScript definition of the JSON input encoded by the `fhir-generic`
- * reference encoders (`encode.ts`, `wire.ts`) and decoded by `fhir-generic.wasm`.
+ * Normative TypeScript definition of the card-contents JSON envelope encoded and decoded by
+ * `fhir-generic.wasm` (`shc_encode` / `shc_decode`).
  * Published at https://lab.smarthealth.cards/codecs/fhir-generic/model.d.ts
  *
  * Codec metadata
@@ -19,9 +19,8 @@
  *   Exact UTF-8 JSON pass-through with no numeric quantization or terminology hydration.
  * - Derived artifacts: none (optional encoder-side `prepareBundle` rewrites internal entry
  *   `fullUrl` and `Reference.reference` values to `resource:N` unless `preserveIds: true`)
- * - Entry type: `FhirGenericInput`; decoded output type: `FhirGenericOutput` (bare
- *   `FhirBundle` when only `bundle` was encoded, `{ shlink }` when only `shlink` was encoded,
- *   or `{ bundle, shlink }` when both were encoded)
+ * - Entry type: `FhirGenericInput`; decoded output type: `FhirGenericOutput` (the same
+ *   card-contents envelope `{ bundle }`, `{ shlink }`, or `{ bundle, shlink }`)
  * - Specifications: [`FORMAT.md`](./FORMAT.md) (wire layout) and [`MAPPING.md`](./MAPPING.md) (FHIR mapping)
  *
  * Conventions
@@ -75,51 +74,47 @@
 /* ── Top-level record ── */
 
 /**
- * Root input accepted by `encodeGenericCard()` and `encodeGenericWire()`:
- * either a bare FHIR `Bundle` (shorthand for `{ bundle }`) or a card-contents envelope
- * carrying `bundle`, `shlink`, or both.
+ * Card-contents JSON envelope accepted by `fhir-generic.wasm` (`shc_encode`) and emitted by
+ * `fhir-generic.wasm` (`shc_decode`), carrying a FHIR `Bundle`, an embedded SMART Health Link
+ * (`shlink`), or both.
  *
- * Cross-field rule: At least one of `bundle` or `shlink` MUST be provided; passing `{}` is rejected.
+ * Cross-field rule: At least one of `bundle` or `shlink` MUST be provided; bare top-level
+ * `{ "resourceType": "Bundle", ... }`, `{}`, and unknown top-level keys are rejected with `MALFORMED`.
  */
-export type FhirGenericInput = FhirBundle | FhirGenericEnvelope;
+export type FhirGenericInput =
+  | {
+      /**
+       * FHIR Bundle (R4, R4B, R5, or R6). Sets wire header bit `0x01` (`has_bundle`).
+       */
+      bundle: FhirBundle;
+      /**
+       * Optional embedded SMART Health Link (`shlink`). Sets wire header bit `0x02` (`has_shlink`).
+       */
+      shlink?: ShlPayload;
+    }
+  | {
+      /**
+       * Optional FHIR Bundle (R4, R4B, R5, or R6). Sets wire header bit `0x01` (`has_bundle`).
+       */
+      bundle?: FhirBundle;
+      /**
+       * Embedded SMART Health Link (`shlink`). Sets wire header bit `0x02` (`has_shlink`).
+       */
+      shlink: ShlPayload;
+    };
 
 /**
- * Card-contents envelope carrying an optional FHIR `Bundle` and/or an optional embedded
- * SMART Health Link (`shlink`).
- *
- * Cross-field rule: At least one of `bundle` or `shlink` MUST be present.
+ * Alias for the `fhir-generic` card-contents envelope (`FhirGenericInput`).
  */
-export interface FhirGenericEnvelope {
-  /**
-   * Optional FHIR Bundle (R4, R4B, R5, or R6). Sets wire header bit `0x01` (`has_bundle`).
-   * Omitted: encodes a link-only card (`flags = 0x02`); `shlink` MUST then be present.
-   */
-  bundle?: FhirBundle;
-  /**
-   * Optional embedded SMART Health Link (`shlink`). Sets wire header bit `0x02` (`has_shlink`).
-   * Omitted: encodes a Bundle-only card (`flags = 0x01` or `0x05`); `bundle` MUST then be present.
-   */
-  shlink?: ShlPayload;
-}
+export type FhirGenericEnvelope = FhirGenericInput;
 
 /**
  * Decoded card-contents JSON emitted by `fhir-generic.wasm` (`shc_decode`, CODEC-ABI v0.2):
- * - Bare `FhirBundle` when `has_bundle == 1` and `has_shlink == 0` (`flags = 0x01` or `0x05`)
+ * - `{ bundle }` when `has_bundle == 1` and `has_shlink == 0` (`flags = 0x01` or `0x05`)
  * - `{ shlink }` when `has_bundle == 0` and `has_shlink == 1` (`flags = 0x02`)
  * - `{ bundle, shlink }` when `has_bundle == 1` and `has_shlink == 1` (`flags = 0x03` or `0x07`)
  */
-export type FhirGenericOutput =
-  | FhirBundle
-  | {
-      /** Decoded embedded SMART Health Link from a link-only card (`flags = 0x02`). */
-      shlink: ShlPayload;
-    }
-  | {
-      /** Decoded FHIR Bundle from a summary-with-link card (`flags = 0x03` or `0x07`). */
-      bundle: FhirBundle;
-      /** Decoded embedded SMART Health Link accompanying `bundle`. */
-      shlink: ShlPayload;
-    };
+export type FhirGenericOutput = FhirGenericInput;
 
 /* ── Clinical payload structures ── */
 

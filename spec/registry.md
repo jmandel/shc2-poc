@@ -95,7 +95,7 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 <!-- gen:registry -->
 | ID | Name | Canonical | Module | Size (B) | Brotli (B) | Max memory | SHA-256 |
 |---:|---|---|---|---|---:|---|---|
-| `1` | `fhir-generic` | `false` | `codecs/fhir-generic/fhir-generic.wasm` | 304,386 | 98,143 | 512 pages (32 MiB) | `4beb26432e91cf3b46264f75ece23ad2a8edfab7b442c6b6001228d3b1cf0f49` |
+| `1` | `fhir-generic` | `false` | `codecs/fhir-generic/fhir-generic.wasm` | 303,888 | 97,878 | 512 pages (32 MiB) | `960c3fa2bb55bc3aed5c823a82d8c5dc2608bf87fe6769b1a90a709535cb321c` |
 <!-- /gen -->
 
 ### 6.2 All shipped codecs (registered and hash-addressed)
@@ -103,7 +103,7 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 <!-- gen:all-codecs -->
 | Name | Addressing | Canonical | FHIR | Bundle type | Size (B) | Brotli (B) | Max memory | Samples |
 |---|---|---|---|---|---:|---:|---|---:|
-| `fhir-generic` | registered (id `1`) | `false` | `any` | `any` | 304,386 | 98,143 | 512 pages (32 MiB) | 6 |
+| `fhir-generic` | registered (id `1`) | `false` | `any` | `any` | 303,888 | 97,878 | 512 pages (32 MiB) | 6 |
 | `cycle-log` | hash-addressed | `true` | `4.0.1` | `collection` | 399,939 | 135,269 | 1,024 pages (64 MiB) | 20 |
 | `ips-full` | hash-addressed | `true` | `4.0.1` | `document` | 7,059,456 | 6,813,362 | 512 pages (32 MiB) | 6 |
 | `ecg-strip` | hash-addressed | `true` | `4.0.1` | `collection` | 106,099 | 44,344 | 256 pages (16 MiB) | 9 |

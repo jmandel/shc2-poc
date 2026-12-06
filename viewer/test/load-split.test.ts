@@ -122,7 +122,7 @@ describe("auth-check.ts", () => {
     };
     const inner = packInnerBody({
       codec: { id: FHIR_GENERIC.id },
-      input: (await encodeCodec(FHIR_GENERIC_MOD, bundle)).bytes,
+      input: (await encodeCodec(FHIR_GENERIC_MOD, { bundle })).bytes,
     });
 
     // 1. Standalone signed card (BIND_NONE) checked against expected preview binding -> status: "unbound"

@@ -209,13 +209,16 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       };
       const encPayload = (await encodeCodec(ipsFullMod, baseModel)).bytes;
       const innerBody = packInnerBody({ codec: { sha256: ipsFull.sha256Bytes }, input: encPayload });
-      const offlineIpsBundle = JSON.parse(ipsFull.samples.find((s) => s.name === "us-polypharmacy-ips")!.bundleText);
+      const offlineIpsDecoded = JSON.parse(ipsFull.samples.find((s) => s.name === "us-polypharmacy-ips")!.bundleText);
+      const offlineIpsBundle = offlineIpsDecoded.bundle ?? offlineIpsDecoded;
       const fullIpsBundle = buildFullLongitudinalIpsBundle(offlineIpsBundle);
       const fullIpsJson = JSON.stringify(fullIpsBundle);
       const fullIpsResources = Array.isArray(fullIpsBundle.entry) ? fullIpsBundle.entry.length : 0;
       const fullIpsKb = Math.round(utf8.encode(fullIpsJson).length / 1024);
 
-      const encRemote = (await encodeCodec(fhirGenericMod, prepareBundle(fullIpsBundle, { preserveIds: false }).bundle)).bytes;
+      const encRemote = (
+        await encodeCodec(fhirGenericMod, { bundle: prepareBundle(fullIpsBundle, { preserveIds: false }).bundle })
+      ).bytes;
       const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
       const signedRemote = await signCardInline({
         card: remoteInner,
@@ -497,10 +500,13 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
     // 7. Signed offline QR card — Inline ES384 (ECDSA P-384, classical transitional)
     // -------------------------------------------------------------------------
     {
-      const childhoodBundle = JSON.parse(
+      const childhoodParsed = JSON.parse(
         readFileSync(join(repo, "codecs/fhir-generic/examples/childhood-immunizations-2020.json"), "utf8"),
       );
-      const input = (await encodeCodec(fhirGenericMod, prepareBundle(childhoodBundle, { preserveIds: false }).bundle)).bytes;
+      const childhoodBundle = childhoodParsed.bundle ?? childhoodParsed;
+      const input = (
+        await encodeCodec(fhirGenericMod, { bundle: prepareBundle(childhoodBundle, { preserveIds: false }).bundle })
+      ).bytes;
       const innerBody = packInnerBody({ codec: { id: 1 }, input });
       const signedCard = await signCardInline({
         card: innerBody,

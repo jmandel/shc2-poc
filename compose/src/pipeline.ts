@@ -98,6 +98,17 @@ export function selectPrimaryComposition(refMap: BundleRefMap): IndexedBundleEnt
   );
 }
 
+function extractFhirBundle(parsed: unknown): any | null {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const obj = parsed as Record<string, unknown>;
+  if (obj.resourceType === "Bundle" && Array.isArray(obj.entry)) return obj;
+  if (obj.bundle && typeof obj.bundle === "object" && !Array.isArray(obj.bundle)) {
+    const inner = obj.bundle as Record<string, unknown>;
+    if (inner.resourceType === "Bundle" && Array.isArray(inner.entry)) return inner;
+  }
+  return null;
+}
+
 export function detectFromBundleMatch(jsonText: string): FromBundleDetection {
   let parsed: unknown;
   try {
@@ -105,22 +116,23 @@ export function detectFromBundleMatch(jsonText: string): FromBundleDetection {
   } catch {
     return null;
   }
-  if (!parsed || typeof parsed !== "object" || (parsed as any).resourceType !== "Bundle") return null;
+  const bundle = extractFhirBundle(parsed);
+  if (!bundle) return null;
 
-  const refMap = buildBundleRefMap(parsed);
+  const refMap = buildBundleRefMap(bundle);
   const compEntry = selectPrimaryComposition(refMap);
   const compSubject = compEntry ? refMap.resolve(compEntry.resource.subject, compEntry.resource) : undefined;
   const scope = validateSinglePatientScope(refMap, compSubject);
   if (!scope.ok) {
-    return { kind: "blocked", reason: scope.reason, parsed };
+    return { kind: "blocked", reason: scope.reason, parsed: bundle };
   }
 
   let best: { kind: "match"; processor: FromBundleProcessor<any>; score: number; parsed: unknown } | null = null;
   for (const processor of FROM_BUNDLE_PROCESSORS) {
     try {
-      const score = processor.canProject(parsed);
+      const score = processor.canProject(bundle);
       if (score >= 50 && (!best || score > best.score)) {
-        best = { kind: "match", processor, score, parsed };
+        best = { kind: "match", processor, score, parsed: bundle };
       }
     } catch {
       // ignore processor check failure on malformed inputs
@@ -332,22 +344,22 @@ export async function applyBudgetFit(params: ApplyBudgetFitParams): Promise<Budg
     throw new Error(`Cannot evaluate QR budget — invalid JSON: ${(e as Error).message}`);
   }
 
+  let baseModel: unknown = originalModel;
   if (dom) {
     if (!originalModel || typeof originalModel !== "object" || Array.isArray(originalModel)) {
       throw new Error(`Expected a JSON object for the ${dom.codecName} model.`);
     }
+    if ("shlink" in (originalModel as Record<string, unknown>)) {
+      const copy = { ...(originalModel as Record<string, unknown>) };
+      delete copy.shlink;
+      baseModel = copy;
+    }
   } else {
-    const b = originalModel as Record<string, unknown> | null;
-    if (!b || typeof b !== "object" || b.resourceType !== "Bundle" || !Array.isArray(b.entry)) {
+    const rawBundle = extractFhirBundle(originalModel);
+    if (!rawBundle) {
       throw new Error('Expected a FHIR Bundle JSON object with "resourceType": "Bundle" and an "entry" array.');
     }
-  }
-
-  let baseModel: unknown = originalModel;
-  if (dom && baseModel && typeof baseModel === "object" && !Array.isArray(baseModel) && "shlink" in baseModel) {
-    const copy = { ...(baseModel as Record<string, unknown>) };
-    delete copy.shlink;
-    baseModel = copy;
+    baseModel = { bundle: rawBundle };
   }
 
   let encodeCardBytes: (m: unknown) => Uint8Array | Promise<Uint8Array>;
@@ -392,8 +404,10 @@ export async function applyBudgetFit(params: ApplyBudgetFitParams): Promise<Budg
     if (isStale?.()) return null;
 
     encodeCardBytes = async (m: unknown) => {
-      const prepared = prepareBundle(m as any, { preserveIds: state.preserveIds });
-      const enc = await encodeCodec(mod, prepared.bundle);
+      const env = m as { bundle?: any; shlink?: any };
+      const prepared = env.bundle ? prepareBundle(env.bundle, { preserveIds: state.preserveIds }).bundle : undefined;
+      const payload = prepared ? { ...env, bundle: prepared } : env;
+      const enc = await encodeCodec(mod, payload);
       return pack({ codec: codecRef, input: enc.bytes });
     };
   }
@@ -705,18 +719,14 @@ async function buildInnerPayload(
   }
 
   // Baseline codec (fhir-generic) preset or Custom FHIR R4-R6 JSON — unified live WASM shc_encode
-  let parsedBundle: any;
+  let parsedInput: unknown;
   try {
-    parsedBundle = JSON.parse(state.jsonText);
+    parsedInput = JSON.parse(state.jsonText);
   } catch (e) {
     throw new Error(`Invalid JSON: ${(e as Error).message}`);
   }
-  if (
-    !parsedBundle ||
-    typeof parsedBundle !== "object" ||
-    parsedBundle.resourceType !== "Bundle" ||
-    !Array.isArray(parsedBundle.entry)
-  ) {
+  const parsedBundle = extractFhirBundle(parsedInput);
+  if (!parsedBundle) {
     throw new Error('Expected a FHIR Bundle JSON object with "resourceType": "Bundle" and an "entry" array.');
   }
 
@@ -744,7 +754,9 @@ async function buildInnerPayload(
     if (!isStale?.()) onCodecBusy?.(null);
   }
 
-  const encodeInputObj = activeShlink ? { bundle: prepared.bundle, shlink: activeShlink } : prepared.bundle;
+  const encodeInputObj = activeShlink
+    ? { bundle: prepared.bundle, shlink: activeShlink }
+    : { bundle: prepared.bundle };
   const enc = await encodeCodec(mod, encodeInputObj);
   const shlinkBytes = activeShlink
     ? Math.max(0, (await encodeCodec(mod, { shlink: activeShlink })).bytes.length - 1)

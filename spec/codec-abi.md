@@ -18,7 +18,7 @@ A conformant codec MUST be a single WebAssembly binary version 1 module with:
 | `memory` | Memory (2) | linear memory | Yes | Single linear memory with a declared maximum. |
 | `shc_alloc` | Function (0) | `(len: i32) -> i32` | Yes | Allocates `len` writable bytes and returns their pointer, or `0` on failure. `shc_alloc(0)` MUST return a valid non-zero pointer. |
 | `shc_decode` | Function (0) | `(ptr: i32, len: i32) -> i32` | Yes | Decodes the `len` bytes at `ptr`. Returns a pointer to a 12-byte result record. |
-| `shc_info` | Function (0) | `() -> i32` | Yes (v0.2) | Returns a pointer to a 12-byte result record (`status = 0`, `out_len <= 4096`) containing codec metadata JSON. Hosts treat legacy v0.1 modules without `shc_info` as returning `null`. |
+| `shc_info` | Function (0) | `() -> i32` | Yes (v0.2) | Returns a pointer to a 12-byte result record (`status = 0`, `out_len <= 4096`) containing codec metadata JSON. Hosts treat v0.1 modules without `shc_info` as returning `null`. |
 | `shc_encode` | Function (0) | `(ptr: i32, len: i32) -> i32` | No | Encodes UTF-8 model JSON at `ptr` into `codec_input` bytes, returning a 12-byte result record. |
 
 ## 2. Result record & status codes
@@ -61,14 +61,20 @@ Every v0.2 codec MUST export `shc_info() -> i32`, invoked by the host on a fresh
 | `maxMemoryPages` | `integer >= 1` | No | Advisory declared maximum memory in 64 KiB pages. |
 | `hasEncode` | `boolean` | No | Whether `shc_encode` is exported. |
 
-## 4. Card contents output contract
+## 4. Card contents contract
 
-On `status = 0`, `shc_decode` MUST emit minified UTF-8 JSON with a deterministic key order in one of two forms:
+Every codec emits the single universal card-contents JSON envelope on `shc_decode`, and codecs that take FHIR card contents directly (such as `fhir-generic` and `cycle-log`) accept the exact same envelope on `shc_encode`:
 
-1. **Bare FHIR Bundle:** `{ "resourceType": "Bundle", "entry": [ ... ], ... }`
-   The `Bundle.type` and FHIR version are defined by the codec and declared in `shc_info()`.
-2. **Card contents object:** `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }`
-   MUST contain at least one of `"bundle"` (a valid FHIR `Bundle`) or `"shlink"` (an embedded SMART Health Link object).
+```json
+{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }
+```
+
+On `status = 0`, `shc_decode` MUST emit minified UTF-8 JSON with a deterministic key order satisfying:
+
+- Root value is a JSON object containing at least one of `"bundle"` (a valid FHIR `Bundle`) or `"shlink"` (an embedded SMART Health Link object).
+- No other top-level keys are permitted; bare top-level `{ "resourceType": "Bundle", ... }` objects MUST be rejected by the host with `HOST` (and by card-contents `shc_encode` with `MALFORMED`).
+- When both `"bundle"` and `"shlink"` are present, `"bundle"` appears before `"shlink"`.
+- The `Bundle.type` and FHIR version are defined by the codec and declared in `shc_info()`.
 
 ### 4.1 Embedded link object (`shlink`)
 
@@ -118,7 +124,7 @@ Every codec (canonical or non-canonical) MUST be:
 
 A codec declared `canonical: true` MUST additionally satisfy:
 
-- **Published closed input model:** Publishes a typed schema (e.g., `model.d.ts` and derived JSON Schema), wire format (`FORMAT.md`), and FHIR mapping (`MAPPING.md`). Sending apps target the input model and never construct FHIR directly.
+- **Published closed input model:** Publishes a typed schema (e.g., `model.d.ts` and derived JSON Schema), wire format (`FORMAT.md`), and FHIR mapping (`MAPPING.md`). Sending apps target the codec's published input model (or the `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` card-contents envelope for FHIR-input canonical codecs) while `shc_decode` always emits `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }`.
 - **One encoding per dataset:** Every representable dataset has exactly one valid wire encoding. If `shc_decode` accepts a byte string, re-encoding the decoded dataset produces the exact same bytes (canonical round-trip); non-canonical byte strings MUST be rejected with `MALFORMED`.
 - **Refuse rather than approximate:** `shc_encode` MUST refuse with `MALFORMED` (and a diagnostic naming the problem) any input model it cannot represent losslessly. It MUST NOT silently drop or approximate facts.
 

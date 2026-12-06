@@ -118,7 +118,7 @@ describe("cards that open", () => {
 
       // 2. Fetch fhir-generic via ../codecs/1.wasm and verify caching
       const miniBundle = { resourceType: "Bundle", type: "collection", entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0" } }] };
-      const encoded = await encodeCodec(FHIR_GENERIC_MOD, miniBundle);
+      const encoded = await encodeCodec(FHIR_GENERIC_MOD, { bundle: miniBundle });
       const fgDigits = bytesToDigits(pack({ codec: { id: FHIR_GENERIC.id }, input: encoded.bytes }));
       const fgRec = await loadRecord({ kind: "shc2", digits: fgDigits }, { fetchFn: spyFetch, useWorker: false });
       expect(fgRec.bundle).toEqual(miniBundle);
@@ -197,7 +197,7 @@ describe("cards that do not open say why", () => {
 
     const fhirDigest = Uint8Array.from(FHIR_GENERIC.sha256.match(/../g)!.map((h) => parseInt(h, 16)));
     const miniBundle = { resourceType: "Bundle", type: "collection", entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0" } }] };
-    const encoded = await encodeCodec(FHIR_GENERIC_MOD, miniBundle);
+    const encoded = await encodeCodec(FHIR_GENERIC_MOD, { bundle: miniBundle });
     const fhirRec = await openRecord(bytesToDigits(pack({ codec: { sha256: fhirDigest }, input: encoded.bytes })));
     expect(fhirRec.bundle).toEqual(miniBundle);
     expect(fhirRec.card).toMatchObject({ codecId: FHIR_GENERIC.id, codecName: "fhir-generic", codecSha256: FHIR_GENERIC.sha256 });
@@ -288,7 +288,7 @@ const SECURITY_MINI_BUNDLE = {
 };
 const SECURITY_MINI_INNER = packInnerBody({
   codec: { id: FHIR_GENERIC.id },
-  input: (await encodeCodec(FHIR_GENERIC_MOD, SECURITY_MINI_BUNDLE)).bytes,
+  input: (await encodeCodec(FHIR_GENERIC_MOD, { bundle: SECURITY_MINI_BUNDLE })).bytes,
 });
 
 describe("cryptographic agility & security hardening (P0/P1)", () => {
