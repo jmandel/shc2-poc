@@ -1,0 +1,48 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-ips-simple-quantity",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-simple-quantity",
+  "version": "0.1.0",
+  "name": "Shc2IpsSimpleQuantity",
+  "title": "SHC2 IPS Closed UCUM SimpleQuantity",
+  "status": "draft",
+  "description": "Closed exact-decimal UCUM SimpleQuantity (no comparator) for doseQuantity and referenceRange bounds.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Quantity",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/SimpleQuantity",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Quantity.extension",
+        "path": "Quantity.extension",
+        "max": "0"
+      },
+      {
+        "id": "Quantity.value",
+        "path": "Quantity.value",
+        "min": 1
+      },
+      {
+        "id": "Quantity.unit",
+        "path": "Quantity.unit",
+        "min": 1,
+        "maxLength": 64
+      },
+      {
+        "id": "Quantity.system",
+        "path": "Quantity.system",
+        "min": 1,
+        "fixedUri": "http://unitsofmeasure.org"
+      },
+      {
+        "id": "Quantity.code",
+        "path": "Quantity.code",
+        "min": 1,
+        "maxLength": 64
+      }
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "codec": "ips-full",
+  "fhirVersion": "4.0.1",
+  "baseIg": "hl7.fhir.uv.ips#2.0.1",
+  "baseBundleProfile": "http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips",
+  "closedBundleProfile": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle",
+  "resourcesDir": "fsh-generated/resources",
+  "positiveDir": "fixtures/positive",
+  "negativeDir": "fixtures/negative",
+  "validateExamples": true
+}

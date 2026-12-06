@@ -1,0 +1,43 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-ips-period",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-period",
+  "version": "0.1.0",
+  "name": "Shc2IpsPeriod",
+  "title": "SHC2 IPS Closed Period",
+  "status": "draft",
+  "description": "Closed Period carrying start and/or end without extensions.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Period",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Period",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Period",
+        "path": "Period",
+        "constraint": [
+          {
+            "key": "shc2-period-nonempty",
+            "severity": "error",
+            "human": "Period must have at least start or end",
+            "expression": "start.exists() or end.exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-period"
+          }
+        ]
+      },
+      {
+        "id": "Period.id",
+        "path": "Period.id",
+        "max": "0"
+      },
+      {
+        "id": "Period.extension",
+        "path": "Period.extension",
+        "max": "0"
+      }
+    ]
+  }
+}

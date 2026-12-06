@@ -1,0 +1,202 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-ips-device-use-statement",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-device-use-statement",
+  "version": "0.1.0",
+  "name": "Shc2IpsDeviceUseStatement",
+  "title": "SHC2 IPS Closed DeviceUseStatement",
+  "status": "draft",
+  "description": "Closed derivative of DeviceUseStatement-uv-ips with mandatory timing[x] (Period or dateTime with data-absent-reason).",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "DeviceUseStatement",
+  "baseDefinition": "http://hl7.org/fhir/uv/ips/StructureDefinition/DeviceUseStatement-uv-ips",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "DeviceUseStatement.meta.versionId",
+        "path": "DeviceUseStatement.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.meta.lastUpdated",
+        "path": "DeviceUseStatement.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.meta.source",
+        "path": "DeviceUseStatement.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.meta.security",
+        "path": "DeviceUseStatement.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.meta.tag",
+        "path": "DeviceUseStatement.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.implicitRules",
+        "path": "DeviceUseStatement.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.language",
+        "path": "DeviceUseStatement.language",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.text",
+        "path": "DeviceUseStatement.text",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.contained",
+        "path": "DeviceUseStatement.contained",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.extension",
+        "path": "DeviceUseStatement.extension",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.modifierExtension",
+        "path": "DeviceUseStatement.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.identifier",
+        "path": "DeviceUseStatement.identifier",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.basedOn",
+        "path": "DeviceUseStatement.basedOn",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.status",
+        "path": "DeviceUseStatement.status",
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-ips-device-status"
+        }
+      },
+      {
+        "id": "DeviceUseStatement.subject",
+        "path": "DeviceUseStatement.subject",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "DeviceUseStatement.subject.type",
+        "path": "DeviceUseStatement.subject.type",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.subject.identifier",
+        "path": "DeviceUseStatement.subject.identifier",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.subject.display",
+        "path": "DeviceUseStatement.subject.display",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.derivedFrom",
+        "path": "DeviceUseStatement.derivedFrom",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.timing[x]",
+        "path": "DeviceUseStatement.timing[x]",
+        "type": [
+          {
+            "code": "Period",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-period"
+            ]
+          },
+          {
+            "code": "dateTime"
+          }
+        ]
+      },
+      {
+        "id": "DeviceUseStatement.recordedOn",
+        "path": "DeviceUseStatement.recordedOn",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.source",
+        "path": "DeviceUseStatement.source",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.device",
+        "path": "DeviceUseStatement.device",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-device"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "DeviceUseStatement.device.reference",
+        "path": "DeviceUseStatement.device.reference",
+        "min": 1
+      },
+      {
+        "id": "DeviceUseStatement.device.type",
+        "path": "DeviceUseStatement.device.type",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.device.identifier",
+        "path": "DeviceUseStatement.device.identifier",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.device.display",
+        "path": "DeviceUseStatement.device.display",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.reasonCode",
+        "path": "DeviceUseStatement.reasonCode",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.reasonReference",
+        "path": "DeviceUseStatement.reasonReference",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.bodySite",
+        "path": "DeviceUseStatement.bodySite",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.note",
+        "path": "DeviceUseStatement.note",
+        "max": "0"
+      }
+    ]
+  }
+}

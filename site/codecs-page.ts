@@ -51,6 +51,7 @@ export type CodecTabId = "overview" | "model" | "format" | "mapping" | "examples
 export function codecTabs(opts: { name: string; active: CodecTabId; base: string }): string {
   const { name, active, base } = opts;
   const isCycleLog = name === "cycle-log";
+  const hasClosedProfiles = isCycleLog || existsSync(join(repo, "codecs", name, "profiles", "profiles.json"));
   const examplesAnchor = isCycleLog ? "#sample-files" : name === "fhir-generic" ? "#benchmarks" : "#samples";
   const tabs: { id: CodecTabId; label: string; href: string }[] = [
     { id: "overview", label: "Overview", href: base || "./" },
@@ -65,6 +66,8 @@ export function codecTabs(opts: { name: string; active: CodecTabId; base: string
       { id: "profiles", label: "Profiles", href: `${base}profiles/` },
       { id: "notes", label: "Notes", href: `${base}notes/` },
     );
+  } else if (hasClosedProfiles) {
+    tabs.push({ id: "profiles", label: "Profiles", href: `${base}profiles/` });
   }
   return `<nav class="codec-tabs" aria-label="${esc(`${name} sections`)}">${tabs
     .map((t) => `<a href="${t.href}"${t.id === active ? ' aria-current="page"' : ""}>${esc(t.label)}</a>`)
@@ -145,6 +148,12 @@ export function renderCodecReadme(
     if (clean === "FORMAT.md") return `<a href="format/"`;
     if (clean === "MAPPING.md") return `<a href="mapping/"`;
     if (clean === "NOTES.md" && name === "cycle-log") return `<a href="notes/"`;
+    if ((clean === "profiles/" || clean === "profiles/README.md") && existsSync(join(repo, "codecs", name, "profiles", "profiles.json"))) {
+      return `<a href="profiles/${suffix}"`;
+    }
+    if (clean === "profiles/profiles.json" && existsSync(join(repo, "codecs", name, "profiles", "profiles.json"))) {
+      return `<a href="profiles/profiles.json${suffix}"`;
+    }
     if (clean === `${name}.wasm`) return `<a href="${esc(wasmHref ?? `${name}.wasm`)}${suffix}"`;
     if (localSet.has(clean)) return `<a href="${esc(clean)}${suffix}"`;
     const specMatch = /^(?:\.\.\/)+spec\/([a-z0-9-]+)\.md$/.exec(clean);
@@ -394,7 +403,7 @@ ${extensionSection}
 <h2>Writing or adding a codec</h2>
 <div class="prose">
 <p>Every codec implements <a href="../spec/codec-abi/"><code>CODEC-ABI v0.2</code></a> (zero host imports, zero floats, bounded memory, deterministic output, and <code>shc_info()</code>) and ships with its own <code>model.d.ts</code>, <code>FORMAT.md</code>, <code>MAPPING.md</code>, and checked test vectors. Start with the <a href="../build/codec/making-a-codec/">Making a new codec playbook</a> (benchmark against <code>fhir-generic</code> first!), the <a href="../build/codec/schema-guide/">TypeScript <code>model.d.ts</code> guide</a>, and the <a href="../build/codec/visualization-guide/">FHIR-native visualization guide</a>.</p>
-<p class="actions"><a class="button primary" href="../build/codec/">Write a codec</a> <a class="button" href="../build/codec/making-a-codec/">Making a new codec</a> <a class="button" href="../spec/codec-abi/">Read CODEC-ABI v0.2</a> <a class="button" href="../learn/codecs/">How codecs work</a></p>
+<p class="actions"><a class="button primary" href="../build/codec/">Write a codec</a> <a class="button" href="../profiles/">Closed FHIR profiles</a> <a class="button" href="../build/codec/making-a-codec/">Making a new codec</a> <a class="button" href="../spec/codec-abi/">Read CODEC-ABI v0.2</a> <a class="button" href="../learn/codecs/">How codecs work</a></p>
 </div>
 </section>`;
 
@@ -416,12 +425,20 @@ function optionalMachineLinks(name: string): string {
   if (existsSync(join(repo, "codecs", name, "from-bundle.ts"))) {
     parts.push(` · <a href="from-bundle.ts.txt"><code>from-bundle.ts</code></a>`);
   }
+  if (existsSync(join(repo, "codecs", name, "profiles", "profiles.json"))) {
+    parts.push(` · <a href="profiles/"><code>profiles/</code></a> · <a href="profiles/profiles.json"><code>profiles.json</code></a>`);
+  }
   return parts.join("");
 }
 
 function fromBundleFactRow(name: string): string {
   if (!existsSync(join(repo, "codecs", name, "from-bundle.ts"))) return "";
   return `\n<div><dt>FHIR Bundle projection</dt><dd><a href="from-bundle.ts.txt"><code>from-bundle.ts</code></a> — optional IG-aware adapter returning <code>{ model, clinicalUnmapped[], structuralIgnored[] }</code> (paste a FHIR Bundle in <a href="../../compose/">Compose</a> to try)</dd></div>`;
+}
+
+function closedProfilesFactRow(name: string): string {
+  if (!existsSync(join(repo, "codecs", name, "profiles", "profiles.json"))) return "";
+  return `\n<div><dt>Closed FHIR profiles</dt><dd><a href="profiles/">Browse compiled StructureDefinitions, ValueSets &amp; FSH sources</a> · <a href="profiles/profiles.json"><code>profiles.json</code></a> · <a href="../../profiles/">All closed profiles</a></dd></div>`;
 }
 
 export async function loadCodecBudgetSteps(name: string): Promise<readonly BudgetStep<unknown>[] | null> {
@@ -536,7 +553,7 @@ ${codecTabs({ name: ext.name, active: "overview", base: "" })}
 <div><dt>SHA-256</dt><dd><code>${ext.sha256}</code> (<a href="${esc(wasmHref)}" download="${esc(ext.name)}.wasm">download by hash</a>)</dd></div>
 <div><dt>WASM size &amp; memory</dt><dd>${formatWasmSize(ext.wasmBytes)} (${num.format(ext.wasmBytes)} bytes${manifest ? `, ${formatWasmSize(manifest.brotliBytes)} brotli` : ""}) · max memory ${esc(memLabel)}</dd></div>
 <div><dt>WASM exports</dt><dd>${ext.exports.map((e) => `<code>${esc(e)}</code>`).join(", ")} (${ext.imports} host imports)</dd></div>
-<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a>${optionalMachineLinks(ext.name)} · <a href="format/"><code>FORMAT.md</code></a> · <a href="mapping/"><code>MAPPING.md</code></a> · <a href="${esc(wasmHref)}" download="${esc(ext.name)}.wasm"><code>${esc(ext.name)}.wasm</code></a> · <a href="${REPO}/tree/main/codecs/${esc(ext.name)}">Source on GitHub</a></dd></div>${fromBundleFactRow(ext.name)}
+<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a>${optionalMachineLinks(ext.name)} · <a href="format/"><code>FORMAT.md</code></a> · <a href="mapping/"><code>MAPPING.md</code></a> · <a href="${esc(wasmHref)}" download="${esc(ext.name)}.wasm"><code>${esc(ext.name)}.wasm</code></a> · <a href="${REPO}/tree/main/codecs/${esc(ext.name)}">Source on GitHub</a></dd></div>${fromBundleFactRow(ext.name)}${closedProfilesFactRow(ext.name)}
 </dl>${codecBudgetDetailsHtml(ext.name, budgetSteps)}
 </div>
 

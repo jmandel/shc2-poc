@@ -1,0 +1,39 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2IpsDeviceStatusVS",
+  "id": "shc2-ips-device-status",
+  "title": "SHC2 IPS DeviceUseStatement Status (excludes entered-in-error)",
+  "description": "DeviceUseStatement statuses allowed in closed IPS summaries.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-ips-device-status",
+  "compose": {
+    "include": [
+      {
+        "system": "http://hl7.org/fhir/device-statement-status",
+        "concept": [
+          {
+            "code": "active",
+            "display": "Active"
+          },
+          {
+            "code": "completed",
+            "display": "Completed"
+          },
+          {
+            "code": "intended",
+            "display": "Intended"
+          },
+          {
+            "code": "stopped",
+            "display": "Stopped"
+          },
+          {
+            "code": "on-hold",
+            "display": "On Hold"
+          }
+        ]
+      }
+    ]
+  }
+}

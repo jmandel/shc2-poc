@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/ips-full/ips-full.wasm",
-  "sha256": "20be57c54922e1c267039db2811547ff11e29104a9e1e23b54025ccdea3db1a8",
-  "wasmBytes": 7004901,
-  "brotliBytes": 6793127,
+  "sha256": "e8166641a134945f3a3ff1af317bc95481c716bd1f7d4e986ca017e4411e4940",
+  "wasmBytes": 7061683,
+  "brotliBytes": 6811333,
   "exports": [
     "memory",
     "shc_alloc",
@@ -27,6 +27,7 @@
     "bundleType": "document",
     "canonical": true,
     "profileHints": [
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle",
       "http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips"
     ],
     "maxMemoryPages": 512,

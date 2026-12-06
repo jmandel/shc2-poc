@@ -1,0 +1,197 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-ips-consent",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-consent",
+  "version": "0.1.0",
+  "name": "Shc2IpsConsent",
+  "title": "SHC2 IPS Closed Advance Directive Consent",
+  "status": "draft",
+  "description": "Closed Consent profile for IPS Advance Directives section (satisfies R4 ppc-1 via mandatory policyRule).",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Consent",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Consent",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Consent.meta.versionId",
+        "path": "Consent.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Consent.meta.lastUpdated",
+        "path": "Consent.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Consent.meta.source",
+        "path": "Consent.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Consent.meta.security",
+        "path": "Consent.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Consent.meta.tag",
+        "path": "Consent.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Consent.implicitRules",
+        "path": "Consent.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Consent.language",
+        "path": "Consent.language",
+        "max": "0"
+      },
+      {
+        "id": "Consent.text",
+        "path": "Consent.text",
+        "max": "0"
+      },
+      {
+        "id": "Consent.contained",
+        "path": "Consent.contained",
+        "max": "0"
+      },
+      {
+        "id": "Consent.extension",
+        "path": "Consent.extension",
+        "max": "0"
+      },
+      {
+        "id": "Consent.modifierExtension",
+        "path": "Consent.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Consent.identifier",
+        "path": "Consent.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Consent.status",
+        "path": "Consent.status",
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-ips-consent-status"
+        }
+      },
+      {
+        "id": "Consent.scope",
+        "path": "Consent.scope",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "adr",
+              "system": "http://terminology.hl7.org/CodeSystem/consentscope"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Consent.category",
+        "path": "Consent.category",
+        "max": "1",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Consent.patient",
+        "path": "Consent.patient",
+        "min": 1,
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Consent.patient.reference",
+        "path": "Consent.patient.reference",
+        "min": 1
+      },
+      {
+        "id": "Consent.patient.type",
+        "path": "Consent.patient.type",
+        "max": "0"
+      },
+      {
+        "id": "Consent.patient.identifier",
+        "path": "Consent.patient.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Consent.patient.display",
+        "path": "Consent.patient.display",
+        "max": "0"
+      },
+      {
+        "id": "Consent.performer",
+        "path": "Consent.performer",
+        "max": "0"
+      },
+      {
+        "id": "Consent.organization",
+        "path": "Consent.organization",
+        "max": "0"
+      },
+      {
+        "id": "Consent.source[x]",
+        "path": "Consent.source[x]",
+        "max": "0"
+      },
+      {
+        "id": "Consent.policy",
+        "path": "Consent.policy",
+        "max": "0"
+      },
+      {
+        "id": "Consent.policyRule",
+        "path": "Consent.policyRule",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Consent.verification",
+        "path": "Consent.verification",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision",
+        "path": "Consent.provision",
+        "max": "0"
+      }
+    ]
+  }
+}

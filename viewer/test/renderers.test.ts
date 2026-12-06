@@ -1955,4 +1955,252 @@ describe("Unified ViewerPlugin contract, shared helpers & head CSS mounting", ()
       else (globalThis as any).document = prevDoc;
     }
   });
+
+  test("ips-summary renders IPS 2.0.1 closed-profile features (MedicationRequest, component BP, comparator, referenceRange, valueDateTime, allergy verification/type, condition recorded/abatement, emptyReason) with XSS escaping", () => {
+    const bundle = {
+      resourceType: "Bundle",
+      type: "document",
+      meta: { profile: ["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle"] },
+      timestamp: "2026-04-07T00:00:00Z",
+      entry: [
+        {
+          fullUrl: "urn:uuid:comp-1",
+          resource: {
+            resourceType: "Composition",
+            status: "final",
+            type: { coding: [{ system: "http://loinc.org", code: "60591-5", display: "Patient summary Document" }] },
+            subject: { reference: "urn:uuid:pat-1" },
+            date: "2026-04-07",
+            author: [{ reference: "urn:uuid:org-1" }],
+            title: "International Patient Summary",
+            section: [
+              {
+                title: "Allergies",
+                code: { coding: [{ system: "http://loinc.org", code: "48765-2" }] },
+                entry: [{ reference: "urn:uuid:alg-1" }, { reference: "urn:uuid:alg-2" }],
+              },
+              {
+                title: "Medications",
+                code: { coding: [{ system: "http://loinc.org", code: "10160-0" }] },
+                entry: [{ reference: "urn:uuid:mreq-1" }],
+              },
+              {
+                title: "Problems",
+                code: { coding: [{ system: "http://loinc.org", code: "11450-4" }] },
+                entry: [{ reference: "urn:uuid:cond-1" }],
+              },
+            ],
+          },
+        },
+        {
+          fullUrl: "urn:uuid:pat-1",
+          resource: {
+            resourceType: "Patient",
+            name: [{ family: "Chen", given: ["Maya"] }],
+            gender: "female",
+            birthDate: "1990-05-12",
+          },
+        },
+        {
+          fullUrl: "urn:uuid:org-1",
+          resource: { resourceType: "Organization", name: "Metro Health", address: [{ country: "US" }] },
+        },
+        {
+          fullUrl: "urn:uuid:alg-1",
+          resource: {
+            resourceType: "AllergyIntolerance",
+            type: "intolerance",
+            category: ["food"],
+            criticality: "low",
+            clinicalStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical", code: "active" }] },
+            verificationStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification", code: "unconfirmed" }] },
+            code: { coding: [{ system: "http://snomed.info/sct", code: "47703008", display: "Lactose" }] },
+            patient: { reference: "urn:uuid:pat-1" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:alg-2",
+          resource: {
+            resourceType: "AllergyIntolerance",
+            type: "allergy",
+            category: ["medication"],
+            criticality: "high",
+            verificationStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification", code: "refuted" }] },
+            code: { coding: [{ system: "http://snomed.info/sct", code: "764146007", display: "Penicillin" }] },
+            patient: { reference: "urn:uuid:pat-1" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:med-1",
+          resource: {
+            resourceType: "Medication",
+            code: { coding: [{ system: "http://www.nlm.nih.gov/research/umls/rxnorm", code: "197361", display: "Amlodipine 5 MG Oral Tablet" }] },
+            form: { coding: [{ system: "http://snomed.info/sct", code: "385055001", display: "Tablet" }] },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:mreq-1",
+          resource: {
+            resourceType: "MedicationRequest",
+            status: "active",
+            intent: "order",
+            medicationReference: { reference: "urn:uuid:med-1" },
+            subject: { reference: "urn:uuid:pat-1" },
+            authoredOn: "2026-03-01",
+            dosageInstruction: [
+              {
+                text: "Take 1 tablet <script>alert(1)</script> for chest pain",
+                asNeededBoolean: true,
+                doseAndRate: [{ doseQuantity: { value: 5, unit: "mg" } }],
+              },
+            ],
+          },
+        },
+        {
+          fullUrl: "urn:uuid:cond-1",
+          resource: {
+            resourceType: "Condition",
+            clinicalStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "resolved" }] },
+            verificationStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-verification", code: "confirmed" }] },
+            code: { coding: [{ system: "http://snomed.info/sct", code: "38341003", display: "Hypertension" }] },
+            subject: { reference: "urn:uuid:pat-1" },
+            onsetDateTime: "2022-01-10",
+            abatementDateTime: "2025-11-01",
+            recordedDate: "2022-02-01",
+          },
+        },
+        {
+          fullUrl: "urn:uuid:obs-bp",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            category: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/observation-category", code: "vital-signs" }] }],
+            code: { coding: [{ system: "http://loinc.org", code: "85354-9", display: "Blood pressure panel" }] },
+            subject: { reference: "urn:uuid:pat-1" },
+            effectiveDateTime: "2026-04-06",
+            component: [
+              { code: { coding: [{ system: "http://loinc.org", code: "8480-6", display: "Systolic" }] }, valueQuantity: { value: 122, unit: "mmHg" } },
+              { code: { coding: [{ system: "http://loinc.org", code: "8462-4", display: "Diastolic" }] }, valueQuantity: { value: 78, unit: "mmHg" } },
+            ],
+          },
+        },
+        {
+          fullUrl: "urn:uuid:obs-egfr",
+          resource: {
+            resourceType: "Observation",
+            status: "preliminary",
+            category: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/observation-category", code: "laboratory" }] }],
+            code: { coding: [{ system: "http://loinc.org", code: "98979-8", display: "eGFR" }] },
+            subject: { reference: "urn:uuid:pat-1" },
+            effectiveDateTime: "2026-04-05",
+            valueQuantity: { comparator: ">", value: 60, unit: "mL/min/1.73m2" },
+            referenceRange: [{ low: { value: 60, unit: "mL/min/1.73m2" }, text: "Normal >60 <img onerror=alert(2)>" }],
+          },
+        },
+        {
+          fullUrl: "urn:uuid:obs-edd",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "11778-8", display: "Delivery date Estimated" }] },
+            subject: { reference: "urn:uuid:pat-1" },
+            effectiveDateTime: "2026-04-01",
+            valueDateTime: "2026-10-15",
+          },
+        },
+      ],
+    };
+
+    // Closed-profile shc2-ips-bundle scores 100
+    expect(resolvePlugins(bundle)[0]).toMatchObject({ id: "ips-summary", priority: 100 });
+
+    const out = renderIpsSummary({
+      source: { kind: "json", text: "{}" },
+      bundle,
+      text: "{}",
+      label: "IPS 2.0.1 test",
+      hasCard: false,
+      bundleBytes: 1000,
+      qrVersion: null,
+    });
+
+    // MedicationRequest resolved via top-level Medication + intent/PRN/authoredOn
+    expect(out.html).toContain("Amlodipine 5 MG Oral Tablet");
+    expect(out.html).toContain("Order");
+    expect(out.html).toContain("PRN");
+    expect(out.html).toContain("2026-03-01");
+
+    // Blood Pressure component[], comparator Quantity, referenceRange, preliminary badge, valueDateTime
+    expect(out.html).toContain("122/78 mmHg");
+    expect(out.html).toContain("&gt; 60 mL/min/1.73m2");
+    expect(out.html).toContain("ref ≥ 60 mL/min/1.73m2");
+    expect(out.html).toContain("Preliminary");
+    expect(out.html).toContain("2026-10-15");
+
+    // Allergy verificationStatus & type: refuted Penicillin excluded from top alert banner, shown in table
+    const bannerSection = out.html.slice(0, out.html.indexOf('id="ips-allergies"'));
+    expect(bannerSection).toContain("Lactose");
+    expect(bannerSection).toContain("(unconfirmed)");
+    expect(bannerSection).not.toContain("Penicillin");
+    expect(out.html).toContain("Intolerance · Food");
+    expect(out.html).toContain("Refuted");
+
+    // Condition abatementDateTime & recordedDate
+    expect(out.html).toContain("Resolved 2025-11-01");
+    expect(out.html).toContain("Recorded 2022-02-01");
+
+    // Track 1A XSS invariants
+    expect(out.html).not.toContain("<script>");
+    expect(out.html).not.toContain("<img onerror=");
+    expect(out.html).not.toContain("onclick=");
+    expect(out.html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+
+    // Empty reasons: unavailable allergies renders caution banner (not green "No known allergies")
+    const emptyBundle = {
+      resourceType: "Bundle",
+      type: "document",
+      entry: [
+        {
+          resource: {
+            resourceType: "Composition",
+            status: "final",
+            type: { coding: [{ system: "http://loinc.org", code: "60591-5" }] },
+            title: "IPS",
+            section: [
+              {
+                title: "Allergies",
+                code: { coding: [{ system: "http://loinc.org", code: "48765-2" }] },
+                emptyReason: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/list-empty-reason", code: "unavailable" }] },
+              },
+              {
+                title: "Medications",
+                code: { coding: [{ system: "http://loinc.org", code: "10160-0" }] },
+                emptyReason: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/list-empty-reason", code: "notasked" }] },
+              },
+              {
+                title: "Problems",
+                code: { coding: [{ system: "http://loinc.org", code: "11450-4" }] },
+                emptyReason: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/list-empty-reason", code: "nilknown" }] },
+              },
+            ],
+          },
+        },
+        { resource: { resourceType: "Patient", name: [{ family: "Doe", given: ["Pat"] }] } },
+      ],
+    };
+    const emptyOut = renderIpsSummary({
+      source: { kind: "json", text: "{}" },
+      bundle: emptyBundle,
+      text: "{}",
+      label: "Empty IPS",
+      hasCard: false,
+      bundleBytes: 300,
+      qrVersion: null,
+    });
+    expect(emptyOut.html).toContain('class="ips-allergy-unknown"');
+    expect(emptyOut.html).not.toContain('class="ips-allergy-clear"');
+    expect(emptyOut.html).toContain("Unavailable — no allergies information available");
+    expect(emptyOut.html).toContain("Not Asked — patient not asked about medications");
+    expect(emptyOut.html).toContain("No known problems");
+  });
 });

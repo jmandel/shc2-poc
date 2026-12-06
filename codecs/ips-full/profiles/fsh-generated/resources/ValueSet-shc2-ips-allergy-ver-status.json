@@ -1,0 +1,31 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2IpsAllergyVerificationStatusVS",
+  "id": "shc2-ips-allergy-ver-status",
+  "title": "SHC2 IPS Allergy Verification Status (excludes entered-in-error)",
+  "description": "AllergyIntolerance verification statuses representable in ips-full.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-ips-allergy-ver-status",
+  "compose": {
+    "include": [
+      {
+        "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification",
+        "concept": [
+          {
+            "code": "unconfirmed",
+            "display": "Unconfirmed"
+          },
+          {
+            "code": "confirmed",
+            "display": "Confirmed"
+          },
+          {
+            "code": "refuted",
+            "display": "Refuted"
+          }
+        ]
+      }
+    ]
+  }
+}

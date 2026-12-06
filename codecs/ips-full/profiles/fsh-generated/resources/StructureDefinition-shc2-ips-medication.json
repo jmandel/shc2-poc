@@ -1,0 +1,129 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-ips-medication",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication",
+  "version": "0.1.0",
+  "name": "Shc2IpsMedication",
+  "title": "SHC2 IPS Closed Medication",
+  "status": "draft",
+  "description": "Closed derivative of Medication-uv-ips as a top-level Bundle entry (no contained resources).",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Medication",
+  "baseDefinition": "http://hl7.org/fhir/uv/ips/StructureDefinition/Medication-uv-ips",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Medication.meta.versionId",
+        "path": "Medication.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Medication.meta.lastUpdated",
+        "path": "Medication.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Medication.meta.source",
+        "path": "Medication.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Medication.meta.security",
+        "path": "Medication.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Medication.meta.tag",
+        "path": "Medication.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Medication.implicitRules",
+        "path": "Medication.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Medication.language",
+        "path": "Medication.language",
+        "max": "0"
+      },
+      {
+        "id": "Medication.text",
+        "path": "Medication.text",
+        "max": "0"
+      },
+      {
+        "id": "Medication.contained",
+        "path": "Medication.contained",
+        "max": "0"
+      },
+      {
+        "id": "Medication.extension",
+        "path": "Medication.extension",
+        "max": "0"
+      },
+      {
+        "id": "Medication.modifierExtension",
+        "path": "Medication.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Medication.identifier",
+        "path": "Medication.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Medication.code",
+        "path": "Medication.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Medication.status",
+        "path": "Medication.status",
+        "max": "0"
+      },
+      {
+        "id": "Medication.manufacturer",
+        "path": "Medication.manufacturer",
+        "max": "0"
+      },
+      {
+        "id": "Medication.form",
+        "path": "Medication.form",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Medication.amount",
+        "path": "Medication.amount",
+        "max": "0"
+      },
+      {
+        "id": "Medication.ingredient",
+        "path": "Medication.ingredient",
+        "max": "0"
+      },
+      {
+        "id": "Medication.batch",
+        "path": "Medication.batch",
+        "max": "0"
+      }
+    ]
+  }
+}

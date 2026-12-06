@@ -3,7 +3,7 @@
   "description": "Link-only card (header 0x14) encoded with encode_shlink_pooled (URL/label in Deflate32k string pool, raw 32-byte key in structured bitstream).",
   "codec": "ips-full",
   "expectedAuthKind": "none",
-  "cardHex": "0020be57c54922e1c267039db2811547ff11e29104a9e1e23b54025ccdea3db1a814a2038614f2f1b5c02a2ddbb2c2a8cca4c0a2d0b0c83ccf34d7181e24b0c10d70060700ba32b9ba16b9b43634b735b996999916b13cba3296b5b2bc96bb30b63ab29698780d9dbd906879a8",
+  "cardHex": "00e8166641a134945f3a3ff1af317bc95481c716bd1f7d4e986ca017e4411e494014a2038614f2f1b5c02a2ddbb2c2a8cca4c0a2d0b0c83ccf34d7181e24b0c10d70060700ba32b9ba16b9b43634b735b996999916b13cba3296b5b2bc96bb30b63ab29698780d9dbd90681143",
   "inputHex": "14a2038614f2f1b5c02a2ddbb2c2a8cca4c0a2d0b0c83ccf34d7181e24b0c10d70060700ba32b9ba16b9b43634b735b996999916b13cba3296b5b2bc96bb30b63ab29698780d9dbd9068",
   "expectedShlink": {
     "url": "https://shl.example.org/m/k9x2v4p8q1r7n5m3",

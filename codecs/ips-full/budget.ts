@@ -4,26 +4,29 @@
 import type { BudgetStep } from "../../src/budget.ts";
 import type {
   CodeableConcept,
+  ConditionClinicalStatus,
   IpsClinicalModel,
   IpsFullModel,
-  MedicationStatus,
-  ObservationEntry,
-  ProblemClinicalStatus,
-  VerificationStatus,
+  MedicationEntry,
+  MedicationRequestStatus,
+  MedicationStatementEntry,
+  MedicationStatementStatus,
+  ObservationBase,
+  ObservationComponent,
 } from "./model.d.ts";
 
-const ACTIVE_PROBLEM_STATUSES: ReadonlySet<ProblemClinicalStatus> = new Set([
+const ACTIVE_PROBLEM_STATUSES: ReadonlySet<ConditionClinicalStatus> = new Set([
   "active",
   "recurrence",
   "relapse",
 ]);
 
-const EXCLUDED_PROBLEM_VERIFICATION_STATUSES: ReadonlySet<VerificationStatus> = new Set([
+const EXCLUDED_PROBLEM_VERIFICATION_STATUSES: ReadonlySet<string> = new Set([
   "entered-in-error",
   "refuted",
 ]);
 
-const ACTIVE_MEDICATION_STATUSES: ReadonlySet<MedicationStatus> = new Set([
+const ACTIVE_MEDICATION_STATUSES: ReadonlySet<MedicationStatementStatus | MedicationRequestStatus> = new Set([
   "active",
   "intended",
   "on-hold",
@@ -37,8 +40,8 @@ function isClinicalModel(model: IpsFullModel): model is IpsClinicalModel & { shl
   return "patient" in model;
 }
 
-function isCodeableConcept(val: unknown): val is CodeableConcept {
-  return typeof val === "object" && val !== null && !Array.isArray(val);
+function isMedicationStatement(med: MedicationEntry): med is MedicationStatementEntry {
+  return med.resourceType !== "MedicationRequest";
 }
 
 function normalizeText(s: string): string {
@@ -58,14 +61,20 @@ function stripDuplicateConceptText(cc: CodeableConcept | undefined): boolean {
   return true;
 }
 
-function collectObservationConcepts(entries: ObservationEntry[] | undefined): CodeableConcept[] {
+function collectObservationConcepts(
+  entries: (ObservationBase & { component?: ObservationComponent[] })[] | undefined,
+): CodeableConcept[] {
   if (!entries) return [];
   const out: CodeableConcept[] = [];
   for (const obs of entries) {
     out.push(obs.code);
     if (obs.valueCodeableConcept) out.push(obs.valueCodeableConcept);
-    if (isCodeableConcept(obs.interpretation)) out.push(obs.interpretation);
-    if (isCodeableConcept(obs.category)) out.push(obs.category);
+    for (const interp of obs.interpretation ?? []) out.push(interp);
+    for (const comp of obs.component ?? []) {
+      out.push(comp.code);
+      if (comp.valueCodeableConcept) out.push(comp.valueCodeableConcept);
+      for (const interp of comp.interpretation ?? []) out.push(interp);
+    }
   }
   return out;
 }
@@ -74,19 +83,27 @@ function collectAllConcepts(model: IpsClinicalModel): CodeableConcept[] {
   const concepts: CodeableConcept[] = [];
   for (const p of model.problems ?? []) {
     concepts.push(p.code);
-    if (isCodeableConcept(p.severity)) concepts.push(p.severity);
+    if (p.severity) concepts.push(p.severity);
   }
   for (const a of model.allergies ?? []) {
     concepts.push(a.code);
-    if (a.reaction) concepts.push(a.reaction);
+    for (const rx of a.reaction ?? []) {
+      for (const m of rx.manifestation ?? []) concepts.push(m);
+    }
   }
   for (const m of model.medications ?? []) {
-    concepts.push(m.code);
-    if (m.route) concepts.push(m.route);
-    if (m.doseForm) concepts.push(m.doseForm);
+    if (m.medicationCodeableConcept) concepts.push(m.medicationCodeableConcept);
+    if (m.medication) {
+      concepts.push(m.medication.code);
+      if (m.medication.form) concepts.push(m.medication.form);
+    }
+    const dosages = isMedicationStatement(m) ? m.dosage : m.dosageInstruction;
+    for (const d of dosages ?? []) {
+      if (d.route) concepts.push(d.route);
+    }
   }
   for (const im of model.immunizations ?? []) {
-    concepts.push(im.vaccine);
+    concepts.push(im.vaccineCode);
   }
   for (const pr of model.procedures ?? []) {
     concepts.push(pr.code);
@@ -96,10 +113,11 @@ function collectAllConcepts(model: IpsClinicalModel): CodeableConcept[] {
   concepts.push(...collectObservationConcepts(model.socialHistory));
   concepts.push(...collectObservationConcepts(model.pregnancy));
   for (const d of model.devices ?? []) {
-    concepts.push(d.code);
+    concepts.push(d.device.type);
   }
   for (const ad of model.advanceDirectives ?? []) {
-    concepts.push(ad.code);
+    for (const c of ad.category ?? []) concepts.push(c);
+    if (ad.policyRule) concepts.push(ad.policyRule);
   }
   for (const al of model.alerts ?? []) {
     concepts.push(al.code);
@@ -111,7 +129,8 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
   {
     id: "drop-redundant-notes-and-custom-displays",
     label: "Drop redundant duplicate text/notes",
-    description: "Remove CodeableConcept.text that duplicates a coding display case-insensitively and medication notes that duplicate dosage frequency, preserving all unique human-visible wording.",
+    description:
+      "Remove CodeableConcept.text that duplicates a coding display case-insensitively and medication notes that duplicate dosage instructions, preserving all unique human-visible wording.",
     lossKind: "lossless-semantic",
     clinicalRisk: "none",
     setsSubsetted: false,
@@ -130,10 +149,13 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
 
       let droppedNotes = 0;
       for (const med of next.medications ?? []) {
+        if (!isMedicationStatement(med)) continue;
+        const noteText = med.note?.[0]?.text;
+        const dosageText = med.dosage?.[0]?.text;
         if (
-          typeof med.note === "string" &&
-          typeof med.frequency === "string" &&
-          normalizeText(med.note) === normalizeText(med.frequency)
+          typeof noteText === "string" &&
+          typeof dosageText === "string" &&
+          normalizeText(noteText) === normalizeText(dosageText)
         ) {
           delete med.note;
           droppedNotes++;
@@ -158,7 +180,8 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
   {
     id: "drop-medication-notes",
     label: "Drop medication notes",
-    description: "Remove optional free-text MedicationStatement.note entries while keeping medication codes, doses, routes, and frequencies.",
+    description:
+      "Remove optional free-text MedicationStatement.note entries while keeping medication codes, doses, routes, and dosing instructions.",
     lossKind: "omission-only",
     clinicalRisk: "low",
     setsSubsetted: true,
@@ -169,7 +192,7 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
       }
       let dropped = 0;
       for (const med of next.medications) {
-        if (med.note !== undefined) {
+        if (isMedicationStatement(med) && med.note !== undefined) {
           delete med.note;
           dropped++;
         }
@@ -187,7 +210,8 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
   {
     id: "keep-active-problems-only",
     label: "Keep active problems only",
-    description: "Retain problems with clinicalStatus omitted, active, recurrence, or relapse (excluding verificationStatus entered-in-error or refuted); omit resolved, inactive, remission, refuted, and entered-in-error conditions.",
+    description:
+      "Retain problems with clinicalStatus omitted, active, recurrence, or relapse (excluding verificationStatus refuted or entered-in-error); omit resolved, inactive, remission, and refuted conditions.",
     lossKind: "omission-only",
     clinicalRisk: "moderate",
     setsSubsetted: true,
@@ -221,7 +245,8 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
   {
     id: "keep-active-medications-only",
     label: "Keep active medications only",
-    description: "Retain medications with status omitted, active, intended, or on-hold; omit completed, stopped, not-taken, unknown, and entered-in-error entries.",
+    description:
+      "Retain medications with status omitted, active, intended, or on-hold; omit completed, stopped, not-taken, and unknown entries.",
     lossKind: "omission-only",
     clinicalRisk: "moderate",
     setsSubsetted: true,

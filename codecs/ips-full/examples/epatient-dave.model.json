@@ -1,18 +1,33 @@
 {
   "patient": {
-    "family": "deBronkart",
-    "given": [
-      "Dave"
+    "name": [
+      {
+        "family": "deBronkart",
+        "given": [
+          "Dave"
+        ]
+      }
     ],
     "birthDate": "1951-01-20",
     "gender": "male",
-    "identifier": "1234567"
+    "identifier": [
+      {
+        "value": "1234567"
+      }
+    ]
   },
   "author": {
     "name": "eHealthLab - University of Cyprus",
-    "country": "CY"
+    "address": [
+      {
+        "country": "CY"
+      }
+    ]
   },
   "date": "2023-09-10",
+  "emptyReasons": {
+    "allergies": "unavailable"
+  },
   "problems": [
     {
       "code": {
@@ -455,30 +470,24 @@
       "clinicalStatus": "inactive"
     }
   ],
-  "allergies": [
-    {
-      "code": {
-        "coding": [
-          {
-            "system": "http://hl7.org/fhir/uv/ips/CodeSystem/absent-unknown-uv-ips",
-            "code": "no-allergy-info"
-          }
-        ]
-      },
-      "clinicalStatus": "active"
-    }
-  ],
   "medications": [
     {
-      "code": {
+      "status": "active",
+      "medicationCodeableConcept": {
         "text": "Vitamin D gummies"
       },
-      "status": "active",
-      "start": "2023-06",
-      "note": "Indication: Post-COVID Inflammation"
+      "effectivePeriod": {
+        "start": "2023-06"
+      },
+      "note": [
+        {
+          "text": "Indication: Post-COVID Inflammation"
+        }
+      ]
     },
     {
-      "code": {
+      "status": "active",
+      "medicationCodeableConcept": {
         "coding": [
           {
             "system": "http://www.whocc.no/atc",
@@ -487,20 +496,32 @@
         ],
         "text": "Omega-3"
       },
-      "status": "active",
-      "start": "2023-06",
-      "note": "Indication: Post-COVID Inflammation"
+      "effectivePeriod": {
+        "start": "2023-06"
+      },
+      "note": [
+        {
+          "text": "Indication: Post-COVID Inflammation"
+        }
+      ]
     },
     {
-      "code": {
+      "status": "active",
+      "medicationCodeableConcept": {
         "text": "Co-Q10"
       },
-      "status": "active",
-      "start": "2023-06",
-      "note": "Indication: statin pain"
+      "effectivePeriod": {
+        "start": "2023-06"
+      },
+      "note": [
+        {
+          "text": "Indication: statin pain"
+        }
+      ]
     },
     {
-      "code": {
+      "status": "active",
+      "medicationCodeableConcept": {
         "coding": [
           {
             "system": "http://www.whocc.no/atc",
@@ -509,13 +530,24 @@
         ],
         "text": "acetaminophen"
       },
-      "status": "active",
-      "frequency": "as needed",
-      "start": "2023-06",
-      "note": "Indication: pain"
+      "effectivePeriod": {
+        "start": "2023-06"
+      },
+      "dosage": [
+        {
+          "text": "as needed",
+          "asNeededBoolean": true
+        }
+      ],
+      "note": [
+        {
+          "text": "Indication: pain"
+        }
+      ]
     },
     {
-      "code": {
+      "status": "active",
+      "medicationCodeableConcept": {
         "coding": [
           {
             "system": "http://www.whocc.no/atc",
@@ -524,13 +556,24 @@
         ],
         "text": "naproxen"
       },
-      "status": "active",
-      "frequency": "as needed",
-      "start": "2023-06",
-      "note": "Indication: pain"
+      "effectivePeriod": {
+        "start": "2023-06"
+      },
+      "dosage": [
+        {
+          "text": "as needed",
+          "asNeededBoolean": true
+        }
+      ],
+      "note": [
+        {
+          "text": "Indication: pain"
+        }
+      ]
     },
     {
-      "code": {
+      "status": "active",
+      "medicationCodeableConcept": {
         "coding": [
           {
             "system": "http://www.whocc.no/atc",
@@ -539,13 +582,24 @@
         ],
         "text": "Benadryl"
       },
-      "status": "active",
-      "frequency": "as needed",
-      "start": "2023-06",
-      "note": "Indication: Itching"
+      "effectivePeriod": {
+        "start": "2023-06"
+      },
+      "dosage": [
+        {
+          "text": "as needed",
+          "asNeededBoolean": true
+        }
+      ],
+      "note": [
+        {
+          "text": "Indication: Itching"
+        }
+      ]
     },
     {
-      "code": {
+      "status": "active",
+      "medicationCodeableConcept": {
         "coding": [
           {
             "system": "http://www.whocc.no/atc",
@@ -554,20 +608,32 @@
         ],
         "text": "latanoprost"
       },
-      "status": "active",
-      "start": "2023-06",
-      "note": "Indication: Glaucoma"
+      "effectivePeriod": {
+        "start": "2023-06"
+      },
+      "note": [
+        {
+          "text": "Indication: Glaucoma"
+        }
+      ]
     },
     {
-      "code": {
+      "status": "active",
+      "medicationCodeableConcept": {
         "text": "Cosopt (dorzolamide / timolol)"
       },
-      "status": "active",
-      "start": "2023-06",
-      "note": "Indication: Glaucoma"
+      "effectivePeriod": {
+        "start": "2023-06"
+      },
+      "note": [
+        {
+          "text": "Indication: Glaucoma"
+        }
+      ]
     },
     {
-      "code": {
+      "status": "on-hold",
+      "medicationCodeableConcept": {
         "coding": [
           {
             "system": "http://www.whocc.no/atc",
@@ -576,12 +642,18 @@
         ],
         "text": "propranolol"
       },
-      "status": "on-hold",
-      "start": "2022-08",
-      "note": "Indication: Tremor"
+      "effectivePeriod": {
+        "start": "2022-08"
+      },
+      "note": [
+        {
+          "text": "Indication: Tremor"
+        }
+      ]
     },
     {
-      "code": {
+      "status": "active",
+      "medicationCodeableConcept": {
         "coding": [
           {
             "system": "http://www.whocc.no/atc",
@@ -590,12 +662,18 @@
         ],
         "text": "atorvastatin"
       },
-      "status": "active",
-      "start": "2023-06",
-      "note": "Indication: Hypercholesterolemia"
+      "effectivePeriod": {
+        "start": "2023-06"
+      },
+      "note": [
+        {
+          "text": "Indication: Hypercholesterolemia"
+        }
+      ]
     },
     {
-      "code": {
+      "status": "active",
+      "medicationCodeableConcept": {
         "coding": [
           {
             "system": "http://www.whocc.no/atc",
@@ -604,12 +682,18 @@
         ],
         "text": "chlorthalidone"
       },
-      "status": "active",
-      "start": "2023-06",
-      "note": "Indication: Hypertension"
+      "effectivePeriod": {
+        "start": "2023-06"
+      },
+      "note": [
+        {
+          "text": "Indication: Hypertension"
+        }
+      ]
     },
     {
-      "code": {
+      "status": "on-hold",
+      "medicationCodeableConcept": {
         "coding": [
           {
             "system": "http://www.whocc.no/atc",
@@ -618,12 +702,18 @@
         ],
         "text": "felodipine"
       },
-      "status": "on-hold",
-      "start": "2023-06",
-      "note": "Indication: Capillaries"
+      "effectivePeriod": {
+        "start": "2023-06"
+      },
+      "note": [
+        {
+          "text": "Indication: Capillaries"
+        }
+      ]
     },
     {
-      "code": {
+      "status": "on-hold",
+      "medicationCodeableConcept": {
         "coding": [
           {
             "system": "http://www.whocc.no/atc",
@@ -632,9 +722,14 @@
         ],
         "text": "amlodipine"
       },
-      "status": "on-hold",
-      "start": "2023-06",
-      "note": "Indication: Capillaries"
+      "effectivePeriod": {
+        "start": "2023-06"
+      },
+      "note": [
+        {
+          "text": "Indication: Capillaries"
+        }
+      ]
     }
   ]
 }

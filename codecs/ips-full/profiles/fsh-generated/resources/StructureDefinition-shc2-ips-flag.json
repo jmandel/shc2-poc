@@ -1,0 +1,152 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-ips-flag",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-flag",
+  "version": "0.1.0",
+  "name": "Shc2IpsFlag",
+  "title": "SHC2 IPS Closed Alert Flag",
+  "status": "draft",
+  "description": "Closed derivative of Flag-alert-uv-ips (inherits fixed status = #active).",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Flag",
+  "baseDefinition": "http://hl7.org/fhir/uv/ips/StructureDefinition/Flag-alert-uv-ips",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Flag.meta.versionId",
+        "path": "Flag.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Flag.meta.lastUpdated",
+        "path": "Flag.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Flag.meta.source",
+        "path": "Flag.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Flag.meta.security",
+        "path": "Flag.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Flag.meta.tag",
+        "path": "Flag.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Flag.implicitRules",
+        "path": "Flag.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Flag.language",
+        "path": "Flag.language",
+        "max": "0"
+      },
+      {
+        "id": "Flag.text",
+        "path": "Flag.text",
+        "max": "0"
+      },
+      {
+        "id": "Flag.contained",
+        "path": "Flag.contained",
+        "max": "0"
+      },
+      {
+        "id": "Flag.extension",
+        "path": "Flag.extension",
+        "max": "0"
+      },
+      {
+        "id": "Flag.extension:flag-priority",
+        "path": "Flag.extension",
+        "sliceName": "flag-priority",
+        "max": "0"
+      },
+      {
+        "id": "Flag.modifierExtension",
+        "path": "Flag.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Flag.identifier",
+        "path": "Flag.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Flag.category",
+        "path": "Flag.category",
+        "max": "0"
+      },
+      {
+        "id": "Flag.code",
+        "path": "Flag.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Flag.subject",
+        "path": "Flag.subject",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Flag.subject.type",
+        "path": "Flag.subject.type",
+        "max": "0"
+      },
+      {
+        "id": "Flag.subject.identifier",
+        "path": "Flag.subject.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Flag.subject.display",
+        "path": "Flag.subject.display",
+        "max": "0"
+      },
+      {
+        "id": "Flag.period",
+        "path": "Flag.period",
+        "type": [
+          {
+            "code": "Period",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-period"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Flag.encounter",
+        "path": "Flag.encounter",
+        "max": "0"
+      },
+      {
+        "id": "Flag.author",
+        "path": "Flag.author",
+        "max": "0"
+      }
+    ]
+  }
+}

@@ -2,7 +2,7 @@
 
 > Standing: Explanation · Codec overview
 
-`ips-full` is a canonical, hash-addressed (`0x00 || sha256(wasm)`) WebAssembly codec for the complete **HL7 FHIR R4 International Patient Summary (`hl7.fhir.uv.ips#2.0.1`)** and optional embedded SMART Health Links. It embeds **732,411 active clinical concepts** across 10 standard healthcare terminologies inside `ips-full.wasm` using the `TPK1` block-compressed terminology pack (`crates/shc2-termpack`) and compresses free-text fields with `shc2-codec-kit::strpool` (`Deflate32k`).
+`ips-full` is a canonical, hash-addressed (`0x00 || sha256(wasm)`) WebAssembly codec for the complete **HL7 FHIR R4 International Patient Summary (`hl7.fhir.uv.ips#2.0.1`)** and optional embedded SMART Health Links. It pairs a FHIR-aligned TypeScript input model ([`model.d.ts`](model.d.ts)) with **28 strictly closed derivative FHIR R4 profiles** ([`profiles/`](profiles/README.md)) on top of HL7 IPS 2.0.1, embeds **732,411 active clinical concepts** across 10 healthcare terminologies inside `ips-full.wasm` using the `TPK1` block-compressed terminology pack (`crates/shc2-termpack`), and compresses free-text fields with `shc2-codec-kit::strpool` (`Deflate32k`).
 
 ## Codec Identity
 
@@ -12,8 +12,8 @@
 | Name | `ips-full` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/ips-full/ips-full.wasm` |
-| SHA-256 | `20be57c54922e1c267039db2811547ff11e29104a9e1e23b54025ccdea3db1a8` |
-| Module size | `7,004,901` B (`6,793,127` B brotli) |
+| SHA-256 | `e8166641a134945f3a3ff1af317bc95481c716bd1f7d4e986ca017e4411e4940` |
+| Module size | `7,061,683` B (`6,811,333` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `512` pages (`32` MiB) |
 | Canonical | `true` |
@@ -24,18 +24,24 @@
 
 ## Scope & Design
 
-- **Complete IPS 2.0.1 coverage (12 clinical sections):**
-  - **Mandatory sections:** Allergies & Intolerances (`48765-2`), Medications (`10160-0`), and Problem List (`11450-4`) — automatically emitted with standard `"No known ..."` narrative and `nilknown` `emptyReason` when empty.
-  - **Optional sections:** Immunizations (`11369-6`), History of Procedures (`47519-4`), Diagnostic Results — Laboratory & Radiology (`30954-2`), Vital Signs (`8716-3`), Medical Devices (`46264-8`), Social History (`29762-2`), History of Pregnancy (`10162-6`), Advance Directives (`42348-3` → `Consent`), and Alerts (`104605-1` → `Flag`).
-- **Card contents:** Encodes a clinical IPS document Bundle alone, a summary with link (`{ "bundle": ..., "shlink": ... }`), or a link-only card (`{ "shlink": ... }`).
-- **732,411-concept `TPK1` terminology pack:** Covers active concepts from SNOMED CT US Edition, LOINC, RxNorm, ICD-10-CM, WHO ATC, EDQM, UCUM Common, CVX, HCPCS, and HL7 IPS Absent/Unknown. In-pack concepts encode as compact table ordinals with zero display bytes on the wire and hydrate exact official display strings on decode. Out-of-pack codings, custom displays, and free text escape losslessly through the string pool.
-- **Strict canonicality:** Every dataset has one canonical encoding; `shc_decode` re-encodes the decoded model and rejects any non-canonical byte stream with `MALFORMED`.
+- **Complete HL7 IPS 2.0.1 coverage (12 clinical sections):**
+  - **Mandatory sections:** Allergies & Intolerances (`48765-2`), Medication List (`10160-0` — supporting both `MedicationStatement` and `MedicationRequest` with symmetric `medicationCodeableConcept` inline or `medication: { code, form? }` emitted as top-level `Medication` entries with zero `contained` resources), and Problem List (`11450-4` with `problem-list-item` category, `onsetDateTime`, `abatementDateTime`, and `recordedDate`). Empty mandatory sections emit generated narratives and configurable `emptyReason` codes (`nilknown` default, `unavailable`, `notasked`, `closed`).
+  - **Optional sections:** Immunizations (`11369-6`), History of Procedures (`47519-4`), Diagnostic Results — Laboratory & Radiology (`30954-2` with `status`, `Quantity.comparator`, `referenceRange`, `component[]`, and IPS `data-absent-reason: unknown` performer handling), Vital Signs (`8716-3` supporting single-value vitals, dual-coded pulse oximetry, and multi-component Blood Pressure `85354-9`), Medical Devices (`46264-8` → `Device` via `device: { type }` + `DeviceUseStatement`), Social History (`29762-2` → Tobacco Use & Alcohol Use), History of Pregnancy (`10162-6` → Pregnancy Status, EDD linked via `hasMember`, and Outcome), Advance Directives (`42348-3` → `Consent` with `policyRule`), and Alerts (`104605-1` → active `Flag`).
+- **FHIR-aligned `model.d.ts`:** Resource field names, optional root `Bundle.identifier` / `Bundle.timestamp`, nested FHIR datatypes (`Identifier`, `HumanName`, `Address`, `Period`, `SimpleQuantity`, `Quantity`, `Coding`, `CodeableConcept`, `Annotation`, `Dosage`, `ObservationReferenceRange`, `ObservationComponent`, `AllergyReaction`, `MedicationResource`, `DeviceResource`), and FHIR array shapes mirror FHIR R4 / IPS 2.0.1 1:1.
+- **28 closed derivative FHIR R4 profiles (`profiles/`):** Compiled from FSH (`SUSHI`) directly on top of `hl7.fhir.uv.ips#2.0.1` (`23` resource profiles + `5` closed datatype profiles + `11` closed ValueSets, rooted at `https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle`). Enforces `contained 0..0`, single-patient scope, referential integrity, exclusion of `entered-in-error` statuses, and offline-disjoint Observation slicing.
+- **Hybrid `Bundle.meta.profile` projection (`from-bundle.ts`):** Standard HL7 IPS 2.0.1 Bundles project best-effort with honest `clinicalUnmapped[]` and `structuralIgnored[]` receipts. Declaring `https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle` in `Bundle.meta.profile` (or passing `{ strict: true }`) enforces zero `clinicalUnmapped[]` items.
+- **Card contents:** Encodes a clinical IPS document Bundle alone (`0x18`), a clinical summary with an embedded link (`0x1C` → `{ "bundle": ..., "shlink": ... }`), or a link-only card (`0x14` → `{ "shlink": ... }`).
+- **732,411-concept `TPK1` terminology pack:** Covers active concepts from SNOMED CT US Edition, LOINC, RxNorm, ICD-10-CM, WHO ATC, EDQM, UCUM Common, CVX, HCPCS, and HL7 IPS Absent/Unknown. In-pack concepts encode as compact table ordinals with zero display bytes on the wire and hydrate official display strings on decode; out-of-pack codings, custom displays, and free text escape losslessly through `strpool`.
+- **Strict canonicality & deterministic defaults:** Every dataset has one canonical encoding (`shc_decode` re-encodes the decoded model and rejects non-canonical bytes with `MALFORMED`). When `identifier` is omitted (1 wire bit), `Bundle.identifier` is deterministically derived as an RFC 4122 version-5 UUID from `SHA-256(wirePayload)`; when `timestamp` is omitted (1 wire bit), `Bundle.timestamp` expands `date`. Supplying `identifier` or `timestamp` preserves the exact Bundle metadata losslessly.
 
 ## Documentation & Files
 
 - **Input TypeScript model:** [`model.d.ts`](model.d.ts)
 - **Normative wire format:** [`FORMAT.md`](FORMAT.md)
 - **Normative FHIR mapping:** [`MAPPING.md`](MAPPING.md)
+- **Closed derivative FHIR profiles:** [`profiles/README.md`](profiles/README.md) · [`profiles/profiles.json`](profiles/profiles.json)
+- **FHIR Bundle projector:** [`from-bundle.ts`](from-bundle.ts)
+- **QR budget thinning steps:** [`budget.ts`](budget.ts)
 - **Checked test vectors:** [`vectors/`](vectors/)
 - **Sample models:** [`examples/`](examples/)
 - **Tests:** [`ips-full.test.ts`](ips-full.test.ts)
@@ -46,11 +52,11 @@
 <!-- gen:sizes:ips-full -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| `us-polypharmacy-ips` | 35 | 27,180 | 3,612 | > Version 40 | 381 | 416 | 65.3× | Version 15-L / Version 17-M |
-| `epatient-dave` | 54 | 31,568 | 3,305 | > Version 40 | 936 | 971 | 32.5× | Version 23-L / Version 26-M |
-| `ed-trauma-transfer` | 28 | 21,156 | 2,985 | > Version 40 | 300 | 335 | 63.2× | Version 13-L / Version 15-M |
-| `oncology-traveler` | 19 | 15,493 | 2,419 | Version 37-L | 263 | 298 | 52.0× | Version 12-L / Version 14-M |
-| `hybrid-ips-with-shlink` | 12 | 8,652 | 1,889 | Version 32-L | 211 | 246 | 35.2× | Version 11-L / Version 13-M |
+| `us-polypharmacy-ips` | 39 | 29,888 | 4,057 | > Version 40 | 482 | 517 | 57.8× | Version 16-L / Version 19-M |
+| `epatient-dave` | 53 | 33,825 | 3,381 | > Version 40 | 947 | 982 | 34.4× | Version 23-L / Version 26-M |
+| `ed-trauma-transfer` | 28 | 23,827 | 3,272 | > Version 40 | 359 | 394 | 60.5× | Version 14-L / Version 16-M |
+| `oncology-traveler` | 22 | 16,324 | 2,559 | Version 38-L | 268 | 303 | 53.9× | Version 12-L / Version 14-M |
+| `hybrid-ips-with-shlink` | 13 | 10,907 | 2,251 | Version 36-L | 276 | 311 | 35.1× | Version 12-L / Version 14-M |
 | `shlink-only-compact` | 0 | 175 | 159 | Version 9-L | 74 | 109 | 1.6× | Version 7-L / Version 8-M |
 <!-- /gen -->
 
@@ -70,4 +76,7 @@ rm -rf /tmp/shc2-ips-full-target
 
 # 3. Run ABI audit, shc_info, sample round-trips, 10-terminology spot checks, and fuzz suite
 bun test codecs/ips-full/ips-full.test.ts
+
+# 4. Run the 5-stage closed-profile verification pipeline (SUSHI + HL7 Validator >= 7.0 + strict fromBundle + WASM round-trip)
+FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun run profiles:check ips-full
 ```

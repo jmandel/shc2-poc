@@ -555,7 +555,7 @@ describe("codecs/ips-full/budget.ts", () => {
     expect(next.problems![1]!.code.text).toBe("Uncontrolled essential hypertension");
   });
 
-  test("[H7] keep-active-problems-only excludes entered-in-error and refuted problems even when clinicalStatus is omitted", async () => {
+  test("[H7] keep-active-problems-only excludes refuted (and legacy entered-in-error) problems even when clinicalStatus is omitted", async () => {
     const base = loadExample<IpsClinicalModel>("ips-full", "hybrid-ips-with-shlink.model.json");
     const augmented: IpsClinicalModel = structuredClone(base);
     augmented.problems = [
@@ -565,14 +565,15 @@ describe("codecs/ips-full/budget.ts", () => {
         verificationStatus: "confirmed",
       },
       {
-        // Per FHIR con-3, entered-in-error omits clinicalStatus
-        code: { coding: [{ system: "http://snomed.info/sct", code: "38341003" }] },
-        verificationStatus: "entered-in-error",
-      },
-      {
         // Refuted diagnosis with omitted clinicalStatus
         code: { coding: [{ system: "http://snomed.info/sct", code: "195967001" }] },
         verificationStatus: "refuted",
+      },
+      {
+        // Resolved diagnosis with abatementDateTime
+        code: { coding: [{ system: "http://snomed.info/sct", code: "38341003" }] },
+        clinicalStatus: "resolved",
+        abatementDateTime: "2024-06-01",
       },
       {
         // Confirmed problem with omitted clinicalStatus -> retained
@@ -587,6 +588,18 @@ describe("codecs/ips-full/budget.ts", () => {
     expect(res.changed).toBe(true);
     const next = res.model as IpsClinicalModel;
     expect(next.problems!.map((p) => p.code.coding![0]!.code)).toEqual(["44054006", "73211009"]);
+
+    // Defensive guard: even if an unvalidated caller passes legacy verificationStatus: "entered-in-error", keep-active-problems-only still strips it
+    const withLegacyEie = structuredClone(augmented);
+    withLegacyEie.problems!.push({
+      code: { coding: [{ system: "http://snomed.info/sct", code: "59621000" }] },
+      verificationStatus: "entered-in-error" as any,
+    });
+    const resEie = step.apply(withLegacyEie);
+    expect((resEie.model as IpsClinicalModel).problems!.map((p) => p.code.coding![0]!.code)).toEqual([
+      "44054006",
+      "73211009",
+    ]);
   });
 });
 

@@ -1,14 +1,13 @@
 {
   "patient": {
-    "family": "Okafor",
-    "given": ["Chidi"],
+    "name": [{ "family": "Okafor", "given": ["Chidi"] }],
     "birthDate": "1971-05-14",
     "gender": "male",
-    "identifier": "PAT-902411"
+    "identifier": [{ "system": "urn:oid:2.16.840.1.113883.3.1579.202", "value": "PAT-902411" }]
   },
   "author": {
     "name": "Cleveland Clinic Cardiology",
-    "country": "US"
+    "address": [{ "country": "US" }]
   },
   "date": "2026-04-04",
   "problems": [
@@ -21,60 +20,83 @@
       },
       "clinicalStatus": "active",
       "verificationStatus": "confirmed",
-      "onset": "2022-04"
+      "onsetDateTime": "2022-04"
     },
     {
       "code": { "coding": [{ "system": "http://snomed.info/sct", "code": "44054006" }] },
       "clinicalStatus": "active",
       "verificationStatus": "confirmed",
-      "onset": "2019"
+      "onsetDateTime": "2019"
     }
   ],
   "allergies": [
     {
       "code": { "coding": [{ "system": "http://snomed.info/sct", "code": "764146007" }] },
-      "clinicalStatus": "active",
-      "category": "medication",
+      "type": "allergy",
+      "category": ["medication"],
       "criticality": "high",
-      "reaction": { "coding": [{ "system": "http://snomed.info/sct", "code": "39579001" }] },
-      "severity": "severe"
+      "clinicalStatus": "active",
+      "verificationStatus": "confirmed",
+      "reaction": [
+        {
+          "manifestation": [{ "coding": [{ "system": "http://snomed.info/sct", "code": "39579001" }] }],
+          "severity": "severe"
+        }
+      ]
     }
   ],
   "medications": [
     {
-      "code": { "coding": [{ "system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "1364445" }] },
       "status": "active",
-      "dose": { "value": 5, "unit": "mg" },
-      "route": { "coding": [{ "system": "http://standardterms.edqm.eu", "code": "20053000" }] },
-      "frequency": "BID"
+      "medicationCodeableConcept": { "coding": [{ "system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "1364445" }] },
+      "dosage": [
+        {
+          "text": "BID",
+          "route": { "coding": [{ "system": "http://standardterms.edqm.eu", "code": "20053000" }] },
+          "doseAndRate": [{ "doseQuantity": { "value": 5, "unit": "mg" } }]
+        }
+      ]
     },
     {
-      "code": { "coding": [{ "system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "861007" }] },
       "status": "active",
-      "dose": { "value": 500, "unit": "mg" },
-      "route": { "coding": [{ "system": "http://standardterms.edqm.eu", "code": "20053000" }] },
-      "frequency": "BID"
+      "medicationCodeableConcept": { "coding": [{ "system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "861007" }] },
+      "dosage": [
+        {
+          "text": "BID",
+          "route": { "coding": [{ "system": "http://standardterms.edqm.eu", "code": "20053000" }] },
+          "doseAndRate": [{ "doseQuantity": { "value": 500, "unit": "mg" } }]
+        }
+      ]
     }
   ],
   "devices": [
     {
-      "code": { "coding": [{ "system": "http://snomed.info/sct", "code": "14106009" }] },
+      "device": {
+        "type": { "coding": [{ "system": "http://snomed.info/sct", "code": "14106009" }] }
+      },
       "status": "active",
-      "start": "2023-02-11"
+      "timingPeriod": { "start": "2023-02-11" }
     }
   ],
   "results": [
     {
       "code": { "coding": [{ "system": "http://loinc.org", "code": "4548-4" }] },
-      "date": "2026-03-20",
+      "effectiveDateTime": "2026-03-20",
       "valueQuantity": { "value": 6.8, "unit": "%" },
-      "interpretation": "N"
+      "interpretation": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "code": "N" }] }],
+      "referenceRange": [{ "high": { "value": 7, "unit": "%" }, "text": "< 7.0% DM goal" }]
     },
     {
       "code": { "coding": [{ "system": "http://loinc.org", "code": "2160-0" }] },
-      "date": "2026-03-20",
+      "effectiveDateTime": "2026-03-20",
       "valueQuantity": { "value": 1.04, "unit": "mg/dL" },
-      "interpretation": "N"
+      "interpretation": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "code": "N" }] }]
+    },
+    {
+      "code": { "coding": [{ "system": "http://loinc.org", "code": "62238-1" }] },
+      "effectiveDateTime": "2026-03-20",
+      "valueQuantity": { "value": 60, "comparator": ">", "unit": "mL/min/{1.73_m2}" },
+      "interpretation": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "code": "N" }] }]
     }
   ],
   "shlink": {

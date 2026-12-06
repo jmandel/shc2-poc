@@ -1,0 +1,74 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-ips-coding",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-coding",
+  "version": "0.1.0",
+  "name": "Shc2IpsCoding",
+  "title": "SHC2 IPS Closed Coding",
+  "status": "draft",
+  "description": "Closed Coding carrying only system, code, and display (max 512 chars each), matching ips-full.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Coding",
+  "baseDefinition": "http://hl7.org/fhir/uv/ips/StructureDefinition/Coding-uv-ips",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Coding",
+        "path": "Coding",
+        "constraint": [
+          {
+            "key": "shc2-coding-nonempty",
+            "severity": "error",
+            "human": "Coding must have at least one of system, code, or display",
+            "expression": "system.exists() or code.exists() or display.exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-coding"
+          }
+        ]
+      },
+      {
+        "id": "Coding.extension",
+        "path": "Coding.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coding.system",
+        "path": "Coding.system",
+        "maxLength": 512
+      },
+      {
+        "id": "Coding.version",
+        "path": "Coding.version",
+        "max": "0"
+      },
+      {
+        "id": "Coding.code",
+        "path": "Coding.code",
+        "maxLength": 512
+      },
+      {
+        "id": "Coding.display",
+        "path": "Coding.display",
+        "maxLength": 512
+      },
+      {
+        "id": "Coding.display.extension",
+        "path": "Coding.display.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coding.display.extension:translation",
+        "path": "Coding.display.extension",
+        "sliceName": "translation",
+        "max": "0"
+      },
+      {
+        "id": "Coding.userSelected",
+        "path": "Coding.userSelected",
+        "max": "0"
+      }
+    ]
+  }
+}

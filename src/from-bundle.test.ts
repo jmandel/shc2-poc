@@ -14,7 +14,12 @@ import {
   type FromBundleIgnoredItem,
   type FromBundleUnmappedItem,
 } from "./from-bundle.ts";
-import { IPS_FROM_BUNDLE } from "../codecs/ips-full/from-bundle.ts";
+import {
+  fromBundle as ipsFromBundle,
+  FromBundleStrictError,
+  IPS_FROM_BUNDLE,
+  SHC2_IPS_BUNDLE_PROFILE,
+} from "../codecs/ips-full/from-bundle.ts";
 import { BP_SMBP_FROM_BUNDLE } from "../codecs/bp-smbp/from-bundle.ts";
 import { CGM_AGP_FROM_BUNDLE } from "../codecs/cgm-agp/from-bundle.ts";
 import { encodeCodec, runCodec } from "./host.ts";
@@ -381,15 +386,28 @@ describe("ips-full fromBundle processor", () => {
     expect(res.structuralIgnored.some((i) => i.resourceType === "Composition" && i.path === "text")).toBe(true);
     expect(res.structuralIgnored.some((i) => i.resourceType === "Patient" && i.path === "meta")).toBe(true);
 
-    // Medications preserve native `on-hold` status and resolved Medication details
+    // Medications preserve native `on-hold` status, MedicationRequest vs MedicationStatement, and resolved Medication details
     const model = res.model as Extract<typeof res.model, { patient: unknown }>;
     expect(model.medications?.length).toBe(2);
-    expect(model.medications?.[0]?.status).toBe("on-hold");
-    expect(model.medications?.[0]?.doseForm?.coding?.[0]?.code).toBe("10219000");
-    expect(model.medications?.[0]?.dose).toEqual({ value: 20, unit: "mg" });
-    expect(model.medications?.[1]?.status).toBe("on-hold");
-    expect(model.medications?.[1]?.frequency).toBe("as needed");
-    expect(model.medications?.[1]?.note).toBe("Indication: Raynaud episodes");
+    const m0 = model.medications?.[0];
+    const m1 = model.medications?.[1];
+    expect(m0?.status).toBe("on-hold");
+    expect(m0?.medication?.form?.coding?.[0]?.code).toBe("10219000");
+    if (m0 && m0.resourceType !== "MedicationRequest") {
+      expect(m0.dosage?.[0]?.doseAndRate?.[0]?.doseQuantity).toEqual({ value: 20, unit: "mg" });
+    } else {
+      throw new Error("Expected MedicationStatement");
+    }
+    expect(m1?.resourceType).toBe("MedicationRequest");
+    expect(m1?.status).toBe("on-hold");
+    if (m1 && m1.resourceType === "MedicationRequest") {
+      expect(m1.intent).toBe("order");
+      expect(m1.authoredOn).toBe("2025-09");
+      expect(m1.dosageInstruction?.[0]?.asNeededBoolean).toBe(true);
+    } else {
+      throw new Error("Expected MedicationRequest");
+    }
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "MedicationRequest" && u.path === "reasonCode")).toBe(true);
 
     // Allergy preserves absent-unknown-uv-ips code
     expect(model.allergies?.[0]?.code.coding?.[0]?.code).toBe("no-allergy-info");
@@ -658,13 +676,14 @@ describe("ips-full fromBundle processor", () => {
     expect(res.mappedEntries).toBe(res.sourceEntries);
     expect(model.author.name).toBe("Beetle MD Beetle");
     expect(model.custodian?.name).toBe("National IPS Health Exchange");
-    expect(model.medications?.[0]?.code.coding?.length).toBe(3);
-    expect(model.medications?.[0]?.doseForm?.coding?.[0]?.code).toBe("10219000");
+    expect(model.medications?.[0]?.medication?.code.coding?.length).toBe(3);
+    expect(model.medications?.[0]?.medication?.form?.coding?.[0]?.code).toBe("10219000");
 
     // Allergy without clinicalStatus still projects reaction + severity, and logs 2nd manifestation
     expect(model.allergies?.[0]?.clinicalStatus).toBeUndefined();
-    expect(model.allergies?.[0]?.reaction?.coding?.[0]?.code).toBe("39579001");
-    expect(model.allergies?.[0]?.severity).toBe("severe");
+    expect(model.allergies?.[0]?.type).toBe("allergy");
+    expect(model.allergies?.[0]?.reaction?.[0]?.manifestation?.[0]?.coding?.[0]?.code).toBe("39579001");
+    expect(model.allergies?.[0]?.reaction?.[0]?.severity).toBe("severe");
     expect(res.clinicalUnmapped.some((u) => u.path === "reaction[0].manifestation")).toBe(true);
 
     // Pure hasMember panel grouper flattened into structuralIgnored; both member Observations emitted in results
@@ -673,16 +692,18 @@ describe("ips-full fromBundle processor", () => {
     expect(model.results?.[0]?.valueQuantity).toEqual({ value: 13.4, unit: "g/dL" });
     expect(model.results?.[1]?.valueCodeableConcept?.coding?.[0]?.code).toBe("278149003");
 
-    // BP panel component[] flattened cleanly to "124/78 mmHg"
+    // BP panel component[] preserved natively with 2 components (no flattening, 0 component unmapped!)
     expect(model.vitalSigns?.length).toBe(1);
-    expect(model.vitalSigns?.[0]?.valueString).toBe("124/78 mmHg");
-    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Observation" && u.path === "component")).toBe(true);
+    expect(model.vitalSigns?.[0]?.component?.length).toBe(2);
+    expect(model.vitalSigns?.[0]?.component?.[0]?.valueQuantity).toEqual({ value: 124, unit: "mm[Hg]" });
+    expect(model.vitalSigns?.[0]?.component?.[1]?.valueQuantity).toEqual({ value: 78, unit: "mm[Hg]" });
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Observation" && u.path === "component")).toBe(false);
 
-    // Social history & pregnancy valueCodeableConcept + valueDateTime preserved
+    // Social history & pregnancy valueCodeableConcept + native valueDateTime preserved
     expect(model.socialHistory?.[0]?.valueCodeableConcept?.coding?.[0]?.code).toBe("266919005");
     expect(model.pregnancy?.length).toBe(2);
     expect(model.pregnancy?.[0]?.valueCodeableConcept?.coding?.[0]?.code).toBe("LA15173-0");
-    expect(model.pregnancy?.[1]?.valueString).toBe("2026-10-20");
+    expect(model.pregnancy?.[1]?.valueDateTime).toBe("2026-10-20");
 
     // Real ips-full.wasm round-trip
     const enc = await encodeCodec(mod, res.model);
@@ -858,35 +879,40 @@ describe("ips-full fromBundle processor", () => {
     expect(JSON.stringify(euIpsBundle)).toBe(snapshot);
 
     const model = res.model as Extract<typeof res.model, { patient: unknown }>;
-    expect(model.patient.family).toBe("García-López");
-    expect(model.patient.given).toEqual(["José", "María"]);
-    expect(model.author.country).toBe("ES");
+    expect(model.patient.name[0]?.family).toBe("García-López");
+    expect(model.patient.name[0]?.given).toEqual(["José", "María"]);
+    expect(model.author.address?.[0]?.country).toBe("ES");
 
     // Conditions: ICD-10 WHO preserved, onsetAge & non-date onsetString logged, date-formatted onsetString mapped
     expect(model.problems?.length).toBe(3);
     expect(model.problems?.[0]?.code.coding?.[0]?.system).toBe("http://hl7.org/fhir/sid/icd-10");
-    expect(model.problems?.[0]?.onset).toBeUndefined();
+    expect(model.problems?.[0]?.onsetDateTime).toBeUndefined();
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Condition" && u.path === "onsetAge" && u.summary?.includes("52"))).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Condition" && u.path === "onsetString" && u.summary?.includes("childhood"))).toBe(true);
-    expect(model.problems?.[2]?.onset).toBe("2019-06");
+    expect(model.problems?.[2]?.onsetDateTime).toBe("2019-06");
 
-    // MedicationStatement with missing status maps safely to "unknown" (never falsely "active") + effectivePeriod.start preserved
+    // MedicationStatement with missing status maps safely to "unknown" (never falsely "active") + effectivePeriod preserved
     expect(model.medications?.[0]?.status).toBe("unknown");
-    expect(model.medications?.[0]?.start).toBe("2018-02-01");
+    const euMed0 = model.medications?.[0];
+    if (euMed0 && euMed0.resourceType !== "MedicationRequest") {
+      expect(euMed0.effectivePeriod).toEqual({ start: "2018-02-01", end: "2026-12-31" });
+    } else {
+      throw new Error("Expected MedicationStatement");
+    }
 
     // Procedure performedPeriod.start mapped cleanly
     expect(model.procedures?.length).toBe(1);
-    expect(model.procedures?.[0]?.date).toBe("2022-05-14T08:00:00+02:00");
+    expect(model.procedures?.[0]?.performedDateTime).toBe("2022-05-14T08:00:00+02:00");
 
-    // Device + UDI: mapped device with start date, UDI & serial logged explicitly
+    // Device + UDI: mapped device with timingPeriod, UDI & serial logged explicitly
     expect(model.devices?.length).toBe(1);
-    expect(model.devices?.[0]?.start).toBe("2022-05-15");
+    expect(model.devices?.[0]?.timingPeriod).toEqual({ start: "2022-05-15" });
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Device" && u.path === "udiCarrier")).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Device" && u.path === "serialNumber")).toBe(true);
 
-    // Comparator lab value preserves "<" safely as valueString
-    expect(model.results?.[0]?.valueString).toBe("< 0.5 mg/L");
-    expect(res.clinicalUnmapped.some((u) => u.path === "valueQuantity.comparator")).toBe(true);
+    // Comparator lab value preserved natively on valueQuantity.comparator (0 unmapped!)
+    expect(model.results?.[0]?.valueQuantity).toEqual({ value: 0.5, comparator: "<", unit: "mg/L" });
+    expect(res.clinicalUnmapped.some((u) => u.path === "valueQuantity.comparator")).toBe(false);
 
     // Real ips-full.wasm round-trip preserves UTF-8 diacritics verbatim
     const enc = await encodeCodec(mod, res.model);
@@ -1074,25 +1100,30 @@ describe("ips-full fromBundle processor", () => {
     const model = res.model as Extract<typeof res.model, { patient: unknown }>;
     expect(res.sourceEntries).toBe(11);
     expect(res.mappedEntries).toBe(7); // Composition, Patient, Organization, MedicationRequest, Immunization, Consent, Flag
-    expect(model.patient.identifier).toBe("ON-MRN-12345");
+    expect(model.patient.identifier?.[0]?.value).toBe("ON-MRN-12345");
     expect(model.author.name).toBe("Ottawa Civic Family Health Team");
-    expect(model.author.country).toBe("CA");
+    expect(model.author.address?.[0]?.country).toBe("CA");
 
-    // MedicationRequest: PRN preserved alongside dosageInstruction.text + oversized note truncated & logged
-    expect(model.medications?.[0]?.frequency).toBe("2 puffs every 4-6 hours (as needed)");
-    expect(model.medications?.[0]?.route?.coding?.[0]?.code).toBe("447694001");
-    expect(new TextEncoder().encode(model.medications?.[0]?.note ?? "").length).toBeLessThanOrEqual(512);
+    // MedicationRequest: PRN asNeededBoolean preserved natively alongside dosageInstruction.text + note logged in clinicalUnmapped
+    const caMed0 = model.medications?.[0];
+    expect(caMed0?.resourceType).toBe("MedicationRequest");
+    if (caMed0 && caMed0.resourceType === "MedicationRequest") {
+      expect(caMed0.dosageInstruction?.[0]?.text).toBe("2 puffs every 4-6 hours");
+      expect(caMed0.dosageInstruction?.[0]?.asNeededBoolean).toBe(true);
+      expect(caMed0.dosageInstruction?.[0]?.route?.coding?.[0]?.code).toBe("447694001");
+    } else {
+      throw new Error("Expected MedicationRequest");
+    }
     expect(
-      res.clinicalUnmapped.some(
-        (u) => u.resourceType === "MedicationRequest" && u.path === "note" && u.reason.includes("512"),
-      ),
+      res.clinicalUnmapped.some((u) => u.resourceType === "MedicationRequest" && u.path === "note"),
     ).toBe(true);
 
     // Immunization, Consent, Flag projected cleanly
-    expect(model.immunizations?.[0]?.vaccine.coding?.[0]?.code).toBe("208");
+    expect(model.immunizations?.[0]?.vaccineCode.coding?.[0]?.code).toBe("208");
     expect(model.immunizations?.[0]?.lotNumber).toBe("CVX-LOT-9041B");
-    expect(model.advanceDirectives?.[0]?.note).toContain("substitute decision maker");
+    expect(model.advanceDirectives?.[0]?.policyRule?.text).toContain("substitute decision maker");
     expect(model.alerts?.[0]?.code.coding?.[0]?.code).toBe("718530001");
+    expect(model.alerts?.[0]?.period).toEqual({ start: "2024-06-12" });
 
     // Both `extensions` and `additional` narratives flagged in clinicalUnmapped
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Composition" && u.reason.includes("status: extensions"))).toBe(true);
@@ -1214,24 +1245,117 @@ describe("ips-full fromBundle processor", () => {
     expect(model.patient.gender).toBe("unknown");
     expect(model.author.name).toBe("Unknown Author");
 
-    // Empty sections: nilknown -> structuralIgnored; unavailable -> clinicalUnmapped
+    // Empty sections: nilknown -> structuralIgnored; unavailable -> natively captured in model.emptyReasons.medications (0 unmapped!)
     expect(res.structuralIgnored.some((i) => i.path === "section[1].emptyReason")).toBe(true);
-    expect(res.clinicalUnmapped.some((u) => u.path === "section[2].emptyReason")).toBe(true);
+    expect(model.emptyReasons).toEqual({ medications: "unavailable" });
+    expect(res.clinicalUnmapped.some((u) => u.path === "section[2].emptyReason")).toBe(false);
 
     // Duplicate codings deduplicated cleanly to length 1 while retaining display
     expect(model.allergies?.[0]?.code.coding?.length).toBe(1);
     expect(model.allergies?.[0]?.code.coding?.[0]?.code).toBe("no-known-allergies");
     expect(model.results?.[0]?.code.coding?.length).toBe(1);
 
-    // Oversized valueString truncated cleanly + logged; referenceRange logged in clinicalUnmapped
+    // Oversized valueString truncated cleanly + logged; referenceRange natively preserved!
     expect(new TextEncoder().encode(model.results?.[0]?.valueString ?? "").length).toBeLessThanOrEqual(512);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Observation" && u.path === "valueString" && u.reason.includes("512"))).toBe(true);
-    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Observation" && u.path === "referenceRange" && u.summary === "No organisms seen")).toBe(true);
+    expect(model.results?.[0]?.referenceRange).toEqual([{ text: "No organisms seen" }]);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Observation" && u.path === "referenceRange")).toBe(false);
 
     // Real ips-full.wasm round-trip succeeds
     const enc = await encodeCodec(mod, res.model);
     const dec = await runCodec(mod, enc.bytes, { readInfo: false });
     expect(dec.bundle!.resourceType).toBe("Bundle");
+  });
+
+  test("Hybrid strict opt-in: standard IPS Bundle best-effort vs shc2-ips-bundle profile & explicit { strict: true } refusal", async () => {
+    const mod = await loadCodecModule("ips-full");
+
+    // 1. Standard IPS Bundle (no shc2-ips-bundle profile) with extra Patient.telecom & unmapped DocumentReference -> best-effort succeeds
+    const standardIps = {
+      resourceType: "Bundle",
+      meta: { profile: ["http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips"] },
+      type: "document",
+      timestamp: "2026-04-16T00:00:00Z",
+      entry: [
+        {
+          fullUrl: "urn:uuid:c1",
+          resource: {
+            resourceType: "Composition",
+            status: "final",
+            type: { coding: [{ system: "http://loinc.org", code: "60591-5" }] },
+            subject: { reference: "urn:uuid:p1" },
+            date: "2026-04-16",
+            author: [{ reference: "urn:uuid:o1" }],
+            title: "IPS",
+          },
+        },
+        {
+          fullUrl: "urn:uuid:p1",
+          resource: {
+            resourceType: "Patient",
+            name: [{ family: "Lee", given: ["Hana"] }],
+            gender: "female",
+            birthDate: "1988-03-22",
+            telecom: [{ system: "phone", value: "555-0100" }],
+          },
+        },
+        {
+          fullUrl: "urn:uuid:o1",
+          resource: { resourceType: "Organization", name: "Clinic" },
+        },
+        {
+          fullUrl: "urn:uuid:doc1",
+          resource: {
+            resourceType: "DocumentReference",
+            status: "current",
+            type: { text: "Consult PDF" },
+            subject: { reference: "urn:uuid:p1" },
+          },
+        },
+      ],
+    };
+
+    const bestEffort = ipsFromBundle(standardIps);
+    expect(bestEffort.clinicalUnmapped.some((u) => u.resourceType === "DocumentReference")).toBe(true);
+
+    // 2. Explicit { strict: true } on standard IPS refuses with FromBundleStrictError
+    expect(() => ipsFromBundle(standardIps, { strict: true })).toThrow(FromBundleStrictError);
+
+    // 3. Adding SHC2_IPS_BUNDLE_PROFILE (unversioned OR versioned) auto-activates strict mode even without opts!
+    const taggedUnversioned = structuredClone(standardIps);
+    taggedUnversioned.meta.profile = [SHC2_IPS_BUNDLE_PROFILE];
+    expect(() => ipsFromBundle(taggedUnversioned)).toThrow(FromBundleStrictError);
+
+    const taggedVersioned = structuredClone(standardIps);
+    taggedVersioned.meta.profile = [`${SHC2_IPS_BUNDLE_PROFILE}|0.1.0`];
+    expect(() => ipsFromBundle(taggedVersioned)).toThrow(FromBundleStrictError);
+
+    // 4. Positive closed-profile fixtures & all 5 clinical showcase decoded Bundles pass strict with 0 clinicalUnmapped
+    for (const fixturePath of [
+      "codecs/ips-full/profiles/fixtures/positive/pos-comprehensive-resource-n.json",
+      "codecs/ips-full/profiles/fixtures/positive/pos-minimal-empty-urn-uuid.json",
+    ]) {
+      const b = loadJson(fixturePath);
+      const r = ipsFromBundle(b, { strict: true });
+      expect(r.clinicalUnmapped).toEqual([]);
+      const enc = await encodeCodec(mod, r.model);
+      const dec = await runCodec(mod, enc.bytes, { readInfo: false });
+      expect(ipsFromBundle(dec.bundle!, { strict: true }).clinicalUnmapped).toEqual([]);
+    }
+
+    for (const examplePath of [
+      "codecs/ips-full/examples/us-polypharmacy-ips.model.json",
+      "codecs/ips-full/examples/ed-trauma-transfer.model.json",
+      "codecs/ips-full/examples/oncology-traveler.model.json",
+      "codecs/ips-full/examples/hybrid-ips-with-shlink.model.json",
+      "codecs/ips-full/examples/epatient-dave.model.json",
+    ]) {
+      const m = loadJson(examplePath);
+      const enc = await encodeCodec(mod, m);
+      const dec = await runCodec(mod, enc.bytes, { readInfo: false });
+      const proj = ipsFromBundle(dec.bundle!, { strict: true });
+      expect(proj.clinicalUnmapped).toEqual([]);
+    }
   });
 });
 
@@ -2111,11 +2235,18 @@ describe("clinical-safety guardrails: single-patient scope & exact-match status"
 
     const res = IPS_FROM_BUNDLE.fromBundle(ipsWithStatuses);
     const model = res.model as Extract<typeof res.model, { patient: unknown }>;
-    expect(model.results?.length).toBe(1);
-    expect(model.results?.[0]?.valueQuantity?.value).toBe(13.4);
+    // ResultObservation now preserves final | preliminary | amended | corrected natively (IPS 2.0.1 results-status-uv-ips),
+    // while entered-in-error, missing status, cancelled grouper panel, and its member remain strictly excluded!
+    expect(model.results?.length).toBe(4);
+    expect(model.results?.map((r) => [r.valueQuantity?.value, r.status ?? "final"])).toEqual([
+      [13.4, "final"],
+      [11.2, "preliminary"],
+      [12.1, "amended"],
+      [12.8, "corrected"],
+    ]);
     const statusUnmapped = res.clinicalUnmapped.filter((u) => u.resourceType === "Observation" && u.path === "status");
-    // 5 leaf non-final + 1 cancelled grouper panel + 1 suppressed member of cancelled panel = 7
-    expect(statusUnmapped.length).toBe(7);
+    // entered-in-error + missing + cancelled grouper panel + suppressed member of cancelled panel = 4
+    expect(statusUnmapped.length).toBe(4);
 
     // Non-final Composition (preliminary / entered-in-error / amended / missing) -> canProject === 0 & throws
     for (const compStatus of ["preliminary", "entered-in-error", "amended", undefined]) {
@@ -2882,14 +3013,18 @@ describe("clinical-safety hardening (Track 1B): C2/C3/C4/C5/H4/H5/H6/M1/M5", () 
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Patient" && u.path === "deceasedDateTime")).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Patient" && u.path === "active")).toBe(true);
 
-    // [C2] Only confirmed allergy kept; 3 non-confirmed allergies excluded & logged
-    expect(model.allergies?.length).toBe(1);
-    expect(model.allergies?.[0]?.code.text).toBe("Penicillin");
-    expect(res.clinicalUnmapped.filter((u) => u.resourceType === "AllergyIntolerance" && u.path === "verificationStatus").length).toBe(3);
+    // [C2] Allergies: confirmed, refuted, and unconfirmed now natively preserved with verificationStatus; entered-in-error STILL excluded!
+    expect(model.allergies?.length).toBe(3);
+    expect(model.allergies?.map((a) => [a.code.text, a.verificationStatus])).toEqual([
+      ["Penicillin", "confirmed"],
+      ["Shellfish", "refuted"],
+      ["Peanuts", "unconfirmed"],
+    ]);
+    expect(res.clinicalUnmapped.filter((u) => u.resourceType === "AllergyIntolerance" && u.path === "verificationStatus").length).toBe(1);
 
     // [C3/H5] Only active Heparin MedicationStatement kept; doNotPerform & cancelled MedicationRequests excluded
     expect(model.medications?.length).toBe(1);
-    expect(model.medications?.[0]?.code.text).toBe("Heparin infusion");
+    expect(model.medications?.[0]?.medication?.code.text).toBe("Heparin infusion");
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "MedicationRequest" && u.path === "doNotPerform")).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "MedicationRequest" && u.path === "status" && u.reason.includes("cancelled"))).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Medication" && u.path === "ingredient[0].strength")).toBe(true);
@@ -2897,10 +3032,11 @@ describe("clinical-safety hardening (Track 1B): C2/C3/C4/C5/H4/H5/H6/M1/M5", () 
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "MedicationStatement" && u.path === "dosage[0].doseAndRate[0].doseRange")).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "MedicationStatement" && u.path === "dosage[0].doseAndRate[0].rateQuantity")).toBe(true);
 
-    // [H5] Condition.recordedDate NOT promoted to onset
+    // [H5] Condition.recordedDate natively preserved and NOT promoted to onsetDateTime!
     expect(model.problems?.length).toBe(1);
-    expect(model.problems?.[0]?.onset).toBeUndefined();
-    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Condition" && u.path === "recordedDate")).toBe(true);
+    expect(model.problems?.[0]?.onsetDateTime).toBeUndefined();
+    expect(model.problems?.[0]?.recordedDate).toBe("2024-02-10");
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Condition" && u.path === "recordedDate")).toBe(false);
 
     // [H5] Observation dataAbsentReason / valueSampledData / valueAttachment excluded & logged
     expect(model.results ?? []).toEqual([]);
@@ -2924,13 +3060,13 @@ describe("clinical-safety hardening (Track 1B): C2/C3/C4/C5/H4/H5/H6/M1/M5", () 
 
     // [C5] Standalone Devices: ONLY active + patient-attributed Device kept
     expect(model.devices?.length).toBe(1);
-    expect(model.devices?.[0]?.code.text).toBe("Active pacemaker");
+    expect(model.devices?.[0]?.device.type.text).toBe("Active pacemaker");
     expect(res.clinicalUnmapped.filter((u) => u.resourceType === "Device" && u.path === "status").length).toBe(2);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Device" && u.path === "patient")).toBe(true);
 
     // [C5/H5] Consents: missing status excluded, deny excluded, permit kept + provision fields logged
     expect(model.advanceDirectives?.length).toBe(1);
-    expect(model.advanceDirectives?.[0]?.code.text).toBe("Organ Donation");
+    expect(model.advanceDirectives?.[0]?.category[0]?.text).toBe("Organ Donation");
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Consent" && u.path === "status")).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Consent" && u.path === "provision.type" && u.reason.includes("deny"))).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Consent" && u.path === "provision.type" && u.reason.includes("permit"))).toBe(true);

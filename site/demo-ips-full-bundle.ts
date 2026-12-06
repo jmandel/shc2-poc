@@ -34,6 +34,7 @@ const UCUM = "http://unitsofmeasure.org";
 const OBS_CAT = "http://terminology.hl7.org/CodeSystem/observation-category";
 const INTERP_SYS = "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation";
 const ALLERGY_CLIN = "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical";
+const COND_CAT = "http://terminology.hl7.org/CodeSystem/condition-category";
 const COND_CLIN = "http://terminology.hl7.org/CodeSystem/condition-clinical";
 const COND_VER = "http://terminology.hl7.org/CodeSystem/condition-ver-status";
 
@@ -426,8 +427,8 @@ export function buildFullLongitudinalIpsBundle(_offlineIpsBundle?: any): any {
       meta: { profile: [IPS_COND_PROFILE] },
       clinicalStatus: { coding: [{ system: COND_CLIN, code: "active", display: "Active" }] },
       verificationStatus: { coding: [{ system: COND_VER, code: "confirmed", display: "Confirmed" }] },
-      category: [{ coding: [{ system: LOINC, code: "75326-9", display: "Problem" }] }],
-      severity: { coding: [{ system: SCT, code: "6736007", display: "Moderate" }] },
+      category: [{ coding: [{ system: COND_CAT, code: "problem-list-item", display: "Problem List Item" }] }],
+      severity: { coding: [{ system: SCT, code: "6736007", display: "Moderate severity" }] },
       code: {
         coding: [
           { system: SCT, code: "44054006", display: "Type 2 diabetes mellitus" },
@@ -449,7 +450,7 @@ export function buildFullLongitudinalIpsBundle(_offlineIpsBundle?: any): any {
       meta: { profile: [IPS_COND_PROFILE] },
       clinicalStatus: { coding: [{ system: COND_CLIN, code: "active", display: "Active" }] },
       verificationStatus: { coding: [{ system: COND_VER, code: "confirmed", display: "Confirmed" }] },
-      category: [{ coding: [{ system: LOINC, code: "75326-9", display: "Problem" }] }],
+      category: [{ coding: [{ system: COND_CAT, code: "problem-list-item", display: "Problem List Item" }] }],
       code: {
         coding: [
           { system: SCT, code: "38341003", display: "Hypertensive disorder" },
@@ -471,7 +472,7 @@ export function buildFullLongitudinalIpsBundle(_offlineIpsBundle?: any): any {
       meta: { profile: [IPS_COND_PROFILE] },
       clinicalStatus: { coding: [{ system: COND_CLIN, code: "active", display: "Active" }] },
       verificationStatus: { coding: [{ system: COND_VER, code: "confirmed", display: "Confirmed" }] },
-      category: [{ coding: [{ system: LOINC, code: "75326-9", display: "Problem" }] }],
+      category: [{ coding: [{ system: COND_CAT, code: "problem-list-item", display: "Problem List Item" }] }],
       code: {
         coding: [
           { system: SCT, code: "49436004", display: "Atrial fibrillation" },
@@ -493,7 +494,7 @@ export function buildFullLongitudinalIpsBundle(_offlineIpsBundle?: any): any {
       meta: { profile: [IPS_COND_PROFILE] },
       clinicalStatus: { coding: [{ system: COND_CLIN, code: "active", display: "Active" }] },
       verificationStatus: { coding: [{ system: COND_VER, code: "confirmed", display: "Confirmed" }] },
-      category: [{ coding: [{ system: LOINC, code: "75326-9", display: "Problem" }] }],
+      category: [{ coding: [{ system: COND_CAT, code: "problem-list-item", display: "Problem List Item" }] }],
       code: {
         coding: [
           { system: SCT, code: "709044004", display: "Chronic kidney disease" },
@@ -515,7 +516,7 @@ export function buildFullLongitudinalIpsBundle(_offlineIpsBundle?: any): any {
       meta: { profile: [IPS_COND_PROFILE] },
       clinicalStatus: { coding: [{ system: COND_CLIN, code: "active", display: "Active" }] },
       verificationStatus: { coding: [{ system: COND_VER, code: "confirmed", display: "Confirmed" }] },
-      category: [{ coding: [{ system: LOINC, code: "75326-9", display: "Problem" }] }],
+      category: [{ coding: [{ system: COND_CAT, code: "problem-list-item", display: "Problem List Item" }] }],
       code: {
         coding: [{ system: ICD10, code: "E78.5", display: "Hyperlipidemia, unspecified" }],
       },
@@ -534,7 +535,7 @@ export function buildFullLongitudinalIpsBundle(_offlineIpsBundle?: any): any {
       meta: { profile: [IPS_COND_PROFILE] },
       clinicalStatus: { coding: [{ system: COND_CLIN, code: "resolved", display: "Resolved" }] },
       verificationStatus: { coding: [{ system: COND_VER, code: "confirmed", display: "Confirmed" }] },
-      category: [{ coding: [{ system: LOINC, code: "75326-9", display: "Problem" }] }],
+      category: [{ coding: [{ system: COND_CAT, code: "problem-list-item", display: "Problem List Item" }] }],
       code: {
         coding: [{ system: SCT, code: "308155002", display: "MRSA infection of postoperative wound" }],
       },
@@ -759,25 +760,53 @@ export function buildFullLongitudinalIpsBundle(_offlineIpsBundle?: any): any {
   // ---------------------------------------------------------------------------
   // 7. Longitudinal Vital Signs (2024-10, 2025-09, 2026-04-02)
   // ---------------------------------------------------------------------------
+  function makeBpObs(id: string, date: string, sbp: number, dbp: number): any {
+    return {
+      resourceType: "Observation",
+      id,
+      status: "final",
+      category: [
+        {
+          coding: [{ system: OBS_CAT, code: "vital-signs", display: "Vital Signs" }],
+        },
+      ],
+      code: {
+        coding: [{ system: LOINC, code: "85354-9", display: "Blood pressure panel with all children optional" }],
+      },
+      subject: { reference: patRef },
+      effectiveDateTime: date,
+      performer: [{ reference: pracPcpRef }],
+      component: [
+        {
+          code: { coding: [{ system: LOINC, code: "8480-6", display: "Systolic blood pressure" }] },
+          valueQuantity: { value: sbp, unit: "mm[Hg]", system: UCUM, code: "mm[Hg]" },
+        },
+        {
+          code: { coding: [{ system: LOINC, code: "8462-4", display: "Diastolic blood pressure" }] },
+          valueQuantity: { value: dbp, unit: "mm[Hg]", system: UCUM, code: "mm[Hg]" },
+        },
+      ],
+    };
+  }
+
   const vitalSpecs: VitalSpec[] = [
-    // 2026-04-02 (exact offline 3 vitals + BMI & Weight)
-    { id: "vital-sbp-2026-04", code: "8480-6", display: "Systolic blood pressure", date: "2026-04-02", value: 134, unit: "mm[Hg]" },
-    { id: "vital-dbp-2026-04", code: "8462-4", display: "Diastolic blood pressure", date: "2026-04-02", value: 78, unit: "mm[Hg]" },
+    // 2026-04-02 (HR, BMI & Weight paired with 2-component BP below)
     { id: "vital-hr-2026-04", code: "8867-4", display: "Heart rate", date: "2026-04-02", value: 72, unit: "/min" },
     { id: "vital-bmi-2026-04", code: "39156-5", display: "Body mass index (BMI) [Ratio]", date: "2026-04-02", value: 28.4, unit: "kg/m2" },
     { id: "vital-wt-2026-04", code: "29463-7", display: "Body weight", date: "2026-04-02", value: 74.2, unit: "kg" },
     // 2025-09-22
-    { id: "vital-sbp-2025-09", code: "8480-6", display: "Systolic blood pressure", date: "2025-09-22", value: 138, unit: "mm[Hg]" },
-    { id: "vital-dbp-2025-09", code: "8462-4", display: "Diastolic blood pressure", date: "2025-09-22", value: 82, unit: "mm[Hg]" },
     { id: "vital-hr-2025-09", code: "8867-4", display: "Heart rate", date: "2025-09-22", value: 74, unit: "/min" },
     { id: "vital-wt-2025-09", code: "29463-7", display: "Body weight", date: "2025-09-22", value: 75.8, unit: "kg" },
     // 2024-10-10
-    { id: "vital-sbp-2024-10", code: "8480-6", display: "Systolic blood pressure", date: "2024-10-10", value: 142, unit: "mm[Hg]" },
-    { id: "vital-dbp-2024-10", code: "8462-4", display: "Diastolic blood pressure", date: "2024-10-10", value: 84, unit: "mm[Hg]" },
     { id: "vital-hr-2024-10", code: "8867-4", display: "Heart rate", date: "2024-10-10", value: 76, unit: "/min" },
     { id: "vital-wt-2024-10", code: "29463-7", display: "Body weight", date: "2024-10-10", value: 77.1, unit: "kg" },
   ];
-  const vitalObservations = vitalSpecs.map((s) => makeVitalObs(s, patRef, pracPcpRef));
+  const vitalObservations = [
+    makeBpObs("vital-bp-2026-04", "2026-04-02", 134, 78),
+    makeBpObs("vital-bp-2025-09", "2025-09-22", 138, 82),
+    makeBpObs("vital-bp-2024-10", "2024-10-10", 142, 84),
+    ...vitalSpecs.map((s) => makeVitalObs(s, patRef, pracPcpRef)),
+  ];
 
   // ---------------------------------------------------------------------------
   // 8. Structured DiagnosticReports (Echocardiogram, 12-Lead ECG, Chest X-Ray)
@@ -1068,6 +1097,7 @@ export function buildFullLongitudinalIpsBundle(_offlineIpsBundle?: any): any {
     dateTime: "2025-01-12",
     performer: [{ reference: patRef }],
     organization: [{ reference: orgPcpRef }],
+    policyRule: { text: "Advance directive on file" },
   };
 
   const alertFlag = {
@@ -1204,17 +1234,17 @@ export function buildFullLongitudinalIpsBundle(_offlineIpsBundle?: any): any {
       },
       {
         title: "Diagnostic Results",
-        code: { coding: [{ system: LOINC, code: "30954-2", display: "Relevant diagnostic tests/laboratory data Narrative" }] },
+        code: { coding: [{ system: LOINC, code: "30954-2", display: "Relevant diagnostic tests/laboratory data note" }] },
         entry: allResultEntries,
       },
       {
         title: "Vital Signs",
-        code: { coding: [{ system: LOINC, code: "8716-3", display: "Vital signs" }] },
+        code: { coding: [{ system: LOINC, code: "8716-3", display: "Vital signs note" }] },
         entry: vitalObservations.map((v) => ({ reference: `Observation/${v.id}` })),
       },
       {
         title: "Immunizations",
-        code: { coding: [{ system: LOINC, code: "11369-6", display: "History of Immunization Narrative" }] },
+        code: { coding: [{ system: LOINC, code: "11369-6", display: "History of Immunization note" }] },
         entry: immunizations.map((im) => ({ reference: `Immunization/${im.id}` })),
       },
       {
@@ -1229,12 +1259,12 @@ export function buildFullLongitudinalIpsBundle(_offlineIpsBundle?: any): any {
       },
       {
         title: "Social History",
-        code: { coding: [{ system: LOINC, code: "29762-2", display: "Social history Narrative" }] },
+        code: { coding: [{ system: LOINC, code: "29762-2", display: "Social history note" }] },
         entry: [{ reference: `Observation/${socialHistory.id}` }],
       },
       {
         title: "Advance Directives",
-        code: { coding: [{ system: LOINC, code: "42348-3", display: "Advance directives" }] },
+        code: { coding: [{ system: LOINC, code: "42348-3", display: "Advance Healthcare Directives" }] },
         entry: [{ reference: `Consent/${advanceDirective.id}` }],
       },
       {

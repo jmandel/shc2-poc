@@ -1,0 +1,67 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-ips-codeable-concept",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-codeable-concept",
+  "version": "0.1.0",
+  "name": "Shc2IpsCodeableConcept",
+  "title": "SHC2 IPS Closed CodeableConcept",
+  "status": "draft",
+  "description": "Closed CodeableConcept carrying up to 8 Shc2IpsCoding entries and/or text (max 512 chars), matching ips-full.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "CodeableConcept",
+  "baseDefinition": "http://hl7.org/fhir/uv/ips/StructureDefinition/CodeableConcept-uv-ips",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "CodeableConcept",
+        "path": "CodeableConcept",
+        "constraint": [
+          {
+            "key": "shc2-cc-nonempty",
+            "severity": "error",
+            "human": "CodeableConcept must have at least one coding or text",
+            "expression": "coding.exists() or text.exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-codeable-concept"
+          }
+        ]
+      },
+      {
+        "id": "CodeableConcept.extension",
+        "path": "CodeableConcept.extension",
+        "max": "0"
+      },
+      {
+        "id": "CodeableConcept.coding",
+        "path": "CodeableConcept.coding",
+        "max": "8",
+        "type": [
+          {
+            "code": "Coding",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-coding"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "CodeableConcept.text",
+        "path": "CodeableConcept.text",
+        "maxLength": 512
+      },
+      {
+        "id": "CodeableConcept.text.extension",
+        "path": "CodeableConcept.text.extension",
+        "max": "0"
+      },
+      {
+        "id": "CodeableConcept.text.extension:translation",
+        "path": "CodeableConcept.text.extension",
+        "sliceName": "translation",
+        "max": "0"
+      }
+    ]
+  }
+}

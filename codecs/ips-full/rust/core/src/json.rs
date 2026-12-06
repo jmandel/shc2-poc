@@ -1,4 +1,4 @@
-//! Strict zero-float JSON parser for the `ips-full` input model (clinical IPS + optional `shlink`).
+//! Strict zero-float JSON parser for the FHIR-aligned `ips-full` input model (clinical IPS + optional `shlink`).
 
 use crate::model::*;
 use shc2_codec_kit::{
@@ -6,11 +6,25 @@ use shc2_codec_kit::{
     Mem, ShlInput, StrRef, R,
 };
 
-fn parse_coding<M: Mem>(
-    jr: &mut JsonReader,
-    m: &mut M,
-    pool: &mut Buf,
-) -> R<Coding> {
+/// Read a JSON array that MUST contain exactly 1 element (`@minItems 1 @maxItems 1`).
+fn read_singleton_array<T, F>(jr: &mut JsonReader, err_msg: &'static str, mut f: F) -> R<T>
+where
+    F: FnMut(&mut JsonReader) -> R<T>,
+{
+    let mut item: Option<T> = None;
+    let mut count = 0usize;
+    jr.read_array(|ar| {
+        if count >= 1 {
+            return Err(limit(err_msg));
+        }
+        item = Some(f(ar)?);
+        count += 1;
+        Ok(())
+    })?;
+    item.ok_or_else(|| malformed(err_msg))
+}
+
+fn parse_coding<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<Coding> {
     let mut c = Coding::default();
     jr.read_object(|r, k| {
         if k == b"system" {
@@ -93,7 +107,44 @@ fn parse_cc<M: Mem>(
     Ok(cc)
 }
 
-fn parse_quantity<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<Quantity> {
+fn parse_opt_date<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<CompactDate> {
+    if jr.eat_null()? {
+        return Ok(CompactDate::default());
+    }
+    let s = jr.parse_str(m, pool, 64)?;
+    let bytes = pool.slice_ref(s);
+    let mut tmp = [0u8; 64];
+    let n = bytes.len().min(64);
+    for (d, &b) in tmp.iter_mut().zip(bytes.iter()) {
+        *d = b;
+    }
+    parse_compact_date(m, pool, tmp.get(..n).unwrap_or(&[]))
+}
+
+fn parse_period<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<Period> {
+    let mut p = Period::default();
+    jr.read_object(|r, k| {
+        if k == b"start" {
+            p.start = parse_opt_date(r, m, pool)?;
+        } else if k == b"end" {
+            p.end = parse_opt_date(r, m, pool)?;
+        } else {
+            return Err(malformed("unknown field in Period"));
+        }
+        Ok(())
+    })?;
+    if !p.is_present() {
+        return Err(malformed("Period requires at least start or end"));
+    }
+    Ok(p)
+}
+
+fn parse_quantity<M: Mem>(
+    jr: &mut JsonReader,
+    m: &mut M,
+    pool: &mut Buf,
+    allow_comparator: bool,
+) -> R<Quantity> {
     let mut q = Quantity { present: true, ..Quantity::default() };
     let mut has_val = false;
     let mut has_unit = false;
@@ -108,6 +159,20 @@ fn parse_quantity<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<Q
             }
             q.unit = s;
             has_unit = true;
+        } else if k == b"comparator" {
+            if !r.eat_null()? {
+                if !allow_comparator {
+                    return Err(malformed("comparator is not allowed on SimpleQuantity"));
+                }
+                let mut tmp = [0u8; 8];
+                q.comparator = match r.parse_key(&mut tmp)? {
+                    b"<" => 1,
+                    b"<=" => 2,
+                    b">=" => 3,
+                    b">" => 4,
+                    _ => return Err(malformed("invalid quantity.comparator")),
+                };
+            }
         } else {
             return Err(malformed("unknown field in Quantity"));
         }
@@ -117,6 +182,95 @@ fn parse_quantity<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<Q
         return Err(malformed("Quantity requires value and unit"));
     }
     Ok(q)
+}
+
+fn parse_dosage<M: Mem>(
+    jr: &mut JsonReader,
+    m: &mut M,
+    pool: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<Dosage> {
+    let mut d = Dosage { present: true, ..Dosage::default() };
+    jr.read_object(|r, k| {
+        if k == b"text" {
+            if !r.eat_null()? {
+                let s = r.parse_str(m, pool, MAX_STR_LEN)?;
+                if !s.is_empty() {
+                    d.has_text = true;
+                    d.text = s;
+                }
+            }
+        } else if k == b"route" {
+            if !r.eat_null()? {
+                d.route = parse_cc(r, m, pool, codings)?;
+                d.has_route = true;
+            }
+        } else if k == b"asNeededBoolean" {
+            if !r.eat_null()? {
+                d.as_needed = if r.parse_bool()? { 2 } else { 1 };
+            }
+        } else if k == b"doseAndRate" {
+            if !r.eat_null()? {
+                d.dose_quantity =
+                    read_singleton_array(r, "Dosage.doseAndRate must have exactly 1 entry", |ar| {
+                        let mut dq = Quantity::default();
+                        let mut has_dq = false;
+                        ar.read_object(|dr, dk| {
+                            if dk == b"doseQuantity" {
+                                dq = parse_quantity(dr, m, pool, false)?;
+                                has_dq = true;
+                            } else {
+                                return Err(malformed("unknown field in DosageDoseAndRate"));
+                            }
+                            Ok(())
+                        })?;
+                        if !has_dq {
+                            return Err(malformed("DosageDoseAndRate requires doseQuantity"));
+                        }
+                        Ok(dq)
+                    })?;
+            }
+        } else {
+            return Err(malformed("unknown field in Dosage"));
+        }
+        Ok(())
+    })?;
+    if !d.has_text && !d.has_route && d.as_needed == 0 && !d.dose_quantity.present {
+        return Err(malformed(
+            "Dosage requires at least one of text, route, asNeededBoolean, or doseAndRate",
+        ));
+    }
+    Ok(d)
+}
+
+fn parse_ref_range<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<ObsRefRange> {
+    let mut rr = ObsRefRange { present: true, ..ObsRefRange::default() };
+    jr.read_object(|r, k| {
+        if k == b"low" {
+            if !r.eat_null()? {
+                rr.low = parse_quantity(r, m, pool, false)?;
+            }
+        } else if k == b"high" {
+            if !r.eat_null()? {
+                rr.high = parse_quantity(r, m, pool, false)?;
+            }
+        } else if k == b"text" {
+            if !r.eat_null()? {
+                let s = r.parse_str(m, pool, MAX_REF_RANGE_TEXT_LEN)?;
+                if !s.is_empty() {
+                    rr.has_text = true;
+                    rr.text = s;
+                }
+            }
+        } else {
+            return Err(malformed("unknown field in ObservationReferenceRange"));
+        }
+        Ok(())
+    })?;
+    if !rr.low.present && !rr.high.present && !rr.has_text {
+        return Err(malformed("ObservationReferenceRange requires low, high, or text"));
+    }
+    Ok(rr)
 }
 
 fn parse_org<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<Organization> {
@@ -130,13 +284,35 @@ fn parse_org<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<Organi
             }
             o.name = s;
             has_name = true;
-        } else if k == b"country" {
+        } else if k == b"address" {
             if !r.eat_null()? {
-                let s = r.parse_str(m, pool, 64)?;
-                if !s.is_empty() {
-                    o.has_country = true;
-                    o.country = s;
-                }
+                let country = read_singleton_array(
+                    r,
+                    "Organization.address must have exactly 1 entry",
+                    |ar| {
+                        let mut c = StrRef::EMPTY;
+                        let mut has_c = false;
+                        ar.read_object(|addr_r, ak| {
+                            if ak == b"country" {
+                                let s = addr_r.parse_str(m, pool, 64)?;
+                                if s.is_empty() {
+                                    return Err(malformed("Address.country must not be empty"));
+                                }
+                                c = s;
+                                has_c = true;
+                            } else {
+                                return Err(malformed("unknown field in Address"));
+                            }
+                            Ok(())
+                        })?;
+                        if !has_c {
+                            return Err(malformed("Address requires country"));
+                        }
+                        Ok(c)
+                    },
+                )?;
+                o.has_country = true;
+                o.country = country;
             }
         } else {
             return Err(malformed("unknown field in Organization"));
@@ -149,6 +325,42 @@ fn parse_org<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<Organi
     Ok(o)
 }
 
+fn parse_identifier<M: Mem>(
+    jr: &mut JsonReader,
+    m: &mut M,
+    pool: &mut Buf,
+) -> R<(StrRef, bool, StrRef)> {
+    let mut id_val = StrRef::EMPTY;
+    let mut got_val = false;
+    let mut id_has_sys = false;
+    let mut id_sys = StrRef::EMPTY;
+    jr.read_object(|ir, ik| {
+        if ik == b"value" {
+            let s = ir.parse_str(m, pool, MAX_STR_LEN)?;
+            if s.is_empty() {
+                return Err(malformed("Identifier.value must not be empty"));
+            }
+            id_val = s;
+            got_val = true;
+        } else if ik == b"system" {
+            if !ir.eat_null()? {
+                let s = ir.parse_str(m, pool, MAX_STR_LEN)?;
+                if !s.is_empty() {
+                    id_has_sys = true;
+                    id_sys = s;
+                }
+            }
+        } else {
+            return Err(malformed("unknown field in Identifier"));
+        }
+        Ok(())
+    })?;
+    if !got_val {
+        return Err(malformed("Identifier requires value"));
+    }
+    Ok((id_val, id_has_sys, id_sys))
+}
+
 fn parse_patient<M: Mem>(
     jr: &mut JsonReader,
     m: &mut M,
@@ -156,39 +368,65 @@ fn parse_patient<M: Mem>(
     givens: &mut Av<StrRef>,
 ) -> R<Patient> {
     let mut p = Patient { given_start: givens.n as u32, ..Patient::default() };
-    let mut has_family = false;
-    let mut has_given = false;
+    let mut has_name = false;
     let mut has_dob = false;
     let mut has_gender = false;
 
     jr.read_object(|r, k| {
-        if k == b"family" {
-            let s = r.parse_str(m, pool, MAX_STR_LEN)?;
-            if s.is_empty() {
-                return Err(malformed("patient.family must not be empty"));
+        if k == b"name" {
+            if has_name {
+                return Err(malformed("duplicate patient.name"));
             }
-            p.family = s;
-            has_family = true;
-        } else if k == b"given" {
-            p.given_start = givens.n as u32;
-            let mut cnt = 0usize;
-            r.read_array(|ar| {
-                if cnt >= MAX_GIVEN {
-                    return Err(limit("too many patient.given names"));
-                }
-                let g = ar.parse_str(m, pool, MAX_STR_LEN)?;
-                if g.is_empty() {
-                    return Err(malformed("empty given name"));
-                }
-                givens.push(m, g)?;
-                cnt += 1;
-                Ok(())
-            })?;
-            if cnt == 0 {
-                return Err(malformed("patient.given must not be empty"));
-            }
-            p.given_len = cnt as u8;
-            has_given = true;
+            let (fam, g_start, g_len) =
+                read_singleton_array(r, "Patient.name must have exactly 1 entry", |ar| {
+                    let mut family = StrRef::EMPTY;
+                    let mut got_family = false;
+                    let mut got_given = false;
+                    let mut start = givens.n as u32;
+                    let mut cnt = 0usize;
+                    ar.read_object(|nr, nk| {
+                        if nk == b"family" {
+                            let s = nr.parse_str(m, pool, MAX_STR_LEN)?;
+                            if s.is_empty() {
+                                return Err(malformed("HumanName.family must not be empty"));
+                            }
+                            family = s;
+                            got_family = true;
+                        } else if nk == b"given" {
+                            if got_given {
+                                return Err(malformed("duplicate HumanName.given"));
+                            }
+                            start = givens.n as u32;
+                            nr.read_array(|gr| {
+                                if cnt >= MAX_GIVEN {
+                                    return Err(limit("too many HumanName.given names"));
+                                }
+                                let g = gr.parse_str(m, pool, MAX_STR_LEN)?;
+                                if g.is_empty() {
+                                    return Err(malformed("empty given name"));
+                                }
+                                givens.push(m, g)?;
+                                cnt += 1;
+                                Ok(())
+                            })?;
+                            if cnt == 0 {
+                                return Err(malformed("HumanName.given must not be empty"));
+                            }
+                            got_given = true;
+                        } else {
+                            return Err(malformed("unknown field in HumanName"));
+                        }
+                        Ok(())
+                    })?;
+                    if !got_family || !got_given {
+                        return Err(malformed("HumanName requires family and given"));
+                    }
+                    Ok((family, start, cnt as u8))
+                })?;
+            p.family = fam;
+            p.given_start = g_start;
+            p.given_len = g_len;
+            has_name = true;
         } else if k == b"birthDate" {
             let d = parse_opt_date(r, m, pool)?;
             if d.kind == 0 {
@@ -209,37 +447,195 @@ fn parse_patient<M: Mem>(
             has_gender = true;
         } else if k == b"identifier" {
             if !r.eat_null()? {
-                let s = r.parse_str(m, pool, MAX_STR_LEN)?;
-                if !s.is_empty() {
-                    p.has_identifier = true;
-                    p.identifier = s;
-                }
+                let (val, has_sys, sys) = read_singleton_array(
+                    r,
+                    "Patient.identifier must have exactly 1 entry",
+                    |ar| parse_identifier(ar, m, pool),
+                )?;
+                p.has_identifier = true;
+                p.identifier_value = val;
+                p.has_identifier_system = has_sys;
+                p.identifier_system = sys;
             }
         } else {
-            return Err(malformed("unknown field in patient"));
+            return Err(malformed("unknown field in Patient"));
         }
         Ok(())
     })?;
 
-    if !has_family || !has_given || !has_dob || !has_gender {
-        return Err(malformed("patient requires family, given, birthDate, gender"));
+    if !has_name || !has_dob || !has_gender {
+        return Err(malformed("Patient requires name, birthDate, and gender"));
     }
     Ok(p)
 }
 
-fn parse_opt_date<M: Mem>(jr: &mut JsonReader, m: &mut M, pool: &mut Buf) -> R<CompactDate> {
-    if jr.eat_null()? {
-        return Ok(CompactDate::default());
+fn parse_component<M: Mem>(
+    jr: &mut JsonReader,
+    m: &mut M,
+    pool: &mut Buf,
+    codings: &mut Av<Coding>,
+) -> R<ObsComponent> {
+    let mut comp = ObsComponent::default();
+    let mut has_code = false;
+    let mut val_count = 0u8;
+
+    jr.read_object(|r, k| {
+        if k == b"code" {
+            comp.code = parse_cc(r, m, pool, codings)?;
+            has_code = true;
+        } else if k == b"valueQuantity" {
+            if !r.eat_null()? {
+                comp.val_qty = parse_quantity(r, m, pool, true)?;
+                comp.val_kind = 1;
+                val_count += 1;
+            }
+        } else if k == b"valueCodeableConcept" {
+            if !r.eat_null()? {
+                comp.val_cc = parse_cc(r, m, pool, codings)?;
+                comp.val_kind = 2;
+                val_count += 1;
+            }
+        } else if k == b"valueString" {
+            if !r.eat_null()? {
+                let s = r.parse_str(m, pool, MAX_STR_LEN)?;
+                if s.is_empty() {
+                    return Err(malformed("component.valueString must not be empty"));
+                }
+                comp.val_str = s;
+                comp.val_kind = 3;
+                val_count += 1;
+            }
+        } else if k == b"interpretation" {
+            if !r.eat_null()? {
+                comp.interpretation_cc = read_singleton_array(
+                    r,
+                    "ObservationComponent.interpretation must have exactly 1 entry",
+                    |ar| parse_cc(ar, m, pool, codings),
+                )?;
+                comp.interpretation = 7;
+            }
+        } else {
+            return Err(malformed("unknown field in ObservationComponent"));
+        }
+        Ok(())
+    })?;
+
+    if !has_code {
+        return Err(malformed("ObservationComponent requires code"));
     }
-    let s = jr.parse_str(m, pool, 64)?;
-    let bytes = pool.slice_ref(s);
-    // Copy slice bytes safely via temporary stack buffer since pool may grow inside parse_compact_date
-    let mut tmp = [0u8; 64];
-    let n = bytes.len().min(64);
-    for (d, &b) in tmp.iter_mut().zip(bytes.iter()) {
-        *d = b;
+    if val_count != 1 {
+        return Err(malformed("ObservationComponent requires exactly one value[x]"));
     }
-    parse_compact_date(m, pool, tmp.get(..n).unwrap_or(&[]))
+    Ok(comp)
+}
+
+pub fn validate_obs(
+    pool: &Buf,
+    codings: &Av<Coding>,
+    components: &Av<ObsComponent>,
+    obs: ResultObs,
+    section: ObsSection,
+) -> R<()> {
+    match section {
+        ObsSection::Result => {
+            if obs.val_kind == 0 && obs.comp_len == 0 {
+                return Err(malformed("ResultObservation requires a value or component"));
+            }
+            if obs.val_kind == 4 {
+                return Err(malformed("ResultObservation does not allow valueDateTime"));
+            }
+            if obs.category == 1 && !date_has_day_precision(pool, obs.effective_date_time) {
+                return Err(malformed(
+                    "radiology Observation effectiveDateTime must be at least YYYY-MM-DD (ips-1)",
+                ));
+            }
+        }
+        ObsSection::VitalSign => {
+            if obs.ref_range.present {
+                return Err(malformed("VitalSignObservation does not allow referenceRange"));
+            }
+            if obs.val_kind != 0 && obs.val_kind != 1 {
+                return Err(malformed("VitalSignObservation value must be valueQuantity"));
+            }
+            if obs.val_kind == 0 && obs.comp_len == 0 {
+                return Err(malformed(
+                    "VitalSignObservation requires valueQuantity or component",
+                ));
+            }
+            for i in 0..(obs.comp_len as usize) {
+                let c = components.get(obs.comp_start as usize + i);
+                if c.val_kind != 1 {
+                    return Err(malformed(
+                        "VitalSignObservation component value must be valueQuantity",
+                    ));
+                }
+            }
+        }
+        ObsSection::SocialHistory => {
+            if obs.ref_range.present || obs.comp_len > 0 {
+                return Err(malformed(
+                    "SocialHistoryObservation does not allow referenceRange or component",
+                ));
+            }
+            match classify_social(pool, codings, obs.code) {
+                Some(SocialKind::TobaccoUse) => {
+                    if obs.val_kind != 2 {
+                        return Err(malformed(
+                            "tobacco use Observation (72166-2) requires valueCodeableConcept",
+                        ));
+                    }
+                }
+                Some(SocialKind::AlcoholUse) => {
+                    if obs.val_kind != 1 {
+                        return Err(malformed(
+                            "alcohol use Observation (74013-4) requires valueQuantity",
+                        ));
+                    }
+                }
+                None => {
+                    return Err(malformed(
+                        "SocialHistoryObservation code must be LOINC 72166-2 or 74013-4",
+                    ));
+                }
+            }
+        }
+        ObsSection::Pregnancy => {
+            if obs.ref_range.present || obs.comp_len > 0 {
+                return Err(malformed(
+                    "PregnancyObservation does not allow referenceRange or component",
+                ));
+            }
+            match classify_pregnancy(pool, codings, obs.code) {
+                Some(PregnancyKind::Status) => {
+                    if obs.val_kind != 2 {
+                        return Err(malformed(
+                            "pregnancy status Observation (82810-3) requires valueCodeableConcept",
+                        ));
+                    }
+                }
+                Some(PregnancyKind::Edd) => {
+                    if obs.val_kind != 4 {
+                        return Err(malformed(
+                            "pregnancy EDD Observation requires valueDateTime",
+                        ));
+                    }
+                }
+                Some(PregnancyKind::Outcome) => {
+                    if obs.val_kind != 1 {
+                        return Err(malformed(
+                            "pregnancy outcome Observation requires valueQuantity",
+                        ));
+                    }
+                }
+                None => {
+                    return Err(malformed(
+                        "PregnancyObservation code must be an IPS pregnancy status, EDD, or outcome LOINC code",
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 fn parse_result_obs<M: Mem>(
@@ -247,23 +643,39 @@ fn parse_result_obs<M: Mem>(
     m: &mut M,
     pool: &mut Buf,
     codings: &mut Av<Coding>,
-    allow_category: bool,
+    components: &mut Av<ObsComponent>,
+    section: ObsSection,
 ) -> R<ResultObs> {
-    let mut obs = ResultObs::default();
+    let mut obs = ResultObs { comp_start: components.n as u32, ..ResultObs::default() };
     let mut has_code = false;
     let mut has_date = false;
     let mut val_count = 0u8;
+    let mut saw_components = false;
 
     jr.read_object(|r, k| {
         if k == b"code" {
             obs.code = parse_cc(r, m, pool, codings)?;
             has_code = true;
-        } else if k == b"date" {
-            obs.date = parse_opt_date(r, m, pool)?;
-            has_date = obs.date.kind != 0;
+        } else if k == b"effectiveDateTime" {
+            obs.effective_date_time = parse_opt_date(r, m, pool)?;
+            has_date = obs.effective_date_time.kind != 0;
+        } else if k == b"status" {
+            if !r.eat_null()? {
+                if section != ObsSection::Result {
+                    return Err(malformed("status is only allowed on ResultObservation"));
+                }
+                let mut tmp = [0u8; 24];
+                obs.status = match r.parse_key(&mut tmp)? {
+                    b"final" => 0,
+                    b"preliminary" => 1,
+                    b"amended" => 2,
+                    b"corrected" => 3,
+                    _ => return Err(malformed("invalid ResultObservation.status")),
+                };
+            }
         } else if k == b"valueQuantity" {
             if !r.eat_null()? {
-                obs.val_qty = parse_quantity(r, m, pool)?;
+                obs.val_qty = parse_quantity(r, m, pool, true)?;
                 obs.val_kind = 1;
                 val_count += 1;
             }
@@ -283,65 +695,107 @@ fn parse_result_obs<M: Mem>(
                 obs.val_kind = 3;
                 val_count += 1;
             }
+        } else if k == b"valueDateTime" {
+            if !r.eat_null()? {
+                if section != ObsSection::Pregnancy {
+                    return Err(malformed("valueDateTime is only allowed on PregnancyObservation"));
+                }
+                let d = parse_opt_date(r, m, pool)?;
+                if d.kind == 0 {
+                    return Err(malformed("valueDateTime must not be empty"));
+                }
+                obs.val_date = d;
+                obs.val_kind = 4;
+                val_count += 1;
+            }
         } else if k == b"interpretation" {
             if !r.eat_null()? {
-                if r.peek() == Some(b'{') {
-                    obs.interpretation = 7;
-                    obs.interpretation_cc = parse_cc(r, m, pool, codings)?;
-                } else {
-                    let mut tmp = [0u8; 8];
-                    let iv = r.parse_key(&mut tmp)?;
-                    obs.interpretation = match iv {
-                        b"N" => 1,
-                        b"H" => 2,
-                        b"L" => 3,
-                        b"HH" => 4,
-                        b"LL" => 5,
-                        b"A" => 6,
-                        _ => return Err(malformed("invalid result.interpretation")),
-                    };
-                }
+                obs.interpretation_cc = read_singleton_array(
+                    r,
+                    "Observation.interpretation must have exactly 1 entry",
+                    |ar| parse_cc(ar, m, pool, codings),
+                )?;
+                obs.interpretation = 7;
             }
         } else if k == b"category" {
             if !r.eat_null()? {
-                if r.peek() == Some(b'{') {
-                    let cc = parse_cc(r, m, pool, codings)?;
-                    if allow_category {
-                        obs.category = 2;
-                        obs.category_cc = cc;
-                    }
-                } else {
-                    let mut tmp = [0u8; 24];
-                    let cv = r.parse_key(&mut tmp)?;
-                    let cat = match cv {
-                        b"laboratory" => 0,
-                        b"imaging" => 1,
-                        _ => return Err(malformed("invalid result.category")),
-                    };
-                    if allow_category {
-                        obs.category = cat;
-                    }
+                if section != ObsSection::Result {
+                    return Err(malformed("category is only allowed on ResultObservation"));
                 }
+                let mut tmp = [0u8; 24];
+                obs.category = match r.parse_key(&mut tmp)? {
+                    b"laboratory" => 0,
+                    b"imaging" => 1,
+                    _ => return Err(malformed("invalid ResultObservation.category")),
+                };
+            }
+        } else if k == b"referenceRange" {
+            if !r.eat_null()? {
+                if section != ObsSection::Result {
+                    return Err(malformed("referenceRange is only allowed on ResultObservation"));
+                }
+                obs.ref_range = read_singleton_array(
+                    r,
+                    "ResultObservation.referenceRange must have exactly 1 entry",
+                    |ar| parse_ref_range(ar, m, pool),
+                )?;
+            }
+        } else if k == b"component" {
+            if !r.eat_null()? {
+                if section != ObsSection::Result && section != ObsSection::VitalSign {
+                    return Err(malformed(
+                        "component is only allowed on ResultObservation and VitalSignObservation",
+                    ));
+                }
+                if saw_components {
+                    return Err(malformed("duplicate component array"));
+                }
+                saw_components = true;
+                obs.comp_start = components.n as u32;
+                let mut cnt = 0usize;
+                r.read_array(|ar| {
+                    if cnt >= MAX_COMPONENTS {
+                        return Err(limit("too many components in Observation"));
+                    }
+                    let c = parse_component(ar, m, pool, codings)?;
+                    components.push(m, c)?;
+                    cnt += 1;
+                    Ok(())
+                })?;
+                obs.comp_len = cnt as u8;
             }
         } else {
-            return Err(malformed("unknown field in Observation/Result"));
+            return Err(malformed("unknown field in Observation"));
         }
         Ok(())
     })?;
 
     if !has_code || !has_date {
-        return Err(malformed("Observation requires code and date"));
+        return Err(malformed("Observation requires code and effectiveDateTime"));
     }
     if val_count > 1 {
         return Err(malformed("Observation may have at most one value[x]"));
     }
+    validate_obs(pool, codings, components, obs, section)?;
     Ok(obs)
+}
+
+fn parse_empty_reason(r: &mut JsonReader) -> R<u8> {
+    let mut t = [0u8; 24];
+    match r.parse_key(&mut t)? {
+        b"nilknown" => Ok(0),
+        b"unavailable" => Ok(1),
+        b"notasked" => Ok(2),
+        b"closed" => Ok(3),
+        _ => Err(malformed("invalid emptyReason")),
+    }
 }
 
 pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
     let mut pool = Buf::new(m, 2048)?;
     let mut codings = Av::with_cap(m, 32)?;
     let mut givens = Av::with_cap(m, 8)?;
+    let mut components = Av::empty();
     let mut problems = Av::empty();
     let mut allergies = Av::empty();
     let mut medications = Av::empty();
@@ -355,11 +809,23 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
     let mut advance_directives = Av::empty();
     let mut alerts = Av::empty();
 
+    let mut has_bundle_identifier = false;
+    let mut has_bundle_identifier_system = false;
+    let mut bundle_identifier_system = StrRef::EMPTY;
+    let mut bundle_identifier_value = StrRef::EMPTY;
+    let mut timestamp = CompactDate::default();
     let mut patient = Patient::default();
     let mut author = Organization::default();
     let mut custodian = Organization::default();
     let mut date = CompactDate::default();
     let mut shlink = ShlInput::default();
+
+    let mut empty_reason_allergies = 0u8;
+    let mut empty_reason_medications = 0u8;
+    let mut empty_reason_problems = 0u8;
+    let mut has_er_allergies = false;
+    let mut has_er_medications = false;
+    let mut has_er_problems = false;
 
     let mut has_patient = false;
     let mut has_author = false;
@@ -371,6 +837,23 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
         if key == b"shlink" {
             if !r.eat_null()? {
                 shlink = parse_shlink_json(r, m, &mut pool)?;
+            }
+        } else if key == b"identifier" {
+            if !r.eat_null()? {
+                let (val, has_sys, sys) = parse_identifier(r, m, &mut pool)?;
+                has_bundle_identifier = true;
+                bundle_identifier_value = val;
+                has_bundle_identifier_system = has_sys;
+                bundle_identifier_system = sys;
+                any_clinical = true;
+            }
+        } else if key == b"timestamp" {
+            if !r.eat_null()? {
+                let ts = parse_opt_date(r, m, &mut pool)?;
+                if ts.kind != 0 {
+                    timestamp = ts;
+                }
+                any_clinical = true;
             }
         } else if key == b"patient" {
             if !r.eat_null()? {
@@ -395,6 +878,31 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                 has_date = date.kind != 0;
                 any_clinical = true;
             }
+        } else if key == b"emptyReasons" {
+            if !r.eat_null()? {
+                any_clinical = true;
+                r.read_object(|rr, k| {
+                    if k == b"allergies" {
+                        if !rr.eat_null()? {
+                            empty_reason_allergies = parse_empty_reason(rr)?;
+                            has_er_allergies = true;
+                        }
+                    } else if k == b"medications" {
+                        if !rr.eat_null()? {
+                            empty_reason_medications = parse_empty_reason(rr)?;
+                            has_er_medications = true;
+                        }
+                    } else if k == b"problems" {
+                        if !rr.eat_null()? {
+                            empty_reason_problems = parse_empty_reason(rr)?;
+                            has_er_problems = true;
+                        }
+                    } else {
+                        return Err(malformed("unknown field in emptyReasons"));
+                    }
+                    Ok(())
+                })?;
+            }
         } else if key == b"problems" {
             if !r.eat_null()? {
                 any_clinical = true;
@@ -418,7 +926,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                                     b"inactive" => 4,
                                     b"remission" => 5,
                                     b"resolved" => 6,
-                                    _ => return Err(malformed("invalid problem.clinicalStatus")),
+                                    _ => return Err(malformed("invalid Condition.clinicalStatus")),
                                 };
                             }
                         } else if k == b"verificationStatus" {
@@ -430,34 +938,36 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                                     b"differential" => 3,
                                     b"confirmed" => 4,
                                     b"refuted" => 5,
-                                    b"entered-in-error" => 6,
-                                    _ => return Err(malformed("invalid problem.verificationStatus")),
+                                    _ => {
+                                        return Err(malformed("invalid Condition.verificationStatus"))
+                                    }
                                 };
                             }
                         } else if k == b"severity" {
                             if !rr.eat_null()? {
-                                if rr.peek() == Some(b'{') {
-                                    pr.severity = 4;
-                                    pr.severity_cc = parse_cc(rr, m, &mut pool, &mut codings)?;
-                                } else {
-                                    let mut t = [0u8; 16];
-                                    pr.severity = match rr.parse_key(&mut t)? {
-                                        b"mild" => 1,
-                                        b"moderate" => 2,
-                                        b"severe" => 3,
-                                        _ => return Err(malformed("invalid problem.severity")),
-                                    };
-                                }
+                                pr.severity = 4;
+                                pr.severity_cc = parse_cc(rr, m, &mut pool, &mut codings)?;
                             }
-                        } else if k == b"onset" {
-                            pr.onset = parse_opt_date(rr, m, &mut pool)?;
+                        } else if k == b"onsetDateTime" {
+                            pr.onset_date_time = parse_opt_date(rr, m, &mut pool)?;
+                        } else if k == b"abatementDateTime" {
+                            pr.abatement_date_time = parse_opt_date(rr, m, &mut pool)?;
+                        } else if k == b"recordedDate" {
+                            pr.recorded_date = parse_opt_date(rr, m, &mut pool)?;
                         } else {
-                            return Err(malformed("unknown field in Problem"));
+                            return Err(malformed("unknown field in Condition"));
                         }
                         Ok(())
                     })?;
                     if !has_code {
-                        return Err(malformed("Problem.code is required"));
+                        return Err(malformed("Condition.code is required"));
+                    }
+                    // FHIR R4 con-4: if abatementDateTime is present, clinicalStatus must be inactive, remission, or resolved.
+                    if pr.abatement_date_time.kind != 0 && !matches!(pr.clinical_status, 4 | 5 | 6)
+                    {
+                        return Err(malformed(
+                            "Condition.abatementDateTime requires clinicalStatus inactive, remission, or resolved (con-4)",
+                        ));
                     }
                     problems.push(m, pr)
                 })?;
@@ -479,22 +989,57 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                             if !rr.eat_null()? {
                                 let mut t = [0u8; 16];
                                 al.clinical_status = match rr.parse_key(&mut t)? {
-                                    b"active" => 1,
-                                    b"resolved" => 2,
-                                    b"inactive" => 3,
-                                    _ => return Err(malformed("invalid allergy.clinicalStatus")),
+                                    b"active" => 0,
+                                    b"resolved" => 1,
+                                    b"inactive" => 2,
+                                    _ => {
+                                        return Err(malformed(
+                                            "invalid AllergyIntolerance.clinicalStatus",
+                                        ))
+                                    }
+                                };
+                            }
+                        } else if k == b"verificationStatus" {
+                            if !rr.eat_null()? {
+                                let mut t = [0u8; 24];
+                                al.verification_status = match rr.parse_key(&mut t)? {
+                                    b"unconfirmed" => 1,
+                                    b"confirmed" => 2,
+                                    b"refuted" => 3,
+                                    _ => {
+                                        return Err(malformed(
+                                            "invalid AllergyIntolerance.verificationStatus",
+                                        ))
+                                    }
+                                };
+                            }
+                        } else if k == b"type" {
+                            if !rr.eat_null()? {
+                                let mut t = [0u8; 16];
+                                al.allergy_type = match rr.parse_key(&mut t)? {
+                                    b"allergy" => 1,
+                                    b"intolerance" => 2,
+                                    _ => return Err(malformed("invalid AllergyIntolerance.type")),
                                 };
                             }
                         } else if k == b"category" {
                             if !rr.eat_null()? {
-                                let mut t = [0u8; 16];
-                                al.category = match rr.parse_key(&mut t)? {
-                                    b"food" => 1,
-                                    b"medication" => 2,
-                                    b"environment" => 3,
-                                    b"biologic" => 4,
-                                    _ => return Err(malformed("invalid allergy.category")),
-                                };
+                                al.category = read_singleton_array(
+                                    rr,
+                                    "AllergyIntolerance.category must have exactly 1 entry",
+                                    |cr| {
+                                        let mut t = [0u8; 16];
+                                        match cr.parse_key(&mut t)? {
+                                            b"food" => Ok(1),
+                                            b"medication" => Ok(2),
+                                            b"environment" => Ok(3),
+                                            b"biologic" => Ok(4),
+                                            _ => Err(malformed(
+                                                "invalid AllergyIntolerance.category",
+                                            )),
+                                        }
+                                    },
+                                )?;
                             }
                         } else if k == b"criticality" {
                             if !rr.eat_null()? {
@@ -503,33 +1048,72 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                                     b"low" => 1,
                                     b"high" => 2,
                                     b"unable-to-assess" => 3,
-                                    _ => return Err(malformed("invalid allergy.criticality")),
+                                    _ => {
+                                        return Err(malformed(
+                                            "invalid AllergyIntolerance.criticality",
+                                        ))
+                                    }
                                 };
                             }
                         } else if k == b"reaction" {
                             if !rr.eat_null()? {
-                                al.reaction = parse_cc(rr, m, &mut pool, &mut codings)?;
+                                let (manif, sev) = read_singleton_array(
+                                    rr,
+                                    "AllergyIntolerance.reaction must have exactly 1 entry",
+                                    |rxr| {
+                                        let mut m_cc = CodeableConcept::default();
+                                        let mut got_m = false;
+                                        let mut r_sev = 0u8;
+                                        rxr.read_object(|xr, xk| {
+                                            if xk == b"manifestation" {
+                                                m_cc = read_singleton_array(
+                                                    xr,
+                                                    "AllergyReaction.manifestation must have exactly 1 entry",
+                                                    |mr| parse_cc(mr, m, &mut pool, &mut codings),
+                                                )?;
+                                                got_m = true;
+                                            } else if xk == b"severity" {
+                                                if !xr.eat_null()? {
+                                                    let mut t = [0u8; 16];
+                                                    r_sev = match xr.parse_key(&mut t)? {
+                                                        b"mild" => 1,
+                                                        b"moderate" => 2,
+                                                        b"severe" => 3,
+                                                        _ => {
+                                                            return Err(malformed(
+                                                                "invalid AllergyReaction.severity",
+                                                            ))
+                                                        }
+                                                    };
+                                                }
+                                            } else {
+                                                return Err(malformed(
+                                                    "unknown field in AllergyReaction",
+                                                ));
+                                            }
+                                            Ok(())
+                                        })?;
+                                        if !got_m {
+                                            return Err(malformed(
+                                                "AllergyReaction.manifestation is required",
+                                            ));
+                                        }
+                                        Ok((m_cc, r_sev))
+                                    },
+                                )?;
                                 al.has_reaction = true;
+                                al.manifestation = manif;
+                                al.reaction_severity = sev;
                             }
-                        } else if k == b"severity" {
-                            if !rr.eat_null()? {
-                                let mut t = [0u8; 16];
-                                al.severity = match rr.parse_key(&mut t)? {
-                                    b"mild" => 1,
-                                    b"moderate" => 2,
-                                    b"severe" => 3,
-                                    _ => return Err(malformed("invalid allergy.severity")),
-                                };
-                            }
-                        } else if k == b"onset" {
-                            al.onset = parse_opt_date(rr, m, &mut pool)?;
+                        } else if k == b"onsetDateTime" {
+                            al.onset_date_time = parse_opt_date(rr, m, &mut pool)?;
                         } else {
-                            return Err(malformed("unknown field in Allergy"));
+                            return Err(malformed("unknown field in AllergyIntolerance"));
                         }
                         Ok(())
                     })?;
                     if !has_code {
-                        return Err(malformed("Allergy.code is required"));
+                        return Err(malformed("AllergyIntolerance.code is required"));
                     }
                     allergies.push(m, al)
                 })?;
@@ -542,65 +1126,186 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                         return Err(limit("too many medications"));
                     }
                     let mut med = Medication::default();
-                    let mut has_code = false;
+                    let mut has_med_cc = false;
+                    let mut has_med_res = false;
+                    let mut has_intent = false;
+                    let mut has_eff_dt = false;
+                    let mut has_eff_per = false;
+                    let mut has_authored = false;
+                    let mut has_dosage_stmt = false;
+                    let mut has_dosage_req = false;
+                    let mut has_note = false;
                     ar.read_object(|rr, k| {
-                        if k == b"code" {
-                            med.code = parse_cc(rr, m, &mut pool, &mut codings)?;
-                            has_code = true;
+                        if k == b"resourceType" {
+                            if !rr.eat_null()? {
+                                let mut t = [0u8; 32];
+                                med.is_request = match rr.parse_key(&mut t)? {
+                                    b"MedicationStatement" => false,
+                                    b"MedicationRequest" => true,
+                                    _ => return Err(malformed("invalid MedicationEntry.resourceType")),
+                                };
+                            }
+                        } else if k == b"intent" {
+                            if !rr.eat_null()? {
+                                let mut t = [0u8; 16];
+                                med.intent = match rr.parse_key(&mut t)? {
+                                    b"order" => 0,
+                                    b"plan" => 1,
+                                    _ => return Err(malformed("invalid MedicationRequest.intent")),
+                                };
+                                has_intent = true;
+                            }
+                        } else if k == b"medicationCodeableConcept" {
+                            if !rr.eat_null()? {
+                                med.medication = parse_cc(rr, m, &mut pool, &mut codings)?;
+                                med.is_med_resource = false;
+                                has_med_cc = true;
+                            }
+                        } else if k == b"medication" {
+                            if !rr.eat_null()? {
+                                let mut got_code = false;
+                                rr.read_object(|mr, mk| {
+                                    if mk == b"code" {
+                                        med.medication = parse_cc(mr, m, &mut pool, &mut codings)?;
+                                        got_code = true;
+                                    } else if mk == b"form" {
+                                        if !mr.eat_null()? {
+                                            med.form = parse_cc(mr, m, &mut pool, &mut codings)?;
+                                            med.has_form = true;
+                                        }
+                                    } else {
+                                        return Err(malformed("unknown field in MedicationResource"));
+                                    }
+                                    Ok(())
+                                })?;
+                                if !got_code {
+                                    return Err(malformed("MedicationResource.code is required"));
+                                }
+                                med.is_med_resource = true;
+                                has_med_res = true;
+                            }
                         } else if k == b"status" {
                             if !rr.eat_null()? {
                                 let mut t = [0u8; 24];
                                 med.status = match rr.parse_key(&mut t)? {
                                     b"active" => 0,
                                     b"completed" => 1,
-                                    b"entered-in-error" => 2,
-                                    b"intended" => 3,
-                                    b"stopped" => 4,
-                                    b"on-hold" => 5,
-                                    b"unknown" => 6,
-                                    b"not-taken" => 7,
-                                    _ => return Err(malformed("invalid medication.status")),
+                                    b"intended" => 2,
+                                    b"stopped" => 3,
+                                    b"on-hold" => 4,
+                                    b"unknown" => 5,
+                                    b"not-taken" => 6,
+                                    _ => return Err(malformed("invalid medication status")),
                                 };
                             }
-                        } else if k == b"dose" {
+                        } else if k == b"effectiveDateTime" {
                             if !rr.eat_null()? {
-                                med.dose = parse_quantity(rr, m, &mut pool)?;
-                            }
-                        } else if k == b"route" {
-                            if !rr.eat_null()? {
-                                med.route = parse_cc(rr, m, &mut pool, &mut codings)?;
-                                med.has_route = true;
-                            }
-                        } else if k == b"doseForm" {
-                            if !rr.eat_null()? {
-                                med.dose_form = parse_cc(rr, m, &mut pool, &mut codings)?;
-                                med.has_dose_form = true;
-                            }
-                        } else if k == b"frequency" {
-                            if !rr.eat_null()? {
-                                let s = rr.parse_str(m, &mut pool, MAX_STR_LEN)?;
-                                if !s.is_empty() {
-                                    med.has_frequency = true;
-                                    med.frequency = s;
+                                let d = parse_opt_date(rr, m, &mut pool)?;
+                                if d.kind != 0 {
+                                    med.effective.kind = 1;
+                                    med.effective.dt = d;
+                                    has_eff_dt = true;
                                 }
                             }
-                        } else if k == b"start" {
-                            med.start = parse_opt_date(rr, m, &mut pool)?;
+                        } else if k == b"effectivePeriod" {
+                            if !rr.eat_null()? {
+                                med.effective.kind = 2;
+                                med.effective.period = parse_period(rr, m, &mut pool)?;
+                                has_eff_per = true;
+                            }
+                        } else if k == b"authoredOn" {
+                            if !rr.eat_null()? {
+                                let d = parse_opt_date(rr, m, &mut pool)?;
+                                if d.kind != 0 {
+                                    med.authored_on = d;
+                                    has_authored = true;
+                                }
+                            }
+                        } else if k == b"dosage" {
+                            if !rr.eat_null()? {
+                                med.dosage = read_singleton_array(
+                                    rr,
+                                    "MedicationStatement.dosage must have exactly 1 entry",
+                                    |dr| parse_dosage(dr, m, &mut pool, &mut codings),
+                                )?;
+                                has_dosage_stmt = true;
+                            }
+                        } else if k == b"dosageInstruction" {
+                            if !rr.eat_null()? {
+                                med.dosage = read_singleton_array(
+                                    rr,
+                                    "MedicationRequest.dosageInstruction must have exactly 1 entry",
+                                    |dr| parse_dosage(dr, m, &mut pool, &mut codings),
+                                )?;
+                                has_dosage_req = true;
+                            }
                         } else if k == b"note" {
                             if !rr.eat_null()? {
-                                let s = rr.parse_str(m, &mut pool, MAX_STR_LEN)?;
-                                if !s.is_empty() {
-                                    med.has_note = true;
-                                    med.note = s;
-                                }
+                                let note_s = read_singleton_array(
+                                    rr,
+                                    "MedicationStatement.note must have exactly 1 entry",
+                                    |nr| {
+                                        let mut txt = StrRef::EMPTY;
+                                        let mut got = false;
+                                        nr.read_object(|ar2, ak| {
+                                            if ak == b"text" {
+                                                let s = ar2.parse_str(m, &mut pool, MAX_STR_LEN)?;
+                                                if s.is_empty() {
+                                                    return Err(malformed(
+                                                        "Annotation.text must not be empty",
+                                                    ));
+                                                }
+                                                txt = s;
+                                                got = true;
+                                            } else {
+                                                return Err(malformed(
+                                                    "unknown field in Annotation",
+                                                ));
+                                            }
+                                            Ok(())
+                                        })?;
+                                        if !got {
+                                            return Err(malformed("Annotation requires text"));
+                                        }
+                                        Ok(txt)
+                                    },
+                                )?;
+                                med.has_note = true;
+                                med.note = note_s;
+                                has_note = true;
                             }
                         } else {
-                            return Err(malformed("unknown field in Medication"));
+                            return Err(malformed("unknown field in MedicationEntry"));
                         }
                         Ok(())
                     })?;
-                    if !has_code {
-                        return Err(malformed("Medication.code is required"));
+                    if has_med_cc == has_med_res {
+                        return Err(malformed(
+                            "MedicationEntry requires exactly one of medicationCodeableConcept or medication",
+                        ));
+                    }
+                    if med.is_request {
+                        if has_eff_dt || has_eff_per || has_dosage_stmt || has_note {
+                            return Err(malformed(
+                                "MedicationRequest cannot have effectiveDateTime, effectivePeriod, dosage, or note",
+                            ));
+                        }
+                        if matches!(med.status, 2 | 6) {
+                            return Err(malformed(
+                                "MedicationRequest status cannot be intended or not-taken",
+                            ));
+                        }
+                    } else {
+                        if has_intent || has_authored || has_dosage_req {
+                            return Err(malformed(
+                                "MedicationStatement cannot have intent, authoredOn, or dosageInstruction",
+                            ));
+                        }
+                        if has_eff_dt && has_eff_per {
+                            return Err(malformed(
+                                "MedicationStatement effectiveDateTime and effectivePeriod are mutually exclusive",
+                            ));
+                        }
                     }
                     medications.push(m, med)
                 })?;
@@ -616,20 +1321,19 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                     let mut has_vax = false;
                     let mut has_d = false;
                     ar.read_object(|rr, k| {
-                        if k == b"vaccine" {
-                            im.vaccine = parse_cc(rr, m, &mut pool, &mut codings)?;
+                        if k == b"vaccineCode" {
+                            im.vaccine_code = parse_cc(rr, m, &mut pool, &mut codings)?;
                             has_vax = true;
-                        } else if k == b"date" {
-                            im.date = parse_opt_date(rr, m, &mut pool)?;
-                            has_d = im.date.kind != 0;
+                        } else if k == b"occurrenceDateTime" {
+                            im.occurrence_date_time = parse_opt_date(rr, m, &mut pool)?;
+                            has_d = im.occurrence_date_time.kind != 0;
                         } else if k == b"status" {
                             if !rr.eat_null()? {
                                 let mut t = [0u8; 24];
                                 im.status = match rr.parse_key(&mut t)? {
                                     b"completed" => 0,
-                                    b"entered-in-error" => 1,
-                                    b"not-done" => 2,
-                                    _ => return Err(malformed("invalid immunization.status")),
+                                    b"not-done" => 1,
+                                    _ => return Err(malformed("invalid Immunization.status")),
                                 };
                             }
                         } else if k == b"lotNumber" {
@@ -646,7 +1350,9 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                         Ok(())
                     })?;
                     if !has_vax || !has_d {
-                        return Err(malformed("Immunization requires vaccine and date"));
+                        return Err(malformed(
+                            "Immunization requires vaccineCode and occurrenceDateTime",
+                        ));
                     }
                     immunizations.push(m, im)
                 })?;
@@ -665,9 +1371,9 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                         if k == b"code" {
                             pr.code = parse_cc(rr, m, &mut pool, &mut codings)?;
                             has_code = true;
-                        } else if k == b"date" {
-                            pr.date = parse_opt_date(rr, m, &mut pool)?;
-                            has_d = pr.date.kind != 0;
+                        } else if k == b"performedDateTime" {
+                            pr.performed_date_time = parse_opt_date(rr, m, &mut pool)?;
+                            has_d = pr.performed_date_time.kind != 0;
                         } else if k == b"status" {
                             if !rr.eat_null()? {
                                 let mut t = [0u8; 24];
@@ -678,9 +1384,8 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                                     b"not-done" => 3,
                                     b"on-hold" => 4,
                                     b"stopped" => 5,
-                                    b"entered-in-error" => 6,
-                                    b"unknown" => 7,
-                                    _ => return Err(malformed("invalid procedure.status")),
+                                    b"unknown" => 6,
+                                    _ => return Err(malformed("invalid Procedure.status")),
                                 };
                             }
                         } else {
@@ -689,7 +1394,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                         Ok(())
                     })?;
                     if !has_code || !has_d {
-                        return Err(malformed("Procedure requires code and date"));
+                        return Err(malformed("Procedure requires code and performedDateTime"));
                     }
                     procedures.push(m, pr)
                 })?;
@@ -701,7 +1406,14 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                     if results.n >= MAX_RESULTS {
                         return Err(limit("too many results"));
                     }
-                    let obs = parse_result_obs(ar, m, &mut pool, &mut codings, true)?;
+                    let obs = parse_result_obs(
+                        ar,
+                        m,
+                        &mut pool,
+                        &mut codings,
+                        &mut components,
+                        ObsSection::Result,
+                    )?;
                     results.push(m, obs)
                 })?;
             }
@@ -712,7 +1424,14 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                     if vital_signs.n >= MAX_VITALS {
                         return Err(limit("too many vitalSigns"));
                     }
-                    let obs = parse_result_obs(ar, m, &mut pool, &mut codings, false)?;
+                    let obs = parse_result_obs(
+                        ar,
+                        m,
+                        &mut pool,
+                        &mut codings,
+                        &mut components,
+                        ObsSection::VitalSign,
+                    )?;
                     vital_signs.push(m, obs)
                 })?;
             }
@@ -724,33 +1443,66 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                         return Err(limit("too many devices"));
                     }
                     let mut dv = MedicalDevice::default();
-                    let mut has_code = false;
+                    let mut has_device = false;
+                    let mut has_dt = false;
+                    let mut has_per = false;
                     ar.read_object(|rr, k| {
-                        if k == b"code" {
-                            dv.code = parse_cc(rr, m, &mut pool, &mut codings)?;
-                            has_code = true;
+                        if k == b"device" {
+                            let mut dev_type = CodeableConcept::default();
+                            let mut got_type = false;
+                            rr.read_object(|dr, dk| {
+                                if dk == b"type" {
+                                    dev_type = parse_cc(dr, m, &mut pool, &mut codings)?;
+                                    got_type = true;
+                                } else {
+                                    return Err(malformed("unknown field in DeviceResource"));
+                                }
+                                Ok(())
+                            })?;
+                            if !got_type {
+                                return Err(malformed("DeviceResource.type is required"));
+                            }
+                            dv.device_type = dev_type;
+                            has_device = true;
                         } else if k == b"status" {
                             if !rr.eat_null()? {
                                 let mut t = [0u8; 24];
                                 dv.status = match rr.parse_key(&mut t)? {
                                     b"active" => 0,
                                     b"completed" => 1,
-                                    b"entered-in-error" => 2,
-                                    b"intended" => 3,
-                                    b"stopped" => 4,
-                                    b"on-hold" => 5,
-                                    _ => return Err(malformed("invalid device.status")),
+                                    b"intended" => 2,
+                                    b"stopped" => 3,
+                                    b"on-hold" => 4,
+                                    _ => return Err(malformed("invalid MedicalDevice.status")),
                                 };
                             }
-                        } else if k == b"start" {
-                            dv.start = parse_opt_date(rr, m, &mut pool)?;
+                        } else if k == b"timingDateTime" {
+                            if !rr.eat_null()? {
+                                let d = parse_opt_date(rr, m, &mut pool)?;
+                                if d.kind != 0 {
+                                    dv.timing.kind = 1;
+                                    dv.timing.dt = d;
+                                    has_dt = true;
+                                }
+                            }
+                        } else if k == b"timingPeriod" {
+                            if !rr.eat_null()? {
+                                dv.timing.kind = 2;
+                                dv.timing.period = parse_period(rr, m, &mut pool)?;
+                                has_per = true;
+                            }
                         } else {
                             return Err(malformed("unknown field in MedicalDevice"));
                         }
                         Ok(())
                     })?;
-                    if !has_code {
-                        return Err(malformed("MedicalDevice.code is required"));
+                    if !has_device {
+                        return Err(malformed("MedicalDevice.device is required"));
+                    }
+                    if has_dt && has_per {
+                        return Err(malformed(
+                            "MedicalDevice timingDateTime and timingPeriod are mutually exclusive",
+                        ));
                     }
                     devices.push(m, dv)
                 })?;
@@ -762,7 +1514,14 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                     if social_history.n >= MAX_SOCIAL {
                         return Err(limit("too many socialHistory entries"));
                     }
-                    let obs = parse_result_obs(ar, m, &mut pool, &mut codings, false)?;
+                    let obs = parse_result_obs(
+                        ar,
+                        m,
+                        &mut pool,
+                        &mut codings,
+                        &mut components,
+                        ObsSection::SocialHistory,
+                    )?;
                     social_history.push(m, obs)
                 })?;
             }
@@ -773,7 +1532,14 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                     if pregnancy.n >= MAX_PREGNANCY {
                         return Err(limit("too many pregnancy entries"));
                     }
-                    let obs = parse_result_obs(ar, m, &mut pool, &mut codings, false)?;
+                    let obs = parse_result_obs(
+                        ar,
+                        m,
+                        &mut pool,
+                        &mut codings,
+                        &mut components,
+                        ObsSection::Pregnancy,
+                    )?;
                     pregnancy.push(m, obs)
                 })?;
             }
@@ -785,11 +1551,15 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                         return Err(limit("too many advanceDirectives"));
                     }
                     let mut ad = AdvanceDirective::default();
-                    let mut has_code = false;
+                    let mut has_cat = false;
                     ar.read_object(|rr, k| {
-                        if k == b"code" {
-                            ad.code = parse_cc(rr, m, &mut pool, &mut codings)?;
-                            has_code = true;
+                        if k == b"category" {
+                            ad.category = read_singleton_array(
+                                rr,
+                                "AdvanceDirective.category must have exactly 1 entry",
+                                |cr| parse_cc(cr, m, &mut pool, &mut codings),
+                            )?;
+                            has_cat = true;
                         } else if k == b"status" {
                             if !rr.eat_null()? {
                                 let mut t = [0u8; 24];
@@ -799,27 +1569,23 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                                     b"proposed" => 2,
                                     b"rejected" => 3,
                                     b"inactive" => 4,
-                                    b"entered-in-error" => 5,
-                                    _ => return Err(malformed("invalid advanceDirective.status")),
+                                    _ => return Err(malformed("invalid AdvanceDirective.status")),
                                 };
                             }
-                        } else if k == b"date" {
-                            ad.date = parse_opt_date(rr, m, &mut pool)?;
-                        } else if k == b"note" {
+                        } else if k == b"dateTime" {
+                            ad.date_time = parse_opt_date(rr, m, &mut pool)?;
+                        } else if k == b"policyRule" {
                             if !rr.eat_null()? {
-                                let s = rr.parse_str(m, &mut pool, MAX_STR_LEN)?;
-                                if !s.is_empty() {
-                                    ad.has_note = true;
-                                    ad.note = s;
-                                }
+                                ad.policy_rule = parse_cc(rr, m, &mut pool, &mut codings)?;
+                                ad.has_policy_rule = true;
                             }
                         } else {
                             return Err(malformed("unknown field in AdvanceDirective"));
                         }
                         Ok(())
                     })?;
-                    if !has_code {
-                        return Err(malformed("AdvanceDirective.code is required"));
+                    if !has_cat {
+                        return Err(malformed("AdvanceDirective.category is required"));
                     }
                     advance_directives.push(m, ad)
                 })?;
@@ -837,18 +1603,10 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                         if k == b"code" {
                             fl.code = parse_cc(rr, m, &mut pool, &mut codings)?;
                             has_code = true;
-                        } else if k == b"status" {
+                        } else if k == b"period" {
                             if !rr.eat_null()? {
-                                let mut t = [0u8; 24];
-                                fl.status = match rr.parse_key(&mut t)? {
-                                    b"active" => 0,
-                                    b"inactive" => 1,
-                                    b"entered-in-error" => 2,
-                                    _ => return Err(malformed("invalid alert.status")),
-                                };
+                                fl.period = parse_period(rr, m, &mut pool)?;
                             }
-                        } else if k == b"start" {
-                            fl.start = parse_opt_date(rr, m, &mut pool)?;
                         } else {
                             return Err(malformed("unknown field in Alert"));
                         }
@@ -873,16 +1631,36 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
     if any_clinical && (!has_patient || !has_author || !has_date) {
         return Err(malformed("clinical IPS requires patient, author, and date"));
     }
+    if has_er_allergies && allergies.n > 0 {
+        return Err(malformed("emptyReasons.allergies cannot be set when allergies is non-empty"));
+    }
+    if has_er_medications && medications.n > 0 {
+        return Err(malformed(
+            "emptyReasons.medications cannot be set when medications is non-empty",
+        ));
+    }
+    if has_er_problems && problems.n > 0 {
+        return Err(malformed("emptyReasons.problems cannot be set when problems is non-empty"));
+    }
 
     Ok(Model {
         pool,
         codings,
         givens,
+        components,
         has_clinical: any_clinical,
+        has_bundle_identifier,
+        has_bundle_identifier_system,
+        bundle_identifier_system,
+        bundle_identifier_value,
+        timestamp,
         patient,
         author,
         custodian,
         date,
+        empty_reason_allergies,
+        empty_reason_medications,
+        empty_reason_problems,
         problems,
         allergies,
         medications,

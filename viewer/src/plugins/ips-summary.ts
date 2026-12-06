@@ -11,12 +11,24 @@ import { bundleResources, codingsOf, esc, pluginCssFor, profilesOf } from "./sha
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
 export function scoreIps(bundle: any): number {
-  if (profilesOf(bundle).some((p) => p.includes("hl7.org/fhir/uv/ips"))) return 100;
+  if (
+    profilesOf(bundle).some(
+      (p) => p.includes("hl7.org/fhir/uv/ips") || p.includes("shc2-ips-bundle"),
+    )
+  ) {
+    return 100;
+  }
   const resources = bundleResources(bundle);
   let hasIpsComposition = false;
   for (const r of resources) {
     if (r.resourceType === "Composition") {
-      if (profilesOf(r).some((p) => p.includes("hl7.org/fhir/uv/ips"))) return 100;
+      if (
+        profilesOf(r).some(
+          (p) => p.includes("hl7.org/fhir/uv/ips") || p.includes("shc2-ips-composition"),
+        )
+      ) {
+        return 100;
+      }
       if (codingsOf(r.type).some((c) => c.code === "60591-5")) hasIpsComposition = true;
     }
   }
@@ -32,9 +44,11 @@ interface CodedLabel {
 
 interface AllergyRec {
   substance: CodedLabel;
+  type: string;
   category: string;
   criticality: string;
   clinicalStatus: string;
+  verificationStatus: string;
   reactions: { text: string; severity: string }[];
   onset: string;
   note: string;
@@ -46,24 +60,31 @@ interface ProblemRec {
   verificationStatus: string;
   severity: string;
   onset: string;
+  abatement: string;
+  recordedDate: string;
   note: string;
 }
 
 interface MedRec {
+  resourceType: "MedicationStatement" | "MedicationRequest";
   medication: CodedLabel;
   doseForm: string;
   status: string;
+  intent: string;
   dose: string;
   route: string;
   frequency: string;
+  asNeeded: boolean;
   start: string;
   note: string;
 }
 
 interface ResultRec {
   test: CodedLabel;
-  category: "vital-signs" | "laboratory" | "other";
+  category: "vital-signs" | "laboratory" | "imaging" | "social-history" | "exam" | "other";
+  status: string;
   value: string;
+  referenceRange: string;
   interpCode: string;
   interpLabel: string;
   date: string;
@@ -109,6 +130,11 @@ interface DeviceRec {
   start: string;
 }
 
+interface EmptySectionReason {
+  code: string;
+  label: string;
+}
+
 interface IpsModel {
   title: string;
   date: string;
@@ -130,7 +156,7 @@ interface IpsModel {
   immunizations: ImmRec[];
   procedures: ProcRec[];
   devices: DeviceRec[];
-  emptyReasons: Record<string, string>;
+  emptyReasons: Record<string, EmptySectionReason>;
 }
 
 const countFmt = new Intl.NumberFormat("en-US");
@@ -185,6 +211,112 @@ function formatUnit(unit: string): string {
     .replace("mL/min/{1.73_m2}", "mL/min/1.73m²")
     .replace(/^ug$/i, "µg")
     .replace(/^ug\//i, "µg/");
+}
+
+function formatQuantityValue(q: any): string {
+  if (!q || q.value == null) return "";
+  const comp = typeof q.comparator === "string" && q.comparator.trim() ? `${q.comparator.trim()} ` : "";
+  const unit = formatUnit(String(q.unit ?? q.code ?? ""));
+  return `${comp}${q.value}${unit ? ` ${unit}` : ""}`.trim();
+}
+
+function formatReferenceRange(raw: any): string {
+  const rr = Array.isArray(raw) ? raw[0] : null;
+  if (!rr) return "";
+  const lowVal = rr.low?.value != null ? String(rr.low.value) : "";
+  const highVal = rr.high?.value != null ? String(rr.high.value) : "";
+  const lowUnit = formatUnit(String(rr.low?.unit ?? rr.low?.code ?? ""));
+  const highUnit = formatUnit(String(rr.high?.unit ?? rr.high?.code ?? ""));
+  let bounds = "";
+  if (lowVal && highVal) {
+    bounds = lowUnit && lowUnit === highUnit
+      ? `${lowVal}–${highVal} ${lowUnit}`
+      : `${lowVal}${lowUnit ? ` ${lowUnit}` : ""}–${highVal}${highUnit ? ` ${highUnit}` : ""}`;
+  } else if (lowVal) {
+    bounds = `≥ ${lowVal}${lowUnit ? ` ${lowUnit}` : ""}`;
+  } else if (highVal) {
+    bounds = `≤ ${highVal}${highUnit ? ` ${highUnit}` : ""}`;
+  }
+  const text = typeof rr.text === "string" ? rr.text.trim() : "";
+  if (text && bounds && !text.includes(bounds)) return `ref ${bounds} (${text})`;
+  if (text) return `ref ${text}`;
+  if (bounds) return `ref ${bounds}`;
+  return "";
+}
+
+function formatObsComponents(components: any[]): { value: string; interp?: any } {
+  let sys: { val: string; unit: string } | null = null;
+  let dia: { val: string; unit: string } | null = null;
+  const others: string[] = [];
+  let firstInterp: any;
+
+  for (const c of components) {
+    if (!c) continue;
+    if (!firstInterp && c.interpretation?.[0]?.coding?.[0]) {
+      firstInterp = c.interpretation[0].coding[0];
+    }
+    const codings = Array.isArray(c.code?.coding) ? c.code.coding : [];
+    const isSys = codings.some((x: any) => x?.code === "8480-6");
+    const isDia = codings.some((x: any) => x?.code === "8462-4");
+    if ((isSys || isDia) && c.valueQuantity?.value != null) {
+      const comp = typeof c.valueQuantity.comparator === "string" ? c.valueQuantity.comparator.trim() : "";
+      const val = `${comp}${c.valueQuantity.value}`;
+      const unit = formatUnit(String(c.valueQuantity.unit ?? c.valueQuantity.code ?? ""));
+      if (isSys && !sys) {
+        sys = { val, unit };
+        continue;
+      }
+      if (isDia && !dia) {
+        dia = { val, unit };
+        continue;
+      }
+    }
+
+    const label = extractCoded(c.code, "").display;
+    let valStr = "";
+    if (c.valueQuantity?.value != null) {
+      valStr = formatQuantityValue(c.valueQuantity);
+    } else if (c.valueCodeableConcept) {
+      valStr = extractCoded(c.valueCodeableConcept, "").display;
+    } else if (c.valueString != null) {
+      valStr = String(c.valueString);
+    }
+    if (valStr) others.push(label ? `${label}: ${valStr}` : valStr);
+  }
+
+  const parts: string[] = [];
+  if (sys && dia) {
+    const unit = sys.unit || dia.unit;
+    parts.push(unit ? `${sys.val}/${dia.val} ${unit}` : `${sys.val}/${dia.val}`);
+  } else {
+    if (sys) parts.push(`Systolic: ${sys.val}${sys.unit ? ` ${sys.unit}` : ""}`);
+    if (dia) parts.push(`Diastolic: ${dia.val}${dia.unit ? ` ${dia.unit}` : ""}`);
+  }
+  parts.push(...others);
+  return { value: parts.length ? parts.join("; ") : "—", interp: firstInterp };
+}
+
+function emptyReasonDisplay(code: string, fallbackDiv: string, itemLabel: string): EmptySectionReason {
+  switch (code) {
+    case "unavailable":
+      return { code, label: fallbackDiv || `Unavailable — no ${itemLabel} information available` };
+    case "notasked":
+      return { code, label: fallbackDiv || `Not Asked — patient not asked about ${itemLabel}` };
+    case "closed":
+      return { code, label: fallbackDiv || `Closed — ${itemLabel} list closed` };
+    case "nilknown":
+      return { code, label: fallbackDiv || `No known ${itemLabel}` };
+    default:
+      return { code: code || "nilknown", label: fallbackDiv || `No known ${itemLabel}` };
+  }
+}
+
+function emptyReasonKpiText(reason: EmptySectionReason | undefined, defaultText: string): string {
+  if (!reason) return defaultText;
+  if (reason.code === "unavailable") return "Unavailable";
+  if (reason.code === "notasked") return "Not Asked";
+  if (reason.code === "closed") return "Closed";
+  return defaultText;
 }
 
 function formatOrg(o: any): string {
@@ -251,13 +383,20 @@ function parseBundle(bundle: any): IpsModel {
     : formatOrg(resources.find((r) => r.resourceType === "Organization"));
   const custodianOrg = resolveRef(comp?.custodian?.reference);
 
-  const emptyReasons: Record<string, string> = {};
+  const emptyReasons: Record<string, EmptySectionReason> = {};
+  const sectionItemLabels: Record<string, string> = {
+    "48765-2": "allergies",
+    "10160-0": "medications",
+    "11450-4": "problems",
+  };
   if (Array.isArray(comp?.section)) {
     for (const sec of comp.section) {
-      const code = String(sec?.code?.coding?.[0]?.code ?? "");
-      if (code && sec?.emptyReason) {
+      const secCode = String(sec?.code?.coding?.[0]?.code ?? "");
+      if (secCode && sec?.emptyReason) {
+        const erCode = String(sec.emptyReason.coding?.[0]?.code ?? "").toLowerCase();
         const divText = typeof sec.text?.div === "string" ? sec.text.div.replace(/<[^>]+>/g, "").trim() : "";
-        emptyReasons[code] = divText || String(sec.emptyReason.coding?.[0]?.display ?? "None known");
+        const itemLabel = sectionItemLabels[secCode] || "items";
+        emptyReasons[secCode] = emptyReasonDisplay(erCode, divText, itemLabel);
       }
     }
   }
@@ -283,7 +422,11 @@ function parseBundle(bundle: any): IpsModel {
   const allergyResources = resources.filter((r) => r.resourceType === "AllergyIntolerance");
   const absentAllergyRes = allergyResources.find(isAbsentAllergy);
   if (absentAllergyRes && !emptyReasons["48765-2"]) {
-    emptyReasons["48765-2"] = extractCoded(absentAllergyRes.code, "No information about allergies").display;
+    const absCode = String(absentAllergyRes.code?.coding?.[0]?.code ?? "");
+    const absLabel = extractCoded(absentAllergyRes.code, "No information about allergies").display;
+    const inferred =
+      absCode === "no-allergy-info" ? "unavailable" : absCode === "1631000175102" ? "notasked" : "nilknown";
+    emptyReasons["48765-2"] = { code: inferred, label: absLabel };
   }
   const allergies: AllergyRec[] = allergyResources
     .filter((r) => !isAbsentAllergy(r))
@@ -297,9 +440,11 @@ function parseBundle(bundle: any): IpsModel {
       }).filter((rx: any) => rx.text || rx.severity);
       return {
         substance: extractCoded(r.code, "Allergen"),
+        type: String(r.type ?? ""),
         category: Array.isArray(r.category) ? r.category.join(", ") : "",
         criticality: String(r.criticality ?? ""),
         clinicalStatus: String(r.clinicalStatus?.coding?.[0]?.code ?? r.clinicalStatus?.text ?? ""),
+        verificationStatus: String(r.verificationStatus?.coding?.[0]?.code ?? ""),
         reactions,
         onset: String(r.onsetDateTime ?? r.recordedDate ?? ""),
         note: extractNotes(r),
@@ -315,58 +460,80 @@ function parseBundle(bundle: any): IpsModel {
       verificationStatus: String(r.verificationStatus?.coding?.[0]?.code ?? ""),
       severity: extractCoded(r.severity, "").display,
       onset: String(r.onsetDateTime ?? r.onsetPeriod?.start ?? ""),
+      abatement: String(r.abatementDateTime ?? r.abatementPeriod?.start ?? ""),
+      recordedDate: String(r.recordedDate ?? ""),
       note: extractNotes(r),
     }));
 
-  // Medications
+  // Medications (MedicationStatement + MedicationRequest, resolving top-level or contained Medication)
   const medications: MedRec[] = resources
-    .filter((r) => r.resourceType === "MedicationStatement")
+    .filter((r) => r.resourceType === "MedicationStatement" || r.resourceType === "MedicationRequest")
     .map((r) => {
+      const isRequest = r.resourceType === "MedicationRequest";
       let medConcept = r.medicationCodeableConcept;
       let doseForm = "";
       if (!medConcept && r.medicationReference?.reference) {
         const ref = String(r.medicationReference.reference);
-        const contained = ref.startsWith("#") && Array.isArray(r.contained)
+        const resolvedMed = ref.startsWith("#") && Array.isArray(r.contained)
           ? r.contained.find((c: any) => c?.id === ref.slice(1))
           : resolveRef(ref);
-        if (contained) {
-          medConcept = contained.code;
-          if (contained.form) doseForm = extractCoded(contained.form, "").display;
+        if (resolvedMed) {
+          medConcept = resolvedMed.code;
+          if (resolvedMed.form) doseForm = extractCoded(resolvedMed.form, "").display;
         }
       }
-      const d0 = Array.isArray(r.dosage) ? r.dosage[0] : null;
+      const dosageArr = isRequest ? r.dosageInstruction : r.dosage;
+      const d0 = Array.isArray(dosageArr) ? dosageArr[0] : null;
       const dq = d0?.doseAndRate?.[0]?.doseQuantity;
-      const dose = dq && dq.value != null
-        ? `${dq.value} ${formatUnit(String(dq.unit ?? dq.code ?? ""))}`.trim()
-        : "";
+      const dose = dq && dq.value != null ? formatQuantityValue(dq) : "";
       const route = d0?.route ? extractCoded(d0.route, "").display : "";
       const frequency = d0?.text ? String(d0.text) : "";
-      const start = String(r.effectivePeriod?.start ?? r.effectiveDateTime ?? "");
+      const asNeeded = d0?.asNeededBoolean === true;
+      const start = String(
+        isRequest
+          ? r.authoredOn ?? ""
+          : r.effectivePeriod?.start ?? r.effectiveDateTime ?? "",
+      );
       const note = extractNotes(r);
       return {
+        resourceType: isRequest ? "MedicationRequest" : "MedicationStatement",
         medication: extractCoded(medConcept, "Medication"),
         doseForm,
         status: String(r.status ?? ""),
+        intent: isRequest ? String(r.intent ?? "") : "",
         dose,
         route,
         frequency,
+        asNeeded,
         start,
         note,
       };
     });
 
-  // Observations (Results & Vitals + Blood Group extraction), sorted newest first
+  // Observations (Results, Vitals, Social History, Pregnancy + Blood Group extraction), sorted newest first
   let bloodGroup = "";
   const results: ResultRec[] = resources
     .filter((r) => r.resourceType === "Observation")
     .map((r) => {
       const test = extractCoded(r.code, "Observation");
       const catCode = String(r.category?.[0]?.coding?.[0]?.code ?? "");
-      const category: ResultRec["category"] = catCode === "vital-signs" ? "vital-signs" : catCode === "laboratory" ? "laboratory" : "other";
+      const category: ResultRec["category"] =
+        catCode === "vital-signs"
+          ? "vital-signs"
+          : catCode === "laboratory"
+            ? "laboratory"
+            : catCode === "imaging"
+              ? "imaging"
+              : catCode === "social-history"
+                ? "social-history"
+                : catCode === "exam"
+                  ? "exam"
+                  : "other";
 
       let value = "—";
+      let compInterp: any;
       if (r.valueQuantity && r.valueQuantity.value != null) {
-        value = `${r.valueQuantity.value} ${formatUnit(String(r.valueQuantity.unit ?? r.valueQuantity.code ?? ""))}`.trim();
+        value = formatQuantityValue(r.valueQuantity);
       } else if (r.valueCodeableConcept) {
         value = extractCoded(r.valueCodeableConcept, "—").display;
       } else if (r.valueString != null) {
@@ -375,9 +542,13 @@ function parseBundle(bundle: any): IpsModel {
         value = r.valueBoolean ? "Yes" : "No";
       } else if (r.valueDateTime) {
         value = String(r.valueDateTime);
+      } else if (Array.isArray(r.component) && r.component.length > 0) {
+        const compRes = formatObsComponents(r.component);
+        value = compRes.value;
+        compInterp = compRes.interp;
       }
 
-      const rawInterp = r.interpretation?.[0]?.coding?.[0];
+      const rawInterp = r.interpretation?.[0]?.coding?.[0] ?? compInterp;
       const { code: interpCode, label: interpLabel } = rawInterp
         ? interpDisplay(String(rawInterp.code ?? ""), String(rawInterp.display ?? ""))
         : { code: "", label: "" };
@@ -390,7 +561,9 @@ function parseBundle(bundle: any): IpsModel {
       return {
         test,
         category,
+        status: String(r.status ?? ""),
         value,
+        referenceRange: formatReferenceRange(r.referenceRange),
         interpCode,
         interpLabel,
         date: String(r.effectiveDateTime ?? r.effectivePeriod?.start ?? ""),
@@ -533,23 +706,38 @@ function renderSafetyStrip(m: IpsModel): string {
 
   // High-visibility Allergies Alert Banner
   let allergyBanner: string;
-  if (!m.allergies.length) {
-    const reason = m.emptyReasons["48765-2"] || "No known allergies";
-    allergyBanner = `<div class="ips-allergy-clear" role="status">
-  <span class="ips-clear-pill">✓ ALLERGIES</span>
-  <strong>${esc(reason)}</strong>
+  const activeBannerAllergies = m.allergies.filter((a) => a.verificationStatus.toLowerCase() !== "refuted");
+  if (!activeBannerAllergies.length) {
+    const emptyInfo = m.emptyReasons["48765-2"];
+    const isUnknownReason =
+      emptyInfo && (emptyInfo.code === "unavailable" || emptyInfo.code === "notasked" || emptyInfo.code === "closed");
+    const reasonText =
+      emptyInfo?.label || (m.allergies.length > 0 ? "Only refuted allergies recorded" : "No known allergies");
+    if (isUnknownReason) {
+      allergyBanner = `<div class="ips-allergy-unknown" role="status">
+  <span class="ips-unknown-pill">? ALLERGIES</span>
+  <strong>${esc(reasonText)}</strong>
 </div>`;
+    } else {
+      allergyBanner = `<div class="ips-allergy-clear" role="status">
+  <span class="ips-clear-pill">✓ ALLERGIES</span>
+  <strong>${esc(reasonText)}</strong>
+</div>`;
+    }
   } else {
-    const sorted = [...m.allergies].sort((a, b) => (a.criticality === "high" ? 0 : 1) - (b.criticality === "high" ? 0 : 1));
+    const sorted = [...activeBannerAllergies].sort(
+      (a, b) => (a.criticality === "high" ? 0 : 1) - (b.criticality === "high" ? 0 : 1),
+    );
     const hasHigh = sorted.some((a) => a.criticality === "high");
     const items = sorted.map((a) => {
       const rxText = a.reactions.map((rx) => rx.severity ? `${rx.text} (${rx.severity})` : rx.text).filter(Boolean).join(", ");
       const isHigh = a.criticality === "high";
-      return `<li class="${isHigh ? "ips-al-hi" : "ips-al-lo"}">${isHigh ? `<span class="ips-crit-hi">HIGH</span> ` : ""}<strong>${esc(a.substance.display)}</strong>${rxText ? ` — ${esc(rxText)}` : ""}</li>`;
+      const unconfTag = a.verificationStatus === "unconfirmed" ? " (unconfirmed)" : "";
+      return `<li class="${isHigh ? "ips-al-hi" : "ips-al-lo"}">${isHigh ? `<span class="ips-crit-hi">HIGH</span> ` : ""}<strong>${esc(a.substance.display)}</strong>${unconfTag ? esc(unconfTag) : ""}${rxText ? ` — ${esc(rxText)}` : ""}</li>`;
     }).join("");
     allergyBanner = `<div class="ips-allergy-alert${hasHigh ? " ips-allergy-high" : ""}" role="alert">
   <div class="ips-al-head">
-    <span class="ips-al-badge">${hasHigh ? "⚠ HIGH-CRITICALITY ALLERGIES" : "⚠ RECORDED ALLERGIES"} (${m.allergies.length})</span>
+    <span class="ips-al-badge">${hasHigh ? "⚠ HIGH-CRITICALITY ALLERGIES" : "⚠ RECORDED ALLERGIES"} (${activeBannerAllergies.length})</span>
   </div>
   <ul class="ips-al-list">${items}</ul>
 </div>`;
@@ -560,7 +748,7 @@ function renderSafetyStrip(m: IpsModel): string {
 
 function renderAllergiesSection(m: IpsModel): string {
   if (!m.allergies.length) {
-    const msg = m.emptyReasons["48765-2"] || "No known allergies recorded in this summary.";
+    const msg = m.emptyReasons["48765-2"]?.label || "No known allergies recorded in this summary.";
     return `<section id="ips-allergies">
 <h2>Allergies &amp; Intolerances (0)</h2>
 <div class="notice"><p>${esc(msg)}</p></div>
@@ -570,14 +758,22 @@ function renderAllergiesSection(m: IpsModel): string {
   const rows = m.allergies.map((a) => {
     const critCls = a.criticality === "high" ? "ips-b-high" : a.criticality === "low" ? "ips-b-norm" : "ips-b-muted";
     const critTxt = a.criticality ? a.criticality.toUpperCase() : "—";
+    const typeCat = [a.type ? capFirst(a.type) : "", a.category ? capFirst(a.category) : ""].filter(Boolean).join(" · ") || "—";
+    const verCls = a.verificationStatus === "refuted" ? "ips-b-muted" : a.verificationStatus === "unconfirmed" ? "ips-b-warn" : "ips-b-norm";
+    const statusParts: string[] = [];
+    if (a.clinicalStatus) statusParts.push(esc(capFirst(a.clinicalStatus)));
+    if (a.verificationStatus) {
+      statusParts.push(`<span class="ips-badge ${verCls}">${esc(capFirst(a.verificationStatus))}</span>`);
+    }
+    const statusHtml = statusParts.length ? statusParts.join(" ") : "—";
     const rxHtml = a.reactions.length
       ? a.reactions.map((rx) => `${esc(rx.text)}${rx.severity ? ` <span class="ips-sev-tag ips-sev-${esc(rx.severity)}">${esc(capFirst(rx.severity))}</span>` : ""}`).join("<br>")
       : "—";
     return `<tr>
 <th scope="row"><span class="ips-term">${esc(a.substance.display)}</span><br>${renderCodeChip(a.substance)}</th>
-<td data-label="Category">${esc(a.category ? capFirst(a.category) : "—")}</td>
+<td data-label="Type &amp; category">${esc(typeCat)}</td>
 <td data-label="Criticality"><span class="ips-badge ${critCls}">${esc(critTxt)}</span></td>
-<td data-label="Status">${esc(a.clinicalStatus ? capFirst(a.clinicalStatus) : "—")}</td>
+<td data-label="Status">${statusHtml}</td>
 <td data-label="Reaction &amp; severity">${rxHtml}${a.note ? `<div class="ips-med-note">${esc(a.note)}</div>` : ""}</td>
 <td data-label="Onset" class="mono">${esc(a.onset || "—")}</td>
 </tr>`;
@@ -586,7 +782,7 @@ function renderAllergiesSection(m: IpsModel): string {
   return `<section id="ips-allergies">
 <h2>Allergies &amp; Intolerances (${m.allergies.length})</h2>
 <div class="tablewrap stacks"><table>
-<thead><tr><th>Substance</th><th>Category</th><th>Criticality</th><th>Status</th><th>Reaction &amp; severity</th><th>Onset</th></tr></thead>
+<thead><tr><th>Substance</th><th>Type &amp; category</th><th>Criticality</th><th>Status</th><th>Reaction &amp; severity</th><th>Onset</th></tr></thead>
 <tbody>${rows}</tbody>
 </table></div>
 </section>`;
@@ -594,7 +790,7 @@ function renderAllergiesSection(m: IpsModel): string {
 
 function renderProblemsSection(m: IpsModel): string {
   if (!m.problems.length) {
-    const msg = m.emptyReasons["11450-4"] || "No known active or past problems recorded in this summary.";
+    const msg = m.emptyReasons["11450-4"]?.label || "No known active or past problems recorded in this summary.";
     return `<section id="ips-problems">
 <h2>Active &amp; Past Problems (0)</h2>
 <div class="notice"><p>${esc(msg)}</p></div>
@@ -604,18 +800,27 @@ function renderProblemsSection(m: IpsModel): string {
   const rows = m.problems.map((p) => {
     const st = p.clinicalStatus.toLowerCase();
     const stCls = st === "active" ? "ips-b-brand" : st === "resolved" || st === "inactive" ? "ips-b-muted" : "ips-b-warn";
+    const verBadge =
+      p.verificationStatus && p.verificationStatus !== "confirmed"
+        ? ` <span class="ips-badge ips-b-muted">${esc(capFirst(p.verificationStatus))}</span>`
+        : "";
+    const dateBits: string[] = [];
+    if (p.onset) dateBits.push(esc(p.onset));
+    if (p.abatement) dateBits.push(`<span class="ips-sub-date">Resolved ${esc(p.abatement)}</span>`);
+    if (p.recordedDate) dateBits.push(`<span class="ips-sub-date">Recorded ${esc(p.recordedDate)}</span>`);
+    const dateHtml = dateBits.length ? dateBits.join("<br>") : "—";
     return `<tr>
 <th scope="row"><span class="ips-term">${esc(p.condition.display)}</span><br>${renderCodeChip(p.condition)}${p.note ? `<div class="ips-med-note">${esc(p.note)}</div>` : ""}</th>
-<td data-label="Clinical status"><span class="ips-badge ${stCls}">${esc(p.clinicalStatus ? capFirst(p.clinicalStatus) : "—")}</span></td>
+<td data-label="Clinical status"><span class="ips-badge ${stCls}">${esc(p.clinicalStatus ? capFirst(p.clinicalStatus) : "—")}</span>${verBadge}</td>
 <td data-label="Severity">${esc(p.severity || "—")}</td>
-<td data-label="Onset" class="mono">${esc(p.onset || "—")}</td>
+<td data-label="Dates" class="mono">${dateHtml}</td>
 </tr>`;
   }).join("\n");
 
   return `<section id="ips-problems">
 <h2>Active &amp; Past Problems (${m.problems.length})</h2>
 <div class="tablewrap stacks"><table>
-<thead><tr><th>Problem / diagnosis</th><th>Clinical status</th><th>Severity</th><th>Onset</th></tr></thead>
+<thead><tr><th>Problem / diagnosis</th><th>Clinical status</th><th>Severity</th><th>Onset / Dates</th></tr></thead>
 <tbody>${rows}</tbody>
 </table></div>
 </section>`;
@@ -623,7 +828,7 @@ function renderProblemsSection(m: IpsModel): string {
 
 function renderMedsSection(m: IpsModel): string {
   if (!m.medications.length) {
-    const msg = m.emptyReasons["10160-0"] || "No known medications recorded in this summary.";
+    const msg = m.emptyReasons["10160-0"]?.label || "No known medications recorded in this summary.";
     return `<section id="ips-meds">
 <h2>Medication Summary (0)</h2>
 <div class="notice"><p>${esc(msg)}</p></div>
@@ -633,21 +838,26 @@ function renderMedsSection(m: IpsModel): string {
   const rows = m.medications.map((med) => {
     const st = med.status.toLowerCase();
     const stCls = st === "active" ? "ips-b-brand" : "ips-b-muted";
-    const doseFreq = [med.dose, med.frequency].filter(Boolean).join(" · ") || "—";
+    const intentTag =
+      med.resourceType === "MedicationRequest"
+        ? ` <span class="ips-cat ips-cat-plan">${esc(med.intent ? capFirst(med.intent) : "Order")}</span>`
+        : "";
+    const prnTag = med.asNeeded && !/\b(prn|as needed)\b/i.test(med.frequency) ? "PRN" : "";
+    const doseFreq = [med.dose, med.frequency, prnTag].filter(Boolean).join(" · ") || "—";
     const routeForm = [med.route, med.doseForm].filter(Boolean).join(" · ") || "—";
     return `<tr>
-<th scope="row"><span class="ips-term">${esc(med.medication.display)}</span><br>${renderCodeChip(med.medication)}</th>
+<th scope="row"><span class="ips-term">${esc(med.medication.display)}</span>${intentTag}<br>${renderCodeChip(med.medication)}</th>
 <td data-label="Status"><span class="ips-badge ${stCls}">${esc(med.status ? capFirst(med.status) : "—")}</span></td>
 <td data-label="Dose &amp; frequency"><strong>${esc(doseFreq)}</strong>${med.note ? `<div class="ips-med-note">${esc(med.note)}</div>` : ""}</td>
 <td data-label="Route &amp; form">${esc(routeForm)}</td>
-<td data-label="Start date" class="mono">${esc(med.start || "—")}</td>
+<td data-label="Start / authored" class="mono">${esc(med.start || "—")}</td>
 </tr>`;
   }).join("\n");
 
   return `<section id="ips-meds">
 <h2>Medication Summary (${m.medications.length})</h2>
 <div class="tablewrap stacks"><table>
-<thead><tr><th>Medication</th><th>Status</th><th>Dose &amp; frequency</th><th>Route &amp; form</th><th>Start date</th></tr></thead>
+<thead><tr><th>Medication</th><th>Status</th><th>Dose &amp; frequency</th><th>Route &amp; form</th><th>Start / authored</th></tr></thead>
 <tbody>${rows}</tbody>
 </table></div>
 </section>`;
@@ -657,11 +867,22 @@ function renderResultsSection(m: IpsModel): string {
   if (!m.results.length) return "";
 
   const rows = m.results.map((r) => {
-    const catChip = r.category === "vital-signs"
-      ? `<span class="ips-cat ips-cat-vital">Vital</span>`
-      : r.category === "laboratory"
-      ? `<span class="ips-cat ips-cat-lab">Lab</span>`
-      : "";
+    const catChip =
+      r.category === "vital-signs"
+        ? `<span class="ips-cat ips-cat-vital">Vital</span>`
+        : r.category === "laboratory"
+          ? `<span class="ips-cat ips-cat-lab">Lab</span>`
+          : r.category === "imaging"
+            ? `<span class="ips-cat ips-cat-rep">Imaging</span>`
+            : r.category === "social-history"
+              ? `<span class="ips-cat ips-cat-plan">Social</span>`
+              : r.category === "exam"
+                ? `<span class="ips-cat ips-cat-vital">Obstetric</span>`
+                : "";
+    const statusChip =
+      r.status && r.status !== "final"
+        ? ` <span class="ips-badge ips-b-warn">${esc(capFirst(r.status))}</span>`
+        : "";
 
     let interpHtml = "—";
     if (r.interpCode) {
@@ -674,8 +895,8 @@ function renderResultsSection(m: IpsModel): string {
     }
 
     return `<tr>
-<th scope="row">${catChip} <span class="ips-term">${esc(r.test.display)}</span><br>${renderCodeChip(r.test)}</th>
-<td data-label="Result value"><strong class="mono ips-val">${esc(r.value)}</strong></td>
+<th scope="row">${catChip} <span class="ips-term">${esc(r.test.display)}</span>${statusChip}<br>${renderCodeChip(r.test)}</th>
+<td data-label="Result value"><strong class="mono ips-val">${esc(r.value)}</strong>${r.referenceRange ? `<div class="ips-ref-range mono">${esc(r.referenceRange)}</div>` : ""}</td>
 <td data-label="Interpretation">${interpHtml}</td>
 <td data-label="Date" class="mono ips-nowrap">${esc(r.date || "—")}</td>
 </tr>`;
@@ -825,6 +1046,10 @@ const CSS = `
 .ips-crit-hi { display: inline-block; padding: 0 6px; border-radius: 3px; background: #991b1b; color: #fff; font-size: 0.68rem; font-weight: 800; vertical-align: middle; }
 .ips-allergy-clear { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border: 1.5px solid #0f766e; border-left: 5px solid #0f766e; border-radius: var(--radius-md); background: #f0fdfa; color: #115e59; font-size: var(--fs-sm); margin: var(--space-3) 0; }
 .ips-clear-pill { display: inline-block; padding: 1px 8px; border-radius: var(--radius-pill); background: #115e59; color: #fff; font-size: var(--fs-xs); font-weight: 700; }
+.ips-allergy-unknown { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border: 1.5px solid #b45309; border-left: 5px solid #b45309; border-radius: var(--radius-md); background: #fffbeb; color: #78350f; font-size: var(--fs-sm); margin: var(--space-3) 0; }
+.ips-unknown-pill { display: inline-block; padding: 1px 8px; border-radius: var(--radius-pill); background: #b45309; color: #fff; font-size: var(--fs-xs); font-weight: 700; }
+.ips-ref-range { font-size: 0.72rem; color: var(--fg-3); margin-top: 2px; }
+.ips-sub-date { font-size: 0.72rem; color: var(--fg-2); }
 .ips-kpi-high { border-color: #dc2626; background: #fef2f2; }
 .ips-kpi-high .v { color: #991b1b; }
 .ips-kpi-accent { border-color: var(--brand); background: var(--info-wash); }
@@ -905,17 +1130,17 @@ export const renderIpsSummary: CodecRenderer = (ctx: RenderContext): RenderedVie
 <div class="kpi-tile">
   <span class="k">Problems</span>
   <span class="v">${countFmt.format(m.problems.length)}</span>
-  <span class="d">${m.problems.length ? `${activeProblems} active` : "No known problems"}</span>
+  <span class="d">${m.problems.length ? `${activeProblems} active` : esc(emptyReasonKpiText(m.emptyReasons["11450-4"], "No known problems"))}</span>
 </div>
 <div class="kpi-tile${highAllergies > 0 ? " ips-kpi-high" : ""}">
   <span class="k">Allergies</span>
   <span class="v">${countFmt.format(m.allergies.length)}</span>
-  <span class="d">${highAllergies > 0 ? `${highAllergies} high criticality` : m.allergies.length ? "Recorded sensitivities" : "No known allergies"}</span>
+  <span class="d">${highAllergies > 0 ? `${highAllergies} high criticality` : m.allergies.length ? "Recorded sensitivities" : esc(emptyReasonKpiText(m.emptyReasons["48765-2"], "No known allergies"))}</span>
 </div>
 <div class="kpi-tile">
   <span class="k">Medications</span>
   <span class="v">${countFmt.format(m.medications.length)}</span>
-  <span class="d">${m.medications.length ? `${activeMeds} active` : "No known medications"}</span>
+  <span class="d">${m.medications.length ? `${activeMeds} active` : esc(emptyReasonKpiText(m.emptyReasons["10160-0"], "No known medications"))}</span>
 </div>
 <div class="kpi-tile">
   <span class="k">Clinical history</span>

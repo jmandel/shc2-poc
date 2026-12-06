@@ -1,0 +1,779 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-ips-bundle",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle",
+  "version": "0.1.0",
+  "name": "Shc2IpsBundle",
+  "title": "SHC2 IPS Closed Document Bundle",
+  "status": "draft",
+  "description": "Strictly closed derivative of Bundle-uv-ips guaranteeing zero clinicalUnmapped projection through ips-full.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Bundle",
+  "baseDefinition": "http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Bundle",
+        "path": "Bundle",
+        "constraint": [
+          {
+            "key": "shc2-bdl-first-comp",
+            "severity": "error",
+            "human": "First Bundle entry must be the Composition",
+            "expression": "entry.first().resource is Composition",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle"
+          },
+          {
+            "key": "shc2-bdl-unique-fullurl",
+            "severity": "error",
+            "human": "Every Bundle.entry.fullUrl must be unique",
+            "expression": "entry.fullUrl.isDistinct()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle"
+          },
+          {
+            "key": "shc2-bdl-no-contained",
+            "severity": "error",
+            "human": "Contained resources are forbidden; use top-level Bundle entries instead",
+            "expression": "entry.resource.contained.empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle"
+          },
+          {
+            "key": "shc2-bdl-no-ext",
+            "severity": "error",
+            "human": "No modifierExtensions anywhere, and no extensions except data-absent-reason on IPS mandatory-date/performer elements",
+            "expression": "descendants().modifierExtension.empty() and descendants().extension.where(url != 'http://hl7.org/fhir/StructureDefinition/data-absent-reason').empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle"
+          },
+          {
+            "key": "shc2-bdl-refs-resolve",
+            "severity": "error",
+            "human": "Every internal Reference.reference must resolve to an entry in this Bundle (fullUrl or Type/id)",
+            "expression": "entry.resource.descendants().ofType(Reference).reference.all($this in %resource.entry.fullUrl or %resource.entry.where(resource.id.exists() and ($this = resource.type().name + '/' + resource.id)).exists())",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle"
+          },
+          {
+            "key": "shc2-bdl-org-cap",
+            "severity": "error",
+            "human": "At least 1 Organization (author and optional custodian/performer)",
+            "expression": "entry.resource.ofType(Organization).count() >= 1",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle"
+          }
+        ]
+      },
+      {
+        "id": "Bundle.meta.versionId",
+        "path": "Bundle.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.lastUpdated",
+        "path": "Bundle.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.source",
+        "path": "Bundle.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.security",
+        "path": "Bundle.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.tag",
+        "path": "Bundle.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.implicitRules",
+        "path": "Bundle.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.language",
+        "path": "Bundle.language",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.identifier.use",
+        "path": "Bundle.identifier.use",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.identifier.type",
+        "path": "Bundle.identifier.type",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.identifier.system",
+        "path": "Bundle.identifier.system",
+        "min": 1
+      },
+      {
+        "id": "Bundle.identifier.value",
+        "path": "Bundle.identifier.value",
+        "min": 1
+      },
+      {
+        "id": "Bundle.identifier.period",
+        "path": "Bundle.identifier.period",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.identifier.assigner",
+        "path": "Bundle.identifier.assigner",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.total",
+        "path": "Bundle.total",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.link",
+        "path": "Bundle.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry",
+        "path": "Bundle.entry",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "type",
+              "path": "resource"
+            },
+            {
+              "type": "profile",
+              "path": "resource"
+            }
+          ],
+          "rules": "closed"
+        },
+        "min": 3
+      },
+      {
+        "id": "Bundle.entry.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.resource",
+        "path": "Bundle.entry.resource",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry:composition",
+        "path": "Bundle.entry",
+        "sliceName": "composition"
+      },
+      {
+        "id": "Bundle.entry:composition.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:composition.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Composition",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-composition"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:patient",
+        "path": "Bundle.entry",
+        "sliceName": "patient"
+      },
+      {
+        "id": "Bundle.entry:patient.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:patient.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Patient",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:allergyintolerance",
+        "path": "Bundle.entry",
+        "sliceName": "allergyintolerance",
+        "max": "64"
+      },
+      {
+        "id": "Bundle.entry:allergyintolerance.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:allergyintolerance.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "AllergyIntolerance",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-allergy-intolerance"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:careplan",
+        "path": "Bundle.entry",
+        "sliceName": "careplan",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:careplan.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:clinicalimpression",
+        "path": "Bundle.entry",
+        "sliceName": "clinicalimpression",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:clinicalimpression.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:condition",
+        "path": "Bundle.entry",
+        "sliceName": "condition",
+        "max": "64"
+      },
+      {
+        "id": "Bundle.entry:condition.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:condition.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Condition",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-condition"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:consent",
+        "path": "Bundle.entry",
+        "sliceName": "consent",
+        "max": "16"
+      },
+      {
+        "id": "Bundle.entry:consent.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:consent.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Consent",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-consent"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:device",
+        "path": "Bundle.entry",
+        "sliceName": "device",
+        "max": "32"
+      },
+      {
+        "id": "Bundle.entry:device.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:device.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Device",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-device"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:deviceusestatement",
+        "path": "Bundle.entry",
+        "sliceName": "deviceusestatement",
+        "max": "32"
+      },
+      {
+        "id": "Bundle.entry:deviceusestatement.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:deviceusestatement.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "DeviceUseStatement",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-device-use-statement"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:diagnosticreport",
+        "path": "Bundle.entry",
+        "sliceName": "diagnosticreport",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:diagnosticreport.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:documentreference",
+        "path": "Bundle.entry",
+        "sliceName": "documentreference",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:documentreference.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:flag",
+        "path": "Bundle.entry",
+        "sliceName": "flag",
+        "max": "32"
+      },
+      {
+        "id": "Bundle.entry:flag.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:flag.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Flag",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-flag"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:imagingstudy",
+        "path": "Bundle.entry",
+        "sliceName": "imagingstudy",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:imagingstudy.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:immunization",
+        "path": "Bundle.entry",
+        "sliceName": "immunization",
+        "max": "64"
+      },
+      {
+        "id": "Bundle.entry:immunization.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:immunization.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Immunization",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-immunization"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:immunizationrecommendation",
+        "path": "Bundle.entry",
+        "sliceName": "immunizationrecommendation",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:immunizationrecommendation.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:medication",
+        "path": "Bundle.entry",
+        "sliceName": "medication",
+        "max": "64"
+      },
+      {
+        "id": "Bundle.entry:medication.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:medication.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Medication",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:medicationrequest",
+        "path": "Bundle.entry",
+        "sliceName": "medicationrequest",
+        "max": "64"
+      },
+      {
+        "id": "Bundle.entry:medicationrequest.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:medicationrequest.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "MedicationRequest",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-request"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:medicationstatement",
+        "path": "Bundle.entry",
+        "sliceName": "medicationstatement",
+        "max": "64"
+      },
+      {
+        "id": "Bundle.entry:medicationstatement.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:medicationstatement.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "MedicationStatement",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-medication-statement"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:practitioner",
+        "path": "Bundle.entry",
+        "sliceName": "practitioner",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:practitioner.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:practitionerrole",
+        "path": "Bundle.entry",
+        "sliceName": "practitionerrole",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:practitionerrole.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:procedure",
+        "path": "Bundle.entry",
+        "sliceName": "procedure",
+        "max": "64"
+      },
+      {
+        "id": "Bundle.entry:procedure.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:procedure.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Procedure",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-procedure"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:observation-pregnancy-edd",
+        "path": "Bundle.entry",
+        "sliceName": "observation-pregnancy-edd",
+        "max": "32"
+      },
+      {
+        "id": "Bundle.entry:observation-pregnancy-edd.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:observation-pregnancy-edd.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-pregnancy-edd"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:observation-pregnancy-outcome",
+        "path": "Bundle.entry",
+        "sliceName": "observation-pregnancy-outcome",
+        "max": "32"
+      },
+      {
+        "id": "Bundle.entry:observation-pregnancy-outcome.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:observation-pregnancy-outcome.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-pregnancy-outcome"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:observation-pregnancy-status",
+        "path": "Bundle.entry",
+        "sliceName": "observation-pregnancy-status",
+        "max": "32"
+      },
+      {
+        "id": "Bundle.entry:observation-pregnancy-status.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:observation-pregnancy-status.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-pregnancy-status"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:observation-alcohol-use",
+        "path": "Bundle.entry",
+        "sliceName": "observation-alcohol-use",
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:observation-alcohol-use.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:observation-alcohol-use.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-alcohol-use"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:observation-tobacco-use",
+        "path": "Bundle.entry",
+        "sliceName": "observation-tobacco-use",
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:observation-tobacco-use.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:observation-tobacco-use.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-tobacco-use"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:observation-results-laboratory-pathology",
+        "path": "Bundle.entry",
+        "sliceName": "observation-results-laboratory-pathology",
+        "max": "128"
+      },
+      {
+        "id": "Bundle.entry:observation-results-laboratory-pathology.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:observation-results-laboratory-pathology.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-lab"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:observation-results-radiology",
+        "path": "Bundle.entry",
+        "sliceName": "observation-results-radiology",
+        "max": "128"
+      },
+      {
+        "id": "Bundle.entry:observation-results-radiology.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:observation-results-radiology.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-radiology"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:observation-vital-signs",
+        "path": "Bundle.entry",
+        "sliceName": "observation-vital-signs",
+        "max": "64"
+      },
+      {
+        "id": "Bundle.entry:observation-vital-signs.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:observation-vital-signs.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-observation-vital-sign"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:organization",
+        "path": "Bundle.entry",
+        "sliceName": "organization",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry:organization.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:organization.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Organization",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-organization"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:specimen",
+        "path": "Bundle.entry",
+        "sliceName": "specimen",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:specimen.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.signature",
+        "path": "Bundle.signature",
+        "max": "0"
+      }
+    ]
+  }
+}
