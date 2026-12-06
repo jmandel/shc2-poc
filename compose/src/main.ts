@@ -68,6 +68,38 @@ import {
   type QrCode,
   type QrSegment,
 } from "../../src/qr.ts";
+import type { FromBundleProcessor, FromBundleResult } from "../../src/from-bundle.ts";
+import { IPS_FROM_BUNDLE } from "../../codecs/ips-full/from-bundle.ts";
+import { BP_SMBP_FROM_BUNDLE } from "../../codecs/bp-smbp/from-bundle.ts";
+import { CGM_AGP_FROM_BUNDLE } from "../../codecs/cgm-agp/from-bundle.ts";
+
+const FROM_BUNDLE_PROCESSORS: readonly FromBundleProcessor<any>[] = [
+  IPS_FROM_BUNDLE,
+  BP_SMBP_FROM_BUNDLE,
+  CGM_AGP_FROM_BUNDLE,
+];
+
+function detectFromBundleMatch(jsonText: string): { processor: FromBundleProcessor<any>; score: number; parsed: unknown } | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || (parsed as any).resourceType !== "Bundle") return null;
+  let best: { processor: FromBundleProcessor<any>; score: number; parsed: unknown } | null = null;
+  for (const processor of FROM_BUNDLE_PROCESSORS) {
+    try {
+      const score = processor.canProject(parsed);
+      if (score >= 50 && (!best || score > best.score)) {
+        best = { processor, score, parsed };
+      }
+    } catch {
+      // ignore processor check failure on malformed inputs
+    }
+  }
+  return best;
+}
 import { bytesToDigits, SCHEME, toLinkText } from "../../src/transport.ts";
 import {
   decodeMlDsa65PrivateKey,
@@ -585,6 +617,8 @@ interface ComposerState {
   handoffBanner: string | null;
   loadedExternalSample: { codec: string; sample: string; title?: string } | null;
   pendingExternalSample: { codec: string; sample: string; title?: string } | null;
+  projectionResult: FromBundleResult<any> | null;
+  projectedFromFhirJson: string | null;
   openJsonOnMount: boolean;
   output: ComposedOutput | null;
 }
@@ -627,6 +661,8 @@ const state: ComposerState = {
   handoffBanner: null,
   loadedExternalSample: null,
   pendingExternalSample: null,
+  projectionResult: null,
+  projectedFromFhirJson: null,
   openJsonOnMount: false,
   output: null,
 };
@@ -1518,6 +1554,9 @@ function mountShell(): void {
       <p class="preset-desc" id="preset-desc"></p>
       <p class="preset-help-note">Includes the registered baseline <code>fhir-generic</code> codec and all ${DOMAIN_CODEC_COUNT} hash-addressed domain codecs (15 codecs total, including <code>cycle-log</code>) — all supporting live in-browser encoding and embedded links.</p>
 
+      <div id="from-bundle-suggest" class="from-bundle-suggest" hidden></div>
+      <div id="from-bundle-receipt" class="from-bundle-receipt" hidden></div>
+
       <div id="generic-only-controls">
         <label class="check-row" id="rewrite-toggle-wrap">
           <input type="checkbox" id="rewrite-toggle" checked>
@@ -1974,8 +2013,69 @@ function renderDynamicRegions(): void {
   const thinnedCount = state.budgetResult?.appliedSteps.length ?? 0;
   const presetBaseJson = dom ? prettyDomainModel(dom) : gen ? gen.rawJson : "";
   const isPureBudgetThin = thinnedCount > 0 && state.originalJsonText === presetBaseJson;
-  const canReset = Boolean(((gen && !gen.shlinkOnly) || dom) && state.jsonDirty && !isPureBudgetThin);
+  const canReset = Boolean(((gen && !gen.shlinkOnly) || dom) && state.jsonDirty && !isPureBudgetThin && !state.projectionResult);
   resetWrap.hidden = !canReset;
+
+  // IG-aware fromBundle projection suggestion (on Custom FHIR JSON or fhir-generic Bundles) & receipt (after projection)
+  const suggestEl = document.getElementById("from-bundle-suggest")!;
+  const receiptEl = document.getElementById("from-bundle-receipt")!;
+  if (!dom && !isShlOnlyPreset && !state.jsonError) {
+    const match = detectFromBundleMatch(state.originalJsonText || state.jsonText);
+    if (match) {
+      suggestEl.innerHTML =
+        `<div class="from-bundle-suggest-copy">` +
+          `<p class="from-bundle-suggest-title">Detected <strong>${esc(match.processor.igLabel)}</strong> — project to <code>${esc(match.processor.codecName)}</code>?</p>` +
+          `<p class="from-bundle-suggest-desc">Runs <code>codecs/${esc(match.processor.codecName)}/from-bundle.ts</code> locally to build a compact domain model and explicitly report any unmapped clinical items.</p>` +
+        `</div>` +
+        `<button type="button" class="small primary" id="run-from-bundle-btn" data-project-codec="${esc(match.processor.codecName)}">Project to ${esc(match.processor.codecName)} →</button>`;
+      suggestEl.hidden = false;
+    } else {
+      suggestEl.hidden = true;
+    }
+  } else {
+    suggestEl.hidden = true;
+  }
+
+  if (state.projectionResult && dom && dom.codecName === state.projectionResult.codecName) {
+    const pr = state.projectionResult;
+    const unmappedCount = pr.clinicalUnmapped.length;
+    const ignoredCount = pr.structuralIgnored.length;
+    const statusPill =
+      unmappedCount === 0
+        ? `<span class="tag tag-zstd">✓ 0 clinical items unmapped</span>`
+        : `<span class="tag tag-raw">! ${countFmt.format(unmappedCount)} clinical ${unmappedCount === 1 ? "item" : "items"} unmapped</span>`;
+    const unmappedHtml =
+      unmappedCount > 0
+        ? `<ul class="from-bundle-unmapped-list">${pr.clinicalUnmapped
+            .slice(0, 12)
+            .map(
+              (u) =>
+                `<li><code>${esc(u.resourceType)}${u.path ? `.${esc(u.path)}` : ""}</code> — ${esc(u.reason)}${u.summary ? ` <span class="note">(${esc(u.summary)})</span>` : ""}</li>`,
+            )
+            .join("")}${unmappedCount > 12 ? `<li class="note">…and ${countFmt.format(unmappedCount - 12)} more unmapped items.</li>` : ""}</ul>`
+        : "";
+    const ignoredHtml =
+      ignoredCount > 0
+        ? `<details class="from-bundle-ignored"><summary>${countFmt.format(ignoredCount)} structural FHIR ${ignoredCount === 1 ? "item" : "items"} ignored (generated narratives, server meta, re-derived summaries)</summary><ul>${pr.structuralIgnored
+            .slice(0, 15)
+            .map((ig) => `<li><code>${esc(ig.resourceType)}${ig.path ? `.${esc(ig.path)}` : ""}</code> — ${esc(ig.reason)}</li>`)
+            .join("")}${ignoredCount > 15 ? `<li class="note">…and ${countFmt.format(ignoredCount - 15)} more structural items.</li>` : ""}</ul></details>`
+        : "";
+    const backBtn = state.projectedFromFhirJson
+      ? `<button type="button" class="small" id="back-to-fhir-btn">Back to Custom FHIR JSON</button>`
+      : "";
+    receiptEl.innerHTML =
+      `<div class="from-bundle-receipt-head">` +
+        `<div><strong>Projected via <code>${esc(pr.codecName)}/from-bundle.ts</code></strong> <span class="note">(${countFmt.format(pr.mappedEntries)}/${countFmt.format(pr.sourceEntries)} entries mapped)</span></div>` +
+        backBtn +
+      `</div>` +
+      `<div class="from-bundle-receipt-badges">${statusPill}</div>` +
+      unmappedHtml +
+      ignoredHtml;
+    receiptEl.hidden = false;
+  } else {
+    receiptEl.hidden = true;
+  }
   if (dom) {
     resetNote.innerHTML = state.loadedExternalSample
       ? `Loaded <code>${esc(state.loadedExternalSample.sample)}</code> from Viewer — encoding live in browser via <code>${esc(dom.codecName)}.wasm</code> (<code>shc_encode</code>).`
@@ -2384,6 +2484,8 @@ function bindEvents(): void {
     state.handoffBanner = null;
     state.loadedExternalSample = null;
     state.pendingExternalSample = null;
+    state.projectionResult = null;
+    state.projectedFromFhirJson = null;
     state.budgetStepsOpen = false;
     const gen = findGenericPreset(state.presetId);
     const dom = findDomainPreset(state.presetId);
@@ -2454,6 +2556,8 @@ function bindEvents(): void {
     }
     resetBudgetState(false);
     state.loadedExternalSample = null;
+    state.projectionResult = null;
+    state.projectedFromFhirJson = null;
     state.handoffBanner = null;
     state.jsonDirty = false;
     state.jsonError = null;
@@ -2552,6 +2656,62 @@ function bindEvents(): void {
     if (el.closest("#dismiss-handoff-btn")) {
       state.handoffBanner = null;
       renderDynamicRegions();
+      return;
+    }
+
+    const projectBtn = el.closest<HTMLButtonElement>("#run-from-bundle-btn");
+    if (projectBtn) {
+      const targetCodec = projectBtn.dataset.projectCodec;
+      const proc = FROM_BUNDLE_PROCESSORS.find((p) => p.codecName === targetCodec);
+      const domPreset = DOMAIN_PRESETS.find((d) => d.codecName === targetCodec);
+      if (proc && domPreset) {
+        try {
+          const sourceFhir = state.originalJsonText || state.jsonText;
+          const parsed = JSON.parse(sourceFhir);
+          const result = proc.fromBundle(parsed);
+          const pretty = JSON.stringify(result.model, null, 2);
+          state.projectedFromFhirJson = sourceFhir;
+          state.projectionResult = result;
+          state.presetId = domPreset.id;
+          presetSelect.value = domPreset.id;
+          state.originalJsonText = pretty;
+          state.jsonText = pretty;
+          state.jsonDirty = true;
+          state.jsonError = null;
+          state.handoffBanner = null;
+          state.loadedExternalSample = null;
+          jsonEditor.value = pretty;
+          jsonDetails.open = false;
+          if (state.linkMode === "link-only") state.linkMode = "off";
+          maybeSyncDefaultTargetForPreset(domPreset);
+          shlTargetSelect.value = state.shlTargetId;
+          if (!state.shlLabelCustomized) shlLabelInput.value = state.shlLabel;
+          resetBudgetState(false);
+          void recompute();
+        } catch (err) {
+          state.jsonError = `fromBundle projection failed: ${(err as Error).message}`;
+          renderDynamicRegions();
+        }
+      }
+      return;
+    }
+
+    if (el.closest("#back-to-fhir-btn")) {
+      const savedFhir = state.projectedFromFhirJson;
+      if (savedFhir) {
+        state.presetId = CUSTOM_ID;
+        presetSelect.value = CUSTOM_ID;
+        state.originalJsonText = savedFhir;
+        state.jsonText = savedFhir;
+        state.jsonDirty = true;
+        state.jsonError = null;
+        state.projectionResult = null;
+        state.projectedFromFhirJson = null;
+        jsonEditor.value = savedFhir;
+        jsonDetails.open = true;
+        resetBudgetState(false);
+        void recompute();
+      }
       return;
     }
 

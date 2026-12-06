@@ -1039,3 +1039,11 @@ table.items td { overflow-wrap: anywhere; }
 .ev-research-card p { margin: 0; font-size: var(--fs-sm); color: var(--fg-2); }
 .ev-research-card ul { margin: 0; padding-left: 1.15rem; font-size: var(--fs-sm); color: var(--fg-2); line-height: 1.45; }
 .ev-research-card .actions { margin: auto 0 0; padding-top: var(--space-2); }
+
+/* ---------- codec hub QR budget disclosure (site/codecs-page.ts) ---------- */
+.codec-budget-details { margin: var(--space-4) 0 0; }
+.codec-budget-details .codec-budget-body > p.note { margin: 0 0 var(--space-2); }
+.codec-budget-details .tablewrap { margin: var(--space-2) 0 0; }
+.codec-budget-table th[scope="row"] { min-width: 11rem; }
+.budget-pills { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.budget-subsetted { font-family: var(--font-mono); background: #FFF7E0; border-color: #B47B00; color: #6E4900; }

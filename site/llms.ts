@@ -7,7 +7,7 @@
 // measurements/codecs.json, spec/*.md, and docs/*.md so llms.txt cannot drift.
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hex, sha256 } from "../src/host.ts";
 import { capacity } from "./shared/qrfit.ts";
@@ -116,6 +116,17 @@ function buildFieldCheatSheet(schema: SchemaNode): string {
 const fmtBytes = (n: number) =>
   n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)} MB` : n >= 10_000 ? `${Math.round(n / 1000)} KB` : `${n.toLocaleString("en-US")} B`;
 
+function optionalCodecLlmsUrls(name: string): string {
+  const parts: string[] = [];
+  if (existsSync(join(root, "codecs", name, "budget.ts"))) {
+    parts.push(` · Budget: ${SITE}codecs/${name}/budget.ts`);
+  }
+  if (existsSync(join(root, "codecs", name, "from-bundle.ts"))) {
+    parts.push(` · Projection: ${SITE}codecs/${name}/from-bundle.ts`);
+  }
+  return parts.join("");
+}
+
 function buildHashAddressedSection(opts: {
   cycleLog: { sha256: string; bytes: number; moduleBySha256: string; minCard: number; maxCard: number; sampleCount: number };
   extensions: MeasuredExtensionCodec[];
@@ -139,11 +150,11 @@ function buildHashAddressedSection(opts: {
     }),
   ];
   const bullets = [
-    `- **\`cycle-log\` (Menstrual Cycle & Health Log)** — Canonical adaptive range coder + dominant grids + \`shc2-codec-kit::strpool\` spanning up to 10,000 days. WASM (${formatWasmSize(clWasmBytes)}, ${clWasmBytes.toLocaleString("en-US")} B): ${SITE}${cycleLog.moduleBySha256} · Hub: ${SITE}codecs/cycle-log/ · Format: ${SITE}codecs/cycle-log/format/ · Mapping: ${SITE}codecs/cycle-log/mapping/ · Model: ${SITE}codecs/cycle-log/model.d.ts.txt · Schema: ${SITE}codecs/cycle-log/model.schema.json`,
+    `- **\`cycle-log\` (Menstrual Cycle & Health Log)** — Canonical adaptive range coder + dominant grids + \`shc2-codec-kit::strpool\` spanning up to 10,000 days. WASM (${formatWasmSize(clWasmBytes)}, ${clWasmBytes.toLocaleString("en-US")} B): ${SITE}${cycleLog.moduleBySha256} · Hub: ${SITE}codecs/cycle-log/ · Format: ${SITE}codecs/cycle-log/format/ · Mapping: ${SITE}codecs/cycle-log/mapping/ · Model: ${SITE}codecs/cycle-log/model.d.ts.txt · Schema: ${SITE}codecs/cycle-log/model.schema.json${optionalCodecLlmsUrls("cycle-log")}`,
     ...extensions.map((ext) => {
       const m = loadCodecManifest(ext.name);
       const wasmBytes = m?.wasmBytes ?? ext.wasmBytes;
-      return `- **\`${ext.name}\` (${ext.title})** — ${ext.paradigm}. WASM (${formatWasmSize(wasmBytes)}, ${wasmBytes.toLocaleString("en-US")} B): ${SITE}${ext.moduleBySha256} · Hub: ${SITE}codecs/${ext.name}/ · Format: ${SITE}codecs/${ext.name}/format/ · Mapping: ${SITE}codecs/${ext.name}/mapping/ · Model: ${SITE}codecs/${ext.name}/model.d.ts.txt · Schema: ${SITE}codecs/${ext.name}/model.schema.json`;
+      return `- **\`${ext.name}\` (${ext.title})** — ${ext.paradigm}. WASM (${formatWasmSize(wasmBytes)}, ${wasmBytes.toLocaleString("en-US")} B): ${SITE}${ext.moduleBySha256} · Hub: ${SITE}codecs/${ext.name}/ · Format: ${SITE}codecs/${ext.name}/format/ · Mapping: ${SITE}codecs/${ext.name}/mapping/ · Model: ${SITE}codecs/${ext.name}/model.d.ts.txt · Schema: ${SITE}codecs/${ext.name}/model.schema.json${optionalCodecLlmsUrls(ext.name)}`;
     }),
   ];
   return `---
@@ -298,7 +309,7 @@ export function buildLlms(opts: {
   - Size: **${fhirGeneric.bytes.toLocaleString("en-US")} bytes** (${formatWasmSize(fhirGeneric.bytes)}${fgManifest ? `, ${formatWasmSize(fgManifest.brotliBytes)} brotli` : ""}, zero imports, zero floats, max ${fgManifest?.declaredMaxMemoryPages ?? 512} pages)
   - SHA-256: \`${fhirGeneric.sha256}\`
   - Immutable URL by hash: ${SITE}${fhirGeneric.moduleBySha256}
-  - Hub: ${SITE}codecs/fhir-generic/ · Format: ${SITE}codecs/fhir-generic/format/ · Mapping: ${SITE}codecs/fhir-generic/mapping/ · Model: ${SITE}codecs/fhir-generic/model.d.ts.txt · Schema: ${SITE}codecs/fhir-generic/model.schema.json · Dictionary: ${SITE}codecs/fhir-generic/fhir112k.dict
+  - Hub: ${SITE}codecs/fhir-generic/ · Format: ${SITE}codecs/fhir-generic/format/ · Mapping: ${SITE}codecs/fhir-generic/mapping/ · Model: ${SITE}codecs/fhir-generic/model.d.ts.txt · Schema: ${SITE}codecs/fhir-generic/model.schema.json${optionalCodecLlmsUrls("fhir-generic")} · Dictionary: ${SITE}codecs/fhir-generic/fhir112k.dict
   - Interactive browser Compose tool: ${SITE}compose/
 `
     : "";
@@ -388,7 +399,7 @@ ${fhirGenericArtifactBlock}- **\`cycle-log\` WASM (hash-addressed \`0x00 || sha2
   - SHA-256: \`${clSha256}\`
   - Hub: ${SITE}codecs/cycle-log/ · Format: ${SITE}codecs/cycle-log/format/ · Mapping: ${SITE}codecs/cycle-log/mapping/
 - **Browser / Node / Bun helper library (ES module):** ${SITE}lib/shc2.js
-  - Exports: \`bytesToDigits\`, \`digitsToBytes\`, \`cardBytesFromText\`, \`toLinkText\`, \`SCHEME\`, \`pack\`, \`parse\`, \`runCodec\`, \`CodecError\`, \`LIMITS\`, \`encodeQr\`, \`qrToSvg\`
+  - Exports: \`bytesToDigits\`, \`digitsToBytes\`, \`cardBytesFromText\`, \`toLinkText\`, \`SCHEME\`, \`pack\`, \`parse\`, \`runCodec\`, \`CodecError\`, \`LIMITS\`, \`encodeQr\`, \`qrToSvg\`, \`fitToBudget\`, \`evaluateBudgetSteps\`, \`measureCardQrVersion\`, \`BUDGET_LOSS_RANK\`
 - **Registry JSON (1 pinned baseline codec, \`fhir-generic\` id \`${fgId}\`):** ${SITE}registry.json
 - **Normative Input Model for \`cycle-log\` (TypeScript):** ${SITE}codecs/cycle-log/model.d.ts.txt
 - **Derived JSON Schemas (2020-12, all ${totalCodecCount} codecs):** ${SITE}codecs/<name>/model.schema.json (e.g., ${SITE}codecs/cycle-log/model.schema.json, ${SITE}codecs/fhir-generic/model.schema.json)

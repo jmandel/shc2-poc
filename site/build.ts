@@ -56,6 +56,13 @@ const write = (path: string, data: string | Uint8Array) => {
   writeFileSync(join(out, path), data);
 };
 
+const publishOptionalCodecFiles = (name: string) => {
+  for (const file of ["budget.ts", "from-bundle.ts"] as const) {
+    const src = join(root, "codecs", name, file);
+    if (existsSync(src)) write(`codecs/${name}/${file}`, readFileSync(src, "utf8"));
+  }
+};
+
 for (const pkg of ["viewer", "compose", "lab", "explain", "import"]) {
   const built = Bun.spawnSync(["bun", "build.ts"], { cwd: join(root, pkg), stdout: "inherit", stderr: "inherit" });
   if (built.exitCode !== 0) throw new Error(`${pkg} build failed`);
@@ -153,6 +160,7 @@ const fhirGenericMeasured = await measureFhirGenericSamples(fhirGenericPublished
   write("codecs/fhir-generic/model.d.ts.txt", fgModelDts);
   const fgSchema = readFileSync(join(root, "codecs/fhir-generic/model.schema.json"), "utf8");
   write("codecs/fhir-generic/model.schema.json", fgSchema);
+  publishOptionalCodecFiles("fhir-generic");
   write("codecs/fhir-generic/fhir112k.dict", new Uint8Array(readFileSync(join(root, "codecs/fhir-generic/fhir112k.dict"))));
   for (const s of fhirGenericMeasured.samples) {
     write(`codecs/fhir-generic/examples/${s.name}.json`, s.origText);
@@ -167,7 +175,7 @@ const fhirGenericMeasured = await measureFhirGenericSamples(fhirGenericPublished
   });
   write(
     "codecs/fhir-generic/index.html",
-    fhirGenericHubPage({
+    await fhirGenericHubPage({
       codec: fhirGenericPublished,
       samples: fhirGenericMeasured.samples,
       readmeHtml: fgReadmeHtml,
@@ -190,6 +198,7 @@ if (!modelFilesPresent()) {
   const prefix = CANONICAL_BASE;
   if (!id.startsWith(prefix)) throw new Error(`the schema's $id ${id} is not under ${prefix}`);
   write(id.slice(prefix.length), schemaText);
+  publishOptionalCodecFiles("cycle-log");
   for (const f of readdirSync(MODEL_FILES.examples)) {
     if (f.endsWith(".json") || f.endsWith(".md")) {
       write(`codecs/cycle-log/examples/${f}`, readFileSync(join(MODEL_FILES.examples, f)));
@@ -224,6 +233,7 @@ for (const ext of extensions) {
   write(`codecs/${ext.name}/model.d.ts.txt`, modelDts);
   const modelSchema = readFileSync(join(root, `codecs/${ext.name}/model.schema.json`), "utf8");
   write(`codecs/${ext.name}/model.schema.json`, modelSchema);
+  publishOptionalCodecFiles(ext.name);
   for (const s of ext.samples) {
     write(`codecs/${ext.name}/examples/${s.name}.model.json`, s.modelText);
     write(`codecs/${ext.name}/examples/${s.name}.card.txt`, `shc2:/${s.digits}\n`);
@@ -231,7 +241,7 @@ for (const ext of extensions) {
   }
   const readmeMd = readFileSync(join(root, ext.readmePath), "utf8");
   const readmeHtml = renderExtensionReadme(readmeMd, ext);
-  write(`codecs/${ext.name}/index.html`, extensionCodecHubPage({ ext, readmeHtml }));
+  write(`codecs/${ext.name}/index.html`, await extensionCodecHubPage({ ext, readmeHtml }));
 }
 
 /* ---- policy-pinned ML-DSA-65 verifier WASM, demo signer WASM & live FIPS 204 Demo Issuer ---- */
@@ -450,7 +460,7 @@ write(
 );
 write(
   "codecs/cycle-log/index.html",
-  cycleLogHubPage({
+  await cycleLogHubPage({
     codec: cycleLogPublished,
     docs,
     rows: home.rows,

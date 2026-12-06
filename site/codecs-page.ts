@@ -5,6 +5,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import * as zlib from "node:zlib";
 import { esc, num, page } from "./layout.ts";
 import { enhanceCodeBlocks } from "./highlight.ts";
@@ -13,6 +14,7 @@ import { PAGE_NAMES, qrVersionText, TERMS } from "./shared/terms.ts";
 import { bytesToDigits, toLinkText, toViewerQr } from "../src/transport.ts";
 import { pack } from "../src/card.ts";
 import { runCodec } from "../src/host.ts";
+import type { BudgetStep } from "../src/budget.ts";
 import { versionFor } from "./shared/qrfit.ts";
 import { encodeGenericCard, loadFhirDict } from "../codecs/fhir-generic/encode.ts";
 import type { FhirGenericInput } from "../codecs/fhir-generic/model.d.ts";
@@ -543,13 +545,72 @@ ${extensionSection}
   });
 }
 
+function optionalMachineLinks(name: string): string {
+  const parts: string[] = [];
+  if (existsSync(join(repo, "codecs", name, "budget.ts"))) {
+    parts.push(` · <a href="budget.ts"><code>budget.ts</code></a>`);
+  }
+  if (existsSync(join(repo, "codecs", name, "from-bundle.ts"))) {
+    parts.push(` · <a href="from-bundle.ts"><code>from-bundle.ts</code></a>`);
+  }
+  return parts.join("");
+}
+
+function fromBundleFactRow(name: string): string {
+  if (!existsSync(join(repo, "codecs", name, "from-bundle.ts"))) return "";
+  return `\n<div><dt>FHIR Bundle projection</dt><dd><a href="from-bundle.ts"><code>from-bundle.ts</code></a> — optional IG-aware adapter returning <code>{ model, clinicalUnmapped[], structuralIgnored[] }</code> (paste a FHIR Bundle in <a href="../../compose/">Compose</a> to try)</dd></div>`;
+}
+
+export async function loadCodecBudgetSteps(name: string): Promise<readonly BudgetStep<unknown>[] | null> {
+  const p = join(repo, "codecs", name, "budget.ts");
+  if (!existsSync(p)) return null;
+  const mod = (await import(pathToFileURL(p).href)) as { BUDGET_STEPS?: readonly BudgetStep<unknown>[] };
+  return Array.isArray(mod.BUDGET_STEPS) && mod.BUDGET_STEPS.length > 0 ? mod.BUDGET_STEPS : null;
+}
+
+function lossKindPillLabel(step: BudgetStep<unknown>): string {
+  if (step.lossKind === "lossless-semantic") return "Lossless";
+  if (step.lossKind === "omission-only") return step.id.includes("note") ? "Drop notes" : "Filter / trim";
+  if (step.lossKind === "coarsening") return "Coarsen";
+  return "Hybrid offload";
+}
+
+function codecBudgetDetailsHtml(name: string, steps: readonly BudgetStep<unknown>[] | null): string {
+  if (!steps?.length) return "";
+  const seenKinds = new Set<string>();
+  for (const s of steps) seenKinds.add(lossKindPillLabel(s));
+  const distinctLossKinds = [...seenKinds].join(", ");
+  const rows = steps
+    .map(
+      (step) => `<tr>
+<th scope="row">${esc(step.label)}<span class="note" style="display:block;font-weight:400"><code>${esc(step.id)}</code></span></th>
+<td><span class="budget-pills"><span class="tag">${esc(lossKindPillLabel(step))}</span>${step.setsSubsetted ? ` <span class="tag budget-subsetted">SUBSETTED</span>` : ""}</span></td>
+<td>${esc(step.description)}</td>
+</tr>`,
+    )
+    .join("\n");
+  return `\n<details class="codec-budget-details">
+<summary>QR budget thinning (<code>fitToBudget</code>) — ${steps.length} ordered ${steps.length === 1 ? "step" : "steps"} (${esc(distinctLossKinds)})</summary>
+<div class="codec-budget-body">
+<p class="note"><a href="../../compose/?codec=${esc(name)}">Try interactively in Card Composer →</a> · Source: <a href="budget.ts"><code>budget.ts</code></a></p>
+<div class="tablewrap" tabindex="0" role="region" aria-label="${esc(`${name} QR budget thinning steps`)}">
+<table class="codec-budget-table">
+<thead><tr><th>Step</th><th>Loss kind</th><th>What it does</th></tr></thead>
+<tbody>${rows}</tbody>
+</table>
+</div>
+</div>
+</details>`;
+}
+
 /** Per-codec hub page for a hash-addressed domain codec (/codecs/<name>/). */
-export function extensionCodecHubPage(opts: {
+export async function extensionCodecHubPage(opts: {
   ext: MeasuredExtensionCodec;
   readmeHtml: string;
-}): string {
+}): Promise<string> {
   const { ext, readmeHtml } = opts;
   const manifest = loadCodecManifest(ext.name);
+  const budgetSteps = await loadCodecBudgetSteps(ext.name);
   const featured = ext.samples.find((s) => s.name === ext.featuredSample) ?? ext.samples[0]!;
   const minCard = Math.min(...ext.samples.map((s) => s.cardBytes));
   const maxCard = Math.max(...ext.samples.map((s) => s.cardBytes));
@@ -611,8 +672,8 @@ ${codecTabs({ name: ext.name, active: "overview", base: "" })}
 <div><dt>SHA-256</dt><dd><code>${ext.sha256}</code> (<a href="../../${ext.moduleBySha256}" download>download by hash</a>)</dd></div>
 <div><dt>WASM size &amp; memory</dt><dd>${formatWasmSize(ext.wasmBytes)} (${num.format(ext.wasmBytes)} bytes${manifest ? `, ${formatWasmSize(manifest.brotliBytes)} brotli` : ""}) · max memory ${esc(memLabel)}</dd></div>
 <div><dt>WASM exports</dt><dd>${ext.exports.map((e) => `<code>${esc(e)}</code>`).join(", ")} (${ext.imports} host imports)</dd></div>
-<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a> · <a href="format/"><code>FORMAT.md</code></a> · <a href="mapping/"><code>MAPPING.md</code></a> · <a href="${esc(ext.name)}.wasm" download><code>${esc(ext.name)}.wasm</code></a> · <a href="${REPO}/tree/main/codecs/${esc(ext.name)}">Source on GitHub</a></dd></div>
-</dl>
+<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a>${optionalMachineLinks(ext.name)} · <a href="format/"><code>FORMAT.md</code></a> · <a href="mapping/"><code>MAPPING.md</code></a> · <a href="${esc(ext.name)}.wasm" download><code>${esc(ext.name)}.wasm</code></a> · <a href="${REPO}/tree/main/codecs/${esc(ext.name)}">Source on GitHub</a></dd></div>${fromBundleFactRow(ext.name)}
+</dl>${codecBudgetDetailsHtml(ext.name, budgetSteps)}
 </div>
 
 <section id="samples">
@@ -645,15 +706,16 @@ ${readmeHtml}
 }
 
 /** The fhir-generic universal codec hub (/codecs/fhir-generic/). */
-export function fhirGenericHubPage(opts: {
+export async function fhirGenericHubPage(opts: {
   codec: PublishedCodecEntry;
   samples: FhirGenericSampleRow[];
   readmeHtml: string;
   brotliBytes?: number;
   dictBytes?: number;
-}): string {
+}): Promise<string> {
   const { codec, samples, readmeHtml, brotliBytes = 46_670, dictBytes = 114_688 } = opts;
   const manifest = loadCodecManifest("fhir-generic");
+  const budgetSteps = await loadCodecBudgetSteps("fhir-generic");
   const idHex = `0x${codec.id.toString(16).padStart(2, "0")}`;
   const featured = samples.find((s) => s.name === "childhood-immunizations-2020") ?? samples[0]!;
   const wasmKiB = (codec.bytes / 1024).toFixed(1);
@@ -719,8 +781,8 @@ ${codecTabs({ name: "fhir-generic", active: "overview", base: "" })}
 <div><dt>Registry ID</dt><dd>${codec.id}, written in a card as the single byte <code>${codec.id.toString(16).padStart(2, "0")}</code></dd></div>
 <div><dt>SHA-256</dt><dd><code>${codec.sha256}</code> (<a href="../../${codec.moduleBySha256}" download>download by hash</a>)</dd></div>
 <div><dt>WASM exports</dt><dd>${(manifest?.exports ?? ["memory", "shc_alloc", "shc_decode", "shc_info"]).map((e) => `<code>${esc(e)}</code>`).join(", ")} (0 host imports, 0 floats${manifest?.declaredMaxMemoryPages ? `, max ${manifest.declaredMaxMemoryPages} pages` : ""})</dd></div>
-<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a> · <a href="format/"><code>FORMAT.md</code></a> · <a href="mapping/"><code>MAPPING.md</code></a> · <a href="fhir112k.dict" download><code>fhir112k.dict</code></a> · <a href="../../${codec.module}" download><code>codecs/${codec.id}.wasm</code></a> · <a href="${REPO}/tree/main/codecs/fhir-generic">Source on GitHub</a></dd></div>
-</dl>
+<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a>${optionalMachineLinks("fhir-generic")} · <a href="format/"><code>FORMAT.md</code></a> · <a href="mapping/"><code>MAPPING.md</code></a> · <a href="fhir112k.dict" download><code>fhir112k.dict</code></a> · <a href="../../${codec.module}" download><code>codecs/${codec.id}.wasm</code></a> · <a href="${REPO}/tree/main/codecs/fhir-generic">Source on GitHub</a></dd></div>${fromBundleFactRow("fhir-generic")}
+</dl>${codecBudgetDetailsHtml("fhir-generic", budgetSteps)}
 </div>
 
 <section id="benchmarks">
@@ -753,16 +815,17 @@ ${readmeHtml}
 }
 
 /** The cycle-log codec hub (/codecs/cycle-log/). */
-export function cycleLogHubPage(opts: {
+export async function cycleLogHubPage(opts: {
   codec: HashAddressedCodecEntry;
   docs: Doc[];
   rows: PersonaRow[];
   profileCount: number;
   valueSetCount: number;
   codeSystem: { version: string; status: string; description: string; concept: { code: string; display: string; definition?: string }[] };
-}): string {
+}): Promise<string> {
   const { codec, docs, rows, profileCount, valueSetCount, codeSystem } = opts;
   const manifest = loadCodecManifest("cycle-log");
+  const budgetSteps = await loadCodecBudgetSteps("cycle-log");
   const minCard = Math.min(...rows.map((r) => r.cardBytes));
   const maxCard = Math.max(...rows.map((r) => r.cardBytes));
 
@@ -844,8 +907,8 @@ ${codecTabs({ name: "cycle-log", active: "overview", base: "" })}
 <div><dt>Card reference</dt><dd><code>0x00</code> followed by the 32-byte SHA-256 digest of the WebAssembly module (35 bytes total card framing including the 2-byte SHA-256 check)</dd></div>
 <div><dt>SHA-256</dt><dd><code>${codec.sha256}</code> (<a href="../../${codec.moduleBySha256}" download>download by hash</a>)</dd></div>
 <div><dt>WASM exports</dt><dd>${(manifest?.exports ?? ["memory", "shc_alloc", "shc_decode", "shc_encode", "shc_info"]).map((e) => `<code>${esc(e)}</code>`).join(", ")}${manifest?.declaredMaxMemoryPages ? ` · max ${manifest.declaredMaxMemoryPages} pages` : ""}</dd></div>
-<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a> · <a href="../../CodeSystem/cycle-log.json"><code>CodeSystem/cycle-log.json</code></a> · <a href="examples/minimal-teaching.model.json"><code>minimal-teaching.model.json</code></a> · <a href="../../${codec.moduleBySha256}" download><code>cycle-log.wasm</code></a></dd></div>
-</dl>
+<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a>${optionalMachineLinks("cycle-log")} · <a href="../../CodeSystem/cycle-log.json"><code>CodeSystem/cycle-log.json</code></a> · <a href="examples/minimal-teaching.model.json"><code>minimal-teaching.model.json</code></a> · <a href="../../${codec.moduleBySha256}" download><code>cycle-log.wasm</code></a></dd></div>${fromBundleFactRow("cycle-log")}
+</dl>${codecBudgetDetailsHtml("cycle-log", budgetSteps)}
 </div>
 
 <section id="tools">

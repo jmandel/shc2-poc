@@ -201,17 +201,44 @@ export async function readUnsignedCard(scannedText, fetchCodecWasm) {
 </div>
 
 <section id="model">
-<h2>1. Fill in the input model</h2>
+<h2>1. Fill in or project the input model</h2>
 <div class="prose">
 <p>The walkthrough below uses <a href="../../codecs/cycle-log/"><code>cycle-log</code></a> (hash-addressed, <code>0x00 || sha256</code>, <a href="../../codecs/sha256/${CYCLE_LOG_SHA256}.wasm"><code>codecs/sha256/${CYCLE_LOG_SHA256.slice(0, 12)}….wasm</code></a>): the sending app populates a typed JSON object and calls <code>shc_encode</code>; it never builds FHIR or binary streams by hand. The receiving app runs the exact same WebAssembly module to get a standard FHIR R4 Bundle.</p>
+<aside class="notice" aria-label="Ways to obtain a codec input model">
+<p><b>Two ways to obtain a codec input model:</b> (a) <b>Populate <code>model.d.ts</code> directly from native app data <em>(preferred)</em></b> — no FHIR assembly on the sender; or (b) call an optional IG-aware <code>fromBundle(bundle)</code> projection when an intermediary only receives an existing FHIR IG Bundle. Each projection returns <code>{ model, clinicalUnmapped[], structuralIgnored[] }</code> so unmapped clinical items or <code>status: "additional"</code> narratives are never silently dropped (reference adapters ship on <a href="../../codecs/ips-full/"><code>ips-full</code></a>, <a href="../../codecs/bp-smbp/"><code>bp-smbp</code></a>, and <a href="../../codecs/cgm-agp/"><code>cgm-agp</code></a>; use <a href="../../codecs/fhir-generic/"><code>fhir-generic</code></a> for arbitrary FHIR Bundles).</p>
+</aside>
 <p>The <a href="../../codecs/cycle-log/input-model/">input model</a> is defined by <a href="../../codecs/cycle-log/model.d.ts" download><code>model.d.ts</code></a> (<a href="../../codecs/cycle-log/model.d.ts.txt">view as text</a>) with a derived <a href="../../codecs/cycle-log/model.schema.json">JSON Schema</a>. Every series is a uniform flat array of <code>{ date, ... }</code> entries using FHIR <code>dateTime</code>; omitted entries mean "not recorded", never "no". The smallest useful example (<a href="../../${EXAMPLE_PATH}"><code>minimal-teaching.model.json</code></a>):</p>
 </div>
 ${codeBlock(exampleText, "json", { filename: "minimal-teaching.model.json" })}
 <p class="prose">Encoded by <code>cycle-log</code>, this becomes a card of <b>${num.format(facts.cardBytes)} bytes</b> (${num.format(digits.length)} digits, QR Version ${facts.qrVersion}-L with this site's link in front) that expands to a FHIR Bundle of ${num.format(facts.entries)} entries (${num.format(facts.bundleBytes)} bytes). See all sample models on the <a href="../../codecs/cycle-log/#sample-files">cycle-log hub</a>.</p>
 </section>
 
+<section id="budget">
+<h2>2. Fit to a QR target <em>(optional: <code>fitToBudget</code>)</em></h2>
+<div class="prose">
+<p>Codecs are lossless serializers; when a longitudinal record (such as a 14-day CGM trace or 10-second ECG strip) exceeds your QR scan target (e.g., Version 25-L for phone screens), call <code>fitToBudget</code> from <a href="../../lib/shc2.js"><code>lib/shc2.js</code></a> with the codec's ordered <code>BUDGET_STEPS</code> (<code>codecs/&lt;name&gt;/budget.ts</code>). Whenever a step subsets clinical data (<code>setsSubsetted: true</code>), reserve <code>shlink</code> bytes (<code>reserveShlinkBytes: 110</code>) and attach an embedded SMART Health Link to the full record.</p>
+</div>
+${codeBlock(
+`import { fitToBudget, pack } from "./shc2.mjs";
+import { BUDGET_STEPS } from "./codecs/cgm-agp/budget.ts";
+
+const result = await fitToBudget(
+  cgmRecord,
+  BUDGET_STEPS,
+  (m) => pack({ codec: { sha256: cgmSha256 }, input: encodeCgm(m) }),
+  { targetQrVersion: 25, reserveShlinkBytes: 110 },
+);
+if (result.shlinkRecommended) {
+  result.model.shlink = await publishFullRecordShl(cgmRecord);
+}`,
+  "js",
+  { filename: "fit-to-budget.mjs" },
+)}
+<p class="actions"><a class="button" href="../../compose/?codec=cgm-agp&amp;sample=libre-14d">Try fitToBudget live in Compose (14-day CGM) →</a></p>
+</section>
+
 <section id="encode">
-<h2>2. Encode it and draw the QR code</h2>
+<h2>3. Encode it and draw the QR code</h2>
 <p class="prose">This script fetches the example model, loads the hash-addressed <code>cycle-log</code> module (<code>codecs/sha256/${CYCLE_LOG_SHA256.slice(0, 12)}….wasm</code>) and <a href="../../lib/shc2.js"><code>lib/shc2.js</code></a>, encodes the model, draws an SVG QR code, and decodes it back. It runs as shown in Bun or Node:</p>
 ${codeBlock(
 `curl -o shc2.mjs ${PROD}lib/shc2.js
@@ -227,14 +254,14 @@ ${codeBlock(exampleCode(PROD, "./shc2.mjs"), "js", { filename: "example.mjs" })}
 </section>
 
 <section id="refusals">
-<h2>3. Handle encoder refusals</h2>
+<h2>4. Handle encoder refusals</h2>
 <div class="prose">
 <p>A canonical encoder refuses any input it cannot represent verbatim; it never silently drops or rounds a clinical value. The status code classifies the refusal (<code>1 MALFORMED</code>, <code>2 UNSUPPORTED</code>, <code>3 LIMIT</code>) and the UTF-8 message names the field at fault:</p>
 </div>
 <div class="tablewrap"><table><thead><tr><th>Change to the model</th><th>What <code>shc_encode</code> returns</th></tr></thead><tbody>
 ${refusals.map((r) => `<tr><td><code>${esc(r.change)}</code></td><td><code>${esc(r.message)}</code></td></tr>`).join("")}
 </tbody></table></div>
-<p class="prose"><code>LIMIT</code> means the data is valid but exceeds one card's size or work budget (at most ${num.format(cap40Viewer)} bytes with this site's viewer prefix at Version 40-L). To stay within a smaller QR target, trim older entries or optional series (and set <code>reduced: true</code> so readers mark the card <code>SUBSETTED</code>), or carry the full record via an embedded SMART Health Link (<a href="../../spec/linked-records/"><code>spec/linked-records.md</code></a>).</p>
+<p class="prose"><code>LIMIT</code> means the data is valid but exceeds one card's size or work budget (at most ${num.format(cap40Viewer)} bytes with this site's viewer prefix at Version 40-L). To stay within a smaller QR target, run <a href="#budget"><code>fitToBudget</code></a> (or trim older entries or optional series and set <code>reduced: true</code> so readers mark the card <code>SUBSETTED</code>), or carry the full record via an embedded SMART Health Link (<a href="../../spec/linked-records/"><code>spec/linked-records.md</code></a>).</p>
 </section>
 
 <section id="next">
