@@ -6,25 +6,46 @@
  *
  * Codec metadata
  * - Addressing: hash-addressed (`0x00 || sha256(wasm)`)
- * - FHIR target: FHIR R4 (4.0.1), `Bundle.type = "collection"` (`http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-summary`)
+ * - FHIR target: FHIR R4 (4.0.1), `Bundle.type = "collection"`
+ *   (`https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle`, closed derivative of
+ *   HL7 CGM IG 1.0.0 `hl7.fhir.uv.cgm#1.0.0` profiles and FHIR R4 `Bundle`/`Patient`)
  * - Canonicality: canonical (`canonical: true`; one wire encoding per dataset; non-canonical wire payloads rejected)
  * - Wire & precision: exact integer mg/dL readings (`20..=600`), lossless adaptive 1st/damped-2nd-order range coding,
  *   `shc2-codec-kit::strpool` (`PoolProfile::Deflate8k`, `<= 2048` uncompressed bytes), max `4096` wire bytes
- * - Derived artifacts: 7 deterministic CGM summary `Observation` resources synthesized on decode in pure integer
- *   arithmetic and tagged `https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived`
- *   (`cgm-summary`, `mean-glucose-mass-per-volume`, `times-in-ranges`, `gmi`, `cv`, `days-of-wear`,
- *   `sensor-active-percentage`)
+ * - Derived artifacts: 7 deterministic HL7 CGM IG 1.0.0 summary `Observation` resources synthesized on decode in
+ *   pure integer arithmetic and tagged `https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived`
+ *   (`cgm-summary` `LOINC#107931-8`, `mean-glucose-mass-per-volume` `LOINC#97507-8`,
+ *   `times-in-ranges` `LOINC#106793-3`, `gmi` `LOINC#97506-0`, `cv` `LOINC#104638-2`,
+ *   `days-of-wear` `LOINC#104636-6`, `sensor-active-percentage` `LOINC#104637-4`)
  * - Entry type: `CgmRecord` (without `shlink`, `shc_decode` emits a bare FHIR R4 `Bundle`; with `shlink`,
  *   it emits a card contents object `{"bundle": <Bundle>, "shlink": <ShLink>}`)
  * - Specifications: [`FORMAT.md`](./FORMAT.md) (wire layout) and [`MAPPING.md`](./MAPPING.md) (FHIR mapping)
  *
+ * FHIR Alignment & Justified Deviations
+ * - Non-repeated envelope, `Patient`, and `Device` structures align directly and symmetrically to FHIR R4
+ *   (`identifier`, `timestamp`, `Patient.name[]`, `Patient.identifier[]`, `Patient.gender`, `Patient.birthDate`,
+ *   `Device.identifier[]`, `Device.udiCarrier[]`, `Device.manufacturer`, `Device.serialNumber`,
+ *   `Device.modelNumber`, `Device.deviceName[]`) with `@minItems 1 @maxItems 1` bounding single-item FHIR arrays.
+ * - Justified deviations:
+ *   1. **Dense `readings[]` array**: up to `16,384` glucose points are encoded as compact `{ time, mgdl }`
+ *      tuples rather than expanded FHIR `Observation` wrappers (avoiding ~3.2× JSON bloat to ~2.4 MB and
+ *      preserving sub-second WASM encode/decode performance within the 32 MiB memory ceiling).
+ *   2. **Fixed profile constants omitted**: `Bundle.type = "collection"`, `Device.deviceName[0].type = "user-friendly-name"`,
+ *      `Observation.status = "final"`, `Observation.category = laboratory`, `Observation.code = LOINC#99504-3`,
+ *      and `valueQuantity` UCUM unit `mg/dL` are implied and emitted deterministically on decode.
+ *   3. **Derived AGP summary Observations omitted from input**: all 7 HL7 CGM IG 1.0.0 summary Observations
+ *      are deterministically computed from `readings[]` on decode at zero wire bytes.
+ *
  * Conventions
  * - Dates & timestamps: `patient.birthDate` is an ISO calendar date `YYYY-MM-DD` in `1900-01-01..=2099-12-31`.
+ *   Optional `timestamp` (`Bundle.timestamp`) is a valid FHIR `instant` (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)`)
+ *   or a calendar date `YYYY-MM-DD` (normalized to `YYYY-MM-DDT00:00:00Z`).
  *   Each reading's `time` is a local ISO 8601 timestamp in `1970-01-01T00:00..=2099-12-31T23:59(:59)` matching
- *   both `timePrecision` and `utcOffset` (`-12:00..=+14:00`; `-00:00` is rejected, use `+00:00`).
+ *   both `timePrecision` and `utcOffset` (`-12:00..=+14:00`; `-00:00` is rejected, use `+00:00`). On decode,
+ *   all FHIR `dateTime` values always include explicit `:SS` seconds (`:00` in `"minute"` precision).
  * - Absence vs explicit values: Omitted optional fields mean "not recorded" and emit no corresponding FHIR
- *   element or resource (omitting `patient` still emits a bare `{"resourceType":"Patient","id":"0"}` at
- *   `resource:0`). Empty strings and empty arrays are rejected whenever an optional field is present.
+ *   element or resource (omitting `patient` still emits a bare `Patient` at `resource:0` with `meta.profile`).
+ *   Empty strings and empty arrays are rejected whenever an optional field is present.
  * - Numeric grammar: All numeric inputs (`nominalIntervalMin`, `readings[].mgdl`, `shlink.exp`) MUST be exact
  *   non-negative JSON integers with no sign, leading zeros, decimal point, or scientific notation.
  * - Ordering & uniqueness: `readings` MUST be in strictly increasing chronological order (no duplicate or
@@ -39,8 +60,15 @@
  * @example
  * ```json
  * {
- *   "patient": { "family": "Okafor", "given": ["David"], "birthDate": "1969-09-12" },
- *   "device": { "name": "FreeStyle Libre 3", "serialNumber": "0G24Y2AUU" },
+ *   "patient": {
+ *     "name": [{ "family": "Okafor", "given": ["David"] }],
+ *     "birthDate": "1969-09-12"
+ *   },
+ *   "device": {
+ *     "identifier": [{ "system": "https://abbott.example/devices", "value": "0G24Y2AUU" }],
+ *     "serialNumber": "0G24Y2AUU",
+ *     "deviceName": [{ "name": "FreeStyle Libre 3" }]
+ *   },
  *   "utcOffset": "-05:00",
  *   "timePrecision": "minute",
  *   "nominalIntervalMin": 5,
@@ -56,24 +84,36 @@
 
 /**
  * Root input model for a `cgm-agp` card: a strictly chronological continuous glucose
- * monitoring trace with optional patient identity, sensor device, and embedded SMART Health Link.
+ * monitoring trace with optional bundle metadata, patient identity, sensor device, and
+ * embedded SMART Health Link.
  *
- * Maps to a FHIR R4 `Bundle` (`type: "collection"`) containing `Patient` (`resource:0`),
- * optional `Device` (`resource:1`), 7 deterministically computed CGM IG summary `Observation`
- * resources tagged `codec-derived`, and one raw glucose `Observation` (`LOINC#99504-3`)
- * per entry in `readings`.
+ * Maps to a FHIR R4 `Bundle` (`type: "collection"`, profile `shc2-cgm-agp-bundle`) containing
+ * `Patient` (`resource:0`), optional `Device` (`resource:1`, profile `shc2-cgm-agp-device`),
+ * 7 deterministically computed HL7 CGM IG 1.0.0 summary `Observation` resources tagged
+ * `codec-derived`, and one raw glucose `Observation` (`LOINC#99504-3`, profile
+ * `shc2-cgm-agp-sensor-reading`) per entry in `readings`.
  */
 export interface CgmRecord {
   /**
-   * Optional patient demographics (`Patient` at `resource:0`).
-   * Omitted: emits a bare `{"resourceType":"Patient","id":"0"}`.
-   * Cross-field rule: if provided, MUST NOT be empty (at least one of `family`, `given`,
-   * or `birthDate` MUST be present).
+   * Optional Bundle identifier (`Bundle.identifier`). Omitted: not emitted on `Bundle`.
+   */
+  identifier?: Identifier;
+  /**
+   * Optional Bundle assembly instant (`Bundle.timestamp`), formatted as an RFC 3339 FHIR `instant`
+   * (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)`) or ISO date `YYYY-MM-DD` (normalized to `YYYY-MM-DDT00:00:00Z`).
+   * Omitted: not emitted on `Bundle`.
+   */
+  timestamp?: FhirDate;
+  /**
+   * Optional patient demographics (`Patient` at `resource:0`, profile `shc2-cgm-agp-patient`).
+   * Omitted: emits a bare `Patient` (`id: "0"`, `meta.profile`).
+   * Cross-field rule: if provided, MUST NOT be empty (at least one of `identifier`, `name`,
+   * `gender`, or `birthDate` MUST be present).
    */
   patient?: CgmPatient;
   /**
-   * Optional CGM sensor or transmitter metadata (`Device` at `resource:1`, referenced by
-   * `Observation.device` on every raw glucose reading).
+   * Optional CGM sensor or transmitter metadata (`Device` at `resource:1`, profile
+   * `shc2-cgm-agp-device`, referenced by `Observation.device` on every raw glucose reading).
    * Omitted: no `Device` resource is emitted and `Observation.device` is omitted.
    */
   device?: CgmDevice;
@@ -85,8 +125,10 @@ export interface CgmRecord {
   utcOffset: UtcOffset;
   /**
    * Timestamp resolution shared by every entry in `readings`:
-   * `"minute"` (`YYYY-MM-DDTHH:MM±HH:MM`) or `"second"` (`YYYY-MM-DDTHH:MM:SS±HH:MM`).
-   * Cross-field rule: every `readings[i].time` MUST match this exact format length and syntax.
+   * `"minute"` (minute ticks; accepts `YYYY-MM-DDTHH:MM±HH:MM` or `YYYY-MM-DDTHH:MM:00±HH:MM`,
+   * decodes to valid FHIR `dateTime` `YYYY-MM-DDTHH:MM:00±HH:MM`) or `"second"`
+   * (`YYYY-MM-DDTHH:MM:SS±HH:MM`).
+   * Cross-field rule: every `readings[i].time` MUST match this precision and `utcOffset`.
    */
   timePrecision: CgmTimePrecision;
   /**
@@ -101,9 +143,10 @@ export interface CgmRecord {
   nominalIntervalMin: number;
   /**
    * Chronological interstitial glucose readings (`1..=16384` items).
-   * Each entry emits one FHIR R4 `Observation` (`id: "g-<i>"`, `LOINC#99504-3`) with
-   * exact integer `valueQuantity` in `mg/dL`, and feeds the 7 `codec-derived` AGP summary
-   * Observations (`effectivePeriod` spans `readings[0].time` to `readings[n - 1].time`).
+   * Each entry emits one FHIR R4 `Observation` (`id: "g-<i>"`, `LOINC#99504-3`, profile
+   * `shc2-cgm-agp-sensor-reading`) with exact integer `valueQuantity` (`unit: "mg/dl"`,
+   * UCUM `code: "mg/dL"`), and feeds the 7 `codec-derived` AGP summary Observations
+   * (`effectivePeriod` spans `readings[0].time` to `readings[n - 1].time`).
    * Cross-field rules:
    * - Timestamps MUST be strictly increasing (`readings[i].time > readings[i - 1].time`).
    * - Every timestamp MUST match `timePrecision` and `utcOffset`.
@@ -120,47 +163,146 @@ export interface CgmRecord {
   shlink?: ShLink;
 }
 
-/* ── Patient & header metadata ── */
+/* ── Shared FHIR R4 datatypes ── */
 
 /**
- * Optional patient identity mapped to FHIR R4 `Patient` at `resource:0`.
- * When `CgmRecord.patient` is supplied, at least one field MUST be present.
+ * FHIR R4 `Identifier` (`Bundle.identifier`, `Patient.identifier[0]`, and `Device.identifier[0]`).
  */
-export interface CgmPatient {
+export interface Identifier {
   /**
-   * Patient family (last) name (`Patient.name[0].family`), `1..=64` UTF-8 bytes,
+   * Optional identifier namespace URI (`Identifier.system`), `1..=256` UTF-8 bytes,
+   * no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded.
+   * @maxLength 256
+   * @example "https://abbott.example/devices"
+   */
+  system?: string;
+  /**
+   * Identifier value (`Identifier.value`), `1..=256` UTF-8 bytes,
+   * no ASCII control characters (`< 0x20` or `0x7F`).
+   * @maxLength 256
+   * @example "0G24Y2AUU"
+   */
+  value: string;
+}
+
+/**
+ * FHIR R4 `HumanName` (`Patient.name[0]`).
+ * Cross-field rule: MUST have at least one of `family` or `given`.
+ */
+export interface HumanName {
+  /**
+   * Patient family (last) name (`HumanName.family`), `1..=64` UTF-8 bytes,
    * no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded.
    * @maxLength 64
    * @example "Okafor"
    */
   family?: string;
   /**
-   * Patient given (first/middle) names (`Patient.name[0].given`), `1..=4` non-empty strings,
+   * Patient given (first/middle) names (`HumanName.given`), `1..=4` non-empty strings,
    * each `1..=64` UTF-8 bytes with no ASCII control characters (`< 0x20` or `0x7F`).
    * Omitted: not recorded (empty array `[]` is rejected).
    * @minItems 1
    * @maxItems 4
    */
   given?: string[];
-  /**
-   * Patient date of birth (`Patient.birthDate`) as an ISO calendar date `YYYY-MM-DD`
-   * in `1900-01-01..=2099-12-31`. Omitted: not recorded.
-   */
-  birthDate?: IsoDate;
 }
 
 /**
- * CGM sensor or transmitter metadata mapped to FHIR R4 `Device` at `resource:1`
+ * FHIR R4 `Device.deviceName` entry (`Device.deviceName[0]`).
+ * Fixed profile constant `type: "user-friendly-name"` is emitted deterministically on decode
+ * per HL7 CGM IG `cgm-device`.
+ */
+export interface DeviceName {
+  /**
+   * User-facing sensor or CGM system name (`Device.deviceName[0].name`), `1..=80` UTF-8 bytes,
+   * no ASCII control characters (`< 0x20` or `0x7F`).
+   * @maxLength 80
+   * @example "FreeStyle Libre 3"
+   */
+  name: string;
+}
+
+/**
+ * FHIR R4 `Device.udiCarrier` entry (`Device.udiCarrier[0]`).
+ * Cross-field rule: MUST have at least one of `deviceIdentifier` or `carrierHRF`.
+ */
+export interface UdiCarrier {
+  /**
+   * Mandatory fixed portion of UDI (`Device.udiCarrier[0].deviceIdentifier`), `1..=128` UTF-8 bytes,
+   * no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded.
+   * @maxLength 128
+   * @example "00357599818015"
+   */
+  deviceIdentifier?: string;
+  /**
+   * Human readable UDI barcode string (`Device.udiCarrier[0].carrierHRF`), `1..=128` UTF-8 bytes,
+   * no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded.
+   * @maxLength 128
+   * @example "(01)00357599818015(21)0G24Y2AUU"
+   */
+  carrierHRF?: string;
+}
+
+/* ── Patient & device metadata ── */
+
+/**
+ * Optional patient identity mapped symmetrically to FHIR R4 `Patient` at `resource:0`
+ * (profile `shc2-cgm-agp-patient`).
+ * Cross-field rule: when `CgmRecord.patient` is supplied, at least one field MUST be present.
+ */
+export interface CgmPatient {
+  /**
+   * Optional patient identifier (`Patient.identifier`), single-element FHIR array.
+   * Omitted: not recorded.
+   * @minItems 1
+   * @maxItems 1
+   */
+  identifier?: Identifier[];
+  /**
+   * Optional patient human name (`Patient.name`), single-element FHIR array.
+   * Omitted: not recorded.
+   * @minItems 1
+   * @maxItems 1
+   */
+  name?: HumanName[];
+  /**
+   * Optional patient administrative gender (`Patient.gender`).
+   * Omitted: not recorded.
+   */
+  gender?: AdministrativeGender;
+  /**
+   * Optional patient date of birth (`Patient.birthDate`) as an ISO calendar date `YYYY-MM-DD`
+   * in `1900-01-01..=2099-12-31`. Omitted: not recorded.
+   */
+  birthDate?: FhirDate;
+}
+
+/**
+ * CGM sensor or transmitter metadata mapped symmetrically to FHIR R4 `Device` at `resource:1`
+ * (profile `shc2-cgm-agp-device`, derived from `http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-device`)
  * and referenced by `Observation.device` on every raw glucose reading.
  */
 export interface CgmDevice {
   /**
-   * User-facing sensor or CGM system name (`Device.deviceName[0].name`, with
-   * `type: "user-friendly-name"`), `1..=80` UTF-8 bytes, no ASCII control characters.
-   * @maxLength 80
-   * @example "FreeStyle Libre Sensor 0G24Y2AUU"
+   * Device identifier (`Device.identifier`), single-element FHIR array required by HL7 CGM IG `cgm-device`.
+   * @minItems 1
+   * @maxItems 1
    */
-  name: string;
+  identifier: Identifier[];
+  /**
+   * Optional UDI carrier (`Device.udiCarrier`), single-element FHIR array.
+   * Omitted: not recorded.
+   * @minItems 1
+   * @maxItems 1
+   */
+  udiCarrier?: UdiCarrier[];
+  /**
+   * Optional device manufacturer (`Device.manufacturer`), `1..=64` UTF-8 bytes,
+   * no ASCII control characters. Omitted: not recorded.
+   * @maxLength 64
+   * @example "Abbott Diabetes Care"
+   */
+  manufacturer?: string;
   /**
    * Optional sensor or transmitter serial number (`Device.serialNumber`),
    * `1..=64` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.
@@ -168,24 +310,39 @@ export interface CgmDevice {
    * @example "0G24Y2AUU"
    */
   serialNumber?: string;
+  /**
+   * Optional device model number (`Device.modelNumber`), `1..=64` UTF-8 bytes,
+   * no ASCII control characters. Omitted: not recorded.
+   * @maxLength 64
+   * @example "Libre 3"
+   */
+  modelNumber?: string;
+  /**
+   * User-facing sensor or CGM system name (`Device.deviceName`), single-element FHIR array
+   * required by HL7 CGM IG `cgm-device` (decodes with `type: "user-friendly-name"`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  deviceName: DeviceName[];
 }
 
 /* ── Clinical payload structures ── */
 
 /**
  * One raw interstitial glucose reading mapped to a FHIR R4 `Observation` (`id: "g-<i>"`,
- * `status: "final"`, `category: laboratory`, `code: http://loinc.org|99504-3`
- * *"Glucose [Mass/volume] in Interstitial fluid"*).
+ * profile `shc2-cgm-agp-sensor-reading`, `status: "final"`, `category: laboratory`,
+ * `code: http://loinc.org|99504-3` *"Glucose [Mass/volume] in Interstitial fluid"*).
  */
 export interface CgmReading {
   /**
    * Local ISO 8601 observation timestamp (`Observation.effectiveDateTime`) in
    * `1970-01-01T00:00..=2099-12-31T23:59(:59)`, matching parent `timePrecision` and `utcOffset`.
+   * Always decodes with explicit `:SS` seconds (`:00` in `"minute"` precision) per FHIR R4 `dateTime`.
    */
   time: CgmTimestamp;
   /**
    * Exact integer interstitial glucose concentration in `mg/dL` (`Observation.valueQuantity`
-   * with `system: "http://unitsofmeasure.org"`, `code: "mg/dL"`, `unit: "mg/dL"`).
+   * with `system: "http://unitsofmeasure.org"`, `code: "mg/dL"`, `unit: "mg/dl"` per HL7 CGM IG 1.0.0).
    * Round-trips 100% losslessly; decimal or out-of-range values are rejected.
    * @code http://unitsofmeasure.org|mg/dL
    * @minimum 20
@@ -198,10 +355,23 @@ export interface CgmReading {
 /* ── Coded concepts, enumerations & escapes ── */
 
 /**
+ * FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`, required ValueSet).
+ */
+export type AdministrativeGender =
+  /** Male. @code http://hl7.org/fhir/administrative-gender|male */
+  | "male"
+  /** Female. @code http://hl7.org/fhir/administrative-gender|female */
+  | "female"
+  /** Other. @code http://hl7.org/fhir/administrative-gender|other */
+  | "other"
+  /** Unknown. @code http://hl7.org/fhir/administrative-gender|unknown */
+  | "unknown";
+
+/**
  * Timestamp granularity for every entry in `CgmRecord.readings`.
  */
 export type CgmTimePrecision =
-  /** Minute precision: `YYYY-MM-DDTHH:MM±HH:MM` (22 ASCII characters; ticks stored in minutes since `1970-01-01T00:00`). */
+  /** Minute precision: ticks stored in minutes since `1970-01-01T00:00` (accepts `YYYY-MM-DDTHH:MM±HH:MM` or `YYYY-MM-DDTHH:MM:00±HH:MM`; decodes to valid FHIR R4 `YYYY-MM-DDTHH:MM:00±HH:MM`). */
   | "minute"
   /** Second precision: `YYYY-MM-DDTHH:MM:SS±HH:MM` (25 ASCII characters; ticks stored in seconds since `1970-01-01T00:00:00`). */
   | "second";
@@ -268,18 +438,21 @@ export type UtcOffset = string;
 
 /**
  * Local ISO 8601 reading timestamp in `1970-01-01T00:00..=2099-12-31T23:59(:59)`:
- * 22 ASCII bytes (`YYYY-MM-DDTHH:MM±HH:MM`) when `timePrecision === "minute"`, or
- * 25 ASCII bytes (`YYYY-MM-DDTHH:MM:SS±HH:MM`) when `timePrecision === "second"`.
+ * `YYYY-MM-DDTHH:MM±HH:MM` or `YYYY-MM-DDTHH:MM:00±HH:MM` when `timePrecision === "minute"`, or
+ * `YYYY-MM-DDTHH:MM:SS±HH:MM` when `timePrecision === "second"`.
  * @example "2024-08-18T16:24-05:00"
  * @example "2024-08-18T16:24:00+00:00"
  */
 export type CgmTimestamp = string;
 
 /**
- * ISO 8601 calendar date `YYYY-MM-DD` (valid proleptic Gregorian date in `1900-01-01..=2099-12-31`).
+ * FHIR R4 calendar date (`YYYY-MM-DD` in `1900-01-01..=2099-12-31` for `patient.birthDate`)
+ * or RFC 3339 FHIR `instant` (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)` or `YYYY-MM-DD` for `timestamp`).
+ * @maxLength 64
  * @example "1969-09-12"
+ * @example "2026-05-01T14:30:00Z"
  */
-export type IsoDate = string;
+export type FhirDate = string;
 
 /**
  * Base64url-encoded AES-256-GCM symmetric key (`1..=64` UTF-8 bytes; typically 43 unpadded
@@ -304,43 +477,43 @@ export type UnixEpochSeconds = number;
  * from `CgmRecord.readings` on decode (and by the reference TypeScript helper in `test-helpers.ts`).
  *
  * **Not accepted as codec input.** On decode, `cgm-agp.wasm` emits these values across 7
- * FHIR R4 CGM IG `Observation` resources tagged
+ * FHIR R4 HL7 CGM IG 1.0.0 `Observation` resources tagged
  * `https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived`, using half-up
  * integer rounding (`(num + den / 2) / den`) and one-decimal tenths formatting (`v / 10`).
  */
 export interface CgmSummaryMetrics {
-  /** Timestamp of the first reading (`readings[0].time`); maps to summary `Observation.effectivePeriod.start`. */
+  /** Decoded FHIR `dateTime` of the first reading (`YYYY-MM-DDTHH:MM:SS±HH:MM`); maps to summary `Observation.effectivePeriod.start`. */
   periodStart: CgmTimestamp;
-  /** Timestamp of the last reading (`readings[n - 1].time`); maps to summary `Observation.effectivePeriod.end`. */
+  /** Decoded FHIR `dateTime` of the last reading (`YYYY-MM-DDTHH:MM:SS±HH:MM`); maps to summary `Observation.effectivePeriod.end`. */
   periodEnd: CgmTimestamp;
   /**
-   * Mean interstitial glucose in tenths of `mg/dL` (e.g., `1049` -> `104.9 mg/dL`).
-   * Maps to `mean-glucose-mass-per-volume` (`LOINC#97507-8`, UCUM `mg/dL`).
+   * Mean interstitial glucose in tenths of `mg/dL` (e.g., `1049` -> `104.9 mg/dl`).
+   * Maps to `mean-glucose-mass-per-volume` (`LOINC#97507-8`, UCUM `mg/dL`, `unit: "mg/dl"`).
    */
   meanMgDlTenths: number;
   /**
    * Time in very low range (`g < 54 mg/dL`) in tenths of `%` (`0..=1000`).
-   * Maps to `times-in-ranges.component` code `time-in-very-low` (UCUM `%`).
+   * Maps to `times-in-ranges.component` code `LOINC#104642-4` (UCUM `%`).
    */
   veryLowPctTenths: number;
   /**
    * Time in low range (`54 <= g < 70 mg/dL`) in tenths of `%` (`0..=1000`).
-   * Maps to `times-in-ranges.component` code `time-in-low` (UCUM `%`).
+   * Maps to `times-in-ranges.component` code `LOINC#104641-6` (UCUM `%`).
    */
   lowPctTenths: number;
   /**
    * Time in target range (`70 <= g <= 180 mg/dL`) in tenths of `%` (`0..=1000`).
-   * Maps to `times-in-ranges.component` code `time-in-target` (`LOINC#97510-2`, UCUM `%`).
+   * Maps to `times-in-ranges.component` code `LOINC#97510-2` (UCUM `%`).
    */
   targetPctTenths: number;
   /**
    * Time in high range (`181 <= g <= 250 mg/dL`) in tenths of `%` (`0..=1000`).
-   * Maps to `times-in-ranges.component` code `time-in-high` (UCUM `%`).
+   * Maps to `times-in-ranges.component` code `LOINC#104640-8` (UCUM `%`).
    */
   highPctTenths: number;
   /**
    * Time in very high range (`g > 250 mg/dL`) in tenths of `%` (`0..=1000`).
-   * Maps to `times-in-ranges.component` code `time-in-very-high` (UCUM `%`).
+   * Maps to `times-in-ranges.component` code `LOINC#104639-0` (UCUM `%`).
    */
   veryHighPctTenths: number;
   /**
@@ -355,12 +528,13 @@ export interface CgmSummaryMetrics {
   cvPctTenths: number;
   /**
    * Count of distinct local calendar days containing at least one reading (`>= 1`).
-   * Maps to `days-of-wear` (UCUM `d`).
+   * Maps to `days-of-wear` (`LOINC#104636-6`, UCUM `d`, `unit: "days"`).
    */
   daysOfWear: number;
   /**
    * Sensor active wear percentage in tenths of `%` (`0..=1000`, capped at `100.0%`), computed
-   * against `nominalIntervalMin` over `periodEnd - periodStart`. Maps to `sensor-active-percentage` (UCUM `%`).
+   * against `nominalIntervalMin` over `periodEnd - periodStart`. Maps to `sensor-active-percentage`
+   * (`LOINC#104637-4`, UCUM `%`).
    */
   sensorActivePctTenths: number;
 }

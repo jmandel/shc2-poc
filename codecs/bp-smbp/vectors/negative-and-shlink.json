@@ -7,9 +7,13 @@
       "codec": "bp-smbp",
       "model": {
         "patient": {
-          "family": "Alvarez",
-          "given": [
-            "Elena"
+          "name": [
+            {
+              "family": "Alvarez",
+              "given": [
+                "Elena"
+              ]
+            }
           ],
           "birthDate": "1994-02-11",
           "gender": "female"
@@ -52,14 +56,19 @@
           "label": "Full OB-GYN Prenatal Chart & Lab Results"
         }
       },
-      "inputHex": "017f27cd3e02c5ef873cc906131ddc75a0b3de4337bf8e22d2ae4915178ab7cf22eee2c188a331a61531e28de2cfc7f377943d769cc3af9b8bd9f53a835b120b8cc33de2ce1ff986a1dc1b0ab69bd61d273906f65471985e43218de50ce3399483af981d8c6e287880b4852782690c8cf19780008101820283038404850586068707880889098a0a8b0b8c0c8d0d8e0e8f0fc065faee8300222387ed0abc7c6d4a9a167a6a000c0200",
-      "cardHex": "0067fb0351d36c992cdfa36d1bab404699d965642eecbf4e2a74fdd483ae47b522017f27cd3e02c5ef873cc906131ddc75a0b3de4337bf8e22d2ae4915178ab7cf22eee2c188a331a61531e28de2cfc7f377943d769cc3af9b8bd9f53a835b120b8cc33de2ce1ff986a1dc1b0ab69bd61d273906f65471985e43218de50ce3399483af981d8c6e287880b4852782690c8cf19780008101820283038404850586068707880889098a0a8b0b8c0c8d0d8e0e8f0fc065faee8300222387ed0abc7c6d4a9a167a6a000c020072e3",
-      "qrText": "shc2:/0011432779014641243115010467896235180920251007232466663843694437934837064844953911679112031903099083591710952653035019745233763465543566098017952004238185173766968172583245935010593759885638418024267500133338641153061986569025705137146764549556647886831424555947995238293408205900208034929428878388787868286395812974058498939527616838939781111209117854560233602935109504269100989579876599302380074026960838500296763147764046139985454300292602671350810531286850302199236267880634456495592702066227",
+      "inputHex": "017f27cd3e02c5ef873cc906131ddc75a0b3de4337bf8e22d2ae4915178ab7cf22eee2c188a331a61531e28de2cfc7f377943d769cc3af9b8bd9f53a835b120b8cc33de2ce1ff986a1dc1b0ab69bd61d273906f65471985e43218de50ce3399483af981d8c6e2878802d2149e09a21919e32f000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f80cbf5dd060044470fda1578f8da95342cf4d4001804000",
+      "cardHex": "00b04ff6abe010799083f01b12afda39da7a5718b7d4e0f06524dc9d39d054cc6f017f27cd3e02c5ef873cc906131ddc75a0b3de4337bf8e22d2ae4915178ab7cf22eee2c188a331a61531e28de2cfc7f377943d769cc3af9b8bd9f53a835b120b8cc33de2ce1ff986a1dc1b0ab69bd61d273906f65471985e43218de50ce3399483af981d8c6e2878802d2149e09a21919e32f000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f80cbf5dd060044470fda1578f8da95342cf4d4001804000fc9d",
+      "qrText": "shc2:/001938574873641123421736852541099161425155441105079599200181563465251627313629816460711203190309908359171095265303501974523376346554356609801795200423818517376696817258324593501059375988563841802426750013333864115306198656902570513714676454955664788683142455594799523829340820590020803492942887838878786828639581297405849893952761683890512120794625892654642675540636700672802714529524879788858794120865456433183853524441870415003417806124153526406283641123069454137453190398105835025747753369664669",
       "expectedAuthKind": "none",
       "expectedStatus": "OK",
       "expectedEntries": 10,
       "expectedBundle": {
         "resourceType": "Bundle",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle"
+          ]
+        },
         "type": "collection",
         "entry": [
           {
@@ -67,6 +76,11 @@
             "resource": {
               "resourceType": "Patient",
               "id": "0",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-patient"
+                ]
+              },
               "name": [
                 {
                   "family": "Alvarez",
@@ -84,6 +98,11 @@
             "resource": {
               "resourceType": "Goal",
               "id": "bp-target",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-goal"
+                ]
+              },
               "lifecycleStatus": "active",
               "description": {
                 "text": "Target home blood pressure"
@@ -137,6 +156,9 @@
               "resourceType": "Observation",
               "id": "bp-average-overall",
               "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average"
+                ],
                 "tag": [
                   {
                     "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
@@ -145,6 +167,12 @@
                   }
                 ]
               },
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt",
+                  "valueInteger": 3
+                }
+              ],
               "status": "final",
               "category": [
                 {
@@ -171,9 +199,15 @@
                 "reference": "resource:0"
               },
               "effectivePeriod": {
-                "start": "2026-04-26T08:05-04:00",
-                "end": "2026-04-27T08:00-04:00"
+                "start": "2026-04-26T08:05:00-04:00",
+                "end": "2026-04-27T08:00:00-04:00"
               },
+              "issued": "2026-04-27T08:00:00-04:00",
+              "performer": [
+                {
+                  "reference": "resource:0"
+                }
+              ],
               "interpretation": [
                 {
                   "coding": [
@@ -262,6 +296,9 @@
               "resourceType": "Observation",
               "id": "bp-average-7d",
               "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average"
+                ],
                 "tag": [
                   {
                     "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
@@ -270,6 +307,12 @@
                   }
                 ]
               },
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt",
+                  "valueInteger": 3
+                }
+              ],
               "status": "final",
               "category": [
                 {
@@ -296,9 +339,15 @@
                 "reference": "resource:0"
               },
               "effectivePeriod": {
-                "start": "2026-04-26T08:05-04:00",
-                "end": "2026-04-27T08:00-04:00"
+                "start": "2026-04-26T08:05:00-04:00",
+                "end": "2026-04-27T08:00:00-04:00"
               },
+              "issued": "2026-04-27T08:00:00-04:00",
+              "performer": [
+                {
+                  "reference": "resource:0"
+                }
+              ],
               "note": [
                 {
                   "text": "3 readings in recent 7-day window"
@@ -375,6 +424,9 @@
               "resourceType": "Observation",
               "id": "bp-average-am",
               "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average"
+                ],
                 "tag": [
                   {
                     "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
@@ -383,6 +435,12 @@
                   }
                 ]
               },
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt",
+                  "valueInteger": 2
+                }
+              ],
               "status": "final",
               "category": [
                 {
@@ -409,9 +467,15 @@
                 "reference": "resource:0"
               },
               "effectivePeriod": {
-                "start": "2026-04-26T08:05-04:00",
-                "end": "2026-04-27T08:00-04:00"
+                "start": "2026-04-26T08:05:00-04:00",
+                "end": "2026-04-27T08:00:00-04:00"
               },
+              "issued": "2026-04-27T08:00:00-04:00",
+              "performer": [
+                {
+                  "reference": "resource:0"
+                }
+              ],
               "note": [
                 {
                   "text": "2 morning (04:00-11:59) readings"
@@ -488,6 +552,9 @@
               "resourceType": "Observation",
               "id": "bp-average-pm",
               "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average"
+                ],
                 "tag": [
                   {
                     "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
@@ -496,6 +563,12 @@
                   }
                 ]
               },
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt",
+                  "valueInteger": 1
+                }
+              ],
               "status": "final",
               "category": [
                 {
@@ -522,9 +595,15 @@
                 "reference": "resource:0"
               },
               "effectivePeriod": {
-                "start": "2026-04-26T20:10-04:00",
-                "end": "2026-04-26T20:10-04:00"
+                "start": "2026-04-26T20:10:00-04:00",
+                "end": "2026-04-26T20:10:00-04:00"
               },
+              "issued": "2026-04-26T20:10:00-04:00",
+              "performer": [
+                {
+                  "reference": "resource:0"
+                }
+              ],
               "note": [
                 {
                   "text": "1 afternoon/evening (12:00-23:59) reading"
@@ -601,6 +680,9 @@
               "resourceType": "Observation",
               "id": "bp-category",
               "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-category"
+                ],
                 "tag": [
                   {
                     "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
@@ -635,9 +717,14 @@
                 "reference": "resource:0"
               },
               "effectivePeriod": {
-                "start": "2026-04-26T08:05-04:00",
-                "end": "2026-04-27T08:00-04:00"
+                "start": "2026-04-26T08:05:00-04:00",
+                "end": "2026-04-27T08:00:00-04:00"
               },
+              "performer": [
+                {
+                  "reference": "resource:0"
+                }
+              ],
               "valueCodeableConcept": {
                 "coding": [
                   {
@@ -671,6 +758,11 @@
             "resource": {
               "resourceType": "Observation",
               "id": "bp-0",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
+                ]
+              },
               "status": "final",
               "category": [
                 {
@@ -695,7 +787,13 @@
               "subject": {
                 "reference": "resource:0"
               },
-              "effectiveDateTime": "2026-04-26T08:05-04:00",
+              "effectiveDateTime": "2026-04-26T08:05:00-04:00",
+              "issued": "2026-04-26T08:05:00-04:00",
+              "performer": [
+                {
+                  "reference": "resource:0"
+                }
+              ],
               "note": [
                 {
                   "text": "Mild frontal headache"
@@ -790,6 +888,11 @@
             "resource": {
               "resourceType": "Observation",
               "id": "bp-1",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
+                ]
+              },
               "status": "final",
               "category": [
                 {
@@ -814,7 +917,13 @@
               "subject": {
                 "reference": "resource:0"
               },
-              "effectiveDateTime": "2026-04-26T20:10-04:00",
+              "effectiveDateTime": "2026-04-26T20:10:00-04:00",
+              "issued": "2026-04-26T20:10:00-04:00",
+              "performer": [
+                {
+                  "reference": "resource:0"
+                }
+              ],
               "note": [
                 {
                   "text": "Called OB triage"
@@ -909,6 +1018,11 @@
             "resource": {
               "resourceType": "Observation",
               "id": "bp-2",
+              "meta": {
+                "profile": [
+                  "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
+                ]
+              },
               "status": "final",
               "category": [
                 {
@@ -933,7 +1047,13 @@
               "subject": {
                 "reference": "resource:0"
               },
-              "effectiveDateTime": "2026-04-27T08:00-04:00",
+              "effectiveDateTime": "2026-04-27T08:00:00-04:00",
+              "issued": "2026-04-27T08:00:00-04:00",
+              "performer": [
+                {
+                  "reference": "resource:0"
+                }
+              ],
               "bodySite": {
                 "coding": [
                   {

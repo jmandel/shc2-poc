@@ -1,5 +1,5 @@
 //! Shared arena memory & Gregorian calendar re-exports from `shc2-codec-kit`,
-//! plus CGM-specific integer math and ISO 8601 local-timestamp helpers.
+//! plus CGM-specific integer math and ISO 8601 / FHIR R4 date/time helpers.
 
 pub use shc2_codec_kit::date::{civil_from_days, days_from_civil, days_in_month, is_leap_year};
 pub use shc2_codec_kit::mem::{
@@ -44,7 +44,7 @@ pub fn write_tenths<M: Mem>(b: &mut Buf, m: &mut M, v: u64) -> R<()> {
     b.byte(m, b'0' + (v % 10) as u8)
 }
 
-// --- ISO 8601 date/time helpers ---
+// --- ISO 8601 / FHIR R4 date/time helpers ---
 
 pub const DAYS_1900_TO_1970: i64 = 25_567;
 pub const MAX_DAYS_FROM_1900: u32 = 73_048; // 2099-12-31
@@ -142,15 +142,104 @@ pub fn fmt_birth_date(days_from_1900: u32, out: &mut [u8; 10]) {
     put(out, 9, b'0' + (d % 10) as u8);
 }
 
-/// Parse local ISO timestamp (`minute` -> 22 bytes, `second` -> 25 bytes) into local ticks since 1970-01-01.
-pub fn parse_local_ts(s: &[u8], second_prec: bool, expected_offset: i16) -> Option<u32> {
-    let want_len = if second_prec { 25 } else { 22 };
-    if s.len() != want_len
-        || at(s, 4) != b'-'
+/// Validate a FHIR R4 `instant`: `YYYY-MM-DDTHH:MM:SS(.d+)?(Z|[+-]HH:MM)` (<= 64 bytes).
+pub fn is_valid_fhir_instant(s: &[u8]) -> bool {
+    if s.len() < 20 || s.len() > 64 {
+        return false;
+    }
+    if at(s, 4) != b'-'
         || at(s, 7) != b'-'
         || at(s, 10) != b'T'
         || at(s, 13) != b':'
+        || at(s, 16) != b':'
     {
+        return false;
+    }
+    let (y, m, d, hh, mi, ss) = match (
+        dec4(s, 0),
+        dec2(s, 5),
+        dec2(s, 8),
+        dec2(s, 11),
+        dec2(s, 14),
+        dec2(s, 17),
+    ) {
+        (Some(y), Some(m), Some(d), Some(hh), Some(mi), Some(ss)) => (y, m, d, hh, mi, ss),
+        _ => return false,
+    };
+    if y < 1900 || y > 2099 || m < 1 || m > 12 || d < 1 || d > days_in_month(y, m) {
+        return false;
+    }
+    if hh > 23 || mi > 59 || ss > 59 {
+        return false;
+    }
+    let mut i = 19usize;
+    if s.get(i) == Some(&b'.') {
+        i += 1;
+        let mut frac = 0usize;
+        while let Some(&b) = s.get(i) {
+            if b.is_ascii_digit() {
+                frac += 1;
+                i += 1;
+            } else {
+                break;
+            }
+        }
+        if frac == 0 {
+            return false;
+        }
+    }
+    match s.get(i..) {
+        Some(b"Z") => true,
+        Some(off) if off.len() == 6 && at(off, 3) == b':' => {
+            let sign = at(off, 0);
+            if sign != b'+' && sign != b'-' {
+                return false;
+            }
+            let (oh, om) = match (dec2(off, 1), dec2(off, 4)) {
+                (Some(oh), Some(om)) => (oh, om),
+                _ => return false,
+            };
+            if om >= 60 {
+                return false;
+            }
+            let total = oh * 60 + om;
+            total <= 840
+        }
+        _ => false,
+    }
+}
+
+/// Normalize an optional `Bundle.timestamp` input (`YYYY-MM-DD` -> `YYYY-MM-DDT00:00:00Z`,
+/// or an already valid FHIR R4 `instant`) into an arena-allocated canonical `instant`.
+pub fn normalize_fhir_timestamp<M: Mem>(mem: &mut M, s: &[u8]) -> R<&'static [u8]> {
+    if s.len() == 10 && parse_birth_date(s).is_some() {
+        let mut b = Buf::new(mem, 20)?;
+        b.s(mem, s)?;
+        b.s(mem, b"T00:00:00Z")?;
+        return Ok(b.into_slice());
+    }
+    if !is_valid_fhir_instant(s) {
+        return Err(malformed("invalid timestamp (expected FHIR instant or YYYY-MM-DD)"));
+    }
+    let dst = alloc::<M, u8>(mem, s.len())?;
+    for (d, &byte) in dst.iter_mut().zip(s.iter()) {
+        *d = byte;
+    }
+    Ok(dst)
+}
+
+/// Parse local ISO timestamp into local ticks since 1970-01-01.
+/// - `second_prec == true`: requires `YYYY-MM-DDTHH:MM:SS±HH:MM` (25 bytes).
+/// - `second_prec == false`: accepts `YYYY-MM-DDTHH:MM±HH:MM` (22 bytes) or
+///   `YYYY-MM-DDTHH:MM:00±HH:MM` (25 bytes with exact `:00` seconds).
+pub fn parse_local_ts(s: &[u8], second_prec: bool, expected_offset: i16) -> Option<u32> {
+    let has_seconds = match (second_prec, s.len()) {
+        (true, 25) => true,
+        (false, 22) => false,
+        (false, 25) => true,
+        _ => return None,
+    };
+    if at(s, 4) != b'-' || at(s, 7) != b'-' || at(s, 10) != b'T' || at(s, 13) != b':' {
         return None;
     }
     let y = dec4(s, 0)?;
@@ -164,12 +253,15 @@ pub fn parse_local_ts(s: &[u8], second_prec: bool, expected_offset: i16) -> Opti
     if hh > 23 || mi > 59 {
         return None;
     }
-    let (ss, off_slice) = if second_prec {
+    let (ss, off_slice) = if has_seconds {
         if at(s, 16) != b':' {
             return None;
         }
         let ss = dec2(s, 17)?;
         if ss > 59 {
+            return None;
+        }
+        if !second_prec && ss != 0 {
             return None;
         }
         (ss, s.get(19..25)?)
@@ -196,7 +288,8 @@ pub fn parse_local_ts(s: &[u8], second_prec: bool, expected_offset: i16) -> Opti
     }
 }
 
-/// Format local ticks since 1970-01-01 into ISO timestamp buffer; returns length (22 or 25).
+/// Format local ticks since 1970-01-01 into valid FHIR R4 `dateTime` (`YYYY-MM-DDTHH:MM:SS±HH:MM`, 25 bytes).
+/// In minute precision (`!second_prec`), seconds are always emitted explicitly as `:00`.
 pub fn fmt_local_ts(tick: u32, second_prec: bool, off_min: i16, out: &mut [u8; 25]) -> usize {
     let (days, hh, mi, ss) = if second_prec {
         let days = (tick / 86_400) as i64;
@@ -225,22 +318,15 @@ pub fn fmt_local_ts(tick: u32, second_prec: bool, off_min: i16, out: &mut [u8; 2
     put(out, 13, b':');
     put(out, 14, b'0' + (mi / 10) as u8);
     put(out, 15, b'0' + (mi % 10) as u8);
+    put(out, 16, b':');
+    put(out, 17, b'0' + (ss / 10) as u8);
+    put(out, 18, b'0' + (ss % 10) as u8);
     let mut off_buf = [0u8; 6];
     fmt_utc_offset(off_min, &mut off_buf);
-    if second_prec {
-        put(out, 16, b':');
-        put(out, 17, b'0' + (ss / 10) as u8);
-        put(out, 18, b'0' + (ss % 10) as u8);
-        for k in 0..6 {
-            put(out, 19 + k, at(&off_buf, k));
-        }
-        25
-    } else {
-        for k in 0..6 {
-            put(out, 16 + k, at(&off_buf, k));
-        }
-        22
+    for k in 0..6 {
+        put(out, 19 + k, at(&off_buf, k));
     }
+    25
 }
 
 /// Validate a human-readable UTF-8 string (1..=max_len bytes, valid UTF-8, no ASCII control chars).

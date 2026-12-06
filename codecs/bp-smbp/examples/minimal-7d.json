@@ -1,14 +1,22 @@
 {
   "patient": {
-    "family": "Patel",
-    "given": [
-      "Asha"
+    "name": [
+      {
+        "family": "Patel",
+        "given": [
+          "Asha"
+        ]
+      }
     ],
     "birthDate": "1992-08-19",
     "gender": "female"
   },
   "device": {
-    "name": "Omron 3 Series BP7100",
+    "deviceName": [
+      {
+        "name": "Omron 3 Series BP7100"
+      }
+    ],
     "manufacturer": "OMRON Healthcare",
     "modelNumber": "BP7100"
   },

@@ -23,6 +23,8 @@ pub const MIN_TARGET_DIA: u16 = 40;
 pub const MAX_TARGET_DIA: u16 = 120;
 
 pub const MAX_NAME_LEN: usize = 64;
+pub const MAX_IDENT_LEN: usize = 128;
+pub const MAX_INSTANT_LEN: usize = 64;
 pub const MAX_DEVICE_NAME_LEN: usize = 80;
 pub const MAX_DEVICE_FIELD_LEN: usize = 64;
 pub const MAX_UDI_LEN: usize = 128;
@@ -154,12 +156,21 @@ pub struct Record {
     pub text: Buf,
     pub codings: Av<Coding>,
 
+    pub has_identifier: bool,
+    pub ident_system: StrRef,
+    pub ident_value: StrRef,
+    pub has_timestamp: bool,
+    pub timestamp: StrRef,
+
     pub has_patient: bool,
     pub pat_family: StrRef,
     pub pat_given: [StrRef; MAX_GIVEN],
     pub pat_ngiven: usize,
     pub pat_birth_day: u32,
     pub pat_gender: u8,
+    pub has_pat_identifier: bool,
+    pub pat_ident_system: StrRef,
+    pub pat_ident_value: StrRef,
 
     pub has_device: bool,
     pub dev_name: StrRef,
@@ -189,12 +200,20 @@ impl Record {
         Ok(Self {
             text: Buf::new(mem, 512)?,
             codings: Av::empty(),
+            has_identifier: false,
+            ident_system: StrRef::EMPTY,
+            ident_value: StrRef::EMPTY,
+            has_timestamp: false,
+            timestamp: StrRef::EMPTY,
             has_patient: false,
             pat_family: StrRef::EMPTY,
             pat_given: [StrRef::EMPTY; MAX_GIVEN],
             pat_ngiven: 0,
             pat_birth_day: BIRTH_DATE_NONE,
             pat_gender: GENDER_NONE,
+            has_pat_identifier: false,
+            pat_ident_system: StrRef::EMPTY,
+            pat_ident_value: StrRef::EMPTY,
             has_device: false,
             dev_name: StrRef::EMPTY,
             dev_manufacturer: StrRef::EMPTY,
@@ -318,10 +337,71 @@ pub fn fmt_birth_date(days_1900: u32, dst: &mut [u8; 10]) {
     put(dst, 9, b'0' + (d % 10) as u8);
 }
 
-/// Parse `YYYY-MM-DDTHH:MM±HH:MM` (22 bytes) -> `(local_minutes_since_1970, utc_offset_min)`.
+/// Validate FHIR R4 `instant`: `YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)` in `1900..=2099`.
+pub fn valid_instant(s: &[u8]) -> bool {
+    if s.len() < 20 || s.len() > MAX_INSTANT_LEN {
+        return false;
+    }
+    if at(s, 4) != b'-'
+        || at(s, 7) != b'-'
+        || at(s, 10) != b'T'
+        || at(s, 13) != b':'
+        || at(s, 16) != b':'
+    {
+        return false;
+    }
+    let (y, m, d, hh, mm, ss) = match (
+        s.get(0..4).and_then(parse_digits),
+        s.get(5..7).and_then(parse_digits),
+        s.get(8..10).and_then(parse_digits),
+        s.get(11..13).and_then(parse_digits),
+        s.get(14..16).and_then(parse_digits),
+        s.get(17..19).and_then(parse_digits),
+    ) {
+        (Some(y), Some(m), Some(d), Some(hh), Some(mm), Some(ss)) => (y, m, d, hh, mm, ss),
+        _ => return false,
+    };
+    if y < 1900 || y > 2099 || m < 1 || m > 12 || d < 1 || d > days_in_month(y, m) {
+        return false;
+    }
+    if hh >= 24 || mm >= 60 || ss >= 60 {
+        return false;
+    }
+    let mut pos = 19usize;
+    if pos < s.len() && at(s, pos) == b'.' {
+        pos += 1;
+        let fstart = pos;
+        while pos < s.len() && at(s, pos) >= b'0' && at(s, pos) <= b'9' {
+            pos += 1;
+        }
+        if pos == fstart || pos - fstart > 9 {
+            return false;
+        }
+    }
+    let tz = match s.get(pos..) {
+        Some(t) => t,
+        None => return false,
+    };
+    if tz == b"Z" {
+        return true;
+    }
+    parse_utc_offset(tz).is_some()
+}
+
+/// Parse `YYYY-MM-DDTHH:MM±HH:MM` (22 bytes) or `YYYY-MM-DDTHH:MM:00±HH:MM` (25 bytes)
+/// -> `(local_minutes_since_1970, utc_offset_min)`. Non-zero seconds are rejected.
 pub fn parse_local_ts(s: &[u8]) -> Option<(u32, i16)> {
-    if s.len() != 22
-        || at(s, 4) != b'-'
+    let tz_off = if s.len() == 22 {
+        16usize
+    } else if s.len() == 25 {
+        if at(s, 16) != b':' || at(s, 17) != b'0' || at(s, 18) != b'0' {
+            return None;
+        }
+        19usize
+    } else {
+        return None;
+    };
+    if at(s, 4) != b'-'
         || at(s, 7) != b'-'
         || at(s, 10) != b'T'
         || at(s, 13) != b':'
@@ -339,7 +419,7 @@ pub fn parse_local_ts(s: &[u8]) -> Option<(u32, i16)> {
     if hh >= 24 || mm >= 60 {
         return None;
     }
-    let off = parse_utc_offset(s.get(16..22)?)?;
+    let off = parse_utc_offset(s.get(tz_off..tz_off + 6)?)?;
     let days = days_from_civil(y as i32, m, d);
     if days < 0 {
         return None;
@@ -351,8 +431,9 @@ pub fn parse_local_ts(s: &[u8]) -> Option<(u32, i16)> {
     Some((mins as u32, off))
 }
 
-/// Format local minutes since `1970-01-01T00:00` + `utc_offset_min` as `YYYY-MM-DDTHH:MM±HH:MM` (22 bytes).
-pub fn fmt_local_ts(time_min: u32, utc_offset_min: i16, dst: &mut [u8; 22]) {
+/// Format local minutes since `1970-01-01T00:00` + `utc_offset_min` as
+/// RFC 3339 / FHIR R4 `YYYY-MM-DDTHH:MM:00±HH:MM` (25 bytes).
+pub fn fmt_local_ts(time_min: u32, utc_offset_min: i16, dst: &mut [u8; 25]) {
     let days = (time_min / 1440) as i64;
     let rem = time_min % 1440;
     let hh = rem / 60;
@@ -375,10 +456,13 @@ pub fn fmt_local_ts(time_min: u32, utc_offset_min: i16, dst: &mut [u8; 22]) {
     put(dst, 13, b':');
     put(dst, 14, b'0' + ((mm / 10) % 10) as u8);
     put(dst, 15, b'0' + (mm % 10) as u8);
+    put(dst, 16, b':');
+    put(dst, 17, b'0');
+    put(dst, 18, b'0');
     let mut off_buf = [0u8; 6];
     fmt_utc_offset(utc_offset_min, &mut off_buf);
     for k in 0..6 {
-        put(dst, 16 + k, at(&off_buf, k));
+        put(dst, 19 + k, at(&off_buf, k));
     }
 }
 

@@ -23,6 +23,7 @@ import {
   type HashAddressedCodecEntry,
 } from "./codecs-page.ts";
 import { ML_DSA_65_WASM_SHA256 } from "../verify/verifier.ts";
+import { discoverFshProfileCodecs, type DiscoveredFshProfileCodec } from "./profiles-page.ts";
 import type { PersonaRow } from "./home.ts";
 
 const root = join(import.meta.dir, "..");
@@ -253,7 +254,21 @@ export function buildLlms(opts: {
   rows?: PersonaRow[];
   extensions?: MeasuredExtensionCodec[];
   demo?: DemoIssuerBundle;
+  fshProfileCodecs?: DiscoveredFshProfileCodec[];
+  cycleLogProfiles?: { profileCount: number; valueSetCount: number };
 }): { llms: string; llmsFull: string } {
+  const fshProfileCodecs = opts.fshProfileCodecs ?? discoverFshProfileCodecs();
+  const clProfileCount = opts.cycleLogProfiles?.profileCount ?? 38;
+  const clValueSetCount = opts.cycleLogProfiles?.valueSetCount ?? 22;
+  const closedProfilesBullets = [
+    ...fshProfileCodecs.map((c) => {
+      const vsNote = c.valueSetCount > 0 ? ` + ${c.valueSetCount} ValueSets` : "";
+      return `  - \`${c.codec}\` (${c.profileCount} FSH-compiled closed profiles on ${c.baseIgLabel}${vsNote}): ${SITE}codecs/${c.codec}/profiles/ · Manifest: ${SITE}codecs/${c.codec}/profiles/profiles.json · Bundle Profile JSON: ${SITE}StructureDefinition/${c.closedBundleId}.json`;
+    }),
+    `  - \`cycle-log\` (${clProfileCount} model-generated closed R4 profiles + ${clValueSetCount} ValueSets): ${SITE}codecs/cycle-log/profiles/ · Index: ${SITE}codecs/cycle-log/profiles/index.json`,
+  ].join("\n");
+  const profileSuiteNamesMd = [...fshProfileCodecs.map((c) => `\`${c.codec}\``), "`cycle-log`"].join(", ");
+  const totalProfileSuites = fshProfileCodecs.length + 1;
   const fhirGeneric = opts.published.find((c) => c.name === "fhir-generic") ?? opts.published[0]!;
   const fgId = fhirGeneric.id;
   const fgHex = `0x${fgId.toString(16).padStart(2, "0")}`;
@@ -361,9 +376,10 @@ Read these three guides **before** designing a new clinical codec, writing \`mod
    - **FHIR-aligned \`model.d.ts\` policy (zero wire or decode tax):**
      - **Golden Principle:** *"Omit from \`model.d.ts\` only what is totally implied and non-variable, or where user-supplied input adds no clarity. Map everything else directly and symmetrically to FHIR unless there is a strong, documented reason not to."*
      - Packed QR wire size has **zero bytes impact** from \`model.d.ts\` shape; \`shc_decode\` speed has **zero impact** (it emits FHIR directly from binary bytes and re-encodes from the decoded in-memory Rust struct); \`shc_encode\` already defaults to \`LIMITS.linkedInputBytes = 16 MiB\` with 64 MiB WASM memory.
-     - **Mirror exact FHIR R4 shapes, sub-resources & arrays by default:** Exact FHIR R4 field names, reusable datatypes (\`Identifier\`, \`HumanName\`, \`Address\`, \`Period\`, \`SimpleQuantity\`, \`Quantity\`, \`Coding\`, \`CodeableConcept\`, \`Dosage\`, \`Annotation\`), symmetric resource wrappers (\`medicationCodeableConcept\` vs \`medication: { code, form? }\`, \`device: { type }\`), optional root \`Bundle.identifier\` / \`Bundle.timestamp\`, and exact FHIR array shapes (\`Patient.name: HumanName[]\` bounded via \`@minItems 1 @maxItems 1\` — no arbitrary \`0..1\` array unwrapping or single-field flattening).
-     - **Exact JSON decimals (never scaled integers):** Use natural JSON decimals (\`weightKg\`, \`iopMmHg\`, \`totalDoseGy\`, USD amounts — parsed without floating-point arithmetic in Rust), never scaled integer fields like \`weightDecagrams\` or \`iopMmHgTenths\` (0 wire byte difference).
-     - **Justified deviations:** Only (a) envelope/graph boilerplate omission & fixed profile constants, (b) required-ValueSet single-code \`@code\`-bound string union status enums, and (c) **high-cardinality homogeneous measurement series** (\`readings: [{ time, mgdl }]\`, \`leads[].samples: number[]\`, \`teeth[]\` 6-site tuples, 10k-day \`cycle-log\` series, indexed pedigree DAGs) strictly for authoring clarity/ergonomics — avoiding repeating constant FHIR envelopes thousands of times across rows while aligning headers/sub-objects/decimals 1:1 to FHIR R4 and providing \`fromBundle()\` for pure FHIR Bundle callers.
+     - **Mirror exact FHIR R4 resource boundaries, sub-resources & arrays by default:** One model object equals one FHIR resource. Never nest fields belonging to separate FHIR resources inside \`patient\` (e.g., \`gestationalAge\`, \`midParentalHeight\`, or \`Coverage\` subscriber fields), and never smash \`Practitioner\` and \`Organization\` into bespoke wrappers (\`provider\`, \`oncologist\`, \`clinicianName\`, \`clinicName\`, \`implantingCenter\`). Model \`Patient\`, \`Practitioner\`, \`Organization\`, \`Device\`, \`Observation\`, \`Coverage\`, etc. using exact FHIR R4 field names, reusable datatypes (\`Identifier\`, \`HumanName\`, \`Address\`, \`ContactPoint\`, \`Period\`, \`SimpleQuantity\`, \`Quantity\`, \`Coding\`, \`CodeableConcept\`, \`Dosage\`, \`Annotation\`), symmetric resource wrappers (\`medicationCodeableConcept\` vs \`medication: { code, form? }\`, \`device: { type }\`), optional root \`Bundle.identifier\` / \`Bundle.timestamp\`, and exact FHIR array shapes (\`Patient.name: HumanName[]\`, \`Practitioner.name: HumanName[]\` bounded via \`@minItems 1 @maxItems 1\` — no arbitrary \`0..1\` array unwrapping or single-field flattening).
+     - **No arbitrary attachment hacks or implicit unit switching:** Every field must map to one unambiguous FHIR element path — never attach a visit-level \`note\` to "whichever \`Observation\` happens to be emitted first," never silently flip FHIR UCUM units via optional sibling fields, and never emit uncoded \`text\`-only codes where standard LOINC/SNOMED/THO codes apply.
+     - **Exact JSON decimals (never scaled integers):** Use natural JSON decimals matching emitted FHIR UCUM units (\`cm\`, \`kg\`, \`mmHg\`, \`Gy\`, USD amounts — parsed without floating-point arithmetic in Rust), never scaled integer fields like \`weightDecagrams\`, \`heightMm\` (when FHIR emits \`cm\`), or \`iopMmHgTenths\` (0 wire byte difference).
+     - **Justified deviations:** Only (a) envelope/graph boilerplate omission & fixed profile constants, (b) required-ValueSet single-code \`@code\`-bound string union status enums, and (c) **high-cardinality homogeneous measurement series** (\`readings: [{ time, mgdl }]\`, 512 BP \`readings[]\`, \`leads[].samples: number[]\`, \`teeth[]\` 6-site tuples, 10k-day \`cycle-log\` series, indexed pedigree DAGs) strictly for authoring clarity/ergonomics — while aligning every non-repeated resource (\`Patient\`, \`Practitioner\`, \`Organization\`, \`Device\`, \`Goal\`), sub-object, and decimal 1:1 to FHIR R4 and using FHIR-shaped per-observation arrays directly for medium-cardinality codecs like \`growth-chart\`.
    - **Hybrid \`Bundle.meta.profile\` opt-in & open addressing:** Standard upstream Bundles project best-effort through \`fromBundle()\` with honest \`clinicalUnmapped[]\` receipts; declaring the closed Bundle profile URL in \`Bundle.meta.profile\` (or passing \`{ strict: true }\`) enforces \`clinicalUnmapped.length === 0\`. Leave \`Resource.id\` and \`Bundle.entry.fullUrl\` open in the closed profile so both \`urn:uuid:\` EHR inputs and decoded \`resource:N\` outputs validate identically.
    - **5-stage design-time testing (\`bun run profiles:check <codec> --compile --tx online\`):** Add \`codecs/<name>/profiles/profiles.json\` (\`{ codec, fhirVersion, baseIg, baseBundleProfile, closedBundleProfile, resourcesDir, positiveDir, negativeDir, validateExamples }\`) so \`tools/check-profiles.ts\` verifies: (1) SUSHI compile (\`0 errors, 0 warnings\`), (2) HL7 Validator \`>= 7.0\` IG definition self-check (\`-tx n/a\`), (3) positive & negative fixture corpus (\`-tx n/a\` closed + \`tx.fhir.org\` base IG), (4) strict \`fromBundle({ strict: true })\` 0-\`clinicalUnmapped\` gate, and (5) WASM \`shc_encode -> shc_decode -> validateBundle() -> HL7 Validator >= 7.0\` round-trip proof.
 
@@ -422,9 +438,8 @@ ${fhirGenericArtifactBlock}- **\`cycle-log\` WASM (hash-addressed \`0x00 || sha2
 - **Normative Input Model for \`cycle-log\` (TypeScript):** ${SITE}codecs/cycle-log/model.d.ts.txt
 - **Derived JSON Schemas (2020-12, all ${totalCodecCount} codecs):** ${SITE}codecs/<name>/model.schema.json (e.g., ${SITE}codecs/cycle-log/model.schema.json, ${SITE}codecs/fhir-generic/model.schema.json)
 - **FHIR CodeSystem:** ${SITE}CodeSystem/cycle-log.json
-- **Closed FHIR R4 Profiles Hub:** ${SITE}profiles/
-  - \`ips-full\` (28 FSH-compiled closed derivative profiles on HL7 IPS 2.0.1 + 11 ValueSets): ${SITE}codecs/ips-full/profiles/ · Manifest: ${SITE}codecs/ips-full/profiles/profiles.json · Bundle Profile JSON: ${SITE}StructureDefinition/shc2-ips-bundle.json
-  - \`cycle-log\` (38 model-generated closed R4 profiles + 22 ValueSets): ${SITE}codecs/cycle-log/profiles/ · Index: ${SITE}codecs/cycle-log/profiles/index.json
+- **Closed FHIR R4 Profiles Hub (${totalProfileSuites} suites):** ${SITE}profiles/
+${closedProfilesBullets}
 - **Policy-Pinned FIPS 204 \`ML-DSA-65\` Verifier WASM (\`VERIFY-ABI v0.1\`):** ${SITE}verify/ml-dsa-65.wasm (${verifierBytes.toLocaleString("en-US")} bytes, zero imports, zero floats, SHA-256 \`${ML_DSA_65_WASM_SHA256}\`)
 - **Browser FIPS 204 \`ML-DSA-65\` Demo Signer WASM (for \`/compose/\`):** ${SITE}verify/ml-dsa-65-demo-signer.wasm (${demoSignerBytes.toLocaleString("en-US")} bytes) + ${SITE}verify/demo-key.jwk.json
 - **Demo Issuer mixed JWKS (\`ML-DSA-65\` \`kty: "AKP"\` + \`ES384\` \`kty: "EC"\` P-384):** ${SITE}.well-known/jwks.json
@@ -555,7 +570,7 @@ ${buildHashAddressedSection({
 - [Codec & Visualization Authoring Guides](${SITE}build/codec/): Making a new codec (${SITE}build/codec/making-a-codec/ · \`docs/making-a-codec.md\`), TypeScript schema & \`model.d.ts\` guide (${SITE}build/codec/schema-guide/ · \`docs/model-dts-guide.md\`), FHIR-native visualization guide (${SITE}build/codec/visualization-guide/ · \`docs/visualization-guide.md\`).
 - [Tools](${SITE}view/): Universal Viewer (${SITE}view/), Card Composer (${SITE}compose/), QR Scan Test (${SITE}scan-test/).
 - [Codec Directory](${SITE}codecs/): All ${totalCodecCount} codecs (${opts.published.length} registered baseline + ${domainCount} hash-addressed domain codecs) with uniform Overview / Model / Format / FHIR Mapping / Examples hubs.
-- [Closed FHIR Profiles](${SITE}profiles/): Closed derivative FHIR R4 profile suites for \`ips-full\` (HL7 IPS 2.0.1) and \`cycle-log\`, plus canonical \`StructureDefinition/\` and \`ValueSet/\` JSON endpoints.
+- [Closed FHIR Profiles](${SITE}profiles/): Closed FHIR R4 profile suites for ${totalProfileSuites} codecs (${profileSuiteNamesMd}), plus canonical \`StructureDefinition/\` and \`ValueSet/\` JSON endpoints.
 - [Evidence & Benchmarks](${SITE}evidence/): Dated research notes, cross-codec measurements (including \`fhir-generic\` \`id: 1\` baseline comparisons), WASM sandbox audit (${totalCodecCount} + 1), and generated sitemap.
 
 ### Normative Specifications (Version 0.2)

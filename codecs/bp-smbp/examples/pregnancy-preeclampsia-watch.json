@@ -1,14 +1,22 @@
 {
   "patient": {
-    "family": "Alvarez",
-    "given": [
-      "Elena"
+    "name": [
+      {
+        "family": "Alvarez",
+        "given": [
+          "Elena"
+        ]
+      }
     ],
     "birthDate": "1994-02-11",
     "gender": "female"
   },
   "device": {
-    "name": "Microlife WatchBP Home",
+    "deviceName": [
+      {
+        "name": "Microlife WatchBP Home"
+      }
+    ],
     "manufacturer": "Microlife",
     "modelNumber": "BP3MX1-3",
     "serialNumber": "ML-WBH-77420"

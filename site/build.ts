@@ -28,7 +28,7 @@ import { evidencePage } from "./evidence-page.ts";
 import { inputModelPage, MODEL_FILES, modelFilesPresent } from "./model-page.ts";
 import { bytesToDigits } from "../src/transport.ts";
 import { pack } from "../src/card.ts";
-import { ipsFullProfilesPage, profilesHubPage, profilesPage } from "./profiles-page.ts";
+import { discoverFshProfileCodecs, fshProfilesPage, profilesHubPage, profilesPage } from "./profiles-page.ts";
 import {
   codecsDirectoryPage,
   codecTabs,
@@ -156,7 +156,7 @@ const codeSystemText = readFileSync(join(root, "codecs/cycle-log/CodeSystem-cycl
 write("CodeSystem/cycle-log.json", codeSystemText);
 write("CodeSystem/cycle-log", codeSystemText); // the exact path of its canonical URL
 
-// FHIR profiles and value sets for cycle-log, ips-full, and the platform /profiles/ hub
+// FHIR profiles and value sets for cycle-log, all auto-discovered FSH codecs, and the platform /profiles/ hub
 const profiles = profilesPage();
 for (const f of profiles.files) write(f.path, f.text);
 write(
@@ -171,24 +171,27 @@ write(
   }),
 );
 
-const ipsProfiles = ipsFullProfilesPage();
-for (const f of ipsProfiles.files) write(f.path, f.text);
-write(
-  "codecs/ips-full/profiles/index.html",
-  page({
-    title: `${PAGE_NAMES.profiles}: ips-full codec`,
-    description: `Closed derivative FHIR R4 profiles for ips-full built on HL7 IPS 2.0.1 (${ipsProfiles.summary.profileCount} StructureDefinitions, ${ipsProfiles.summary.valueSetCount} ValueSets, and FSH sources).`,
-    current: "codecs",
-    root: "../../../",
-    body: ipsProfiles.body,
-    mainClass: "docpage",
-  }),
-);
+const fshProfileCodecs = discoverFshProfileCodecs();
+for (const discovered of fshProfileCodecs) {
+  const built = fshProfilesPage(discovered);
+  for (const f of built.files) write(f.path, f.text);
+  write(
+    `codecs/${discovered.codec}/profiles/index.html`,
+    page({
+      title: `${PAGE_NAMES.profiles}: ${discovered.codec} codec`,
+      description: `Closed FHIR R4 profiles for ${discovered.codec} (${discovered.baseIgLabel}): ${discovered.profileCount} StructureDefinitions, ${discovered.valueSetCount} ValueSets, and FSH sources.`,
+      current: "codecs",
+      root: "../../../",
+      body: built.body,
+      mainClass: "docpage",
+    }),
+  );
+}
 
 write(
   "profiles/index.html",
   profilesHubPage({
-    ipsFull: ipsProfiles.summary,
+    fshCodecs: fshProfileCodecs,
     cycleLog: {
       profileCount: profiles.index.profiles.length,
       valueSetCount: profiles.index.valueSets.length,
@@ -513,7 +516,18 @@ write(
 
 /* ---- llms.txt & llms-full.txt ---- */
 {
-  const { llms, llmsFull } = buildLlms({ published, cycleLog: cycleLogPublished, rows: home.rows, extensions, demo });
+  const { llms, llmsFull } = buildLlms({
+    published,
+    cycleLog: cycleLogPublished,
+    rows: home.rows,
+    extensions,
+    demo,
+    fshProfileCodecs,
+    cycleLogProfiles: {
+      profileCount: profiles.index.profiles.length,
+      valueSetCount: profiles.index.valueSets.length,
+    },
+  });
   write("llms.txt", llms);
   write("llms-full.txt", llmsFull);
 }
@@ -642,7 +656,7 @@ const chromeCheckPages = new Set([
   "codecs/cycle-log/import/index.html",
   "codecs/cycle-log/input-model/index.html",
   "codecs/cycle-log/profiles/index.html",
-  "codecs/ips-full/profiles/index.html",
+  ...fshProfileCodecs.map((c) => `codecs/${c.codec}/profiles/index.html`),
   "profiles/index.html",
   "codecs/cycle-log/lab/index.html",
   "codecs/cycle-log/explain/index.html",

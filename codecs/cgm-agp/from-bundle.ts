@@ -1,5 +1,10 @@
 // Sender-side HL7 FHIR R4 CGM / AGP Bundle -> `CgmRecord` projector.
 //
+// Supports Hybrid strict opt-in:
+// - Auto-strict when `Bundle.meta.profile` declares `SHC2_CGM_AGP_BUNDLE_PROFILE`,
+//   or when the caller explicitly passes `{ strict: true }`.
+// - Otherwise best-effort projection with honest `clinicalUnmapped[]` reporting.
+//
 // 100% browser-safe TypeScript: zero `node:*` imports, zero filesystem access, zero mutation of inputs.
 
 import {
@@ -23,6 +28,7 @@ import {
   recordStructuralMeta,
   sanitizeText,
   summarizeResource,
+  utf8ByteLength,
   validateQuantity,
   validateSinglePatientScope,
   type BundleRefMap,
@@ -33,7 +39,50 @@ import {
   type FromBundleUnmappedItem,
   type ParsedFhirTimestamp,
 } from "../../src/from-bundle.ts";
-import type { CgmDevice, CgmPatient, CgmReading, CgmRecord } from "./model.d.ts";
+import type {
+  AdministrativeGender,
+  CgmDevice,
+  CgmPatient,
+  CgmReading,
+  CgmRecord,
+  Identifier,
+  UdiCarrier,
+} from "./model.d.ts";
+
+/** Canonical URL of the closed SHC2 CGM/AGP Bundle profile that enables strict zero-loss projection opt-in. */
+export const SHC2_CGM_AGP_BUNDLE_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle";
+
+/** Optional projection settings for `fromBundle`. */
+export interface CgmFromBundleOptions {
+  /**
+   * When `true` (or automatically when `Bundle.meta.profile` declares `SHC2_CGM_AGP_BUNDLE_PROFILE`),
+   * refuse with `FromBundleStrictError` if any clinical field, entry, extension, dangling reference,
+   * or contained resource would be dropped or unmapped.
+   */
+  strict?: boolean;
+}
+
+/** Structured error thrown by `fromBundle` in strict mode when unmapped/unsupported content is present. */
+export class FromBundleStrictError extends Error {
+  readonly codecName = "cgm-agp";
+  readonly clinicalUnmapped: FromBundleUnmappedItem[];
+  readonly sourceEntries: number;
+  readonly mappedEntries: number;
+
+  constructor(
+    message: string,
+    clinicalUnmapped: FromBundleUnmappedItem[],
+    sourceEntries: number,
+    mappedEntries: number,
+  ) {
+    super(message);
+    this.name = "FromBundleStrictError";
+    this.clinicalUnmapped = clinicalUnmapped;
+    this.sourceEntries = sourceEntries;
+    this.mappedEntries = mappedEntries;
+  }
+}
 
 const GLUCOSE_RAW_LOINC = new Set([
   "99504-3", // Glucose [Mass/volume] in Interstitial fluid
@@ -56,8 +105,31 @@ const GLUCOSE_UNIT_FAMILIES: Readonly<Record<string, string>> = {
   "mg/l": "mgl",
 };
 
+const VALID_GENDERS = new Set<AdministrativeGender>(["male", "female", "other", "unknown"]);
+
 const DERIVED_AGP_SUMMARY_CODES = new Set([
-  // HL7 CGM IG temporary summary codes emitted by cgm-agp.wasm and HL7 CGM IG
+  // HL7 CGM IG 1.0.0 LOINC summary metric & panel codes
+  "107931-8", // CGM summary panel
+  "97507-8", // Mean glucose (mass/volume)
+  "97508-6", // Mean glucose (moles/volume)
+  "106793-3", // CGM time in ranges panel
+  "97506-0", // Glucose management indicator (GMI)
+  "104638-2", // Coefficient of variation (CV)
+  "104636-6", // Days of wear
+  "104637-4", // Sensor active percentage
+  // Individual TIR LOINC codes (when sent as standalone Observations)
+  "104642-4", // Time below range, very low
+  "104641-6", // Time below range, low
+  "97510-2", // Time in target range
+  "104640-8", // Time above range, high
+  "104639-0", // Time above range, very high
+  "97509-4",
+  "97511-0",
+  "97512-8",
+  "97513-6",
+  "104643-2",
+  "104644-0",
+  // Early HL7 CGM draft summary codes (recognized in best-effort ingestion)
   "cgm-summary",
   "mean-glucose-mass-per-volume",
   "mean-glucose-moles-per-volume",
@@ -66,24 +138,82 @@ const DERIVED_AGP_SUMMARY_CODES = new Set([
   "cv",
   "days-of-wear",
   "sensor-active-percentage",
-  // LOINC CGM / AGP summary metric codes
-  "97507-8", // Mean glucose
-  "97506-0", // Glucose management indicator (GMI)
-  "97508-6", // Glucose time below range
-  "97509-4", // Glucose time below very low range
-  "97510-2", // Glucose time in target range
-  "97511-0", // Glucose time above range
-  "97512-8", // Glucose time above very high range
-  "97513-6", // CGM wear duration / active time
-  "104638-2", // Glucose coefficient of variation (CV)
-  "104641-6",
-  "104642-4",
-  "104643-2",
-  "104644-0",
 ]);
 
 const MMOL_TO_MGDL = 18.0182;
 const MAX_READINGS = 16384;
+const CODEC_PROVENANCE_SYSTEM = "https://lab.smarthealth.cards/CodeSystem/codec-provenance";
+
+const ALLOWED_BUNDLE_KEYS = new Set([
+  "resourceType",
+  "id",
+  "meta",
+  "identifier",
+  "type",
+  "timestamp",
+  "entry",
+]);
+const ALLOWED_ENTRY_KEYS = new Set(["fullUrl", "resource"]);
+const ALLOWED_PATIENT_KEYS = new Set([
+  "resourceType",
+  "id",
+  "meta",
+  "identifier",
+  "name",
+  "gender",
+  "birthDate",
+]);
+const ALLOWED_DEVICE_KEYS = new Set([
+  "resourceType",
+  "id",
+  "meta",
+  "identifier",
+  "udiCarrier",
+  "manufacturer",
+  "serialNumber",
+  "modelNumber",
+  "deviceName",
+]);
+const ALLOWED_RAW_OBS_KEYS = new Set([
+  "resourceType",
+  "id",
+  "meta",
+  "status",
+  "category",
+  "code",
+  "subject",
+  "device",
+  "effectiveDateTime",
+  "valueQuantity",
+]);
+const ALLOWED_SUMMARY_OBS_KEYS = new Set([
+  "resourceType",
+  "id",
+  "meta",
+  "status",
+  "category",
+  "code",
+  "subject",
+  "effectivePeriod",
+  "valueQuantity",
+  "hasMember",
+  "component",
+]);
+const ALLOWED_IDENTIFIER_KEYS = new Set(["system", "value"]);
+const ALLOWED_HUMAN_NAME_KEYS = new Set(["family", "given"]);
+const ALLOWED_UDI_KEYS = new Set(["deviceIdentifier", "carrierHRF"]);
+const ALLOWED_DEVICE_NAME_KEYS = new Set(["name", "type"]);
+const ALLOWED_QUANTITY_KEYS = new Set(["value", "unit", "system", "code"]);
+const ALLOWED_REFERENCE_KEYS = new Set(["reference"]);
+
+function hasBundleProfile(bundle: FhirResource, profileUrl: string): boolean {
+  if (!isRecord(bundle.meta) || !Array.isArray(bundle.meta.profile)) return false;
+  return bundle.meta.profile.some((p) => typeof p === "string" && p.trim() === profileUrl);
+}
+
+function isValidFhirInstantStr(s: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(s) && s.length <= 64;
+}
 
 function hasCgmOrGlucoseCoding(res: FhirResource): boolean {
   return hasCoding(res.code, DERIVED_AGP_SUMMARY_CODES) || hasCoding(res.code, GLUCOSE_RAW_LOINC);
@@ -128,7 +258,227 @@ function findMatchedGlucoseLoinc(res: FhirResource): string | undefined {
   return undefined;
 }
 
-function extractMgdl(res: FhirResource): { mgdl?: number; error?: string } {
+function extractIdentifier(
+  raw: unknown,
+  opts: {
+    strict: boolean;
+    entryIndex?: number;
+    resourceType: string;
+    path: string;
+    clinicalUnmapped: FromBundleUnmappedItem[];
+  },
+): Identifier | undefined {
+  if (!isRecord(raw)) return undefined;
+  if (opts.strict) {
+    for (const k of Object.keys(raw)) {
+      if (!ALLOWED_IDENTIFIER_KEYS.has(k)) {
+        opts.clinicalUnmapped.push({
+          entryIndex: opts.entryIndex,
+          resourceType: opts.resourceType,
+          path: `${opts.path}.${k}`,
+          reason: `Unsupported Identifier field "${k}" in strict cgm-agp mode`,
+        });
+      }
+    }
+  }
+  const value = sanitizeText(raw.value, { maxBytes: 256, stripControlChars: true });
+  if (!value) {
+    if (opts.strict) {
+      opts.clinicalUnmapped.push({
+        entryIndex: opts.entryIndex,
+        resourceType: opts.resourceType,
+        path: `${opts.path}.value`,
+        reason: "Identifier missing required non-empty value",
+      });
+    }
+    return undefined;
+  }
+  if (opts.strict && typeof raw.value === "string" && utf8ByteLength(raw.value.trim()) > 256) {
+    opts.clinicalUnmapped.push({
+      entryIndex: opts.entryIndex,
+      resourceType: opts.resourceType,
+      path: `${opts.path}.value`,
+      reason: "Identifier.value exceeds 256 UTF-8 byte limit",
+    });
+  }
+  const system = sanitizeText(raw.system, { maxBytes: 256, stripControlChars: true });
+  if (opts.strict && raw.system !== undefined && !system) {
+    opts.clinicalUnmapped.push({
+      entryIndex: opts.entryIndex,
+      resourceType: opts.resourceType,
+      path: `${opts.path}.system`,
+      reason: "Invalid Identifier.system",
+    });
+  }
+  if (opts.strict && typeof raw.system === "string" && utf8ByteLength(raw.system.trim()) > 256) {
+    opts.clinicalUnmapped.push({
+      entryIndex: opts.entryIndex,
+      resourceType: opts.resourceType,
+      path: `${opts.path}.system`,
+      reason: "Identifier.system exceeds 256 UTF-8 byte limit",
+    });
+  }
+  return system ? { system, value } : { value };
+}
+
+/** Recursively scans a JSON subtree in strict mode for extensions, modifierExtensions, primitive `_` extensions, and contained resources. */
+function checkStrictTreePurity(
+  node: unknown,
+  entryIndex: number | undefined,
+  resourceType: string,
+  basePath: string,
+  clinicalUnmapped: FromBundleUnmappedItem[],
+): void {
+  if (Array.isArray(node)) {
+    for (let i = 0; i < node.length; i++) {
+      checkStrictTreePurity(node[i], entryIndex, resourceType, `${basePath}[${i}]`, clinicalUnmapped);
+    }
+    return;
+  }
+  if (!isRecord(node)) return;
+  for (const [k, v] of Object.entries(node)) {
+    const p = basePath ? `${basePath}.${k}` : k;
+    if (k === "extension" || k === "modifierExtension") {
+      clinicalUnmapped.push({
+        entryIndex,
+        resourceType,
+        path: p,
+        reason: `Unsupported ${k} is forbidden in closed shc2-cgm-agp profile`,
+      });
+      continue;
+    }
+    if (k.startsWith("_")) {
+      clinicalUnmapped.push({
+        entryIndex,
+        resourceType,
+        path: p,
+        reason: `Primitive extension "${k}" is forbidden in closed shc2-cgm-agp profile`,
+      });
+      continue;
+    }
+    if (k === "contained") {
+      clinicalUnmapped.push({
+        entryIndex,
+        resourceType,
+        path: p,
+        reason: "Contained resources are forbidden in closed shc2-cgm-agp profile",
+      });
+      continue;
+    }
+    checkStrictTreePurity(v, entryIndex, resourceType, p, clinicalUnmapped);
+  }
+}
+
+function checkStrictMeta(
+  meta: unknown,
+  entryIndex: number | undefined,
+  resourceType: string,
+  allowCodecDerivedTag: boolean,
+  clinicalUnmapped: FromBundleUnmappedItem[],
+): void {
+  if (meta === undefined) return;
+  if (!isRecord(meta)) {
+    clinicalUnmapped.push({
+      entryIndex,
+      resourceType,
+      path: "meta",
+      reason: "Invalid meta object",
+    });
+    return;
+  }
+  for (const k of Object.keys(meta)) {
+    if (k === "profile") continue;
+    if (k === "tag" && allowCodecDerivedTag) {
+      if (!Array.isArray(meta.tag) || meta.tag.length > 1) {
+        clinicalUnmapped.push({
+          entryIndex,
+          resourceType,
+          path: "meta.tag",
+          reason: "Derived summary meta.tag supports at most 1 codec-derived tag",
+        });
+      } else if (meta.tag.length === 1) {
+        const t = meta.tag[0];
+        if (!isRecord(t) || t.system !== CODEC_PROVENANCE_SYSTEM || t.code !== "codec-derived") {
+          clinicalUnmapped.push({
+            entryIndex,
+            resourceType,
+            path: "meta.tag",
+            reason: "Only codec-provenance#codec-derived tag is allowed on summary Observations",
+          });
+        }
+      }
+      continue;
+    }
+    clinicalUnmapped.push({
+      entryIndex,
+      resourceType,
+      path: `meta.${k}`,
+      reason: `Unsupported meta.${k} in closed shc2-cgm-agp profile`,
+    });
+  }
+}
+
+function checkStrictReference(
+  ref: unknown,
+  refMap: BundleRefMap,
+  container: FhirResource,
+  entryIndex: number,
+  resourceType: string,
+  path: string,
+  clinicalUnmapped: FromBundleUnmappedItem[],
+): void {
+  if (!isRecord(ref)) {
+    clinicalUnmapped.push({ entryIndex, resourceType, path, reason: "Invalid Reference object" });
+    return;
+  }
+  for (const k of Object.keys(ref)) {
+    if (!ALLOWED_REFERENCE_KEYS.has(k)) {
+      clinicalUnmapped.push({
+        entryIndex,
+        resourceType,
+        path: `${path}.${k}`,
+        reason: `Unsupported Reference field "${k}" in closed shc2-cgm-agp profile`,
+      });
+    }
+  }
+  if (typeof ref.reference !== "string" || !ref.reference.trim()) {
+    clinicalUnmapped.push({ entryIndex, resourceType, path: `${path}.reference`, reason: "Missing Reference.reference" });
+    return;
+  }
+  const target = refMap.resolve(ref, container);
+  if (!target || target.entryIndex < 0) {
+    clinicalUnmapped.push({
+      entryIndex,
+      resourceType,
+      path: `${path}.reference`,
+      reason: `Dangling or contained reference "${ref.reference}" does not resolve to a Bundle entry`,
+    });
+  }
+}
+
+function checkAllowedKeys(
+  obj: FhirResource,
+  allowed: ReadonlySet<string>,
+  entryIndex: number | undefined,
+  resourceType: string,
+  clinicalUnmapped: FromBundleUnmappedItem[],
+): void {
+  for (const k of Object.keys(obj)) {
+    if (!allowed.has(k) && !k.startsWith("_") && k !== "extension" && k !== "modifierExtension" && k !== "contained") {
+      clinicalUnmapped.push({
+        entryIndex,
+        resourceType,
+        path: k,
+        reason: `Unsupported ${resourceType}.${k} field is not representable in closed cgm-agp profile`,
+      });
+    }
+  }
+}
+
+function extractMgdl(
+  res: FhirResource,
+  strict: boolean,
+): { mgdl?: number; error?: string } {
   const checked = validateQuantity(res.valueQuantity, {
     label: "Glucose value",
     allowedUnits: GLUCOSE_UNITS,
@@ -151,6 +501,19 @@ function extractMgdl(res: FhirResource): { mgdl?: number; error?: string } {
     };
   }
 
+  if (strict) {
+    if (checked.normalizedUnit !== "mg/dl") {
+      return { error: `Strict cgm-agp requires mg/dL readings (got "${checked.unit}")` };
+    }
+    if (!Number.isInteger(checked.value)) {
+      return { error: `Strict cgm-agp requires exact integer mg/dL values (got ${checked.value})` };
+    }
+    const vq = res.valueQuantity as FhirResource;
+    if (vq.system !== "http://unitsofmeasure.org" || vq.code !== "mg/dL") {
+      return { error: `Strict cgm-agp requires UCUM system http://unitsofmeasure.org and code "mg/dL"` };
+    }
+  }
+
   const mgdl =
     checked.normalizedUnit === "mmol/l"
       ? Math.round(checked.value * MMOL_TO_MGDL)
@@ -162,26 +525,161 @@ function extractMgdl(res: FhirResource): { mgdl?: number; error?: string } {
   return { mgdl };
 }
 
-function extractDevice(res: FhirResource): CgmDevice | undefined {
+function extractDevice(
+  res: FhirResource,
+  entryIndex: number,
+  strict: boolean,
+  clinicalUnmapped: FromBundleUnmappedItem[],
+): CgmDevice | undefined {
+  if (strict) {
+    checkAllowedKeys(res, ALLOWED_DEVICE_KEYS, entryIndex, "Device", clinicalUnmapped);
+    checkStrictMeta(res.meta, entryIndex, "Device", false, clinicalUnmapped);
+    checkStrictTreePurity(res, entryIndex, "Device", "", clinicalUnmapped);
+  }
+
   let name: string | undefined;
   if (Array.isArray(res.deviceName)) {
+    if (strict && res.deviceName.length !== 1) {
+      clinicalUnmapped.push({
+        entryIndex,
+        resourceType: "Device",
+        path: "deviceName",
+        reason: `Closed cgm-agp Device requires exactly 1 deviceName entry (got ${res.deviceName.length})`,
+      });
+    }
     for (const dn of res.deviceName) {
       if (isRecord(dn)) {
+        if (strict) {
+          for (const k of Object.keys(dn)) {
+            if (!ALLOWED_DEVICE_NAME_KEYS.has(k)) {
+              clinicalUnmapped.push({
+                entryIndex,
+                resourceType: "Device",
+                path: `deviceName.${k}`,
+                reason: `Unsupported Device.deviceName.${k} in closed cgm-agp profile`,
+              });
+            }
+          }
+          if (dn.type !== "user-friendly-name") {
+            clinicalUnmapped.push({
+              entryIndex,
+              resourceType: "Device",
+              path: "deviceName.type",
+              reason: `HL7 CGM IG cgm-device requires deviceName.type="user-friendly-name" (got ${String(dn.type)})`,
+            });
+          }
+        }
         name = sanitizeText(dn.name, { maxBytes: 80, stripControlChars: true });
         if (name) break;
       }
     }
+  } else if (strict) {
+    clinicalUnmapped.push({
+      entryIndex,
+      resourceType: "Device",
+      path: "deviceName",
+      reason: "HL7 CGM IG cgm-device requires deviceName",
+    });
   }
+
+  const manufacturer = sanitizeText(res.manufacturer, { maxBytes: 64, stripControlChars: true });
   const serialNumber = sanitizeText(res.serialNumber, { maxBytes: 64, stripControlChars: true });
-  if (!name) {
+  const modelNumber = sanitizeText(res.modelNumber, { maxBytes: 64, stripControlChars: true });
+
+  if (!name && !strict) {
     name = sanitizeText(
       [res.manufacturer, res.modelNumber].filter((x) => typeof x === "string" && x.trim()).join(" ") ||
         codeableConceptLabel(res.type),
       { maxBytes: 80, stripControlChars: true },
     );
   }
+
+  let identifier: Identifier | undefined;
+  if (Array.isArray(res.identifier)) {
+    if (strict && res.identifier.length !== 1) {
+      clinicalUnmapped.push({
+        entryIndex,
+        resourceType: "Device",
+        path: "identifier",
+        reason: `Closed cgm-agp Device requires exactly 1 identifier (got ${res.identifier.length})`,
+      });
+    }
+    for (const rawId of res.identifier) {
+      identifier = extractIdentifier(rawId, {
+        strict,
+        entryIndex,
+        resourceType: "Device",
+        path: "identifier[0]",
+        clinicalUnmapped,
+      });
+      if (identifier) break;
+    }
+  } else if (strict) {
+    clinicalUnmapped.push({
+      entryIndex,
+      resourceType: "Device",
+      path: "identifier",
+      reason: "HL7 CGM IG cgm-device requires Device.identifier",
+    });
+  }
+
+  let udiCarrier: UdiCarrier | undefined;
+  if (Array.isArray(res.udiCarrier)) {
+    if (strict && res.udiCarrier.length !== 1) {
+      clinicalUnmapped.push({
+        entryIndex,
+        resourceType: "Device",
+        path: "udiCarrier",
+        reason: `Closed cgm-agp Device supports at most 1 udiCarrier entry (got ${res.udiCarrier.length})`,
+      });
+    }
+    const rawUdi = res.udiCarrier[0];
+    if (isRecord(rawUdi)) {
+      if (strict) {
+        for (const k of Object.keys(rawUdi)) {
+          if (!ALLOWED_UDI_KEYS.has(k)) {
+            clinicalUnmapped.push({
+              entryIndex,
+              resourceType: "Device",
+              path: `udiCarrier.${k}`,
+              reason: `Unsupported Device.udiCarrier.${k} in closed cgm-agp profile`,
+            });
+          }
+        }
+      }
+      const di = sanitizeText(rawUdi.deviceIdentifier, { maxBytes: 128, stripControlChars: true });
+      const hrf = sanitizeText(rawUdi.carrierHRF, { maxBytes: 128, stripControlChars: true });
+      if (di || hrf) {
+        udiCarrier = {
+          ...(di ? { deviceIdentifier: di } : {}),
+          ...(hrf ? { carrierHRF: hrf } : {}),
+        };
+      } else if (strict) {
+        clinicalUnmapped.push({
+          entryIndex,
+          resourceType: "Device",
+          path: "udiCarrier[0]",
+          reason: "udiCarrier must contain deviceIdentifier or carrierHRF",
+        });
+      }
+    }
+  }
+
   if (!name) return undefined;
-  return serialNumber ? { name, serialNumber } : { name };
+  if (!identifier) {
+    if (strict) return undefined;
+    // Best-effort fallback for minimal FHIR Device entries lacking Device.identifier
+    identifier = { value: serialNumber ?? name };
+  }
+
+  return {
+    identifier: [identifier],
+    ...(udiCarrier ? { udiCarrier: [udiCarrier] } : {}),
+    ...(manufacturer ? { manufacturer } : {}),
+    ...(serialNumber ? { serialNumber } : {}),
+    ...(modelNumber ? { modelNumber } : {}),
+    deviceName: [{ name }],
+  };
 }
 
 function extractDeviceRef(
@@ -244,7 +742,7 @@ export function canProjectCgmBundle(bundle: unknown): number {
           e.resource.status === "final" &&
           isResourceSubjectValid(e.resource, refMap, scope) &&
           extractObservationTimestamp(e.resource).parsed !== undefined &&
-          extractMgdl(e.resource).mgdl !== undefined
+          extractMgdl(e.resource, false).mgdl !== undefined
         ) {
           glucoseCount++;
           if (hasCoding(e.resource.code, CGM_INTERSTITIAL_LOINC)) interstitialCount++;
@@ -282,10 +780,16 @@ interface ExtractedGlucose {
   deviceRefKey?: string;
 }
 
-export function fromBundle(bundle: unknown): FromBundleResult<CgmRecord> {
+export function fromBundle(
+  bundle: unknown,
+  options?: CgmFromBundleOptions,
+): FromBundleResult<CgmRecord> {
   if (!isFhirBundle(bundle)) {
     throw new Error("Input is not a FHIR Bundle");
   }
+
+  const declaresClosedProfile = hasBundleProfile(bundle, SHC2_CGM_AGP_BUNDLE_PROFILE);
+  const strict = options?.strict === true || declaresClosedProfile;
 
   const refMap = buildBundleRefMap(bundle);
   const scope = validateSinglePatientScope(refMap);
@@ -299,7 +803,97 @@ export function fromBundle(bundle: unknown): FromBundleResult<CgmRecord> {
   const mappedEntries = new Set<number>();
   const skippedEntries = new Set<number>();
 
-  // 1. Patient (optional; omit when empty; note CgmPatient has family/given/birthDate only)
+  // 0. Bundle-level strict checks & optional Bundle.identifier / Bundle.timestamp
+  if (strict) {
+    checkAllowedKeys(bundle, ALLOWED_BUNDLE_KEYS, undefined, "Bundle", clinicalUnmapped);
+    checkStrictMeta(bundle.meta, undefined, "Bundle", false, clinicalUnmapped);
+    for (const [k, v] of Object.entries(bundle)) {
+      if (k === "entry") continue;
+      if (k === "extension" || k === "modifierExtension" || k.startsWith("_")) {
+        clinicalUnmapped.push({
+          resourceType: "Bundle",
+          path: k,
+          reason: `Unsupported Bundle.${k} is forbidden in closed shc2-cgm-agp profile`,
+        });
+      } else if (isRecord(v) || Array.isArray(v)) {
+        checkStrictTreePurity(v, undefined, "Bundle", k, clinicalUnmapped);
+      }
+    }
+    if (bundle.type !== "collection") {
+      clinicalUnmapped.push({
+        resourceType: "Bundle",
+        path: "type",
+        reason: `Closed shc2-cgm-agp Bundle requires type="collection" (got ${String(bundle.type)})`,
+      });
+    }
+    if (Array.isArray(bundle.entry)) {
+      const seenUrls = new Set<string>();
+      for (let i = 0; i < bundle.entry.length; i++) {
+        const rawEntry = bundle.entry[i];
+        if (!isRecord(rawEntry)) continue;
+        for (const k of Object.keys(rawEntry)) {
+          if (!ALLOWED_ENTRY_KEYS.has(k)) {
+            clinicalUnmapped.push({
+              entryIndex: i,
+              resourceType: "Bundle",
+              path: `entry[${i}].${k}`,
+              reason: `Unsupported Bundle.entry.${k} in closed shc2-cgm-agp profile`,
+            });
+          }
+        }
+        const fu = typeof rawEntry.fullUrl === "string" ? rawEntry.fullUrl.trim() : "";
+        if (!fu) {
+          clinicalUnmapped.push({
+            entryIndex: i,
+            resourceType: "Bundle",
+            path: `entry[${i}].fullUrl`,
+            reason: "Bundle.entry.fullUrl is required in closed shc2-cgm-agp profile",
+          });
+        } else if (seenUrls.has(fu)) {
+          clinicalUnmapped.push({
+            entryIndex: i,
+            resourceType: "Bundle",
+            path: `entry[${i}].fullUrl`,
+            reason: `Duplicate Bundle.entry.fullUrl "${fu}"`,
+          });
+        } else {
+          seenUrls.add(fu);
+        }
+      }
+    }
+  }
+
+  let bundleIdentifier: Identifier | undefined;
+  if (bundle.identifier !== undefined) {
+    bundleIdentifier = extractIdentifier(bundle.identifier, {
+      strict,
+      resourceType: "Bundle",
+      path: "identifier",
+      clinicalUnmapped,
+    });
+  }
+
+  let bundleTimestamp: string | undefined;
+  if (typeof bundle.timestamp === "string" && bundle.timestamp.trim()) {
+    const ts = bundle.timestamp.trim();
+    if (isValidFhirInstantStr(ts)) {
+      bundleTimestamp = ts;
+    } else if (strict) {
+      clinicalUnmapped.push({
+        resourceType: "Bundle",
+        path: "timestamp",
+        reason: `Invalid Bundle.timestamp FHIR instant "${ts}"`,
+      });
+    }
+  } else if (strict && bundle.timestamp !== undefined) {
+    clinicalUnmapped.push({
+      resourceType: "Bundle",
+      path: "timestamp",
+      reason: "Invalid Bundle.timestamp",
+    });
+  }
+
+  // 1. Patient (optional in CgmRecord; FHIR-aligned Patient fields)
   let patient: CgmPatient | undefined;
   const patEntry = scope.primaryPatient;
   if (patEntry) {
@@ -309,16 +903,112 @@ export function fromBundle(bundle: unknown): FromBundleResult<CgmRecord> {
     recordStructuralMeta(pRes, patEntry.entryIndex, structuralIgnored);
     checkPatientSafetyFields(pRes, patEntry.entryIndex, "cgm-agp", clinicalUnmapped);
 
-    const hn = extractHumanName(pRes.name, { maxNameBytes: 64, maxGiven: 4, stripControlChars: true });
-    const birthDate = extractIsoDate(pRes.birthDate, 1900, 2099);
+    if (strict) {
+      checkAllowedKeys(pRes, ALLOWED_PATIENT_KEYS, patEntry.entryIndex, "Patient", clinicalUnmapped);
+      checkStrictMeta(pRes.meta, patEntry.entryIndex, "Patient", false, clinicalUnmapped);
+      checkStrictTreePurity(pRes, patEntry.entryIndex, "Patient", "", clinicalUnmapped);
+    }
 
-    if (hn.family || (hn.given && hn.given.length > 0) || birthDate) {
+    let patIdentifier: Identifier | undefined;
+    if (Array.isArray(pRes.identifier)) {
+      if (strict && pRes.identifier.length !== 1) {
+        clinicalUnmapped.push({
+          entryIndex: patEntry.entryIndex,
+          resourceType: "Patient",
+          path: "identifier",
+          reason: `Closed cgm-agp Patient supports at most 1 identifier (got ${pRes.identifier.length})`,
+        });
+      }
+      for (const rawId of pRes.identifier) {
+        patIdentifier = extractIdentifier(rawId, {
+          strict,
+          entryIndex: patEntry.entryIndex,
+          resourceType: "Patient",
+          path: "identifier[0]",
+          clinicalUnmapped,
+        });
+        if (patIdentifier) break;
+      }
+    }
+
+    if (strict && Array.isArray(pRes.name)) {
+      if (pRes.name.length !== 1) {
+        clinicalUnmapped.push({
+          entryIndex: patEntry.entryIndex,
+          resourceType: "Patient",
+          path: "name",
+          reason: `Closed cgm-agp Patient supports at most 1 name entry (got ${pRes.name.length})`,
+        });
+      }
+      const n0 = pRes.name[0];
+      if (isRecord(n0)) {
+        for (const k of Object.keys(n0)) {
+          if (!ALLOWED_HUMAN_NAME_KEYS.has(k)) {
+            clinicalUnmapped.push({
+              entryIndex: patEntry.entryIndex,
+              resourceType: "Patient",
+              path: `name[0].${k}`,
+              reason: `Unsupported Patient.name.${k} in closed cgm-agp profile`,
+            });
+          }
+        }
+        if (Array.isArray(n0.given) && n0.given.length > 4) {
+          clinicalUnmapped.push({
+            entryIndex: patEntry.entryIndex,
+            resourceType: "Patient",
+            path: "name[0].given",
+            reason: `Patient.name.given exceeds 4 entries (got ${n0.given.length})`,
+          });
+        }
+      }
+    }
+
+    const hn = extractHumanName(pRes.name, { maxNameBytes: 64, maxGiven: 4, stripControlChars: true });
+    const hasName = Boolean(hn.family || (hn.given && hn.given.length > 0));
+    const gender =
+      typeof pRes.gender === "string" && VALID_GENDERS.has(pRes.gender as AdministrativeGender)
+        ? (pRes.gender as AdministrativeGender)
+        : undefined;
+    if (strict && pRes.gender !== undefined && !gender) {
+      clinicalUnmapped.push({
+        entryIndex: patEntry.entryIndex,
+        resourceType: "Patient",
+        path: "gender",
+        reason: `Invalid Patient.gender "${String(pRes.gender)}"`,
+      });
+    }
+    const birthDate = extractIsoDate(pRes.birthDate, 1900, 2099);
+    if (strict && pRes.birthDate !== undefined && !birthDate) {
+      clinicalUnmapped.push({
+        entryIndex: patEntry.entryIndex,
+        resourceType: "Patient",
+        path: "birthDate",
+        reason: `Invalid Patient.birthDate "${String(pRes.birthDate)}"`,
+      });
+    }
+
+    if (patIdentifier || hasName || gender || birthDate) {
       patient = {
-        ...(hn.family ? { family: hn.family } : {}),
-        ...(hn.given && hn.given.length > 0 ? { given: hn.given } : {}),
+        ...(patIdentifier ? { identifier: [patIdentifier] } : {}),
+        ...(hasName
+          ? {
+              name: [
+                {
+                  ...(hn.family ? { family: hn.family } : {}),
+                  ...(hn.given && hn.given.length > 0 ? { given: hn.given } : {}),
+                },
+              ],
+            }
+          : {}),
+        ...(gender ? { gender } : {}),
         ...(birthDate ? { birthDate } : {}),
       };
     }
+  } else if (strict) {
+    clinicalUnmapped.push({
+      resourceType: "Patient",
+      reason: "Closed shc2-cgm-agp Bundle requires exactly 1 Patient entry",
+    });
   }
 
   // 2. Scan Observations: separate derived AGP summaries and raw glucose readings
@@ -330,6 +1020,29 @@ export function fromBundle(bundle: unknown): FromBundleResult<CgmRecord> {
 
     if (isDerivedCgmSummary(res, refMap)) {
       checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
+      if (strict) {
+        checkAllowedKeys(res, ALLOWED_SUMMARY_OBS_KEYS, e.entryIndex, "Observation", clinicalUnmapped);
+        checkStrictMeta(res.meta, e.entryIndex, "Observation", true, clinicalUnmapped);
+        checkStrictTreePurity(res, e.entryIndex, "Observation", "", clinicalUnmapped);
+        checkExactStatus(res, e.entryIndex, "status", "final", "cgm-agp", clinicalUnmapped);
+        checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped);
+        if (res.subject !== undefined) {
+          checkStrictReference(res.subject, refMap, res, e.entryIndex, "Observation", "subject", clinicalUnmapped);
+        }
+        if (Array.isArray(res.hasMember)) {
+          for (let mi = 0; mi < res.hasMember.length; mi++) {
+            checkStrictReference(
+              res.hasMember[mi],
+              refMap,
+              res,
+              e.entryIndex,
+              "Observation",
+              `hasMember[${mi}]`,
+              clinicalUnmapped,
+            );
+          }
+        }
+      }
       structuralIgnored.push({
         entryIndex: e.entryIndex,
         resourceType: "Observation",
@@ -339,6 +1052,38 @@ export function fromBundle(bundle: unknown): FromBundleResult<CgmRecord> {
     }
 
     if (!isRawGlucoseObs(res, refMap)) continue;
+
+    if (strict) {
+      checkAllowedKeys(res, ALLOWED_RAW_OBS_KEYS, e.entryIndex, "Observation", clinicalUnmapped);
+      checkStrictMeta(res.meta, e.entryIndex, "Observation", false, clinicalUnmapped);
+      checkStrictTreePurity(res, e.entryIndex, "Observation", "", clinicalUnmapped);
+      if (res.subject !== undefined) {
+        checkStrictReference(res.subject, refMap, res, e.entryIndex, "Observation", "subject", clinicalUnmapped);
+      }
+      if (res.device !== undefined) {
+        checkStrictReference(res.device, refMap, res, e.entryIndex, "Observation", "device", clinicalUnmapped);
+      }
+      if (isRecord(res.valueQuantity)) {
+        for (const k of Object.keys(res.valueQuantity)) {
+          if (!ALLOWED_QUANTITY_KEYS.has(k)) {
+            clinicalUnmapped.push({
+              entryIndex: e.entryIndex,
+              resourceType: "Observation",
+              path: `valueQuantity.${k}`,
+              reason: `Unsupported Observation.valueQuantity.${k} in closed shc2-cgm-agp profile`,
+            });
+          }
+        }
+      }
+      if (!hasCoding(res.code, ["99504-3"])) {
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Observation",
+          path: "code",
+          reason: "Closed shc2-cgm-agp profile requires LOINC 99504-3 for glucose readings",
+        });
+      }
+    }
 
     const subjectOk = checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped);
     const statusOk = checkExactStatus(res, e.entryIndex, "status", "final", "cgm-agp", clinicalUnmapped);
@@ -360,7 +1105,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<CgmRecord> {
       continue;
     }
 
-    const { mgdl, error } = extractMgdl(res);
+    const { mgdl, error } = extractMgdl(res, strict);
     if (mgdl === undefined) {
       skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
@@ -387,6 +1132,18 @@ export function fromBundle(bundle: unknown): FromBundleResult<CgmRecord> {
   }
 
   if (rawReadings.length === 0) {
+    if (strict && clinicalUnmapped.length > 0) {
+      const preview = clinicalUnmapped
+        .slice(0, 3)
+        .map((u) => `${u.resourceType}${u.path ? `.${u.path}` : ""}: ${u.reason}`)
+        .join("; ");
+      throw new FromBundleStrictError(
+        `Strict cgm-agp projection refused ${clinicalUnmapped.length} unmapped clinical item(s): ${preview}`,
+        clinicalUnmapped,
+        sourceEntries,
+        mappedEntries.size,
+      );
+    }
     throw new Error("Bundle contains no valid finalized glucose readings for cgm-agp");
   }
 
@@ -511,17 +1268,24 @@ export function fromBundle(bundle: unknown): FromBundleResult<CgmRecord> {
 
   // 4. Device (optional; prefer one referenced by kept glucose observations; log multi-device re-attribution)
   let device: CgmDevice | undefined;
+  const deviceEntries = refMap.entries.filter((e) => e.resourceType === "Device");
   const devEntry =
-    refMap.entries.find((e) => e.resourceType === "Device" && keptReferencedDeviceEntries.has(e.entryIndex)) ??
-    refMap.entries.find((e) => e.resourceType === "Device");
+    deviceEntries.find((e) => keptReferencedDeviceEntries.has(e.entryIndex)) ??
+    deviceEntries[0];
   if (devEntry) {
-    const extracted = extractDevice(devEntry.resource);
+    const extracted = extractDevice(devEntry.resource, devEntry.entryIndex, strict, clinicalUnmapped);
     if (extracted) {
       device = extracted;
       mappedEntries.add(devEntry.entryIndex);
       checkResourceNarrative(devEntry.resource, devEntry.entryIndex, clinicalUnmapped, structuralIgnored);
       recordStructuralMeta(devEntry.resource, devEntry.entryIndex, structuralIgnored);
     }
+  }
+  if (strict && deviceEntries.length > 1) {
+    clinicalUnmapped.push({
+      resourceType: "Device",
+      reason: `Closed shc2-cgm-agp Bundle allows at most 1 Device entry (got ${deviceEntries.length})`,
+    });
   }
   if (keptDeviceRefKeys.size > 1) {
     clinicalUnmapped.push({
@@ -563,7 +1327,22 @@ export function fromBundle(bundle: unknown): FromBundleResult<CgmRecord> {
     });
   }
 
+  if (strict && clinicalUnmapped.length > 0) {
+    const preview = clinicalUnmapped
+      .slice(0, 3)
+      .map((u) => `${u.resourceType}${u.path ? `.${u.path}` : ""}: ${u.reason}`)
+      .join("; ");
+    throw new FromBundleStrictError(
+      `Strict cgm-agp projection refused ${clinicalUnmapped.length} unmapped clinical item(s): ${preview}`,
+      clinicalUnmapped,
+      sourceEntries,
+      mappedEntries.size,
+    );
+  }
+
   const model: CgmRecord = {
+    ...(bundleIdentifier ? { identifier: bundleIdentifier } : {}),
+    ...(bundleTimestamp ? { timestamp: bundleTimestamp } : {}),
     ...(patient ? { patient } : {}),
     ...(device ? { device } : {}),
     utcOffset,
@@ -574,7 +1353,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<CgmRecord> {
 
   return {
     codecName: "cgm-agp",
-    igLabel: "HL7 FHIR R4 Continuous Glucose Monitoring (CGM IG / AGP)",
+    igLabel: "HL7 FHIR R4 Continuous Glucose Monitoring (CGM IG 1.0.0 / AGP)",
     model,
     clinicalUnmapped,
     structuralIgnored,
@@ -585,7 +1364,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<CgmRecord> {
 
 export const CGM_AGP_FROM_BUNDLE: FromBundleProcessor<CgmRecord> = {
   codecName: "cgm-agp",
-  igLabel: "HL7 FHIR R4 Continuous Glucose Monitoring (CGM IG / AGP)",
+  igLabel: "HL7 FHIR R4 Continuous Glucose Monitoring (CGM IG 1.0.0 / AGP)",
   canProject: canProjectCgmBundle,
   fromBundle,
 };

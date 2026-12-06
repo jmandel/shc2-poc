@@ -425,7 +425,9 @@ pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
     let mut str_pool = StrPoolWriter::new(pool_raw);
     let mut w = BitWriter::new(mem, MAX_CARD)?;
 
-    // 1. Top-level header flags (19 bits)
+    // 1. Top-level header flags (21 bits)
+    w.write_bit(rec.has_identifier)?;
+    w.write_bit(rec.has_timestamp)?;
     w.write_bit(rec.has_patient)?;
     w.write_bit(rec.has_device)?;
     w.write_bit(rec.has_target)?;
@@ -453,6 +455,19 @@ pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         write_cc(&mut w, &mut str_pool, &rec.text, &rec.codings, rec.default_cuff_cc)?;
     }
 
+    // 2b. Optional Bundle identifier & timestamp
+    if rec.has_identifier {
+        let has_sys = !rec.ident_system.is_empty();
+        w.write_bit(has_sys)?;
+        if has_sys {
+            str_pool.push(rec.text.slice_ref(rec.ident_system))?;
+        }
+        str_pool.push(rec.text.slice_ref(rec.ident_value))?;
+    }
+    if rec.has_timestamp {
+        str_pool.push(rec.text.slice_ref(rec.timestamp))?;
+    }
+
     // 3. Optional Patient
     if rec.has_patient {
         let has_fam = !rec.pat_family.is_empty();
@@ -461,6 +476,7 @@ pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         w.write_bits(rec.pat_ngiven as u64, 3)?;
         w.write_bit(has_bd)?;
         w.write_bits(rec.pat_gender as u64, 3)?;
+        w.write_bit(rec.has_pat_identifier)?;
         if has_fam {
             str_pool.push(rec.text.slice_ref(rec.pat_family))?;
         }
@@ -469,6 +485,14 @@ pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         }
         if has_bd {
             w.write_bits(rec.pat_birth_day as u64, 17)?;
+        }
+        if rec.has_pat_identifier {
+            let has_sys = !rec.pat_ident_system.is_empty();
+            w.write_bit(has_sys)?;
+            if has_sys {
+                str_pool.push(rec.text.slice_ref(rec.pat_ident_system))?;
+            }
+            str_pool.push(rec.text.slice_ref(rec.pat_ident_value))?;
         }
     }
 
@@ -822,7 +846,9 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
     let mut r = BitReader::new(rest);
     let mut rec = Record::new(mem)?;
 
-    // 1. Top-level flags (19 bits)
+    // 1. Top-level flags (21 bits)
+    let has_identifier = r.read_bit()?;
+    let has_timestamp = r.read_bit()?;
     let has_patient = r.read_bit()?;
     let has_device = r.read_bit()?;
     let has_target = r.read_bit()?;
@@ -846,6 +872,8 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
     let any_irreg = r.read_bit()?;
     let any_notes = r.read_bit()?;
 
+    rec.has_identifier = has_identifier;
+    rec.has_timestamp = has_timestamp;
     rec.has_patient = has_patient;
     rec.has_device = has_device;
     rec.has_target = has_target;
@@ -870,24 +898,59 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
         rec.default_cuff_cc = read_cc(mem, &mut r, &mut str_pool, &mut rec.text, &mut rec.codings)?;
     }
 
+    // 2b. Optional Bundle identifier & timestamp
+    if has_identifier {
+        let has_sys = r.read_bit()?;
+        if has_sys {
+            rec.ident_system = pull_text(
+                mem,
+                &mut str_pool,
+                &mut rec.text,
+                MAX_IDENT_LEN,
+                "invalid identifier.system",
+            )?;
+        }
+        rec.ident_value = pull_text(
+            mem,
+            &mut str_pool,
+            &mut rec.text,
+            MAX_IDENT_LEN,
+            "invalid identifier.value",
+        )?;
+    }
+    if has_timestamp {
+        let ts = pull_text(
+            mem,
+            &mut str_pool,
+            &mut rec.text,
+            MAX_INSTANT_LEN,
+            "invalid timestamp",
+        )?;
+        if !valid_instant(rec.text.slice_ref(ts)) {
+            return Err(malformed("invalid FHIR instant timestamp"));
+        }
+        rec.timestamp = ts;
+    }
+
     // 3. Optional Patient
     if has_patient {
         let has_fam = r.read_bit()?;
         let ngiven = r.read_bits(3)? as usize;
         let has_bd = r.read_bit()?;
         let gender = r.read_bits(3)? as u8;
+        let has_pat_id = r.read_bit()?;
         if ngiven > MAX_GIVEN || gender > GENDER_UNKNOWN {
             return Err(malformed("invalid patient header fields"));
         }
-        if !has_fam && ngiven == 0 && !has_bd && gender == GENDER_NONE {
+        if !has_fam && ngiven == 0 && !has_bd && gender == GENDER_NONE && !has_pat_id {
             return Err(malformed("empty patient header"));
         }
         if has_fam {
-            rec.pat_family = pull_text(mem, &mut str_pool, &mut rec.text, MAX_NAME_LEN, "invalid patient.family")?;
+            rec.pat_family = pull_text(mem, &mut str_pool, &mut rec.text, MAX_NAME_LEN, "invalid patient.name.family")?;
         }
         rec.pat_ngiven = ngiven;
         for k in 0..ngiven {
-            let g = pull_text(mem, &mut str_pool, &mut rec.text, MAX_NAME_LEN, "invalid patient.given")?;
+            let g = pull_text(mem, &mut str_pool, &mut rec.text, MAX_NAME_LEN, "invalid patient.name.given")?;
             put(&mut rec.pat_given, k, g);
         }
         if has_bd {
@@ -898,6 +961,26 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
             rec.pat_birth_day = bd;
         }
         rec.pat_gender = gender;
+        rec.has_pat_identifier = has_pat_id;
+        if has_pat_id {
+            let has_sys = r.read_bit()?;
+            if has_sys {
+                rec.pat_ident_system = pull_text(
+                    mem,
+                    &mut str_pool,
+                    &mut rec.text,
+                    MAX_IDENT_LEN,
+                    "invalid patient.identifier.system",
+                )?;
+            }
+            rec.pat_ident_value = pull_text(
+                mem,
+                &mut str_pool,
+                &mut rec.text,
+                MAX_IDENT_LEN,
+                "invalid patient.identifier.value",
+            )?;
+        }
     }
 
     // 4. Optional Device

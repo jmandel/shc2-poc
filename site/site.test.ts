@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   ALL_CODECS,
@@ -13,6 +14,9 @@ import {
   measureFhirGenericSamples,
   REPO_ROOT,
 } from "../tools/codec-catalog.ts";
+import { baseIgList, formatBaseIgLabel } from "../tools/check-profiles.ts";
+import { discoverFshProfileCodecs, fshProfilesPage, profilesHubPage } from "./profiles-page.ts";
+import { checkSpecRetiredTerms, retiredTerms } from "./shared/terms.ts";
 import * as extensionsShim from "./extensions.ts";
 import * as catalogShim from "./catalog.ts";
 
@@ -78,6 +82,142 @@ describe("tools/codec-catalog.ts unified 15-codec catalog & measurement engine",
       "serve.ts",
     ]) {
       expect(existsSync(join(REPO_ROOT, "tools/site-qa", f))).toBe(true);
+    }
+  });
+});
+
+describe("closed FHIR profiles auto-discovery and check-profiles helpers", () => {
+  test("baseIgList handles string, string[], null, undefined, and blank values", () => {
+    expect(baseIgList({ baseIg: "hl7.fhir.uv.ips#2.0.1" })).toEqual(["hl7.fhir.uv.ips#2.0.1"]);
+    expect(baseIgList({ baseIg: ["hl7.fhir.uv.cardx-htn-mng#1.0.0", "hl7.fhir.us.core#7.0.0"] })).toEqual([
+      "hl7.fhir.uv.cardx-htn-mng#1.0.0",
+      "hl7.fhir.us.core#7.0.0",
+    ]);
+    expect(baseIgList({ baseIg: null })).toEqual([]);
+    expect(baseIgList({})).toEqual([]);
+    expect(baseIgList({ baseIg: "  " })).toEqual([]);
+    expect(formatBaseIgLabel({ fhirVersion: "4.0.1", baseIg: null })).toBe("FHIR 4.0.1 (base)");
+    expect(formatBaseIgLabel({ fhirVersion: "4.0.1", baseIg: ["ig.a#1.0.0", "ig.b#2.0.0"] })).toBe(
+      "ig.a#1.0.0 + ig.b#2.0.0",
+    );
+  });
+
+  test("discoverFshProfileCodecs finds ips-full and builds canonical files + hub page cleanly", () => {
+    const discovered = discoverFshProfileCodecs();
+    expect(discovered.length).toBeGreaterThanOrEqual(1);
+    const names = discovered.map((c) => c.codec);
+    expect(names).toEqual([...names].sort());
+
+    const ips = discovered.find((c) => c.codec === "ips-full");
+    expect(ips).toBeDefined();
+    expect(ips!.closedBundleId).toBe("shc2-ips-bundle");
+    expect(ips!.profileCount).toBeGreaterThan(0);
+    expect(ips!.valueSetCount).toBeGreaterThan(0);
+    expect(ips!.fshCount).toBeGreaterThan(0);
+    expect(ips!.baseIgs).toEqual(["hl7.fhir.uv.ips#2.0.1"]);
+
+    const built = fshProfilesPage(ips!);
+    const paths = new Set(built.files.map((f) => f.path));
+    expect(paths.has("codecs/ips-full/profiles/profiles.json")).toBe(true);
+    expect(paths.has("StructureDefinition/shc2-ips-bundle.json")).toBe(true);
+    expect(paths.has("StructureDefinition/shc2-ips-bundle")).toBe(true);
+    expect(built.files.some((f) => f.path.startsWith("ValueSet/"))).toBe(true);
+    expect(built.files.some((f) => f.path.startsWith("codecs/ips-full/profiles/input/fsh/"))).toBe(true);
+    expect(retiredTerms(built.body)).toEqual([]);
+    expect(checkSpecRetiredTerms(built.body)).toEqual([]);
+
+    const hubHtml = profilesHubPage({
+      fshCodecs: discovered,
+      cycleLog: { profileCount: 38, valueSetCount: 22 },
+    });
+    expect(hubHtml).toContain("codecs/ips-full/profiles/");
+    expect(hubHtml).toContain("codecs/cycle-log/profiles/");
+    expect(hubHtml).toContain("StructureDefinition/shc2-ips-bundle.json");
+    expect(retiredTerms(hubHtml)).toEqual([]);
+    expect(checkSpecRetiredTerms(hubHtml)).toEqual([]);
+  });
+
+  test("discoverFshProfileCodecs supports multi-IG and base-R4 manifests without baseBundleProfile", () => {
+    const tmpRoot = mkdtempSync(join(tmpdir(), "shc2-profiles-test-"));
+    try {
+      const multiDir = join(tmpRoot, "codecs/demo-multi/profiles");
+      const baseDir = join(tmpRoot, "codecs/demo-base/profiles");
+      mkdirSync(join(multiDir, "fsh-generated/resources"), { recursive: true });
+      mkdirSync(join(multiDir, "input/fsh"), { recursive: true });
+      mkdirSync(join(baseDir, "fsh-generated/resources"), { recursive: true });
+
+      writeFileSync(
+        join(multiDir, "profiles.json"),
+        JSON.stringify({
+          codec: "demo-multi",
+          fhirVersion: "4.0.1",
+          baseIg: ["hl7.fhir.uv.cardx-htn-mng#1.0.0", "hl7.fhir.us.core#7.0.0"],
+          baseBundleProfile: null,
+          closedBundleProfile: "https://lab.smarthealth.cards/StructureDefinition/shc2-demo-multi-bundle",
+          resourcesDir: "fsh-generated/resources",
+          positiveDir: "fixtures/positive",
+          negativeDir: "fixtures/negative",
+        }),
+      );
+      writeFileSync(join(multiDir, "input/fsh/bundle.fsh"), "Profile: Shc2DemoMultiBundle\nParent: Bundle\n");
+      writeFileSync(
+        join(multiDir, "fsh-generated/resources/StructureDefinition-shc2-demo-multi-bundle.json"),
+        JSON.stringify({
+          resourceType: "StructureDefinition",
+          id: "shc2-demo-multi-bundle",
+          name: "Shc2DemoMultiBundle",
+          title: "Demo Multi Bundle",
+          url: "https://lab.smarthealth.cards/StructureDefinition/shc2-demo-multi-bundle",
+          kind: "resource",
+          type: "Bundle",
+          baseDefinition: "http://hl7.org/fhir/StructureDefinition/Bundle",
+        }),
+      );
+
+      writeFileSync(
+        join(baseDir, "profiles.json"),
+        JSON.stringify({
+          codec: "demo-base",
+          fhirVersion: "4.0.1",
+          baseIg: null,
+          closedBundleProfile: "https://lab.smarthealth.cards/StructureDefinition/shc2-demo-base-bundle",
+          resourcesDir: "fsh-generated/resources",
+          positiveDir: "fixtures/positive",
+          negativeDir: "fixtures/negative",
+        }),
+      );
+      writeFileSync(
+        join(baseDir, "fsh-generated/resources/StructureDefinition-shc2-demo-base-bundle.json"),
+        JSON.stringify({
+          resourceType: "StructureDefinition",
+          id: "shc2-demo-base-bundle",
+          name: "Shc2DemoBaseBundle",
+          title: "Demo Base Bundle",
+          url: "https://lab.smarthealth.cards/StructureDefinition/shc2-demo-base-bundle",
+          kind: "resource",
+          type: "Bundle",
+          baseDefinition: "http://hl7.org/fhir/StructureDefinition/Bundle",
+        }),
+      );
+
+      const discovered = discoverFshProfileCodecs(tmpRoot);
+      expect(discovered.map((c) => c.codec)).toEqual(["demo-base", "demo-multi"]);
+      expect(discovered[0]!.baseIgs).toEqual([]);
+      expect(discovered[0]!.baseIgLabel).toBe("FHIR 4.0.1 (base)");
+      expect(discovered[1]!.baseIgs).toEqual(["hl7.fhir.uv.cardx-htn-mng#1.0.0", "hl7.fhir.us.core#7.0.0"]);
+
+      for (const item of discovered) {
+        const pageOut = fshProfilesPage(item);
+        expect(pageOut.body).toContain(item.closedBundleId);
+        expect(pageOut.files.some((f) => f.path === `StructureDefinition/${item.closedBundleId}.json`)).toBe(true);
+      }
+
+      const hub = profilesHubPage({ fshCodecs: discovered, cycleLog: { profileCount: 38, valueSetCount: 22 } });
+      expect(hub).toContain("3 codecs");
+      expect(hub).toContain("demo-base");
+      expect(hub).toContain("demo-multi");
+    } finally {
+      rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
 });

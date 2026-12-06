@@ -31,7 +31,7 @@ Multi-byte fixed integers (`u16`, `u24`, `u32`) are little-endian. Varints use c
 | Byte 0 | Interpretation |
 |---|---|
 | `0x00` or `0x80..=0xFF` | `MALFORMED` |
-| `0x01` | Format version 1 |
+| `0x01` | Current format version |
 | `0x02..=0x7F` | `UNSUPPORTED` |
 
 ## 3. String Pool Section (`shc2-codec-kit::strpool`)
@@ -50,13 +50,24 @@ Immediately after Byte 0 is a byte-aligned `shc2-codec-kit::strpool` section usi
 
 Strings are pushed and pulled sequentially in exact canonical order (every text string must be non-empty valid UTF-8 with no ASCII control characters `< 0x20` or `0x7F`):
 
-1. `patient.family` — when `has_patient` and `PFLAG_FAMILY` (`1..=64` B).
-2. `patient.given[0..ngiven]` — when `has_patient` (`0..=4` strings, each `1..=64` B).
-3. `device.name` — when `has_device` (`1..=80` B).
-4. `device.serialNumber` — when `has_device` and `DFLAG_SERIAL` (`1..=64` B).
-5. `shlink.url` body — when `has_shlink`: if `SHL_FLAG_HTTPS` is set, the suffix after `"https://"` (`1..=504` B); otherwise the full URL (`1..=512` B; a literal `"https://"` prefix with `SHL_FLAG_HTTPS == 0` is rejected as `MALFORMED`).
-6. `shlink.flag` — when `has_shlink`, `SHL_FLAG_FLAG` is set, and `flag_kind == 3` (`1..=16` B; `"L"`, `"P"`, and `"LP"` are rejected here as `MALFORMED`).
-7. `shlink.label` — when `has_shlink` and `SHL_FLAG_LABEL` is set (`1..=80` B).
+1. `identifier.system` — when `has_bundle_meta` and `BMFLAG_ID_SYS` (`1..=256` B).
+2. `identifier.value` — when `has_bundle_meta` and `BMFLAG_ID` (`1..=256` B).
+3. `timestamp` — when `has_bundle_meta` and `BMFLAG_TIMESTAMP` (canonical FHIR R4 `instant`, `20..=64` B).
+4. `patient.identifier[0].system` — when `has_patient` and `PFLAG_ID_SYS` (`1..=256` B).
+5. `patient.identifier[0].value` — when `has_patient` and `PFLAG_ID` (`1..=256` B).
+6. `patient.name[0].family` — when `has_patient` and `PFLAG_FAMILY` (`1..=64` B).
+7. `patient.name[0].given[0..ngiven]` — when `has_patient` (`0..=4` strings, each `1..=64` B).
+8. `device.identifier[0].system` — when `has_device` and `DFLAG_ID_SYS` (`1..=256` B).
+9. `device.identifier[0].value` — when `has_device` (`1..=256` B).
+10. `device.udiCarrier[0].deviceIdentifier` — when `has_device` and `DFLAG_UDI_DI` (`1..=128` B).
+11. `device.udiCarrier[0].carrierHRF` — when `has_device` and `DFLAG_UDI_HRF` (`1..=128` B).
+12. `device.manufacturer` — when `has_device` and `DFLAG_MANUFACTURER` (`1..=64` B).
+13. `device.serialNumber` — when `has_device` and `DFLAG_SERIAL` (`1..=64` B).
+14. `device.modelNumber` — when `has_device` and `DFLAG_MODEL` (`1..=64` B).
+15. `device.deviceName[0].name` — when `has_device` (`1..=80` B).
+16. `shlink.url` body — when `has_shlink`: if `SHL_FLAG_HTTPS` is set, the suffix after `"https://"` (`1..=504` B); otherwise the full URL (`1..=512` B; a literal `"https://"` prefix with `SHL_FLAG_HTTPS == 0` is rejected as `MALFORMED`).
+17. `shlink.flag` — when `has_shlink`, `SHL_FLAG_FLAG` is set, and `flag_kind == 3` (`1..=16` B; `"L"`, `"P"`, and `"LP"` are rejected here as `MALFORMED`).
+18. `shlink.label` — when `has_shlink` and `SHL_FLAG_LABEL` is set (`1..=80` B).
 
 `shlink.key` is **never** placed in the string pool. After reading the structured header, `str_pool.finish()` rejects any unconsumed bytes as `MALFORMED`.
 
@@ -71,18 +82,21 @@ Immediately following the string pool section:
    - Bit `3` (`0x08`): `has_device`.
    - Bit `4` (`0x10`): `all_nominal_dt` (`1` iff `count >= 2` and every step equals `nominal_step`; invalid when `count <= 1`).
    - Bit `5` (`0x20`): `has_shlink`.
-   - Bits `7..6` (`0xC0`): reserved (`0`; non-zero returns `MALFORMED`).
+   - Bit `6` (`0x40`): `has_bundle_meta` (`1` iff `identifier` or `timestamp` is present).
+   - Bit `7` (`0x80`): reserved (`0`; non-zero returns `MALFORMED`).
 2. **`nominal_interval_min` (`u8`):** integer `1..=60`. Let `nominal_step = second_prec ? nominal_interval_min * 60 : nominal_interval_min`.
 3. **`utc_offset_enc` (`u16` LE):** `utc_offset_min + 720`, valid range `0..=1560`.
 4. **`count` (ULEB128, up to 5 bytes):** reading count `1..=16384`.
 5. **`t0` (`u32` LE):** first reading's local timestamp ticks since `1970-01-01T00:00` (in minutes if `second_prec == 0`, in seconds if `second_prec == 1`; checked against `MAX_MINUTE_1970` / `MAX_SECOND_1970`).
 6. **`g0` (`u16` LE):** first reading's glucose value in mg/dL (`20..=600`).
-7. **Optional Patient (`has_patient == 1`):**
-   - `pf` (`u8`): bit `0` = `has_family`, bits `3..1` = `ngiven` (`0..=4`), bit `4` = `has_birth_date`, bits `7..5` = reserved (`0`). At least one of `has_family`, `ngiven > 0`, or `has_birth_date` must be set.
-   - If `has_birth_date`: `birth_day` (`u24` LE), days since `1900-01-01` (`0..=73049`).
-8. **Optional Device (`has_device == 1`):**
-   - `df` (`u8`): bit `0` = `has_serial`, bits `7..1` = reserved (`0`).
-9. **Optional Embedded Link (`has_shlink == 1`):**
+7. **Optional Bundle Metadata (`has_bundle_meta == 1`):**
+   - `bm` (`u8`): bit `0` = `has_id`, bit `1` = `has_id_sys` (requires `has_id`), bit `2` = `has_timestamp`, bits `7..3` = reserved (`0`). At least one of `has_id` or `has_timestamp` must be set.
+8. **Optional Patient (`has_patient == 1`):**
+   - `pf` (`u16` LE): bit `0` = `has_family`, bits `3..1` = `ngiven` (`0..=4`), bit `4` = `has_birth_date`, bits `7..5` = `gender` (`0` = none, `1` = male, `2` = female, `3` = other, `4` = unknown), bit `8` = `has_pat_id`, bit `9` = `has_pat_id_sys` (requires `has_pat_id`), bits `15..10` = reserved (`0`). At least one field must be set.
+   - If `has_birth_date`: `birth_day` (`u24` LE), days since `1900-01-01` (`0..=73048`).
+9. **Optional Device (`has_device == 1`):**
+   - `df` (`u8`): bit `0` = `has_serial`, bit `1` = `has_id_sys`, bit `2` = `has_manufacturer`, bit `3` = `has_model`, bit `4` = `has_udi_di`, bit `5` = `has_udi_hrf`, bits `7..6` = reserved (`0`).
+10. **Optional Embedded Link (`has_shlink == 1`):**
    - `sflags` (`u8`):
      - Bit `0` (`0x01`): `has_exp`.
      - Bit `1` (`0x02`): `has_flag`.

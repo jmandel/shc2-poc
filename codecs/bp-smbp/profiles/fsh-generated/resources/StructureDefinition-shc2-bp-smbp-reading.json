@@ -1,0 +1,660 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-bp-smbp-reading",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading",
+  "version": "0.1.0",
+  "name": "Shc2BpSmbpReading",
+  "title": "SHC2 BP-SMBP Closed Self-Measured Blood Pressure Reading",
+  "status": "draft",
+  "description": "Closed derivative of CardX HTN self-measured-bp (and FHIR R4 bp) for one home blood pressure reading.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Observation",
+  "baseDefinition": "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/self-measured-bp",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Observation",
+        "path": "Observation",
+        "constraint": [
+          {
+            "key": "shc2-bp-reading-code",
+            "severity": "error",
+            "human": "Individual SMBP reading Observation must carry LOINC 85354-9",
+            "expression": "code.coding.where(system = 'http://loinc.org' and code = '85354-9').exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
+          },
+          {
+            "key": "shc2-bp-reading-bounds",
+            "severity": "error",
+            "human": "BP systolic must be 50..300 mmHg, diastolic 30..200 mmHg, and diastolic < systolic",
+            "expression": "component.where(code.coding.where(system = 'http://loinc.org' and code = '8480-6').exists()).value.ofType(Quantity).value >= 50 and component.where(code.coding.where(system = 'http://loinc.org' and code = '8480-6').exists()).value.ofType(Quantity).value <= 300 and component.where(code.coding.where(system = 'http://loinc.org' and code = '8462-4').exists()).value.ofType(Quantity).value >= 30 and component.where(code.coding.where(system = 'http://loinc.org' and code = '8462-4').exists()).value.ofType(Quantity).value <= 200 and component.where(code.coding.where(system = 'http://loinc.org' and code = '8462-4').exists()).value.ofType(Quantity).value < component.where(code.coding.where(system = 'http://loinc.org' and code = '8480-6').exists()).value.ofType(Quantity).value",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"
+          }
+        ]
+      },
+      {
+        "id": "Observation.meta.versionId",
+        "path": "Observation.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Observation.meta.lastUpdated",
+        "path": "Observation.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Observation.meta.source",
+        "path": "Observation.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Observation.meta.security",
+        "path": "Observation.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Observation.meta.tag",
+        "path": "Observation.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Observation.implicitRules",
+        "path": "Observation.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Observation.language",
+        "path": "Observation.language",
+        "max": "0"
+      },
+      {
+        "id": "Observation.text",
+        "path": "Observation.text",
+        "max": "0"
+      },
+      {
+        "id": "Observation.contained",
+        "path": "Observation.contained",
+        "max": "0"
+      },
+      {
+        "id": "Observation.extension",
+        "path": "Observation.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.modifierExtension",
+        "path": "Observation.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.identifier",
+        "path": "Observation.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Observation.basedOn",
+        "path": "Observation.basedOn",
+        "max": "0"
+      },
+      {
+        "id": "Observation.partOf",
+        "path": "Observation.partOf",
+        "max": "0"
+      },
+      {
+        "id": "Observation.status",
+        "path": "Observation.status",
+        "fixedCode": "final"
+      },
+      {
+        "id": "Observation.category",
+        "path": "Observation.category",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "coding.code"
+            },
+            {
+              "type": "value",
+              "path": "coding.system"
+            }
+          ],
+          "ordered": false,
+          "rules": "closed"
+        },
+        "max": "1"
+      },
+      {
+        "id": "Observation.category:VSCat",
+        "path": "Observation.category",
+        "sliceName": "VSCat",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.code",
+        "path": "Observation.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.subject",
+        "path": "Observation.subject",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.subject.reference",
+        "path": "Observation.subject.reference",
+        "min": 1
+      },
+      {
+        "id": "Observation.subject.type",
+        "path": "Observation.subject.type",
+        "max": "0"
+      },
+      {
+        "id": "Observation.subject.identifier",
+        "path": "Observation.subject.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Observation.subject.display",
+        "path": "Observation.subject.display",
+        "max": "0"
+      },
+      {
+        "id": "Observation.focus",
+        "path": "Observation.focus",
+        "max": "0"
+      },
+      {
+        "id": "Observation.encounter",
+        "path": "Observation.encounter",
+        "max": "0"
+      },
+      {
+        "id": "Observation.performer",
+        "path": "Observation.performer",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.performer.reference",
+        "path": "Observation.performer.reference",
+        "min": 1
+      },
+      {
+        "id": "Observation.performer.type",
+        "path": "Observation.performer.type",
+        "max": "0"
+      },
+      {
+        "id": "Observation.performer.identifier",
+        "path": "Observation.performer.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Observation.performer.display",
+        "path": "Observation.performer.display",
+        "max": "0"
+      },
+      {
+        "id": "Observation.value[x]",
+        "path": "Observation.value[x]",
+        "max": "0"
+      },
+      {
+        "id": "Observation.dataAbsentReason",
+        "path": "Observation.dataAbsentReason",
+        "max": "0"
+      },
+      {
+        "id": "Observation.interpretation",
+        "path": "Observation.interpretation",
+        "max": "0"
+      },
+      {
+        "id": "Observation.note",
+        "path": "Observation.note",
+        "max": "1",
+        "type": [
+          {
+            "code": "Annotation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-annotation"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.bodySite",
+        "path": "Observation.bodySite",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.method",
+        "path": "Observation.method",
+        "max": "0"
+      },
+      {
+        "id": "Observation.specimen",
+        "path": "Observation.specimen",
+        "max": "0"
+      },
+      {
+        "id": "Observation.device",
+        "path": "Observation.device",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-device"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.device.reference",
+        "path": "Observation.device.reference",
+        "min": 1
+      },
+      {
+        "id": "Observation.device.type",
+        "path": "Observation.device.type",
+        "max": "0"
+      },
+      {
+        "id": "Observation.device.identifier",
+        "path": "Observation.device.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Observation.device.display",
+        "path": "Observation.device.display",
+        "max": "0"
+      },
+      {
+        "id": "Observation.referenceRange",
+        "path": "Observation.referenceRange",
+        "max": "0"
+      },
+      {
+        "id": "Observation.hasMember",
+        "path": "Observation.hasMember",
+        "max": "0"
+      },
+      {
+        "id": "Observation.derivedFrom",
+        "path": "Observation.derivedFrom",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component",
+        "path": "Observation.component",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "code.coding.code"
+            },
+            {
+              "type": "value",
+              "path": "code.coding.system"
+            }
+          ],
+          "ordered": false,
+          "rules": "closed"
+        }
+      },
+      {
+        "id": "Observation.component.extension",
+        "path": "Observation.component.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component.dataAbsentReason",
+        "path": "Observation.component.dataAbsentReason",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component.interpretation",
+        "path": "Observation.component.interpretation",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component.referenceRange",
+        "path": "Observation.component.referenceRange",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:SystolicBP",
+        "path": "Observation.component",
+        "sliceName": "SystolicBP"
+      },
+      {
+        "id": "Observation.component:SystolicBP.extension",
+        "path": "Observation.component.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:SystolicBP.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:SystolicBP.value[x].comparator",
+        "path": "Observation.component.value[x].comparator",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:SystolicBP.dataAbsentReason",
+        "path": "Observation.component.dataAbsentReason",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:SystolicBP.interpretation",
+        "path": "Observation.component.interpretation",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:SystolicBP.referenceRange",
+        "path": "Observation.component.referenceRange",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:DiastolicBP",
+        "path": "Observation.component",
+        "sliceName": "DiastolicBP"
+      },
+      {
+        "id": "Observation.component:DiastolicBP.extension",
+        "path": "Observation.component.extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:DiastolicBP.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:DiastolicBP.value[x].comparator",
+        "path": "Observation.component.value[x].comparator",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:DiastolicBP.dataAbsentReason",
+        "path": "Observation.component.dataAbsentReason",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:DiastolicBP.interpretation",
+        "path": "Observation.component.interpretation",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:DiastolicBP.referenceRange",
+        "path": "Observation.component.referenceRange",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:heartRate",
+        "path": "Observation.component",
+        "sliceName": "heartRate",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:heartRate.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:heartRate.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:heartRate.code.coding.system",
+        "path": "Observation.component.code.coding.system",
+        "min": 1,
+        "fixedUri": "http://loinc.org"
+      },
+      {
+        "id": "Observation.component:heartRate.code.coding.code",
+        "path": "Observation.component.code.coding.code",
+        "min": 1,
+        "fixedCode": "8867-4"
+      },
+      {
+        "id": "Observation.component:heartRate.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:heartRate.value[x].comparator",
+        "path": "Observation.component.value[x].comparator",
+        "max": "0"
+      },
+      {
+        "id": "Observation.component:heartRate.value[x].code",
+        "path": "Observation.component.value[x].code",
+        "fixedCode": "/min"
+      },
+      {
+        "id": "Observation.component:posture",
+        "path": "Observation.component",
+        "sliceName": "posture",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:posture.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:posture.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:posture.code.coding.system",
+        "path": "Observation.component.code.coding.system",
+        "min": 1,
+        "fixedUri": "http://loinc.org"
+      },
+      {
+        "id": "Observation.component:posture.code.coding.code",
+        "path": "Observation.component.code.coding.code",
+        "min": 1,
+        "fixedCode": "8361-8"
+      },
+      {
+        "id": "Observation.component:posture.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:cuffSize",
+        "path": "Observation.component",
+        "sliceName": "cuffSize",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:cuffSize.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:cuffSize.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:cuffSize.code.coding.system",
+        "path": "Observation.component.code.coding.system",
+        "min": 1,
+        "fixedUri": "http://loinc.org"
+      },
+      {
+        "id": "Observation.component:cuffSize.code.coding.code",
+        "path": "Observation.component.code.coding.code",
+        "min": 1,
+        "fixedCode": "8358-4"
+      },
+      {
+        "id": "Observation.component:cuffSize.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:irregularPulse",
+        "path": "Observation.component",
+        "sliceName": "irregularPulse",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:irregularPulse.code",
+        "path": "Observation.component.code",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Observation.component:irregularPulse.code.coding",
+        "path": "Observation.component.code.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.component:irregularPulse.code.coding.system",
+        "path": "Observation.component.code.coding.system",
+        "min": 1,
+        "fixedUri": "https://lab.smarthealth.cards/CodeSystem/bp-smbp"
+      },
+      {
+        "id": "Observation.component:irregularPulse.code.coding.code",
+        "path": "Observation.component.code.coding.code",
+        "min": 1,
+        "fixedCode": "irregular-pulse"
+      },
+      {
+        "id": "Observation.component:irregularPulse.value[x]",
+        "path": "Observation.component.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "boolean"
+          }
+        ],
+        "fixedBoolean": true
+      }
+    ]
+  }
+}

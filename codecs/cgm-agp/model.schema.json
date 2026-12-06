@@ -3,9 +3,36 @@
   "$id": "https://lab.smarthealth.cards/codecs/cgm-agp/model.schema.json",
   "$comment": "Derived from codecs/cgm-agp/model.d.ts by tools/gen-schema.ts. Do not edit by hand; model.d.ts is normative.",
   "title": "cgm-agp model",
-  "description": "Root input model for a `cgm-agp` card: a strictly chronological continuous glucose monitoring trace with optional patient identity, sensor device, and embedded SMART Health Link.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`) containing `Patient` (`resource:0`), optional `Device` (`resource:1`), 7 deterministically computed CGM IG summary `Observation` resources tagged `codec-derived`, and one raw glucose `Observation` (`LOINC#99504-3`) per entry in `readings`.",
+  "description": "Root input model for a `cgm-agp` card: a strictly chronological continuous glucose monitoring trace with optional bundle metadata, patient identity, sensor device, and embedded SMART Health Link.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`, profile `shc2-cgm-agp-bundle`) containing `Patient` (`resource:0`), optional `Device` (`resource:1`, profile `shc2-cgm-agp-device`), 7 deterministically computed HL7 CGM IG 1.0.0 summary `Observation` resources tagged `codec-derived`, and one raw glucose `Observation` (`LOINC#99504-3`, profile `shc2-cgm-agp-sensor-reading`) per entry in `readings`.",
   "$ref": "#/$defs/CgmRecord",
   "$defs": {
+    "AdministrativeGender": {
+      "title": "FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`, required ValueSet)",
+      "description": "FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`, required ValueSet).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "male",
+          "description": "Male.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|male"
+        },
+        {
+          "const": "female",
+          "description": "Female.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|female"
+        },
+        {
+          "const": "other",
+          "description": "Other.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|other"
+        },
+        {
+          "const": "unknown",
+          "description": "Unknown.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|unknown"
+        }
+      ]
+    },
     "Base64UrlKey": {
       "title": "Base64url-encoded AES-256-GCM symmetric key (`1..=64` UTF-8 bytes; typically 43 unpadded base64url characters representing 32 random bytes)",
       "description": "Base64url-encoded AES-256-GCM symmetric key (`1..=64` UTF-8 bytes; typically 43 unpadded base64url characters representing 32 random bytes).",
@@ -16,18 +43,38 @@
       "maxLength": 64
     },
     "CgmDevice": {
-      "title": "CGM sensor or transmitter metadata mapped to FHIR R4 `Device` at `resource:1` and referenced by `Observation.device` on every raw glucose reading",
-      "description": "CGM sensor or transmitter metadata mapped to FHIR R4 `Device` at `resource:1` and referenced by `Observation.device` on every raw glucose reading.",
+      "title": "CGM sensor or transmitter metadata mapped symmetrically to FHIR R4 `Device` at `resource:1` (profile `shc2-cgm-agp-device`, derived from `http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-device`) and referenced by `Observation.device` on every raw glucose reading",
+      "description": "CGM sensor or transmitter metadata mapped symmetrically to FHIR R4 `Device` at `resource:1` (profile `shc2-cgm-agp-device`, derived from `http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-device`) and referenced by `Observation.device` on every raw glucose reading.",
       "type": "object",
       "properties": {
-        "name": {
-          "title": "User-facing sensor or CGM system name (`Device.deviceName[0].name`, with `type: \"user-friendly-name\"`), `1..=80` UTF-8 bytes, no ASCII control characters",
-          "description": "User-facing sensor or CGM system name (`Device.deviceName[0].name`, with `type: \"user-friendly-name\"`), `1..=80` UTF-8 bytes, no ASCII control characters.",
+        "identifier": {
+          "title": "Device identifier (`Device.identifier`), single-element FHIR array required by HL7 CGM IG `cgm-device`",
+          "description": "Device identifier (`Device.identifier`), single-element FHIR array required by HL7 CGM IG `cgm-device`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Identifier"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "udiCarrier": {
+          "title": "Optional UDI carrier (`Device.udiCarrier`), single-element FHIR array",
+          "description": "Optional UDI carrier (`Device.udiCarrier`), single-element FHIR array. Omitted: not recorded.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UdiCarrier"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "manufacturer": {
+          "title": "Optional device manufacturer (`Device.manufacturer`), `1..=64` UTF-8 bytes, no ASCII control characters",
+          "description": "Optional device manufacturer (`Device.manufacturer`), `1..=64` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.",
           "examples": [
-            "FreeStyle Libre Sensor 0G24Y2AUU"
+            "Abbott Diabetes Care"
           ],
           "type": "string",
-          "maxLength": 80
+          "maxLength": 64
         },
         "serialNumber": {
           "title": "Optional sensor or transmitter serial number (`Device.serialNumber`), `1..=64` UTF-8 bytes, no ASCII control characters",
@@ -37,58 +84,84 @@
           ],
           "type": "string",
           "maxLength": 64
-        }
-      },
-      "required": [
-        "name"
-      ],
-      "additionalProperties": false
-    },
-    "CgmPatient": {
-      "title": "Optional patient identity mapped to FHIR R4 `Patient` at `resource:0`",
-      "description": "Optional patient identity mapped to FHIR R4 `Patient` at `resource:0`. When `CgmRecord.patient` is supplied, at least one field MUST be present.",
-      "type": "object",
-      "properties": {
-        "family": {
-          "title": "Patient family (last) name (`Patient.name[0].family`), `1..=64` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
-          "description": "Patient family (last) name (`Patient.name[0].family`), `1..=64` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded.",
+        },
+        "modelNumber": {
+          "title": "Optional device model number (`Device.modelNumber`), `1..=64` UTF-8 bytes, no ASCII control characters",
+          "description": "Optional device model number (`Device.modelNumber`), `1..=64` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.",
           "examples": [
-            "Okafor"
+            "Libre 3"
           ],
           "type": "string",
           "maxLength": 64
         },
-        "given": {
-          "title": "Patient given (first/middle) names (`Patient.name[0].given`), `1..=4` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters (`< 0x20` or `0x7F`)",
-          "description": "Patient given (first/middle) names (`Patient.name[0].given`), `1..=4` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded (empty array `[]` is rejected).",
+        "deviceName": {
+          "title": "User-facing sensor or CGM system name (`Device.deviceName`), single-element FHIR array required by HL7 CGM IG `cgm-device` (decodes with `type: \"user-friendly-name\"`)",
+          "description": "User-facing sensor or CGM system name (`Device.deviceName`), single-element FHIR array required by HL7 CGM IG `cgm-device` (decodes with `type: \"user-friendly-name\"`).",
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/DeviceName"
           },
           "minItems": 1,
-          "maxItems": 4
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "identifier",
+        "deviceName"
+      ],
+      "additionalProperties": false
+    },
+    "CgmPatient": {
+      "title": "Optional patient identity mapped symmetrically to FHIR R4 `Patient` at `resource:0` (profile `shc2-cgm-agp-patient`)",
+      "description": "Optional patient identity mapped symmetrically to FHIR R4 `Patient` at `resource:0` (profile `shc2-cgm-agp-patient`). Cross-field rule: when `CgmRecord.patient` is supplied, at least one field MUST be present.",
+      "type": "object",
+      "properties": {
+        "identifier": {
+          "title": "Optional patient identifier (`Patient.identifier`), single-element FHIR array",
+          "description": "Optional patient identifier (`Patient.identifier`), single-element FHIR array. Omitted: not recorded.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Identifier"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "name": {
+          "title": "Optional patient human name (`Patient.name`), single-element FHIR array",
+          "description": "Optional patient human name (`Patient.name`), single-element FHIR array. Omitted: not recorded.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HumanName"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "gender": {
+          "title": "Optional patient administrative gender (`Patient.gender`)",
+          "description": "Optional patient administrative gender (`Patient.gender`). Omitted: not recorded.",
+          "$ref": "#/$defs/AdministrativeGender"
         },
         "birthDate": {
-          "title": "Patient date of birth (`Patient.birthDate`) as an ISO calendar date `YYYY-MM-DD` in `1900-01-01..=2099-12-31`",
-          "description": "Patient date of birth (`Patient.birthDate`) as an ISO calendar date `YYYY-MM-DD` in `1900-01-01..=2099-12-31`. Omitted: not recorded.",
-          "$ref": "#/$defs/IsoDate"
+          "title": "Optional patient date of birth (`Patient.birthDate`) as an ISO calendar date `YYYY-MM-DD` in `1900-01-01..=2099-12-31`",
+          "description": "Optional patient date of birth (`Patient.birthDate`) as an ISO calendar date `YYYY-MM-DD` in `1900-01-01..=2099-12-31`. Omitted: not recorded.",
+          "$ref": "#/$defs/FhirDate"
         }
       },
       "additionalProperties": false
     },
     "CgmReading": {
-      "title": "One raw interstitial glucose reading mapped to a FHIR R4 `Observation` (`id: \"g-<i>\"`, `status: \"final\"`, `category: laboratory`, `code: http://loinc.org|99504-3` *\"Glucose [Mass/volume] in Interstitial fluid\"*)",
-      "description": "One raw interstitial glucose reading mapped to a FHIR R4 `Observation` (`id: \"g-<i>\"`, `status: \"final\"`, `category: laboratory`, `code: http://loinc.org|99504-3` *\"Glucose [Mass/volume] in Interstitial fluid\"*).",
+      "title": "One raw interstitial glucose reading mapped to a FHIR R4 `Observation` (`id: \"g-<i>\"`, profile `shc2-cgm-agp-sensor-reading`, `status: \"final\"`, `category: laboratory`, `code: http://loinc.org|99504-3` *\"Glucose [Mass/volume] in Interstitial fluid\"*)",
+      "description": "One raw interstitial glucose reading mapped to a FHIR R4 `Observation` (`id: \"g-<i>\"`, profile `shc2-cgm-agp-sensor-reading`, `status: \"final\"`, `category: laboratory`, `code: http://loinc.org|99504-3` *\"Glucose [Mass/volume] in Interstitial fluid\"*).",
       "type": "object",
       "properties": {
         "time": {
           "title": "Local ISO 8601 observation timestamp (`Observation.effectiveDateTime`) in `1970-01-01T00:00..=2099-12-31T23:59(:59)`, matching parent `timePrecision` and `utcOffset`",
-          "description": "Local ISO 8601 observation timestamp (`Observation.effectiveDateTime`) in `1970-01-01T00:00..=2099-12-31T23:59(:59)`, matching parent `timePrecision` and `utcOffset`.",
+          "description": "Local ISO 8601 observation timestamp (`Observation.effectiveDateTime`) in `1970-01-01T00:00..=2099-12-31T23:59(:59)`, matching parent `timePrecision` and `utcOffset`. Always decodes with explicit `:SS` seconds (`:00` in `\"minute\"` precision) per FHIR R4 `dateTime`.",
           "$ref": "#/$defs/CgmTimestamp"
         },
         "mgdl": {
-          "title": "Exact integer interstitial glucose concentration in `mg/dL` (`Observation.valueQuantity` with `system: \"http://unitsofmeasure.org\"`, `code: \"mg/dL\"`, `unit: \"mg/dL\"`)",
-          "description": "Exact integer interstitial glucose concentration in `mg/dL` (`Observation.valueQuantity` with `system: \"http://unitsofmeasure.org\"`, `code: \"mg/dL\"`, `unit: \"mg/dL\"`). Round-trips 100% losslessly; decimal or out-of-range values are rejected.",
+          "title": "Exact integer interstitial glucose concentration in `mg/dL` (`Observation.valueQuantity` with `system: \"http://unitsofmeasure.org\"`, `code: \"mg/dL\"`, `unit: \"mg/dl\"` per HL7 CGM IG 1.0.0)",
+          "description": "Exact integer interstitial glucose concentration in `mg/dL` (`Observation.valueQuantity` with `system: \"http://unitsofmeasure.org\"`, `code: \"mg/dL\"`, `unit: \"mg/dl\"` per HL7 CGM IG 1.0.0). Round-trips 100% losslessly; decimal or out-of-range values are rejected.",
           "$comment": "concept http://unitsofmeasure.org|mg/dL",
           "examples": [
             96
@@ -105,18 +178,28 @@
       "additionalProperties": false
     },
     "CgmRecord": {
-      "title": "Root input model for a `cgm-agp` card: a strictly chronological continuous glucose monitoring trace with optional patient identity, sensor device, and embedded SMART Health Link",
-      "description": "Root input model for a `cgm-agp` card: a strictly chronological continuous glucose monitoring trace with optional patient identity, sensor device, and embedded SMART Health Link.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`) containing `Patient` (`resource:0`), optional `Device` (`resource:1`), 7 deterministically computed CGM IG summary `Observation` resources tagged `codec-derived`, and one raw glucose `Observation` (`LOINC#99504-3`) per entry in `readings`.",
+      "title": "Root input model for a `cgm-agp` card: a strictly chronological continuous glucose monitoring trace with optional bundle metadata, patient identity, sensor device, and embedded SMART Health Link",
+      "description": "Root input model for a `cgm-agp` card: a strictly chronological continuous glucose monitoring trace with optional bundle metadata, patient identity, sensor device, and embedded SMART Health Link.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`, profile `shc2-cgm-agp-bundle`) containing `Patient` (`resource:0`), optional `Device` (`resource:1`, profile `shc2-cgm-agp-device`), 7 deterministically computed HL7 CGM IG 1.0.0 summary `Observation` resources tagged `codec-derived`, and one raw glucose `Observation` (`LOINC#99504-3`, profile `shc2-cgm-agp-sensor-reading`) per entry in `readings`.",
       "type": "object",
       "properties": {
+        "identifier": {
+          "title": "Optional Bundle identifier (`Bundle.identifier`)",
+          "description": "Optional Bundle identifier (`Bundle.identifier`). Omitted: not emitted on `Bundle`.",
+          "$ref": "#/$defs/Identifier"
+        },
+        "timestamp": {
+          "title": "Optional Bundle assembly instant (`Bundle.timestamp`), formatted as an RFC 3339 FHIR `instant` (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)`) or ISO date `YYYY-MM-DD` (normalized to `YYYY-MM-DDT00:00:00Z`)",
+          "description": "Optional Bundle assembly instant (`Bundle.timestamp`), formatted as an RFC 3339 FHIR `instant` (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)`) or ISO date `YYYY-MM-DD` (normalized to `YYYY-MM-DDT00:00:00Z`). Omitted: not emitted on `Bundle`.",
+          "$ref": "#/$defs/FhirDate"
+        },
         "patient": {
-          "title": "Optional patient demographics (`Patient` at `resource:0`)",
-          "description": "Optional patient demographics (`Patient` at `resource:0`). Omitted: emits a bare `{\"resourceType\":\"Patient\",\"id\":\"0\"}`. Cross-field rule: if provided, MUST NOT be empty (at least one of `family`, `given`, or `birthDate` MUST be present).",
+          "title": "Optional patient demographics (`Patient` at `resource:0`, profile `shc2-cgm-agp-patient`)",
+          "description": "Optional patient demographics (`Patient` at `resource:0`, profile `shc2-cgm-agp-patient`). Omitted: emits a bare `Patient` (`id: \"0\"`, `meta.profile`). Cross-field rule: if provided, MUST NOT be empty (at least one of `identifier`, `name`, `gender`, or `birthDate` MUST be present).",
           "$ref": "#/$defs/CgmPatient"
         },
         "device": {
-          "title": "Optional CGM sensor or transmitter metadata (`Device` at `resource:1`, referenced by `Observation.device` on every raw glucose reading)",
-          "description": "Optional CGM sensor or transmitter metadata (`Device` at `resource:1`, referenced by `Observation.device` on every raw glucose reading). Omitted: no `Device` resource is emitted and `Observation.device` is omitted.",
+          "title": "Optional CGM sensor or transmitter metadata (`Device` at `resource:1`, profile `shc2-cgm-agp-device`, referenced by `Observation.device` on every raw glucose reading)",
+          "description": "Optional CGM sensor or transmitter metadata (`Device` at `resource:1`, profile `shc2-cgm-agp-device`, referenced by `Observation.device` on every raw glucose reading). Omitted: no `Device` resource is emitted and `Observation.device` is omitted.",
           "$ref": "#/$defs/CgmDevice"
         },
         "utcOffset": {
@@ -125,8 +208,8 @@
           "$ref": "#/$defs/UtcOffset"
         },
         "timePrecision": {
-          "title": "Timestamp resolution shared by every entry in `readings`: `\"minute\"` (`YYYY-MM-DDTHH:MM±HH:MM`) or `\"second\"` (`YYYY-MM-DDTHH:MM:SS±HH:MM`)",
-          "description": "Timestamp resolution shared by every entry in `readings`: `\"minute\"` (`YYYY-MM-DDTHH:MM±HH:MM`) or `\"second\"` (`YYYY-MM-DDTHH:MM:SS±HH:MM`). Cross-field rule: every `readings[i].time` MUST match this exact format length and syntax.",
+          "title": "Timestamp resolution shared by every entry in `readings`: `\"minute\"` (minute ticks; accepts `YYYY-MM-DDTHH:MM±HH:MM` or `YYYY-MM-DDTHH:MM:00±HH:MM`, decodes to valid FHIR `dateTime` `YYYY-MM-DDTHH:MM:00±HH:MM`) or `\"second\"` (`YYYY-MM-DDTHH:MM:SS±HH:MM`)",
+          "description": "Timestamp resolution shared by every entry in `readings`: `\"minute\"` (minute ticks; accepts `YYYY-MM-DDTHH:MM±HH:MM` or `YYYY-MM-DDTHH:MM:00±HH:MM`, decodes to valid FHIR `dateTime` `YYYY-MM-DDTHH:MM:00±HH:MM`) or `\"second\"` (`YYYY-MM-DDTHH:MM:SS±HH:MM`). Cross-field rule: every `readings[i].time` MUST match this precision and `utcOffset`.",
           "$ref": "#/$defs/CgmTimePrecision"
         },
         "nominalIntervalMin": {
@@ -142,7 +225,7 @@
         },
         "readings": {
           "title": "Chronological interstitial glucose readings (`1..=16384` items)",
-          "description": "Chronological interstitial glucose readings (`1..=16384` items). Each entry emits one FHIR R4 `Observation` (`id: \"g-<i>\"`, `LOINC#99504-3`) with exact integer `valueQuantity` in `mg/dL`, and feeds the 7 `codec-derived` AGP summary Observations (`effectivePeriod` spans `readings[0].time` to `readings[n - 1].time`). Cross-field rules: - Timestamps MUST be strictly increasing (`readings[i].time > readings[i - 1].time`). - Every timestamp MUST match `timePrecision` and `utcOffset`.",
+          "description": "Chronological interstitial glucose readings (`1..=16384` items). Each entry emits one FHIR R4 `Observation` (`id: \"g-<i>\"`, `LOINC#99504-3`, profile `shc2-cgm-agp-sensor-reading`) with exact integer `valueQuantity` (`unit: \"mg/dl\"`, UCUM `code: \"mg/dL\"`), and feeds the 7 `codec-derived` AGP summary Observations (`effectivePeriod` spans `readings[0].time` to `readings[n - 1].time`). Cross-field rules: - Timestamps MUST be strictly increasing (`readings[i].time > readings[i - 1].time`). - Every timestamp MUST match `timePrecision` and `utcOffset`.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/CgmReading"
@@ -171,7 +254,7 @@
       "oneOf": [
         {
           "const": "minute",
-          "description": "Minute precision: `YYYY-MM-DDTHH:MM±HH:MM` (22 ASCII characters; ticks stored in minutes since `1970-01-01T00:00`)."
+          "description": "Minute precision: ticks stored in minutes since `1970-01-01T00:00` (accepts `YYYY-MM-DDTHH:MM±HH:MM` or `YYYY-MM-DDTHH:MM:00±HH:MM`; decodes to valid FHIR R4 `YYYY-MM-DDTHH:MM:00±HH:MM`)."
         },
         {
           "const": "second",
@@ -180,21 +263,99 @@
       ]
     },
     "CgmTimestamp": {
-      "title": "Local ISO 8601 reading timestamp in `1970-01-01T00:00..=2099-12-31T23:59(:59)`: 22 ASCII bytes (`YYYY-MM-DDTHH:MM±HH:MM`) when `timePrecision === \"minute\"`, or 25 ASCII bytes (`YYYY-MM-DDTHH:MM:SS±HH:MM`) when `timePrecision === \"second\"`",
-      "description": "Local ISO 8601 reading timestamp in `1970-01-01T00:00..=2099-12-31T23:59(:59)`: 22 ASCII bytes (`YYYY-MM-DDTHH:MM±HH:MM`) when `timePrecision === \"minute\"`, or 25 ASCII bytes (`YYYY-MM-DDTHH:MM:SS±HH:MM`) when `timePrecision === \"second\"`.",
+      "title": "Local ISO 8601 reading timestamp in `1970-01-01T00:00..=2099-12-31T23:59(:59)`: `YYYY-MM-DDTHH:MM±HH:MM` or `YYYY-MM-DDTHH:MM:00±HH:MM` when `timePrecision === \"minute\"`, or `YYYY-MM-DDTHH:MM:SS±HH:MM` when `timePrecision === \"second\"`",
+      "description": "Local ISO 8601 reading timestamp in `1970-01-01T00:00..=2099-12-31T23:59(:59)`: `YYYY-MM-DDTHH:MM±HH:MM` or `YYYY-MM-DDTHH:MM:00±HH:MM` when `timePrecision === \"minute\"`, or `YYYY-MM-DDTHH:MM:SS±HH:MM` when `timePrecision === \"second\"`.",
       "examples": [
         "2024-08-18T16:24-05:00",
         "2024-08-18T16:24:00+00:00"
       ],
       "type": "string"
     },
-    "IsoDate": {
-      "title": "ISO 8601 calendar date `YYYY-MM-DD` (valid proleptic Gregorian date in `1900-01-01..=2099-12-31`)",
-      "description": "ISO 8601 calendar date `YYYY-MM-DD` (valid proleptic Gregorian date in `1900-01-01..=2099-12-31`).",
-      "examples": [
-        "1969-09-12"
+    "DeviceName": {
+      "title": "FHIR R4 `Device.deviceName` entry (`Device.deviceName[0]`)",
+      "description": "FHIR R4 `Device.deviceName` entry (`Device.deviceName[0]`). Fixed profile constant `type: \"user-friendly-name\"` is emitted deterministically on decode per HL7 CGM IG `cgm-device`.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "title": "User-facing sensor or CGM system name (`Device.deviceName[0].name`), `1..=80` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
+          "description": "User-facing sensor or CGM system name (`Device.deviceName[0].name`), `1..=80` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`).",
+          "examples": [
+            "FreeStyle Libre 3"
+          ],
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "name"
       ],
-      "type": "string"
+      "additionalProperties": false
+    },
+    "FhirDate": {
+      "title": "FHIR R4 calendar date (`YYYY-MM-DD` in `1900-01-01..=2099-12-31` for `patient.birthDate`) or RFC 3339 FHIR `instant` (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)` or `YYYY-MM-DD` for `timestamp`)",
+      "description": "FHIR R4 calendar date (`YYYY-MM-DD` in `1900-01-01..=2099-12-31` for `patient.birthDate`) or RFC 3339 FHIR `instant` (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)` or `YYYY-MM-DD` for `timestamp`).",
+      "examples": [
+        "1969-09-12",
+        "2026-05-01T14:30:00Z"
+      ],
+      "type": "string",
+      "maxLength": 64
+    },
+    "HumanName": {
+      "title": "FHIR R4 `HumanName` (`Patient.name[0]`)",
+      "description": "FHIR R4 `HumanName` (`Patient.name[0]`). Cross-field rule: MUST have at least one of `family` or `given`.",
+      "type": "object",
+      "properties": {
+        "family": {
+          "title": "Patient family (last) name (`HumanName.family`), `1..=64` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
+          "description": "Patient family (last) name (`HumanName.family`), `1..=64` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded.",
+          "examples": [
+            "Okafor"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "given": {
+          "title": "Patient given (first/middle) names (`HumanName.given`), `1..=4` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters (`< 0x20` or `0x7F`)",
+          "description": "Patient given (first/middle) names (`HumanName.given`), `1..=4` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded (empty array `[]` is rejected).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        }
+      },
+      "additionalProperties": false
+    },
+    "Identifier": {
+      "title": "FHIR R4 `Identifier` (`Bundle.identifier`, `Patient.identifier[0]`, and `Device.identifier[0]`)",
+      "description": "FHIR R4 `Identifier` (`Bundle.identifier`, `Patient.identifier[0]`, and `Device.identifier[0]`).",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "Optional identifier namespace URI (`Identifier.system`), `1..=256` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
+          "description": "Optional identifier namespace URI (`Identifier.system`), `1..=256` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded.",
+          "examples": [
+            "https://abbott.example/devices"
+          ],
+          "type": "string",
+          "maxLength": 256
+        },
+        "value": {
+          "title": "Identifier value (`Identifier.value`), `1..=256` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
+          "description": "Identifier value (`Identifier.value`), `1..=256` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`).",
+          "examples": [
+            "0G24Y2AUU"
+          ],
+          "type": "string",
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false
     },
     "ShLink": {
       "title": "Embedded SMART Health Link payload carried alongside the CGM record in card contents (`{\"bundle\": <Bundle>, \"shlink\": <ShLink>}`) to reference a fuller remote record or post-quantum provenance bundle",
@@ -250,6 +411,32 @@
         "url",
         "key"
       ],
+      "additionalProperties": false
+    },
+    "UdiCarrier": {
+      "title": "FHIR R4 `Device.udiCarrier` entry (`Device.udiCarrier[0]`)",
+      "description": "FHIR R4 `Device.udiCarrier` entry (`Device.udiCarrier[0]`). Cross-field rule: MUST have at least one of `deviceIdentifier` or `carrierHRF`.",
+      "type": "object",
+      "properties": {
+        "deviceIdentifier": {
+          "title": "Mandatory fixed portion of UDI (`Device.udiCarrier[0].deviceIdentifier`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
+          "description": "Mandatory fixed portion of UDI (`Device.udiCarrier[0].deviceIdentifier`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded.",
+          "examples": [
+            "00357599818015"
+          ],
+          "type": "string",
+          "maxLength": 128
+        },
+        "carrierHRF": {
+          "title": "Human readable UDI barcode string (`Device.udiCarrier[0].carrierHRF`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
+          "description": "Human readable UDI barcode string (`Device.udiCarrier[0].carrierHRF`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded.",
+          "examples": [
+            "(01)00357599818015(21)0G24Y2AUU"
+          ],
+          "type": "string",
+          "maxLength": 128
+        }
+      },
       "additionalProperties": false
     },
     "UnixEpochSeconds": {

@@ -41,6 +41,10 @@ export type CodecManifestJson = CodecManifest;
 
 const repo = join(import.meta.dir, "..");
 
+function hasFshProfiles(name: string): boolean {
+  return existsSync(join(repo, "codecs", name, "profiles", "profiles.json"));
+}
+
 export type CodecTabId = "overview" | "model" | "format" | "mapping" | "examples" | "tools" | "profiles" | "notes";
 
 /**
@@ -51,7 +55,7 @@ export type CodecTabId = "overview" | "model" | "format" | "mapping" | "examples
 export function codecTabs(opts: { name: string; active: CodecTabId; base: string }): string {
   const { name, active, base } = opts;
   const isCycleLog = name === "cycle-log";
-  const hasClosedProfiles = isCycleLog || existsSync(join(repo, "codecs", name, "profiles", "profiles.json"));
+  const hasClosedProfiles = isCycleLog || hasFshProfiles(name);
   const examplesAnchor = isCycleLog ? "#sample-files" : name === "fhir-generic" ? "#benchmarks" : "#samples";
   const tabs: { id: CodecTabId; label: string; href: string }[] = [
     { id: "overview", label: "Overview", href: base || "./" },
@@ -148,10 +152,10 @@ export function renderCodecReadme(
     if (clean === "FORMAT.md") return `<a href="format/"`;
     if (clean === "MAPPING.md") return `<a href="mapping/"`;
     if (clean === "NOTES.md" && name === "cycle-log") return `<a href="notes/"`;
-    if ((clean === "profiles/" || clean === "profiles/README.md") && existsSync(join(repo, "codecs", name, "profiles", "profiles.json"))) {
+    if ((clean === "profiles/" || clean === "profiles/README.md") && hasFshProfiles(name)) {
       return `<a href="profiles/${suffix}"`;
     }
-    if (clean === "profiles/profiles.json" && existsSync(join(repo, "codecs", name, "profiles", "profiles.json"))) {
+    if (clean === "profiles/profiles.json" && hasFshProfiles(name)) {
       return `<a href="profiles/profiles.json${suffix}"`;
     }
     if (clean === `${name}.wasm`) return `<a href="${esc(wasmHref ?? `${name}.wasm`)}${suffix}"`;
@@ -264,7 +268,12 @@ export function codecsDirectoryPage(opts: {
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="${esc(item.viewerHref)}">Try in Viewer</a> <a class="button small" href="${esc(item.name)}/">Codec hub</a> <a class="button small" href="${esc(item.name)}/format/">Format</a> <a class="button small" href="${esc(item.wasmHref)}" download="${esc(item.name)}.wasm">WASM</a></p>
 </article>`;
 
-  const renderCodecRow = (item: UnifiedCodecItem): string => `<tr>
+  const renderCodecRow = (item: UnifiedCodecItem): string => {
+    const profilesLink =
+      item.name === "cycle-log" || hasFshProfiles(item.name)
+        ? ` · <a href="${esc(item.name)}/profiles/">Profiles</a>`
+        : "";
+    return `<tr>
 <th scope="row"><a href="${esc(item.name)}/"><code>${esc(item.name)}</code></a><span class="note" style="display:block;font-weight:400">${esc(item.title)}</span></th>
 <td data-label="Addressing">${item.addressCellHtml}</td>
 <td data-label="FHIR">${esc(item.fhirVersion)}</td>
@@ -273,9 +282,10 @@ export function codecsDirectoryPage(opts: {
 <td class="n" data-label="Card bytes">${item.minCard != null && item.maxCard != null ? `${num.format(item.minCard)}–${num.format(item.maxCard)} B` : "—"}</td>
 <td class="n" data-label="QR L range">${esc(item.qrRange)}</td>
 <td class="n" data-label="Max FHIR ÷ card">${item.maxRatio != null ? `${num.format(item.maxRatio)}×` : "—"}</td>
-<td data-label="Docs"><a href="${esc(item.name)}/format/">Format</a> · <a href="${esc(item.name)}/mapping/">Mapping</a></td>
+<td data-label="Docs"><a href="${esc(item.name)}/format/">Format</a> · <a href="${esc(item.name)}/mapping/">Mapping</a>${profilesLink}</td>
 <td data-label="SHA-256"><a href="${esc(item.wasmHref)}" download="${esc(item.name)}.wasm"><code>${item.sha256.slice(0, 16)}…</code></a></td>
 </tr>`;
+  };
 
   const registeredItems: UnifiedCodecItem[] = published.map((c) => {
     const idHex = `0x${c.id.toString(16).padStart(2, "0")}`;
@@ -425,7 +435,7 @@ function optionalMachineLinks(name: string): string {
   if (existsSync(join(repo, "codecs", name, "from-bundle.ts"))) {
     parts.push(` · <a href="from-bundle.ts.txt"><code>from-bundle.ts</code></a>`);
   }
-  if (existsSync(join(repo, "codecs", name, "profiles", "profiles.json"))) {
+  if (hasFshProfiles(name)) {
     parts.push(` · <a href="profiles/"><code>profiles/</code></a> · <a href="profiles/profiles.json"><code>profiles.json</code></a>`);
   }
   return parts.join("");
@@ -437,7 +447,7 @@ function fromBundleFactRow(name: string): string {
 }
 
 function closedProfilesFactRow(name: string): string {
-  if (!existsSync(join(repo, "codecs", name, "profiles", "profiles.json"))) return "";
+  if (!hasFshProfiles(name)) return "";
   return `\n<div><dt>Closed FHIR profiles</dt><dd><a href="profiles/">Browse compiled StructureDefinitions, ValueSets &amp; FSH sources</a> · <a href="profiles/profiles.json"><code>profiles.json</code></a> · <a href="../../profiles/">All closed profiles</a></dd></div>`;
 }
 
@@ -662,7 +672,7 @@ ${codecTabs({ name: "fhir-generic", active: "overview", base: "" })}
 <div><dt>Registry ID</dt><dd>${codec.id}, written in a card as the single byte <code>${codec.id.toString(16).padStart(2, "0")}</code></dd></div>
 <div><dt>SHA-256</dt><dd><code>${codec.sha256}</code> (<a href="../sha256/${codec.sha256}.wasm" download="fhir-generic.wasm">download by hash</a>)</dd></div>
 <div><dt>WASM exports</dt><dd>${(manifest?.exports ?? ["memory", "shc_alloc", "shc_decode", "shc_info"]).map((e) => `<code>${esc(e)}</code>`).join(", ")} (0 host imports, 0 floats${manifest?.declaredMaxMemoryPages ? `, max ${manifest.declaredMaxMemoryPages} pages` : ""})</dd></div>
-<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a>${optionalMachineLinks("fhir-generic")} · <a href="format/"><code>FORMAT.md</code></a> · <a href="mapping/"><code>MAPPING.md</code></a> · <a href="fhir112k.dict" download><code>fhir112k.dict</code></a> · <a href="../${codec.id}.wasm" download="fhir-generic.wasm"><code>codecs/${codec.id}.wasm</code></a> · <a href="${REPO}/tree/main/codecs/fhir-generic">Source on GitHub</a></dd></div>${fromBundleFactRow("fhir-generic")}
+<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a>${optionalMachineLinks("fhir-generic")} · <a href="format/"><code>FORMAT.md</code></a> · <a href="mapping/"><code>MAPPING.md</code></a> · <a href="fhir112k.dict" download><code>fhir112k.dict</code></a> · <a href="../${codec.id}.wasm" download="fhir-generic.wasm"><code>codecs/${codec.id}.wasm</code></a> · <a href="${REPO}/tree/main/codecs/fhir-generic">Source on GitHub</a></dd></div>${fromBundleFactRow("fhir-generic")}${closedProfilesFactRow("fhir-generic")}
 </dl>${codecBudgetDetailsHtml("fhir-generic", budgetSteps)}
 </div>
 

@@ -9,15 +9,36 @@
 import { bundleResources, codingsOf, esc, fmtDate, pluginCssFor, profilesOf } from "./shared.ts";
 import type { CodecRenderer, RenderContext, RenderedView, ViewerPlugin } from "../renderers.ts";
 
-const CGM_LOINC_CODES = new Set(["99504-3", "97507-8", "97506-0"]);
+const CGM_LOINC_CODES = new Set([
+  "99504-3",
+  "107931-8",
+  "97507-8",
+  "106793-3",
+  "97506-0",
+  "104638-2",
+  "104636-6",
+  "104637-4",
+]);
 
 export function scoreCgmAgp(bundle: any): number {
+  if (profilesOf(bundle).some((p) => p.includes("shc2-cgm-agp-") || p.includes("hl7.org/fhir/uv/cgm"))) {
+    return 100;
+  }
   let score = 0;
   for (const r of bundleResources(bundle)) {
     if (r.resourceType !== "Observation") continue;
-    if (profilesOf(r).some((p) => p.includes("hl7.org/uv/cgm"))) return 100;
+    if (
+      profilesOf(r).some(
+        (p) =>
+          p.includes("shc2-cgm-agp-") ||
+          p.includes("hl7.org/fhir/uv/cgm") ||
+          p.includes("hl7.org/uv/cgm"),
+      )
+    ) {
+      return 100;
+    }
     for (const c of codingsOf(r.code)) {
-      if (CGM_LOINC_CODES.has(c.code) || c.system.includes("cgm-summary-codes-temporary")) {
+      if (CGM_LOINC_CODES.has(c.code)) {
         score = Math.max(score, 85);
       }
     }
@@ -173,39 +194,39 @@ function parseCgmBundle(resources: any[]): {
   for (const r of resources) {
     if (r?.resourceType !== "Observation") continue;
 
-    if (hasCode(r, ["cgm-summary"])) {
+    if (hasCode(r, ["107931-8", "cgm-summary"])) {
       if (r.effectivePeriod?.start) summary.periodStart = String(r.effectivePeriod.start);
       if (r.effectivePeriod?.end) summary.periodEnd = String(r.effectivePeriod.end);
       continue;
     }
-    if (hasCode(r, ["mean-glucose-mass-per-volume", "97507-8"])) {
+    if (hasCode(r, ["97507-8", "mean-glucose-mass-per-volume"])) {
       if (typeof r.valueQuantity?.value === "number") summary.meanMgdl = r.valueQuantity.value;
       if (!summary.periodStart && r.effectivePeriod?.start) summary.periodStart = String(r.effectivePeriod.start);
       if (!summary.periodEnd && r.effectivePeriod?.end) summary.periodEnd = String(r.effectivePeriod.end);
       continue;
     }
-    if (hasCode(r, ["gmi", "97506-0"])) {
+    if (hasCode(r, ["97506-0", "gmi"])) {
       if (typeof r.valueQuantity?.value === "number") summary.gmiPct = r.valueQuantity.value;
       continue;
     }
-    if (hasCode(r, ["cv", "104638-2"])) {
+    if (hasCode(r, ["104638-2", "cv"])) {
       if (typeof r.valueQuantity?.value === "number") summary.cvPct = r.valueQuantity.value;
       continue;
     }
-    if (hasCode(r, ["days-of-wear"])) {
+    if (hasCode(r, ["104636-6", "days-of-wear"])) {
       if (typeof r.valueQuantity?.value === "number") summary.daysOfWear = r.valueQuantity.value;
       continue;
     }
-    if (hasCode(r, ["sensor-active-percentage"])) {
+    if (hasCode(r, ["104637-4", "sensor-active-percentage"])) {
       if (typeof r.valueQuantity?.value === "number") summary.sensorActivePct = r.valueQuantity.value;
       continue;
     }
-    if (hasCode(r, ["times-in-ranges"])) {
-      const vl = compValue(r, ["time-in-very-low"]);
-      const l = compValue(r, ["time-in-low"]);
-      const t = compValue(r, ["time-in-target", "97510-2"]);
-      const h = compValue(r, ["time-in-high"]);
-      const vh = compValue(r, ["time-in-very-high"]);
+    if (hasCode(r, ["106793-3", "times-in-ranges"])) {
+      const vl = compValue(r, ["104642-4", "time-in-very-low"]);
+      const l = compValue(r, ["104641-6", "time-in-low"]);
+      const t = compValue(r, ["97510-2", "time-in-target"]);
+      const h = compValue(r, ["104640-8", "time-in-high"]);
+      const vh = compValue(r, ["104639-0", "time-in-very-high"]);
       if (vl != null || l != null || t != null || h != null || vh != null) {
         summary.tir = {
           veryLow: vl ?? 0,

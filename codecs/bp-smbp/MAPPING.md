@@ -8,10 +8,10 @@ This document specifies the deterministic FHIR R4 `Bundle` and optional embedded
 
 `shc_decode` emits minified UTF-8 JSON with fixed key order and zero floating-point formatting:
 
-- **Without `shlink`:** a bare FHIR R4 `Bundle` (`{"resourceType":"Bundle","type":"collection","entry":[...]}`).
+- **Without `shlink`:** a bare FHIR R4 `Bundle` (`{"resourceType":"Bundle","meta":{"profile":["https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle"]},...,"type":"collection",...,"entry":[...]}`), with optional `Bundle.identifier` and `Bundle.timestamp`.
 - **With `shlink`:** a card contents object `{"bundle":<Bundle>,"shlink":{"url":...,"key":...[,"exp":...][,"flag":...][,"label":...]}}`.
 
-Every entry in `Bundle.entry[]` uses sequential `fullUrl: "resource:N"` (`N = 0, 1, ...`), and every internal reference uses `"resource:N"`.
+Every entry in `Bundle.entry[]` uses sequential `fullUrl: "resource:N"` (`N = 0, 1, ...`), every internal reference uses `"resource:N"`, and every resource declares its closed derivative `meta.profile` (`https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-*`, compiled in [`profiles/`](./profiles/)).
 
 ## 2. Bundle Entries
 
@@ -31,22 +31,24 @@ Entries are emitted in strict deterministic order:
 
 ### 2.1 `Patient` (`resource:0`), Optional `Device` (`resource:1`), and Optional `Goal`
 
-- **`Patient` (`resource:0`):** `id: "0"`, optional `name: [{ family?, given? }]`, optional `gender` (`male | female | other | unknown`), optional `birthDate` (`YYYY-MM-DD`).
-- **`Device` (`resource:1`, when `device` present):** `id: "1"`, optional `udiCarrier: [{"carrierHRF": udiCarrier}]`, optional `manufacturer`, optional `serialNumber`, `deviceName: [{"name": device.name, "type": "user-friendly-name"}]`, optional `modelNumber`, and HL7 PHD STU2.0.1 `type: urn:iso:std:iso:11073:10101#528391` (*Blood pressure monitor*).
-- **`Goal` (`id: "bp-target"`, when `targetBp` present):** `lifecycleStatus: "active"`, `description: {"text":"Target home blood pressure"}`, `subject: {"reference":"resource:0"}`, and two `target[]` entries with `comparator: "<"` and unit `mm[Hg]` for `LOINC#8480-6` (`targetBp.systolicMmHg`) and `LOINC#8462-4` (`targetBp.diastolicMmHg`).
+- **`Patient` (`resource:0`, profile `shc2-bp-smbp-patient`):** `id: "0"`, optional `identifier: [{ system?, value }]`, optional `name: [{ family?, given? }]`, optional `gender` (`male | female | other | unknown`), optional `birthDate` (`YYYY-MM-DD`).
+- **`Device` (`resource:1`, profile `shc2-bp-smbp-device`, when `device` present):** `id: "1"`, optional `udiCarrier: [{"carrierHRF": ...}]`, optional `manufacturer`, optional `serialNumber`, `deviceName: [{"name": ..., "type": "user-friendly-name"}]`, optional `modelNumber`, and ISO/IEEE 11073-10101 `type` coding `urn:iso:std:iso:11073:10101#528391` (`display: "MDC_DEV_SPEC_PROFILE_BP"`, `text: "Blood pressure monitor"`).
+- **`Goal` (`id: "bp-target"`, profile `shc2-bp-smbp-goal`, when `targetBp` present):** `lifecycleStatus: "active"`, `description: {"text":"Target home blood pressure"}`, `subject: {"reference":"resource:0"}`, and two `target[]` entries with `comparator: "<"` and unit `mm[Hg]` for `LOINC#8480-6` (`targetBp.systolicMmHg`) and `LOINC#8462-4` (`targetBp.diastolicMmHg`).
 
 ### 2.2 Derived SMBP Summary Observations (`codec-derived`)
 
 All emitted summary `Observation` resources share:
+- `meta.profile`: `shc2-bp-smbp-average` (derived from CardX HTN `average-smbp`) or `shc2-bp-smbp-category`
 - `meta.tag`: `[{"system":"https://lab.smarthealth.cards/CodeSystem/codec-provenance","code":"codec-derived","display":"Computed deterministically by WASM codec from raw home BP readings"}]`
 - `status`: `"final"`
 - `category`: `[{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/observation-category","code":"vital-signs","display":"Vital Signs"}]}]`
 - `subject`: `{"reference":"resource:0"}`
-- `effectivePeriod`: `{"start": <first reading in window>, "end": <last reading in window>}`
+- `effectivePeriod`: `{"start": <first reading in window as YYYY-MM-DDTHH:MM:00±HH:MM>, "end": <last reading in window as YYYY-MM-DDTHH:MM:00±HH:MM>}`
+- `performer`: `[{"reference":"resource:0"}]`
 
 #### Average BP Panel Resources (`LOINC#96607-7`)
 
-Each average BP panel (`bp-average-overall`, `bp-average-7d`, `bp-average-am`, `bp-average-pm`) uses `code: http://loinc.org|96607-7` (*Blood pressure panel mean systolic and mean diastolic*) and pure-integer half-up rounded components (`div_round(sum, count) = (sum + count / 2) / count`):
+Each average BP panel (`bp-average-overall`, `bp-average-7d`, `bp-average-am`, `bp-average-pm`) carries `extension: [{"url":"http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt","valueInteger": <count>}]`, `issued` (last reading timestamp with `:00` seconds), `code: http://loinc.org|96607-7` (*Blood pressure panel mean systolic and mean diastolic*), and pure-integer half-up rounded components (`div_round(sum, count) = (sum + count / 2) / count`):
 
 - **Systolic component:** codings `LOINC#8480-6` (*Systolic blood pressure*) + `LOINC#96608-5` (*Systolic blood pressure mean*), integer `valueQuantity` in `mm[Hg]` (`unit: "mmHg"`).
 - **Diastolic component:** codings `LOINC#8462-4` (*Diastolic blood pressure*) + `LOINC#96609-3` (*Diastolic blood pressure mean*), integer `valueQuantity` in `mm[Hg]` (`unit: "mmHg"`).
@@ -75,11 +77,13 @@ Derived deterministically from the rounded integer overall average `(avg_sys, av
 ### 2.3 Individual Blood Pressure Readings (`id: "bp-0"`, `"bp-1"`, …)
 
 For each reading `i` in `readings[]`:
-- `resourceType`: `"Observation"`, `id`: `"bp-<i>"`, `status`: `"final"`
+- `resourceType`: `"Observation"`, `id`: `"bp-<i>"`, `meta.profile`: `["https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading"]`, `status`: `"final"`
 - `category`: `vital-signs` (`http://terminology.hl7.org/CodeSystem/observation-category`)
 - `code`: `LOINC#85354-9` (*Blood pressure panel with all children optional*)
 - `subject`: `{"reference":"resource:0"}`
-- `effectiveDateTime`: local ISO minute timestamp `YYYY-MM-DDTHH:MM±HH:MM`
+- `effectiveDateTime`: local RFC 3339 / FHIR R4 `dateTime` with explicit `:00` seconds (`YYYY-MM-DDTHH:MM:00±HH:MM`)
+- `issued`: matching RFC 3339 / FHIR R4 `instant` (`YYYY-MM-DDTHH:MM:00±HH:MM`)
+- `performer`: `[{"reference":"resource:0"}]`
 - `note` *(when `reading.note` present)*: `[{"text": <note>}]`
 - `bodySite` *(when effective `arm` present — reading override or `defaultArm`)*: SNOMED CT `368208006` (*Left upper arm structure*) or `368209003` (*Right upper arm structure*), or the lossless custom `CodeableConcept` (`{ coding?, text? }`) when escaped (e.g., wrist, forearm, thigh, ankle, or free-text)
 - `device` *(when `device` present)*: `{"reference":"resource:1"}`

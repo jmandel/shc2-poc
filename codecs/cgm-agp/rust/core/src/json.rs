@@ -136,7 +136,7 @@ impl<'a> Parser<'a> {
         Ok(slice)
     }
 
-    /// Parses a short ASCII key or string directly into a fixed stack buffer (no arena waste for keys/timestamps).
+    /// Parses a short ASCII key or string directly into a fixed stack buffer.
     fn parse_ascii_str(&mut self, buf: &mut [u8]) -> R<usize> {
         self.ws();
         if self.bump() != Some(b'"') {
@@ -234,6 +234,8 @@ pub fn parse_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
     let mut p = Parser::new(inp);
     let mut rec = Record::empty();
 
+    let mut seen_id = false;
+    let mut seen_ts = false;
     let mut seen_pat = false;
     let mut seen_dev = false;
     let mut seen_shl = false;
@@ -260,6 +262,25 @@ pub fn parse_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
         p.expect(b':')?;
 
         match key {
+            b"identifier" => {
+                if seen_id {
+                    return Err(malformed("duplicate identifier field"));
+                }
+                seen_id = true;
+                let (sys, val) = parse_identifier(mem, &mut p)?;
+                rec.bundle_id_sys = sys;
+                rec.bundle_id_val = val;
+            }
+            b"timestamp" => {
+                if seen_ts {
+                    return Err(malformed("duplicate timestamp field"));
+                }
+                seen_ts = true;
+                let mut tbuf = [0u8; MAX_TIMESTAMP_LEN];
+                let tlen = p.parse_ascii_str(&mut tbuf)?;
+                rec.bundle_timestamp =
+                    normalize_fhir_timestamp(mem, tbuf.get(..tlen).unwrap_or(&[]))?;
+            }
             b"patient" => {
                 if seen_pat {
                     return Err(malformed("duplicate patient field"));
@@ -336,7 +357,6 @@ pub fn parse_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
         p.ws();
         match p.bump() {
             Some(b',') => continue,
-            Some(b')') => return Err(malformed("unexpected ')'")),
             Some(b'}') => break,
             _ => return Err(malformed("expected ',' or '}' in CgmRecord")),
         }
@@ -377,50 +397,122 @@ pub fn parse_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
     Ok(rec)
 }
 
-fn parse_patient<M: Mem>(mem: &mut M, p: &mut Parser, rec: &mut Record) -> R<()> {
+fn parse_identifier<M: Mem>(
+    mem: &mut M,
+    p: &mut Parser,
+) -> R<(&'static [u8], &'static [u8])> {
     p.expect(b'{')?;
     p.ws();
     if p.peek() == Some(b'}') {
-        return Err(malformed("patient object must not be empty"));
+        return Err(malformed("Identifier requires value"));
+    }
+    let mut sys: &'static [u8] = &[];
+    let mut val: &'static [u8] = &[];
+    let mut seen_sys = false;
+    let mut seen_val = false;
+    loop {
+        let mut kbuf = [0u8; 16];
+        let klen = p.parse_ascii_str(&mut kbuf)?;
+        let key = kbuf.get(..klen).unwrap_or(&[]);
+        p.expect(b':')?;
+        match key {
+            b"system" => {
+                if seen_sys {
+                    return Err(malformed("duplicate Identifier.system"));
+                }
+                seen_sys = true;
+                let s = p.parse_str(mem, MAX_ID_LEN)?;
+                if !valid_text(s, MAX_ID_LEN) {
+                    return Err(malformed("invalid Identifier.system"));
+                }
+                sys = s;
+            }
+            b"value" => {
+                if seen_val {
+                    return Err(malformed("duplicate Identifier.value"));
+                }
+                seen_val = true;
+                let s = p.parse_str(mem, MAX_ID_LEN)?;
+                if !valid_text(s, MAX_ID_LEN) {
+                    return Err(malformed("invalid Identifier.value"));
+                }
+                val = s;
+            }
+            _ => return Err(malformed("unknown field in Identifier")),
+        }
+        p.ws();
+        match p.bump() {
+            Some(b',') => continue,
+            Some(b'}') => break,
+            _ => return Err(malformed("expected ',' or '}' in Identifier")),
+        }
+    }
+    if !seen_val {
+        return Err(malformed("Identifier.value is required"));
+    }
+    Ok((sys, val))
+}
+
+fn parse_single_identifier_array<M: Mem>(
+    mem: &mut M,
+    p: &mut Parser,
+) -> R<(&'static [u8], &'static [u8])> {
+    p.expect(b'[')?;
+    p.ws();
+    if p.peek() == Some(b']') {
+        return Err(malformed("identifier array must contain exactly 1 item"));
+    }
+    let pair = parse_identifier(mem, p)?;
+    p.ws();
+    if p.bump() != Some(b']') {
+        return Err(malformed("identifier array supports at most 1 item"));
+    }
+    Ok(pair)
+}
+
+fn parse_human_name<M: Mem>(mem: &mut M, p: &mut Parser, rec: &mut Record) -> R<()> {
+    p.expect(b'{')?;
+    p.ws();
+    if p.peek() == Some(b'}') {
+        return Err(malformed("HumanName must not be empty"));
     }
     let mut seen_fam = false;
     let mut seen_giv = false;
-    let mut seen_bd = false;
     loop {
-        let mut kbuf = [0u8; 24];
+        let mut kbuf = [0u8; 16];
         let klen = p.parse_ascii_str(&mut kbuf)?;
         let key = kbuf.get(..klen).unwrap_or(&[]);
         p.expect(b':')?;
         match key {
             b"family" => {
                 if seen_fam {
-                    return Err(malformed("duplicate patient.family"));
+                    return Err(malformed("duplicate HumanName.family"));
                 }
                 seen_fam = true;
                 let s = p.parse_str(mem, MAX_NAME_LEN)?;
                 if !valid_text(s, MAX_NAME_LEN) {
-                    return Err(malformed("invalid patient.family"));
+                    return Err(malformed("invalid HumanName.family"));
                 }
                 rec.pat_family = s;
             }
             b"given" => {
                 if seen_giv {
-                    return Err(malformed("duplicate patient.given"));
+                    return Err(malformed("duplicate HumanName.given"));
                 }
                 seen_giv = true;
                 p.expect(b'[')?;
                 p.ws();
                 if p.peek() == Some(b']') {
-                    return Err(malformed("patient.given must not be empty"));
+                    return Err(malformed("HumanName.given must not be empty"));
                 }
                 let mut cnt = 0usize;
                 loop {
                     if cnt >= MAX_GIVEN {
-                        return Err(malformed("patient.given exceeds 4 entries"));
+                        return Err(malformed("HumanName.given exceeds 4 entries"));
                     }
                     let s = p.parse_str(mem, MAX_NAME_LEN)?;
                     if !valid_text(s, MAX_NAME_LEN) {
-                        return Err(malformed("invalid patient.given entry"));
+                        return Err(malformed("invalid HumanName.given entry"));
                     }
                     put(&mut rec.pat_given, cnt, s);
                     cnt += 1;
@@ -428,10 +520,78 @@ fn parse_patient<M: Mem>(mem: &mut M, p: &mut Parser, rec: &mut Record) -> R<()>
                     match p.bump() {
                         Some(b',') => continue,
                         Some(b']') => break,
-                        _ => return Err(malformed("expected ',' or ']' in patient.given")),
+                        _ => return Err(malformed("expected ',' or ']' in HumanName.given")),
                     }
                 }
                 rec.pat_ngiven = cnt;
+            }
+            _ => return Err(malformed("unknown field in HumanName")),
+        }
+        p.ws();
+        match p.bump() {
+            Some(b',') => continue,
+            Some(b'}') => break,
+            _ => return Err(malformed("expected ',' or '}' in HumanName")),
+        }
+    }
+    Ok(())
+}
+
+fn parse_patient<M: Mem>(mem: &mut M, p: &mut Parser, rec: &mut Record) -> R<()> {
+    p.expect(b'{')?;
+    p.ws();
+    if p.peek() == Some(b'}') {
+        return Err(malformed("patient object must not be empty"));
+    }
+    let mut seen_id = false;
+    let mut seen_name = false;
+    let mut seen_gender = false;
+    let mut seen_bd = false;
+    loop {
+        let mut kbuf = [0u8; 24];
+        let klen = p.parse_ascii_str(&mut kbuf)?;
+        let key = kbuf.get(..klen).unwrap_or(&[]);
+        p.expect(b':')?;
+        match key {
+            b"identifier" => {
+                if seen_id {
+                    return Err(malformed("duplicate patient.identifier"));
+                }
+                seen_id = true;
+                let (sys, val) = parse_single_identifier_array(mem, p)?;
+                rec.pat_id_sys = sys;
+                rec.pat_id_val = val;
+            }
+            b"name" => {
+                if seen_name {
+                    return Err(malformed("duplicate patient.name"));
+                }
+                seen_name = true;
+                p.expect(b'[')?;
+                p.ws();
+                if p.peek() == Some(b']') {
+                    return Err(malformed("patient.name must contain exactly 1 item"));
+                }
+                parse_human_name(mem, p, rec)?;
+                p.ws();
+                if p.bump() != Some(b']') {
+                    return Err(malformed("patient.name supports at most 1 item"));
+                }
+            }
+            b"gender" => {
+                if seen_gender {
+                    return Err(malformed("duplicate patient.gender"));
+                }
+                seen_gender = true;
+                let mut gbuf = [0u8; 16];
+                let glen = p.parse_ascii_str(&mut gbuf)?;
+                rec.pat_gender = match gbuf.get(..glen).unwrap_or(&[]) {
+                    b"male" => GENDER_MALE,
+                    b"female" => GENDER_FEMALE,
+                    b"other" => GENDER_OTHER,
+                    b"unknown" => GENDER_UNKNOWN,
+                    _ => return Err(malformed("invalid patient.gender")),
+                };
             }
             b"birthDate" => {
                 if seen_bd {
@@ -457,41 +617,187 @@ fn parse_patient<M: Mem>(mem: &mut M, p: &mut Parser, rec: &mut Record) -> R<()>
     Ok(())
 }
 
-fn parse_device<M: Mem>(mem: &mut M, p: &mut Parser, rec: &mut Record) -> R<()> {
+fn parse_device_name<M: Mem>(mem: &mut M, p: &mut Parser) -> R<&'static [u8]> {
     p.expect(b'{')?;
     p.ws();
     if p.peek() == Some(b'}') {
-        return Err(malformed("device object requires name"));
+        return Err(malformed("DeviceName requires name"));
     }
-    let mut seen_name = false;
-    let mut seen_serial = false;
+    let mut name: Option<&'static [u8]> = None;
+    loop {
+        let mut kbuf = [0u8; 16];
+        let klen = p.parse_ascii_str(&mut kbuf)?;
+        let key = kbuf.get(..klen).unwrap_or(&[]);
+        p.expect(b':')?;
+        match key {
+            b"name" => {
+                if name.is_some() {
+                    return Err(malformed("duplicate DeviceName.name"));
+                }
+                let s = p.parse_str(mem, MAX_DEVICE_NAME_LEN)?;
+                if !valid_text(s, MAX_DEVICE_NAME_LEN) {
+                    return Err(malformed("invalid DeviceName.name"));
+                }
+                name = Some(s);
+            }
+            _ => return Err(malformed("unknown field in DeviceName")),
+        }
+        p.ws();
+        match p.bump() {
+            Some(b',') => continue,
+            Some(b'}') => break,
+            _ => return Err(malformed("expected ',' or '}' in DeviceName")),
+        }
+    }
+    name.ok_or(malformed("DeviceName.name is required"))
+}
+
+fn parse_udi_carrier<M: Mem>(
+    mem: &mut M,
+    p: &mut Parser,
+) -> R<(&'static [u8], &'static [u8])> {
+    p.expect(b'{')?;
+    p.ws();
+    if p.peek() == Some(b'}') {
+        return Err(malformed("UdiCarrier must not be empty"));
+    }
+    let mut di: &'static [u8] = &[];
+    let mut hrf: &'static [u8] = &[];
+    let mut seen_di = false;
+    let mut seen_hrf = false;
     loop {
         let mut kbuf = [0u8; 24];
         let klen = p.parse_ascii_str(&mut kbuf)?;
         let key = kbuf.get(..klen).unwrap_or(&[]);
         p.expect(b':')?;
         match key {
-            b"name" => {
-                if seen_name {
-                    return Err(malformed("duplicate device.name"));
+            b"deviceIdentifier" => {
+                if seen_di {
+                    return Err(malformed("duplicate UdiCarrier.deviceIdentifier"));
                 }
-                seen_name = true;
-                let s = p.parse_str(mem, MAX_DEVICE_NAME_LEN)?;
-                if !valid_text(s, MAX_DEVICE_NAME_LEN) {
-                    return Err(malformed("invalid device.name"));
+                seen_di = true;
+                let s = p.parse_str(mem, MAX_UDI_LEN)?;
+                if !valid_text(s, MAX_UDI_LEN) {
+                    return Err(malformed("invalid UdiCarrier.deviceIdentifier"));
                 }
-                rec.dev_name = s;
+                di = s;
+            }
+            b"carrierHRF" => {
+                if seen_hrf {
+                    return Err(malformed("duplicate UdiCarrier.carrierHRF"));
+                }
+                seen_hrf = true;
+                let s = p.parse_str(mem, MAX_UDI_LEN)?;
+                if !valid_text(s, MAX_UDI_LEN) {
+                    return Err(malformed("invalid UdiCarrier.carrierHRF"));
+                }
+                hrf = s;
+            }
+            _ => return Err(malformed("unknown field in UdiCarrier")),
+        }
+        p.ws();
+        match p.bump() {
+            Some(b',') => continue,
+            Some(b'}') => break,
+            _ => return Err(malformed("expected ',' or '}' in UdiCarrier")),
+        }
+    }
+    Ok((di, hrf))
+}
+
+fn parse_device<M: Mem>(mem: &mut M, p: &mut Parser, rec: &mut Record) -> R<()> {
+    p.expect(b'{')?;
+    p.ws();
+    if p.peek() == Some(b'}') {
+        return Err(malformed("device requires identifier and deviceName"));
+    }
+    let mut seen_id = false;
+    let mut seen_udi = false;
+    let mut seen_mfr = false;
+    let mut seen_serial = false;
+    let mut seen_model = false;
+    let mut seen_name = false;
+    loop {
+        let mut kbuf = [0u8; 24];
+        let klen = p.parse_ascii_str(&mut kbuf)?;
+        let key = kbuf.get(..klen).unwrap_or(&[]);
+        p.expect(b':')?;
+        match key {
+            b"identifier" => {
+                if seen_id {
+                    return Err(malformed("duplicate device.identifier"));
+                }
+                seen_id = true;
+                let (sys, val) = parse_single_identifier_array(mem, p)?;
+                rec.dev_id_sys = sys;
+                rec.dev_id_val = val;
+            }
+            b"udiCarrier" => {
+                if seen_udi {
+                    return Err(malformed("duplicate device.udiCarrier"));
+                }
+                seen_udi = true;
+                p.expect(b'[')?;
+                p.ws();
+                if p.peek() == Some(b']') {
+                    return Err(malformed("device.udiCarrier must contain exactly 1 item"));
+                }
+                let (di, hrf) = parse_udi_carrier(mem, p)?;
+                p.ws();
+                if p.bump() != Some(b']') {
+                    return Err(malformed("device.udiCarrier supports at most 1 item"));
+                }
+                rec.dev_udi_di = di;
+                rec.dev_udi_hrf = hrf;
+            }
+            b"manufacturer" => {
+                if seen_mfr {
+                    return Err(malformed("duplicate device.manufacturer"));
+                }
+                seen_mfr = true;
+                let s = p.parse_str(mem, MAX_DEVICE_META_LEN)?;
+                if !valid_text(s, MAX_DEVICE_META_LEN) {
+                    return Err(malformed("invalid device.manufacturer"));
+                }
+                rec.dev_manufacturer = s;
             }
             b"serialNumber" => {
                 if seen_serial {
                     return Err(malformed("duplicate device.serialNumber"));
                 }
                 seen_serial = true;
-                let s = p.parse_str(mem, MAX_SERIAL_LEN)?;
-                if !valid_text(s, MAX_SERIAL_LEN) {
+                let s = p.parse_str(mem, MAX_DEVICE_META_LEN)?;
+                if !valid_text(s, MAX_DEVICE_META_LEN) {
                     return Err(malformed("invalid device.serialNumber"));
                 }
                 rec.dev_serial = s;
+            }
+            b"modelNumber" => {
+                if seen_model {
+                    return Err(malformed("duplicate device.modelNumber"));
+                }
+                seen_model = true;
+                let s = p.parse_str(mem, MAX_DEVICE_META_LEN)?;
+                if !valid_text(s, MAX_DEVICE_META_LEN) {
+                    return Err(malformed("invalid device.modelNumber"));
+                }
+                rec.dev_model = s;
+            }
+            b"deviceName" => {
+                if seen_name {
+                    return Err(malformed("duplicate device.deviceName"));
+                }
+                seen_name = true;
+                p.expect(b'[')?;
+                p.ws();
+                if p.peek() == Some(b']') {
+                    return Err(malformed("device.deviceName must contain exactly 1 item"));
+                }
+                rec.dev_name = parse_device_name(mem, p)?;
+                p.ws();
+                if p.bump() != Some(b']') {
+                    return Err(malformed("device.deviceName supports at most 1 item"));
+                }
             }
             _ => return Err(malformed("unknown field in device")),
         }
@@ -502,8 +808,8 @@ fn parse_device<M: Mem>(mem: &mut M, p: &mut Parser, rec: &mut Record) -> R<()> 
             _ => return Err(malformed("expected ',' or '}' in device")),
         }
     }
-    if !seen_name {
-        return Err(malformed("device.name is required"));
+    if !seen_id || !seen_name {
+        return Err(malformed("device requires both identifier and deviceName"));
     }
     rec.has_device = true;
     Ok(())

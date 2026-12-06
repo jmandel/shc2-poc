@@ -1,0 +1,369 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-cgm-agp-bundle",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle",
+  "version": "0.1.0",
+  "name": "Shc2CgmAgpBundle",
+  "title": "SHC2 CGM/AGP Closed Collection Bundle",
+  "status": "draft",
+  "description": "Strictly closed FHIR R4 collection Bundle profile derived from HL7 CGM IG 1.0.0 resource profiles guaranteeing zero clinicalUnmapped projection through cgm-agp.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Bundle",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Bundle",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Bundle",
+        "path": "Bundle",
+        "constraint": [
+          {
+            "key": "shc2-cgm-bdl-unique-fullurl",
+            "severity": "error",
+            "human": "Every Bundle.entry.fullUrl must be unique",
+            "expression": "entry.fullUrl.isDistinct()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle"
+          },
+          {
+            "key": "shc2-cgm-bdl-no-contained",
+            "severity": "error",
+            "human": "Contained resources are forbidden; use top-level Bundle entries instead",
+            "expression": "entry.resource.contained.empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle"
+          },
+          {
+            "key": "shc2-cgm-bdl-no-ext",
+            "severity": "error",
+            "human": "No extensions or modifierExtensions are permitted anywhere in the Bundle (including primitive extensions)",
+            "expression": "descendants().modifierExtension.empty() and descendants().extension.empty()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle"
+          },
+          {
+            "key": "shc2-cgm-bdl-refs-resolve",
+            "severity": "error",
+            "human": "Every internal Reference.reference must resolve to an entry in this Bundle (fullUrl or Type/id)",
+            "expression": "entry.resource.descendants().ofType(Reference).reference.all($this in %resource.entry.fullUrl or %resource.entry.where(resource.id.exists() and ($this = resource.type().name + '/' + resource.id)).exists())",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle"
+          }
+        ]
+      },
+      {
+        "id": "Bundle.meta.versionId",
+        "path": "Bundle.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.lastUpdated",
+        "path": "Bundle.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.source",
+        "path": "Bundle.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.security",
+        "path": "Bundle.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.meta.tag",
+        "path": "Bundle.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.implicitRules",
+        "path": "Bundle.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.language",
+        "path": "Bundle.language",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.identifier",
+        "path": "Bundle.identifier",
+        "type": [
+          {
+            "code": "Identifier",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-identifier"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.type",
+        "path": "Bundle.type",
+        "fixedCode": "collection"
+      },
+      {
+        "id": "Bundle.total",
+        "path": "Bundle.total",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.link",
+        "path": "Bundle.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry",
+        "path": "Bundle.entry",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "type",
+              "path": "resource"
+            },
+            {
+              "type": "value",
+              "path": "resource.ofType(Observation).code"
+            }
+          ],
+          "rules": "closed"
+        },
+        "min": 2
+      },
+      {
+        "id": "Bundle.entry.extension",
+        "path": "Bundle.entry.extension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.modifierExtension",
+        "path": "Bundle.entry.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.link",
+        "path": "Bundle.entry.link",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.fullUrl",
+        "path": "Bundle.entry.fullUrl",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.resource",
+        "path": "Bundle.entry.resource",
+        "min": 1
+      },
+      {
+        "id": "Bundle.entry.search",
+        "path": "Bundle.entry.search",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.request",
+        "path": "Bundle.entry.request",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry.response",
+        "path": "Bundle.entry.response",
+        "max": "0"
+      },
+      {
+        "id": "Bundle.entry:patient",
+        "path": "Bundle.entry",
+        "sliceName": "patient",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:patient.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Patient",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:device",
+        "path": "Bundle.entry",
+        "sliceName": "device",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:device.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Device",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-device"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:cgmSummary",
+        "path": "Bundle.entry",
+        "sliceName": "cgmSummary",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:cgmSummary.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-summary"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:meanGlucose",
+        "path": "Bundle.entry",
+        "sliceName": "meanGlucose",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:meanGlucose.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-mean-glucose"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:timesInRanges",
+        "path": "Bundle.entry",
+        "sliceName": "timesInRanges",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:timesInRanges.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-times-in-ranges"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:gmi",
+        "path": "Bundle.entry",
+        "sliceName": "gmi",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:gmi.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-gmi"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:cv",
+        "path": "Bundle.entry",
+        "sliceName": "cv",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:cv.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-cv"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:daysOfWear",
+        "path": "Bundle.entry",
+        "sliceName": "daysOfWear",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:daysOfWear.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-days-of-wear"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:sensorActivePercentage",
+        "path": "Bundle.entry",
+        "sliceName": "sensorActivePercentage",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:sensorActivePercentage.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-active-percentage"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:cgmReading",
+        "path": "Bundle.entry",
+        "sliceName": "cgmReading",
+        "min": 1,
+        "max": "16384"
+      },
+      {
+        "id": "Bundle.entry:cgmReading.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.signature",
+        "path": "Bundle.signature",
+        "max": "0"
+      }
+    ]
+  }
+}

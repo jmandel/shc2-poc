@@ -7,9 +7,11 @@
  * Codec metadata
  * - Addressing: hash-addressed (`0x00 || sha256(wasm)`)
  * - FHIR target: FHIR R4 (4.0.1), `Bundle.type = "collection"`
- *   (`http://hl7.org/fhir/us/cardx-htn-mngmt/StructureDefinition/average-blood-pressure`,
- *   `http://hl7.org/fhir/us/core/StructureDefinition/us-core-blood-pressure`,
- *   HL7 PHD STU2.0.1)
+ *   (`https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle`, closed derivative of
+ *   HL7 CardX Hypertension Management IG STU1 `hl7.fhir.uv.cardx-htn-mng#1.0.0`
+ *   `http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/average-smbp` and
+ *   `http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/self-measured-bp`, plus FHIR R4 `bp`
+ *   and HL7 PHD `urn:iso:std:iso:11073:10101#528391`)
  * - Canonicality: canonical (`canonical: true`; one wire encoding per dataset; non-canonical wire payloads rejected)
  * - Wire & precision: exact integer mmHg and bpm readings (`1..=512` readings), same-period (AM/PM)
  *   delta prediction with bounded Rice + ULEB128 coding, `shc2-codec-kit::strpool`
@@ -25,16 +27,30 @@
  *   `shlink`, it emits a card contents object `{"bundle": <Bundle>, "shlink": <ShLink>}`)
  * - Specifications: [`FORMAT.md`](./FORMAT.md) (wire layout) and [`MAPPING.md`](./MAPPING.md) (FHIR mapping)
  *
+ * FHIR Alignment & Justified Deviations
+ * - Non-repeated headers and sub-objects (`identifier`, `timestamp`, `patient`, `device`) mirror
+ *   FHIR R4 field names and array shapes directly (`Patient.name[]`, `Patient.identifier[]`,
+ *   `Device.deviceName[]`, `Device.udiCarrier[]`, bounded by `@minItems 1 @maxItems 1`).
+ * - Homogeneous time-series rows stay compact in `readings: BpReading[]` (`1..=512` rows) alongside
+ *   hoisted `defaultArm`, `defaultPosture`, `defaultCuffSize`, `utcOffset`, and `targetBp` so authors
+ *   do not repeat verbose `Observation.component[]` wrappers across 90-day logs (zero wire impact).
+ * - Fixed profile constants (`Bundle.type = "collection"`, `Observation.status = "final"`,
+ *   `category = vital-signs`, `performer = Patient`, `Device.type = MDC#528391`, `Goal.lifecycleStatus = "active"`)
+ *   and deterministic `codec-derived` summaries are synthesized on decode.
+ *
  * Conventions
  * - Dates & timestamps: `patient.birthDate` is an ISO calendar date `YYYY-MM-DD` in
- *   `1900-01-01..=2099-12-31`. Each reading's `time` is a local ISO 8601 minute timestamp
- *   `YYYY-MM-DDTHH:MM±HH:MM` in `1970-01-01T00:00..=2099-12-31T23:59` matching `utcOffset`
- *   (`-12:00..=+14:00`; `-00:00` is rejected, use `"+00:00"`).
+ *   `1900-01-01..=2099-12-31`. Optional `timestamp` is a FHIR R4 `instant`
+ *   (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)`). Each reading's `time` is a local ISO 8601 minute
+ *   timestamp `YYYY-MM-DDTHH:MM±HH:MM` (or with explicit `:00` seconds `YYYY-MM-DDTHH:MM:00±HH:MM`)
+ *   in `1970-01-01T00:00..=2099-12-31T23:59` matching `utcOffset` (`-12:00..=+14:00`; `-00:00` is
+ *   rejected, use `"+00:00"`). Decoded FHIR `effectiveDateTime`, `effectivePeriod`, and `issued`
+ *   elements always emit full RFC 3339 / FHIR R4 seconds (`YYYY-MM-DDTHH:MM:00±HH:MM`).
  * - Absence vs explicit values: Omitted optional fields mean "not recorded" and emit no corresponding
- *   FHIR element or resource (omitting `patient` still emits a bare `{"resourceType":"Patient","id":"0"}`
- *   at `resource:0`). Per-reading `arm`, `posture`, and `cuffSize` inherit `defaultArm`,
- *   `defaultPosture`, and `defaultCuffSize` when omitted. Empty strings and empty arrays are rejected
- *   whenever an optional field is present.
+ *   FHIR element or resource (omitting `patient` still emits a minimal `Patient` at `resource:0`).
+ *   Per-reading `arm`, `posture`, and `cuffSize` inherit `defaultArm`, `defaultPosture`, and
+ *   `defaultCuffSize` when omitted. Empty strings and empty arrays are rejected whenever an optional
+ *   field is present.
  * - Numeric grammar: All numeric inputs (`systolicMmHg`, `diastolicMmHg`, `heartRateBpm`,
  *   `targetBp.*`, `shlink.exp`) MUST be exact non-negative JSON integers with no sign, leading zeros,
  *   decimal point, or scientific notation.
@@ -50,8 +66,8 @@
  * @example
  * ```json
  * {
- *   "patient": { "family": "Patel", "given": ["Asha"], "birthDate": "1988-06-14", "gender": "female" },
- *   "device": { "name": "Omron Platinum BP5450", "manufacturer": "OMRON Healthcare", "modelNumber": "BP5450" },
+ *   "patient": { "name": [{ "family": "Patel", "given": ["Asha"] }], "birthDate": "1988-06-14", "gender": "female" },
+ *   "device": { "deviceName": [{ "name": "Omron Platinum BP5450" }], "manufacturer": "OMRON Healthcare", "modelNumber": "BP5450" },
  *   "defaultArm": "left",
  *   "defaultPosture": "sitting",
  *   "defaultCuffSize": "standard",
@@ -68,34 +84,45 @@
 
 /**
  * Root input model for a `bp-smbp` card: a strictly chronological home / self-measured
- * blood pressure log (`1..=512` readings) with optional patient demographics, validated
- * home cuff metadata, target blood pressure, measurement protocol defaults, and an optional
- * embedded SMART Health Link.
+ * blood pressure log (`1..=512` readings) with optional Bundle metadata (`identifier`, `timestamp`),
+ * patient demographics, validated home cuff metadata, target blood pressure, measurement protocol
+ * defaults, and an optional embedded SMART Health Link.
  *
- * Maps to a FHIR R4 `Bundle` (`type: "collection"`) containing `Patient` (`resource:0`),
- * optional `Device` (`resource:1`), optional target `Goal` (`bp-target`), deterministic
- * `codec-derived` summary `Observation` resources (overall average, optional 7-day recent
- * average, optional AM/PM averages, ACC/AHA 2017 category), and one blood pressure panel
- * `Observation` (`LOINC#85354-9`) per entry in `readings`.
+ * Maps to a FHIR R4 `Bundle` (`type: "collection"`, profile `shc2-bp-smbp-bundle`) containing
+ * `Patient` (`resource:0`), optional `Device` (`resource:1`), optional target `Goal` (`bp-target`),
+ * deterministic `codec-derived` summary `Observation` resources (overall average, optional 7-day
+ * recent average, optional AM/PM averages, ACC/AHA 2017 category), and one self-measured blood
+ * pressure `Observation` (`LOINC#85354-9`) per entry in `readings`.
  */
 export interface BpSmbpRecord {
   /**
-   * Optional patient demographics (`Patient` at `resource:0`).
-   * Omitted: emits a bare `{"resourceType":"Patient","id":"0"}`.
-   * Cross-field rule: if provided, MUST NOT be empty (at least one of `family`, `given`,
-   * `birthDate`, or `gender` MUST be present).
+   * Optional FHIR R4 collection `Bundle.identifier`.
+   * Omitted: `Bundle.identifier` is omitted.
    */
-  patient?: BpPatient;
+  identifier?: Identifier;
+  /**
+   * Optional FHIR R4 collection `Bundle.timestamp` as an RFC 3339 `instant`
+   * (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)`).
+   * Omitted: `Bundle.timestamp` is omitted.
+   */
+  timestamp?: FhirInstant;
+  /**
+   * Optional patient demographics (`Patient` at `resource:0`, profile `shc2-bp-smbp-patient`).
+   * Omitted: emits a minimal `Patient` at `resource:0`.
+   * Cross-field rule: if provided, MUST NOT be empty (at least one of `name`, `birthDate`,
+   * `gender`, or `identifier` MUST be present).
+   */
+  patient?: Patient;
   /**
    * Optional validated home blood pressure monitor metadata (`Device` at `resource:1`,
-   * referenced by `Observation.device` on every individual BP reading).
+   * profile `shc2-bp-smbp-device`, referenced by `Observation.device` on every individual BP reading).
    * Omitted: no `Device` resource is emitted and `Observation.device` is omitted.
    */
-  device?: BpDevice;
+  device?: Device;
   /**
    * Optional clinician-prescribed target home blood pressure (`Goal` with `id: "bp-target"`,
-   * `lifecycleStatus: "active"`, and `< systolicMmHg` / `< diastolicMmHg` targets).
-   * Omitted: no `Goal` resource is emitted.
+   * profile `shc2-bp-smbp-goal`, `lifecycleStatus: "active"`, and `< systolicMmHg` / `< diastolicMmHg`
+   * targets). Omitted: no `Goal` resource is emitted.
    */
   targetBp?: BpTarget;
   /**
@@ -130,8 +157,8 @@ export interface BpSmbpRecord {
   utcOffset: UtcOffset;
   /**
    * Chronological home blood pressure readings (`1..=512` entries).
-   * Each entry emits one FHIR R4 `Observation` (`id: "bp-<i>"`, `LOINC#85354-9`,
-   * `category: vital-signs`) and contributes to the `codec-derived` summary Observations.
+   * Each entry emits one FHIR R4 `Observation` (`id: "bp-<i>"`, profile `shc2-bp-smbp-reading`,
+   * `LOINC#85354-9`, `category: vital-signs`) and contributes to the `codec-derived` summary Observations.
    * Cross-field rules:
    * - Timestamps MUST be strictly increasing (`readings[i].time > readings[i - 1].time`).
    * - Every timestamp MUST end with `utcOffset`.
@@ -149,13 +176,33 @@ export interface BpSmbpRecord {
   shlink?: ShLink;
 }
 
-/* ── Patient & header metadata ── */
+/* ── FHIR-aligned header & sub-object types ── */
 
 /**
- * Optional patient demographics mapped to FHIR R4 `Patient` at `resource:0`.
- * When `BpSmbpRecord.patient` is supplied, at least one field MUST be present.
+ * Standard FHIR R4 `Identifier` carried on `Bundle.identifier` or `Patient.identifier[0]`.
  */
-export interface BpPatient {
+export interface Identifier {
+  /**
+   * Optional identifier namespace URI (`Identifier.system`), `1..=128` UTF-8 bytes,
+   * no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded.
+   * @maxLength 128
+   * @example "urn:ietf:rfc:3986"
+   */
+  system?: string;
+  /**
+   * Identifier value (`Identifier.value`), `1..=128` UTF-8 bytes,
+   * no ASCII control characters (`< 0x20` or `0x7F`).
+   * @maxLength 128
+   * @example "MRN-88214"
+   */
+  value: string;
+}
+
+/**
+ * Standard FHIR R4 `HumanName` carried in `Patient.name[0]`.
+ * Cross-field rule: at least one of `family` or `given` MUST be present.
+ */
+export interface HumanName {
   /**
    * Patient family (last) name (`Patient.name[0].family`), `1..=64` UTF-8 bytes,
    * no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded.
@@ -171,6 +218,20 @@ export interface BpPatient {
    * @maxItems 4
    */
   given?: string[];
+}
+
+/**
+ * Optional patient demographics mapped 1:1 to FHIR R4 `Patient` at `resource:0`
+ * (profile `shc2-bp-smbp-patient`).
+ * When `BpSmbpRecord.patient` is supplied, at least one field MUST be present.
+ */
+export interface Patient {
+  /**
+   * Optional patient name (`Patient.name`, exactly 1 `HumanName` entry when present).
+   * @minItems 1
+   * @maxItems 1
+   */
+  name?: HumanName[];
   /**
    * Patient date of birth (`Patient.birthDate`) as an ISO calendar date `YYYY-MM-DD`
    * in `1900-01-01..=2099-12-31`. Omitted: not recorded.
@@ -181,21 +242,54 @@ export interface BpPatient {
    * Omitted: not recorded.
    */
   gender?: AdministrativeGender;
+  /**
+   * Optional patient identifier (`Patient.identifier`, exactly 1 `Identifier` entry when present,
+   * e.g., medical record number).
+   * @minItems 1
+   * @maxItems 1
+   */
+  identifier?: Identifier[];
 }
 
 /**
- * Validated home blood pressure monitor metadata mapped to FHIR R4 `Device` at `resource:1`
- * (with HL7 PHD STU2.0.1 `Device.type = urn:iso:std:iso:11073:10101|528391` *"Blood pressure monitor"*)
- * and referenced by `Observation.device` on every individual reading.
+ * FHIR R4 `Device.deviceName` entry mapped to `Device.deviceName[0]` (`type: "user-friendly-name"`).
  */
-export interface BpDevice {
+export interface DeviceName {
   /**
-   * User-facing device name (`Device.deviceName[0].name`, `type: "user-friendly-name"`),
-   * `1..=80` UTF-8 bytes, no ASCII control characters.
+   * User-facing device name (`Device.deviceName[0].name`), `1..=80` UTF-8 bytes,
+   * no ASCII control characters (`< 0x20` or `0x7F`).
    * @maxLength 80
    * @example "Omron Platinum BP5450"
    */
   name: string;
+}
+
+/**
+ * FHIR R4 `Device.udiCarrier` entry mapped to `Device.udiCarrier[0]`.
+ */
+export interface DeviceUdiCarrier {
+  /**
+   * Human-readable Unique Device Identifier (`Device.udiCarrier[0].carrierHRF`),
+   * `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`).
+   * @maxLength 128
+   * @example "(01)00073796265453(21)202509014829LF"
+   */
+  carrierHRF: string;
+}
+
+/**
+ * Validated home blood pressure monitor metadata mapped 1:1 to FHIR R4 `Device` at `resource:1`
+ * (profile `shc2-bp-smbp-device`, with ISO/IEEE 11073-10101 `Device.type = urn:iso:std:iso:11073:10101|528391`
+ * display `"MDC_DEV_SPEC_PROFILE_BP"`, text `"Blood pressure monitor"`) and referenced by
+ * `Observation.device` on every individual reading.
+ */
+export interface Device {
+  /**
+   * User-facing device name (`Device.deviceName`, exactly 1 entry, emitted with `type: "user-friendly-name"`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  deviceName: DeviceName[];
   /**
    * Optional device manufacturer (`Device.manufacturer`), `1..=64` UTF-8 bytes,
    * no ASCII control characters. Omitted: not recorded.
@@ -218,18 +312,17 @@ export interface BpDevice {
    */
   serialNumber?: string;
   /**
-   * Optional human-readable Unique Device Identifier (`Device.udiCarrier[0].carrierHRF`),
-   * `1..=128` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.
-   * @maxLength 128
-   * @example "(01)00073796265453(21)202509014829LF"
+   * Optional Unique Device Identifier (`Device.udiCarrier`, exactly 1 entry when present).
+   * @minItems 1
+   * @maxItems 1
    */
-  udiCarrier?: string;
+  udiCarrier?: DeviceUdiCarrier[];
 }
 
 /**
  * Clinician-prescribed target home blood pressure thresholds mapped to a FHIR R4 `Goal`
- * (`id: "bp-target"`, `lifecycleStatus: "active"`) with `< systolicMmHg` (`LOINC#8480-6`)
- * and `< diastolicMmHg` (`LOINC#8462-4`) quantity targets.
+ * (`id: "bp-target"`, profile `shc2-bp-smbp-goal`, `lifecycleStatus: "active"`) with
+ * `< systolicMmHg` (`LOINC#8480-6`) and `< diastolicMmHg` (`LOINC#8462-4`) quantity targets.
  */
 export interface BpTarget {
   /**
@@ -256,14 +349,16 @@ export interface BpTarget {
 
 /**
  * One self-measured home blood pressure reading mapped to a FHIR R4 `Observation`
- * (`id: "bp-<i>"`, `status: "final"`, `category: vital-signs`, `code: http://loinc.org|85354-9`
+ * (`id: "bp-<i>"`, profile `shc2-bp-smbp-reading`, derived from CardX HTN `self-measured-bp`,
+ * `status: "final"`, `category: vital-signs`, `code: http://loinc.org|85354-9`
  * *"Blood pressure panel with all children optional"*).
  */
 export interface BpReading {
   /**
    * Local ISO 8601 observation timestamp (`Observation.effectiveDateTime`) formatted as
-   * `YYYY-MM-DDTHH:MM±HH:MM` in `1970-01-01T00:00..=2099-12-31T23:59`, ending with the
-   * parent record's `utcOffset`.
+   * `YYYY-MM-DDTHH:MM±HH:MM` (or `YYYY-MM-DDTHH:MM:00±HH:MM`) in
+   * `1970-01-01T00:00..=2099-12-31T23:59`, ending with the parent record's `utcOffset`.
+   * Emitted in decoded FHIR JSON with explicit `:00` seconds (`YYYY-MM-DDTHH:MM:00±HH:MM`).
    */
   time: BpTimestamp;
   /**
@@ -503,6 +598,14 @@ export interface ShLink {
 export type IsoDate = string;
 
 /**
+ * FHIR R4 `instant` (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)`, `20..=64` ASCII bytes)
+ * in `1900-01-01..=2099-12-31`.
+ * @maxLength 64
+ * @example "2026-04-07T19:30:00-05:00"
+ */
+export type FhirInstant = string;
+
+/**
  * Fixed UTC offset string `±HH:MM` (exact 6 ASCII bytes) in `-12:00..=+14:00`.
  * `"-00:00"` is rejected; use `"+00:00"` for UTC.
  * @maxLength 6
@@ -513,10 +616,12 @@ export type IsoDate = string;
 export type UtcOffset = string;
 
 /**
- * Local ISO 8601 minute-precision timestamp `YYYY-MM-DDTHH:MM±HH:MM` (exact 22 ASCII bytes)
+ * Local ISO 8601 minute-precision timestamp `YYYY-MM-DDTHH:MM±HH:MM` (22 ASCII bytes)
+ * or with explicit `:00` seconds `YYYY-MM-DDTHH:MM:00±HH:MM` (25 ASCII bytes)
  * in `1970-01-01T00:00..=2099-12-31T23:59`.
- * @maxLength 22
+ * @maxLength 25
  * @example "2026-04-01T07:15-05:00"
+ * @example "2026-04-01T07:15:00-05:00"
  */
 export type BpTimestamp = string;
 
@@ -561,9 +666,9 @@ export type BpCategory =
 export interface BpWindowAverage {
   /** Number of readings in the window. */
   count: number;
-  /** First reading timestamp in the window (`effectivePeriod.start`). */
+  /** First reading timestamp in the window (`effectivePeriod.start`, with `:00` seconds). */
   periodStart: BpTimestamp;
-  /** Last reading timestamp in the window (`effectivePeriod.end`). */
+  /** Last reading timestamp in the window (`effectivePeriod.end`, with `:00` seconds). */
   periodEnd: BpTimestamp;
   /** Rounded integer mean systolic blood pressure in `mm[Hg]`. */
   avgSystolicMmHg: number;

@@ -1,0 +1,11 @@
+{
+  "codec": "bp-smbp",
+  "fhirVersion": "4.0.1",
+  "baseIg": "hl7.fhir.uv.cardx-htn-mng#1.0.0",
+  "baseBundleProfile": "http://hl7.org/fhir/StructureDefinition/Bundle",
+  "closedBundleProfile": "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle",
+  "resourcesDir": "fsh-generated/resources",
+  "positiveDir": "fixtures/positive",
+  "negativeDir": "fixtures/negative",
+  "validateExamples": true
+}

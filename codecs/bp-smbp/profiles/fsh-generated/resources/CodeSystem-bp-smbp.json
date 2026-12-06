@@ -1,0 +1,64 @@
+{
+  "resourceType": "CodeSystem",
+  "status": "draft",
+  "content": "complete",
+  "name": "Shc2BpSmbpCS",
+  "id": "bp-smbp",
+  "title": "SHC2 BP-SMBP Supplemental Codes",
+  "description": "Supplemental codes emitted by the bp-smbp codec for ACC/AHA 2017 BP categories, cuff sizes, and irregular pulse detection.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+  "concept": [
+    {
+      "code": "acc-aha-2017-bp-category",
+      "display": "ACC/AHA 2017 Blood Pressure Category"
+    },
+    {
+      "code": "normal",
+      "display": "Normal"
+    },
+    {
+      "code": "elevated",
+      "display": "Elevated"
+    },
+    {
+      "code": "stage-1-hypertension",
+      "display": "Stage 1 Hypertension"
+    },
+    {
+      "code": "stage-2-hypertension",
+      "display": "Stage 2 Hypertension"
+    },
+    {
+      "code": "hypertensive-crisis",
+      "display": "Hypertensive Crisis"
+    },
+    {
+      "code": "cuff-pediatric",
+      "display": "Pediatric"
+    },
+    {
+      "code": "cuff-small",
+      "display": "Small adult"
+    },
+    {
+      "code": "cuff-standard",
+      "display": "Standard adult"
+    },
+    {
+      "code": "cuff-large",
+      "display": "Large adult"
+    },
+    {
+      "code": "cuff-xl",
+      "display": "Extra-large adult"
+    },
+    {
+      "code": "irregular-pulse",
+      "display": "Irregular pulse detected"
+    }
+  ],
+  "caseSensitive": true,
+  "experimental": false,
+  "count": 12
+}

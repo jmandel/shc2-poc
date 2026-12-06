@@ -1,0 +1,45 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-cgm-agp-coding",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-coding",
+  "version": "0.1.0",
+  "name": "Shc2CgmCoding",
+  "title": "SHC2 CGM/AGP Closed Coding",
+  "status": "draft",
+  "description": "Closed FHIR R4 Coding carrying system, code, and optional display.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Coding",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Coding",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Coding.extension",
+        "path": "Coding.extension",
+        "max": "0"
+      },
+      {
+        "id": "Coding.system",
+        "path": "Coding.system",
+        "min": 1
+      },
+      {
+        "id": "Coding.version",
+        "path": "Coding.version",
+        "max": "0"
+      },
+      {
+        "id": "Coding.code",
+        "path": "Coding.code",
+        "min": 1
+      },
+      {
+        "id": "Coding.userSelected",
+        "path": "Coding.userSelected",
+        "max": "0"
+      }
+    ]
+  }
+}

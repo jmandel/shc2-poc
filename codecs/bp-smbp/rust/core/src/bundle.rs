@@ -1,5 +1,6 @@
 //! Canonical minified FHIR R4 Bundle renderer for `bp-smbp`.
-//! Follows CardX Hypertension Management IG, HL7 PHD STU2.0.1, and US Core Blood Pressure.
+//! Follows HL7 CardX Hypertension Management IG STU1 (`hl7.fhir.uv.cardx-htn-mng#1.0.0`),
+//! FHIR R4 `bp`, and HL7 PHD (`urn:iso:std:iso:11073:10101#528391`).
 //! Zero floats, zero panics, strict `resource:N` references, fixed key order.
 
 use crate::model::*;
@@ -7,8 +8,32 @@ use crate::stats::{compute_summary, BpCategory, WindowAvg};
 use shc2_codec_kit::mem::*;
 use shc2_codec_kit::shlink::emit_shlink_json;
 
-const DERIVED_META: &[u8] = b",\"meta\":{\"tag\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/codec-provenance\",\"code\":\"codec-derived\",\"display\":\"Computed deterministically by WASM codec from raw home BP readings\"}]}";
+const BUNDLE_META: &[u8] = b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle\"]}";
+const PATIENT_META: &[u8] = b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-patient\"]}";
+const DEVICE_META: &[u8] = b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-device\"]}";
+const GOAL_META: &[u8] = b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-goal\"]}";
+const AVERAGE_META: &[u8] = b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average\"],\"tag\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/codec-provenance\",\"code\":\"codec-derived\",\"display\":\"Computed deterministically by WASM codec from raw home BP readings\"}]}";
+const CATEGORY_META: &[u8] = b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-category\"],\"tag\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/codec-provenance\",\"code\":\"codec-derived\",\"display\":\"Computed deterministically by WASM codec from raw home BP readings\"}]}";
+const READING_META: &[u8] = b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading\"]}";
 const VITAL_SIGNS_CAT: &[u8] = b",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"vital-signs\",\"display\":\"Vital Signs\"}]}]";
+
+fn emit_identifier<M: Mem>(
+    mem: &mut M,
+    b: &mut Buf,
+    text: &Buf,
+    system: StrRef,
+    value: StrRef,
+) -> R<()> {
+    b.byte(mem, b'{')?;
+    if !system.is_empty() {
+        b.s(mem, b"\"system\":")?;
+        b.jstr(mem, text.slice_ref(system))?;
+        b.byte(mem, b',')?;
+    }
+    b.s(mem, b"\"value\":")?;
+    b.jstr(mem, text.slice_ref(value))?;
+    b.byte(mem, b'}')
+}
 
 #[inline(never)]
 fn emit_custom_cc<M: Mem>(
@@ -79,8 +104,8 @@ fn emit_bp_avg_obs<M: Mem>(
     distinct_days: Option<u32>,
 ) -> R<usize> {
     let my_idx = *entry_idx;
-    let mut s_buf = [0u8; 22];
-    let mut e_buf = [0u8; 22];
+    let mut s_buf = [0u8; 25];
+    let mut e_buf = [0u8; 25];
     fmt_local_ts(avg.first_min, utc_offset_min, &mut s_buf);
     fmt_local_ts(avg.last_min, utc_offset_min, &mut e_buf);
 
@@ -89,7 +114,13 @@ fn emit_bp_avg_obs<M: Mem>(
     b.s(mem, b"\",\"resource\":{\"resourceType\":\"Observation\",\"id\":\"")?;
     b.s(mem, id)?;
     b.byte(mem, b'"')?;
-    b.s(mem, DERIVED_META)?;
+    b.s(mem, AVERAGE_META)?;
+    b.s(
+        mem,
+        b",\"extension\":[{\"url\":\"http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt\",\"valueInteger\":",
+    )?;
+    b.u(mem, avg.count as u64)?;
+    b.s(mem, b"}]")?;
     b.s(mem, b",\"status\":\"final\"")?;
     b.s(mem, VITAL_SIGNS_CAT)?;
     b.s(
@@ -101,7 +132,9 @@ fn emit_bp_avg_obs<M: Mem>(
     b.s(mem, &s_buf)?;
     b.s(mem, b"\",\"end\":\"")?;
     b.s(mem, &e_buf)?;
-    b.s(mem, b"\"}")?;
+    b.s(mem, b"\"},\"issued\":\"")?;
+    b.s(mem, &e_buf)?;
+    b.s(mem, b"\",\"performer\":[{\"reference\":\"resource:0\"}]")?;
 
     if let Some(cat) = interp {
         b.s(mem, b",\"interpretation\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation\",\"code\":\"")?;
@@ -173,15 +206,15 @@ fn emit_bp_category_obs<M: Mem>(
     last_min: u32,
     utc_offset_min: i16,
 ) -> R<()> {
-    let mut s_buf = [0u8; 22];
-    let mut e_buf = [0u8; 22];
+    let mut s_buf = [0u8; 25];
+    let mut e_buf = [0u8; 25];
     fmt_local_ts(first_min, utc_offset_min, &mut s_buf);
     fmt_local_ts(last_min, utc_offset_min, &mut e_buf);
 
     b.s(mem, b",{\"fullUrl\":\"resource:")?;
     b.u(mem, *entry_idx as u64)?;
     b.s(mem, b"\",\"resource\":{\"resourceType\":\"Observation\",\"id\":\"bp-category\"")?;
-    b.s(mem, DERIVED_META)?;
+    b.s(mem, CATEGORY_META)?;
     b.s(mem, b",\"status\":\"final\"")?;
     b.s(mem, VITAL_SIGNS_CAT)?;
     b.s(
@@ -192,7 +225,7 @@ fn emit_bp_category_obs<M: Mem>(
     b.s(mem, &s_buf)?;
     b.s(mem, b"\",\"end\":\"")?;
     b.s(mem, &e_buf)?;
-    b.s(mem, b"\"},\"valueCodeableConcept\":{\"coding\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/bp-smbp\",\"code\":\"")?;
+    b.s(mem, b"\"},\"performer\":[{\"reference\":\"resource:0\"}],\"valueCodeableConcept\":{\"coding\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/bp-smbp\",\"code\":\"")?;
     b.s(mem, cat.code())?;
     b.s(mem, b"\",\"display\":\"")?;
     b.s(mem, cat.display())?;
@@ -217,19 +250,36 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
     }
 
     let summary = compute_summary(rec);
-    let init_cap = n.saturating_mul(1100).saturating_add(8192);
+    let init_cap = n.saturating_mul(1400).saturating_add(12288);
     let mut b = Buf::new(mem, init_cap)?;
 
     if rec.shlink.present {
         b.s(mem, b"{\"bundle\":")?;
     }
-    b.s(mem, b"{\"resourceType\":\"Bundle\",\"type\":\"collection\",\"entry\":[")?;
+    b.s(mem, b"{\"resourceType\":\"Bundle\"")?;
+    b.s(mem, BUNDLE_META)?;
+    if rec.has_identifier {
+        b.s(mem, b",\"identifier\":")?;
+        emit_identifier(mem, &mut b, &rec.text, rec.ident_system, rec.ident_value)?;
+    }
+    b.s(mem, b",\"type\":\"collection\"")?;
+    if rec.has_timestamp {
+        b.s(mem, b",\"timestamp\":")?;
+        b.jstr(mem, rec.text.slice_ref(rec.timestamp))?;
+    }
+    b.s(mem, b",\"entry\":[")?;
 
     let mut entry_idx = 0usize;
 
     // 1. Patient (resource:0)
     b.s(mem, b"{\"fullUrl\":\"resource:0\",\"resource\":{\"resourceType\":\"Patient\",\"id\":\"0\"")?;
+    b.s(mem, PATIENT_META)?;
     if rec.has_patient {
+        if rec.has_pat_identifier {
+            b.s(mem, b",\"identifier\":[")?;
+            emit_identifier(mem, &mut b, &rec.text, rec.pat_ident_system, rec.pat_ident_value)?;
+            b.byte(mem, b']')?;
+        }
         if !rec.pat_family.is_empty() || rec.pat_ngiven > 0 {
             b.s(mem, b",\"name\":[{")?;
             let mut comma = false;
@@ -272,6 +322,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
     // 2. Optional Device (resource:1)
     if rec.has_device {
         b.s(mem, b",{\"fullUrl\":\"resource:1\",\"resource\":{\"resourceType\":\"Device\",\"id\":\"1\"")?;
+        b.s(mem, DEVICE_META)?;
         if !rec.dev_udi.is_empty() {
             b.s(mem, b",\"udiCarrier\":[{\"carrierHRF\":")?;
             b.jstr(mem, rec.text.slice_ref(rec.dev_udi))?;
@@ -294,7 +345,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         }
         b.s(
             mem,
-            b",\"type\":{\"coding\":[{\"system\":\"urn:iso:std:iso:11073:10101\",\"code\":\"528391\",\"display\":\"Blood pressure monitor\"}]}}}",
+            b",\"type\":{\"coding\":[{\"system\":\"urn:iso:std:iso:11073:10101\",\"code\":\"528391\",\"display\":\"MDC_DEV_SPEC_PROFILE_BP\"}],\"text\":\"Blood pressure monitor\"}}}",
         )?;
         entry_idx += 1;
     }
@@ -303,9 +354,11 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
     if rec.has_target {
         b.s(mem, b",{\"fullUrl\":\"resource:")?;
         b.u(mem, entry_idx as u64)?;
+        b.s(mem, b"\",\"resource\":{\"resourceType\":\"Goal\",\"id\":\"bp-target\"")?;
+        b.s(mem, GOAL_META)?;
         b.s(
             mem,
-            b"\",\"resource\":{\"resourceType\":\"Goal\",\"id\":\"bp-target\",\"lifecycleStatus\":\"active\",\"description\":{\"text\":\"Target home blood pressure\"},\"subject\":{\"reference\":\"resource:0\"},\"target\":[{\"measure\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"8480-6\",\"display\":\"Systolic blood pressure\"}]},\"detailQuantity\":{\"value\":",
+            b",\"lifecycleStatus\":\"active\",\"description\":{\"text\":\"Target home blood pressure\"},\"subject\":{\"reference\":\"resource:0\"},\"target\":[{\"measure\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"8480-6\",\"display\":\"Systolic blood pressure\"}]},\"detailQuantity\":{\"value\":",
         )?;
         b.u(mem, rec.target_sys as u64)?;
         b.s(
@@ -407,7 +460,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
     )?;
 
     // 5. Individual Blood Pressure Observations (id: "bp-0", "bp-1", ...)
-    let mut ts_buf = [0u8; 22];
+    let mut ts_buf = [0u8; 25];
     for i in 0..n {
         let rd = rec.readings.get(i);
         fmt_local_ts(rd.time_min, rec.utc_offset_min, &mut ts_buf);
@@ -416,14 +469,18 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         b.u(mem, entry_idx as u64)?;
         b.s(mem, b"\",\"resource\":{\"resourceType\":\"Observation\",\"id\":\"bp-")?;
         b.u(mem, i as u64)?;
-        b.s(mem, b"\",\"status\":\"final\"")?;
+        b.byte(mem, b'"')?;
+        b.s(mem, READING_META)?;
+        b.s(mem, b",\"status\":\"final\"")?;
         b.s(mem, VITAL_SIGNS_CAT)?;
         b.s(
             mem,
             b",\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"85354-9\",\"display\":\"Blood pressure panel with all children optional\"}]},\"subject\":{\"reference\":\"resource:0\"},\"effectiveDateTime\":\"",
         )?;
         b.s(mem, &ts_buf)?;
-        b.byte(mem, b'"')?;
+        b.s(mem, b"\",\"issued\":\"")?;
+        b.s(mem, &ts_buf)?;
+        b.s(mem, b"\",\"performer\":[{\"reference\":\"resource:0\"}]")?;
 
         if !rd.note.is_empty() {
             b.s(mem, b",\"note\":[{\"text\":")?;

@@ -94,11 +94,11 @@ describe("compose computeBudgetAnalysis live wiring", () => {
       mode: "auto",
       targetQrVersion: 25,
     });
-    expect(fit25.original.cardBytes).toBe(1884);
-    expect(fit25.original.qrVersion).toBe(32);
+    expect(fit25.original.cardBytes).toBe(1908);
+    expect(fit25.original.qrVersion).toBe(33);
     expect(fit25.active.fits).toBe(true);
-    expect(fit25.active.cardBytes).toBe(1015);
-    expect(fit25.active.qrVersion).toBe(23);
+    expect(fit25.active.cardBytes).toBe(1039);
+    expect(fit25.active.qrVersion).toBe(24);
     expect(fit25.savedBytes).toBe(869);
     expect(fit25.shlinkRecommended).toBe(true);
     expect(fit25.active.appliedStepIds).toEqual(["thin-7d-window"]);
@@ -131,7 +131,7 @@ describe("compose computeBudgetAnalysis live wiring", () => {
     });
     expect(fit22.active.fits).toBe(true);
     expect(fit22.active.appliedStepIds).toEqual(["thin-7d-window", "thin-tir-exact-step3"]);
-    expect(fit22.active.cardBytes).toBe(824);
+    expect(fit22.active.cardBytes).toBe(848);
     expect(fit22.active.qrVersion).toBe(21);
 
     // 4. Manual override: uniform 15-min cadence only (keeps full 14-day span!)
@@ -145,7 +145,7 @@ describe("compose computeBudgetAnalysis live wiring", () => {
       manualStepIds: ["thin-15m-uniform"],
     });
     expect(manual15m.active.appliedStepIds).toEqual(["thin-15m-uniform"]);
-    expect(manual15m.active.cardBytes).toBe(985);
+    expect(manual15m.active.cardBytes).toBe(1009);
     expect(manual15m.active.qrVersion).toBe(23);
     expect(manual15m.shlinkRecommended).toBe(true);
   });

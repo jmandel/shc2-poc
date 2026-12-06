@@ -1,0 +1,35 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-cgm-agp-period",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-period",
+  "version": "0.1.0",
+  "name": "Shc2CgmPeriod",
+  "title": "SHC2 CGM/AGP Closed Period",
+  "status": "draft",
+  "description": "Closed Period requiring both start and end timestamps without extensions.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Period",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Period",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Period.extension",
+        "path": "Period.extension",
+        "max": "0"
+      },
+      {
+        "id": "Period.start",
+        "path": "Period.start",
+        "min": 1
+      },
+      {
+        "id": "Period.end",
+        "path": "Period.end",
+        "min": 1
+      }
+    ]
+  }
+}

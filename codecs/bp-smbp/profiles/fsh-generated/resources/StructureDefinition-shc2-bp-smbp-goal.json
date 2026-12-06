@@ -1,0 +1,314 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-bp-smbp-goal",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-goal",
+  "version": "0.1.0",
+  "name": "Shc2BpSmbpGoal",
+  "title": "SHC2 BP-SMBP Closed Blood Pressure Target Goal",
+  "status": "draft",
+  "description": "Closed active Goal carrying exclusive '<' systolic (LOINC 8480-6) and diastolic (LOINC 8462-4) mm[Hg] targets.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Goal",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Goal",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Goal.meta.versionId",
+        "path": "Goal.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "Goal.meta.lastUpdated",
+        "path": "Goal.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "Goal.meta.source",
+        "path": "Goal.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "Goal.meta.security",
+        "path": "Goal.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "Goal.meta.tag",
+        "path": "Goal.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "Goal.implicitRules",
+        "path": "Goal.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "Goal.language",
+        "path": "Goal.language",
+        "max": "0"
+      },
+      {
+        "id": "Goal.text",
+        "path": "Goal.text",
+        "max": "0"
+      },
+      {
+        "id": "Goal.contained",
+        "path": "Goal.contained",
+        "max": "0"
+      },
+      {
+        "id": "Goal.extension",
+        "path": "Goal.extension",
+        "max": "0"
+      },
+      {
+        "id": "Goal.modifierExtension",
+        "path": "Goal.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Goal.identifier",
+        "path": "Goal.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Goal.lifecycleStatus",
+        "path": "Goal.lifecycleStatus",
+        "fixedCode": "active"
+      },
+      {
+        "id": "Goal.achievementStatus",
+        "path": "Goal.achievementStatus",
+        "max": "0"
+      },
+      {
+        "id": "Goal.category",
+        "path": "Goal.category",
+        "max": "0"
+      },
+      {
+        "id": "Goal.priority",
+        "path": "Goal.priority",
+        "max": "0"
+      },
+      {
+        "id": "Goal.description",
+        "path": "Goal.description",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Goal.subject",
+        "path": "Goal.subject",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Goal.subject.reference",
+        "path": "Goal.subject.reference",
+        "min": 1
+      },
+      {
+        "id": "Goal.subject.type",
+        "path": "Goal.subject.type",
+        "max": "0"
+      },
+      {
+        "id": "Goal.subject.identifier",
+        "path": "Goal.subject.identifier",
+        "max": "0"
+      },
+      {
+        "id": "Goal.subject.display",
+        "path": "Goal.subject.display",
+        "max": "0"
+      },
+      {
+        "id": "Goal.start[x]",
+        "path": "Goal.start[x]",
+        "max": "0"
+      },
+      {
+        "id": "Goal.target",
+        "path": "Goal.target",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "pattern",
+              "path": "measure"
+            }
+          ],
+          "rules": "closed",
+          "ordered": false
+        },
+        "min": 2,
+        "max": "2"
+      },
+      {
+        "id": "Goal.target.extension",
+        "path": "Goal.target.extension",
+        "max": "0"
+      },
+      {
+        "id": "Goal.target.due[x]",
+        "path": "Goal.target.due[x]",
+        "max": "0"
+      },
+      {
+        "id": "Goal.target:systolic",
+        "path": "Goal.target",
+        "sliceName": "systolic",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Goal.target:systolic.measure",
+        "path": "Goal.target.measure",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "8480-6",
+              "system": "http://loinc.org"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Goal.target:systolic.detail[x]",
+        "path": "Goal.target.detail[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Goal.target:systolic.detail[x].comparator",
+        "path": "Goal.target.detail[x].comparator",
+        "min": 1,
+        "fixedCode": "<"
+      },
+      {
+        "id": "Goal.target:systolic.detail[x].code",
+        "path": "Goal.target.detail[x].code",
+        "fixedCode": "mm[Hg]"
+      },
+      {
+        "id": "Goal.target:diastolic",
+        "path": "Goal.target",
+        "sliceName": "diastolic",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Goal.target:diastolic.measure",
+        "path": "Goal.target.measure",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-codeable-concept"
+            ]
+          }
+        ],
+        "patternCodeableConcept": {
+          "coding": [
+            {
+              "code": "8462-4",
+              "system": "http://loinc.org"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Goal.target:diastolic.detail[x]",
+        "path": "Goal.target.detail[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-quantity"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Goal.target:diastolic.detail[x].comparator",
+        "path": "Goal.target.detail[x].comparator",
+        "min": 1,
+        "fixedCode": "<"
+      },
+      {
+        "id": "Goal.target:diastolic.detail[x].code",
+        "path": "Goal.target.detail[x].code",
+        "fixedCode": "mm[Hg]"
+      },
+      {
+        "id": "Goal.statusDate",
+        "path": "Goal.statusDate",
+        "max": "0"
+      },
+      {
+        "id": "Goal.statusReason",
+        "path": "Goal.statusReason",
+        "max": "0"
+      },
+      {
+        "id": "Goal.expressedBy",
+        "path": "Goal.expressedBy",
+        "max": "0"
+      },
+      {
+        "id": "Goal.addresses",
+        "path": "Goal.addresses",
+        "max": "0"
+      },
+      {
+        "id": "Goal.note",
+        "path": "Goal.note",
+        "max": "0"
+      },
+      {
+        "id": "Goal.outcomeCode",
+        "path": "Goal.outcomeCode",
+        "max": "0"
+      },
+      {
+        "id": "Goal.outcomeReference",
+        "path": "Goal.outcomeReference",
+        "max": "0"
+      }
+    ]
+  }
+}

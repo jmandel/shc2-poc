@@ -1,0 +1,39 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2BpSmbpCategoryValueVS",
+  "id": "shc2-bp-smbp-category-value",
+  "title": "SHC2 BP-SMBP ACC/AHA 2017 Category Values",
+  "description": "ACC/AHA 2017 blood pressure categories emitted by bp-smbp.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-bp-smbp-category-value",
+  "compose": {
+    "include": [
+      {
+        "system": "https://lab.smarthealth.cards/CodeSystem/bp-smbp",
+        "concept": [
+          {
+            "code": "normal",
+            "display": "Normal"
+          },
+          {
+            "code": "elevated",
+            "display": "Elevated"
+          },
+          {
+            "code": "stage-1-hypertension",
+            "display": "Stage 1 Hypertension"
+          },
+          {
+            "code": "stage-2-hypertension",
+            "display": "Stage 2 Hypertension"
+          },
+          {
+            "code": "hypertensive-crisis",
+            "display": "Hypertensive Crisis"
+          }
+        ]
+      }
+    ]
+  }
+}

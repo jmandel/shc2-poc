@@ -1,0 +1,35 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-bp-smbp-annotation",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-annotation",
+  "version": "0.1.0",
+  "name": "Shc2BpSmbpAnnotation",
+  "title": "SHC2 BP-SMBP Closed Annotation",
+  "status": "draft",
+  "description": "Closed Annotation carrying only note text without author or time.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Annotation",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Annotation",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Annotation.extension",
+        "path": "Annotation.extension",
+        "max": "0"
+      },
+      {
+        "id": "Annotation.author[x]",
+        "path": "Annotation.author[x]",
+        "max": "0"
+      },
+      {
+        "id": "Annotation.time",
+        "path": "Annotation.time",
+        "max": "0"
+      }
+    ]
+  }
+}

@@ -41,14 +41,54 @@ import type {
   AdministrativeGender,
   BpArm,
   BpCuffSize,
-  BpDevice,
-  BpPatient,
   BpPosture,
   BpReading,
   BpSmbpRecord,
   BpTarget,
   CodeableConcept,
+  Device,
+  HumanName,
+  Identifier,
+  Patient,
 } from "./model.d.ts";
+
+/** Canonical URL of the closed SHC2 BP-SMBP Bundle profile that enables strict zero-loss projection opt-in. */
+export const SHC2_BP_SMBP_BUNDLE_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle";
+
+const CARDX_NUM_MEAS_EXT_URL =
+  "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt";
+
+/** Optional projection settings for `fromBundle`. */
+export interface BpFromBundleOptions {
+  /**
+   * When `true` (or automatically when `Bundle.meta.profile` declares `SHC2_BP_SMBP_BUNDLE_PROFILE`),
+   * refuse with `FromBundleStrictError` if any clinical field, entry, extension, or contained
+   * resource would be dropped or unmapped.
+   */
+  strict?: boolean;
+}
+
+/** Structured error thrown by `fromBundle` in strict mode when unmapped/unsupported content is present. */
+export class FromBundleStrictError extends Error {
+  readonly codecName = "bp-smbp";
+  readonly clinicalUnmapped: FromBundleUnmappedItem[];
+  readonly sourceEntries: number;
+  readonly mappedEntries: number;
+
+  constructor(
+    message: string,
+    clinicalUnmapped: FromBundleUnmappedItem[],
+    sourceEntries: number,
+    mappedEntries: number,
+  ) {
+    super(message);
+    this.name = "FromBundleStrictError";
+    this.clinicalUnmapped = clinicalUnmapped;
+    this.sourceEntries = sourceEntries;
+    this.mappedEntries = mappedEntries;
+  }
+}
 
 const SNOMED_SYSTEM = "http://snomed.info/sct";
 const BP_SMBP_SYSTEM = "https://lab.smarthealth.cards/CodeSystem/bp-smbp";
@@ -65,6 +105,7 @@ const DERIVED_BP_SUMMARY_CODES = new Set([
   "96607-7", // Blood pressure panel mean systolic and mean diastolic
   "96608-5", // Systolic blood pressure mean
   "96609-3", // Diastolic blood pressure mean
+  "acc-aha-2017-bp-category",
   "bp-category",
 ]);
 
@@ -111,6 +152,47 @@ const CUFF_CODE_TO_KW: Record<string, BpCuffSize> = {
   "cuff-large": "large",
   "cuff-xl": "xl",
 };
+
+const FHIR_INSTANT_RE =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$/;
+
+function isValidFhirInstant(raw: unknown): raw is string {
+  if (typeof raw !== "string" || raw.length < 20 || raw.length > 64) return false;
+  const m = FHIR_INSTANT_RE.exec(raw);
+  if (!m) return false;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const hh = Number(m[4]);
+  const mm = Number(m[5]);
+  const ss = Number(m[6]);
+  if (y < 1900 || y > 2099 || mo < 1 || mo > 12 || hh > 23 || mm > 59 || ss > 59) return false;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return false;
+  const tz = m[8]!;
+  if (tz !== "Z") {
+    if (tz === "-00:00") return false;
+    const sign = tz[0] === "-" ? -1 : 1;
+    const oh = Number(tz.slice(1, 3));
+    const om = Number(tz.slice(4, 6));
+    const tot = sign * (oh * 60 + om);
+    if (oh > 14 || om > 59 || tot < -720 || tot > 840) return false;
+  }
+  return true;
+}
+
+function declaresClosedBpProfile(bundle: FhirResource): boolean {
+  if (!isRecord(bundle.meta) || !Array.isArray(bundle.meta.profile)) return false;
+  return bundle.meta.profile.some((p) => p === SHC2_BP_SMBP_BUNDLE_PROFILE);
+}
+
+function extractIdentifier(raw: unknown): Identifier | undefined {
+  if (!isRecord(raw)) return undefined;
+  const value = sanitizeText(raw.value, { maxBytes: 128, stripControlChars: true });
+  if (!value) return undefined;
+  const system = sanitizeText(raw.system, { maxBytes: 128, stripControlChars: true });
+  return { ...(system ? { system } : {}), value };
+}
 
 function hasBpRelatedCoding(res: FhirResource): boolean {
   if (
@@ -205,10 +287,11 @@ function isStandaloneHrObs(res: FhirResource, refMap?: BundleRefMap): boolean {
 function extractBpPressureMmHg(
   vq: unknown,
   label: string,
+  strict?: boolean,
 ): { mmHg?: number; error?: string } {
   const checked = validateQuantity(vq, {
     label,
-    allowedUnits: BP_PRESSURE_UNITS,
+    allowedUnits: strict ? BP_GOAL_UNITS : BP_PRESSURE_UNITS,
     unitFamilies: BP_PRESSURE_UNIT_FAMILIES,
   });
   if (!checked.ok) {
@@ -301,7 +384,7 @@ function conceptKey(val: string | CodeableConcept | undefined): string | undefin
   return `cc:${JSON.stringify(val)}`;
 }
 
-function extractDevice(res: FhirResource): BpDevice | undefined {
+function extractDevice(res: FhirResource): Device | undefined {
   let name: string | undefined;
   if (Array.isArray(res.deviceName)) {
     for (const dn of res.deviceName) {
@@ -314,12 +397,12 @@ function extractDevice(res: FhirResource): BpDevice | undefined {
   const manufacturer = sanitizeText(res.manufacturer, { maxBytes: 64, stripControlChars: true });
   const modelNumber = sanitizeText(res.modelNumber, { maxBytes: 64, stripControlChars: true });
   const serialNumber = sanitizeText(res.serialNumber, { maxBytes: 64, stripControlChars: true });
-  let udiCarrier: string | undefined;
+  let carrierHRF: string | undefined;
   if (Array.isArray(res.udiCarrier)) {
     for (const u of res.udiCarrier) {
       if (isRecord(u)) {
-        udiCarrier = sanitizeText(u.carrierHRF, { maxBytes: 128, stripControlChars: true });
-        if (udiCarrier) break;
+        carrierHRF = sanitizeText(u.carrierHRF, { maxBytes: 128, stripControlChars: true });
+        if (carrierHRF) break;
       }
     }
   }
@@ -331,15 +414,18 @@ function extractDevice(res: FhirResource): BpDevice | undefined {
   }
   if (!name) return undefined;
   return {
-    name,
+    deviceName: [{ name }],
     ...(manufacturer ? { manufacturer } : {}),
     ...(modelNumber ? { modelNumber } : {}),
     ...(serialNumber ? { serialNumber } : {}),
-    ...(udiCarrier ? { udiCarrier } : {}),
+    ...(carrierHRF ? { udiCarrier: [{ carrierHRF }] } : {}),
   };
 }
 
-function extractGoalTarget(res: FhirResource): { target?: BpTarget; errorReason?: string } {
+function extractGoalTarget(
+  res: FhirResource,
+  strict?: boolean,
+): { target?: BpTarget; errorReason?: string } {
   if (!Array.isArray(res.target)) return {};
   let sys: number | undefined;
   let dia: number | undefined;
@@ -357,7 +443,7 @@ function extractGoalTarget(res: FhirResource): { target?: BpTarget; errorReason?
     let rawQty: unknown;
     if (isRecord(t.detailQuantity)) {
       rawQty = t.detailQuantity;
-    } else if (isRecord(t.detailRange)) {
+    } else if (!strict && isRecord(t.detailRange)) {
       if (t.detailRange.low !== undefined) {
         return {
           errorReason: `${label} specifies detailRange.low (bp-smbp encodes upper-bound '<' targets only and cannot represent floor bounds); excluded`,
@@ -371,19 +457,24 @@ function extractGoalTarget(res: FhirResource): { target?: BpTarget; errorReason?
       rawQty = t.detailRange.high;
     } else {
       return {
-        errorReason: `${label} missing detailQuantity/detailRange; excluded`,
+        errorReason: `${label} missing detailQuantity${strict ? "" : "/detailRange"}; excluded`,
       };
     }
 
     const checked = validateQuantity(rawQty, {
       label,
       allowedUnits: BP_GOAL_UNITS,
-      allowedComparators: GOAL_ALLOWED_COMPARATORS,
+      allowedComparators: strict ? new Set(["<"]) : GOAL_ALLOWED_COMPARATORS,
       unitFamilies: BP_PRESSURE_UNIT_FAMILIES,
     });
     if (!checked.ok) {
       return {
         errorReason: `${checked.reason} (bp-smbp Goal encodes upper-bound '<' mmHg targets only); excluded`,
+      };
+    }
+    if (strict && isRecord(rawQty) && rawQty.comparator !== "<") {
+      return {
+        errorReason: `${label} requires explicit comparator '<' in closed SHC2 BP-SMBP profile`,
       };
     }
 
@@ -406,18 +497,21 @@ function extractGoalTarget(res: FhirResource): { target?: BpTarget; errorReason?
   return { target: { systolicMmHg: sys, diastolicMmHg: dia } };
 }
 
-function validateRawBpPressures(res: FhirResource): {
+function validateRawBpPressures(
+  res: FhirResource,
+  strict?: boolean,
+): {
   systolicMmHg?: number;
   diastolicMmHg?: number;
   error?: string;
 } {
   const sysComp = findComponent(res, BP_SYSTOLIC_CODES);
   const diaComp = findComponent(res, BP_DIASTOLIC_CODES);
-  const sysRes = extractBpPressureMmHg(sysComp?.valueQuantity, "Systolic BP component");
+  const sysRes = extractBpPressureMmHg(sysComp?.valueQuantity, "Systolic BP component", strict);
   if (sysRes.mmHg === undefined) {
     return { error: sysRes.error ?? "Blood pressure observation missing valid systolic value" };
   }
-  const diaRes = extractBpPressureMmHg(diaComp?.valueQuantity, "Diastolic BP component");
+  const diaRes = extractBpPressureMmHg(diaComp?.valueQuantity, "Diastolic BP component", strict);
   if (diaRes.mmHg === undefined) {
     return { error: diaRes.error ?? "Blood pressure observation missing valid diastolic value" };
   }
@@ -472,6 +566,7 @@ export function canProjectBpBundle(bundle: unknown): number {
 
   if (bpReadings === 0) return 0;
   if (hasIpsComp) return 15;
+  if (declaresClosedBpProfile(bundle) && otherClinical === 0) return 100;
   if (derivedBp > 0 && otherClinical === 0) return 95;
   if (otherClinical === 0) return 90;
   return 75;
@@ -518,11 +613,335 @@ function extractDeviceRef(
   return {};
 }
 
-export function fromBundle(bundle: unknown): FromBundleResult<BpSmbpRecord> {
+const STRICT_ALLOWED_FIELDS: Record<string, ReadonlySet<string>> = {
+  Patient: new Set(["resourceType", "id", "meta", "identifier", "name", "gender", "birthDate"]),
+  Device: new Set([
+    "resourceType",
+    "id",
+    "meta",
+    "udiCarrier",
+    "manufacturer",
+    "serialNumber",
+    "deviceName",
+    "modelNumber",
+    "type",
+  ]),
+  Goal: new Set(["resourceType", "id", "meta", "lifecycleStatus", "description", "subject", "target"]),
+};
+
+const STRICT_READING_FIELDS = new Set([
+  "resourceType",
+  "id",
+  "meta",
+  "status",
+  "category",
+  "code",
+  "subject",
+  "effectiveDateTime",
+  "issued",
+  "performer",
+  "note",
+  "bodySite",
+  "device",
+  "component",
+]);
+
+const STRICT_AVERAGE_FIELDS = new Set([
+  "resourceType",
+  "id",
+  "meta",
+  "extension",
+  "status",
+  "category",
+  "code",
+  "subject",
+  "effectivePeriod",
+  "issued",
+  "performer",
+  "interpretation",
+  "note",
+  "device",
+  "derivedFrom",
+  "component",
+]);
+
+const STRICT_CATEGORY_FIELDS = new Set([
+  "resourceType",
+  "id",
+  "meta",
+  "status",
+  "category",
+  "code",
+  "subject",
+  "effectivePeriod",
+  "performer",
+  "valueCodeableConcept",
+  "interpretation",
+  "derivedFrom",
+]);
+
+const STRICT_HR_FIELDS = new Set([
+  "resourceType",
+  "id",
+  "meta",
+  "status",
+  "category",
+  "code",
+  "subject",
+  "effectiveDateTime",
+  "issued",
+  "performer",
+  "valueQuantity",
+  "device",
+]);
+
+function isAllowedNumberOfMeasurementsExt(val: unknown): boolean {
+  if (!Array.isArray(val) || val.length === 0) return false;
+  return val.every(
+    (item) =>
+      isRecord(item) &&
+      item.url === CARDX_NUM_MEAS_EXT_URL &&
+      typeof item.valueInteger === "number" &&
+      Number.isInteger(item.valueInteger) &&
+      Object.keys(item).every((k) => k === "url" || k === "valueInteger"),
+  );
+}
+
+function auditStrictClosedProfile(
+  bundle: FhirResource,
+  refMap: BundleRefMap,
+  clinicalUnmapped: FromBundleUnmappedItem[],
+): void {
+  if (bundle.type !== "collection") {
+    clinicalUnmapped.push({
+      resourceType: "Bundle",
+      path: "type",
+      reason: `Bundle.type is "${String(bundle.type ?? "missing")}" (expected "collection" in closed SHC2 BP-SMBP profile)`,
+    });
+  }
+
+  const allowedBundleKeys = new Set([
+    "resourceType",
+    "id",
+    "meta",
+    "identifier",
+    "type",
+    "timestamp",
+    "entry",
+  ]);
+  for (const k of Object.keys(bundle)) {
+    if (!allowedBundleKeys.has(k)) {
+      clinicalUnmapped.push({
+        resourceType: "Bundle",
+        path: k,
+        reason: `Unsupported Bundle.${k} field in closed SHC2 BP-SMBP profile`,
+      });
+    }
+  }
+  if (isRecord(bundle.meta)) {
+    for (const mk of Object.keys(bundle.meta)) {
+      if (mk !== "profile") {
+        clinicalUnmapped.push({
+          resourceType: "Bundle",
+          path: `meta.${mk}`,
+          reason: `Unsupported Bundle.meta.${mk} field in closed SHC2 BP-SMBP profile`,
+        });
+      }
+    }
+  }
+  if (bundle.timestamp !== undefined && !isValidFhirInstant(bundle.timestamp)) {
+    clinicalUnmapped.push({
+      resourceType: "Bundle",
+      path: "timestamp",
+      reason: "Bundle.timestamp is not a valid FHIR R4 instant in closed SHC2 BP-SMBP profile",
+    });
+  }
+
+  // Entry-level envelope & unique fullUrl checks
+  const seenFullUrls = new Set<string>();
+  const rawEntries = Array.isArray(bundle.entry) ? bundle.entry : [];
+  for (let i = 0; i < rawEntries.length; i++) {
+    const ent = rawEntries[i];
+    if (!isRecord(ent)) continue;
+    for (const ek of Object.keys(ent)) {
+      if (ek !== "fullUrl" && ek !== "resource") {
+        clinicalUnmapped.push({
+          entryIndex: i,
+          resourceType: "Bundle",
+          path: `entry[${i}].${ek}`,
+          reason: `Unsupported Bundle.entry.${ek} field in closed SHC2 BP-SMBP profile`,
+        });
+      }
+    }
+    if (typeof ent.fullUrl !== "string" || !ent.fullUrl.trim()) {
+      clinicalUnmapped.push({
+        entryIndex: i,
+        resourceType: "Bundle",
+        path: `entry[${i}].fullUrl`,
+        reason: "Bundle.entry.fullUrl is required in closed SHC2 BP-SMBP profile",
+      });
+    } else if (seenFullUrls.has(ent.fullUrl)) {
+      clinicalUnmapped.push({
+        entryIndex: i,
+        resourceType: "Bundle",
+        path: `entry[${i}].fullUrl`,
+        reason: `Duplicate Bundle.entry.fullUrl "${ent.fullUrl}" in closed SHC2 BP-SMBP profile`,
+      });
+    } else {
+      seenFullUrls.add(ent.fullUrl);
+    }
+  }
+
+  const walkNode = (
+    node: unknown,
+    entryIndex: number,
+    resourceType: string,
+    path: string,
+    isAverageObs: boolean,
+  ): void => {
+    if (Array.isArray(node)) {
+      for (let i = 0; i < node.length; i++) {
+        walkNode(node[i], entryIndex, resourceType, `${path}[${i}]`, isAverageObs);
+      }
+      return;
+    }
+    if (!isRecord(node)) return;
+
+    // Check internal Reference resolution (no dangling references)
+    if (typeof node.reference === "string" && node.reference.trim()) {
+      const resolved = refMap.resolve(node);
+      if (!resolved || resolved.entryIndex < 0) {
+        clinicalUnmapped.push({
+          entryIndex,
+          resourceType,
+          path: path || "reference",
+          reason: `Unresolved reference "${node.reference}" in closed SHC2 BP-SMBP profile`,
+        });
+      }
+    }
+
+    for (const [k, v] of Object.entries(node)) {
+      const childPath = path ? `${path}.${k}` : k;
+      if (k === "modifierExtension") {
+        clinicalUnmapped.push({
+          entryIndex,
+          resourceType,
+          path: childPath,
+          reason: `modifierExtension at ${resourceType}.${childPath} is forbidden in closed SHC2 BP-SMBP profile`,
+        });
+        continue;
+      }
+      if (k === "extension") {
+        const isAllowedNumMeas =
+          isAverageObs && childPath === "extension" && isAllowedNumberOfMeasurementsExt(v);
+        if (!isAllowedNumMeas) {
+          clinicalUnmapped.push({
+            entryIndex,
+            resourceType,
+            path: childPath,
+            reason: `Unsupported extension at ${resourceType}.${childPath} in closed SHC2 BP-SMBP profile`,
+          });
+        }
+        continue;
+      }
+      if (k.startsWith("_")) {
+        clinicalUnmapped.push({
+          entryIndex,
+          resourceType,
+          path: childPath,
+          reason: `Unsupported primitive extension at ${resourceType}.${childPath} in closed SHC2 BP-SMBP profile`,
+        });
+        continue;
+      }
+      walkNode(v, entryIndex, resourceType, childPath, isAverageObs);
+    }
+  };
+
+  for (const e of refMap.entries) {
+    const res = e.resource;
+    if (Array.isArray(res.contained) && res.contained.length > 0) {
+      clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "contained",
+        reason: "Contained resources are forbidden in closed SHC2 BP-SMBP profile",
+      });
+    }
+
+    const isAvg = e.resourceType === "Observation" && hasCoding(res.code, ["96607-7"]);
+    const isCat =
+      e.resourceType === "Observation" &&
+      hasCoding(res.code, ["acc-aha-2017-bp-category", "bp-category"]);
+    const isReading = isRawBpReading(res, refMap);
+    const isHr = isStandaloneHrObs(res, refMap);
+    const isDerived = isAvg || isCat;
+
+    let allowedFields = STRICT_ALLOWED_FIELDS[e.resourceType];
+    if (e.resourceType === "Observation") {
+      if (isReading) allowedFields = STRICT_READING_FIELDS;
+      else if (isAvg) allowedFields = STRICT_AVERAGE_FIELDS;
+      else if (isCat) allowedFields = STRICT_CATEGORY_FIELDS;
+      else if (isHr) allowedFields = STRICT_HR_FIELDS;
+    }
+
+    if (allowedFields) {
+      for (const k of Object.keys(res)) {
+        if (!allowedFields.has(k) && k !== "contained") {
+          clinicalUnmapped.push({
+            entryIndex: e.entryIndex,
+            resourceType: e.resourceType,
+            path: k,
+            reason: `Unsupported field ${e.resourceType}.${k} in closed SHC2 BP-SMBP profile`,
+          });
+        }
+      }
+    }
+
+    if (isRecord(res.meta)) {
+      for (const mk of Object.keys(res.meta)) {
+        if (mk !== "profile" && !(isDerived && mk === "tag")) {
+          clinicalUnmapped.push({
+            entryIndex: e.entryIndex,
+            resourceType: e.resourceType,
+            path: `meta.${mk}`,
+            reason: `Unsupported meta.${mk} field in closed SHC2 BP-SMBP profile`,
+          });
+        }
+      }
+    }
+
+    if (e.resourceType === "Patient") {
+      if (Array.isArray(res.name) && res.name.length > 1) {
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Patient",
+          path: "name",
+          reason: "Patient.name exceeds max 1 entry in closed SHC2 BP-SMBP profile",
+        });
+      }
+      if (Array.isArray(res.identifier) && res.identifier.length > 1) {
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Patient",
+          path: "identifier",
+          reason: "Patient.identifier exceeds max 1 entry in closed SHC2 BP-SMBP profile",
+        });
+      }
+    }
+
+    walkNode(res, e.entryIndex, e.resourceType, "", isAvg);
+  }
+}
+
+export function fromBundle(
+  bundle: unknown,
+  opts?: BpFromBundleOptions,
+): FromBundleResult<BpSmbpRecord> {
   if (!isFhirBundle(bundle)) {
     throw new Error("Input is not a FHIR Bundle");
   }
 
+  const strict = opts?.strict === true || (opts?.strict !== false && declaresClosedBpProfile(bundle));
   const refMap = buildBundleRefMap(bundle);
   const scope = validateSinglePatientScope(refMap);
   if (!scope.ok) {
@@ -534,9 +953,14 @@ export function fromBundle(bundle: unknown): FromBundleResult<BpSmbpRecord> {
   const structuralIgnored: FromBundleIgnoredItem[] = [];
   const mappedEntries = new Set<number>();
   const skippedEntries = new Set<number>();
+  const derivedEntries = new Set<number>();
+
+  // 0. Optional Bundle.identifier and Bundle.timestamp
+  const identifier = extractIdentifier(bundle.identifier);
+  const timestamp = isValidFhirInstant(bundle.timestamp) ? bundle.timestamp : undefined;
 
   // 1. Patient (optional; omit when empty)
-  let patient: BpPatient | undefined;
+  let patient: Patient | undefined;
   const patEntry = scope.primaryPatient;
   if (patEntry) {
     const pRes = patEntry.resource;
@@ -546,18 +970,32 @@ export function fromBundle(bundle: unknown): FromBundleResult<BpSmbpRecord> {
     checkPatientSafetyFields(pRes, patEntry.entryIndex, "bp-smbp", clinicalUnmapped);
 
     const hn = extractHumanName(pRes.name, { maxNameBytes: 64, maxGiven: 4, stripControlChars: true });
+    const nameObj: HumanName | undefined =
+      hn.family || (hn.given && hn.given.length > 0)
+        ? {
+            ...(hn.family ? { family: hn.family } : {}),
+            ...(hn.given && hn.given.length > 0 ? { given: hn.given } : {}),
+          }
+        : undefined;
     const birthDate = extractIsoDate(pRes.birthDate, 1900, 2099);
     const gender =
       typeof pRes.gender === "string" && VALID_GENDERS.has(pRes.gender as AdministrativeGender)
         ? (pRes.gender as AdministrativeGender)
         : undefined;
+    let patIdent: Identifier | undefined;
+    if (Array.isArray(pRes.identifier)) {
+      for (const rawId of pRes.identifier) {
+        patIdent = extractIdentifier(rawId);
+        if (patIdent) break;
+      }
+    }
 
-    if (hn.family || (hn.given && hn.given.length > 0) || birthDate || gender) {
+    if (nameObj || birthDate || gender || patIdent) {
       patient = {
-        ...(hn.family ? { family: hn.family } : {}),
-        ...(hn.given && hn.given.length > 0 ? { given: hn.given } : {}),
+        ...(nameObj ? { name: [nameObj] } : {}),
         ...(birthDate ? { birthDate } : {}),
         ...(gender ? { gender } : {}),
+        ...(patIdent ? { identifier: [patIdent] } : {}),
       };
     }
   }
@@ -571,6 +1009,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<BpSmbpRecord> {
     const res = e.resource;
 
     if (isDerivedBpSummary(res, refMap)) {
+      derivedEntries.add(e.entryIndex);
       checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
       structuralIgnored.push({
         entryIndex: e.entryIndex,
@@ -640,7 +1079,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<BpSmbpRecord> {
       continue;
     }
 
-    const bpVals = validateRawBpPressures(res);
+    const bpVals = validateRawBpPressures(res, strict);
     if (bpVals.systolicMmHg === undefined || bpVals.diastolicMmHg === undefined) {
       skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
@@ -726,7 +1165,6 @@ export function fromBundle(bundle: unknown): FromBundleResult<BpSmbpRecord> {
   }
 
   // 3. Attach matching-timestamp standalone HR Observations to BP readings lacking an HR component
-  //    (defer marking paired HR in mappedEntries until after dedupe/cap/naive-offset filtering!)
   for (const r of rawReadings) {
     if (r.heartRateBpm !== undefined) continue;
     const matches = hrObsByMinute.get(r.minuteUtc);
@@ -747,7 +1185,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<BpSmbpRecord> {
       skippedEntries.add(e.entryIndex);
       continue;
     }
-    const extracted = extractGoalTarget(e.resource);
+    const extracted = extractGoalTarget(e.resource, strict);
     if (extracted.target) {
       if (!targetBp) {
         targetBp = extracted.target;
@@ -958,7 +1396,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<BpSmbpRecord> {
   }
 
   // 6. Device (optional; prefer one referenced by kept readings; log multi-device re-attribution)
-  let device: BpDevice | undefined;
+  let device: Device | undefined;
   const devEntry =
     refMap.entries.find((e) => e.resourceType === "Device" && keptReferencedDeviceEntries.has(e.entryIndex)) ??
     refMap.entries.find((e) => e.resourceType === "Device");
@@ -1047,7 +1485,34 @@ export function fromBundle(bundle: unknown): FromBundleResult<BpSmbpRecord> {
     });
   }
 
+  // 9. Strict closed-profile audit (auto-enabled via Bundle.meta.profile or explicit `{ strict: true }`)
+  if (strict) {
+    auditStrictClosedProfile(bundle, refMap, clinicalUnmapped);
+    if (
+      clinicalUnmapped.length > 0 ||
+      skippedEntries.size > 0 ||
+      mappedEntries.size + derivedEntries.size < sourceEntries
+    ) {
+      const preview = clinicalUnmapped
+        .slice(0, 5)
+        .map((u) => `${u.resourceType}${u.path ? `.${u.path}` : ""}: ${u.reason}`)
+        .join("; ");
+      const count = clinicalUnmapped.length;
+      const reason =
+        preview ||
+        `${sourceEntries - mappedEntries.size - derivedEntries.size} of ${sourceEntries} Bundle entries could not be mapped`;
+      throw new FromBundleStrictError(
+        `Strict SHC2 BP-SMBP projection refused (${count} unmapped item(s), ${mappedEntries.size}/${sourceEntries} entries mapped): ${reason}`,
+        clinicalUnmapped,
+        sourceEntries,
+        mappedEntries.size,
+      );
+    }
+  }
+
   const model: BpSmbpRecord = {
+    ...(identifier ? { identifier } : {}),
+    ...(timestamp ? { timestamp } : {}),
     ...(patient ? { patient } : {}),
     ...(device ? { device } : {}),
     ...(targetBp ? { targetBp } : {}),
@@ -1060,7 +1525,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<BpSmbpRecord> {
 
   return {
     codecName: "bp-smbp",
-    igLabel: "HL7 FHIR R4 Home / Self-Measured Blood Pressure (US Core / CardX HTN)",
+    igLabel: "HL7 FHIR R4 Home / Self-Measured Blood Pressure (CardX HTN 1.0.0)",
     model,
     clinicalUnmapped,
     structuralIgnored,
@@ -1071,7 +1536,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<BpSmbpRecord> {
 
 export const BP_SMBP_FROM_BUNDLE: FromBundleProcessor<BpSmbpRecord> = {
   codecName: "bp-smbp",
-  igLabel: "HL7 FHIR R4 Home / Self-Measured Blood Pressure (US Core / CardX HTN)",
+  igLabel: "HL7 FHIR R4 Home / Self-Measured Blood Pressure (CardX HTN 1.0.0)",
   canProject: canProjectBpBundle,
   fromBundle,
 };

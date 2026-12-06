@@ -131,6 +131,76 @@ where
     }
 }
 
+fn parse_identifier<M: Mem>(
+    jr: &mut JsonReader<'_>,
+    mem: &mut M,
+    buf: &mut Buf,
+) -> R<(StrRef, StrRef)> {
+    let mut seen = 0u32;
+    let mut sys = StrRef::EMPTY;
+    let mut val = StrRef::EMPTY;
+    jr.read_object(|r, key| {
+        if key == b"system" {
+            mark_seen(&mut seen, 1)?;
+            sys = parse_text(r, mem, buf, MAX_IDENT_LEN, "invalid Identifier.system")?;
+        } else if key == b"value" {
+            mark_seen(&mut seen, 2)?;
+            val = parse_text(r, mem, buf, MAX_IDENT_LEN, "invalid Identifier.value")?;
+        } else {
+            return Err(malformed("unknown field in Identifier"));
+        }
+        Ok(())
+    })?;
+    if val.is_empty() {
+        return Err(malformed("Identifier.value is required"));
+    }
+    Ok((sys, val))
+}
+
+fn parse_human_name<M: Mem>(
+    jr: &mut JsonReader<'_>,
+    mem: &mut M,
+    rec: &mut Record,
+) -> R<()> {
+    let mut seen = 0u32;
+    jr.read_object(|r, key| {
+        if key == b"family" {
+            mark_seen(&mut seen, 1)?;
+            rec.pat_family =
+                parse_text(r, mem, &mut rec.text, MAX_NAME_LEN, "invalid patient.name.family")?;
+        } else if key == b"given" {
+            mark_seen(&mut seen, 2)?;
+            let mut count = 0usize;
+            r.read_array(|ra| {
+                if count >= MAX_GIVEN {
+                    return Err(limit("patient.name.given exceeds 4 items"));
+                }
+                let g = parse_text(
+                    ra,
+                    mem,
+                    &mut rec.text,
+                    MAX_NAME_LEN,
+                    "invalid patient.name.given item",
+                )?;
+                put(&mut rec.pat_given, count, g);
+                count += 1;
+                Ok(())
+            })?;
+            if count == 0 {
+                return Err(malformed("patient.name.given must not be empty"));
+            }
+            rec.pat_ngiven = count;
+        } else {
+            return Err(malformed("unknown field in HumanName"));
+        }
+        Ok(())
+    })?;
+    if rec.pat_family.is_empty() && rec.pat_ngiven == 0 {
+        return Err(malformed("HumanName requires family or given"));
+    }
+    Ok(())
+}
+
 fn parse_patient<M: Mem>(
     jr: &mut JsonReader<'_>,
     mem: &mut M,
@@ -139,37 +209,49 @@ fn parse_patient<M: Mem>(
     let mut seen = 0u32;
     let mut tmp = Buf::new(mem, 64)?;
     jr.read_object(|r, key| {
-        if key == b"family" {
+        if key == b"name" {
             mark_seen(&mut seen, 1)?;
-            rec.pat_family = parse_text(r, mem, &mut rec.text, MAX_NAME_LEN, "invalid patient.family")?;
-        } else if key == b"given" {
-            mark_seen(&mut seen, 2)?;
             let mut count = 0usize;
             r.read_array(|ra| {
-                if count >= MAX_GIVEN {
-                    return Err(limit("patient.given exceeds 4 items"));
+                if count >= 1 {
+                    return Err(limit("patient.name exceeds 1 item"));
                 }
-                let g = parse_text(ra, mem, &mut rec.text, MAX_NAME_LEN, "invalid patient.given item")?;
-                put(&mut rec.pat_given, count, g);
+                parse_human_name(ra, mem, rec)?;
                 count += 1;
                 Ok(())
             })?;
             if count == 0 {
-                return Err(malformed("patient.given must not be empty"));
+                return Err(malformed("patient.name must not be empty"));
             }
-            rec.pat_ngiven = count;
         } else if key == b"birthDate" {
-            mark_seen(&mut seen, 4)?;
+            mark_seen(&mut seen, 2)?;
             tmp.n = 0;
             let sr = r.parse_str(mem, &mut tmp, 16)?;
             rec.pat_birth_day = parse_birth_date(tmp.slice_ref(sr))
                 .ok_or(malformed("invalid patient.birthDate"))?;
         } else if key == b"gender" {
-            mark_seen(&mut seen, 8)?;
+            mark_seen(&mut seen, 4)?;
             tmp.n = 0;
             let sr = r.parse_str(mem, &mut tmp, 16)?;
             rec.pat_gender = parse_gender(tmp.slice_ref(sr))
                 .ok_or(malformed("invalid patient.gender"))?;
+        } else if key == b"identifier" {
+            mark_seen(&mut seen, 8)?;
+            let mut count = 0usize;
+            r.read_array(|ra| {
+                if count >= 1 {
+                    return Err(limit("patient.identifier exceeds 1 item"));
+                }
+                let (sys, val) = parse_identifier(ra, mem, &mut rec.text)?;
+                rec.has_pat_identifier = true;
+                rec.pat_ident_system = sys;
+                rec.pat_ident_value = val;
+                count += 1;
+                Ok(())
+            })?;
+            if count == 0 {
+                return Err(malformed("patient.identifier must not be empty"));
+            }
         } else {
             return Err(malformed("unknown field in patient"));
         }
@@ -179,6 +261,7 @@ fn parse_patient<M: Mem>(
         && rec.pat_ngiven == 0
         && rec.pat_birth_day == BIRTH_DATE_NONE
         && rec.pat_gender == GENDER_NONE
+        && !rec.has_pat_identifier
     {
         return Err(malformed("patient object must not be empty"));
     }
@@ -193,9 +276,38 @@ fn parse_device<M: Mem>(
 ) -> R<()> {
     let mut seen = 0u32;
     jr.read_object(|r, key| {
-        if key == b"name" {
+        if key == b"deviceName" {
             mark_seen(&mut seen, 1)?;
-            rec.dev_name = parse_text(r, mem, &mut rec.text, MAX_DEVICE_NAME_LEN, "invalid device.name")?;
+            let mut count = 0usize;
+            r.read_array(|ra| {
+                if count >= 1 {
+                    return Err(limit("device.deviceName exceeds 1 item"));
+                }
+                let mut dn_seen = 0u32;
+                ra.read_object(|ro, dk| {
+                    if dk == b"name" {
+                        mark_seen(&mut dn_seen, 1)?;
+                        rec.dev_name = parse_text(
+                            ro,
+                            mem,
+                            &mut rec.text,
+                            MAX_DEVICE_NAME_LEN,
+                            "invalid device.deviceName.name",
+                        )?;
+                    } else {
+                        return Err(malformed("unknown field in deviceName"));
+                    }
+                    Ok(())
+                })?;
+                if rec.dev_name.is_empty() {
+                    return Err(malformed("device.deviceName[0].name is required"));
+                }
+                count += 1;
+                Ok(())
+            })?;
+            if count == 0 {
+                return Err(malformed("device.deviceName must not be empty"));
+            }
         } else if key == b"manufacturer" {
             mark_seen(&mut seen, 2)?;
             rec.dev_manufacturer = parse_text(
@@ -225,20 +337,43 @@ fn parse_device<M: Mem>(
             )?;
         } else if key == b"udiCarrier" {
             mark_seen(&mut seen, 16)?;
-            rec.dev_udi = parse_text(
-                r,
-                mem,
-                &mut rec.text,
-                MAX_UDI_LEN,
-                "invalid device.udiCarrier",
-            )?;
+            let mut count = 0usize;
+            r.read_array(|ra| {
+                if count >= 1 {
+                    return Err(limit("device.udiCarrier exceeds 1 item"));
+                }
+                let mut udi_seen = 0u32;
+                ra.read_object(|ro, uk| {
+                    if uk == b"carrierHRF" {
+                        mark_seen(&mut udi_seen, 1)?;
+                        rec.dev_udi = parse_text(
+                            ro,
+                            mem,
+                            &mut rec.text,
+                            MAX_UDI_LEN,
+                            "invalid device.udiCarrier.carrierHRF",
+                        )?;
+                    } else {
+                        return Err(malformed("unknown field in udiCarrier"));
+                    }
+                    Ok(())
+                })?;
+                if rec.dev_udi.is_empty() {
+                    return Err(malformed("device.udiCarrier[0].carrierHRF is required"));
+                }
+                count += 1;
+                Ok(())
+            })?;
+            if count == 0 {
+                return Err(malformed("device.udiCarrier must not be empty"));
+            }
         } else {
             return Err(malformed("unknown field in device"));
         }
         Ok(())
     })?;
     if rec.dev_name.is_empty() {
-        return Err(malformed("device.name is required"));
+        return Err(malformed("device.deviceName is required"));
     }
     rec.has_device = true;
     Ok(())
@@ -350,7 +485,21 @@ pub fn parse_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
     let mut raw_readings: Av<RawReading> = Av::empty();
 
     jr.read_object(|r, key| {
-        if key == b"patient" {
+        if key == b"identifier" {
+            mark_seen(&mut seen, 512)?;
+            let (sys, val) = parse_identifier(r, mem, &mut rec.text)?;
+            rec.has_identifier = true;
+            rec.ident_system = sys;
+            rec.ident_value = val;
+        } else if key == b"timestamp" {
+            mark_seen(&mut seen, 1024)?;
+            let ts = parse_text(r, mem, &mut rec.text, MAX_INSTANT_LEN, "invalid timestamp")?;
+            if !valid_instant(rec.text.slice_ref(ts)) {
+                return Err(malformed("invalid FHIR instant timestamp"));
+            }
+            rec.has_timestamp = true;
+            rec.timestamp = ts;
+        } else if key == b"patient" {
             mark_seen(&mut seen, 1)?;
             parse_patient(r, mem, &mut rec)?;
         } else if key == b"device" {

@@ -12,10 +12,11 @@ import { auditWasm } from "../../src/wasm-audit.ts";
 import type { CgmRecord } from "./model.d.ts";
 import {
   CGM_PROVENANCE_TAG,
-  CGM_SUMMARY_SYSTEM,
   computeSummaryMetrics,
   fromBundle,
   LOINC_SYSTEM,
+  SHC2_CGM_PROFILES,
+  toFhirDateTime,
   validateCgmRecord,
 } from "./test-helpers.ts";
 
@@ -50,27 +51,28 @@ function getObs(bundle: any, id: string): any {
 function assertSummaryMatches(bundle: any, rec: CgmRecord) {
   const want = computeSummaryMetrics(rec);
 
-  // Every codec-computed AGP summary Observation MUST carry derived-artifact provenance meta.tag
-  const summaryIds = [
-    "cgm-summary",
-    "mean-glucose-mass-per-volume",
-    "times-in-ranges",
-    "gmi",
-    "cv",
-    "days-of-wear",
-    "sensor-active-percentage",
+  // Every codec-computed AGP summary Observation MUST carry closed meta.profile AND codec-derived meta.tag
+  const summaryMeta: [string, string][] = [
+    ["cgm-summary", SHC2_CGM_PROFILES.summary],
+    ["mean-glucose-mass-per-volume", SHC2_CGM_PROFILES.meanGlucose],
+    ["times-in-ranges", SHC2_CGM_PROFILES.timesInRanges],
+    ["gmi", SHC2_CGM_PROFILES.gmi],
+    ["cv", SHC2_CGM_PROFILES.cv],
+    ["days-of-wear", SHC2_CGM_PROFILES.daysOfWear],
+    ["sensor-active-percentage", SHC2_CGM_PROFILES.sensorActivePercentage],
   ];
-  for (const sid of summaryIds) {
+  for (const [sid, prof] of summaryMeta) {
     const sObs = getObs(bundle, sid);
+    expect(sObs.meta?.profile).toEqual([prof]);
     expect(sObs.meta?.tag).toEqual([CGM_PROVENANCE_TAG]);
   }
 
   const panel = getObs(bundle, "cgm-summary");
   expect(panel.status).toBe("final");
   expect(panel.code.coding[0]).toEqual({
-    system: CGM_SUMMARY_SYSTEM,
-    code: "cgm-summary",
-    display: "CGM Summary Report",
+    system: LOINC_SYSTEM,
+    code: "107931-8",
+    display: "Continuous glucose monitoring summary panel - Reporting Period",
   });
   expect(panel.subject).toEqual({ reference: "resource:0" });
   expect(panel.effectivePeriod).toEqual({
@@ -93,20 +95,23 @@ function assertSummaryMatches(bundle: any, rec: CgmRecord) {
   expect(panel.hasMember.map((m: any) => m.reference)).toEqual(expectedMemberUrls);
 
   const meanObs = getObs(bundle, "mean-glucose-mass-per-volume");
-  expect(meanObs.code.coding.some((c: any) => c.code === "97507-8")).toBe(true);
+  expect(meanObs.code.coding.some((c: any) => c.system === LOINC_SYSTEM && c.code === "97507-8")).toBe(true);
   expect(meanObs.valueQuantity.value).toBe(want.meanMgDlTenths / 10);
+  expect(meanObs.valueQuantity.unit).toBe("mg/dl");
   expect(meanObs.valueQuantity.code).toBe("mg/dL");
 
   const tirObs = getObs(bundle, "times-in-ranges");
+  expect(tirObs.code.coding.some((c: any) => c.system === LOINC_SYSTEM && c.code === "106793-3")).toBe(true);
   expect(tirObs.component.length).toBe(5);
   const compVal = (code: string) =>
-    tirObs.component.find((c: any) => c.code.coding.some((k: any) => k.code === code))
-      ?.valueQuantity?.value;
-  expect(compVal("time-in-very-low")).toBe(want.veryLowPctTenths / 10);
-  expect(compVal("time-in-low")).toBe(want.lowPctTenths / 10);
-  expect(compVal("time-in-target")).toBe(want.targetPctTenths / 10);
-  expect(compVal("time-in-high")).toBe(want.highPctTenths / 10);
-  expect(compVal("time-in-very-high")).toBe(want.veryHighPctTenths / 10);
+    tirObs.component.find((c: any) =>
+      c.code.coding.some((k: any) => k.system === LOINC_SYSTEM && k.code === code),
+    )?.valueQuantity?.value;
+  expect(compVal("104642-4")).toBe(want.veryLowPctTenths / 10);
+  expect(compVal("104641-6")).toBe(want.lowPctTenths / 10);
+  expect(compVal("97510-2")).toBe(want.targetPctTenths / 10);
+  expect(compVal("104640-8")).toBe(want.highPctTenths / 10);
+  expect(compVal("104639-0")).toBe(want.veryHighPctTenths / 10);
   const tirSum =
     (want.veryLowPctTenths +
       want.lowPctTenths +
@@ -117,20 +122,23 @@ function assertSummaryMatches(bundle: any, rec: CgmRecord) {
   expect(Math.abs(tirSum - 100)).toBeLessThanOrEqual(0.21);
 
   const gmiObs = getObs(bundle, "gmi");
-  expect(gmiObs.code.coding.some((c: any) => c.code === "97506-0")).toBe(true);
+  expect(gmiObs.code.coding.some((c: any) => c.system === LOINC_SYSTEM && c.code === "97506-0")).toBe(true);
   expect(gmiObs.valueQuantity.value).toBe(want.gmiPctTenths / 10);
   expect(gmiObs.valueQuantity.code).toBe("%");
 
   const cvObs = getObs(bundle, "cv");
-  expect(cvObs.code.coding.some((c: any) => c.code === "104638-2")).toBe(true);
+  expect(cvObs.code.coding.some((c: any) => c.system === LOINC_SYSTEM && c.code === "104638-2")).toBe(true);
   expect(cvObs.valueQuantity.value).toBe(want.cvPctTenths / 10);
   expect(cvObs.valueQuantity.code).toBe("%");
 
   const wearObs = getObs(bundle, "days-of-wear");
+  expect(wearObs.code.coding.some((c: any) => c.system === LOINC_SYSTEM && c.code === "104636-6")).toBe(true);
   expect(wearObs.valueQuantity.value).toBe(want.daysOfWear);
+  expect(wearObs.valueQuantity.unit).toBe("days");
   expect(wearObs.valueQuantity.code).toBe("d");
 
   const activeObs = getObs(bundle, "sensor-active-percentage");
+  expect(activeObs.code.coding.some((c: any) => c.system === LOINC_SYSTEM && c.code === "104637-4")).toBe(true);
   expect(activeObs.valueQuantity.value).toBe(want.sensorActivePctTenths / 10);
   expect(activeObs.valueQuantity.code).toBe("%");
   expect(activeObs.valueQuantity.value).toBeLessThanOrEqual(100);
@@ -159,7 +167,10 @@ describe("static audit (CODEC-ABI v0.2)", () => {
       fhirVersion: "4.0.1",
       bundleType: "collection",
       canonical: true,
-      profileHints: ["http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-summary"],
+      profileHints: [
+        SHC2_CGM_PROFILES.bundle,
+        "http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-summary",
+      ],
       maxMemoryPages: 512,
       hasEncode: true,
     });
@@ -180,13 +191,13 @@ describe("showcase samples: 100% lossless round-trip & benchmarks", () => {
   }[] = [];
 
   for (const name of EXAMPLE_NAMES) {
-    test(`${name}: exact SHA-256 card round-trip + FHIR CGM IG summary verification`, async () => {
+    test(`${name}: exact SHA-256 card round-trip + HL7 CGM IG 1.0.0 summary verification`, async () => {
       const rec = await loadExample(name);
       expect(validateCgmRecord(rec)).toEqual([]);
 
       // 1. Encode model -> compact codec bytes
       const encRes = await encodeModel(JSON.stringify(rec));
-      expect(encRes.status).toBe(ST.OK);
+      expect(encRes.status, encRes.text).toBe(ST.OK);
       expect(encRes.bytes.length).toBeGreaterThan(0);
       expect(encRes.bytes.length).toBeLessThanOrEqual(4096);
 
@@ -212,6 +223,7 @@ describe("showcase samples: 100% lossless round-trip & benchmarks", () => {
       const run = await runCodec(wasmMod, parsed.input);
       const bundle = run.bundle;
       expect(bundle.resourceType).toBe("Bundle");
+      expect(bundle.meta?.profile).toEqual([SHC2_CGM_PROFILES.bundle]);
       expect(bundle.type).toBe("collection");
       if (rec.shlink) {
         expect(run.text.startsWith('{"bundle":{"resourceType":"Bundle"')).toBe(true);
@@ -225,22 +237,28 @@ describe("showcase samples: 100% lossless round-trip & benchmarks", () => {
       const pat = bundle.entry[0].resource;
       expect(pat.resourceType).toBe("Patient");
       expect(pat.id).toBe("0");
-      if (rec.patient?.family) expect(pat.name[0].family).toBe(rec.patient.family);
-      if (rec.patient?.given) expect(pat.name[0].given).toEqual(rec.patient.given);
+      expect(pat.meta?.profile).toEqual([SHC2_CGM_PROFILES.patient]);
+      if (rec.patient?.name) expect(pat.name).toEqual(rec.patient.name);
       if (rec.patient?.birthDate) expect(pat.birthDate).toBe(rec.patient.birthDate);
+      if (rec.patient?.gender) expect(pat.gender).toBe(rec.patient.gender);
+      if (rec.patient?.identifier) expect(pat.identifier).toEqual(rec.patient.identifier);
 
       if (rec.device) {
         const dev = bundle.entry[1].resource;
         expect(dev.resourceType).toBe("Device");
         expect(dev.id).toBe("1");
-        expect(dev.deviceName[0].name).toBe(rec.device.name);
+        expect(dev.meta?.profile).toEqual([SHC2_CGM_PROFILES.device]);
+        expect(dev.identifier).toEqual(rec.device.identifier);
+        expect(dev.deviceName).toEqual([
+          { name: rec.device.deviceName[0]!.name, type: "user-friendly-name" },
+        ]);
         if (rec.device.serialNumber) expect(dev.serialNumber).toBe(rec.device.serialNumber);
       }
 
-      // 6. Verify all 7 deterministic HL7 CGM IG Summary Observations
+      // 6. Verify all 7 deterministic HL7 CGM IG 1.0.0 Summary Observations
       assertSummaryMatches(bundle, rec);
 
-      // 7. Verify 100% bit-exact lossless recovery of EVERY reading's timestamp & mg/dL
+      // 7. Verify 100% bit-exact lossless recovery of EVERY reading's timestamp (with explicit :SS) & mg/dL
       const gluObs = bundle.entry
         .map((e: any) => e.resource)
         .filter(
@@ -253,16 +271,18 @@ describe("showcase samples: 100% lossless round-trip & benchmarks", () => {
         const o = gluObs[i];
         const want = rec.readings[i]!;
         expect(o.id).toBe(`g-${i}`);
-        expect(o.meta).toBeUndefined(); // raw recorded 99504-3 glucose measurements must NOT be tagged codec-derived
-        expect(o.effectiveDateTime).toBe(want.time);
+        expect(o.meta).toEqual({ profile: [SHC2_CGM_PROFILES.sensorReading] }); // no codec-derived tag on raw readings
+        expect(o.effectiveDateTime).toBe(toFhirDateTime(want.time));
+        expect(o.effectiveDateTime).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/);
         expect(o.valueQuantity.value).toBe(want.mgdl);
+        expect(o.valueQuantity.unit).toBe("mg/dl");
         expect(o.valueQuantity.code).toBe("mg/dL");
         expect(o.subject).toEqual({ reference: "resource:0" });
         if (rec.device) expect(o.device).toEqual({ reference: "resource:1" });
       }
 
       // 8. Verify canonicality: decoded output -> CgmRecord -> shc_encode gives identical bytes
-      const extracted = fromBundle(JSON.parse(run.text), rec.nominalIntervalMin);
+      const extracted = fromBundle(JSON.parse(run.text), rec.nominalIntervalMin, rec.timePrecision);
       expect(extracted).toEqual(rec);
       const reenc = await encodeModel(JSON.stringify(extracted));
       expect(reenc.status).toBe(ST.OK);
@@ -307,10 +327,10 @@ describe("showcase samples: 100% lossless round-trip & benchmarks", () => {
     expect(row!.qrVersion).toBeLessThanOrEqual(16);
   });
 
-  test("clinic-3d-hybrid-shl fits comfortably in a crisp <= Version 18 QR code", () => {
+  test("clinic-3d-hybrid-shl fits comfortably in a crisp <= Version 19 QR code", () => {
     const row = rows.find((r) => r.name === "clinic-3d-hybrid-shl");
     expect(row).toBeDefined();
-    expect(row!.qrVersion).toBeLessThanOrEqual(18);
+    expect(row!.qrVersion).toBeLessThanOrEqual(19);
   });
 
   test("print benchmark comparison table", () => {
@@ -342,18 +362,37 @@ describe("edge cases", () => {
     const e = await encodeModel(JSON.stringify(rec));
     expect(e.status).toBe(ST.OK);
     const run = await runCodec(wasmMod, e.bytes);
-    expect(run.bundle.entry[0].resource).toEqual({ resourceType: "Patient", id: "0" });
+    expect(run.bundle.entry[0].resource).toEqual({
+      resourceType: "Patient",
+      id: "0",
+      meta: { profile: [SHC2_CGM_PROFILES.patient] },
+    });
     expect(run.bundle.entry.some((x: any) => x.resource.resourceType === "Device")).toBe(false);
     assertSummaryMatches(run.bundle, rec);
+    expect(getObs(run.bundle, "g-0").effectiveDateTime).toBe("2024-02-29T12:00:00+00:00");
     expect(getObs(run.bundle, "cv").valueQuantity.value).toBe(0);
     expect(getObs(run.bundle, "days-of-wear").valueQuantity.value).toBe(1);
     expect(getObs(run.bundle, "sensor-active-percentage").valueQuantity.value).toBe(100);
   });
 
-  test("leap day, year boundary, half-hour UTC offset, physiological extremes, multi-day gap, 15-min interval, unicode names", async () => {
+  test("full FHIR-aligned Bundle/Patient/Device metadata, leap day, unicode names, half-hour offset, and scrambled key order", async () => {
     const rec: CgmRecord = {
-      patient: { family: "O'Brien", given: ["José", "María"], birthDate: "1900-01-01" },
-      device: { name: "Libre 3 \"Sensor\"", serialNumber: "SN-2024\\A" },
+      identifier: { system: "urn:ietf:rfc:3986", value: "urn:uuid:11111111-2222-4333-8444-555555555555" },
+      timestamp: "2025-01-01T00:05:00+05:30",
+      patient: {
+        identifier: [{ system: "https://hospital.example/mrn", value: "MRN-4242" }],
+        name: [{ family: "O'Brien", given: ["José", "María"] }],
+        gender: "female",
+        birthDate: "1900-01-01",
+      },
+      device: {
+        identifier: [{ system: "https://abbott.example/devices", value: "SN-2024\\A" }],
+        udiCarrier: [{ deviceIdentifier: "00357599818015", carrierHRF: "(01)00357599818015(21)SN-2024" }],
+        manufacturer: "Abbott Diabetes Care",
+        serialNumber: "SN-2024\\A",
+        modelNumber: "Libre 3",
+        deviceName: [{ name: "Libre 3 \"Sensor\"" }],
+      },
       utcOffset: "+05:30",
       timePrecision: "minute",
       nominalIntervalMin: 15,
@@ -365,20 +404,54 @@ describe("edge cases", () => {
         { time: "2025-01-01T00:00+05:30", mgdl: 120 },
       ],
     };
-    // Also scramble JSON key order so readings comes first!
     const scrambledJson = JSON.stringify({
       readings: rec.readings,
       device: rec.device,
       nominalIntervalMin: rec.nominalIntervalMin,
       timePrecision: rec.timePrecision,
       patient: rec.patient,
+      timestamp: rec.timestamp,
+      identifier: rec.identifier,
       utcOffset: rec.utcOffset,
     });
     const e = await encodeModel(scrambledJson);
-    expect(e.status).toBe(ST.OK);
+    expect(e.status, e.text).toBe(ST.OK);
     const run = await runCodec(wasmMod, e.bytes);
-    expect(fromBundle(run.bundle, 15)).toEqual(rec);
+    expect(run.bundle.identifier).toEqual(rec.identifier);
+    expect(run.bundle.timestamp).toBe(rec.timestamp);
+    expect(fromBundle(run.bundle, 15, "minute")).toEqual(rec);
     assertSummaryMatches(run.bundle, rec);
+  });
+
+  test("minute precision accepts both 22-byte and 25-byte (:00) timestamps and produces identical wire bytes", async () => {
+    const rec22: CgmRecord = {
+      utcOffset: "-05:00",
+      timePrecision: "minute",
+      nominalIntervalMin: 5,
+      readings: [
+        { time: "2026-05-01T08:00-05:00", mgdl: 100 },
+        { time: "2026-05-01T08:05-05:00", mgdl: 105 },
+      ],
+    };
+    const rec25: CgmRecord = {
+      ...rec22,
+      readings: [
+        { time: "2026-05-01T08:00:00-05:00", mgdl: 100 },
+        { time: "2026-05-01T08:05:00-05:00", mgdl: 105 },
+      ],
+    };
+    const e22 = await encodeModel(JSON.stringify(rec22));
+    const e25 = await encodeModel(JSON.stringify(rec25));
+    expect(e22.status).toBe(ST.OK);
+    expect(e25.status).toBe(ST.OK);
+    expect(e22.bytes).toEqual(e25.bytes);
+
+    // Non-zero seconds in minute precision MUST be rejected
+    const badSec = {
+      ...rec22,
+      readings: [{ time: "2026-05-01T08:00:15-05:00", mgdl: 100 }],
+    };
+    expect((await encodeModel(JSON.stringify(badSec))).status).toBe(ST.MALFORMED);
   });
 
   test("extreme negative/positive UTC offsets (-12:00 and +14:00) in second precision", async () => {
@@ -396,11 +469,11 @@ describe("edge cases", () => {
       const e = await encodeModel(JSON.stringify(rec));
       expect(e.status).toBe(ST.OK);
       const run = await runCodec(wasmMod, e.bytes);
-      expect(fromBundle(run.bundle, 5)).toEqual(rec);
+      expect(fromBundle(run.bundle, 5, "second")).toEqual(rec);
     }
   });
 
-  test("1-reading record with minimal 1A shlink & non-https/non-43-char fallback key round-trips cleanly", async () => {
+  test("1-reading record with minimal shlink & non-https/non-43-char fallback key round-trips cleanly", async () => {
     const rec: CgmRecord = {
       utcOffset: "+00:00",
       timePrecision: "minute",
@@ -416,7 +489,7 @@ describe("edge cases", () => {
     const run = await runCodec(wasmMod, e.bytes);
     expect(run.text.startsWith('{"bundle":{"resourceType":"Bundle"')).toBe(true);
     expect(run.shlink).toEqual(rec.shlink);
-    expect(fromBundle(JSON.parse(run.text), 5)).toEqual(rec);
+    expect(fromBundle(JSON.parse(run.text), 5, "minute")).toEqual(rec);
     assertSummaryMatches(run.bundle, rec);
   });
 
@@ -439,8 +512,6 @@ describe("edge cases", () => {
       expect((await encodeModel(s)).status).toBe(ST.MALFORMED);
     }
 
-    // Non-canonical wire: https:// without SHL_FLAG_HTTPS bit set
-    // bare has [MAGIC_V1, 0x00 (empty pool), flags, ...rest]
     const bare = (await encodeModel(JSON.stringify(base))).bytes;
     const enc = new TextEncoder();
     const rawPool = (...strs: string[]) => {
@@ -452,28 +523,26 @@ describe("edge cases", () => {
     const nonCanonHttps = new Uint8Array([
       bare[0]!,
       ...rawPool("https://a.example"),
-      bare[2]! | 0x20, // FLAG_HAS_SHLINK
+      bare[2]! | 0x20,
       ...bare.subarray(3),
-      0x00, // sflags without HTTPS bit
+      0x00,
       3,
       ...enc.encode("key"),
     ]);
     expect((await decodeInput(nonCanonHttps)).status).toBe(ST.MALFORMED);
 
-    // Non-canonical wire: 43-char canonical base64url key without SHL_FLAG_RAW_KEY32 bit
     const b64Key = "Y2dtLWFncC0yMDI2LWxpYnJlMTRkLW1sZHNhNjUtayE";
     const nonCanonKey = new Uint8Array([
       bare[0]!,
       ...rawPool("a.example"),
       bare[2]! | 0x20,
       ...bare.subarray(3),
-      0x10, // HTTPS set, RAW_KEY32 clear
+      0x10,
       43,
       ...enc.encode(b64Key),
     ]);
     expect((await decodeInput(nonCanonKey)).status).toBe(ST.MALFORMED);
 
-    // Reserved sflags bit set
     const badSflags = new Uint8Array([
       bare[0]!,
       ...rawPool("a.example"),
@@ -485,7 +554,6 @@ describe("edge cases", () => {
     ]);
     expect((await decodeInput(badSflags)).status).toBe(ST.MALFORMED);
 
-    // Extra unconsumed string in pool -> MALFORMED
     const extraPool = new Uint8Array([
       bare[0]!,
       ...rawPool("extra"),
@@ -493,7 +561,6 @@ describe("edge cases", () => {
     ]);
     expect((await decodeInput(extraPool)).status).toBe(ST.MALFORMED);
 
-    // Reserved pool mode 3 -> UNSUPPORTED
     const badPoolMode = new Uint8Array([
       bare[0]!,
       (3 << 6) | 2,
@@ -510,24 +577,36 @@ describe("malformed, corrupted, truncated, and fuzz inputs (0 WASM traps)", () =
     const rec = await loadExample("clinic-3d-compact");
     const valid = (await encodeModel(JSON.stringify(rec))).bytes;
 
-    // Empty input
     expect((await decodeInput(new Uint8Array())).status).toBe(ST.MALFORMED);
-    // Version 0 -> MALFORMED
     const v0 = valid.slice();
     v0[0] = 0x00;
     expect((await decodeInput(v0)).status).toBe(ST.MALFORMED);
-    // Version 2 -> UNSUPPORTED
     const v2 = valid.slice();
     v2[0] = 0x02;
     expect((await decodeInput(v2)).status).toBe(ST.UNSUPPORTED);
-    // Trailing zero byte -> non-canonical -> MALFORMED
     const padded = new Uint8Array(valid.length + 1);
     padded.set(valid);
     expect((await decodeInput(padded)).status).toBe(ST.MALFORMED);
+
     // Flip predictor bit in structured header flags -> non-canonical -> MALFORMED
     const poolHdr = valid[1]!;
-    const poolLen = poolHdr === 0 ? 0 : (poolHdr & 0x3f);
-    const flagsOff = 2 + poolLen; // valid for clinic-3d-compact whose poolLen < 63
+    const low6 = poolHdr & 0x3f;
+    let poolOff = 2;
+    let poolLen = low6;
+    if (poolHdr === 0) {
+      poolLen = 0;
+    } else if (low6 === 63) {
+      let extra = 0;
+      let shift = 0;
+      while (true) {
+        const b = valid[poolOff++]!;
+        extra |= (b & 0x7f) << shift;
+        if ((b & 0x80) === 0) break;
+        shift += 7;
+      }
+      poolLen = 63 + extra;
+    }
+    const flagsOff = poolOff + poolLen;
     const badPred = valid.slice();
     badPred[flagsOff]! ^= 0x02;
     expect((await decodeInput(badPred)).status).toBe(ST.MALFORMED);
@@ -539,7 +618,6 @@ describe("malformed, corrupted, truncated, and fuzz inputs (0 WASM traps)", () =
     }
 
     // Every header truncation fails with MALFORMED, and every body truncation never traps
-    // (any prefix that decodes as ST.OK is a valid canonical encoding of a different series)
     for (let len = 0; len < valid.length; len++) {
       const sub = valid.subarray(0, len);
       const res = await decodeInput(sub);
@@ -547,7 +625,7 @@ describe("malformed, corrupted, truncated, and fuzz inputs (0 WASM traps)", () =
         expect(res.status).toBe(ST.MALFORMED);
       } else if (res.status === ST.OK) {
         const b = JSON.parse(res.text);
-        const re = await encodeModel(JSON.stringify(fromBundle(b, rec.nominalIntervalMin)));
+        const re = await encodeModel(JSON.stringify(fromBundle(b, rec.nominalIntervalMin, rec.timePrecision)));
         expect(re.status).toBe(ST.OK);
         expect(re.bytes).toEqual(sub);
       } else {
@@ -565,7 +643,7 @@ describe("malformed, corrupted, truncated, and fuzz inputs (0 WASM traps)", () =
       const d = await decodeInput(mut);
       if (d.status === ST.OK) {
         const b = JSON.parse(d.text);
-        const re = await encodeModel(JSON.stringify(fromBundle(b, rec.nominalIntervalMin)));
+        const re = await encodeModel(JSON.stringify(fromBundle(b, rec.nominalIntervalMin, rec.timePrecision)));
         expect(re.status).toBe(ST.OK);
         expect(re.bytes).toEqual(mut);
       } else {
@@ -586,35 +664,39 @@ describe("malformed, corrupted, truncated, and fuzz inputs (0 WASM traps)", () =
       for (let i = 0; i < len; i++) buf[i] = nextByte();
       const res = await decodeInput(buf);
       expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
-      // Also fuzz shc_encode with arbitrary bytes
       const eres = await encodeModel(new TextDecoder().decode(buf));
       expect([ST.MALFORMED, ST.LIMIT]).toContain(eres.status);
     }
   }, 30000);
 
   test("shc_encode rejects invalid CgmRecord JSON cleanly", async () => {
+    const baseReading = [{ time: "2024-08-01T00:00+00:00", mgdl: 100 }];
     const badInputs = [
       "{}",
       "[]",
       "not json",
       JSON.stringify({ utcOffset: "-00:00", timePrecision: "minute", nominalIntervalMin: 5, readings: [{ time: "2024-08-01T00:00-00:00", mgdl: 100 }] }),
-      JSON.stringify({ utcOffset: "+00:00", timePrecision: "hour", nominalIntervalMin: 5, readings: [{ time: "2024-08-01T00:00+00:00", mgdl: 100 }] }),
-      JSON.stringify({ utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 0, readings: [{ time: "2024-08-01T00:00+00:00", mgdl: 100 }] }),
+      JSON.stringify({ utcOffset: "+00:00", timePrecision: "hour", nominalIntervalMin: 5, readings: baseReading }),
+      JSON.stringify({ utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 0, readings: baseReading }),
       JSON.stringify({ utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 5, readings: [] }),
       JSON.stringify({ utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 5, readings: [{ time: "2024-08-01T00:00+00:00", mgdl: 19 }] }),
       JSON.stringify({ utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 5, readings: [{ time: "2024-08-01T00:00+00:00", mgdl: 601 }] }),
       JSON.stringify({ utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 5, readings: [{ time: "2024-08-01T00:00+00:00", mgdl: 100.5 }] }),
       JSON.stringify({ utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 5, readings: [{ time: "2024-08-01T00:05+00:00", mgdl: 100 }, { time: "2024-08-01T00:05+00:00", mgdl: 101 }] }),
       JSON.stringify({ utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 5, readings: [{ time: "2024-08-01T00:05+00:00", mgdl: 100 }, { time: "2024-08-01T00:00+00:00", mgdl: 101 }] }),
-      JSON.stringify({ utcOffset: "-05:00", timePrecision: "minute", nominalIntervalMin: 5, readings: [{ time: "2024-08-01T00:00+00:00", mgdl: 100 }] }),
+      JSON.stringify({ utcOffset: "-05:00", timePrecision: "minute", nominalIntervalMin: 5, readings: baseReading }),
       JSON.stringify({ utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 5, readings: [{ time: "2023-02-29T00:00+00:00", mgdl: 100 }] }),
-      JSON.stringify({ patient: {}, utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 5, readings: [{ time: "2024-08-01T00:00+00:00", mgdl: 100 }] }),
-      JSON.stringify({ extra: 1, utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 5, readings: [{ time: "2024-08-01T00:00+00:00", mgdl: 100 }] }),
-      JSON.stringify({ utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 5, readings: [{ time: "2024-08-01T00:00+00:00", mgdl: 100 }] }) + " trailing",
+      JSON.stringify({ patient: {}, utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 5, readings: baseReading }),
+      JSON.stringify({ patient: { name: [] }, utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 5, readings: baseReading }),
+      JSON.stringify({ patient: { gender: "invalid" }, utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 5, readings: baseReading }),
+      JSON.stringify({ device: { deviceName: [{ name: "Libre" }] }, utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 5, readings: baseReading }),
+      JSON.stringify({ timestamp: "not-a-date", utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 5, readings: baseReading }),
+      JSON.stringify({ extra: 1, utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 5, readings: baseReading }),
+      JSON.stringify({ utcOffset: "+00:00", timePrecision: "minute", nominalIntervalMin: 5, readings: baseReading }) + " trailing",
     ];
     for (const s of badInputs) {
       const res = await encodeModel(s);
-      expect(res.status).toBe(ST.MALFORMED);
+      expect(res.status, `expected MALFORMED for ${s}`).toBe(ST.MALFORMED);
     }
   });
 });

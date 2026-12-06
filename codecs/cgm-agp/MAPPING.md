@@ -2,71 +2,72 @@
 
 > Standing: Normative · FHIR mapping
 
-This document specifies the deterministic FHIR R4 `Bundle` and optional embedded-link card contents emitted by `cgm-agp`'s `shc_decode` (source: `rust/core/src/bundle.rs`, `stats.rs`, `model.rs`).
+This document specifies the deterministic FHIR R4 `Bundle` and optional embedded-link card contents emitted by `cgm-agp`'s `shc_decode` (source: `rust/core/src/bundle.rs`, `stats.rs`, `model.rs`), conforming to **HL7 FHIR CGM IG 1.0.0** (`hl7.fhir.uv.cgm#1.0.0`) and the closed derivative profiles in [`profiles/`](./profiles/).
 
 ## 1. Output Contract
 
 `shc_decode` emits minified UTF-8 JSON with fixed key order and zero floating-point formatting:
 
-- **Without `shlink`:** a bare FHIR R4 `Bundle` (`{"resourceType":"Bundle","type":"collection","entry":[...]}`).
+- **Without `shlink`:** a bare FHIR R4 `Bundle` (`{"resourceType":"Bundle","meta":{"profile":["https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle"]},"type":"collection",...,"entry":[...]}`).
 - **With `shlink`:** a card contents object `{"bundle":<Bundle>,"shlink":{"url":...,"key":...[,"exp":...][,"flag":...][,"label":...]}}`.
 
-Every entry in `Bundle.entry[]` uses sequential `fullUrl: "resource:N"` (`N = 0, 1, ...`), and every internal reference uses `"resource:N"`.
+Optional `Bundle.identifier` and `Bundle.timestamp` (canonical FHIR `instant`) are emitted when provided on `CgmRecord`. Every entry in `Bundle.entry[]` uses sequential `fullUrl: "resource:N"` (`N = 0, 1, ...`), and every internal reference uses `"resource:N"`.
 
 ## 2. Bundle Entries
 
 Let `hasDevice` be `1` when `device` is present and `0` otherwise, and let `N` be `readings.length`. Total entries: `1 + hasDevice + 7 + N`.
 
-| `fullUrl` | Resource | `id` | `codec-derived` tag? |
-|---|---|---|---|
-| `resource:0` | `Patient` | `"0"` | No |
-| `resource:1` *(optional)* | `Device` | `"1"` | No |
-| `resource:<1+hasDevice>` | `Observation` (CGM Summary Panel) | `"cgm-summary"` | **Yes** |
-| `resource:<2+hasDevice>` | `Observation` (Mean Glucose) | `"mean-glucose-mass-per-volume"` | **Yes** |
-| `resource:<3+hasDevice>` | `Observation` (Times in Ranges) | `"times-in-ranges"` | **Yes** |
-| `resource:<4+hasDevice>` | `Observation` (GMI) | `"gmi"` | **Yes** |
-| `resource:<5+hasDevice>` | `Observation` (CV) | `"cv"` | **Yes** |
-| `resource:<6+hasDevice>` | `Observation` (Days of Wear) | `"days-of-wear"` | **Yes** |
-| `resource:<7+hasDevice>` | `Observation` (Sensor Active %) | `"sensor-active-percentage"` | **Yes** |
-| `resource:<8+hasDevice+i>` | `Observation` (Reading `i = 0..N-1`) | `"g-<i>"` | No |
+| `fullUrl` | Resource | `id` | Closed Profile (`shc2-cgm-agp-*`) | `codec-derived` tag? |
+|---|---|---|---|---|
+| `resource:0` | `Patient` | `"0"` | `shc2-cgm-agp-patient` | No |
+| `resource:1` *(optional)* | `Device` | `"1"` | `shc2-cgm-agp-device` | No |
+| `resource:<1+hasDevice>` | `Observation` (CGM Summary Panel) | `"cgm-summary"` | `shc2-cgm-agp-summary` | **Yes** |
+| `resource:<2+hasDevice>` | `Observation` (Mean Glucose) | `"mean-glucose-mass-per-volume"` | `shc2-cgm-agp-mean-glucose` | **Yes** |
+| `resource:<3+hasDevice>` | `Observation` (Times in Ranges) | `"times-in-ranges"` | `shc2-cgm-agp-times-in-ranges` | **Yes** |
+| `resource:<4+hasDevice>` | `Observation` (GMI) | `"gmi"` | `shc2-cgm-agp-gmi` | **Yes** |
+| `resource:<5+hasDevice>` | `Observation` (CV) | `"cv"` | `shc2-cgm-agp-cv` | **Yes** |
+| `resource:<6+hasDevice>` | `Observation` (Days of Wear) | `"days-of-wear"` | `shc2-cgm-agp-days-of-wear` | **Yes** |
+| `resource:<7+hasDevice>` | `Observation` (Sensor Active %) | `"sensor-active-percentage"` | `shc2-cgm-agp-sensor-active-percentage` | **Yes** |
+| `resource:<8+hasDevice+i>` | `Observation` (Reading `i = 0..N-1`) | `"g-<i>"` | `shc2-cgm-agp-sensor-reading` | No |
 
 ### 2.1 `Patient` (`resource:0`) and Optional `Device` (`resource:1`)
 
-- `Patient`: `id: "0"`, optional `name: [{ family?, given? }]`, optional `birthDate` (`YYYY-MM-DD`).
-- `Device` (only when `device` is present): `id: "1"`, `deviceName: [{"name": device.name, "type": "user-friendly-name"}]`, optional `serialNumber`.
+- **`Patient`** (`shc2-cgm-agp-patient`): `id: "0"`, optional `identifier: [{ system?, value }]`, optional `name: [{ family?, given? }]`, optional `gender`, optional `birthDate` (`YYYY-MM-DD`).
+- **`Device`** (`shc2-cgm-agp-device`, derived from `http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-device`, emitted only when `device` is present): `id: "1"`, `identifier: [{ system?, value }]`, optional `udiCarrier: [{ deviceIdentifier?, carrierHRF? }]`, optional `manufacturer`, optional `serialNumber`, `deviceName: [{"name": device.deviceName[0].name, "type": "user-friendly-name"}]`, optional `modelNumber`.
 
 ### 2.2 Derived CGM Summary Observations (7 Resources)
 
 All 7 summary `Observation` resources share:
+- `meta.profile`: corresponding `https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-*` closed derivative of HL7 CGM IG 1.0.0
 - `meta.tag`: `[{"system":"https://lab.smarthealth.cards/CodeSystem/codec-provenance","code":"codec-derived","display":"Computed deterministically by WASM codec from raw CGM readings"}]`
 - `status`: `"final"`
 - `category`: `[{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/observation-category","code":"laboratory","display":"Laboratory"}]}]`
 - `subject`: `{"reference":"resource:0"}`
-- `effectivePeriod`: `{"start": readings[0].time, "end": readings[N-1].time}`
+- `effectivePeriod`: `{"start": "<first reading YYYY-MM-DDTHH:MM:SS±HH:MM>", "end": "<last reading YYYY-MM-DDTHH:MM:SS±HH:MM>"}`
 
-#### Summary Resources & Terminology Bindings
+#### Summary Resources & HL7 CGM IG 1.0.0 Terminology Bindings
 
-Primary CGM IG CodeSystem: `CS_CGM = "http://hl7.org/uv/cgm/CodeSystem/cgm-summary-codes-temporary"`. Units use UCUM (`http://unitsofmeasure.org`).
+All summary observations and components use official LOINC (`http://loinc.org`) codes and UCUM (`http://unitsofmeasure.org`) units matching `hl7.fhir.uv.cgm#1.0.0`:
 
-| `id` | `code.coding[]` | Value / Structure |
+| `id` | `code` (`http://loinc.org`) | Value / Structure |
 |---|---|---|
-| `cgm-summary` | `CS_CGM#cgm-summary` (*CGM Summary Report*) | `hasMember[]` referencing the 6 member summary `resource:M` entries (`member_base + 0..=5`) |
-| `mean-glucose-mass-per-volume` | `CS_CGM#mean-glucose-mass-per-volume`, `LOINC#97507-8` | `valueQuantity` (`mean`, 1 decimal, `mg/dL`) |
-| `times-in-ranges` | `CS_CGM#times-in-ranges` | 5 `component[]` entries (see below), each 1 decimal `%` |
-| `gmi` | `CS_CGM#gmi`, `LOINC#97506-0` | `valueQuantity` (`gmi`, 1 decimal, `%`) |
-| `cv` | `CS_CGM#cv`, `LOINC#104638-2` | `valueQuantity` (`cv`, 1 decimal, `%`) |
-| `days-of-wear` | `CS_CGM#days-of-wear` | `valueQuantity` (`daysOfWear`, integer, `d`) |
-| `sensor-active-percentage` | `CS_CGM#sensor-active-percentage` | `valueQuantity` (`sensorActive`, 1 decimal, `%`) |
+| `cgm-summary` | `107931-8` (*Continuous glucose monitoring summary panel - Reporting Period*) | `hasMember[]` referencing the 6 member summary `resource:M` entries (`member_base + 0..=5`) |
+| `mean-glucose-mass-per-volume` | `97507-8` (*Average glucose [Mass/volume] in Interstitial fluid during Reporting Period*) | `valueQuantity` (`mean`, 1 decimal, `unit: "mg/dl"`, `code: "mg/dL"`) |
+| `times-in-ranges` | `106793-3` (*Continuous glucose monitoring time in ranges panel*) | 5 `component[]` entries (see below), each 1 decimal (`unit: "%"`, `code: "%"`) |
+| `gmi` | `97506-0` (*Glucose management indicator*) | `valueQuantity` (`gmi`, 1 decimal, `unit: "%"`, `code: "%"`) |
+| `cv` | `104638-2` (*Glucose standard deviation/Glucose mean in Reporting Period Interstitial fluid by calculation*) | `valueQuantity` (`cv`, 1 decimal, `unit: "%"`, `code: "%"`) |
+| `days-of-wear` | `104636-6` (*Days continuous glucose monitor device worn [#] Reporting Period Estimated*) | `valueQuantity` (`daysOfWear`, integer, `unit: "days"`, `code: "d"`) |
+| `sensor-active-percentage` | `104637-4` (*Percentage of time continuous glucose monitor device worn Reporting Period Calculated*) | `valueQuantity` (`sensorActive`, 1 decimal, `unit: "%"`, `code: "%"`) |
 
 `times-in-ranges.component[]` (in exact order):
 
-| Component Code (`CS_CGM`) | Additional Coding | Glucose Band (`g` in mg/dL) |
+| Component Code (`http://loinc.org`) | Official Display | Glucose Band (`g` in mg/dL) |
 |---|---|---|
-| `time-in-very-low` | — | `g < 54` |
-| `time-in-low` | — | `54 <= g < 70` |
-| `time-in-target` | `LOINC#97510-2` | `70 <= g <= 180` |
-| `time-in-high` | — | `181 <= g <= 250` |
-| `time-in-very-high` | — | `g > 250` |
+| `104642-4` | Time below range, very low in Reporting Period Interstitial fluid by calculation | `g < 54` |
+| `104641-6` | Time below range, low in Reporting Period Interstitial fluid by calculation | `54 <= g < 70` |
+| `97510-2` | Glucose measurements in range out of Total glucose measurements during reporting period | `70 <= g <= 180` |
+| `104640-8` | Time above range, high in Reporting Period Interstitial fluid by calculation | `181 <= g <= 250` |
+| `104639-0` | Time above range, very high in Reporting Period Interstitial fluid by calculation | `g > 250` |
 
 ### 2.3 Pure-Integer Summary Formulas (`stats.rs`)
 
@@ -82,13 +83,13 @@ Let `div_round(num, den) = (num + den / 2) / den` (unsigned integer division, ha
 ### 2.4 Individual Glucose Readings (`id: "g-0"`, `"g-1"`, …)
 
 For each reading `i` in `readings[]`:
-- `resourceType`: `"Observation"`, `id`: `"g-<i>"`, `status`: `"final"`
+- `resourceType`: `"Observation"`, `id`: `"g-<i>"`, `meta.profile`: `["https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading"]`, `status`: `"final"`
 - `category`: `laboratory` (`http://terminology.hl7.org/CodeSystem/observation-category`)
 - `code`: `[{"system":"http://loinc.org","code":"99504-3","display":"Glucose [Mass/volume] in Interstitial fluid"}]`
 - `subject`: `{"reference":"resource:0"}`
 - `device` *(only when `device` is present)*: `{"reference":"resource:1"}`
-- `effectiveDateTime`: local ISO timestamp formatted at `timePrecision` (`YYYY-MM-DDTHH:MM±HH:MM` or `YYYY-MM-DDTHH:MM:SS±HH:MM`)
-- `valueQuantity`: `{"value": <exact integer mgdl>, "unit":"mg/dL", "system":"http://unitsofmeasure.org", "code":"mg/dL"}`
+- `effectiveDateTime`: valid FHIR R4 `dateTime` (`YYYY-MM-DDTHH:MM:SS±HH:MM`; seconds are always emitted explicitly as `:00` in `"minute"` precision)
+- `valueQuantity`: `{"value": <exact integer mgdl>, "unit":"mg/dl", "system":"http://unitsofmeasure.org", "code":"mg/dL"}`
 
 ## 3. Derived-Artifact Provenance
 

@@ -176,13 +176,13 @@ function buildSyntheticT1d(): CgmRecord {
 
   return {
     patient: {
-      family: "Patel",
-      given: ["Maya"],
+      name: [{ family: "Patel", given: ["Maya"] }],
       birthDate: "1996-03-22",
     },
     device: {
-      name: "CGM Sensor G7-Demo",
+      identifier: [{ system: "https://dexcom.example/devices", value: "SYN-T1D-014D" }],
       serialNumber: "SYN-T1D-014D",
+      deviceName: [{ name: "CGM Sensor G7-Demo" }],
     },
     utcOffset: "-05:00",
     timePrecision: "minute",
@@ -237,9 +237,11 @@ async function main() {
 
   // Extract Device info from real bundle
   const devEntry = bundle.entry?.find((e: any) => e.resource?.resourceType === "Device");
+  const serial = devEntry?.resource?.serialNumber ?? "0G24Y2AUU";
   const realDevice = {
-    name: devEntry?.resource?.deviceName?.[0]?.name ?? "FreeStyle Libre Sensor",
-    serialNumber: devEntry?.resource?.serialNumber ?? "0G24Y2AUU",
+    identifier: [{ system: "https://abbott.example/devices", value: serial }],
+    serialNumber: serial,
+    deviceName: [{ name: devEntry?.resource?.deviceName?.[0]?.name ?? "FreeStyle Libre Sensor" }],
   };
 
   // Extract all LOINC 99504-3 interstitial glucose Observations sorted chronologically
@@ -258,8 +260,7 @@ async function main() {
   // 1. libre-14d: All 4,019 real readings rounded to minute grid
   const libre14d: CgmRecord = {
     patient: {
-      family: "Vance",
-      given: ["Elena"],
+      name: [{ family: "Vance", given: ["Elena"] }],
       birthDate: "1984-06-15",
     },
     device: realDevice,
@@ -276,8 +277,7 @@ async function main() {
   const last7d = rawReadings.slice(-2016);
   const libre7dExact: CgmRecord = {
     patient: {
-      family: "Chen",
-      given: ["Marcus"],
+      name: [{ family: "Chen", given: ["Marcus"] }],
       birthDate: "1978-11-03",
     },
     device: realDevice,
@@ -297,8 +297,7 @@ async function main() {
   const last3d = rawReadings.slice(-864);
   const clinic3dCompact: CgmRecord = {
     patient: {
-      family: "Okafor",
-      given: ["David"],
+      name: [{ family: "Okafor", given: ["David"] }],
       birthDate: "1969-09-12",
     },
     device: realDevice,

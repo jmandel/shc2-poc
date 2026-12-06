@@ -1,6 +1,6 @@
 //! Lossless predictive + 5-context adaptive range coder for CGM histories,
 //! with shared `shc2-codec-kit::strpool` (`PoolProfile::Deflate8k`) string pool.
-//! Wire format v1: `[MAGIC_V1 (1B)][strpool section][structured header + range-coded body]`.
+//! Wire format: `[MAGIC (1B)][strpool section][structured header + range-coded body]`.
 //! 100% canonical: every accepted byte string re-encodes identically.
 
 use crate::model::*;
@@ -11,7 +11,7 @@ use shc2_codec_kit::{
     StrPoolReader, StrPoolWriter,
 };
 
-const MAGIC_V1: u8 = 0x01;
+const MAGIC_FORMAT: u8 = 0x01;
 const MAX_STR_POOL_BYTES: usize = 2048;
 
 const FLAG_SECOND_PREC: u8 = 0x01;
@@ -20,7 +20,13 @@ const FLAG_HAS_PATIENT: u8 = 0x04;
 const FLAG_HAS_DEVICE: u8 = 0x08;
 const FLAG_ALL_NOMINAL_DT: u8 = 0x10;
 const FLAG_HAS_SHLINK: u8 = 0x20;
-const FLAG_RESERVED_MASK: u8 = 0xC0;
+const FLAG_HAS_BUNDLE_META: u8 = 0x40;
+const FLAG_RESERVED_MASK: u8 = 0x80;
+
+const BMFLAG_ID: u8 = 0x01;
+const BMFLAG_ID_SYS: u8 = 0x02;
+const BMFLAG_TIMESTAMP: u8 = 0x04;
+const BMFLAG_RESERVED_MASK: u8 = 0xF8;
 
 const SHL_FLAG_EXP: u8 = 0x01;
 const SHL_FLAG_FLAG: u8 = 0x02;
@@ -31,14 +37,23 @@ const SHL_FLAG_KIND_SHIFT: u8 = 5;
 const SHL_FLAG_KIND_MASK: u8 = 0x60;
 const SHL_FLAG_RESERVED: u8 = 0x80;
 
-const PFLAG_FAMILY: u8 = 0x01;
-const PFLAG_GIVEN_SHIFT: u8 = 1;
-const PFLAG_GIVEN_MASK: u8 = 0x07; // 3 bits -> 0..=4
-const PFLAG_BIRTHDATE: u8 = 0x10;
-const PFLAG_RESERVED_MASK: u8 = 0xE0;
+const PFLAG_FAMILY: u16 = 0x0001;
+const PFLAG_GIVEN_SHIFT: u16 = 1;
+const PFLAG_GIVEN_MASK: u16 = 0x0007; // 3 bits -> 0..=4
+const PFLAG_BIRTHDATE: u16 = 0x0010;
+const PFLAG_GENDER_SHIFT: u16 = 5;
+const PFLAG_GENDER_MASK: u16 = 0x0007; // 3 bits -> 0..=4
+const PFLAG_ID: u16 = 0x0100;
+const PFLAG_ID_SYS: u16 = 0x0200;
+const PFLAG_RESERVED_MASK: u16 = 0xFC00;
 
 const DFLAG_SERIAL: u8 = 0x01;
-const DFLAG_RESERVED_MASK: u8 = 0xFE;
+const DFLAG_ID_SYS: u8 = 0x02;
+const DFLAG_MANUFACTURER: u8 = 0x04;
+const DFLAG_MODEL: u8 = 0x08;
+const DFLAG_UDI_DI: u8 = 0x10;
+const DFLAG_UDI_HRF: u8 = 0x20;
+const DFLAG_RESERVED_MASK: u8 = 0xC0;
 
 #[inline]
 fn zigzag_enc(v: i64) -> u64 {
@@ -146,6 +161,7 @@ fn write_structured_header<M: Mem>(
     damped2: bool,
     all_nominal: bool,
 ) -> R<()> {
+    let has_bundle_meta = rec.has_bundle_meta();
     let mut flags = 0u8;
     if rec.second_prec {
         flags |= FLAG_SECOND_PREC;
@@ -165,6 +181,9 @@ fn write_structured_header<M: Mem>(
     if rec.shlink.is_some() {
         flags |= FLAG_HAS_SHLINK;
     }
+    if has_bundle_meta {
+        flags |= FLAG_HAS_BUNDLE_META;
+    }
     b.byte(mem, flags)?;
     b.byte(mem, rec.nominal_interval_min)?;
     let off_enc = (rec.utc_offset_min + 720) as u16;
@@ -173,15 +192,40 @@ fn write_structured_header<M: Mem>(
     write_u32_le(mem, b, rec.times.get(0))?;
     write_u16_le(mem, b, rec.values.get(0))?;
 
+    if has_bundle_meta {
+        let mut bm = 0u8;
+        if !rec.bundle_id_val.is_empty() {
+            bm |= BMFLAG_ID;
+            if !rec.bundle_id_sys.is_empty() {
+                bm |= BMFLAG_ID_SYS;
+                str_pool.push(rec.bundle_id_sys)?;
+            }
+            str_pool.push(rec.bundle_id_val)?;
+        }
+        if !rec.bundle_timestamp.is_empty() {
+            bm |= BMFLAG_TIMESTAMP;
+            str_pool.push(rec.bundle_timestamp)?;
+        }
+        b.byte(mem, bm)?;
+    }
+
     if rec.has_patient {
-        let mut pf = ((rec.pat_ngiven as u8) & PFLAG_GIVEN_MASK) << PFLAG_GIVEN_SHIFT;
+        let mut pf: u16 = ((rec.pat_ngiven as u16) & PFLAG_GIVEN_MASK) << PFLAG_GIVEN_SHIFT;
         if !rec.pat_family.is_empty() {
             pf |= PFLAG_FAMILY;
         }
         if rec.pat_birth_day != BIRTH_DATE_NONE {
             pf |= PFLAG_BIRTHDATE;
         }
-        b.byte(mem, pf)?;
+        pf |= ((rec.pat_gender as u16) & PFLAG_GENDER_MASK) << PFLAG_GENDER_SHIFT;
+        if !rec.pat_id_val.is_empty() {
+            pf |= PFLAG_ID;
+            if !rec.pat_id_sys.is_empty() {
+                pf |= PFLAG_ID_SYS;
+                str_pool.push(rec.pat_id_sys)?;
+            }
+            str_pool.push(rec.pat_id_val)?;
+        }
         if !rec.pat_family.is_empty() {
             str_pool.push(rec.pat_family)?;
         }
@@ -189,22 +233,43 @@ fn write_structured_header<M: Mem>(
             let g = at(&rec.pat_given, k);
             str_pool.push(g)?;
         }
+        write_u16_le(mem, b, pf)?;
         if rec.pat_birth_day != BIRTH_DATE_NONE {
             write_u24_le(mem, b, rec.pat_birth_day)?;
         }
     }
 
     if rec.has_device {
-        let df = if !rec.dev_serial.is_empty() {
-            DFLAG_SERIAL
-        } else {
-            0
-        };
-        b.byte(mem, df)?;
-        str_pool.push(rec.dev_name)?;
+        let mut df = 0u8;
+        if !rec.dev_serial.is_empty() {
+            df |= DFLAG_SERIAL;
+        }
+        if !rec.dev_id_sys.is_empty() {
+            df |= DFLAG_ID_SYS;
+            str_pool.push(rec.dev_id_sys)?;
+        }
+        str_pool.push(rec.dev_id_val)?;
+        if !rec.dev_udi_di.is_empty() {
+            df |= DFLAG_UDI_DI;
+            str_pool.push(rec.dev_udi_di)?;
+        }
+        if !rec.dev_udi_hrf.is_empty() {
+            df |= DFLAG_UDI_HRF;
+            str_pool.push(rec.dev_udi_hrf)?;
+        }
+        if !rec.dev_manufacturer.is_empty() {
+            df |= DFLAG_MANUFACTURER;
+            str_pool.push(rec.dev_manufacturer)?;
+        }
         if !rec.dev_serial.is_empty() {
             str_pool.push(rec.dev_serial)?;
         }
+        if !rec.dev_model.is_empty() {
+            df |= DFLAG_MODEL;
+            str_pool.push(rec.dev_model)?;
+        }
+        str_pool.push(rec.dev_name)?;
+        b.byte(mem, df)?;
     }
 
     if let Some(shl) = rec.shlink {
@@ -434,7 +499,7 @@ pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         return Err(limit("encoded card exceeds 4096 bytes"));
     }
     let mut out = Buf::new(mem, total)?;
-    out.byte(mem, MAGIC_V1)?;
+    out.byte(mem, MAGIC_FORMAT)?;
     out.s(mem, pool_sec)?;
     out.s(mem, struct_hdr.as_slice())?;
     out.s(mem, chosen_body)?;
@@ -651,7 +716,7 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &'static [u8]) -> R<Record> {
     if ver == 0 || ver >= 0x80 {
         return Err(malformed("invalid magic/version byte"));
     }
-    if ver != MAGIC_V1 {
+    if ver != MAGIC_FORMAT {
         return Err(unsupported("unsupported cgm-agp format version"));
     }
 
@@ -675,6 +740,7 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &'static [u8]) -> R<Record> {
     let has_device = (flags & FLAG_HAS_DEVICE) != 0;
     let all_nominal = (flags & FLAG_ALL_NOMINAL_DT) != 0;
     let has_shlink = (flags & FLAG_HAS_SHLINK) != 0;
+    let has_bundle_meta = (flags & FLAG_HAS_BUNDLE_META) != 0;
 
     let nominal_interval_min = r.u8()?;
     if nominal_interval_min < MIN_INTERVAL_MIN || nominal_interval_min > MAX_INTERVAL_MIN {
@@ -722,23 +788,77 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &'static [u8]) -> R<Record> {
     rec.second_prec = second_prec;
     rec.nominal_interval_min = nominal_interval_min;
 
+    if has_bundle_meta {
+        let bm = r.u8()?;
+        if (bm & BMFLAG_RESERVED_MASK) != 0 {
+            return Err(malformed("reserved bundle metadata flags set"));
+        }
+        let has_id = (bm & BMFLAG_ID) != 0;
+        let has_id_sys = (bm & BMFLAG_ID_SYS) != 0;
+        let has_ts = (bm & BMFLAG_TIMESTAMP) != 0;
+        if (!has_id && !has_ts) || (has_id_sys && !has_id) {
+            return Err(malformed("invalid bundle metadata flags"));
+        }
+        if has_id {
+            if has_id_sys {
+                rec.bundle_id_sys =
+                    read_pool_text(mem, &mut str_pool, MAX_ID_LEN, "invalid identifier.system")?;
+            }
+            rec.bundle_id_val =
+                read_pool_text(mem, &mut str_pool, MAX_ID_LEN, "invalid identifier.value")?;
+        }
+        if has_ts {
+            let ts = read_pool_text(mem, &mut str_pool, MAX_TIMESTAMP_LEN, "invalid timestamp")?;
+            if !is_valid_fhir_instant(ts) {
+                return Err(malformed("invalid decoded FHIR instant"));
+            }
+            rec.bundle_timestamp = ts;
+        }
+    }
+
     if has_patient {
-        let pf = r.u8()?;
+        let pf = r.u16_le()?;
         if (pf & PFLAG_RESERVED_MASK) != 0 {
             return Err(malformed("reserved patient flags set"));
         }
         let has_fam = (pf & PFLAG_FAMILY) != 0;
         let ngiven = ((pf >> PFLAG_GIVEN_SHIFT) & PFLAG_GIVEN_MASK) as usize;
         let has_bd = (pf & PFLAG_BIRTHDATE) != 0;
-        if ngiven > MAX_GIVEN || (!has_fam && ngiven == 0 && !has_bd) {
+        let gender = ((pf >> PFLAG_GENDER_SHIFT) & PFLAG_GENDER_MASK) as u8;
+        let has_id = (pf & PFLAG_ID) != 0;
+        let has_id_sys = (pf & PFLAG_ID_SYS) != 0;
+        if ngiven > MAX_GIVEN
+            || gender > GENDER_UNKNOWN
+            || (has_id_sys && !has_id)
+            || (!has_fam && ngiven == 0 && !has_bd && gender == GENDER_NONE && !has_id)
+        {
             return Err(malformed("invalid patient flags"));
         }
+        rec.pat_gender = gender;
+        if has_id {
+            if has_id_sys {
+                rec.pat_id_sys = read_pool_text(
+                    mem,
+                    &mut str_pool,
+                    MAX_ID_LEN,
+                    "invalid patient.identifier.system",
+                )?;
+            }
+            rec.pat_id_val = read_pool_text(
+                mem,
+                &mut str_pool,
+                MAX_ID_LEN,
+                "invalid patient.identifier.value",
+            )?;
+        }
         if has_fam {
-            rec.pat_family = read_pool_text(mem, &mut str_pool, MAX_NAME_LEN, "invalid patient.family")?;
+            rec.pat_family =
+                read_pool_text(mem, &mut str_pool, MAX_NAME_LEN, "invalid patient.name.family")?;
         }
         rec.pat_ngiven = ngiven;
         for k in 0..ngiven {
-            let g = read_pool_text(mem, &mut str_pool, MAX_NAME_LEN, "invalid patient.given")?;
+            let g =
+                read_pool_text(mem, &mut str_pool, MAX_NAME_LEN, "invalid patient.name.given")?;
             put(&mut rec.pat_given, k, g);
         }
         if has_bd {
@@ -755,11 +875,66 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &'static [u8]) -> R<Record> {
         if (df & DFLAG_RESERVED_MASK) != 0 {
             return Err(malformed("reserved device flags set"));
         }
-        let has_serial = (df & DFLAG_SERIAL) != 0;
-        rec.dev_name = read_pool_text(mem, &mut str_pool, MAX_DEVICE_NAME_LEN, "invalid device.name")?;
-        if has_serial {
-            rec.dev_serial = read_pool_text(mem, &mut str_pool, MAX_SERIAL_LEN, "invalid device.serialNumber")?;
+        if (df & DFLAG_ID_SYS) != 0 {
+            rec.dev_id_sys = read_pool_text(
+                mem,
+                &mut str_pool,
+                MAX_ID_LEN,
+                "invalid device.identifier.system",
+            )?;
         }
+        rec.dev_id_val = read_pool_text(
+            mem,
+            &mut str_pool,
+            MAX_ID_LEN,
+            "invalid device.identifier.value",
+        )?;
+        if (df & DFLAG_UDI_DI) != 0 {
+            rec.dev_udi_di = read_pool_text(
+                mem,
+                &mut str_pool,
+                MAX_UDI_LEN,
+                "invalid device.udiCarrier.deviceIdentifier",
+            )?;
+        }
+        if (df & DFLAG_UDI_HRF) != 0 {
+            rec.dev_udi_hrf = read_pool_text(
+                mem,
+                &mut str_pool,
+                MAX_UDI_LEN,
+                "invalid device.udiCarrier.carrierHRF",
+            )?;
+        }
+        if (df & DFLAG_MANUFACTURER) != 0 {
+            rec.dev_manufacturer = read_pool_text(
+                mem,
+                &mut str_pool,
+                MAX_DEVICE_META_LEN,
+                "invalid device.manufacturer",
+            )?;
+        }
+        if (df & DFLAG_SERIAL) != 0 {
+            rec.dev_serial = read_pool_text(
+                mem,
+                &mut str_pool,
+                MAX_DEVICE_META_LEN,
+                "invalid device.serialNumber",
+            )?;
+        }
+        if (df & DFLAG_MODEL) != 0 {
+            rec.dev_model = read_pool_text(
+                mem,
+                &mut str_pool,
+                MAX_DEVICE_META_LEN,
+                "invalid device.modelNumber",
+            )?;
+        }
+        rec.dev_name = read_pool_text(
+            mem,
+            &mut str_pool,
+            MAX_DEVICE_NAME_LEN,
+            "invalid device.deviceName.name",
+        )?;
     }
 
     if has_shlink {

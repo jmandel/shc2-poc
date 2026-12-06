@@ -96,6 +96,7 @@ interface BpModel {
  * - 0: unrelated Bundles (including IPS Bundles with a single routine BP vital).
  */
 export function scoreBpSmbp(bundle: any): number {
+  if (profilesOf(bundle).some((p) => /StructureDefinition\/shc2-bp-smbp-bundle/i.test(p))) return 100;
   const resources = bundleResources(bundle);
   if (resources.length === 0) return 0;
 
@@ -117,7 +118,13 @@ export function scoreBpSmbp(bundle: any): number {
         hasBpGoal = true;
       }
     } else if (r.resourceType === "Observation") {
-      if (profilesOf(r).some((p) => /StructureDefinition\/(bp|smbp|blood-pressure)/i.test(p))) return 100;
+      if (
+        profilesOf(r).some((p) =>
+          /StructureDefinition\/(shc2-bp-smbp|bp|smbp|blood-pressure|self-measured-bp|average-smbp)/i.test(p),
+        )
+      ) {
+        return 100;
+      }
       const codeList = codingsOf(r.code);
       if (codeList.some((c) => c.system.includes("CodeSystem/bp-smbp"))) return 100;
       if (codeList.some((c) => c.code === "96607-7")) return 100;

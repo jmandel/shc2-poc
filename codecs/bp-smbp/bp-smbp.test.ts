@@ -43,8 +43,12 @@ function divRound(num: number, den: number): number {
   return Math.floor((num + Math.floor(den / 2)) / den);
 }
 
+function toFhirTs(ts: string): string {
+  return ts.length === 22 ? `${ts.slice(0, 16)}:00${ts.slice(16)}` : ts;
+}
+
 function parseLocalMin(ts: string): { day: number; tod: number } {
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})([+-]\d{2}:\d{2})$/.exec(ts);
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::00)?([+-]\d{2}:\d{2})$/.exec(ts);
   if (!m) throw new Error(`bad ts: ${ts}`);
   const day = Math.floor(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86_400_000);
   const tod = Number(m[4]) * 60 + Number(m[5]);
@@ -130,8 +134,9 @@ describe("static audit & CODEC-ABI v0.2 introspection", () => {
       bundleType: "collection",
       canonical: true,
       profileHints: [
-        "http://hl7.org/fhir/us/cardx-htn-mngmt/StructureDefinition/average-blood-pressure",
-        "http://hl7.org/fhir/us/core/StructureDefinition/us-core-blood-pressure",
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle",
+        "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/average-smbp",
+        "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/self-measured-bp",
       ],
       maxMemoryPages: 512,
       hasEncode: true,
@@ -191,13 +196,22 @@ describe("showcase samples: lossless round-trip, FHIR R4 mapping & derived summa
         expect(run.shlink).toBeUndefined();
       }
 
+      // Check Bundle profile
+      expect(bundle.meta?.profile).toEqual([
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle",
+      ]);
+
       // Check Patient (resource:0)
       const pat = bundle.entry[0].resource;
       expect(bundle.entry[0].fullUrl).toBe("resource:0");
       expect(pat.resourceType).toBe("Patient");
       expect(pat.id).toBe("0");
-      if (rec.patient?.family) expect(pat.name[0].family).toBe(rec.patient.family);
-      if (rec.patient?.given) expect(pat.name[0].given).toEqual(rec.patient.given);
+      expect(pat.meta?.profile).toEqual([
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-patient",
+      ]);
+      if (rec.patient?.name?.[0]?.family) expect(pat.name[0].family).toBe(rec.patient.name[0].family);
+      if (rec.patient?.name?.[0]?.given) expect(pat.name[0].given).toEqual(rec.patient.name[0].given);
+      if (rec.patient?.identifier) expect(pat.identifier).toEqual(rec.patient.identifier);
       if (rec.patient?.gender) expect(pat.gender).toBe(rec.patient.gender);
       if (rec.patient?.birthDate) expect(pat.birthDate).toBe(rec.patient.birthDate);
 
@@ -207,17 +221,27 @@ describe("showcase samples: lossless round-trip, FHIR R4 mapping & derived summa
         expect(bundle.entry[1].fullUrl).toBe("resource:1");
         expect(dev.resourceType).toBe("Device");
         expect(dev.id).toBe("1");
-        expect(dev.deviceName[0].name).toBe(rec.device.name);
+        expect(dev.meta?.profile).toEqual([
+          "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-device",
+        ]);
+        expect(dev.deviceName[0].name).toBe(rec.device.deviceName[0]!.name);
+        expect(dev.type.coding[0].display).toBe("MDC_DEV_SPEC_PROFILE_BP");
+        expect(dev.type.text).toBe("Blood pressure monitor");
         if (rec.device.manufacturer) expect(dev.manufacturer).toBe(rec.device.manufacturer);
         if (rec.device.modelNumber) expect(dev.modelNumber).toBe(rec.device.modelNumber);
         if (rec.device.serialNumber) expect(dev.serialNumber).toBe(rec.device.serialNumber);
-        if (rec.device.udiCarrier) expect(dev.udiCarrier[0].carrierHRF).toBe(rec.device.udiCarrier);
+        if (rec.device.udiCarrier?.[0]?.carrierHRF) {
+          expect(dev.udiCarrier[0].carrierHRF).toBe(rec.device.udiCarrier[0].carrierHRF);
+        }
       }
 
       // Check optional Goal
       if (rec.targetBp) {
         const goal = getRes(bundle, "bp-target");
         expect(goal.resourceType).toBe("Goal");
+        expect(goal.meta?.profile).toEqual([
+          "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-goal",
+        ]);
         expect(goal.lifecycleStatus).toBe("active");
         expect(goal.subject).toEqual({ reference: "resource:0" });
         expect(goal.target[0].detailQuantity.value).toBe(rec.targetBp.systolicMmHg);
@@ -226,11 +250,22 @@ describe("showcase samples: lossless round-trip, FHIR R4 mapping & derived summa
 
       // Check all codec-derived summary Observations against independent integer computation
       const want = summarizeExpected(rec.readings);
-      const checkAvg = (id: string, exp: { avgSys: number; avgDia: number; avgHr?: number; start: string; end: string }) => {
+      const checkAvg = (id: string, exp: { count: number; avgSys: number; avgDia: number; avgHr?: number; start: string; end: string }) => {
         const obs = getRes(bundle, id);
+        expect(obs.meta?.profile).toEqual([
+          "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average",
+        ]);
         expect(obs.meta?.tag).toEqual([CODEC_PROVENANCE_TAG]);
+        expect(obs.extension).toEqual([
+          {
+            url: "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt",
+            valueInteger: exp.count,
+          },
+        ]);
         expect(obs.code.coding[0].code).toBe("96607-7");
-        expect(obs.effectivePeriod).toEqual({ start: exp.start, end: exp.end });
+        expect(obs.effectivePeriod).toEqual({ start: toFhirTs(exp.start), end: toFhirTs(exp.end) });
+        expect(obs.issued).toBe(toFhirTs(exp.end));
+        expect(obs.performer).toEqual([{ reference: "resource:0" }]);
         expect(getComp(obs, "8480-6")?.valueQuantity?.value).toBe(exp.avgSys);
         expect(getComp(obs, "8462-4")?.valueQuantity?.value).toBe(exp.avgDia);
         if (exp.avgHr !== undefined) {
@@ -246,7 +281,11 @@ describe("showcase samples: lossless round-trip, FHIR R4 mapping & derived summa
       if (want.pm) checkAvg("bp-average-pm", want.pm);
 
       const catObs = getRes(bundle, "bp-category");
+      expect(catObs.meta?.profile).toEqual([
+        "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-category",
+      ]);
       expect(catObs.meta?.tag).toEqual([CODEC_PROVENANCE_TAG]);
+      expect(catObs.performer).toEqual([{ reference: "resource:0" }]);
       expect(catObs.valueCodeableConcept.text).toBe(want.category);
 
       // Check EVERY individual BP Observation (100% lossless round-trip)
@@ -259,8 +298,13 @@ describe("showcase samples: lossless round-trip, FHIR R4 mapping & derived summa
         const src = rec.readings[i]!;
         const o = bpObs[i];
         expect(o.id).toBe(`bp-${i}`);
+        expect(o.meta?.profile).toEqual([
+          "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading",
+        ]);
         expect(o.meta?.tag).toBeUndefined();
-        expect(o.effectiveDateTime).toBe(src.time);
+        expect(o.effectiveDateTime).toBe(toFhirTs(src.time));
+        expect(o.issued).toBe(toFhirTs(src.time));
+        expect(o.performer).toEqual([{ reference: "resource:0" }]);
         expect(o.subject).toEqual({ reference: "resource:0" });
         if (rec.device) expect(o.device).toEqual({ reference: "resource:1" });
         expect(getComp(o, "8480-6")?.valueQuantity?.value).toBe(src.systolicMmHg);
@@ -565,7 +609,31 @@ describe("input validation rejections", () => {
     ["control char in note", { utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 80, note: "bad\nline" }] }, ST.MALFORMED],
     ["bad shlink key trailing bits", { utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 80 }], shlink: { url: "https://ex.test/s", key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh9" } }, ST.MALFORMED],
     ["targetBp dia >= sys", { utcOffset: "+00:00", targetBp: { systolicMmHg: 100, diastolicMmHg: 100 }, readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 80 }] }, ST.MALFORMED],
+    ["non-zero seconds on reading.time", { utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00:30+00:00", systolicMmHg: 120, diastolicMmHg: 80 }] }, ST.MALFORMED],
+    ["invalid Bundle timestamp", { timestamp: "2026-05-01", utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 80 }] }, ST.MALFORMED],
+    ["empty patient.name array", { patient: { name: [] }, utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 80 }] }, ST.MALFORMED],
+    ["empty device.deviceName array", { device: { deviceName: [] }, utcOffset: "+00:00", readings: [{ time: "2026-05-01T08:00+00:00", systolicMmHg: 120, diastolicMmHg: 80 }] }, ST.MALFORMED],
   ];
+
+  test("round-trips optional Bundle identifier, timestamp, patient.identifier, and explicit :00 seconds input", async () => {
+    const rec: BpSmbpRecord = {
+      identifier: { system: "urn:ietf:rfc:3986", value: "urn:uuid:12345678-1234-4123-8123-1234567890ab" },
+      timestamp: "2026-05-01T08:05:00Z",
+      patient: {
+        name: [{ family: "Ng", given: ["Mei"] }],
+        identifier: [{ system: "urn:oid:2.16.840.1.113883.19.5", value: "MRN-42" }],
+      },
+      utcOffset: "+00:00",
+      readings: [{ time: "2026-05-01T08:00:00+00:00", systolicMmHg: 118, diastolicMmHg: 76 }],
+    };
+    const enc = await encodeModel(JSON.stringify(rec));
+    expect(enc.status).toBe(ST.OK);
+    const run = await runCodec(wasmMod, enc.bytes);
+    expect(run.bundle.identifier).toEqual(rec.identifier);
+    expect(run.bundle.timestamp).toBe(rec.timestamp);
+    expect(run.bundle.entry[0].resource.identifier).toEqual(rec.patient!.identifier);
+    expect(getRes(run.bundle, "bp-0").effectiveDateTime).toBe("2026-05-01T08:00:00+00:00");
+  });
 
   for (const [label, payload, expectedStatus] of badModels) {
     test(`rejects ${label}`, async () => {

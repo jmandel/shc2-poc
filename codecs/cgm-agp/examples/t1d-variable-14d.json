@@ -1,14 +1,28 @@
 {
   "patient": {
-    "family": "Patel",
-    "given": [
-      "Maya"
+    "name": [
+      {
+        "family": "Patel",
+        "given": [
+          "Maya"
+        ]
+      }
     ],
     "birthDate": "1996-03-22"
   },
   "device": {
-    "name": "CGM Sensor G7-Demo",
-    "serialNumber": "SYN-T1D-014D"
+    "identifier": [
+      {
+        "system": "https://dexcom.example/devices",
+        "value": "SYN-T1D-014D"
+      }
+    ],
+    "serialNumber": "SYN-T1D-014D",
+    "deviceName": [
+      {
+        "name": "CGM Sensor G7-Demo"
+      }
+    ]
   },
   "utcOffset": "-05:00",
   "timePrecision": "minute",

@@ -1,18 +1,30 @@
 {
   "patient": {
-    "family": "Osei",
-    "given": [
-      "Kwame"
+    "name": [
+      {
+        "family": "Osei",
+        "given": [
+          "Kwame"
+        ]
+      }
     ],
     "birthDate": "1959-04-27",
     "gender": "male"
   },
   "device": {
-    "name": "Omron Platinum BP5450",
+    "deviceName": [
+      {
+        "name": "Omron Platinum BP5450"
+      }
+    ],
     "manufacturer": "OMRON Healthcare",
     "modelNumber": "BP5450",
     "serialNumber": "202509014829LF",
-    "udiCarrier": "(01)00073796265453(21)202509014829LF"
+    "udiCarrier": [
+      {
+        "carrierHRF": "(01)00073796265453(21)202509014829LF"
+      }
+    ]
   },
   "targetBp": {
     "systolicMmHg": 130,

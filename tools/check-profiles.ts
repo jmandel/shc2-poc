@@ -5,7 +5,7 @@
 //   1. SUSHI compile (`--compile`, 0 errors, 0 warnings)
 //   2. IG definition self-validation (HL7 Validator >= 7.0 on compiled definitions, -tx n/a)
 //   3. Positive & negative fixture corpus validation (closedBundleProfile -tx n/a,
-//      plus baseBundleProfile with -tx https://tx.fhir.org when `--tx online`)
+//      plus baseBundleProfile or base FHIR R4 + declared profiles with -tx https://tx.fhir.org when `--tx online`)
 //   4. Strict `fromBundle` projection check (clinicalUnmapped.length === 0 under `{ strict: true }`)
 //   5. Codec round-trip conformance check (encode -> decode -> CODEC-ABI validateBundle() -> HL7 Validator)
 //
@@ -17,7 +17,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { FromBundleResult } from "../src/from-bundle.ts";
-import { callCodecExport, validateBundle } from "../src/host.ts";
+import { callCodecExport, readCodecInfo, validateBundle } from "../src/host.ts";
 
 const TOOLS_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(TOOLS_DIR, "..");
@@ -29,13 +29,31 @@ const DEFAULT_ONLINE_TX = "https://tx.fhir.org";
 export interface CodecProfilesManifest {
   codec: string;
   fhirVersion: string;
-  baseIg: string;
-  baseBundleProfile: string;
+  baseIg?: string | string[] | null;
+  baseBundleProfile?: string | null;
   closedBundleProfile: string;
+  expectedBundleType?: string;
   resourcesDir: string;
   positiveDir: string;
   negativeDir: string;
   validateExamples?: boolean;
+}
+
+export function baseIgList(manifest: Pick<CodecProfilesManifest, "baseIg">): string[] {
+  if (!manifest.baseIg) return [];
+  if (typeof manifest.baseIg === "string") {
+    const trimmed = manifest.baseIg.trim();
+    return trimmed ? [trimmed] : [];
+  }
+  if (Array.isArray(manifest.baseIg)) {
+    return manifest.baseIg.map((ig) => String(ig).trim()).filter(Boolean);
+  }
+  return [];
+}
+
+export function formatBaseIgLabel(manifest: Pick<CodecProfilesManifest, "fhirVersion" | "baseIg">): string {
+  const igs = baseIgList(manifest);
+  return igs.length > 0 ? igs.join(" + ") : `FHIR ${manifest.fhirVersion} (base)`;
 }
 
 interface CliOptions {
@@ -75,7 +93,7 @@ function usageAndExit(code: number, message?: string): never {
       "Options:",
       "  codec-name          Optional codec directory name under codecs/ (default: all codecs with profiles.json)",
       "  --compile           Run `sushi .` before validation and require 0 errors, 0 warnings",
-      "  --tx offline|online Terminology mode (default: offline -> -tx n/a; online -> adds baseBundleProfile via tx.fhir.org)",
+      "  --tx offline|online Terminology mode (default: offline -> -tx n/a; online -> validates against baseBundleProfile or base R4 via tx.fhir.org)",
       "  --skip-roundtrip    Skip Stages 4 & 5 (fromBundle strict check and WASM encode/decode round-trip)",
       "  -h, --help          Show this help",
       "",
@@ -135,8 +153,30 @@ function discoverProfileManifests(codecFilter: string | null): { dir: string; ma
     const manifestPath = join(profilesDir, "profiles.json");
     if (!existsSync(manifestPath)) continue;
     const raw = JSON.parse(readFileSync(manifestPath, "utf8")) as CodecProfilesManifest;
-    if (!raw.codec || !raw.fhirVersion || !raw.baseIg || !raw.closedBundleProfile || !raw.resourcesDir) {
+    if (
+      !raw.codec ||
+      !raw.fhirVersion ||
+      !raw.closedBundleProfile ||
+      !raw.resourcesDir ||
+      !raw.positiveDir ||
+      !raw.negativeDir
+    ) {
       throw new Error(`Invalid profiles.json at ${manifestPath}: missing required manifest fields`);
+    }
+    if (
+      raw.baseIg !== undefined &&
+      raw.baseIg !== null &&
+      typeof raw.baseIg !== "string" &&
+      !(Array.isArray(raw.baseIg) && raw.baseIg.every((x) => typeof x === "string"))
+    ) {
+      throw new Error(`Invalid profiles.json at ${manifestPath}: baseIg must be a string, string[], or null`);
+    }
+    if (
+      raw.baseBundleProfile !== undefined &&
+      raw.baseBundleProfile !== null &&
+      typeof raw.baseBundleProfile !== "string"
+    ) {
+      throw new Error(`Invalid profiles.json at ${manifestPath}: baseBundleProfile must be a string or null`);
     }
     found.push({ dir: profilesDir, manifest: raw });
   }
@@ -222,7 +262,7 @@ function checkValidatorVersion(jarPath: string): string {
   const versionStr = `${major}.${minor}.${patch}`;
   if (major < 7) {
     console.error(
-      `Error: HL7 Validator ${versionStr} at ${jarPath} is too old (requires >= 7.0 for FHIR R4 IPS 2.0.1 slicing).\n` +
+      `Error: HL7 Validator ${versionStr} at ${jarPath} is too old (requires >= 7.0 for FHIR R4 profile slicing).\n` +
         "Download the latest validator_cli.jar from https://github.com/hapifhir/org.hl7.fhir.core/releases\n" +
         "and set FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar.",
     );
@@ -426,7 +466,7 @@ function runStage2Definitions(
   const { results, ms } = runValidatorBatch({
     jarPath,
     fhirVersion: manifest.fhirVersion,
-    igs: [manifest.baseIg, resourcesDir],
+    igs: [...baseIgList(manifest), resourcesDir],
     tx: "n/a",
     files: defFiles,
   });
@@ -469,12 +509,14 @@ function runStage3Fixtures(
   let totalMs = 0;
   let failures = 0;
 
+  const igs = [...baseIgList(manifest), resourcesDir];
+
   // 3a. Closed bundle profile offline check for both positive & negative fixtures
   const allFixtureFiles = [...posFiles, ...negFiles];
   const closedRun = runValidatorBatch({
     jarPath,
     fhirVersion: manifest.fhirVersion,
-    igs: [manifest.baseIg, resourcesDir],
+    igs,
     tx: "n/a",
     profile: manifest.closedBundleProfile,
     files: allFixtureFiles,
@@ -513,15 +555,17 @@ function runStage3Fixtures(
     }
   }
 
-  // 3b. Base bundle profile online terminology check (when --tx online)
+  // 3b. Upstream / base FHIR R4 online terminology check (when --tx online)
   let baseOnlineDetail = "";
   if (txMode === "online" && posFiles.length > 0) {
+    const onlineProfile = manifest.baseBundleProfile?.trim() || undefined;
+    const onlineLabel = onlineProfile ? `base ${onlineProfile}` : `base ${formatBaseIgLabel(manifest)}`;
     const onlineRun = runValidatorBatch({
       jarPath,
       fhirVersion: manifest.fhirVersion,
-      igs: [manifest.baseIg, resourcesDir],
+      igs,
       tx: DEFAULT_ONLINE_TX,
-      profile: manifest.baseBundleProfile,
+      profile: onlineProfile,
       files: posFiles,
     });
     totalMs += onlineRun.ms;
@@ -537,17 +581,17 @@ function runStage3Fixtures(
       if (!r || r.errors.length > 0) {
         failures++;
         console.error(
-          `  [FAIL] positive ${basename(f)} (base ${manifest.baseBundleProfile}, tx.fhir.org): ${r ? r.errors.length : "missing"} error(s)`,
+          `  [FAIL] positive ${basename(f)} (${onlineLabel}, tx.fhir.org): ${r ? r.errors.length : "missing"} error(s)`,
         );
         for (const e of (r?.errors ?? []).slice(0, 8)) {
           console.error(`    - ${e.message}${e.expression.length ? ` @ ${e.expression.join(", ")}` : ""}`);
         }
       } else {
         onlinePass++;
-        console.log(`  [PASS] positive ${basename(f)} (base IG, tx.fhir.org): 0 errors, ${r.warnings.length} warnings`);
+        console.log(`  [PASS] positive ${basename(f)} (${onlineLabel}, tx.fhir.org): 0 errors, ${r.warnings.length} warnings`);
       }
     }
-    baseOnlineDetail = `, base IG online ${onlinePass}/${posFiles.length}`;
+    baseOnlineDetail = `, online ${onlinePass}/${posFiles.length}`;
   }
 
   return {
@@ -581,13 +625,25 @@ async function runStage4FromBundle(
   positiveDir: string,
 ): Promise<{ summary: StageSummary; projectedModels: { name: string; model: unknown }[] }> {
   const t0 = performance.now();
+  const fromBundlePath = join(codecDir, "from-bundle.ts");
+  if (!existsSync(fromBundlePath)) {
+    return {
+      summary: {
+        stage: "Stage 4: Strict fromBundle",
+        status: "SKIP",
+        detail: "codec has no from-bundle.ts",
+        ms: Math.round(performance.now() - t0),
+      },
+      projectedModels: [],
+    };
+  }
   const fromBundle = await loadCodecFromBundle(codecDir);
   if (!fromBundle) {
     return {
       summary: {
         stage: "Stage 4: Strict fromBundle",
         status: "SKIP",
-        detail: "no from-bundle.ts exporter found",
+        detail: "no fromBundle export found in from-bundle.ts",
         ms: Math.round(performance.now() - t0),
       },
       projectedModels: [],
@@ -669,6 +725,9 @@ async function runStage5Roundtrip(params: {
   }
 
   const wasmMod = await WebAssembly.compile(new Uint8Array(readFileSync(wasmPath)));
+  const codecInfo = await readCodecInfo(wasmMod);
+  const expectedBundleType = params.manifest.expectedBundleType ?? codecInfo?.bundleType;
+  const igs = [...baseIgList(params.manifest), params.resourcesDir];
   const workDir = mkdtempSync(join(tmpdir(), "shc2-profile-rt-"));
 
   try {
@@ -707,11 +766,19 @@ async function runStage5Roundtrip(params: {
       }
 
       try {
-        validateBundle(bundle);
+        validateBundle(bundle, { preserveOriginalIds: codecInfo?.preserveOriginalIds });
       } catch (err) {
         failures++;
         console.error(
           `  [FAIL] CODEC-ABI validateBundle(${item.name}): ${err instanceof Error ? err.message : String(err)}`,
+        );
+        continue;
+      }
+
+      if (expectedBundleType && bundle.type !== expectedBundleType) {
+        failures++;
+        console.error(
+          `  [FAIL] CODEC-ABI bundleType(${item.name}): expected Bundle.type="${expectedBundleType}", got ${JSON.stringify(bundle.type)}`,
         );
         continue;
       }
@@ -728,7 +795,7 @@ async function runStage5Roundtrip(params: {
       const closedRun = runValidatorBatch({
         jarPath: params.jarPath,
         fhirVersion: params.manifest.fhirVersion,
-        igs: [params.manifest.baseIg, params.resourcesDir],
+        igs,
         tx: "n/a",
         profile: params.manifest.closedBundleProfile,
         files: decodedFiles,
@@ -752,12 +819,14 @@ async function runStage5Roundtrip(params: {
       }
 
       if (params.txMode === "online") {
+        const onlineProfile = params.manifest.baseBundleProfile?.trim() || undefined;
+        const onlineLabel = onlineProfile ? `base ${onlineProfile}` : `base ${formatBaseIgLabel(params.manifest)}`;
         const onlineRun = runValidatorBatch({
           jarPath: params.jarPath,
           fhirVersion: params.manifest.fhirVersion,
-          igs: [params.manifest.baseIg, params.resourcesDir],
+          igs,
           tx: DEFAULT_ONLINE_TX,
-          profile: params.manifest.baseBundleProfile,
+          profile: onlineProfile,
           files: decodedFiles,
         });
         const onlineByPath = new Map<string, FileValidationResult>();
@@ -769,17 +838,17 @@ async function runStage5Roundtrip(params: {
           if (!r || r.errors.length > 0) {
             failures++;
             console.error(
-              `  [FAIL] decoded ${basename(f)} (base IG, tx.fhir.org): ${r ? r.errors.length : "missing"} error(s)`,
+              `  [FAIL] decoded ${basename(f)} (${onlineLabel}, tx.fhir.org): ${r ? r.errors.length : "missing"} error(s)`,
             );
             for (const e of (r?.errors ?? []).slice(0, 5)) {
               console.error(`    - ${e.message}${e.expression.length ? ` @ ${e.expression.join(", ")}` : ""}`);
             }
           } else {
             onlinePass++;
-            console.log(`  [PASS] decoded ${basename(f)} (base IG, tx.fhir.org): 0 errors`);
+            console.log(`  [PASS] decoded ${basename(f)} (${onlineLabel}, tx.fhir.org): 0 errors`);
           }
         }
-        onlineDetail = `, base IG online ${onlinePass}/${decodedFiles.length}`;
+        onlineDetail = `, online ${onlinePass}/${decodedFiles.length}`;
       }
     }
 
@@ -818,7 +887,7 @@ async function main(): Promise<void> {
     const positiveDir = resolve(profilesDir, manifest.positiveDir);
     const negativeDir = resolve(profilesDir, manifest.negativeDir);
 
-    console.log(`=== Codec: ${manifest.codec} (FHIR ${manifest.fhirVersion}, base ${manifest.baseIg}) ===`);
+    console.log(`=== Codec: ${manifest.codec} (FHIR ${manifest.fhirVersion}, base ${formatBaseIgLabel(manifest)}) ===`);
     const summaries: StageSummary[] = [];
 
     // Stage 1: SUSHI compile
@@ -897,4 +966,6 @@ function printSummaries(summaries: StageSummary[]): void {
   console.log("");
 }
 
-await main();
+if (import.meta.main) {
+  await main();
+}

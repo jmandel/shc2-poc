@@ -3,7 +3,7 @@
   "$id": "https://lab.smarthealth.cards/codecs/bp-smbp/model.schema.json",
   "$comment": "Derived from codecs/bp-smbp/model.d.ts by tools/gen-schema.ts. Do not edit by hand; model.d.ts is normative.",
   "title": "bp-smbp model",
-  "description": "Root input model for a `bp-smbp` card: a strictly chronological home / self-measured blood pressure log (`1..=512` readings) with optional patient demographics, validated home cuff metadata, target blood pressure, measurement protocol defaults, and an optional embedded SMART Health Link.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`) containing `Patient` (`resource:0`), optional `Device` (`resource:1`), optional target `Goal` (`bp-target`), deterministic `codec-derived` summary `Observation` resources (overall average, optional 7-day recent average, optional AM/PM averages, ACC/AHA 2017 category), and one blood pressure panel `Observation` (`LOINC#85354-9`) per entry in `readings`.",
+  "description": "Root input model for a `bp-smbp` card: a strictly chronological home / self-measured blood pressure log (`1..=512` readings) with optional Bundle metadata (`identifier`, `timestamp`), patient demographics, validated home cuff metadata, target blood pressure, measurement protocol defaults, and an optional embedded SMART Health Link.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`, profile `shc2-bp-smbp-bundle`) containing `Patient` (`resource:0`), optional `Device` (`resource:1`), optional target `Goal` (`bp-target`), deterministic `codec-derived` summary `Observation` resources (overall average, optional 7-day recent average, optional AM/PM averages, ACC/AHA 2017 category), and one self-measured blood pressure `Observation` (`LOINC#85354-9`) per entry in `readings`.",
   "$ref": "#/$defs/BpSmbpRecord",
   "$defs": {
     "AdministrativeGender": {
@@ -91,99 +91,6 @@
         }
       ]
     },
-    "BpDevice": {
-      "title": "Validated home blood pressure monitor metadata mapped to FHIR R4 `Device` at `resource:1` (with HL7 PHD STU2.0.1 `Device.type = urn:iso:std:iso:11073:10101|528391` *\"Blood pressure monitor\"*) and referenced by `Observation.device` on every individual reading",
-      "description": "Validated home blood pressure monitor metadata mapped to FHIR R4 `Device` at `resource:1` (with HL7 PHD STU2.0.1 `Device.type = urn:iso:std:iso:11073:10101|528391` *\"Blood pressure monitor\"*) and referenced by `Observation.device` on every individual reading.",
-      "type": "object",
-      "properties": {
-        "name": {
-          "title": "User-facing device name (`Device.deviceName[0].name`, `type: \"user-friendly-name\"`), `1..=80` UTF-8 bytes, no ASCII control characters",
-          "description": "User-facing device name (`Device.deviceName[0].name`, `type: \"user-friendly-name\"`), `1..=80` UTF-8 bytes, no ASCII control characters.",
-          "examples": [
-            "Omron Platinum BP5450"
-          ],
-          "type": "string",
-          "maxLength": 80
-        },
-        "manufacturer": {
-          "title": "Optional device manufacturer (`Device.manufacturer`), `1..=64` UTF-8 bytes, no ASCII control characters",
-          "description": "Optional device manufacturer (`Device.manufacturer`), `1..=64` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.",
-          "examples": [
-            "OMRON Healthcare"
-          ],
-          "type": "string",
-          "maxLength": 64
-        },
-        "modelNumber": {
-          "title": "Optional manufacturer model identifier (`Device.modelNumber`), `1..=64` UTF-8 bytes, no ASCII control characters",
-          "description": "Optional manufacturer model identifier (`Device.modelNumber`), `1..=64` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.",
-          "examples": [
-            "BP5450"
-          ],
-          "type": "string",
-          "maxLength": 64
-        },
-        "serialNumber": {
-          "title": "Optional device serial number (`Device.serialNumber`), `1..=64` UTF-8 bytes, no ASCII control characters",
-          "description": "Optional device serial number (`Device.serialNumber`), `1..=64` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.",
-          "examples": [
-            "202509014829LF"
-          ],
-          "type": "string",
-          "maxLength": 64
-        },
-        "udiCarrier": {
-          "title": "Optional human-readable Unique Device Identifier (`Device.udiCarrier[0].carrierHRF`), `1..=128` UTF-8 bytes, no ASCII control characters",
-          "description": "Optional human-readable Unique Device Identifier (`Device.udiCarrier[0].carrierHRF`), `1..=128` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.",
-          "examples": [
-            "(01)00073796265453(21)202509014829LF"
-          ],
-          "type": "string",
-          "maxLength": 128
-        }
-      },
-      "required": [
-        "name"
-      ],
-      "additionalProperties": false
-    },
-    "BpPatient": {
-      "title": "Optional patient demographics mapped to FHIR R4 `Patient` at `resource:0`",
-      "description": "Optional patient demographics mapped to FHIR R4 `Patient` at `resource:0`. When `BpSmbpRecord.patient` is supplied, at least one field MUST be present.",
-      "type": "object",
-      "properties": {
-        "family": {
-          "title": "Patient family (last) name (`Patient.name[0].family`), `1..=64` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
-          "description": "Patient family (last) name (`Patient.name[0].family`), `1..=64` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded.",
-          "examples": [
-            "Patel"
-          ],
-          "type": "string",
-          "maxLength": 64
-        },
-        "given": {
-          "title": "Patient given (first/middle) names (`Patient.name[0].given`), `1..=4` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters (`< 0x20` or `0x7F`)",
-          "description": "Patient given (first/middle) names (`Patient.name[0].given`), `1..=4` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded (empty array `[]` is rejected).",
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "minItems": 1,
-          "maxItems": 4
-        },
-        "birthDate": {
-          "title": "Patient date of birth (`Patient.birthDate`) as an ISO calendar date `YYYY-MM-DD` in `1900-01-01..=2099-12-31`",
-          "description": "Patient date of birth (`Patient.birthDate`) as an ISO calendar date `YYYY-MM-DD` in `1900-01-01..=2099-12-31`. Omitted: not recorded.",
-          "$ref": "#/$defs/IsoDate"
-        },
-        "gender": {
-          "title": "Patient administrative gender (`Patient.gender`, `http://hl7.org/fhir/administrative-gender`)",
-          "description": "Patient administrative gender (`Patient.gender`, `http://hl7.org/fhir/administrative-gender`). Omitted: not recorded.",
-          "$ref": "#/$defs/AdministrativeGender"
-        }
-      },
-      "additionalProperties": false
-    },
     "BpPosture": {
       "title": "Patient body position during blood pressure measurement mapped to SNOMED CT (`http://snomed.info/sct`) inside `Observation.component` (`code: http://loinc.org|8361-8`)",
       "description": "Patient body position during blood pressure measurement mapped to SNOMED CT (`http://snomed.info/sct`) inside `Observation.component` (`code: http://loinc.org|8361-8`). Fields accepting `BpPosture` also accept a `CodeableConcept` escape for alternate postures (e.g., left-lateral recumbent, semi-recumbent, Fowler's, or free-text).",
@@ -207,13 +114,13 @@
       ]
     },
     "BpReading": {
-      "title": "One self-measured home blood pressure reading mapped to a FHIR R4 `Observation` (`id: \"bp-<i>\"`, `status: \"final\"`, `category: vital-signs`, `code: http://loinc.org|85354-9` *\"Blood pressure panel with all children optional\"*)",
-      "description": "One self-measured home blood pressure reading mapped to a FHIR R4 `Observation` (`id: \"bp-<i>\"`, `status: \"final\"`, `category: vital-signs`, `code: http://loinc.org|85354-9` *\"Blood pressure panel with all children optional\"*).",
+      "title": "One self-measured home blood pressure reading mapped to a FHIR R4 `Observation` (`id: \"bp-<i>\"`, profile `shc2-bp-smbp-reading`, derived from CardX HTN `self-measured-bp`, `status: \"final\"`, `category: vital-signs`, `code: http://loinc.org|85354-9` *\"Blood pressure panel with all children optional\"*)",
+      "description": "One self-measured home blood pressure reading mapped to a FHIR R4 `Observation` (`id: \"bp-<i>\"`, profile `shc2-bp-smbp-reading`, derived from CardX HTN `self-measured-bp`, `status: \"final\"`, `category: vital-signs`, `code: http://loinc.org|85354-9` *\"Blood pressure panel with all children optional\"*).",
       "type": "object",
       "properties": {
         "time": {
-          "title": "Local ISO 8601 observation timestamp (`Observation.effectiveDateTime`) formatted as `YYYY-MM-DDTHH:MM±HH:MM` in `1970-01-01T00:00..=2099-12-31T23:59`, ending with the parent record's `utcOffset`",
-          "description": "Local ISO 8601 observation timestamp (`Observation.effectiveDateTime`) formatted as `YYYY-MM-DDTHH:MM±HH:MM` in `1970-01-01T00:00..=2099-12-31T23:59`, ending with the parent record's `utcOffset`.",
+          "title": "Local ISO 8601 observation timestamp (`Observation.effectiveDateTime`) formatted as `YYYY-MM-DDTHH:MM±HH:MM` (or `YYYY-MM-DDTHH:MM:00±HH:MM`) in `1970-01-01T00:00..=2099-12-31T23:59`, ending with the parent record's `utcOffset`",
+          "description": "Local ISO 8601 observation timestamp (`Observation.effectiveDateTime`) formatted as `YYYY-MM-DDTHH:MM±HH:MM` (or `YYYY-MM-DDTHH:MM:00±HH:MM`) in `1970-01-01T00:00..=2099-12-31T23:59`, ending with the parent record's `utcOffset`. Emitted in decoded FHIR JSON with explicit `:00` seconds (`YYYY-MM-DDTHH:MM:00±HH:MM`).",
           "$ref": "#/$defs/BpTimestamp"
         },
         "systolicMmHg": {
@@ -308,23 +215,33 @@
       "additionalProperties": false
     },
     "BpSmbpRecord": {
-      "title": "Root input model for a `bp-smbp` card: a strictly chronological home / self-measured blood pressure log (`1..=512` readings) with optional patient demographics, validated home cuff metadata, target blood pressure, measurement protocol defaults, and an optional embedded SMART Health Link",
-      "description": "Root input model for a `bp-smbp` card: a strictly chronological home / self-measured blood pressure log (`1..=512` readings) with optional patient demographics, validated home cuff metadata, target blood pressure, measurement protocol defaults, and an optional embedded SMART Health Link.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`) containing `Patient` (`resource:0`), optional `Device` (`resource:1`), optional target `Goal` (`bp-target`), deterministic `codec-derived` summary `Observation` resources (overall average, optional 7-day recent average, optional AM/PM averages, ACC/AHA 2017 category), and one blood pressure panel `Observation` (`LOINC#85354-9`) per entry in `readings`.",
+      "title": "Root input model for a `bp-smbp` card: a strictly chronological home / self-measured blood pressure log (`1..=512` readings) with optional Bundle metadata (`identifier`, `timestamp`), patient demographics, validated home cuff metadata, target blood pressure, measurement protocol defaults, and an optional embedded SMART Health Link",
+      "description": "Root input model for a `bp-smbp` card: a strictly chronological home / self-measured blood pressure log (`1..=512` readings) with optional Bundle metadata (`identifier`, `timestamp`), patient demographics, validated home cuff metadata, target blood pressure, measurement protocol defaults, and an optional embedded SMART Health Link.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`, profile `shc2-bp-smbp-bundle`) containing `Patient` (`resource:0`), optional `Device` (`resource:1`), optional target `Goal` (`bp-target`), deterministic `codec-derived` summary `Observation` resources (overall average, optional 7-day recent average, optional AM/PM averages, ACC/AHA 2017 category), and one self-measured blood pressure `Observation` (`LOINC#85354-9`) per entry in `readings`.",
       "type": "object",
       "properties": {
+        "identifier": {
+          "title": "Optional FHIR R4 collection `Bundle.identifier`",
+          "description": "Optional FHIR R4 collection `Bundle.identifier`. Omitted: `Bundle.identifier` is omitted.",
+          "$ref": "#/$defs/Identifier"
+        },
+        "timestamp": {
+          "title": "Optional FHIR R4 collection `Bundle.timestamp` as an RFC 3339 `instant` (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)`)",
+          "description": "Optional FHIR R4 collection `Bundle.timestamp` as an RFC 3339 `instant` (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)`). Omitted: `Bundle.timestamp` is omitted.",
+          "$ref": "#/$defs/FhirInstant"
+        },
         "patient": {
-          "title": "Optional patient demographics (`Patient` at `resource:0`)",
-          "description": "Optional patient demographics (`Patient` at `resource:0`). Omitted: emits a bare `{\"resourceType\":\"Patient\",\"id\":\"0\"}`. Cross-field rule: if provided, MUST NOT be empty (at least one of `family`, `given`, `birthDate`, or `gender` MUST be present).",
-          "$ref": "#/$defs/BpPatient"
+          "title": "Optional patient demographics (`Patient` at `resource:0`, profile `shc2-bp-smbp-patient`)",
+          "description": "Optional patient demographics (`Patient` at `resource:0`, profile `shc2-bp-smbp-patient`). Omitted: emits a minimal `Patient` at `resource:0`. Cross-field rule: if provided, MUST NOT be empty (at least one of `name`, `birthDate`, `gender`, or `identifier` MUST be present).",
+          "$ref": "#/$defs/Patient"
         },
         "device": {
-          "title": "Optional validated home blood pressure monitor metadata (`Device` at `resource:1`, referenced by `Observation.device` on every individual BP reading)",
-          "description": "Optional validated home blood pressure monitor metadata (`Device` at `resource:1`, referenced by `Observation.device` on every individual BP reading). Omitted: no `Device` resource is emitted and `Observation.device` is omitted.",
-          "$ref": "#/$defs/BpDevice"
+          "title": "Optional validated home blood pressure monitor metadata (`Device` at `resource:1`, profile `shc2-bp-smbp-device`, referenced by `Observation.device` on every individual BP reading)",
+          "description": "Optional validated home blood pressure monitor metadata (`Device` at `resource:1`, profile `shc2-bp-smbp-device`, referenced by `Observation.device` on every individual BP reading). Omitted: no `Device` resource is emitted and `Observation.device` is omitted.",
+          "$ref": "#/$defs/Device"
         },
         "targetBp": {
-          "title": "Optional clinician-prescribed target home blood pressure (`Goal` with `id: \"bp-target\"`, `lifecycleStatus: \"active\"`, and `< systolicMmHg` / `< diastolicMmHg` targets)",
-          "description": "Optional clinician-prescribed target home blood pressure (`Goal` with `id: \"bp-target\"`, `lifecycleStatus: \"active\"`, and `< systolicMmHg` / `< diastolicMmHg` targets). Omitted: no `Goal` resource is emitted.",
+          "title": "Optional clinician-prescribed target home blood pressure (`Goal` with `id: \"bp-target\"`, profile `shc2-bp-smbp-goal`, `lifecycleStatus: \"active\"`, and `< systolicMmHg` / `< diastolicMmHg` targets)",
+          "description": "Optional clinician-prescribed target home blood pressure (`Goal` with `id: \"bp-target\"`, profile `shc2-bp-smbp-goal`, `lifecycleStatus: \"active\"`, and `< systolicMmHg` / `< diastolicMmHg` targets). Omitted: no `Goal` resource is emitted.",
           "$ref": "#/$defs/BpTarget"
         },
         "defaultArm": {
@@ -370,7 +287,7 @@
         },
         "readings": {
           "title": "Chronological home blood pressure readings (`1..=512` entries)",
-          "description": "Chronological home blood pressure readings (`1..=512` entries). Each entry emits one FHIR R4 `Observation` (`id: \"bp-<i>\"`, `LOINC#85354-9`, `category: vital-signs`) and contributes to the `codec-derived` summary Observations. Cross-field rules: - Timestamps MUST be strictly increasing (`readings[i].time > readings[i - 1].time`). - Every timestamp MUST end with `utcOffset`. - Every reading MUST satisfy `diastolicMmHg < systolicMmHg`.",
+          "description": "Chronological home blood pressure readings (`1..=512` entries). Each entry emits one FHIR R4 `Observation` (`id: \"bp-<i>\"`, profile `shc2-bp-smbp-reading`, `LOINC#85354-9`, `category: vital-signs`) and contributes to the `codec-derived` summary Observations. Cross-field rules: - Timestamps MUST be strictly increasing (`readings[i].time > readings[i - 1].time`). - Every timestamp MUST end with `utcOffset`. - Every reading MUST satisfy `diastolicMmHg < systolicMmHg`.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/BpReading"
@@ -391,8 +308,8 @@
       "additionalProperties": false
     },
     "BpTarget": {
-      "title": "Clinician-prescribed target home blood pressure thresholds mapped to a FHIR R4 `Goal` (`id: \"bp-target\"`, `lifecycleStatus: \"active\"`) with `< systolicMmHg` (`LOINC#8480-6`) and `< diastolicMmHg` (`LOINC#8462-4`) quantity targets",
-      "description": "Clinician-prescribed target home blood pressure thresholds mapped to a FHIR R4 `Goal` (`id: \"bp-target\"`, `lifecycleStatus: \"active\"`) with `< systolicMmHg` (`LOINC#8480-6`) and `< diastolicMmHg` (`LOINC#8462-4`) quantity targets.",
+      "title": "Clinician-prescribed target home blood pressure thresholds mapped to a FHIR R4 `Goal` (`id: \"bp-target\"`, profile `shc2-bp-smbp-goal`, `lifecycleStatus: \"active\"`) with `< systolicMmHg` (`LOINC#8480-6`) and `< diastolicMmHg` (`LOINC#8462-4`) quantity targets",
+      "description": "Clinician-prescribed target home blood pressure thresholds mapped to a FHIR R4 `Goal` (`id: \"bp-target\"`, profile `shc2-bp-smbp-goal`, `lifecycleStatus: \"active\"`) with `< systolicMmHg` (`LOINC#8480-6`) and `< diastolicMmHg` (`LOINC#8462-4`) quantity targets.",
       "type": "object",
       "properties": {
         "systolicMmHg": {
@@ -425,13 +342,14 @@
       "additionalProperties": false
     },
     "BpTimestamp": {
-      "title": "Local ISO 8601 minute-precision timestamp `YYYY-MM-DDTHH:MM±HH:MM` (exact 22 ASCII bytes) in `1970-01-01T00:00..=2099-12-31T23:59`",
-      "description": "Local ISO 8601 minute-precision timestamp `YYYY-MM-DDTHH:MM±HH:MM` (exact 22 ASCII bytes) in `1970-01-01T00:00..=2099-12-31T23:59`.",
+      "title": "Local ISO 8601 minute-precision timestamp `YYYY-MM-DDTHH:MM±HH:MM` (22 ASCII bytes) or with explicit `:00` seconds `YYYY-MM-DDTHH:MM:00±HH:MM` (25 ASCII bytes) in `1970-01-01T00:00..=2099-12-31T23:59`",
+      "description": "Local ISO 8601 minute-precision timestamp `YYYY-MM-DDTHH:MM±HH:MM` (22 ASCII bytes) or with explicit `:00` seconds `YYYY-MM-DDTHH:MM:00±HH:MM` (25 ASCII bytes) in `1970-01-01T00:00..=2099-12-31T23:59`.",
       "examples": [
-        "2026-04-01T07:15-05:00"
+        "2026-04-01T07:15-05:00",
+        "2026-04-01T07:15:00-05:00"
       ],
       "type": "string",
-      "maxLength": 22
+      "maxLength": 25
     },
     "CodeableConcept": {
       "title": "Standard FHIR R4 `CodeableConcept` escape hatch accepted on all 3 clinical BP measurement fields (`defaultArm`/`arm`, `defaultPosture`/`posture`, `defaultCuffSize`/`cuffSize`) when a body site, body position, or cuff size falls outside the compact built-in keyword table",
@@ -495,6 +413,169 @@
       },
       "additionalProperties": false
     },
+    "Device": {
+      "title": "Validated home blood pressure monitor metadata mapped 1:1 to FHIR R4 `Device` at `resource:1` (profile `shc2-bp-smbp-device`, with ISO/IEEE 11073-10101 `Device.type = urn:iso:std:iso:11073:10101|528391` display `\"MDC_DEV_SPEC_PROFILE_BP\"`, text `\"Blood pressure monitor\"`) and referenced by `Observation.device` on every individual reading",
+      "description": "Validated home blood pressure monitor metadata mapped 1:1 to FHIR R4 `Device` at `resource:1` (profile `shc2-bp-smbp-device`, with ISO/IEEE 11073-10101 `Device.type = urn:iso:std:iso:11073:10101|528391` display `\"MDC_DEV_SPEC_PROFILE_BP\"`, text `\"Blood pressure monitor\"`) and referenced by `Observation.device` on every individual reading.",
+      "type": "object",
+      "properties": {
+        "deviceName": {
+          "title": "User-facing device name (`Device.deviceName`, exactly 1 entry, emitted with `type: \"user-friendly-name\"`)",
+          "description": "User-facing device name (`Device.deviceName`, exactly 1 entry, emitted with `type: \"user-friendly-name\"`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DeviceName"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "manufacturer": {
+          "title": "Optional device manufacturer (`Device.manufacturer`), `1..=64` UTF-8 bytes, no ASCII control characters",
+          "description": "Optional device manufacturer (`Device.manufacturer`), `1..=64` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.",
+          "examples": [
+            "OMRON Healthcare"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "modelNumber": {
+          "title": "Optional manufacturer model identifier (`Device.modelNumber`), `1..=64` UTF-8 bytes, no ASCII control characters",
+          "description": "Optional manufacturer model identifier (`Device.modelNumber`), `1..=64` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.",
+          "examples": [
+            "BP5450"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "serialNumber": {
+          "title": "Optional device serial number (`Device.serialNumber`), `1..=64` UTF-8 bytes, no ASCII control characters",
+          "description": "Optional device serial number (`Device.serialNumber`), `1..=64` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.",
+          "examples": [
+            "202509014829LF"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "udiCarrier": {
+          "title": "Optional Unique Device Identifier (`Device.udiCarrier`, exactly 1 entry when present)",
+          "description": "Optional Unique Device Identifier (`Device.udiCarrier`, exactly 1 entry when present).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DeviceUdiCarrier"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "deviceName"
+      ],
+      "additionalProperties": false
+    },
+    "DeviceName": {
+      "title": "FHIR R4 `Device.deviceName` entry mapped to `Device.deviceName[0]` (`type: \"user-friendly-name\"`)",
+      "description": "FHIR R4 `Device.deviceName` entry mapped to `Device.deviceName[0]` (`type: \"user-friendly-name\"`).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "title": "User-facing device name (`Device.deviceName[0].name`), `1..=80` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
+          "description": "User-facing device name (`Device.deviceName[0].name`), `1..=80` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`).",
+          "examples": [
+            "Omron Platinum BP5450"
+          ],
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "DeviceUdiCarrier": {
+      "title": "FHIR R4 `Device.udiCarrier` entry mapped to `Device.udiCarrier[0]`",
+      "description": "FHIR R4 `Device.udiCarrier` entry mapped to `Device.udiCarrier[0]`.",
+      "type": "object",
+      "properties": {
+        "carrierHRF": {
+          "title": "Human-readable Unique Device Identifier (`Device.udiCarrier[0].carrierHRF`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
+          "description": "Human-readable Unique Device Identifier (`Device.udiCarrier[0].carrierHRF`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`).",
+          "examples": [
+            "(01)00073796265453(21)202509014829LF"
+          ],
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "carrierHRF"
+      ],
+      "additionalProperties": false
+    },
+    "FhirInstant": {
+      "title": "FHIR R4 `instant` (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)`, `20..=64` ASCII bytes) in `1900-01-01..=2099-12-31`",
+      "description": "FHIR R4 `instant` (`YYYY-MM-DDTHH:MM:SS(.frac)?(Z|±HH:MM)`, `20..=64` ASCII bytes) in `1900-01-01..=2099-12-31`.",
+      "examples": [
+        "2026-04-07T19:30:00-05:00"
+      ],
+      "type": "string",
+      "maxLength": 64
+    },
+    "HumanName": {
+      "title": "Standard FHIR R4 `HumanName` carried in `Patient.name[0]`",
+      "description": "Standard FHIR R4 `HumanName` carried in `Patient.name[0]`. Cross-field rule: at least one of `family` or `given` MUST be present.",
+      "type": "object",
+      "properties": {
+        "family": {
+          "title": "Patient family (last) name (`Patient.name[0].family`), `1..=64` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
+          "description": "Patient family (last) name (`Patient.name[0].family`), `1..=64` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded.",
+          "examples": [
+            "Patel"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "given": {
+          "title": "Patient given (first/middle) names (`Patient.name[0].given`), `1..=4` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters (`< 0x20` or `0x7F`)",
+          "description": "Patient given (first/middle) names (`Patient.name[0].given`), `1..=4` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded (empty array `[]` is rejected).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        }
+      },
+      "additionalProperties": false
+    },
+    "Identifier": {
+      "title": "Standard FHIR R4 `Identifier` carried on `Bundle.identifier` or `Patient.identifier[0]`",
+      "description": "Standard FHIR R4 `Identifier` carried on `Bundle.identifier` or `Patient.identifier[0]`.",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "Optional identifier namespace URI (`Identifier.system`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
+          "description": "Optional identifier namespace URI (`Identifier.system`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded.",
+          "examples": [
+            "urn:ietf:rfc:3986"
+          ],
+          "type": "string",
+          "maxLength": 128
+        },
+        "value": {
+          "title": "Identifier value (`Identifier.value`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
+          "description": "Identifier value (`Identifier.value`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`).",
+          "examples": [
+            "MRN-88214"
+          ],
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false
+    },
     "IsoDate": {
       "title": "ISO 8601 calendar date `YYYY-MM-DD` (exact 10 ASCII bytes) in `1900-01-01..=2099-12-31`",
       "description": "ISO 8601 calendar date `YYYY-MM-DD` (exact 10 ASCII bytes) in `1900-01-01..=2099-12-31`.",
@@ -503,6 +584,44 @@
       ],
       "type": "string",
       "maxLength": 10
+    },
+    "Patient": {
+      "title": "Optional patient demographics mapped 1:1 to FHIR R4 `Patient` at `resource:0` (profile `shc2-bp-smbp-patient`)",
+      "description": "Optional patient demographics mapped 1:1 to FHIR R4 `Patient` at `resource:0` (profile `shc2-bp-smbp-patient`). When `BpSmbpRecord.patient` is supplied, at least one field MUST be present.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "title": "Optional patient name (`Patient.name`, exactly 1 `HumanName` entry when present)",
+          "description": "Optional patient name (`Patient.name`, exactly 1 `HumanName` entry when present).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HumanName"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "birthDate": {
+          "title": "Patient date of birth (`Patient.birthDate`) as an ISO calendar date `YYYY-MM-DD` in `1900-01-01..=2099-12-31`",
+          "description": "Patient date of birth (`Patient.birthDate`) as an ISO calendar date `YYYY-MM-DD` in `1900-01-01..=2099-12-31`. Omitted: not recorded.",
+          "$ref": "#/$defs/IsoDate"
+        },
+        "gender": {
+          "title": "Patient administrative gender (`Patient.gender`, `http://hl7.org/fhir/administrative-gender`)",
+          "description": "Patient administrative gender (`Patient.gender`, `http://hl7.org/fhir/administrative-gender`). Omitted: not recorded.",
+          "$ref": "#/$defs/AdministrativeGender"
+        },
+        "identifier": {
+          "title": "Optional patient identifier (`Patient.identifier`, exactly 1 `Identifier` entry when present, e.g., medical record number)",
+          "description": "Optional patient identifier (`Patient.identifier`, exactly 1 `Identifier` entry when present, e.g., medical record number).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Identifier"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "additionalProperties": false
     },
     "ShLink": {
       "title": "Embedded SMART Health Link payload carried alongside the home BP record in card contents (`{\"bundle\": <Bundle>, \"shlink\": <ShLink>}`) to reference a fuller remote clinical record",

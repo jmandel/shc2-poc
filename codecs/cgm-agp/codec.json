@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/cgm-agp/cgm-agp.wasm",
-  "sha256": "7e24a33c5b4ab376636421e9193d4d658df28b8f200bc7a59150e682f1e76e43",
-  "wasmBytes": 63962,
-  "brotliBytes": 28854,
+  "sha256": "186b18a2782607a4f8c7d66bf36498508f7eb01287a55acb26adf3fb13568763",
+  "wasmBytes": 77689,
+  "brotliBytes": 32752,
   "exports": [
     "memory",
     "shc_alloc",
@@ -27,6 +27,7 @@
     "bundleType": "collection",
     "canonical": true,
     "profileHints": [
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle",
       "http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-summary"
     ],
     "maxMemoryPages": 512,

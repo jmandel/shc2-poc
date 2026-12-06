@@ -249,7 +249,7 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
     const cgmProfiled = {
       resourceType: "Bundle",
       type: "collection",
-      entry: [{ resource: { resourceType: "Observation", meta: { profile: ["http://hl7.org/uv/cgm/StructureDefinition/cgm-summary"] } } }],
+      entry: [{ resource: { resourceType: "Observation", meta: { profile: ["http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-summary"] } } }],
     };
     expect(resolvePlugins(cgmProfiled)[0]).toMatchObject({ id: "cgm-agp", priority: 100 });
 

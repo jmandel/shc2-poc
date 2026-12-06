@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["core", "wasm"]
+default-members = ["core"]
 
 [profile.release]
 panic = "abort"

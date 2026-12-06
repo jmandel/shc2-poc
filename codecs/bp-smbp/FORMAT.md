@@ -56,20 +56,23 @@ Strings are pushed and pulled sequentially in exact canonical order (every text 
 1. `defaultArm` custom `CodeableConcept` strings — when `default_arm == 3`.
 2. `defaultPosture` custom `CodeableConcept` strings — when `default_posture == 7`.
 3. `defaultCuffSize` custom `CodeableConcept` strings — when `default_cuff == 7`.
-4. `patient.family` — when `has_patient` and `has_family` (`1..=64` B).
-5. `patient.given[0..ngiven]` — when `has_patient` (`0..=4` strings, each `1..=64` B).
-6. `device.name` — when `has_device` (`1..=80` B).
-7. `device.manufacturer` — when `has_device` and `has_manufacturer` (`1..=64` B).
-8. `device.modelNumber` — when `has_device` and `has_model` (`1..=64` B).
-9. `device.serialNumber` — when `has_device` and `has_serial` (`1..=64` B).
-10. `device.udiCarrier` — when `has_device` and `has_udi` (`1..=128` B).
-11. `shlink.url` body — when `has_shlink`: if `is_https` is set, the suffix after `"https://"` (`1..=504` B); otherwise the full URL (`1..=512` B; a literal `"https://"` prefix with `is_https == 0` returns `MALFORMED`).
-12. `shlink.flag` — when `has_shlink`, `has_flag` is set, and `flag_kind == 3` (`1..=16` B; `"L"`, `"P"`, and `"LP"` return `MALFORMED`).
-13. `shlink.label` — when `has_shlink` and `has_label` is set (`1..=80` B).
-14. Sparse `any_arm` override custom `CodeableConcept` strings — in chronological order for each override with wire code `3`.
-15. Sparse `any_posture` override custom `CodeableConcept` strings — in chronological order for each override with wire code `3`.
-16. Sparse `any_cuff` override custom `CodeableConcept` strings — in chronological order for each override with wire code `7`.
-17. `readings[idx].note` — in chronological order for each entry listed in the sparse `any_notes` section (`1..=160` B each).
+4. `identifier.system` (optional, `1..=128` B) and `identifier.value` (`1..=128` B) — when `has_identifier`.
+5. `timestamp` (`20..=64` B valid FHIR R4 `instant`) — when `has_timestamp`.
+6. `patient.name[0].family` — when `has_patient` and `has_family` (`1..=64` B).
+7. `patient.name[0].given[0..ngiven]` — when `has_patient` (`0..=4` strings, each `1..=64` B).
+8. `patient.identifier[0].system` (optional, `1..=128` B) and `patient.identifier[0].value` (`1..=128` B) — when `has_patient` and `has_pat_identifier`.
+9. `device.deviceName[0].name` — when `has_device` (`1..=80` B).
+10. `device.manufacturer` — when `has_device` and `has_manufacturer` (`1..=64` B).
+11. `device.modelNumber` — when `has_device` and `has_model` (`1..=64` B).
+12. `device.serialNumber` — when `has_device` and `has_serial` (`1..=64` B).
+13. `device.udiCarrier[0].carrierHRF` — when `has_device` and `has_udi` (`1..=128` B).
+14. `shlink.url` body — when `has_shlink`: if `is_https` is set, the suffix after `"https://"` (`1..=504` B); otherwise the full URL (`1..=512` B; a literal `"https://"` prefix with `is_https == 0` returns `MALFORMED`).
+15. `shlink.flag` — when `has_shlink`, `has_flag` is set, and `flag_kind == 3` (`1..=16` B; `"L"`, `"P"`, and `"LP"` return `MALFORMED`).
+16. `shlink.label` — when `has_shlink` and `has_label` is set (`1..=80` B).
+17. Sparse `any_arm` override custom `CodeableConcept` strings — in chronological order for each override with wire code `3`.
+18. Sparse `any_posture` override custom `CodeableConcept` strings — in chronological order for each override with wire code `3`.
+19. Sparse `any_cuff` override custom `CodeableConcept` strings — in chronological order for each override with wire code `7`.
+20. `readings[idx].note` — in chronological order for each entry listed in the sparse `any_notes` section (`1..=160` B each).
 
 Each custom `CodeableConcept` escape packs `ncodings` (`3` bits, `0..=4`), `has_text` (`1` bit; `ncodings == 0 && !has_text` returns `MALFORMED`), then for each coding `3` presence bits `(has_system, has_code, has_display)` (at least one must be `1`) with present strings pushed to `strpool` (`system` `1..=128` B, `code` `1..=64` B, `display` `1..=128` B), followed by `text` (`1..=240` B) in `strpool` when `has_text == 1`.
 
@@ -79,7 +82,9 @@ Each custom `CodeableConcept` escape packs `ncodings` (`3` bits, `0..=4`), `has_
 
 ### 4.1 Top-Level Header
 
-1. **Header flags (`19` bits):**
+1. **Header flags (`21` bits):**
+   - `has_identifier` (`1` bit)
+   - `has_timestamp` (`1` bit)
    - `has_patient` (`1` bit)
    - `has_device` (`1` bit)
    - `has_target` (`1` bit)
@@ -93,10 +98,11 @@ Each custom `CodeableConcept` escape packs `ncodings` (`3` bits, `0..=4`), `has_
    - `any_cuff` (`1` bit: at least one reading differs from `default_cuff`)
    - `any_irreg` (`1` bit: at least one reading has `irregularPulse = true`)
    - `any_notes` (`1` bit: at least one reading has a `note`)
-2. **`utc_offset_enc` (`11` bits) + optional default escapes:** `utc_offset_min + 720`, valid range `0..=1560`. Followed immediately by `CodeableConcept` escape payloads for `default_arm == 3`, `default_posture == 7`, and `default_cuff == 7` in that order.
+2. **`utc_offset_enc` (`11` bits) + optional default escapes & Bundle metadata:** `utc_offset_min + 720`, valid range `0..=1560`. Followed immediately by `CodeableConcept` escape payloads for `default_arm == 3`, `default_posture == 7`, and `default_cuff == 7` in that order. When `has_identifier == 1`: `has_ident_system` (`1` bit), with optional `system` and required `value` in `strpool`. When `has_timestamp == 1`: `timestamp` string in `strpool`.
 3. **Optional Patient (`has_patient == 1`):**
-   - `has_family` (`1` bit), `ngiven` (`3` bits, `0..=4`), `has_birth_date` (`1` bit), `gender` (`3` bits: `0` = none, `1` = `male`, `2` = `female`, `3` = `other`, `4` = `unknown`, `5..=7` = `MALFORMED`). At least one field must be present.
+   - `has_family` (`1` bit), `ngiven` (`3` bits, `0..=4`), `has_birth_date` (`1` bit), `gender` (`3` bits: `0` = none, `1` = `male`, `2` = `female`, `3` = `other`, `4` = `unknown`, `5..=7` = `MALFORMED`), `has_pat_identifier` (`1` bit). At least one field must be present.
    - If `has_birth_date == 1`: `birth_day` (`17` bits, `0..=73048` days since `1900-01-01`).
+   - If `has_pat_identifier == 1`: `has_pat_ident_system` (`1` bit), with optional `system` and required `value` in `strpool`.
 4. **Optional Device (`has_device == 1`):**
    - `has_manufacturer` (`1` bit), `has_model` (`1` bit), `has_serial` (`1` bit), `has_udi` (`1` bit).
 5. **Optional Target BP (`has_target == 1`):**

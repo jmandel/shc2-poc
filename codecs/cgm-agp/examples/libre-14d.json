@@ -1,14 +1,28 @@
 {
   "patient": {
-    "family": "Vance",
-    "given": [
-      "Elena"
+    "name": [
+      {
+        "family": "Vance",
+        "given": [
+          "Elena"
+        ]
+      }
     ],
     "birthDate": "1984-06-15"
   },
   "device": {
-    "name": "FreeStyle Libre Sensor 0G24Y2AUU",
-    "serialNumber": "0G24Y2AUU"
+    "identifier": [
+      {
+        "system": "https://abbott.example/devices",
+        "value": "0G24Y2AUU"
+      }
+    ],
+    "serialNumber": "0G24Y2AUU",
+    "deviceName": [
+      {
+        "name": "FreeStyle Libre Sensor 0G24Y2AUU"
+      }
+    ]
   },
   "utcOffset": "-05:00",
   "timePrecision": "minute",
