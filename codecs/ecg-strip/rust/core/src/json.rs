@@ -2,16 +2,6 @@
 
 use crate::model::*;
 use crate::util::*;
-use shc2_codec_kit::mem::{E as KitE, St as KitSt};
-
-fn kit_err(e: KitE) -> E {
-    let st = match e.st {
-        KitSt::Ok | KitSt::Malformed => St::Malformed,
-        KitSt::Unsupported => St::Unsupported,
-        KitSt::Limit => St::Limit,
-    };
-    E { st, msg: e.msg }
-}
 
 struct Parser<'a> {
     s: &'a [u8],
@@ -425,7 +415,7 @@ impl<'a> Parser<'a> {
         self.expect(b'{')?;
         let mut lead_id: Option<u8> = None;
         let mut custom_code: Option<CodeableConcept> = None;
-        let mut samples: Option<&'static [i16]> = None;
+        let mut samples: Option<&'static [Sample]> = None;
         let mut seen = 0u8;
         if self.peek() != Some(b'}') {
             loop {
@@ -458,7 +448,7 @@ impl<'a> Parser<'a> {
                     seen |= 2;
                     self.expect(b'[')?;
                     let mut cap = 256usize;
-                    let mut buf = alloc::<M, i16>(mem, cap)?;
+                    let mut buf = alloc::<M, Sample>(mem, cap)?;
                     let mut len = 0usize;
                     if self.peek() != Some(b']') {
                         loop {
@@ -467,7 +457,7 @@ impl<'a> Parser<'a> {
                             }
                             if len >= cap {
                                 let nc = (cap * 2).min(MAX_SAMPLES_PER_LEAD);
-                                let nb = alloc::<M, i16>(mem, nc)?;
+                                let nb = alloc::<M, Sample>(mem, nc)?;
                                 if let Some(src) = buf.get(..len) {
                                     for (d, s) in nb.iter_mut().zip(src.iter()) {
                                         *d = *s;
@@ -480,7 +470,7 @@ impl<'a> Parser<'a> {
                             if v < i16::MIN as i32 || v > i16::MAX as i32 {
                                 return Err(malformed("sample value out of i16 range -32768..32767"));
                             }
-                            put(buf, len, v as i16);
+                            put(buf, len, Sample(v as i16));
                             len += 1;
                             if self.peek() == Some(b',') {
                                 self.p += 1;
@@ -512,10 +502,10 @@ impl<'a> Parser<'a> {
     }
 }
 
-pub fn parse_strip<M: Mem + shc2_codec_kit::Mem>(
+pub fn parse_strip<M: Mem>(
     mem: &mut M,
     input: &[u8],
-    kit_text: &mut shc2_codec_kit::Buf,
+    kit_text: &mut Buf,
 ) -> R<EcgStrip> {
     if !is_valid_utf8(input) {
         return Err(malformed("input is not valid UTF-8"));
@@ -604,7 +594,7 @@ pub fn parse_strip<M: Mem + shc2_codec_kit::Mem>(
                 seen |= 1 << 8;
                 p.ws();
                 let mut jr = shc2_codec_kit::JsonReader::new(p.s.get(p.p..).unwrap_or(&[]));
-                shlink = shc2_codec_kit::parse_shlink_json(&mut jr, mem, kit_text).map_err(kit_err)?;
+                shlink = shc2_codec_kit::parse_shlink_json(&mut jr, mem, kit_text)?;
                 p.p += jr.p;
             } else {
                 return Err(malformed("unknown top-level field in EcgStrip"));

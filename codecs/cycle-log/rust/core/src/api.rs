@@ -4,9 +4,9 @@ use crate::bundle;
 use crate::cm::*;
 use crate::json;
 use crate::model::*;
-use crate::rc::{Dec, Enc, MAX_CARD};
 use crate::util::*;
 use crate::walk::{PoolState, Walk};
+use shc2_codec_kit::rc::{Dec, Enc, MAX_CARD};
 use shc2_codec_kit::{
     decode_shlink_pooled, encode_shlink_pooled, read_pool_section, write_pool_section, BitReader,
     BitWriter, PoolProfile, StrPoolWriter, MODE_DEFLATE, MODE_HUFF, MODE_RAW,
@@ -16,23 +16,6 @@ const POOL_PROFILE: PoolProfile = PoolProfile::Deflate32k;
 const MAX_DECODE_POOL_BYTES: usize = 512 * 1024;
 const HDR_SHLINK_ONLY: u8 = 0xC0;
 const HDR_CLINICAL_SHLINK: u8 = 0xC1;
-
-pub struct Out {
-    pub status: u32,
-    pub data: &'static [u8],
-}
-
-fn fail<M: Mem>(mem: &mut M, e: E) -> Out {
-    let msg = e.msg.as_bytes();
-    match Buf::new(mem, msg.len().max(1)) {
-        Ok(mut b) => {
-            let _ = b.s(mem, msg);
-            let n = b.n;
-            Out { status: e.st as u32, data: b.b.get(..n).unwrap_or(&[]) }
-        }
-        Err(_) => Out { status: e.st as u32, data: b"out of memory" },
-    }
-}
 
 fn encode_pool_section<M: Mem>(mem: &mut M, raw_pool: &[u8]) -> R<&'static [u8]> {
     if raw_pool.is_empty() {
@@ -46,7 +29,7 @@ fn encode_pool_section<M: Mem>(mem: &mut M, raw_pool: &[u8]) -> R<&'static [u8]>
     for (i, &b) in raw_pool.iter().enumerate() {
         if b == 0 {
             let s = raw_pool.get(start..i).unwrap_or(&[]);
-            writer.push(s).map_err(map_kit_err)?;
+            writer.push(s)?;
             start = i + 1;
         }
     }
@@ -54,18 +37,18 @@ fn encode_pool_section<M: Mem>(mem: &mut M, raw_pool: &[u8]) -> R<&'static [u8]>
     let scratch = alloc::<M, u8>(mem, scratch_len)?;
     let cap = 11usize.saturating_add(raw_pool.len());
     let dst = alloc::<M, u8>(mem, cap)?;
-    let n = write_pool_section(dst, &writer, POOL_PROFILE, scratch).map_err(map_kit_err)?;
+    let n = write_pool_section(dst, &writer, POOL_PROFILE, scratch)?;
     Ok(dst.get(..n).unwrap_or(&[]))
 }
 
-fn encode_shlink_parts<M: Mem + shc2_codec_kit::Mem>(
+fn encode_shlink_parts<M: Mem>(
     mem: &mut M,
     m: &Model,
 ) -> R<(&'static [u8], &'static [u8])> {
     let shl_pool_buf = alloc::<M, u8>(mem, 768)?;
-    let mut bw = BitWriter::new(mem, 64).map_err(map_kit_err)?;
+    let mut bw = BitWriter::new(mem, 64)?;
     let mut sp = StrPoolWriter::new(shl_pool_buf);
-    encode_shlink_pooled(&mut bw, &m.shl_buf, &m.shlink, &mut sp).map_err(map_kit_err)?;
+    encode_shlink_pooled(&mut bw, &m.shl_buf, &m.shlink, &mut sp)?;
     let shl_bits = bw.finish();
     let shl_raw_len = sp.len();
     Ok((
@@ -74,7 +57,7 @@ fn encode_shlink_parts<M: Mem + shc2_codec_kit::Mem>(
     ))
 }
 
-fn encode_shlink_only<M: Mem + shc2_codec_kit::Mem>(
+fn encode_shlink_only<M: Mem>(
     mem: &mut M,
     m: &Model,
     max_out: usize,
@@ -101,7 +84,7 @@ fn encode_shlink_only<M: Mem + shc2_codec_kit::Mem>(
     Ok((Some(full), total))
 }
 
-fn encode_pass<M: Mem + shc2_codec_kit::Mem>(
+fn encode_pass<M: Mem>(
     mem: &mut M,
     m: &mut Model,
     cs: &mut Concepts,
@@ -145,7 +128,7 @@ fn encode_pass<M: Mem + shc2_codec_kit::Mem>(
         let rc_buf: &'static mut [u8] = core::mem::take(&mut w.c.io.e.out);
         let raw_pool_buf = match w.pool {
             PoolState::Enc { buf, .. } => buf,
-            PoolState::Dec(_) => Buf { b: &mut [], n: 0 },
+            PoolState::Dec(_) => Buf { b: &mut [], n: 0, oom: false },
         };
         (rc_len, decs, over, rc_buf, raw_pool_buf)
     };
@@ -187,7 +170,7 @@ fn encode_pass<M: Mem + shc2_codec_kit::Mem>(
     Ok((Some(full), total, decs, Some(pool_sec)))
 }
 
-fn encode_model_canonical<M: Mem + shc2_codec_kit::Mem>(
+fn encode_model_canonical<M: Mem>(
     mem: &mut M,
     m: &mut Model,
     cs: &mut Concepts,
@@ -222,7 +205,7 @@ fn encode_model_canonical<M: Mem + shc2_codec_kit::Mem>(
     }
 }
 
-pub fn encode<M: Mem + shc2_codec_kit::Mem>(mem: &mut M, input: &[u8]) -> Out {
+pub fn encode<M: Mem>(mem: &mut M, input: &[u8]) -> Out {
     let (mut m, mut cs) = match json::parse_model(mem, input) {
         Ok(x) => x,
         Err(e) => return fail(mem, e),
@@ -233,7 +216,7 @@ pub fn encode<M: Mem + shc2_codec_kit::Mem>(mem: &mut M, input: &[u8]) -> Out {
     }
 }
 
-pub fn encode_forced<M: Mem + shc2_codec_kit::Mem>(mem: &mut M, input: &[u8], plain: bool) -> Out {
+pub fn encode_forced<M: Mem>(mem: &mut M, input: &[u8], plain: bool) -> Out {
     let (mut m, mut cs) = match json::parse_model(mem, input) {
         Ok(x) => x,
         Err(e) => return fail(mem, e),
@@ -260,7 +243,7 @@ pub fn encode_forced<M: Mem + shc2_codec_kit::Mem>(mem: &mut M, input: &[u8], pl
     }
 }
 
-pub fn sizes<M: Mem + shc2_codec_kit::Mem>(mem: &mut M, input: &[u8]) -> Out {
+pub fn sizes<M: Mem>(mem: &mut M, input: &[u8]) -> Out {
     let (mut m, mut cs) = match json::parse_model(mem, input) {
         Ok(x) => x,
         Err(e) => return fail(mem, e),
@@ -323,7 +306,7 @@ fn pool_section_params(pool_slice: &[u8]) -> R<(&'static str, usize, bool)> {
     }
 }
 
-fn decode_checked<M: Mem + shc2_codec_kit::Mem>(
+fn decode_checked<M: Mem>(
     mem: &mut M,
     card: &[u8],
     trace_on: bool,
@@ -355,14 +338,13 @@ fn decode_checked<M: Mem + shc2_codec_kit::Mem>(
 
     if shl_only {
         let (mut pool_reader, bit_bytes) =
-            read_pool_section(pool_slice, POOL_PROFILE, pool_out, scratch).map_err(map_kit_err)?;
+            read_pool_section(pool_slice, POOL_PROFILE, pool_out, scratch)?;
         let pool_bytes = pool_slice.len().saturating_sub(bit_bytes.len());
         let pool_raw_len = pool_reader.remaining();
         let mut br = BitReader::new(bit_bytes);
-        let shl = decode_shlink_pooled(&mut br, mem, &mut m.shl_buf, &mut pool_reader)
-            .map_err(map_kit_err)?;
-        br.finish().map_err(map_kit_err)?;
-        pool_reader.finish().map_err(map_kit_err)?;
+        let shl = decode_shlink_pooled(&mut br, mem, &mut m.shl_buf, &mut pool_reader)?;
+        br.finish()?;
+        pool_reader.finish()?;
         m.shlink = shl;
         let again = encode_model_canonical(mem, &mut m, &mut cs)?;
         if again != card {
@@ -378,7 +360,7 @@ fn decode_checked<M: Mem + shc2_codec_kit::Mem>(
 
     let (pool_bytes, pool_raw_len, mut work, decisions, mode, mut tracer_out) = {
         let (mut pool_reader, rest) =
-            read_pool_section(pool_slice, POOL_PROFILE, pool_out, scratch).map_err(map_kit_err)?;
+            read_pool_section(pool_slice, POOL_PROFILE, pool_out, scratch)?;
         let pool_bytes = pool_slice.len().saturating_sub(rest.len());
         let pool_raw_len = pool_reader.remaining();
         let rc_bytes = if has_shl {
@@ -389,9 +371,8 @@ fn decode_checked<M: Mem + shc2_codec_kit::Mem>(
             }
             let shl_bytes = rest.get(1..1 + shl_len).unwrap_or(&[]);
             let mut br = BitReader::new(shl_bytes);
-            let shl = decode_shlink_pooled(&mut br, mem, &mut m.shl_buf, &mut pool_reader)
-                .map_err(map_kit_err)?;
-            br.finish().map_err(map_kit_err)?;
+            let shl = decode_shlink_pooled(&mut br, mem, &mut m.shl_buf, &mut pool_reader)?;
+            br.finish()?;
             m.shlink = shl;
             rest.get(1 + shl_len..).unwrap_or(&[])
         } else {
@@ -432,7 +413,7 @@ fn decode_checked<M: Mem + shc2_codec_kit::Mem>(
     Ok((m, cs, work, decisions, mode, tracer_out))
 }
 
-pub fn decode<M: Mem + shc2_codec_kit::Mem>(mem: &mut M, card: &[u8]) -> Out {
+pub fn decode<M: Mem>(mem: &mut M, card: &[u8]) -> Out {
     let (m, cs, _, _, _, _) = match decode_checked(mem, card, false) {
         Ok(x) => x,
         Err(e) => return fail(mem, e),
@@ -443,7 +424,7 @@ pub fn decode<M: Mem + shc2_codec_kit::Mem>(mem: &mut M, card: &[u8]) -> Out {
     }
 }
 
-pub fn trace<M: Mem + shc2_codec_kit::Mem>(mem: &mut M, card: &[u8]) -> Out {
+pub fn trace<M: Mem>(mem: &mut M, card: &[u8]) -> Out {
     let (_, _, work, decisions, mode, tracer_opt) = match decode_checked(mem, card, true) {
         Ok(x) => x,
         Err(e) => return fail(mem, e),
@@ -457,7 +438,7 @@ pub fn trace<M: Mem + shc2_codec_kit::Mem>(mem: &mut M, card: &[u8]) -> Out {
     }
 }
 
-pub fn cost<M: Mem + shc2_codec_kit::Mem>(mem: &mut M, input: &[u8], is_model: bool) -> Out {
+pub fn cost<M: Mem>(mem: &mut M, input: &[u8], is_model: bool) -> Out {
     let card: &[u8] = if is_model {
         let o = encode(mem, input);
         if o.status != 0 { return o; }

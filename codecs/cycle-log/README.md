@@ -12,8 +12,8 @@ Canonical dense-QR codec for menstrual-cycle and longitudinal health tracking (u
 | Name | `cycle-log` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/cycle-log/cycle-log.wasm` |
-| SHA-256 | `88c4007cf1d51580176132a6a838a7b8a316619fa9cb01bf3eaf66d9ce5d77a3` |
-| Module size | `407,429` B (`127,655` B brotli) |
+| SHA-256 | `4fdee60222248d4db14e8954723a2466b8266f6641b7eef26485318a2e9032e0` |
+| Module size | `380,428` B (`125,434` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `1,024` pages (`64` MiB) |
 | Canonical | `true` |

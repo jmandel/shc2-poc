@@ -22,6 +22,7 @@ import { slugify } from "./docs.ts";
 import { resultsSection, type PersonaRow } from "./home.ts";
 import type { Doc } from "./docs.ts";
 import type { MeasuredExtensionCodec } from "./extensions.ts";
+import { FHIR_GENERIC_EXAMPLES } from "./catalog.ts";
 
 const repo = join(import.meta.dir, "..");
 
@@ -125,7 +126,6 @@ export interface HashAddressedCodecEntry {
   bytes: number;
   summary: string;
   moduleBySha256: string;
-  moduleLocal: string;
   documents: string;
   canonical: boolean;
 }
@@ -155,15 +155,6 @@ export interface FhirGenericSampleRow {
   decodedText: string;
 }
 
-const FHIR_GENERIC_SPECS: { name: string; title: string; fhirVersion: string }[] = [
-  { name: "childhood-immunizations-2020", title: "Full childhood vaccine schedule (born 2020, 42 doses incl. COVID-19)", fhirVersion: "FHIR R4" },
-  { name: "immunization-4doses", title: "4-dose immunization record (HTTPS fullUrls)", fhirVersion: "FHIR R4" },
-  { name: "lab-bmp-cbc", title: "Basic metabolic & CBC lab panel (urn:uuid refs)", fhirVersion: "FHIR R4" },
-  { name: "r5-medication-summary", title: "FHIR R5 MedicationRequest & Condition summary", fhirVersion: "FHIR R5" },
-  { name: "ips-with-urls", title: "IPS document with external URLs & contained author", fhirVersion: "FHIR R4" },
-  { name: "shlink-only", title: "Link-only card (zero inline PHI)", fhirVersion: "Embedded link" },
-];
-
 const utf8Enc = new TextEncoder();
 
 /** Measure all showcase examples for fhir-generic in both default and preserveIds modes. */
@@ -180,8 +171,8 @@ export async function measureFhirGenericSamples(codecId = 1): Promise<{
   }).length;
 
   const samples: FhirGenericSampleRow[] = [];
-  for (const spec of FHIR_GENERIC_SPECS) {
-    const rawText = readFileSync(join(repo, `codecs/fhir-generic/examples/${spec.name}.json`), "utf8");
+  for (const spec of FHIR_GENERIC_EXAMPLES) {
+    const rawText = readFileSync(join(repo, spec.file), "utf8");
     const input = JSON.parse(rawText) as FhirGenericInput;
     const minifiedOrig = JSON.stringify(input);
     const origJsonBytes = utf8Enc.encode(minifiedOrig).length;
@@ -332,7 +323,7 @@ export function renderCodecReadme(
 }
 
 export function renderExtensionReadme(md: string, ext: MeasuredExtensionCodec): string {
-  return renderCodecReadme(md, { name: ext.name });
+  return renderCodecReadme(md, { name: ext.name, wasmHref: `../sha256/${ext.sha256}.wasm` });
 }
 
 /** Compact, mobile-friendly WASM module size label (e.g. "6.67 MiB", "51.2 KB", "8,400 B"). */
@@ -400,7 +391,7 @@ export function codecsDirectoryPage(opts: {
 <span><b>Max FHIR ÷ card:</b> ${item.maxRatio != null ? `${num.format(item.maxRatio)}×` : "—"}</span>
 <span><b>SHA-256:</b> <code>${item.sha256.slice(0, 12)}…</code></span>
 </div>
-<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="${esc(item.viewerHref)}">Try in Viewer</a> <a class="button small" href="${esc(item.name)}/">Codec hub</a> <a class="button small" href="${esc(item.name)}/format/">Format</a> <a class="button small" href="${esc(item.wasmHref)}" download>WASM</a></p>
+<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="${esc(item.viewerHref)}">Try in Viewer</a> <a class="button small" href="${esc(item.name)}/">Codec hub</a> <a class="button small" href="${esc(item.name)}/format/">Format</a> <a class="button small" href="${esc(item.wasmHref)}" download="${esc(item.name)}.wasm">WASM</a></p>
 </article>`;
 
   const renderCodecRow = (item: UnifiedCodecItem): string => `<tr>
@@ -413,7 +404,7 @@ export function codecsDirectoryPage(opts: {
 <td class="n" data-label="QR L range">${esc(item.qrRange)}</td>
 <td class="n" data-label="Max FHIR ÷ card">${item.maxRatio != null ? `${num.format(item.maxRatio)}×` : "—"}</td>
 <td data-label="Docs"><a href="${esc(item.name)}/format/">Format</a> · <a href="${esc(item.name)}/mapping/">Mapping</a></td>
-<td data-label="SHA-256"><a href="${esc(item.wasmHref)}" download><code>${item.sha256.slice(0, 16)}…</code></a></td>
+<td data-label="SHA-256"><a href="${esc(item.wasmHref)}" download="${esc(item.name)}.wasm"><code>${item.sha256.slice(0, 16)}…</code></a></td>
 </tr>`;
 
   const registeredItems: UnifiedCodecItem[] = published.map((c) => {
@@ -651,6 +642,7 @@ export async function extensionCodecHubPage(opts: {
 
   const memPages = manifest?.declaredMaxMemoryPages;
   const memLabel = memPages != null ? `${memPages} pages (${Math.round((memPages * 64) / 1024)} MiB)` : "bounded";
+  const wasmHref = `../sha256/${ext.sha256}.wasm`;
 
   const body = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">${PAGE_NAMES.codecs}</a></li><li aria-current="page">${esc(ext.name)}</li></ol></nav>
 ${codecTabs({ name: ext.name, active: "overview", base: "" })}
@@ -665,7 +657,7 @@ ${codecTabs({ name: ext.name, active: "overview", base: "" })}
 <h1>${esc(ext.title)}</h1>
 <p class="lede">${esc(ext.summary)}</p>
 <div class="kpi-strip">
-<div class="kpi-tile"><span class="k">WASM module</span><span class="v" title="${num.format(ext.wasmBytes)} bytes">${formatWasmSize(ext.wasmBytes)}</span><span class="d">${manifest ? `${formatWasmSize(manifest.brotliBytes)} brotli · ` : ""}<a href="${esc(ext.name)}.wasm" download>${esc(ext.name)}.wasm</a></span></div>
+<div class="kpi-tile"><span class="k">WASM module</span><span class="v" title="${num.format(ext.wasmBytes)} bytes">${formatWasmSize(ext.wasmBytes)}</span><span class="d">${manifest ? `${formatWasmSize(manifest.brotliBytes)} brotli · ` : ""}<a href="${esc(wasmHref)}" download="${esc(ext.name)}.wasm">${esc(ext.name)}.wasm</a></span></div>
 <div class="kpi-tile"><span class="k">Card sizes</span><span class="v">${num.format(minCard)}–${num.format(maxCard)} B</span><span class="d">across ${ext.samples.length} ${TERMS.samples}</span></div>
 <div class="kpi-tile"><span class="k">Max FHIR ÷ card</span><span class="v">${num.format(maxRatio)}×</span><span class="d">median decode ${medianMs(ext.name)}</span></div>
 <div class="kpi-tile"><span class="k">Best QR version</span><span class="v">${bestQrL != null ? esc(qrVersionText(bestQrL, "L")) : "—"}</span><span class="d">${worstQrL != null && worstQrL !== bestQrL ? `up to ${esc(qrVersionText(worstQrL, "L"))}` : "error correction level L"}</span></div>
@@ -680,10 +672,10 @@ ${codecTabs({ name: ext.name, active: "overview", base: "" })}
 <p class="actions" style="margin-top:var(--space-2)">${quickLaunch}</p>
 <dl class="facts">
 <div><dt>Card reference</dt><dd><code>0x00</code> followed by the 32-byte SHA-256 digest of the WebAssembly module (35 bytes total card framing including the 2-byte SHA-256 check)</dd></div>
-<div><dt>SHA-256</dt><dd><code>${ext.sha256}</code> (<a href="../../${ext.moduleBySha256}" download>download by hash</a>)</dd></div>
+<div><dt>SHA-256</dt><dd><code>${ext.sha256}</code> (<a href="${esc(wasmHref)}" download="${esc(ext.name)}.wasm">download by hash</a>)</dd></div>
 <div><dt>WASM size &amp; memory</dt><dd>${formatWasmSize(ext.wasmBytes)} (${num.format(ext.wasmBytes)} bytes${manifest ? `, ${formatWasmSize(manifest.brotliBytes)} brotli` : ""}) · max memory ${esc(memLabel)}</dd></div>
 <div><dt>WASM exports</dt><dd>${ext.exports.map((e) => `<code>${esc(e)}</code>`).join(", ")} (${ext.imports} host imports)</dd></div>
-<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a>${optionalMachineLinks(ext.name)} · <a href="format/"><code>FORMAT.md</code></a> · <a href="mapping/"><code>MAPPING.md</code></a> · <a href="${esc(ext.name)}.wasm" download><code>${esc(ext.name)}.wasm</code></a> · <a href="${REPO}/tree/main/codecs/${esc(ext.name)}">Source on GitHub</a></dd></div>${fromBundleFactRow(ext.name)}
+<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a>${optionalMachineLinks(ext.name)} · <a href="format/"><code>FORMAT.md</code></a> · <a href="mapping/"><code>MAPPING.md</code></a> · <a href="${esc(wasmHref)}" download="${esc(ext.name)}.wasm"><code>${esc(ext.name)}.wasm</code></a> · <a href="${REPO}/tree/main/codecs/${esc(ext.name)}">Source on GitHub</a></dd></div>${fromBundleFactRow(ext.name)}
 </dl>${codecBudgetDetailsHtml(ext.name, budgetSteps)}
 </div>
 
@@ -775,7 +767,7 @@ ${codecTabs({ name: "fhir-generic", active: "overview", base: "" })}
 <h1>fhir-generic codec</h1>
 <p class="lede">${esc(codec.summary)}</p>
 <div class="kpi-strip">
-<div class="kpi-tile"><span class="k">WASM size</span><span class="v" title="${num.format(codec.bytes)} bytes">${wasmKiB} KiB</span><span class="d">${brotliKiB} KiB brotli · <a href="../../${codec.module}" download>codecs/${codec.id}.wasm</a></span></div>
+<div class="kpi-tile"><span class="k">WASM size</span><span class="v" title="${num.format(codec.bytes)} bytes">${wasmKiB} KiB</span><span class="d">${brotliKiB} KiB brotli · <a href="../${codec.id}.wasm" download="fhir-generic.wasm">codecs/${codec.id}.wasm</a></span></div>
 <div class="kpi-tile"><span class="k">Dictionary</span><span class="v">${dictKiB} KiB</span><span class="d"><a href="fhir112k.dict" download>fhir112k.dict</a></span></div>
 <div class="kpi-tile"><span class="k">Supported FHIR</span><span class="v">Any (R4–R6)</span><span class="d">median decode ${medianMs("fhir-generic")}</span></div>
 <div class="kpi-tile"><span class="k">Samples</span><span class="v">${samples.length}</span><span class="d">R4, R5 &amp; link-only benchmarks</span></div>
@@ -790,9 +782,9 @@ ${codecTabs({ name: "fhir-generic", active: "overview", base: "" })}
 <p class="actions" style="margin-top:var(--space-2)">${quickLaunch}</p>
 <dl class="facts">
 <div><dt>Registry ID</dt><dd>${codec.id}, written in a card as the single byte <code>${codec.id.toString(16).padStart(2, "0")}</code></dd></div>
-<div><dt>SHA-256</dt><dd><code>${codec.sha256}</code> (<a href="../../${codec.moduleBySha256}" download>download by hash</a>)</dd></div>
+<div><dt>SHA-256</dt><dd><code>${codec.sha256}</code> (<a href="../sha256/${codec.sha256}.wasm" download="fhir-generic.wasm">download by hash</a>)</dd></div>
 <div><dt>WASM exports</dt><dd>${(manifest?.exports ?? ["memory", "shc_alloc", "shc_decode", "shc_info"]).map((e) => `<code>${esc(e)}</code>`).join(", ")} (0 host imports, 0 floats${manifest?.declaredMaxMemoryPages ? `, max ${manifest.declaredMaxMemoryPages} pages` : ""})</dd></div>
-<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a>${optionalMachineLinks("fhir-generic")} · <a href="format/"><code>FORMAT.md</code></a> · <a href="mapping/"><code>MAPPING.md</code></a> · <a href="fhir112k.dict" download><code>fhir112k.dict</code></a> · <a href="../../${codec.module}" download><code>codecs/${codec.id}.wasm</code></a> · <a href="${REPO}/tree/main/codecs/fhir-generic">Source on GitHub</a></dd></div>${fromBundleFactRow("fhir-generic")}
+<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a>${optionalMachineLinks("fhir-generic")} · <a href="format/"><code>FORMAT.md</code></a> · <a href="mapping/"><code>MAPPING.md</code></a> · <a href="fhir112k.dict" download><code>fhir112k.dict</code></a> · <a href="../${codec.id}.wasm" download="fhir-generic.wasm"><code>codecs/${codec.id}.wasm</code></a> · <a href="${REPO}/tree/main/codecs/fhir-generic">Source on GitHub</a></dd></div>${fromBundleFactRow("fhir-generic")}
 </dl>${codecBudgetDetailsHtml("fhir-generic", budgetSteps)}
 </div>
 
@@ -890,6 +882,8 @@ export async function cycleLogHubPage(opts: {
 
   const concepts = codeSystem.concept.map((c) => `<tr><td><code>${esc(c.code)}</code></td><td>${esc(c.display)}</td><td>${esc(c.definition ?? "")}</td></tr>`).join("\n");
 
+  const wasmHref = `../sha256/${codec.sha256}.wasm`;
+
   const body = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">${PAGE_NAMES.codecs}</a></li><li aria-current="page">cycle-log</li></ol></nav>
 ${codecTabs({ name: "cycle-log", active: "overview", base: "" })}
 
@@ -903,7 +897,7 @@ ${codecTabs({ name: "cycle-log", active: "overview", base: "" })}
 <h1>cycle-log codec</h1>
 <p class="lede">${esc(codec.summary)}</p>
 <div class="kpi-strip">
-<div class="kpi-tile"><span class="k">WASM module</span><span class="v" title="${num.format(codec.bytes)} bytes">${formatWasmSize(codec.bytes)}</span><span class="d">${manifest ? `${formatWasmSize(manifest.brotliBytes)} brotli · ` : ""}<a href="../../${codec.moduleBySha256}" download>cycle-log.wasm</a></span></div>
+<div class="kpi-tile"><span class="k">WASM module</span><span class="v" title="${num.format(codec.bytes)} bytes">${formatWasmSize(codec.bytes)}</span><span class="d">${manifest ? `${formatWasmSize(manifest.brotliBytes)} brotli · ` : ""}<a href="${esc(wasmHref)}" download="cycle-log.wasm">cycle-log.wasm</a></span></div>
 <div class="kpi-tile"><span class="k">Card sizes</span><span class="v">${num.format(minCard)}–${num.format(maxCard)} B</span><span class="d">across ${rows.length} ${TERMS.samples}</span></div>
 <div class="kpi-tile"><span class="k">FHIR profiles</span><span class="v">${profileCount}</span><span class="d">${valueSetCount} value sets · median decode ${medianMs("cycle-log")}</span></div>
 <div class="kpi-tile"><span class="k">Proposed codes</span><span class="v">${codeSystem.concept.length}</span><span class="d"><a href="#codesystem">CodeSystem/cycle-log</a></span></div>
@@ -916,9 +910,9 @@ ${codecTabs({ name: "cycle-log", active: "overview", base: "" })}
 </p>
 <dl class="facts">
 <div><dt>Card reference</dt><dd><code>0x00</code> followed by the 32-byte SHA-256 digest of the WebAssembly module (35 bytes total card framing including the 2-byte SHA-256 check)</dd></div>
-<div><dt>SHA-256</dt><dd><code>${codec.sha256}</code> (<a href="../../${codec.moduleBySha256}" download>download by hash</a>)</dd></div>
+<div><dt>SHA-256</dt><dd><code>${codec.sha256}</code> (<a href="${esc(wasmHref)}" download="cycle-log.wasm">download by hash</a>)</dd></div>
 <div><dt>WASM exports</dt><dd>${(manifest?.exports ?? ["memory", "shc_alloc", "shc_decode", "shc_encode", "shc_info"]).map((e) => `<code>${esc(e)}</code>`).join(", ")}${manifest?.declaredMaxMemoryPages ? ` · max ${manifest.declaredMaxMemoryPages} pages` : ""}</dd></div>
-<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a>${optionalMachineLinks("cycle-log")} · <a href="../../CodeSystem/cycle-log.json"><code>CodeSystem/cycle-log.json</code></a> · <a href="examples/minimal-teaching.model.json"><code>minimal-teaching.model.json</code></a> · <a href="../../${codec.moduleBySha256}" download><code>cycle-log.wasm</code></a></dd></div>${fromBundleFactRow("cycle-log")}
+<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a>${optionalMachineLinks("cycle-log")} · <a href="../../CodeSystem/cycle-log.json"><code>CodeSystem/cycle-log.json</code></a> · <a href="examples/minimal-teaching.model.json"><code>minimal-teaching.model.json</code></a> · <a href="${esc(wasmHref)}" download="cycle-log.wasm"><code>cycle-log.wasm</code></a></dd></div>${fromBundleFactRow("cycle-log")}
 </dl>${codecBudgetDetailsHtml("cycle-log", budgetSteps)}
 </div>
 

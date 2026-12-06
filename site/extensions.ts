@@ -62,7 +62,6 @@ export interface MeasuredExtensionCodec {
   wasmBytes: number;
   wasmRaw: Uint8Array;
   moduleBySha256: string;
-  moduleLocal: string;
   readmePath: string;
   modelDtsPath: string;
   exports: string[];
@@ -365,7 +364,6 @@ export function measureExtensions(): Promise<MeasuredExtensionCodec[]> {
         wasmBytes: wasmRaw.length,
         wasmRaw,
         moduleBySha256: `codecs/sha256/${digest}.wasm`,
-        moduleLocal: `codecs/${spec.name}/${spec.name}.wasm`,
         readmePath: spec.readme,
         modelDtsPath: spec.modelDts,
         exports,

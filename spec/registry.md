@@ -104,12 +104,12 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 | Name | Addressing | Canonical | FHIR | Bundle type | Size (B) | Brotli (B) | Max memory | Samples |
 |---|---|---|---|---|---:|---:|---|---:|
 | `fhir-generic` | registered (id `1`) | `false` | `any` | `any` | 304,386 | 98,143 | 512 pages (32 MiB) | 6 |
-| `cycle-log` | hash-addressed | `true` | `4.0.1` | `collection` | 407,429 | 127,655 | 1,024 pages (64 MiB) | 20 |
+| `cycle-log` | hash-addressed | `true` | `4.0.1` | `collection` | 380,428 | 125,434 | 1,024 pages (64 MiB) | 20 |
 | `ips-full` | hash-addressed | `true` | `4.0.1` | `document` | 7,004,901 | 6,793,127 | 512 pages (32 MiB) | 6 |
-| `ecg-strip` | hash-addressed | `true` | `4.0.1` | `collection` | 87,034 | 36,280 | 256 pages (16 MiB) | 9 |
-| `cgm-agp` | hash-addressed | `true` | `4.0.1` | `collection` | 66,682 | 29,056 | 512 pages (32 MiB) | 5 |
-| `dental-chart` | hash-addressed | `true` | `4.0.1` | `collection` | 75,544 | 34,942 | 256 pages (16 MiB) | 4 |
-| `pgx-cpic` | hash-addressed | `true` | `4.0.1` | `collection` | 85,235 | 35,067 | 256 pages (16 MiB) | 5 |
+| `ecg-strip` | hash-addressed | `true` | `4.0.1` | `collection` | 79,842 | 34,444 | 256 pages (16 MiB) | 9 |
+| `cgm-agp` | hash-addressed | `true` | `4.0.1` | `collection` | 63,962 | 28,854 | 512 pages (32 MiB) | 5 |
+| `dental-chart` | hash-addressed | `true` | `4.0.1` | `collection` | 76,235 | 35,162 | 256 pages (16 MiB) | 4 |
+| `pgx-cpic` | hash-addressed | `true` | `4.0.1` | `collection` | 82,490 | 34,253 | 256 pages (16 MiB) | 5 |
 | `bp-smbp` | hash-addressed | `true` | `4.0.1` | `collection` | 91,133 | 36,450 | 512 pages (32 MiB) | 4 |
 | `cied-implant` | hash-addressed | `true` | `4.0.1` | `collection` | 100,701 | 39,990 | 256 pages (16 MiB) | 4 |
 | `adi-polst` | hash-addressed | `true` | `4.0.1` | `document` | 99,436 | 39,474 | 256 pages (16 MiB) | 4 |

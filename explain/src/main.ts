@@ -21,7 +21,8 @@ import {
 import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
 import { bindByteMap, byteMapSection, highlight, type TraceWithPool } from "./bytemap-view.ts";
 import { PAGE_NAMES, TERMS } from "../../site/shared/terms.ts";
-import { CODEC_SHA256, CODEC_SHA256_HEX, esc, loadModules, missingFeatures, num, PERSONA_LIST, personaModel, type Modules } from "../../site/shared/runtime.ts";
+import { CODEC_SHA256, CODEC_SHA256_HEX, esc, loadModules, missingFeatures, num, type Modules } from "../../site/shared/runtime.ts";
+import { PERSONA_LIST, personaModel } from "../../site/shared/personas.ts";
 import { HASH_CODEC_REF_BYTES } from "../../site/shared/bytemap.ts";
 
 const app = document.getElementById("app")!;

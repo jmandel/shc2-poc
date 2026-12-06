@@ -45,6 +45,11 @@ import { measureExtensions } from "./extensions.ts";
 import { buildDemoIssuer } from "./demo-issuer.ts";
 import { buildLlms } from "./llms.ts";
 import { PAGE_NAMES } from "./shared/terms.ts";
+import { buildCompose } from "../compose/build.ts";
+import { buildViewer } from "../viewer/build.ts";
+import { buildLab } from "../lab/build.ts";
+import { buildExplain } from "../explain/build.ts";
+import { buildImport } from "../import/build.ts";
 
 const root = join(import.meta.dir, "..");
 const out = join(import.meta.dir, "dist");
@@ -66,10 +71,17 @@ const publishOptionalCodecFiles = (name: string) => {
   }
 };
 
-for (const pkg of ["viewer", "compose", "lab", "explain", "import"]) {
-  const built = Bun.spawnSync(["bun", "build.ts"], { cwd: join(root, pkg), stdout: "inherit", stderr: "inherit" });
-  if (built.exitCode !== 0) throw new Error(`${pkg} build failed`);
-}
+/* ---- shared build context computed once (extensions + demo issuer) ---- */
+const extensions = await measureExtensions();
+const demo = await buildDemoIssuer(extensions);
+
+await Promise.all([
+  buildCompose({ extensions, demoIssuer: demo }),
+  buildViewer({ extensions, demoIssuer: demo }),
+  buildLab(),
+  buildExplain(),
+  buildImport(),
+]);
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -122,7 +134,10 @@ const cycleLogWasm = new Uint8Array(readFileSync(join(root, "codecs/cycle-log/cy
 const cycleLogSha256Bytes = await sha256(cycleLogWasm);
 const cycleLogSha256 = hex(cycleLogSha256Bytes);
 write(`codecs/sha256/${cycleLogSha256}.wasm`, cycleLogWasm);
-write("codecs/cycle-log/cycle-log.wasm", cycleLogWasm);
+write(
+  "codecs/cycle-log/cycle-log-tools.wasm",
+  new Uint8Array(readFileSync(join(root, "codecs/cycle-log/cycle-log-tools.wasm"))),
+);
 const cycleLogPublished: HashAddressedCodecEntry = {
   name: "cycle-log",
   title: "Menstrual Cycle & Health Log",
@@ -132,7 +147,6 @@ const cycleLogPublished: HashAddressedCodecEntry = {
   summary:
     "Longitudinal menstrual-cycle and health tracking spanning up to 10,000 days (bounded naturally by QR capacity): uniform FHIR-aligned entry arrays for bleeding and flow, pain, symptoms, basal and wearable temperature (with exclusions), fertility signs, wellbeing series, pill log, medications (with optional doses), contraception, pregnancy and breastfeeding intervals, procedures, screening answers, custom series, optional export timestamp, name and birth date.",
   moduleBySha256: `codecs/sha256/${cycleLogSha256}.wasm`,
-  moduleLocal: "codecs/cycle-log/cycle-log.wasm",
   documents: "codecs/cycle-log/",
   canonical: true,
 };
@@ -174,7 +188,7 @@ const fhirGenericMeasured = await measureFhirGenericSamples(fhirGenericPublished
   const fgReadmeHtml = renderCodecReadme(fgReadmeMd, {
     name: "fhir-generic",
     localFiles: ["fhir112k.dict"],
-    wasmHref: `../../${fhirGenericPublished.module}`,
+    wasmHref: `../${fhirGenericPublished.id}.wasm`,
   });
   write(
     "codecs/fhir-generic/index.html",
@@ -227,10 +241,8 @@ write("scan-test/index.html", fillChrome(readFileSync(join(root, "scan-test/inde
 cpSync(join(root, "scan-test/style.css"), join(out, "scan-test/style.css"));
 
 /* ---- hash-addressed domain codecs (0x00 || sha256(wasm)) ---- */
-const extensions = await measureExtensions();
 for (const ext of extensions) {
   write(ext.moduleBySha256, ext.wasmRaw);
-  write(ext.moduleLocal, ext.wasmRaw);
   const modelDts = readFileSync(join(root, ext.modelDtsPath), "utf8");
   write(`codecs/${ext.name}/model.d.ts`, modelDts);
   write(`codecs/${ext.name}/model.d.ts.txt`, modelDts);
@@ -257,7 +269,6 @@ const mlDsaDemoSignerSha256 = hex(await sha256(mlDsaDemoSignerWasm));
 write("verify/ml-dsa-65-demo-signer.wasm", mlDsaDemoSignerWasm);
 write("verify/demo-key.jwk.json", readFileSync(join(import.meta.dir, "demo-key.jwk.json"), "utf8"));
 
-const demo = await buildDemoIssuer(extensions);
 for (const f of demo.files) write(f.path, f.content);
 
 /* ---- home ---- */

@@ -6,10 +6,8 @@ pub mod bundle;
 pub mod dsp;
 pub mod json;
 pub mod model;
-pub mod rc;
 pub mod util;
 pub mod wire;
 
-pub use api::{decode, encode, Out};
-pub use shc2_codec_kit;
-pub use util::{Mem, Pod};
+pub use api::{decode, encode};
+pub use shc2_codec_kit::{Mem, Out, Pod};

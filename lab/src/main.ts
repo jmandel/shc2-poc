@@ -23,7 +23,8 @@ import { categoryName, categoryRows, fmtBytes, parseTrace, reconcile, type Trace
 import { HASH_CODEC_REF_BYTES } from "../../site/shared/bytemap.ts";
 import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
 import { PAGE_NAMES, TERMS } from "../../site/shared/terms.ts";
-import { CODEC_SHA256, deflateRaw, esc, loadModules, missingFeatures, num, PERSONA_LIST, personaModel, type Modules } from "../../site/shared/runtime.ts";
+import { CODEC_SHA256, deflateRaw, esc, loadModules, missingFeatures, num, type Modules } from "../../site/shared/runtime.ts";
+import { PERSONA_LIST, personaModel } from "../../site/shared/personas.ts";
 
 const app = document.getElementById("app")!;
 const utf8 = new TextEncoder();
@@ -334,7 +335,7 @@ async function boot() {
 <div class="col-results"><section id="card"><p>Loading the codec…</p></section><section id="breakdown"></section><section id="fhir"></section></div></div>
 <section id="personas"></section>
 <div class="status" aria-live="polite"><span id="status"></span></div>`;
-  mods = await loadModules();
+  [mods] = await Promise.all([loadModules(), ...PERSONA_LIST.map((p) => personaModel(p.name))]);
   for (const p of PERSONA_LIST) await referenceCard(p.name);
   // The link to the list is a jump within the page, not a route: keep the settings in the address.
   app.querySelector<HTMLAnchorElement>('.pagehead a[href="#personas"]')!.addEventListener("click", (ev) => {

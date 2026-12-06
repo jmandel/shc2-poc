@@ -9,10 +9,9 @@
 
 use crate::dsp::{decode_lead, encode_lead, NUM_PREDICTORS};
 use crate::model::*;
-use crate::rc::MAX_CARD;
 use crate::util::*;
 use shc2_codec_kit::bits::{BitReader, BitWriter};
-use shc2_codec_kit::mem::{E as KitE, St as KitSt};
+use shc2_codec_kit::rc::MAX_CARD;
 use shc2_codec_kit::shlink::{decode_shlink_pooled, encode_shlink_pooled, ShlInput};
 use shc2_codec_kit::strpool::{
     read_pool_section, write_pool_section, PoolProfile, StrPoolReader, StrPoolWriter,
@@ -23,21 +22,12 @@ const POOL_PROFILE: PoolProfile = PoolProfile::Deflate8k;
 /// (metadata + optional embedded shlink + up to 12 custom lead CodeableConcepts).
 const MAX_POOL_RAW: usize = 4096;
 
-fn kit_err(e: KitE) -> E {
-    let st = match e.st {
-        KitSt::Ok | KitSt::Malformed => St::Malformed,
-        KitSt::Unsupported => St::Unsupported,
-        KitSt::Limit => St::Limit,
-    };
-    E { st, msg: e.msg }
-}
-
 fn read_pool_str(
     pool: &mut StrPoolReader<'static>,
     max_len: usize,
     allow_empty: bool,
 ) -> R<&'static [u8]> {
-    let s = pool.next().map_err(kit_err)?;
+    let s = pool.next()?;
     if (!allow_empty && s.is_empty()) || s.len() > max_len {
         return Err(malformed("string length out of bounds"));
     }
@@ -48,17 +38,17 @@ fn push_cc_strings(pool: &mut StrPoolWriter, cc: &CodeableConcept) -> R<()> {
     for i in 0..cc.ncodings {
         let c = cc.codings.get(i).copied().unwrap_or(Coding::empty());
         if let Some(sys) = c.system {
-            pool.push(sys).map_err(kit_err)?;
+            pool.push(sys)?;
         }
         if let Some(code) = c.code {
-            pool.push(code).map_err(kit_err)?;
+            pool.push(code)?;
         }
         if let Some(disp) = c.display {
-            pool.push(disp).map_err(kit_err)?;
+            pool.push(disp)?;
         }
     }
     if let Some(txt) = cc.text {
-        pool.push(txt).map_err(kit_err)?;
+        pool.push(txt)?;
     }
     Ok(())
 }
@@ -124,35 +114,35 @@ fn read_cc(
 }
 
 #[inline(never)]
-fn encode_shl_bits<M: Mem + shc2_codec_kit::Mem>(
+fn encode_shl_bits<M: Mem>(
     mem: &mut M,
-    kit_text: &shc2_codec_kit::Buf,
+    kit_text: &Buf,
     shl: &ShlInput,
     pool: &mut StrPoolWriter,
 ) -> R<&'static [u8]> {
-    let mut bw = BitWriter::new(mem, 64).map_err(kit_err)?;
-    encode_shlink_pooled(&mut bw, kit_text, shl, pool).map_err(kit_err)?;
+    let mut bw = BitWriter::new(mem, 64)?;
+    encode_shlink_pooled(&mut bw, kit_text, shl, pool)?;
     Ok(bw.finish())
 }
 
 #[inline(never)]
-fn decode_shl_bits<M: Mem + shc2_codec_kit::Mem>(
+fn decode_shl_bits<M: Mem>(
     mem: &mut M,
     slice: &[u8],
-    kit_text: &mut shc2_codec_kit::Buf,
+    kit_text: &mut Buf,
     pool: &mut StrPoolReader<'static>,
 ) -> R<ShlInput> {
     let mut br = BitReader::new(slice);
-    let shl = decode_shlink_pooled(&mut br, mem, kit_text, pool).map_err(kit_err)?;
-    br.finish().map_err(kit_err)?;
+    let shl = decode_shlink_pooled(&mut br, mem, kit_text, pool)?;
+    br.finish()?;
     Ok(shl)
 }
 
 #[inline(never)]
-pub fn encode_strip<M: Mem + shc2_codec_kit::Mem>(
+pub fn encode_strip<M: Mem>(
     mem: &mut M,
     strip: &EcgStrip,
-    kit_text: &shc2_codec_kit::Buf,
+    kit_text: &Buf,
 ) -> R<&'static [u8]> {
     strip.validate(kit_text)?;
     let pool_raw = alloc::<M, u8>(mem, MAX_POOL_RAW)?;
@@ -189,15 +179,15 @@ pub fn encode_strip<M: Mem + shc2_codec_kit::Mem>(
             meta.s(mem, &secs.to_le_bytes())?;
         } else {
             meta.byte(mem, 0)?;
-            pool.push(strip.recorded_at).map_err(kit_err)?;
+            pool.push(strip.recorded_at)?;
         }
 
         // Sampling metadata & dimensions
-        meta.uleb(mem, strip.sample_rate_hz - MIN_SAMPLE_RATE_HZ)?;
-        meta.uleb(mem, strip.uv_per_unit - MIN_UV_PER_UNIT)?;
+        write_uleb(&mut meta, mem, strip.sample_rate_hz - MIN_SAMPLE_RATE_HZ)?;
+        write_uleb(&mut meta, mem, strip.uv_per_unit - MIN_UV_PER_UNIT)?;
         let leads_byte = (strip.leads_len as u8) | if strip.derive_limb_leads { 0x80 } else { 0 };
         meta.byte(mem, leads_byte)?;
-        meta.uleb(mem, (strip.num_samples - 1) as u32)?;
+        write_uleb(&mut meta, mem, (strip.num_samples - 1) as u32)?;
 
         // Optional Patient
         if let Some(p) = &strip.patient {
@@ -213,13 +203,12 @@ pub fn encode_strip<M: Mem + shc2_codec_kit::Mem>(
             }
             meta.byte(mem, pf)?;
             if let Some(fam) = p.family {
-                pool.push(fam).map_err(kit_err)?;
+                pool.push(fam)?;
             }
             if p.given_len > 0 {
                 meta.byte(mem, p.given_len as u8)?;
                 for i in 0..p.given_len {
-                    pool.push(p.given.get(i).copied().unwrap_or(&[]))
-                        .map_err(kit_err)?;
+                    pool.push(p.given.get(i).copied().unwrap_or(&[]))?;
                 }
             }
             if let Some(bd) = p.birth_date {
@@ -228,15 +217,15 @@ pub fn encode_strip<M: Mem + shc2_codec_kit::Mem>(
                     meta.s(mem, &code.to_le_bytes())?;
                 } else {
                     meta.byte(mem, 1)?;
-                    pool.push(bd).map_err(kit_err)?;
+                    pool.push(bd)?;
                 }
             }
         }
 
         // Optional Source
         if let Some(s) = &strip.source {
-            pool.push(s.name).map_err(kit_err)?;
-            pool.push(s.version.unwrap_or(&[])).map_err(kit_err)?;
+            pool.push(s.name)?;
+            pool.push(s.version.unwrap_or(&[]))?;
         }
 
         // Optional Interpretation
@@ -260,29 +249,29 @@ pub fn encode_strip<M: Mem + shc2_codec_kit::Mem>(
             meta.byte(mem, iflags)?;
             if sys_mode == 3 {
                 if let Some(sys) = it.system {
-                    pool.push(sys).map_err(kit_err)?;
+                    pool.push(sys)?;
                 }
             }
             if let Some(code) = it.code {
-                pool.push(code).map_err(kit_err)?;
+                pool.push(code)?;
             }
             if let Some(disp) = it.display {
-                pool.push(disp).map_err(kit_err)?;
+                pool.push(disp)?;
             }
             if let Some(txt) = it.text {
-                pool.push(txt).map_err(kit_err)?;
+                pool.push(txt)?;
             }
         }
 
         // Optional Note
         if let Some(note) = strip.note {
-            pool.push(note).map_err(kit_err)?;
+            pool.push(note)?;
         }
 
         // Optional embedded SMART Health Link (pooled strings + length-prefixed bitstream in meta)
         if strip.shlink.present {
             let shl_bytes = encode_shl_bits(mem, kit_text, &strip.shlink, &mut pool)?;
-            meta.uleb(mem, shl_bytes.len() as u32)?;
+            write_uleb(&mut meta, mem, shl_bytes.len() as u32)?;
             meta.s(mem, shl_bytes)?;
         }
 
@@ -302,7 +291,7 @@ pub fn encode_strip<M: Mem + shc2_codec_kit::Mem>(
     let pool_sec_cap = 11usize.saturating_add(pool.len());
     let pool_sec_buf = alloc::<M, u8>(mem, pool_sec_cap)?;
     let scratch = alloc::<M, u8>(mem, POOL_PROFILE.encode_scratch_bytes(MAX_POOL_RAW))?;
-    let pool_sec_len = write_pool_section(pool_sec_buf, &pool, POOL_PROFILE, scratch).map_err(kit_err)?;
+    let pool_sec_len = write_pool_section(pool_sec_buf, &pool, POOL_PROFILE, scratch)?;
 
     let mut out = Buf::new(mem, 1usize.saturating_add(pool_sec_len).saturating_add(meta.n).saturating_add(256))?;
     out.byte(mem, flags)?;
@@ -352,10 +341,10 @@ pub fn encode_strip<M: Mem + shc2_codec_kit::Mem>(
                 write_cc_flags(mem, &mut out, cc)?;
             }
         }
-        let x0 = at(ls.samples, 0) as i32;
-        out.uleb(mem, zigzag_enc(x0))?;
+        let x0 = at(ls.samples, 0).0 as i32;
+        write_uleb(&mut out, mem, zigzag_enc(x0))?;
         if k + 1 < strip.leads_len {
-            out.uleb(mem, chunk.len() as u32)?;
+            write_uleb(&mut out, mem, chunk.len() as u32)?;
         }
         out.s(mem, chunk)?;
         if out.n > MAX_CARD {
@@ -367,10 +356,10 @@ pub fn encode_strip<M: Mem + shc2_codec_kit::Mem>(
 }
 
 #[inline(never)]
-pub fn decode_strip<M: Mem + shc2_codec_kit::Mem>(
+pub fn decode_strip<M: Mem>(
     mem: &mut M,
     inp: &[u8],
-    kit_text: &mut shc2_codec_kit::Buf,
+    kit_text: &mut Buf,
 ) -> R<EcgStrip> {
     if inp.is_empty() {
         return Err(malformed("empty card"));
@@ -402,12 +391,11 @@ pub fn decode_strip<M: Mem + shc2_codec_kit::Mem>(
         POOL_PROFILE,
         pool_out,
         scratch,
-    )
-    .map_err(kit_err)?;
+    )?;
 
     if shlink_only {
         let shl = decode_shl_bits(mem, body, kit_text, &mut pool)?;
-        pool.finish().map_err(kit_err)?;
+        pool.finish()?;
         let strip = EcgStrip::shlink_only(shl);
         strip.validate(kit_text)?;
         return Ok(strip);
@@ -640,7 +628,7 @@ pub fn decode_strip<M: Mem + shc2_codec_kit::Mem>(
     }
 
     // Reject any unconsumed trailing strings in the pool
-    pool.finish().map_err(kit_err)?;
+    pool.finish()?;
 
     let strip = EcgStrip {
         has_clinical: true,

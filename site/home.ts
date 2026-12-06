@@ -22,6 +22,7 @@ import { REPO } from "./nav.ts";
 import { PAGE_NAMES, qrVersionText, sampleTitle, TERMS } from "./shared/terms.ts";
 import type { MeasuredExtensionCodec } from "./extensions.ts";
 import type { DemoIssuerBundle } from "./demo-issuer.ts";
+import { FHIR_GENERIC_EXAMPLES } from "./catalog.ts";
 
 const repo = join(import.meta.dir, "..");
 const utf8 = new TextEncoder();
@@ -246,7 +247,8 @@ function readMeasurementsSnapshot(): MeasurementsSnapshot | null {
 }
 
 async function measureGenericChildhoodVaccines(fhirGenericId: number): Promise<ShowcaseTile> {
-  const rawText = readFileSync(join(repo, "codecs/fhir-generic/examples/childhood-immunizations-2020.json"), "utf8");
+  const childhoodSpec = FHIR_GENERIC_EXAMPLES.find((e) => e.name === "childhood-immunizations-2020")!;
+  const rawText = readFileSync(join(repo, childhoodSpec.file), "utf8");
   const input = JSON.parse(rawText) as FhirGenericInput;
   const minified = JSON.stringify(input);
   const origBytes = utf8.encode(minified).length;

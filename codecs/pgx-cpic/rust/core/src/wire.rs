@@ -5,7 +5,8 @@
 use crate::cpic::{find_diplotype, find_gene, GENES, NUM_GENES};
 use crate::util::*;
 use shc2_codec_kit::{
-    read_pool_section, write_versioned_pooled_into, PoolProfile, StrPoolReader, StrPoolWriter,
+    base64url_decode_32, base64url_encode_32, read_pool_section, write_versioned_pooled_into,
+    PoolProfile, StrPoolReader, StrPoolWriter,
 };
 
 pub const MAX_CARD_BYTES: usize = 4096;
@@ -33,14 +34,6 @@ const SHL_FLAG_HTTPS: u8 = 0x10;
 const SHL_FLAG_KIND_SHIFT: u8 = 5;
 const SHL_FLAG_KIND_MASK: u8 = 0x60;
 const SHL_FLAG_RESERVED: u8 = 0x80;
-
-fn map_kit_err(e: shc2_codec_kit::E) -> E {
-    match e.st {
-        shc2_codec_kit::St::Unsupported => unsupported(e.msg),
-        shc2_codec_kit::St::Limit => limit(e.msg),
-        _ => malformed(e.msg),
-    }
-}
 
 #[derive(Clone, Copy)]
 pub struct ShLink {
@@ -275,7 +268,7 @@ pub fn encode_wire<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
     while ei < esc_len {
         let es = escapes.get(ei).copied().unwrap_or(b"");
         validate_text(es, 64)?;
-        str_pool.push(es).map_err(map_kit_err)?;
+        str_pool.push(es)?;
         ei += 1;
     }
 
@@ -300,20 +293,20 @@ pub fn encode_wire<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
                     | ((c.display.is_some() as u8) << 2);
                 body.byte(m, cf)?;
                 if let Some(sys) = c.system {
-                    str_pool.push(sys).map_err(map_kit_err)?;
+                    str_pool.push(sys)?;
                 }
                 if let Some(code) = c.code {
-                    str_pool.push(code).map_err(map_kit_err)?;
+                    str_pool.push(code)?;
                 }
                 if let Some(disp) = c.display {
-                    str_pool.push(disp).map_err(map_kit_err)?;
+                    str_pool.push(disp)?;
                 }
                 k += 1;
             }
             if let Some(txt) = cg.gene.text {
-                str_pool.push(txt).map_err(map_kit_err)?;
+                str_pool.push(txt)?;
             }
-            str_pool.push(cg.diplotype).map_err(map_kit_err)?;
+            str_pool.push(cg.diplotype)?;
             ci += 1;
         }
     }
@@ -321,7 +314,7 @@ pub fn encode_wire<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
     // Optional patient & lab fields
     if let Some(fam) = p.family {
         validate_text(fam, 128)?;
-        str_pool.push(fam).map_err(map_kit_err)?;
+        str_pool.push(fam)?;
     }
     if p.given_len > 0 {
         if p.given_len > 8 {
@@ -332,7 +325,7 @@ pub fn encode_wire<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
         while gi < p.given_len {
             let gn = p.given.get(gi).copied().unwrap_or(b"");
             validate_text(gn, 64)?;
-            str_pool.push(gn).map_err(map_kit_err)?;
+            str_pool.push(gn)?;
             gi += 1;
         }
     }
@@ -342,7 +335,7 @@ pub fn encode_wire<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
     }
     if let Some(lab) = p.lab_name {
         validate_text(lab, 128)?;
-        str_pool.push(lab).map_err(map_kit_err)?;
+        str_pool.push(lab)?;
     }
     if let Some(shl) = p.shlink {
         encode_shlink(m, &mut body, &mut str_pool, &shl)?;
@@ -363,8 +356,7 @@ pub fn encode_wire<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
         structured,
         PoolProfile::Deflate8k,
         scratch,
-    )
-    .map_err(map_kit_err)?;
+    )?;
 
     if total > MAX_CARD_BYTES {
         return Err(limit("encoded card exceeds 4096 bytes"));
@@ -387,7 +379,7 @@ fn encode_shlink<M: Mem>(
     } else {
         shl.url
     };
-    let raw_key = try_decode_b64url_32(shl.key);
+    let raw_key = base64url_decode_32(shl.key).ok();
 
     let mut sflags: u8 = 0;
     if let Some(exp) = shl.exp {
@@ -423,7 +415,7 @@ fn encode_shlink<M: Mem>(
     }
 
     out.byte(m, sflags)?;
-    str_pool.push(url_rest).map_err(map_kit_err)?;
+    str_pool.push(url_rest)?;
 
     // Cryptographic key ALWAYS stays outside the string pool in the structured stream.
     if let Some(rk) = raw_key {
@@ -436,10 +428,10 @@ fn encode_shlink<M: Mem>(
         write_uleb64(m, out, exp)?;
     }
     if let Some(fl) = custom_flag {
-        str_pool.push(fl).map_err(map_kit_err)?;
+        str_pool.push(fl)?;
     }
     if let Some(lbl) = shl.label {
-        str_pool.push(lbl).map_err(map_kit_err)?;
+        str_pool.push(lbl)?;
     }
     Ok(())
 }
@@ -463,8 +455,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, inp: &[u8]) -> R<Panel> {
         PoolProfile::Deflate8k,
         pool_out,
         scratch,
-    )
-    .map_err(map_kit_err)?;
+    )?;
 
     if rest.len() < 4 {
         return Err(malformed("input too short"));
@@ -657,7 +648,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, inp: &[u8]) -> R<Panel> {
         panel.shlink = Some(decode_shlink(m, rest, &mut pos, &mut str_pool)?);
     }
 
-    str_pool.finish().map_err(map_kit_err)?;
+    str_pool.finish()?;
     if pos != rest.len() {
         return Err(malformed("trailing bytes in wire input"));
     }
@@ -691,7 +682,7 @@ fn decode_shlink<M: Mem>(
 
     let is_https = (sflags & SHL_FLAG_HTTPS) != 0;
     let max_rest = if is_https { MAX_SHL_URL - 8 } else { MAX_SHL_URL };
-    let url_rest = str_pool.next().map_err(map_kit_err)?;
+    let url_rest = str_pool.next()?;
     validate_text(url_rest, max_rest)?;
 
     let url = if is_https {
@@ -716,12 +707,11 @@ fn decode_shlink<M: Mem>(
             put(&mut raw, k, at(kslice, k));
             k += 1;
         }
-        let mut b64 = [0u8; 43];
-        encode_b64url_32(&raw, &mut b64);
+        let b64 = base64url_encode_32(&raw);
         intern_bytes(m, &b64)?
     } else {
         let ks = read_inline_str(m, inp, pos, MAX_SHL_KEY)?;
-        if try_decode_b64url_32(ks).is_some() {
+        if base64url_decode_32(ks).is_ok() {
             return Err(malformed("non-canonical shlink key"));
         }
         ks
@@ -762,7 +752,7 @@ fn read_pool_str<M: Mem>(
     str_pool: &mut StrPoolReader<'_>,
     max_len: usize,
 ) -> R<&'static [u8]> {
-    let slice = str_pool.next().map_err(map_kit_err)?;
+    let slice = str_pool.next()?;
     validate_text(slice, max_len)?;
     intern_bytes(m, slice)
 }

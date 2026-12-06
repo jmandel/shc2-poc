@@ -20,8 +20,8 @@
 | Name | `cgm-agp` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/cgm-agp/cgm-agp.wasm` |
-| SHA-256 | `1f95c636ab2de9dc49e475c18599d6b7521a15defd329fe74d89fc437865de25` |
-| Module size | `66,682` B (`29,056` B brotli) |
+| SHA-256 | `7e24a33c5b4ab376636421e9193d4d658df28b8f200bc7a59150e682f1e76e43` |
+| Module size | `63,962` B (`28,854` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `512` pages (`32` MiB) |
 | Canonical | `true` |

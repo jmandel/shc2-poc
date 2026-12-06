@@ -67,7 +67,7 @@ fn emit_pct_component<M: Mem>(
         b.s(mem, b"\"}")?;
     }
     b.s(mem, b"]},\"valueQuantity\":{\"value\":")?;
-    b.tenths(mem, val_tenths)?;
+    write_tenths(b, mem, val_tenths)?;
     b.s(mem, b",\"unit\":\"%\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"%\"}}")
 }
 
@@ -115,7 +115,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
             let mut has_f = false;
             if !rec.pat_family.is_empty() {
                 b.s(mem, b"\"family\":")?;
-                b.json_str(mem, rec.pat_family)?;
+                b.jstr(mem, rec.pat_family)?;
                 has_f = true;
             }
             if rec.pat_ngiven > 0 {
@@ -127,7 +127,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
                     if k > 0 {
                         b.byte(mem, b',')?;
                     }
-                    b.json_str(mem, at(&rec.pat_given, k))?;
+                    b.jstr(mem, at(&rec.pat_given, k))?;
                 }
                 b.byte(mem, b']')?;
             }
@@ -147,11 +147,11 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
     // 2. Optional Device (id: "1", fullUrl: "resource:1")
     if rec.has_device {
         b.s(mem, b",{\"fullUrl\":\"resource:1\",\"resource\":{\"resourceType\":\"Device\",\"id\":\"1\",\"deviceName\":[{\"name\":")?;
-        b.json_str(mem, rec.dev_name)?;
+        b.jstr(mem, rec.dev_name)?;
         b.s(mem, b",\"type\":\"user-friendly-name\"}]")?;
         if !rec.dev_serial.is_empty() {
             b.s(mem, b",\"serialNumber\":")?;
-            b.json_str(mem, rec.dev_serial)?;
+            b.jstr(mem, rec.dev_serial)?;
         }
         b.s(mem, b"}}")?;
         entry_idx += 1;
@@ -190,7 +190,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         b"{\"system\":\"http://hl7.org/uv/cgm/CodeSystem/cgm-summary-codes-temporary\",\"code\":\"mean-glucose-mass-per-volume\",\"display\":\"Mean Glucose (Mass Per Volume)\"},{\"system\":\"http://loinc.org\",\"code\":\"97507-8\",\"display\":\"Average glucose [Mass/volume] in Interstitial fluid during Reporting Period\"}",
     )?;
     b.s(mem, b",\"valueQuantity\":{\"value\":")?;
-    b.tenths(mem, summary.mean_tenths)?;
+    write_tenths(&mut b, mem, summary.mean_tenths)?;
     b.s(mem, b",\"unit\":\"mg/dL\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"mg/dL\"}}}")?;
 
     // 5. Times in Ranges (id: "times-in-ranges")
@@ -265,7 +265,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         b"{\"system\":\"http://hl7.org/uv/cgm/CodeSystem/cgm-summary-codes-temporary\",\"code\":\"gmi\",\"display\":\"Glucose Management Indicator (GMI)\"},{\"system\":\"http://loinc.org\",\"code\":\"97506-0\",\"display\":\"Glucose management indicator\"}",
     )?;
     b.s(mem, b",\"valueQuantity\":{\"value\":")?;
-    b.tenths(mem, summary.gmi_tenths)?;
+    write_tenths(&mut b, mem, summary.gmi_tenths)?;
     b.s(mem, b",\"unit\":\"%\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"%\"}}}")?;
 
     // 7. CV (id: "cv")
@@ -279,7 +279,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         b"{\"system\":\"http://hl7.org/uv/cgm/CodeSystem/cgm-summary-codes-temporary\",\"code\":\"cv\",\"display\":\"Coefficient of Variation (CV)\"},{\"system\":\"http://loinc.org\",\"code\":\"104638-2\",\"display\":\"Glucose [Coefficient of variation] in Interstitial fluid\"}",
     )?;
     b.s(mem, b",\"valueQuantity\":{\"value\":")?;
-    b.tenths(mem, summary.cv_tenths)?;
+    write_tenths(&mut b, mem, summary.cv_tenths)?;
     b.s(mem, b",\"unit\":\"%\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"%\"}}}")?;
 
     // 8. Days of Wear (id: "days-of-wear")
@@ -307,7 +307,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         b"{\"system\":\"http://hl7.org/uv/cgm/CodeSystem/cgm-summary-codes-temporary\",\"code\":\"sensor-active-percentage\",\"display\":\"Sensor Active Percentage\"}",
     )?;
     b.s(mem, b",\"valueQuantity\":{\"value\":")?;
-    b.tenths(mem, summary.active_tenths)?;
+    write_tenths(&mut b, mem, summary.active_tenths)?;
     b.s(mem, b",\"unit\":\"%\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"%\"}}}")?;
 
     // 10. Individual Glucose Observations (id: "g-0", "g-1", ...)
@@ -351,20 +351,20 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
 
 fn emit_shlink<M: Mem>(mem: &mut M, b: &mut Buf, shl: &ShLink) -> R<()> {
     b.s(mem, b"{\"url\":")?;
-    b.json_str(mem, shl.url)?;
+    b.jstr(mem, shl.url)?;
     b.s(mem, b",\"key\":")?;
-    b.json_str(mem, shl.key)?;
+    b.jstr(mem, shl.key)?;
     if let Some(exp) = shl.exp {
         b.s(mem, b",\"exp\":")?;
         b.u(mem, exp)?;
     }
     if let Some(fl) = shl.flag {
         b.s(mem, b",\"flag\":")?;
-        b.json_str(mem, fl)?;
+        b.jstr(mem, fl)?;
     }
     if let Some(lbl) = shl.label {
         b.s(mem, b",\"label\":")?;
-        b.json_str(mem, lbl)?;
+        b.jstr(mem, lbl)?;
     }
     b.byte(mem, b'}')
 }

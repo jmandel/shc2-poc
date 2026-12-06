@@ -1,41 +1,119 @@
-// Browser-side helpers shared by the lab and the explainer: embedded data, feature checks and HTML
-// escaping. The site header and footer are in the static page (site/nav.ts fills them at build time).
+// Browser-side helpers shared by import/, lab/, and explain/: on-demand SHA-256-verified WASM
+// loaders, feature checks and HTML escaping. Does NOT pull in persona lists or cycle-log-tools
+// unless explicitly requested (import/ only calls loadCodec()).
 
-import type { CycleLog } from "../../codecs/cycle-log/model.ts";
+import { hex, sha256 } from "../../src/host.ts";
 import { compile } from "./codec.ts";
-import { CODEC_SHA256_HEX, MODULES, PERSONAS } from "./generated/data.ts";
+import { CODEC_SHA256_HEX, TOOLS_SHA256_HEX } from "./generated/codec-pin.ts";
 
-export { CODEC_SHA256_HEX };
+export { CODEC_SHA256_HEX, TOOLS_SHA256_HEX };
 export const CODEC_SHA256: Uint8Array = Uint8Array.from(CODEC_SHA256_HEX.match(/../g)!, (h) => parseInt(h, 16));
 export const CYCLE_LOG_REF = { sha256: CODEC_SHA256 };
-export const PERSONA_LIST = PERSONAS.map(({ name, title, outOfVocabulary }) => ({ name, title, outOfVocabulary }));
 
-const fromB64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-async function gunzip(b64: string): Promise<Uint8Array> {
-  const stream = new Blob([fromB64(b64)]).stream().pipeThrough(new DecompressionStream("gzip"));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+/** Relative URLs from /codecs/cycle-log/{import,lab,explain}/ to the published WASM binaries. */
+export const CODEC_WASM_URL = `../../../codecs/sha256/${CODEC_SHA256_HEX}.wasm`;
+export const TOOLS_WASM_URL = "../../../codecs/cycle-log/cycle-log-tools.wasm";
+
+function isBrowserHttp(): boolean {
+  return typeof location !== "undefined" && /^https?:/.test(location.href);
 }
 
-const modelCache = new Map<string, CycleLog>();
-export async function personaModel(name: string): Promise<CycleLog> {
-  const hit = modelCache.get(name);
-  if (hit) return structuredClone(hit);
-  const p = PERSONAS.find((x) => x.name === name);
-  if (!p) throw new Error(`unknown persona ${name}`);
-  const m = JSON.parse(new TextDecoder().decode(await gunzip(p.gz))) as CycleLog;
-  modelCache.set(name, m);
-  return structuredClone(m);
+async function fetchVerifiedWasm(
+  relUrl: string,
+  expectedSha256Hex: string,
+  localRelPath: string,
+  label: string,
+  fetchFn?: typeof fetch,
+): Promise<Uint8Array> {
+  let bytes: Uint8Array;
+  if (fetchFn || isBrowserHttp()) {
+    const base = isBrowserHttp() ? location.href : "https://lab.smarthealth.cards/codecs/cycle-log/lab/";
+    const url = new URL(relUrl, base).href;
+    const res = await (fetchFn ?? fetch)(url, { method: "GET" });
+    if (!res.ok) throw new Error(`Could not load ${label} (${url}): HTTP ${res.status}`);
+    bytes = new Uint8Array(await res.arrayBuffer());
+  } else {
+    const bunRuntime = (globalThis as { Bun?: { file: (path: string) => { arrayBuffer: () => Promise<ArrayBuffer> } } }).Bun;
+    if (!bunRuntime) throw new Error(`Cannot load ${label} in this environment`);
+    bytes = new Uint8Array(await bunRuntime.file(localRelPath).arrayBuffer());
+  }
+  const actual = hex(await sha256(bytes));
+  if (actual !== expectedSha256Hex) {
+    throw new Error(`${label} failed SHA-256 verification (expected ${expectedSha256Hex.slice(0, 12)}…, got ${actual.slice(0, 12)}…)`);
+  }
+  return bytes;
 }
 
-export interface Modules { codec: WebAssembly.Module; tools: WebAssembly.Module; codecBytes: number; toolsBytes: number; codecImports: number }
-let modules: Promise<Modules> | null = null;
-export function loadModules(): Promise<Modules> {
-  modules ??= (async () => {
-    const [cb, tb] = await Promise.all([gunzip(MODULES.codec), gunzip(MODULES.tools)]);
-    const [codec, tools] = await Promise.all([compile(cb), compile(tb)]);
-    return { codec, tools, codecBytes: cb.length, toolsBytes: tb.length, codecImports: WebAssembly.Module.imports(codec).length };
-  })();
-  return modules;
+export interface CodecModule {
+  codec: WebAssembly.Module;
+  codecBytes: number;
+  codecImports: number;
+}
+export interface ToolsModule {
+  tools: WebAssembly.Module;
+  toolsBytes: number;
+}
+export interface Modules extends CodecModule, ToolsModule {}
+
+let codecPromise: Promise<CodecModule> | null = null;
+let toolsPromise: Promise<ToolsModule> | null = null;
+
+/** Clears cached WASM module promises (for tests). */
+export function clearRuntimeCache(): void {
+  codecPromise = null;
+  toolsPromise = null;
+}
+
+/** Lazily fetches, SHA-256 verifies, compiles and caches `cycle-log.wasm`. */
+export function loadCodec(fetchFn?: typeof fetch): Promise<CodecModule> {
+  const run = async (): Promise<CodecModule> => {
+    const cb = await fetchVerifiedWasm(
+      CODEC_WASM_URL,
+      CODEC_SHA256_HEX,
+      "codecs/cycle-log/cycle-log.wasm",
+      "cycle-log.wasm",
+      fetchFn,
+    );
+    const codec = await compile(cb);
+    return { codec, codecBytes: cb.length, codecImports: WebAssembly.Module.imports(codec).length };
+  };
+  if (fetchFn) return run();
+  if (!codecPromise) {
+    codecPromise = run().catch((e) => {
+      codecPromise = null;
+      throw e;
+    });
+  }
+  return codecPromise;
+}
+
+/** Lazily fetches, SHA-256 verifies, compiles and caches `cycle-log-tools.wasm` (for lab/ & explain/). */
+export function loadTools(fetchFn?: typeof fetch): Promise<ToolsModule> {
+  const run = async (): Promise<ToolsModule> => {
+    const tb = await fetchVerifiedWasm(
+      TOOLS_WASM_URL,
+      TOOLS_SHA256_HEX,
+      "codecs/cycle-log/cycle-log-tools.wasm",
+      "cycle-log-tools.wasm",
+      fetchFn,
+    );
+    const tools = await compile(tb);
+    return { tools, toolsBytes: tb.length };
+  };
+  if (fetchFn) return run();
+  if (!toolsPromise) {
+    toolsPromise = run().catch((e) => {
+      toolsPromise = null;
+      throw e;
+    });
+  }
+  return toolsPromise;
+}
+
+/** Lazily fetches and compiles both `cycle-log.wasm` and `cycle-log-tools.wasm` in parallel. */
+export async function loadModules(fetchFn?: typeof fetch): Promise<Modules> {
+  const [c, t] = await Promise.all([loadCodec(fetchFn), loadTools(fetchFn)]);
+  return { ...c, ...t };
 }
 
 /** One line naming what the browser lacks, or null. */

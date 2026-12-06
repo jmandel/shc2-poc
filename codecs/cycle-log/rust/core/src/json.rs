@@ -147,7 +147,7 @@ impl<'a> J<'a> {
             let b = at(self.s, self.p);
             self.p += 1;
             if b == b'"' {
-                if core::str::from_utf8(out.as_slice()).is_err() {
+                if !is_valid_utf8(out.as_slice()) {
                     return Err(malformed("invalid UTF-8 in JSON string"));
                 }
                 return Ok(());
@@ -196,6 +196,10 @@ impl<'a> J<'a> {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+struct SeenStr(u32, Sref);
+impl Pod for SeenStr {}
+
 struct ParseCtx {
     kb: Buf,
     vb: Buf,
@@ -205,8 +209,8 @@ struct ParseCtx {
     cb: Buf,
     db: Buf,
     tb: Buf,
-    seen_disp: Av<(u32, Sref)>,
-    seen_text: Av<(u32, Sref)>,
+    seen_disp: Av<SeenStr>,
+    seen_text: Av<SeenStr>,
     seen_text_only: Av<u32>,
     facts: usize,
 }
@@ -361,7 +365,7 @@ fn parse_cc<M: Mem>(
     if gd {
         let mut found_sr: Option<Sref> = None;
         for i in 0..ctx.seen_disp.n {
-            let (id, sr) = ctx.seen_disp.get(i);
+            let SeenStr(id, sr) = ctx.seen_disp.get(i);
             if id == cid {
                 if cs.st.get(sr) != ctx.db.as_slice() {
                     return Err(malformed("conflicting Coding.display"));
@@ -377,7 +381,7 @@ fn parse_cc<M: Mem>(
                     return Err(malformed("exceeds 512 distinct escape labels"));
                 }
                 let sr = cs.st.add(mem, ctx.db.as_slice())?;
-                ctx.seen_disp.push(mem, (cid, sr))?;
+                ctx.seen_disp.push(mem, SeenStr(cid, sr))?;
                 sr
             }
         };
@@ -386,7 +390,7 @@ fn parse_cc<M: Mem>(
     if gt {
         let mut found_sr: Option<Sref> = None;
         for i in 0..ctx.seen_text.n {
-            let (id, sr) = ctx.seen_text.get(i);
+            let SeenStr(id, sr) = ctx.seen_text.get(i);
             if id == cid {
                 if cs.st.get(sr) != ctx.tb.as_slice() {
                     return Err(malformed("conflicting CodeableConcept.text"));
@@ -402,7 +406,7 @@ fn parse_cc<M: Mem>(
                     return Err(malformed("exceeds 512 distinct escape labels"));
                 }
                 let sr = cs.st.add(mem, ctx.tb.as_slice())?;
-                ctx.seen_text.push(mem, (cid, sr))?;
+                ctx.seen_text.push(mem, SeenStr(cid, sr))?;
                 sr
             }
         };
@@ -432,7 +436,7 @@ fn parse_qty_e6(j: &mut J) -> R<i64> {
     v.checked_mul(pow10(6 - sc)).ok_or(malformed("quantity overflow"))
 }
 
-pub fn parse_model<M: Mem + shc2_codec_kit::Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
+pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
     let mut j = J::new(input);
     let mut cs = Concepts::new(mem)?;
     let mut m = Model::new();
@@ -817,7 +821,7 @@ pub fn parse_model<M: Mem + shc2_codec_kit::Mem>(mem: &mut M, input: &[u8]) -> R
                 },
                 b"shlink" => if !j.null() {
                     let mut jr = shc2_codec_kit::JsonReader::new(j.s.get(j.p..).unwrap_or(&[]));
-                    let shl = shc2_codec_kit::parse_shlink_json(&mut jr, mem, &mut m.shl_buf).map_err(map_kit_err)?;
+                    let shl = shc2_codec_kit::parse_shlink_json(&mut jr, mem, &mut m.shl_buf)?;
                     j.p += jr.p;
                     let u = m.shl_buf.slice_ref(shl.url);
                     if u == b"https://" || u.contains(&0) {

@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import {
   CardError,
   CHECK_FAILED,
+  clearCodecWasmCache,
   DEFAULT_ALLOWED_LINKED_ALGS,
   DEMO_CARDS,
   DEMO_ISSUER,
@@ -18,9 +19,11 @@ import {
   SAMPLE_CARDS,
 } from "../src/load.ts";
 import { sha256Sync } from "../../src/sha256.ts";
+import { SAMPLES as CYCLE_LOG_SAMPLES } from "../../codecs/cycle-log/sample.ts";
+import { stringify, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
 import { SAMPLES } from "../src/generated/samples.ts";
-import { BUNDLED_HASH_CODECS, CODECS } from "../src/generated/codecs.ts";
-const CYCLE_LOG = BUNDLED_HASH_CODECS.find((c) => c.name === "cycle-log")!;
+import { CODEC_PINS, CODECS } from "../src/generated/codecs.ts";
+const CYCLE_LOG = CODEC_PINS.find((c) => c.name === "cycle-log")!;
 const CYCLE_LOG_SHA256 = Uint8Array.from(CYCLE_LOG.sha256.match(/../g)!.map((h) => parseInt(h, 16)));
 const FHIR_GENERIC = CODECS.find((c) => c.name === "fhir-generic")!;
 import { transformBundle } from "../src/transform.ts";
@@ -33,12 +36,36 @@ import { computeSaltedCardHash, exportEcJwk, HASH_BUCKET_JWS_TYP, kidPrefix8, si
 import { b64uEncode, encryptShlJwe } from "../../src/shl.ts";
 import { encodeCodec, hex } from "../../src/host.ts";
 
-const FHIR_GENERIC_MOD = await WebAssembly.compile(
-  new Uint8Array(readFileSync(join(import.meta.dir, "../../codecs/fhir-generic/fhir-generic.wasm"))),
-);
+const FHIR_GENERIC_WASM = new Uint8Array(readFileSync(join(import.meta.dir, "../../codecs/fhir-generic/fhir-generic.wasm")));
+const CYCLE_LOG_WASM = new Uint8Array(readFileSync(join(import.meta.dir, "../../codecs/cycle-log/cycle-log.wasm")));
+const FHIR_GENERIC_MOD = await WebAssembly.compile(FHIR_GENERIC_WASM);
 
-const sampleBundle = (name: string) => JSON.parse(new TextDecoder().decode(Bun.gunzipSync(Buffer.from(SAMPLES.find((s) => s.name === name)!.gz, "base64"))));
-const open = (digits: string) => loadBundle({ kind: "shc2", digits });
+/** Local filesystem fetchFn serving codecs/1.wasm and codecs/sha256/<hex>.wasm from disk (zero network). */
+function makeLocalCodecFetch(fallback?: typeof fetch): typeof fetch {
+  const byHash = new Map<string, Uint8Array>([
+    [FHIR_GENERIC.sha256, FHIR_GENERIC_WASM],
+    [CYCLE_LOG.sha256, CYCLE_LOG_WASM],
+  ]);
+  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (/\/codecs\/1\.wasm(?:\?|$)/.test(url)) {
+      return new Response(FHIR_GENERIC_WASM, { status: 200, headers: { "content-type": "application/wasm" } });
+    }
+    const m = /\/codecs\/sha256\/([0-9a-f]{64})\.wasm(?:\?|$)/.exec(url);
+    if (m) {
+      const bytes = byHash.get(m[1]!);
+      if (bytes) return new Response(bytes, { status: 200, headers: { "content-type": "application/wasm" } });
+      return new Response("Not Found", { status: 404 });
+    }
+    if (fallback) return fallback(input, init);
+    return new Response("Not Found", { status: 404 });
+  }) as typeof fetch;
+}
+
+const localCodecFetch = makeLocalCodecFetch();
+const sampleBundle = (name: string) =>
+  JSON.parse(stringify(toBundle(CYCLE_LOG_SAMPLES.find((s) => s.name === name)!.model)));
+const open = (digits: string) => loadBundle({ kind: "shc2", digits }, { fetchFn: localCodecFetch });
 async function failure(digits: string): Promise<string> {
   try { await open(digits); } catch (e) {
     expect(e).toBeInstanceOf(CardError);
@@ -55,6 +82,61 @@ describe("cards that open", () => {
     expect(a.days).toEqual(b.days);
     expect(analyse(a).statements).toEqual(analyse(b).statements);
     expect(lastCard).toMatchObject({ codecId: null, codecName: "cycle-log", codecSha256: CYCLE_LOG.sha256, cardBytes: SAMPLE_CARDS.get(s.name)!.cardBytes });
+  });
+
+  test("?sample=<name> decodes the compact cycle-log card via cycle-log.wasm", async () => {
+    const rec = await loadRecord({ kind: "sample", name: "power-tracker" }, { fetchFn: localCodecFetch });
+    expect(rec.card).toBeNull();
+    expect(rec.auth.kind).toBe("unsigned");
+    expect(rec.bundle).toEqual(sampleBundle("power-tracker"));
+  });
+
+  test("registered fhir-generic (../codecs/1.wasm) and cycle-log (../codecs/sha256/<hex>.wasm) fetch on demand, cache, and reject SHA-256 tamper", async () => {
+    const prevLocation = (globalThis as any).location;
+    const fetched: string[] = [];
+    const countingFetch = makeLocalCodecFetch() as typeof fetch;
+    const spyFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      fetched.push(url);
+      return countingFetch(input, init);
+    }) as typeof fetch;
+    try {
+      (globalThis as any).location = {
+        href: "https://viewer.example/view/",
+        origin: "https://viewer.example",
+      };
+      clearCodecWasmCache();
+      // 1. Fetch cycle-log via ../codecs/sha256/<hex>.wasm and verify caching on second decode
+      const rec1 = await loadRecord({ kind: "sample", name: "minimal" }, { fetchFn: spyFetch, useWorker: false });
+      expect(rec1.bundle).toEqual(sampleBundle("minimal"));
+      expect(fetched).toEqual([`https://viewer.example/codecs/sha256/${CYCLE_LOG.sha256}.wasm`]);
+      await loadRecord({ kind: "sample", name: "minimal" }, { fetchFn: spyFetch, useWorker: false });
+      expect(fetched.length).toBe(1);
+
+      // 2. Fetch fhir-generic via ../codecs/1.wasm and verify caching
+      const miniBundle = { resourceType: "Bundle", type: "collection", entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0" } }] };
+      const encoded = await encodeCodec(FHIR_GENERIC_MOD, miniBundle);
+      const fgDigits = bytesToDigits(pack({ codec: { id: FHIR_GENERIC.id }, input: encoded.bytes }));
+      const fgRec = await loadRecord({ kind: "shc2", digits: fgDigits }, { fetchFn: spyFetch, useWorker: false });
+      expect(fgRec.bundle).toEqual(miniBundle);
+      expect(fetched).toEqual([
+        `https://viewer.example/codecs/sha256/${CYCLE_LOG.sha256}.wasm`,
+        `https://viewer.example/codecs/${FHIR_GENERIC.id}.wasm`,
+      ]);
+
+      // 3. Tampered WASM bytes are refused by SHA-256 pin check
+      clearCodecWasmCache();
+      const tamperedWasm = FHIR_GENERIC_WASM.slice();
+      tamperedWasm[tamperedWasm.length - 1] ^= 0xff;
+      const tamperFetch = (async () =>
+        new Response(tamperedWasm, { status: 200, headers: { "content-type": "application/wasm" } })) as unknown as typeof fetch;
+      await expect(
+        loadRecord({ kind: "shc2", digits: fgDigits }, { fetchFn: tamperFetch, useWorker: false }),
+      ).rejects.toThrow(/failed SHA-256 verification/);
+    } finally {
+      clearCodecWasmCache();
+      (globalThis as any).location = prevLocation;
+    }
   });
 });
 
@@ -241,7 +323,7 @@ describe("cryptographic agility & security hardening (P0/P1)", () => {
       };
       const rec = await loadRecord(
         { kind: "shc2", digits: bytesToDigits(futureCard) },
-        { fetchFn: offlineFetch, forceWasm: true, useWorker: false },
+        { fetchFn: makeLocalCodecFetch(offlineFetch), forceWasm: true, useWorker: false },
       );
       expect(fetchCount).toBe(0);
       expect(rec.auth.kind).toBe("signed-unchecked");
@@ -276,7 +358,7 @@ describe("cryptographic agility & security hardening (P0/P1)", () => {
       };
       const rec = await loadRecord(
         { kind: "shc2", digits: card.cardBody },
-        { fetchFn: noFetch, allowedAlgs: [AUTH_ALG.ML_DSA_65], forceWasm: true, useWorker: false },
+        { fetchFn: makeLocalCodecFetch(noFetch), allowedAlgs: [AUTH_ALG.ML_DSA_65], forceWasm: true, useWorker: false },
       );
       expect(fetchCount).toBe(0);
       expect(rec.auth.kind).toBe("signed-unchecked");
@@ -350,7 +432,7 @@ describe("cryptographic agility & security hardening (P0/P1)", () => {
       fetchedUrls.length = 0;
       const defaultRes = await resolveAndVerifyShlink(
         { url: "https://shl.example/es384.jwe", key: shlKeyB64u, flag: "U" },
-        { fetchFn: customFetch, innerRawBody: miniInner, forceWasm: true, useWorker: false },
+        { fetchFn: makeLocalCodecFetch(customFetch), innerRawBody: miniInner, forceWasm: true, useWorker: false },
       );
       expect(fetchedUrls).toEqual(["https://shl.example/es384.jwe"]);
       expect(defaultRes.verifiedShc2).toBeNull();
@@ -366,7 +448,7 @@ describe("cryptographic agility & security hardening (P0/P1)", () => {
       const optInRes = await resolveAndVerifyShlink(
         { url: "https://shl.example/es384.jwe", key: shlKeyB64u, flag: "U" },
         {
-          fetchFn: customFetch,
+          fetchFn: makeLocalCodecFetch(customFetch),
           jwks: { keys: [ecJwk] },
           jwksIssuer: issuer,
           allowedLinkedAlgs: [AUTH_ALG.ML_DSA_65, AUTH_ALG.ES384],
@@ -385,7 +467,7 @@ describe("cryptographic agility & security hardening (P0/P1)", () => {
       fetchedUrls.length = 0;
       const futureRes = await resolveAndVerifyShlink(
         { url: "https://shl.example/future.jwe", key: shlKeyB64u, flag: "U" },
-        { fetchFn: customFetch, innerRawBody: miniInner, forceWasm: true, useWorker: false },
+        { fetchFn: makeLocalCodecFetch(customFetch), innerRawBody: miniInner, forceWasm: true, useWorker: false },
       );
       expect(fetchedUrls).toEqual(["https://shl.example/future.jwe"]);
       expect(futureRes.verifiedShc2).toBeNull();

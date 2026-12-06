@@ -219,7 +219,7 @@ impl Interpretation {
 pub struct LeadSeries {
     pub lead_id: u8,
     pub custom_code: Option<CodeableConcept>,
-    pub samples: &'static [i16],
+    pub samples: &'static [Sample],
 }
 
 impl LeadSeries {

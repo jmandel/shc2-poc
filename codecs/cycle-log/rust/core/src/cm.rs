@@ -2,8 +2,8 @@
 //! Free-text strings are carried in the leading `shc2-codec-kit::strpool` section.
 //! Zero floats, zero panics.
 
-use crate::rc::{self, Dec, Enc, PROB_ONE};
 use crate::util::*;
+use shc2_codec_kit::rc::{self, Dec, Enc, PROB_ONE};
 
 const ALPHA: u64 = 8;
 const LIMIT: u32 = 255;
@@ -282,7 +282,7 @@ impl SymTracer {
                 wb.s(mem, b" B raw)")?;
             }
             b.s(mem, b"{\"cat\":\"stringPool\",\"day\":-1,\"what\":")?;
-            b.json_str(mem, wb.as_slice())?;
+            b.jstr(mem, wb.as_slice())?;
             b.s(mem, b",\"cost\":")?;
             b.u(mem, (self.pool_bytes as u64).saturating_mul(2048))?;
             b.byte(mem, b'}')?;
@@ -316,9 +316,9 @@ impl SymTracer {
                 wb.byte(mem, b' ')?;
                 wb.s(mem, cname.as_bytes())?;
                 wb.s(mem, b": not recorded")?;
-                b.json_str(mem, wb.as_slice())?;
+                b.jstr(mem, wb.as_slice())?;
             } else {
-                b.json_str(mem, self.strs.get(s.what))?;
+                b.jstr(mem, self.strs.get(s.what))?;
             }
             b.s(mem, b",\"cost\":")?;
             b.u(mem, s.cost)?;
@@ -358,7 +358,7 @@ impl SymTracer {
             if ch == 0 {
                 if !first_s { b.byte(mem, b',')?; }
                 first_s = false;
-                b.json_str(mem, raw.get(s_start..idx).unwrap_or(&[]))?;
+                b.jstr(mem, raw.get(s_start..idx).unwrap_or(&[]))?;
                 s_start = idx + 1;
             }
         }

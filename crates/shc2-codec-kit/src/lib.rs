@@ -21,6 +21,8 @@ pub mod json;
 #[forbid(unsafe_code)]
 pub mod mem;
 #[forbid(unsafe_code)]
+pub mod rc;
+#[forbid(unsafe_code)]
 pub mod shlink;
 #[forbid(unsafe_code)]
 pub mod strpool;

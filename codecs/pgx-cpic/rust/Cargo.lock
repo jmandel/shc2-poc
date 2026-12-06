@@ -14,6 +14,7 @@ name = "pgx_cpic_wasm"
 version = "0.1.0"
 dependencies = [
  "pgx_cpic_core",
+ "shc2-codec-kit",
 ]
 
 [[package]]

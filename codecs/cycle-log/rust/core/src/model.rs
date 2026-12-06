@@ -498,7 +498,7 @@ pub struct Model {
     pub ncustom: usize,
     // Embedded SMART Health Link
     pub shlink: shc2_codec_kit::ShlInput,
-    pub shl_buf: shc2_codec_kit::Buf,
+    pub shl_buf: Buf,
 }
 
 impl Model {
@@ -541,7 +541,7 @@ impl Model {
             custom: core::array::from_fn(|_| CustomSer::empty()),
             ncustom: 0,
             shlink: shc2_codec_kit::ShlInput::default(),
-            shl_buf: shc2_codec_kit::Buf { b: &mut [], n: 0, oom: false },
+            shl_buf: Buf { b: &mut [], n: 0, oom: false },
         }
     }
 

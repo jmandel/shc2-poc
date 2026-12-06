@@ -18,8 +18,8 @@
 | Name | `ecg-strip` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/ecg-strip/ecg-strip.wasm` |
-| SHA-256 | `d68adc427eb1d47424c3acf1d5130fa08af2ecd0ea35cc15f403b188609c47ec` |
-| Module size | `87,034` B (`36,280` B brotli) |
+| SHA-256 | `563ae56d62ce788761f6d660df8e474031faedc8139b01cbc02e511595d24df6` |
+| Module size | `79,842` B (`34,444` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `256` pages (`16` MiB) |
 | Canonical | `true` |

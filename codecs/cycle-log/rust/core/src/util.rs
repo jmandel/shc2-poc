@@ -1,241 +1,44 @@
-//! Non-panicking utilities, arena containers, calendar arithmetic, and check digits.
+//! Cycle-log helpers built on `shc2_codec_kit` (`mem`, `date`).
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum St {
-    Malformed = 1,
-    Unsupported = 2,
-    Limit = 3,
-}
-
-#[derive(Clone, Copy)]
-pub struct E {
-    pub st: St,
-    pub msg: &'static str,
-}
-
-pub type R<T> = Result<T, E>;
-
-pub const fn malformed(msg: &'static str) -> E {
-    E { st: St::Malformed, msg }
-}
-pub const fn unsupported(msg: &'static str) -> E {
-    E { st: St::Unsupported, msg }
-}
-pub const fn limit(msg: &'static str) -> E {
-    E { st: St::Limit, msg }
-}
-
-pub fn map_kit_err(e: shc2_codec_kit::E) -> E {
-    let st = match e.st {
-        shc2_codec_kit::St::Malformed => St::Malformed,
-        shc2_codec_kit::St::Unsupported => St::Unsupported,
-        shc2_codec_kit::St::Limit => St::Limit,
-        shc2_codec_kit::St::Ok => St::Malformed,
-    };
-    E { st, msg: e.msg }
-}
-
-/// Marker trait for types where all-zero bytes are valid.
-pub trait Pod: Copy + Default + 'static {}
-impl Pod for u8 {}
-impl Pod for u16 {}
-impl Pod for u32 {}
-impl Pod for u64 {}
-impl Pod for i16 {}
-impl Pod for i32 {}
-impl Pod for i64 {}
-impl Pod for usize {}
-impl Pod for bool {}
-
-pub trait Mem {
-    fn take<T: Pod>(&mut self, n: usize) -> Option<&'static mut [T]>;
-    fn used(&self) -> usize;
-}
-
-pub fn alloc<M: Mem, T: Pod>(m: &mut M, n: usize) -> R<&'static mut [T]> {
-    m.take::<T>(n).ok_or(limit("out of memory"))
-}
-
-#[inline(always)]
-pub fn at<T: Copy + Default>(s: &[T], i: usize) -> T {
-    match s.get(i) {
-        Some(v) => *v,
-        None => T::default(),
-    }
-}
-
-#[inline(always)]
-pub fn put<T>(s: &mut [T], i: usize, v: T) {
-    if let Some(x) = s.get_mut(i) {
-        *x = v;
-    }
-}
+pub use shc2_codec_kit::{
+    alloc, at, civil_from_days, days_from_civil, days_in_month, fail, is_leap_year, is_valid_utf8,
+    limit, malformed, put, unsupported, Av, Buf, Decimal, Mem, Out, Pod, St, StrRef, E, R,
+};
 
 #[inline(always)]
 pub fn bitlen(v: u64) -> u32 {
     if v == 0 { 0 } else { 64 - v.leading_zeros() }
 }
 
-/// Arena-backed growable vector (never panics).
-pub struct Av<T: Pod> {
-    pub b: &'static mut [T],
-    pub n: usize,
+/// Extension methods for `shc2_codec_kit::Av`.
+pub trait AvExt<T: Pod> {
+    fn as_mut_slice(&mut self) -> &mut [T];
+    fn set(&mut self, i: usize, v: T);
 }
-impl<T: Pod> Av<T> {
-    pub fn empty() -> Self {
-        Self { b: &mut [], n: 0 }
-    }
-    pub fn with_cap<M: Mem>(m: &mut M, cap: usize) -> R<Self> {
-        Ok(Self { b: alloc(m, cap)?, n: 0 })
-    }
-    pub fn as_slice(&self) -> &[T] {
-        self.b.get(..self.n).unwrap_or(&[])
-    }
-    pub fn as_mut_slice(&mut self) -> &mut [T] {
+
+impl<T: Pod> AvExt<T> for Av<T> {
+    fn as_mut_slice(&mut self) -> &mut [T] {
         self.b.get_mut(..self.n).unwrap_or(&mut [])
     }
-    pub fn get(&self, i: usize) -> T {
-        at(self.as_slice(), i)
-    }
-    pub fn set(&mut self, i: usize, v: T) {
+    fn set(&mut self, i: usize, v: T) {
         put(self.as_mut_slice(), i, v);
     }
-    pub fn push<M: Mem>(&mut self, m: &mut M, v: T) -> R<()> {
-        if self.n >= self.b.len() {
-            let nc = if self.b.is_empty() { 16 } else { self.b.len().saturating_mul(2) };
-            let nb = alloc::<M, T>(m, nc)?;
-            for (d, s) in nb.iter_mut().zip(self.b.iter()) {
-                *d = *s;
-            }
-            self.b = nb;
-        }
-        put(self.b, self.n, v);
-        self.n += 1;
-        Ok(())
+}
+
+/// Extension methods for `shc2_codec_kit::Buf`.
+pub trait BufExt {
+    fn dec_qty<M: Mem>(&mut self, m: &mut M, val: i64, scale: u8) -> R<()>;
+}
+
+impl BufExt for Buf {
+    fn dec_qty<M: Mem>(&mut self, m: &mut M, val: i64, scale: u8) -> R<()> {
+        Decimal { neg: val < 0, scale: scale.min(6), mantissa: val.unsigned_abs() }
+            .write_json(m, self)
     }
 }
 
-/// Growable byte buffer backed by Arena.
-pub struct Buf {
-    pub b: &'static mut [u8],
-    pub n: usize,
-}
-impl Buf {
-    pub fn new<M: Mem>(m: &mut M, cap: usize) -> R<Self> {
-        Ok(Self { b: alloc(m, cap.max(16))?, n: 0 })
-    }
-    pub fn as_slice(&self) -> &[u8] {
-        self.b.get(..self.n).unwrap_or(&[])
-    }
-    pub fn reserve<M: Mem>(&mut self, m: &mut M, extra: usize) -> R<()> {
-        let need = self.n.saturating_add(extra);
-        if need <= self.b.len() {
-            return Ok(());
-        }
-        let mut nc = self.b.len().max(64);
-        while nc < need {
-            nc = nc.saturating_mul(2);
-            if nc == usize::MAX {
-                return Err(limit("out of memory"));
-            }
-        }
-        let nb = alloc::<M, u8>(m, nc)?;
-        for (d, s) in nb.iter_mut().zip(self.b.get(..self.n).unwrap_or(&[]).iter()) {
-            *d = *s;
-        }
-        self.b = nb;
-        Ok(())
-    }
-    pub fn byte<M: Mem>(&mut self, m: &mut M, c: u8) -> R<()> {
-        self.reserve(m, 1)?;
-        put(self.b, self.n, c);
-        self.n += 1;
-        Ok(())
-    }
-    pub fn s<M: Mem>(&mut self, m: &mut M, xs: &[u8]) -> R<()> {
-        self.reserve(m, xs.len())?;
-        if let Some(dst) = self.b.get_mut(self.n..self.n + xs.len()) {
-            dst.copy_from_slice(xs);
-            self.n += xs.len();
-        }
-        Ok(())
-    }
-    pub fn u<M: Mem>(&mut self, m: &mut M, mut v: u64) -> R<()> {
-        let mut tmp = [0u8; 24];
-        let mut k = 0usize;
-        loop {
-            put(&mut tmp, k, b'0' + (v % 10) as u8);
-            k += 1;
-            v /= 10;
-            if v == 0 {
-                break;
-            }
-        }
-        self.reserve(m, k)?;
-        while k > 0 {
-            k -= 1;
-            self.byte(m, at(&tmp, k))?;
-        }
-        Ok(())
-    }
-    pub fn i<M: Mem>(&mut self, m: &mut M, v: i64) -> R<()> {
-        if v < 0 {
-            self.byte(m, b'-')?;
-            self.u(m, v.unsigned_abs())
-        } else {
-            self.u(m, v as u64)
-        }
-    }
-    pub fn json_str<M: Mem>(&mut self, m: &mut M, xs: &[u8]) -> R<()> {
-        self.byte(m, b'"')?;
-        for &c in xs {
-            match c {
-                b'"' => self.s(m, b"\\\"")?,
-                b'\\' => self.s(m, b"\\\\")?,
-                _ => self.byte(m, c)?,
-            }
-        }
-        self.byte(m, b'"')
-    }
-    pub fn dec_qty<M: Mem>(&mut self, m: &mut M, val: i64, scale: u8) -> R<()> {
-        if scale == 0 || val == 0 {
-            return self.i(m, val);
-        }
-        let neg = val < 0;
-        let mut mag = val.unsigned_abs();
-        let mut sc = scale as usize;
-        while sc > 0 && mag % 10 == 0 {
-            mag /= 10;
-            sc -= 1;
-        }
-        if neg {
-            self.byte(m, b'-')?;
-        }
-        if sc == 0 {
-            return self.u(m, mag);
-        }
-        const POW10: [u64; 7] = [1, 10, 100, 1000, 10000, 100000, 1000000];
-        let sc = sc.min(6);
-        let pow = at(&POW10, sc).max(1);
-        self.u(m, mag.checked_div(pow).unwrap_or(0))?;
-        self.byte(m, b'.')?;
-        let mut frac = mag.checked_rem(pow).unwrap_or(0);
-        let mut digits = [b'0'; 8];
-        for i in (0..sc).rev() {
-            put(&mut digits, i, b'0' + (frac % 10) as u8);
-            frac /= 10;
-        }
-        self.s(m, digits.get(..sc).unwrap_or(&[]))
-    }
-}
-
-/// Reference to a slice inside `StrTab` (packed as u64: off | len << 32).
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub struct Sref {
-    pub off: u32,
-    pub len: u32,
-}
-impl Pod for Sref {}
+/// Alias for `shc2_codec_kit::StrRef` inside `StrTab`.
+pub type Sref = StrRef;
 
 pub struct StrTab {
     pub data: Buf,
@@ -245,51 +48,15 @@ impl StrTab {
         Ok(Self { data: Buf::new(m, 4096)? })
     }
     pub fn add<M: Mem>(&mut self, m: &mut M, s: &[u8]) -> R<Sref> {
-        let off = self.data.n as u32;
-        self.data.s(m, s)?;
-        Ok(Sref { off, len: s.len() as u32 })
+        self.data.push_str(m, s)
     }
     pub fn get(&self, r: Sref) -> &[u8] {
-        let a = r.off as usize;
-        let b = a.saturating_add(r.len as usize);
-        self.data.as_slice().get(a..b).unwrap_or(&[])
+        self.data.slice_ref(r)
     }
 }
 
-/// Proleptic Gregorian civil calendar (Howard Hinnant's algorithm).
-pub const EPOCH2000: i64 = 10957; // days from 1970-01-01 to 2000-01-01
-
-pub fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
-    let y = y - if m <= 2 { 1 } else { 0 };
-    let era = if y >= 0 { y } else { y - 399 } / 400;
-    let yoe = (y - era * 400) as u64;
-    let mp = if m > 2 { m - 3 } else { m + 9 } as u64;
-    let doy = (153 * mp + 2) / 5 + d as u64 - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146097 + doe as i64 - 719468
-}
-
-pub fn civil_from_days(z: i64) -> (i64, u32, u32) {
-    let z = z + 719468;
-    let era = if z >= 0 { z } else { z - 146096 } / 146097;
-    let doe = (z - era * 146097) as u64;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    let y = yoe as i64 + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    (y + if m <= 2 { 1 } else { 0 }, m as u32, d as u32)
-}
-
-pub fn is_leap(y: i64) -> bool {
-    (y % 4 == 0 && y % 100 != 0) || y % 400 == 0
-}
-
-pub fn days_in_month(y: i64, m: u32) -> u32 {
-    const D: [u32; 13] = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    if m == 2 && is_leap(y) { 29 } else { at(&D, m as usize) }
-}
+/// Days from Unix epoch (1970-01-01) to 2000-01-01.
+pub const EPOCH2000: i64 = 10957;
 
 pub fn fmt_date(days_since_2000: u32, out: &mut [u8; 10]) {
     let (y, m, d) = civil_from_days(days_since_2000 as i64 + EPOCH2000);
@@ -334,17 +101,17 @@ pub fn parse_u64_ascii(s: &[u8]) -> Option<u64> {
     Some(v)
 }
 
-pub fn parse_iso_date(s: &[u8]) -> Option<(i64, u32, u32)> {
+pub fn parse_iso_date(s: &[u8]) -> Option<(i32, u32, u32)> {
     if s.len() != 10 || at(s, 4) != b'-' || at(s, 7) != b'-' {
         return None;
     }
-    let y = parse_u32_ascii(s.get(0..4)?)? as i64;
+    let y = parse_u32_ascii(s.get(0..4)?)?;
     let m = parse_u32_ascii(s.get(5..7)?)?;
     let d = parse_u32_ascii(s.get(8..10)?)?;
     if !(1..=12).contains(&m) || d < 1 || d > days_in_month(y, m) {
         return None;
     }
-    Some((y, m, d))
+    Some((y as i32, m, d))
 }
 
 /// Real Gregorian calendar date YYYY-MM-DD in 2000-01-01..2099-12-31, returned as days since 2000-01-01 (0..=36524).

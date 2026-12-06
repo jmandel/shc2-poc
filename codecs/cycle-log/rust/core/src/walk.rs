@@ -34,7 +34,7 @@ impl<'p> PoolState<'p> {
                 Ok(())
             }
             PoolState::Dec(reader) => {
-                let s = reader.next_with_max(max_bytes).map_err(map_kit_err)?;
+                let s = reader.next_with_max(max_bytes)?;
                 c.work = c.work.saturating_add(s.len() as u64);
                 out.s(mem, s)?;
                 Ok(())
@@ -50,7 +50,7 @@ impl<'p> PoolState<'p> {
     pub fn finish(&self) -> R<()> {
         match self {
             PoolState::Enc { .. } => Ok(()),
-            PoolState::Dec(reader) => reader.finish().map_err(map_kit_err),
+            PoolState::Dec(reader) => reader.finish(),
         }
     }
 }
@@ -441,7 +441,7 @@ impl<'a, 'p, M: Mem, I: Io> Walk<'a, 'p, M, I> {
         let mo = self.c.uni(12, if I::ENC { pdate_month(val).saturating_sub(1) as u64 } else { 0 })? as u32 + 1;
         if kind == 2 { return Ok(pack_pdate(2, y as u32, mo, 0)); }
         let da = self.c.uni(31, if I::ENC { pdate_day(val).saturating_sub(1) as u64 } else { 0 })? as u32 + 1;
-        if da > days_in_month(y, mo) { return Err(malformed("impossible decoded date")); }
+        if da > days_in_month(y as u32, mo) { return Err(malformed("impossible decoded date")); }
         Ok(pack_pdate(3, y as u32, mo, da))
     }
 
@@ -707,8 +707,8 @@ impl<'a, 'p, M: Mem, I: Io> Walk<'a, 'p, M, I> {
             self.m.exp_tm = exp_tm;
         }
         self.day_act = if has_dated { alloc(self.mem, days)? } else { &mut [] };
-        let ref_year = if has_dated { civil_from_days(start as i64 + EPOCH2000).0 } else { 2026 };
-        let end_year = if has_dated { civil_from_days(start as i64 + days as i64 - 1 + EPOCH2000).0 } else { 2026 };
+        let ref_year = if has_dated { civil_from_days(start as i64 + EPOCH2000).0 as i64 } else { 2026 };
+        let end_year = if has_dated { civil_from_days(start as i64 + days as i64 - 1 + EPOCH2000).0 as i64 } else { 2026 };
 
         self.c.tr_end(self.mem, b"card header and flags", false)?;
         let (any_time_enc, any_further_enc) = if I::ENC { self.scan_times_and_further() } else { (false, false) };
@@ -1915,7 +1915,7 @@ impl<'a, 'p, M: Mem, I: Io> Walk<'a, 'p, M, I> {
         self.c.cat = 24;
         let day_refs = if days > 0 { alloc::<M, u16>(self.mem, days * 4)? } else { &mut [] };
         let day_nref = if days > 0 { alloc::<M, u8>(self.mem, days)? } else { &mut [] };
-        let day_off = if days > 0 { alloc::<M, i16>(self.mem, days)? } else { &mut [] };
+        let day_off = if days > 0 { alloc::<M, i32>(self.mem, days)? } else { &mut [] };
         for x in day_off.iter_mut() { *x = -1; }
         let mut last_off: i32 = -1;
 
@@ -2024,7 +2024,7 @@ impl<'a, 'p, M: Mem, I: Io> Walk<'a, 'p, M, I> {
                         unpack_off(self.c.uni(119, pack_off(pt_off))?)
                     };
                     if rd >= 0 && (rd as usize) < days {
-                        put(day_off, rd as usize, off_idx as i16);
+                        put(day_off, rd as usize, off_idx as i32);
                     }
                     last_off = off_idx as i32;
                     (tpack((min as u32) * 60 + sec, off_idx), min, kind)
@@ -2034,7 +2034,7 @@ impl<'a, 'p, M: Mem, I: Io> Walk<'a, 'p, M, I> {
             if shared {
                 self.c.tr_begin(24, -1);
                 let (t, min, _) = code_one_time!(f_rel.get(0), 0, None::<i32>, None::<i32>, 1, true, any_sec, 4, first_t);
-                let oi = toff(t) as i16;
+                let oi = toff(t) as i32;
                 for i in 0..nf {
                     if !I::ENC { self.set_time_ref(bkind, f_idx.get(i) as usize, t); }
                     let rd = f_rel.get(i);
@@ -2161,7 +2161,7 @@ impl<'a, 'p, M: Mem, I: Io> Walk<'a, 'p, M, I> {
             for i in 0..timed_proc_idx.n {
                 let mi = timed_proc_idx.get(i);
                 let pr = self.m.procs.get(mi);
-                let abs_d = days_from_civil(pdate_year(pr.date) as i64, pdate_month(pr.date), pdate_day(pr.date)) - EPOCH2000;
+                let abs_d = days_from_civil(pdate_year(pr.date) as i32, pdate_month(pr.date), pdate_day(pr.date)) - EPOCH2000;
                 let rel_d = if self.m.has_dated && abs_d >= self.m.start as i64 && abs_d < self.m.start as i64 + days as i64 {
                     (abs_d - self.m.start as i64) as i32
                 } else {
@@ -2182,12 +2182,12 @@ impl<'a, 'p, M: Mem, I: Io> Walk<'a, 'p, M, I> {
         for d in 0..days {
             if is_set {
                 let av = if bkind == 3 { &self.m.symptoms } else { &self.m.cust(bkind.saturating_sub(16) as usize).set };
-                let mut base = Av::<(u32, u32)>::empty(); // (concept, model_idx)
+                let mut base = Av::<ConceptIdx>::empty(); // (concept, model_idx)
                 let mut fur = Av::<u32>::empty();
                 for i in 0..av.n {
                     let it = av.get(i);
                     if it.day as usize == d {
-                        if !base.as_slice().iter().any(|&(c, _)| c == it.concept) { base.push(self.mem, (it.concept, i as u32))?; }
+                        if !base.as_slice().iter().any(|x| x.0 == it.concept) { base.push(self.mem, ConceptIdx(it.concept, i as u32))?; }
                         else { fur.push(self.mem, i as u32)?; }
                     }
                 }
@@ -2197,12 +2197,12 @@ impl<'a, 'p, M: Mem, I: Io> Walk<'a, 'p, M, I> {
                 for k in 0..base.n { let mi = base.get(k).1; f_rel.push(self.mem, d as i32)?; f_key.push(self.mem, d as i64)?; f_idx.push(self.mem, mi)?; f_tm.push(self.mem, av.get(mi as usize).tm)?; }
                 for k in 0..fur.n { let mi = fur.get(k); f_rel.push(self.mem, d as i32)?; f_key.push(self.mem, d as i64)?; f_idx.push(self.mem, mi)?; f_tm.push(self.mem, av.get(mi as usize).tm)?; }
             } else if is_med {
-                let mut base = Av::<(u32, u32)>::empty();
+                let mut base = Av::<ConceptIdx>::empty();
                 let mut fur = Av::<u32>::empty();
                 for i in 0..self.m.meds.n {
                     let it = self.m.meds.get(i);
                     if it.day as usize == d {
-                        if !base.as_slice().iter().any(|&(c, _)| c == it.concept) { base.push(self.mem, (it.concept, i as u32))?; }
+                        if !base.as_slice().iter().any(|x| x.0 == it.concept) { base.push(self.mem, ConceptIdx(it.concept, i as u32))?; }
                         else { fur.push(self.mem, i as u32)?; }
                     }
                 }
@@ -2319,5 +2319,6 @@ fn dash_code_split(s: &[u8]) -> Option<(u64, u8)> {
     Some((num, chk - b'0'))
 }
 
-impl Pod for (u32, u32) {}
-impl Pod for (u32, Sref) {}
+#[derive(Clone, Copy, Default)]
+struct ConceptIdx(u32, u32);
+impl Pod for ConceptIdx {}

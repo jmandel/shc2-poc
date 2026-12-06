@@ -16,12 +16,12 @@ import { bindShare, shareHtml } from "../../site/shared/share.ts";
 import { fmtRange } from "../../viewer/src/dates.ts";
 import { qrToSvg, encodeQr } from "../../src/qr.ts";
 import { encodeModelJson } from "../../site/shared/codec.ts";
-import { CODEC_SHA256, esc, loadModules, missingFeatures, num, type Modules } from "../../site/shared/runtime.ts";
+import { CODEC_SHA256, esc, loadCodec, missingFeatures, num, type CodecModule } from "../../site/shared/runtime.ts";
 import { looksLikeCalendar, unmatchedTitles, watchingMatcher, type Unmatched } from "./ignored.ts";
 import { ruleText } from "./rule.ts";
 
 const app = document.getElementById("app")!;
-let mods: Modules;
+let mod: CodecModule;
 let text = "";
 let fileLabel = "";
 let win: { start: string; days: number } | null = null;
@@ -117,7 +117,7 @@ async function make() {
   if (!current) return;
   const model: CycleLog = current.model;
   const out = document.getElementById("result")!;
-  const enc = await encodeModelJson(mods.codec, JSON.stringify(model));
+  const enc = await encodeModelJson(mod.codec, JSON.stringify(model));
   if (enc.status !== 0) {
     out.innerHTML = `<h2>4. The record</h2><p class="error" role="alert">The codec could not make a card from this record (${esc(enc.statusName)}): ${esc(enc.text)}</p>`;
     return;
@@ -154,7 +154,7 @@ async function boot() {
   const missing = missingFeatures();
   if (missing) { app.innerHTML = `<div class="pagehead"><h1>Import a calendar</h1></div><p class="error" role="alert">${esc(missing)}</p>`; return; }
   app.innerHTML = intro();
-  mods = await loadModules();
+  mod = await loadCodec();
   const drop = document.getElementById("drop")!;
   drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
   drop.addEventListener("dragleave", () => drop.classList.remove("over"));

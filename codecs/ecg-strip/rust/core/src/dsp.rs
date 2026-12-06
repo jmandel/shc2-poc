@@ -1,7 +1,7 @@
 //! Lossless integer ECG predictors (4 modes) + 6-context activity-adaptive range coder.
 
-use crate::rc::{Dec, Enc};
 use crate::util::*;
+use shc2_codec_kit::rc::{Dec, Enc};
 
 pub const NUM_PREDICTORS: u8 = 4;
 const NUM_CTX: usize = 6;
@@ -149,20 +149,20 @@ impl AdaptiveModel {
 /// Encodes `samples[1..]` for a single lead using `predictor_id` (0..3) into `out_buf`.
 /// Returns `Ok(Some(slice))` if it fits in `out_buf`, or `Ok(None)` if it overflows `out_buf`.
 pub fn encode_lead<'a>(
-    samples: &[i16],
+    samples: &[Sample],
     predictor_id: u8,
     out_buf: &'static mut [u8],
 ) -> (Option<&'static [u8]>, usize) {
     if samples.len() <= 1 {
         return (Some(&[]), 0);
     }
-    let x0 = at(samples, 0);
+    let x0 = at(samples, 0).0;
     let mut pred = PredState::new(predictor_id, x0);
     let mut mdl = AdaptiveModel::new();
     let mut enc = Enc::new(out_buf);
 
     for i in 1..samples.len() {
-        let actual = at(samples, i) as i32;
+        let actual = at(samples, i).0 as i32;
         let p = pred.predict();
         let r = actual - p;
         let z = zigzag_enc(r);
@@ -227,9 +227,9 @@ pub fn decode_lead<M: Mem>(
     num_samples: usize,
     predictor_id: u8,
     chunk: &[u8],
-) -> R<&'static [i16]> {
-    let out = alloc::<M, i16>(mem, num_samples)?;
-    put(out, 0, x0);
+) -> R<&'static [Sample]> {
+    let out = alloc::<M, Sample>(mem, num_samples)?;
+    put(out, 0, Sample(x0));
     if num_samples <= 1 {
         if !chunk.is_empty() {
             return Err(malformed("unexpected bytes for single-sample lead"));
@@ -312,7 +312,7 @@ pub fn decode_lead<M: Mem>(
         if actual < i16::MIN as i32 || actual > i16::MAX as i32 {
             return Err(malformed("decoded sample out of i16 range"));
         }
-        put(out, i, actual as i16);
+        put(out, i, Sample(actual as i16));
         pred.update(actual, r);
         mdl.update_ema(r);
     }

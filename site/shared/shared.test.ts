@@ -355,3 +355,55 @@ describe("times of day and several entries a day in the lab's edits", () => {
   });
 });
 
+import { CODEC_SHA256_HEX, loadCodec, loadModules, loadTools } from "./runtime.ts";
+import { PERSONA_LIST, personaModel } from "./personas.ts";
+
+const CYCLE_LOG_TOOLS_WASM = new Uint8Array(await Bun.file(CYCLE_LOG_TOOLS_PATH).arrayBuffer());
+
+describe("on-demand WASM and persona loaders (runtime.ts & personas.ts)", () => {
+  const localFetch = (async (input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.endsWith(`/codecs/sha256/${CODEC_SHA256_HEX}.wasm`)) {
+      return new Response(CYCLE_LOG_WASM, { status: 200, headers: { "content-type": "application/wasm" } });
+    }
+    if (url.endsWith("/codecs/cycle-log/cycle-log-tools.wasm")) {
+      return new Response(CYCLE_LOG_TOOLS_WASM, { status: 200, headers: { "content-type": "application/wasm" } });
+    }
+    const m = /\/codecs\/cycle-log\/examples\/([a-z0-9-]+)\.model\.json$/.exec(url);
+    if (m) {
+      const f = Bun.file(join(import.meta.dir, `../../codecs/cycle-log/examples/${m[1]}.model.json`));
+      if (await f.exists()) return new Response(f, { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response("Not Found", { status: 404 });
+  }) as typeof fetch;
+
+  test("loadCodec, loadTools, loadModules verify pinned SHA-256 and compile via local fetchFn", async () => {
+    const c = await loadCodec(localFetch);
+    expect(c.codecBytes).toBe(CYCLE_LOG_WASM.length);
+    expect(c.codecImports).toBe(0);
+
+    const t = await loadTools(localFetch);
+    expect(t.toolsBytes).toBe(CYCLE_LOG_TOOLS_WASM.length);
+
+    const mods = await loadModules(localFetch);
+    const enc = await encodeModelJson(mods.codec, JSON.stringify(sample("minimal")));
+    expect(enc.status).toBe(0);
+    const tr = await traceInput(mods.tools, enc.bytes);
+    expect(tr.status).toBe(0);
+  });
+
+  test("loadCodec and loadTools reject tampered WASM bytes on SHA-256 mismatch", async () => {
+    const tampered = CYCLE_LOG_WASM.slice();
+    tampered[tampered.length - 1] ^= 0xff;
+    const badFetch = (async () => new Response(tampered, { status: 200 })) as unknown as typeof fetch;
+    await expect(loadCodec(badFetch)).rejects.toThrow(/failed SHA-256 verification/);
+    await expect(loadTools(badFetch)).rejects.toThrow(/failed SHA-256 verification/);
+  });
+
+  test("personaModel fetches ../examples/<name>.model.json and matches sample.ts", async () => {
+    expect(PERSONA_LIST.length).toBe(SAMPLES.length);
+    const m = await personaModel("copper-iud", localFetch);
+    expect(m).toEqual(normalize(sample("copper-iud")));
+  });
+});
+

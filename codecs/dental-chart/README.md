@@ -18,8 +18,8 @@
 | Name | `dental-chart` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/dental-chart/dental-chart.wasm` |
-| SHA-256 | `fbcd60291e5b4b56b51feb24d0e94d7eb1253134180ba032faec1fb0cdac57b1` |
-| Module size | `75,544` B (`34,942` B brotli) |
+| SHA-256 | `b33955577e51fd178813277f29b7ccd7ae13045ede104edc611923008a8e0f1c` |
+| Module size | `76,235` B (`35,162` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `256` pages (`16` MiB) |
 | Canonical | `true` |

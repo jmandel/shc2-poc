@@ -7,7 +7,8 @@ use crate::model::*;
 use crate::rc::*;
 use crate::util::*;
 use shc2_codec_kit::{
-    read_pool_section, write_pool_section, PoolProfile, StrPoolReader, StrPoolWriter,
+    base64url_decode_32, base64url_encode_32, read_pool_section, write_pool_section, PoolProfile,
+    StrPoolReader, StrPoolWriter,
 };
 
 const MAGIC_V1: u8 = 0x01;
@@ -38,14 +39,6 @@ const PFLAG_RESERVED_MASK: u8 = 0xE0;
 
 const DFLAG_SERIAL: u8 = 0x01;
 const DFLAG_RESERVED_MASK: u8 = 0xFE;
-
-fn map_kit_err(e: shc2_codec_kit::E) -> E {
-    match e.st {
-        shc2_codec_kit::St::Unsupported => unsupported(e.msg),
-        shc2_codec_kit::St::Limit => limit(e.msg),
-        _ => malformed(e.msg),
-    }
-}
 
 #[inline]
 fn zigzag_enc(v: i64) -> u64 {
@@ -190,11 +183,11 @@ fn write_structured_header<M: Mem>(
         }
         b.byte(mem, pf)?;
         if !rec.pat_family.is_empty() {
-            str_pool.push(rec.pat_family).map_err(map_kit_err)?;
+            str_pool.push(rec.pat_family)?;
         }
         for k in 0..rec.pat_ngiven {
             let g = at(&rec.pat_given, k);
-            str_pool.push(g).map_err(map_kit_err)?;
+            str_pool.push(g)?;
         }
         if rec.pat_birth_day != BIRTH_DATE_NONE {
             write_u24_le(mem, b, rec.pat_birth_day)?;
@@ -208,9 +201,9 @@ fn write_structured_header<M: Mem>(
             0
         };
         b.byte(mem, df)?;
-        str_pool.push(rec.dev_name).map_err(map_kit_err)?;
+        str_pool.push(rec.dev_name)?;
         if !rec.dev_serial.is_empty() {
-            str_pool.push(rec.dev_serial).map_err(map_kit_err)?;
+            str_pool.push(rec.dev_serial)?;
         }
     }
 
@@ -236,7 +229,7 @@ fn write_shlink<M: Mem>(
     } else {
         shl.url
     };
-    let raw_key = try_decode_b64url_32(shl.key);
+    let raw_key = base64url_decode_32(shl.key).ok();
 
     let mut sflags = 0u8;
     if let Some(exp) = shl.exp {
@@ -276,7 +269,7 @@ fn write_shlink<M: Mem>(
     }
 
     b.byte(mem, sflags)?;
-    str_pool.push(url_rest).map_err(map_kit_err)?;
+    str_pool.push(url_rest)?;
 
     // Random 32-byte key (or fallback key) ALWAYS stays outside the string pool.
     if let Some(rk) = raw_key {
@@ -289,10 +282,10 @@ fn write_shlink<M: Mem>(
         write_uleb64(mem, b, exp)?;
     }
     if let Some(fl) = custom_flag {
-        str_pool.push(fl).map_err(map_kit_err)?;
+        str_pool.push(fl)?;
     }
     if let Some(lbl) = shl.label {
-        str_pool.push(lbl).map_err(map_kit_err)?;
+        str_pool.push(lbl)?;
     }
     Ok(())
 }
@@ -397,8 +390,7 @@ pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         &str_pool,
         PoolProfile::Deflate8k,
         scratch,
-    )
-    .map_err(map_kit_err)?;
+    )?;
     let pool_sec = pool_sec_buf.get(..pool_sec_len).unwrap_or(&[]);
 
     let hdr_len = 1usize
@@ -554,7 +546,7 @@ fn read_pool_text<M: Mem>(
     max_len: usize,
     err_msg: &'static str,
 ) -> R<&'static [u8]> {
-    let s = str_pool.next().map_err(map_kit_err)?;
+    let s = str_pool.next()?;
     if !valid_text(s, max_len) {
         return Err(malformed(err_msg));
     }
@@ -575,7 +567,7 @@ fn read_shlink<M: Mem>(
     }
     let is_https = (sflags & SHL_FLAG_HTTPS) != 0;
     let max_rest = if is_https { MAX_SHL_URL - 8 } else { MAX_SHL_URL };
-    let url_rest = str_pool.next().map_err(map_kit_err)?;
+    let url_rest = str_pool.next()?;
     if !valid_text(url_rest, max_rest) {
         return Err(malformed("invalid shlink url"));
     }
@@ -597,8 +589,7 @@ fn read_shlink<M: Mem>(
         for k in 0..32 {
             put(&mut raw, k, at(kslice, k));
         }
-        let mut b64 = [0u8; 43];
-        encode_b64url_32(&raw, &mut b64);
+        let b64 = base64url_encode_32(&raw);
         copy_to_arena(mem, &b64)?
     } else {
         let klen = r.u8()? as usize;
@@ -606,7 +597,7 @@ fn read_shlink<M: Mem>(
         if !valid_text(ks, MAX_SHL_KEY) {
             return Err(malformed("invalid shlink key"));
         }
-        if try_decode_b64url_32(ks).is_some() {
+        if base64url_decode_32(ks).is_ok() {
             return Err(malformed("non-canonical shlink key"));
         }
         copy_to_arena(mem, ks)?
@@ -671,8 +662,7 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &'static [u8]) -> R<Record> {
         PoolProfile::Deflate8k,
         pool_out,
         scratch,
-    )
-    .map_err(map_kit_err)?;
+    )?;
 
     let mut r = Reader::new(rest);
     let flags = r.u8()?;
@@ -776,7 +766,7 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &'static [u8]) -> R<Record> {
         rec.shlink = Some(read_shlink(mem, &mut r, &mut str_pool)?);
     }
 
-    str_pool.finish().map_err(map_kit_err)?;
+    str_pool.finish()?;
 
     rec.times = Av::with_cap(mem, count)?;
     rec.values = Av::with_cap(mem, count)?;

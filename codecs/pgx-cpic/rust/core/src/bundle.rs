@@ -77,7 +77,7 @@ pub fn render_bundle<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
         let mut first = true;
         if let Some(fam) = p.family {
             b.ws(m, b"\"family\":");
-            b.wj(m, fam);
+            b.wjstr(m, fam);
             first = false;
         }
         if p.given_len > 0 {
@@ -91,7 +91,7 @@ pub fn render_bundle<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
                     b.wb(m, b',');
                 }
                 let gn = p.given.get(gi).copied().unwrap_or(b"");
-                b.wj(m, gn);
+                b.wjstr(m, gn);
                 gi += 1;
             }
             b.wb(m, b']');
@@ -111,7 +111,7 @@ pub fn render_bundle<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
     if let Some(lab) = p.lab_name {
         start_entry(m, &mut b, &mut entry_idx);
         b.ws(m, b"{\"resourceType\":\"Organization\",\"id\":\"1\",\"name\":");
-        b.wj(m, lab);
+        b.wjstr(m, lab);
         b.ws(m, b"}}");
     }
 
@@ -221,26 +221,30 @@ pub fn render_bundle<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
         emit_shlink(m, &mut b, shl);
         b.wb(m, b'}');
     }
-    b.into_result()
+    if b.oom {
+        Err(limit("out of memory"))
+    } else {
+        Ok(b.into_slice())
+    }
 }
 
 #[inline(never)]
 fn emit_shlink<M: Mem>(m: &mut M, b: &mut Buf, shl: &ShLink) {
     b.ws(m, b"{\"url\":");
-    b.wj(m, shl.url);
+    b.wjstr(m, shl.url);
     b.ws(m, b",\"key\":");
-    b.wj(m, shl.key);
+    b.wjstr(m, shl.key);
     if let Some(exp) = shl.exp {
         b.ws(m, b",\"exp\":");
         b.wu(m, exp);
     }
     if let Some(fl) = shl.flag {
         b.ws(m, b",\"flag\":");
-        b.wj(m, fl);
+        b.wjstr(m, fl);
     }
     if let Some(lbl) = shl.label {
         b.ws(m, b",\"label\":");
-        b.wj(m, lbl);
+        b.wjstr(m, lbl);
     }
     b.wb(m, b'}');
 }
@@ -323,7 +327,7 @@ fn emit_genotype_obs<M: Mem>(
         b.ws(m, b"\"}],");
     }
     b.ws(m, b"\"text\":");
-    b.wj(m, dip);
+    b.wjstr(m, dip);
     b.ws(m, b"},");
     emit_gene_component(m, b, g);
     b.wb(m, b'}');
@@ -374,7 +378,7 @@ fn emit_codeable_concept<M: Mem>(m: &mut M, b: &mut Buf, cc: &CodeableConcept) {
             let mut need_comma = false;
             if let Some(sys) = c.system {
                 b.ws(m, b"\"system\":");
-                b.wj(m, sys);
+                b.wjstr(m, sys);
                 need_comma = true;
             }
             if let Some(code) = c.code {
@@ -382,7 +386,7 @@ fn emit_codeable_concept<M: Mem>(m: &mut M, b: &mut Buf, cc: &CodeableConcept) {
                     b.wb(m, b',');
                 }
                 b.ws(m, b"\"code\":");
-                b.wj(m, code);
+                b.wjstr(m, code);
                 need_comma = true;
             }
             if let Some(disp) = c.display {
@@ -390,7 +394,7 @@ fn emit_codeable_concept<M: Mem>(m: &mut M, b: &mut Buf, cc: &CodeableConcept) {
                     b.wb(m, b',');
                 }
                 b.ws(m, b"\"display\":");
-                b.wj(m, disp);
+                b.wjstr(m, disp);
             }
             b.wb(m, b'}');
             i += 1;
@@ -402,7 +406,7 @@ fn emit_codeable_concept<M: Mem>(m: &mut M, b: &mut Buf, cc: &CodeableConcept) {
             b.wb(m, b',');
         }
         b.ws(m, b"\"text\":");
-        b.wj(m, txt);
+        b.wjstr(m, txt);
     }
     b.wb(m, b'}');
 }
@@ -456,7 +460,7 @@ fn emit_custom_genotype_obs<M: Mem>(
 ) {
     emit_custom_obs_head(m, b, b"geno-custom-", custom_num, b"84413-4", b"Genotype display name", test_date, has_lab, false);
     b.ws(m, b",\"valueCodeableConcept\":{\"text\":");
-    b.wj(m, cg.diplotype);
+    b.wjstr(m, cg.diplotype);
     b.ws(m, b"},");
     emit_custom_gene_component(m, b, &cg.gene);
     b.wb(m, b'}');

@@ -9,3 +9,4 @@ path = "src/lib.rs"
 
 [dependencies]
 ecg_strip_core = { path = "../core" }
+shc2-codec-kit = { path = "../../../../crates/shc2-codec-kit", default-features = false }

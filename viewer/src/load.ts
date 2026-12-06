@@ -2,16 +2,18 @@
  * load.ts — the single input seam for the SHC vNext viewer (Protocol v0.2).
  *
  * Handles:
- *  (a) `#sample=<name>` — synthetic `cycle-log` Bundles embedded in `app.js`
+ *  (a) `#sample=<name>` / `?sample=<name>` — synthetic `cycle-log` samples stored as compact
+ *      encoded cards and decoded on demand through `cycle-log.wasm`
  *  (b) pasted / dropped FHIR R4/R5 Bundle JSON — parsed and dispatched via FHIR-native `resolvePlugins()`
  *  (c) `#shc2:/<digits>` or `#shc2:/b/<base64url>` — unsigned cards, hash-listed cards
  *      (`ENVELOPE_HASH_LISTED`), signed cards (`ENVELOPE_SIGNED`), and embedded links
  *      (`{ bundle?, shlink? }`), following D1–D3 check-then-show semantics.
- *  (d) Hash-addressed WASM codec fetch (`../codecs/sha256/<hex>.wasm`) + `shc_info()` +
- *      isolated Web Worker execution (`runCodecInWorker`) for all browser codec runs.
+ *  (d) On-demand WASM codec fetch (`../codecs/1.wasm` and `../codecs/sha256/<hex>.wasm`) with
+ *      SHA-256 pin verification, in-memory caching, `shc_info()`, and isolated Web Worker
+ *      execution (`runCodecInWorker`) for all browser codec runs.
  */
 import { SAMPLES } from "./generated/samples.ts";
-import { BUNDLED_HASH_CODECS, CODECS } from "./generated/codecs.ts";
+import { CODEC_PINS, CODECS } from "./generated/codecs.ts";
 import { CARDS } from "./generated/cards.ts";
 import { GENERIC_CARDS, type GenericCardEntry } from "./generated/generic-cards.ts";
 import { EXTENSIONS, type ExtensionCodecEntry, type ExtensionSampleEntry } from "./generated/extensions.ts";
@@ -540,60 +542,88 @@ async function resolveVerifierConfig(opts?: {
   return { wasmBytes, engine: "Policy-Pinned 14 KB WASM" };
 }
 
-/* ---------- Hash-addressed WASM codec loader ---------- */
+/* ---------- Unified on-demand WASM codec loader ---------- */
 
-/** In-memory cache of SHA-256 verified hash-addressed codec WASM binaries, keyed by `<hash-alg>:<hex>` (e.g., `sha256:<hex>`). */
-const hashCodecWasmCache = new Map<string, Uint8Array>();
+/** In-memory cache of SHA-256 verified codec WASM binaries, keyed by `sha256:<hex>`. */
+const codecWasmCache = new Map<string, Uint8Array>();
 
-async function loadWasmBySha256(
-  digest: string,
-  ext: ExtensionCodecEntry | undefined,
+/** Clears the in-memory codec WASM cache (for tests verifying fetch & SHA-256 rejection). */
+export function clearCodecWasmCache(): void {
+  codecWasmCache.clear();
+}
+
+interface CodecWasmSpec {
+  name?: string;
+  sha256: string;
+  url: string;
+  localName?: string;
+}
+
+async function loadCodecWasm(
+  spec: CodecWasmSpec,
   fetchFn: typeof fetch,
   hasCustomFetch: boolean,
 ): Promise<Uint8Array> {
+  const digest = spec.sha256;
   const cacheKey = `sha256:${digest}`;
-  const cached = hashCodecWasmCache.get(cacheKey);
+  const cached = codecWasmCache.get(cacheKey);
   if (cached) return cached;
 
+  const label = spec.name ? `the ${spec.name} codec` : "this hash-addressed codec";
   let wasm: Uint8Array;
   if (isBrowserHttp()) {
-    const url = new URL(`../codecs/sha256/${digest}.wasm`, location.href).href;
+    const url = new URL(spec.url, location.href).href;
     let res: Response;
     try {
       res = await fetchFn(url, { method: "GET" });
     } catch (e) {
-      if (ext) {
-        throw new CardError(`Could not fetch the ${ext.name} hash-addressed codec (${digest.slice(0, 12)}…): ${(e as Error).message}`);
+      if (spec.name) {
+        throw new CardError(`Could not fetch ${label} (${digest.slice(0, 12)}…): ${(e as Error).message}`);
       }
       throw new CardError(
         `This card names its codec by a SHA-256 hash (${digest.slice(0, 12)}…) instead of a registered number. Could not fetch ${url}: ${(e as Error).message}`,
       );
     }
     if (!res.ok) {
-      if (ext) {
-        throw new CardError(`Could not load the ${ext.name} hash-addressed codec (${digest.slice(0, 12)}…): server returned HTTP ${res.status}.`);
+      if (spec.name) {
+        throw new CardError(`Could not load ${label} (${digest.slice(0, 12)}…): server returned HTTP ${res.status}.`);
       }
       throw new CardError(
-        `This card names its codec by a SHA-256 hash (${digest.slice(0, 12)}…) instead of a registered number. Server returned HTTP ${res.status} for ../codecs/sha256/${digest}.wasm, so this viewer cannot open this card.`,
+        `This card names its codec by a SHA-256 hash (${digest.slice(0, 12)}…) instead of a registered number. Server returned HTTP ${res.status} for ${spec.url}, so this viewer cannot open this card.`,
       );
     }
     wasm = new Uint8Array(await res.arrayBuffer());
-  } else if (ext) {
+  } else if (hasCustomFetch) {
+    const rel = spec.url.replace(/^\.\.\//, "");
+    const url = `${DEMO_ISSUER_URL}/${rel}`;
+    let res: Response | null = null;
+    try {
+      res = await fetchFn(url, { method: "GET" });
+    } catch {
+      res = null;
+    }
+    if (res && res.ok) {
+      wasm = new Uint8Array(await res.arrayBuffer());
+    } else if (spec.localName) {
+      // Offline Bun tests may supply a custom fetchFn that only mocks issuer endpoints (JWKS/buckets/SHLs)
+      const bunRuntime = (globalThis as { Bun?: { file: (path: URL) => { arrayBuffer: () => Promise<ArrayBuffer> } } }).Bun;
+      if (!bunRuntime) {
+        throw new CardError(`Could not load ${label} (${digest.slice(0, 12)}…).`);
+      }
+      const fileUrl = new URL(`../../codecs/${spec.localName}/${spec.localName}.wasm`, import.meta.url);
+      wasm = new Uint8Array(await bunRuntime.file(fileUrl).arrayBuffer());
+    } else {
+      throw new CardError(
+        `This card names its codec by a SHA-256 hash (${digest.slice(0, 12)}…) instead of a registered number. Fetching the module returned ${res ? `HTTP ${res.status}` : "a network error"}.`,
+      );
+    }
+  } else if (spec.localName) {
     const bunRuntime = (globalThis as { Bun?: { file: (path: URL) => { arrayBuffer: () => Promise<ArrayBuffer> } } }).Bun;
     if (!bunRuntime) {
-      throw new CardError(`Cannot load hash-addressed codec ${ext.name} (${digest.slice(0, 12)}…) in this environment.`);
+      throw new CardError(`Cannot load ${label} (${digest.slice(0, 12)}…) in this environment.`);
     }
-    const fileUrl = new URL(`../../codecs/${ext.name}/${ext.name}.wasm`, import.meta.url);
+    const fileUrl = new URL(`../../codecs/${spec.localName}/${spec.localName}.wasm`, import.meta.url);
     wasm = new Uint8Array(await bunRuntime.file(fileUrl).arrayBuffer());
-  } else if (hasCustomFetch) {
-    const url = `${DEMO_ISSUER_URL}/codecs/sha256/${digest}.wasm`;
-    const res = await fetchFn(url, { method: "GET" });
-    if (!res.ok) {
-      throw new CardError(
-        `This card names its codec by a SHA-256 hash (${digest.slice(0, 12)}…) instead of a registered number. Fetching the module returned HTTP ${res.status}.`,
-      );
-    }
-    wasm = new Uint8Array(await res.arrayBuffer());
   } else {
     throw new CardError(
       `This card names its codec by a SHA-256 hash (${digest.slice(0, 12)}…) instead of a registered number. This viewer runs only its registered codecs and published hash-addressed codecs, so it cannot open this card.`,
@@ -603,18 +633,12 @@ async function loadWasmBySha256(
   const actual = hex(await sha256(wasm));
   if (actual !== digest) {
     throw new CardError(
-      `The ${ext?.name ?? "hash-addressed"} codec failed SHA-256 verification (expected ${digest.slice(0, 12)}…, got ${actual.slice(0, 12)}…). Refusing to run it.`,
+      `The ${spec.name ?? "hash-addressed"} codec failed SHA-256 verification (expected ${digest.slice(0, 12)}…, got ${actual.slice(0, 12)}…). Refusing to run it.`,
     );
   }
 
-  hashCodecWasmCache.set(cacheKey, wasm);
+  codecWasmCache.set(cacheKey, wasm);
   return wasm;
-}
-
-async function gunzipBytes(b64: string): Promise<Uint8Array> {
-  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
 export type Source =
@@ -637,12 +661,6 @@ export function sourceFromLocation(loc: { hash: string; search: string } = locat
   if (name) return { kind: "sample", name };
   if (frag.trim()) return { kind: "unknown", fragment: frag };
   return { kind: "none" };
-}
-
-async function gunzipBase64(b64: string): Promise<string> {
-  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-  return await new Response(stream).text();
 }
 
 export class NoSource extends Error {}
@@ -1037,9 +1055,18 @@ export async function loadRecord(
     case "sample": {
       const s = SAMPLES.find((x) => x.name === source.name);
       if (!s) throw new Error(`No sample named "${source.name}". Available: ${SAMPLES.map((x) => x.name).join(", ")}.`);
-      lastText = await gunzipBase64(s.gz);
-      const bundle = JSON.parse(lastText);
-      return { bundle, text: lastText, card: null, envelope: null, auth: UNSIGNED_AUTH };
+      const cardEntry = SAMPLE_CARDS.get(s.name);
+      if (!cardEntry) throw new Error(`No encoded card found for sample "${source.name}".`);
+      const { envelope } = readEnvelope(cardEntry.digits);
+      const fetchFn = opts.fetchFn ?? demoFetch;
+      const decoded = await decodeInnerCard(envelope.inner, {
+        fetchFn,
+        hasCustomFetch: Boolean(opts.fetchFn),
+        useWorker: opts.useWorker,
+        maxInputBytes: LIMITS.inputBytes,
+      });
+      lastText = decoded.run.text;
+      return { bundle: decoded.run.bundle, text: lastText, card: null, envelope: null, auth: UNSIGNED_AUTH };
     }
     case "json": {
       let b: any;
@@ -1310,7 +1337,11 @@ async function decodeInnerCard(
     codecId = codec.id;
     fallbackCodecName = codec.name;
     codecSha256 = codec.sha256;
-    wasm = await gunzipBytes(codec.gz);
+    wasm = await loadCodecWasm(
+      { name: codec.name, sha256: codec.sha256, url: codec.url, localName: codec.name },
+      opts.fetchFn,
+      opts.hasCustomFetch,
+    );
   } else {
     const digest = hex(card.codec.sha256);
     const codec = CODECS.find((c) => c.sha256 === digest);
@@ -1318,20 +1349,37 @@ async function decodeInnerCard(
       codecId = codec.id;
       fallbackCodecName = codec.name;
       codecSha256 = codec.sha256;
-      wasm = await gunzipBytes(codec.gz);
+      wasm = await loadCodecWasm(
+        { name: codec.name, sha256: codec.sha256, url: codec.url, localName: codec.name },
+        opts.fetchFn,
+        opts.hasCustomFetch,
+      );
     } else {
-      const bundled = BUNDLED_HASH_CODECS.find((c) => c.sha256 === digest);
-      if (bundled) {
+      const pinned = CODEC_PINS.find((c) => c.sha256 === digest);
+      if (pinned) {
         codecId = null;
-        fallbackCodecName = bundled.name;
-        codecSha256 = bundled.sha256;
-        wasm = await gunzipBytes(bundled.gz);
+        fallbackCodecName = pinned.name;
+        codecSha256 = pinned.sha256;
+        wasm = await loadCodecWasm(
+          { name: pinned.name, sha256: pinned.sha256, url: pinned.url, localName: pinned.name },
+          opts.fetchFn,
+          opts.hasCustomFetch,
+        );
       } else {
         const ext = EXTENSIONS.find((e) => e.sha256 === digest);
         codecId = null;
         fallbackCodecName = ext?.name ?? `sha256:${digest.slice(0, 12)}`;
         codecSha256 = digest;
-        wasm = await loadWasmBySha256(digest, ext, opts.fetchFn, opts.hasCustomFetch);
+        wasm = await loadCodecWasm(
+          {
+            name: ext?.name,
+            sha256: digest,
+            url: `../codecs/sha256/${digest}.wasm`,
+            localName: ext?.name,
+          },
+          opts.fetchFn,
+          opts.hasCustomFetch,
+        );
       }
     }
   }

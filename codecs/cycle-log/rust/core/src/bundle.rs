@@ -46,7 +46,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
             let mut f = false;
             if m.pat_family.len > 0 {
                 b.s(mem, b"\"family\":")?;
-                b.json_str(mem, cs.st.get(m.pat_family))?;
+                b.jstr(mem, cs.st.get(m.pat_family))?;
                 f = true;
             }
             if m.pat_ngiven > 0 {
@@ -54,7 +54,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
                 b.s(mem, b"\"given\":[")?;
                 for i in 0..m.pat_ngiven {
                     if i > 0 { b.byte(mem, b',')?; }
-                    b.json_str(mem, cs.st.get(at(&m.pat_given, i)))?;
+                    b.jstr(mem, cs.st.get(at(&m.pat_given, i)))?;
                 }
                 b.byte(mem, b']')?;
             }
@@ -77,11 +77,11 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
     if has_dev {
         start_entry!();
         b.s(mem, b"{\"resourceType\":\"Device\",\"deviceName\":[{\"name\":")?;
-        b.json_str(mem, cs.st.get(m.src_name))?;
+        b.jstr(mem, cs.st.get(m.src_name))?;
         b.s(mem, b",\"type\":\"user-friendly-name\"}]")?;
         if m.src_ver.len > 0 {
             b.s(mem, b",\"version\":[{\"value\":")?;
-            b.json_str(mem, cs.st.get(m.src_ver))?;
+            b.jstr(mem, cs.st.get(m.src_ver))?;
             b.s(mem, b"}]")?;
         }
         b.byte(mem, b'}')?;
@@ -451,7 +451,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
     Ok(b.b.get(..n).unwrap_or(&[]))
 }
 
-pub fn render_card_contents<M: Mem + shc2_codec_kit::Mem>(
+pub fn render_card_contents<M: Mem>(
     mem: &mut M,
     m: &Model,
     cs: &Concepts,
@@ -459,7 +459,7 @@ pub fn render_card_contents<M: Mem + shc2_codec_kit::Mem>(
     if !m.shlink.present {
         return render_bundle(mem, m, cs);
     }
-    let mut sb = shc2_codec_kit::Buf::new(mem, 256).map_err(map_kit_err)?;
+    let mut sb = Buf::new(mem, 256)?;
     shc2_codec_kit::emit_shlink_json(mem, &mut sb, &m.shl_buf, &m.shlink);
     if sb.oom {
         return Err(limit("out of memory"));
@@ -491,12 +491,12 @@ fn emit_obs_code<M: Mem>(mem: &mut M, b: &mut Buf, idx: usize) -> R<()> {
 
 fn emit_pair_cc<M: Mem>(mem: &mut M, b: &mut Buf, sys: &[u8], code: &[u8], disp: Option<&[u8]>) -> R<()> {
     b.s(mem, b"{\"coding\":[{\"system\":")?;
-    b.json_str(mem, sys)?;
+    b.jstr(mem, sys)?;
     b.s(mem, b",\"code\":")?;
-    b.json_str(mem, code)?;
+    b.jstr(mem, code)?;
     if let Some(d) = disp {
         b.s(mem, b",\"display\":")?;
-        b.json_str(mem, d)?;
+        b.jstr(mem, d)?;
     }
     b.s(mem, b"}]}")
 }
@@ -504,23 +504,23 @@ fn emit_pair_cc<M: Mem>(mem: &mut M, b: &mut Buf, sys: &[u8], code: &[u8], disp:
 fn emit_cc<M: Mem>(mem: &mut M, b: &mut Buf, cs: &Concepts, id: u32) -> R<()> {
     if cs.is_text_only(id) {
         b.s(mem, b"{\"text\":")?;
-        b.json_str(mem, cs.text_bytes(id))?;
+        b.jstr(mem, cs.text_bytes(id))?;
         return b.byte(mem, b'}');
     }
     let lbl = cs.label_bytes(id);
     let txt = cs.text_bytes(id);
     b.s(mem, b"{\"coding\":[{\"system\":")?;
-    b.json_str(mem, cs.sys_bytes(id))?;
+    b.jstr(mem, cs.sys_bytes(id))?;
     b.s(mem, b",\"code\":")?;
-    b.json_str(mem, cs.code_bytes(id))?;
+    b.jstr(mem, cs.code_bytes(id))?;
     if !lbl.is_empty() {
         b.s(mem, b",\"display\":")?;
-        b.json_str(mem, lbl)?;
+        b.jstr(mem, lbl)?;
     }
     b.s(mem, b"}]")?;
     if !txt.is_empty() {
         b.s(mem, b",\"text\":")?;
-        b.json_str(mem, txt)?;
+        b.jstr(mem, txt)?;
     }
     b.byte(mem, b'}')
 }
@@ -545,9 +545,9 @@ fn emit_qty<M: Mem>(mem: &mut M, b: &mut Buf, val: i64, scale: u8, unit: &[u8]) 
     b.s(mem, b"{\"value\":")?;
     b.dec_qty(mem, val, scale)?;
     b.s(mem, b",\"unit\":")?;
-    b.json_str(mem, unit)?;
+    b.jstr(mem, unit)?;
     b.s(mem, b",\"system\":\"http://unitsofmeasure.org\",\"code\":")?;
-    b.json_str(mem, unit)?;
+    b.jstr(mem, unit)?;
     b.byte(mem, b'}')
 }
 

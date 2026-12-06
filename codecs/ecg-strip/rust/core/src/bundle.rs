@@ -3,16 +3,6 @@
 
 use crate::model::*;
 use crate::util::*;
-use shc2_codec_kit::mem::{E as KitE, St as KitSt};
-
-fn kit_err(e: KitE) -> E {
-    let st = match e.st {
-        KitSt::Ok | KitSt::Malformed => St::Malformed,
-        KitSt::Unsupported => St::Unsupported,
-        KitSt::Limit => St::Limit,
-    };
-    E { st, msg: e.msg }
-}
 
 fn emit_codeable_concept<M: Mem>(mem: &mut M, b: &mut Buf, cc: &CodeableConcept) -> R<()> {
     b.byte(mem, b'{')?;
@@ -60,18 +50,17 @@ fn emit_codeable_concept<M: Mem>(mem: &mut M, b: &mut Buf, cc: &CodeableConcept)
     b.byte(mem, b'}')
 }
 
-fn emit_shlink_into<M: Mem + shc2_codec_kit::Mem>(
+fn emit_shlink_into<M: Mem>(
     mem: &mut M,
     b: &mut Buf,
-    kit_text: &shc2_codec_kit::Buf,
+    kit_text: &Buf,
     shl: &shc2_codec_kit::ShlInput,
 ) -> R<()> {
-    let mut sb = shc2_codec_kit::Buf::new(mem, 256).map_err(kit_err)?;
-    shc2_codec_kit::emit_shlink_json(mem, &mut sb, kit_text, shl);
-    if sb.oom {
+    shc2_codec_kit::emit_shlink_json(mem, b, kit_text, shl);
+    if b.oom {
         return Err(limit("shlink output buffer exceeded memory limit"));
     }
-    b.s(mem, sb.into_slice())
+    Ok(())
 }
 
 const LIMB_DERIVED_META: &[u8] = b",\"meta\":{\"tag\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/codec-provenance\",\"code\":\"codec-derived\",\"display\":\"Derived by codec from leads I and II via Einthoven/Goldberger equations\"}]}";
@@ -163,10 +152,10 @@ fn emit_builtin_lead_code<M: Mem>(mem: &mut M, b: &mut Buf, lead_id: u8) -> R<()
     b.s(mem, b"\"}")
 }
 
-pub fn render_bundle<M: Mem + shc2_codec_kit::Mem>(
+pub fn render_bundle<M: Mem>(
     mem: &mut M,
     strip: &EcgStrip,
-    kit_text: &shc2_codec_kit::Buf,
+    kit_text: &Buf,
 ) -> R<&'static [u8]> {
     if !strip.has_clinical {
         let mut b = Buf::new(mem, 256)?;
@@ -265,9 +254,9 @@ pub fn render_bundle<M: Mem + shc2_codec_kit::Mem>(
 
         // valueSampledData
         b.s(mem, b",\"valueSampledData\":{\"origin\":{\"value\":0,\"unit\":\"mV\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"mV\"},\"period\":")?;
-        b.dec_milli(mem, period_milli_x1000)?;
+        write_dec_milli(&mut b, mem, period_milli_x1000)?;
         b.s(mem, b",\"factor\":")?;
-        b.dec_milli(mem, factor_milli_x1000)?;
+        write_dec_milli(&mut b, mem, factor_milli_x1000)?;
         b.s(mem, b",\"dimensions\":1,\"data\":\"")?;
 
         // Exact integer sample sequence (100% lossless)
@@ -275,7 +264,7 @@ pub fn render_bundle<M: Mem + shc2_codec_kit::Mem>(
             if i > 0 {
                 b.byte(mem, b' ')?;
             }
-            b.i(mem, at(ls.samples, i) as i64)?;
+            b.i(mem, at(ls.samples, i).0 as i64)?;
         }
         b.s(mem, b"\"}")?;
 
@@ -310,16 +299,16 @@ pub fn render_bundle<M: Mem + shc2_codec_kit::Mem>(
             b.jstr(mem, strip.recorded_at)?;
 
             b.s(mem, b",\"valueSampledData\":{\"origin\":{\"value\":0,\"unit\":\"mV\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"mV\"},\"period\":")?;
-            b.dec_milli(mem, period_milli_x1000)?;
+            write_dec_milli(&mut b, mem, period_milli_x1000)?;
             b.s(mem, b",\"factor\":")?;
-            b.dec_milli(mem, factor_milli_x1000)?;
+            write_dec_milli(&mut b, mem, factor_milli_x1000)?;
             b.s(mem, b",\"dimensions\":1,\"data\":\"")?;
 
             for i in 0..strip.num_samples {
                 if i > 0 {
                     b.byte(mem, b' ')?;
                 }
-                let val = derive_limb_sample(derived_id, at(s1, i) as i32, at(s2, i) as i32);
+                let val = derive_limb_sample(derived_id, at(s1, i).0 as i32, at(s2, i).0 as i32);
                 b.i(mem, val as i64)?;
             }
             b.s(mem, b"\"}")?;

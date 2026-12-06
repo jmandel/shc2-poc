@@ -29,6 +29,7 @@ import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import { normalize } from "../codecs/cycle-log/model.ts";
 import { SAMPLES as CYCLE_LOG_SAMPLES } from "../codecs/cycle-log/sample.ts";
 import { EXTENSION_SPECS } from "../site/extensions.ts";
+import { FHIR_GENERIC_EXAMPLES } from "../site/catalog.ts";
 import { buildDemoIssuer } from "../site/demo-issuer.ts";
 import { qrVersionText } from "../site/shared/terms.ts";
 import { runGenSchemas } from "./gen-schema.ts";
@@ -55,14 +56,7 @@ export const ALL_CODECS = [
 
 export type CodecName = (typeof ALL_CODECS)[number];
 
-export const FHIR_GENERIC_SAMPLES = [
-  { name: "childhood-immunizations-2020", file: "codecs/fhir-generic/examples/childhood-immunizations-2020.json" },
-  { name: "immunization-4doses", file: "codecs/fhir-generic/examples/immunization-4doses.json" },
-  { name: "lab-bmp-cbc", file: "codecs/fhir-generic/examples/lab-bmp-cbc.json" },
-  { name: "r5-medication-summary", file: "codecs/fhir-generic/examples/r5-medication-summary.json" },
-  { name: "ips-with-urls", file: "codecs/fhir-generic/examples/ips-with-urls.json" },
-  { name: "shlink-only", file: "codecs/fhir-generic/examples/shlink-only.json" },
-] as const;
+export const FHIR_GENERIC_SAMPLES = FHIR_GENERIC_EXAMPLES;
 
 export interface CodecManifest {
   name: CodecName;

@@ -9,7 +9,4 @@ path = "src/lib.rs"
 
 [dependencies]
 cycle_log_v2_core = { path = "../core" }
-
-[features]
-default = ["tools"]
-tools = []
+shc2-codec-kit = { path = "../../../../crates/shc2-codec-kit", default-features = false }

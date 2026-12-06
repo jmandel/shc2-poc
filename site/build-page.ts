@@ -2,10 +2,11 @@
  * build-page.ts — builds the /build/ hub and all 4 task-shaped role guides:
  *   /build/               Hub introducing the 4 role guides
  *   /build/read/          Reader guide (parse, D1–D3 check order, Worker sandbox, linked records, trust UI)
- *   /build/make/          App developer guide (+ runnable /build/make/example/ reusing developers.ts logic)
+ *   /build/make/          App developer guide (+ runnable /build/make/example/)
  *   /build/issue/         Issuer guide (AKP JWKS, 4-hex hash lists, signed cards, application/shc2, revocation)
  *   /build/codec/         Codec author guide (shc2-codec-kit, strpool, shc_info(), auditWasm, vectors, codec.json)
  */
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pack } from "../src/card.ts";
@@ -14,20 +15,76 @@ import { bytesToDigits, SCHEME, toViewerQr, VIEWER } from "../src/transport.ts";
 import { capacity } from "./shared/qrfit.ts";
 import { esc, num, page } from "./layout.ts";
 import { codeBlock } from "./highlight.ts";
-import { PAGE_NAMES } from "./shared/terms.ts";
-import {
-  CYCLE_LOG_SHA256,
-  CYCLE_LOG_SHA256_BYTES,
-  EXAMPLE_MODEL,
-  EXAMPLE_PATH,
-  exampleCode,
-  type DevFacts,
-} from "./developers.ts";
 import { REPO } from "./nav.ts";
 
 const repo = join(import.meta.dir, "..");
-const PROD = VIEWER.replace(/#$/, "");
+const CYCLE_LOG_WASM_PATH = join(repo, "codecs/cycle-log/cycle-log.wasm");
+
+/** The published teaching example: three months of bleeding days (codecs/cycle-log/examples). */
+export const EXAMPLE_PATH = "codecs/cycle-log/examples/minimal-teaching.model.json";
 const exampleText = readFileSync(join(repo, EXAMPLE_PATH), "utf8");
+export const EXAMPLE_MODEL = JSON.parse(exampleText);
+
+export const CYCLE_LOG_SHA256_BYTES = new Uint8Array(
+  createHash("sha256").update(readFileSync(CYCLE_LOG_WASM_PATH)).digest(),
+);
+export const CYCLE_LOG_SHA256 = Buffer.from(CYCLE_LOG_SHA256_BYTES).toString("hex");
+
+/** The example's code, with the site's address and the library's address filled in. */
+export function exampleCode(site: string, lib: string): string {
+  return `import { bytesToDigits, digitsToBytes, encodeQr, qrToSvg, pack, parse, runCodec } from "${lib}";
+
+const SITE = "${site}";
+const CYCLE_LOG_SHA256 = "${CYCLE_LOG_SHA256}";
+const hexToBytes = (h) => Uint8Array.from(h.match(/../g), (b) => parseInt(b, 16));
+
+// 1. The input model: readable built-in keywords, uniform { date, ... }[] arrays, FHIR CodeableConcept escapes, and dateTime (see the Input model page).
+//    Here, the published teaching example; an app builds this object from its own data.
+const model = await (await fetch(SITE + "${EXAMPLE_PATH}")).json();
+
+// 2. Load the hash-addressed cycle-log codec by its SHA-256 digest and encode the model.
+const wasm = new Uint8Array(await (await fetch(SITE + "codecs/sha256/" + CYCLE_LOG_SHA256 + ".wasm")).arrayBuffer());
+const { instance } = await WebAssembly.instantiate(wasm, {}); // no imports: it can only compute
+const { memory, shc_alloc, shc_encode } = instance.exports;
+const json = new TextEncoder().encode(JSON.stringify(model));
+const ptr = shc_alloc(json.length);
+new Uint8Array(memory.buffer, ptr, json.length).set(json);
+const at = shc_encode(ptr, json.length); // a 12-byte record: status, output pointer, output length
+const rec = new DataView(memory.buffer, at, 12);
+const status = rec.getInt32(0, true);
+const output = new Uint8Array(memory.buffer, rec.getUint32(4, true), rec.getUint32(8, true)).slice();
+if (status !== 0) {
+  // 1 MALFORMED, 2 UNSUPPORTED, 3 LIMIT; the message starts with the field at fault
+  throw new Error(\`refused (\${status}): \${new TextDecoder().decode(output)}\`);
+}
+
+// 3. The card: the 33-byte hash-addressed codec reference (0x00 || sha256), the codec's input, and a
+//    2-byte check (the first 2 bytes of the SHA-256 of the rest), which pack() appends.
+const card = pack({ codec: { sha256: hexToBytes(CYCLE_LOG_SHA256) }, input: output });
+
+// 4. The QR text: the site's address, "#shc2:/", then 17 digits for every 7 bytes.
+const prefix = SITE + "#shc2:/";
+const digits = bytesToDigits(card);
+const qr = encodeQr([{ mode: "byte", data: prefix }, { mode: "numeric", data: digits }], { ecLevel: "L" });
+const svg = qrToSvg(qr); // an <svg> string: dark modules on white, with the quiet zone
+
+// Receiving: digits -> card -> codec by SHA-256 -> FHIR Bundle.
+const received = parse(digitsToBytes(digits)); // checks the check, then { codec: { sha256 }, input }
+const { bundle } = await runCodec(wasm, received.input); // checks the module, runs a fresh instance
+console.log(\`card \${card.length} bytes, \${digits.length} digits, QR Version \${qr.version}; read back: \${bundle.entry.length} entries\`);
+`;
+}
+
+export interface DevFacts {
+  cardBytes: number;
+  digits: string;
+  entries: number;
+  bundleBytes: number;
+  qrVersion: number;
+  refusals: { change: string; message: string }[];
+}
+
+const PROD = VIEWER.replace(/#$/, "");
 const registryCodecs = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8")).codecs as {
   id: number;
   name: string;
@@ -47,8 +104,8 @@ export interface BuildPagesOutput {
 
 export async function buildPages(opts?: { codecCount?: number }): Promise<BuildPagesOutput> {
   const codecCountLabel = opts?.codecCount ? `all ${opts.codecCount}` : "all";
-  /* ---- Live measurements for /build/make/ (reusing EXAMPLE_MODEL from developers.ts) ---- */
-  const mod = await WebAssembly.compile(new Uint8Array(readFileSync(join(repo, "codecs/cycle-log/cycle-log.wasm"))));
+  /* ---- Live measurements for /build/make/ ---- */
+  const mod = await WebAssembly.compile(new Uint8Array(readFileSync(CYCLE_LOG_WASM_PATH)));
   const enc = await encodeCodec(mod, EXAMPLE_MODEL);
   const dec = await runCodec(mod, enc.bytes);
   const card = pack({ codec: { sha256: CYCLE_LOG_SHA256_BYTES }, input: enc.bytes });
