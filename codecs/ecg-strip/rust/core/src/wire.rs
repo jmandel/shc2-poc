@@ -195,7 +195,8 @@ pub fn encode_strip<M: Mem + shc2_codec_kit::Mem>(
         // Sampling metadata & dimensions
         meta.uleb(mem, strip.sample_rate_hz - MIN_SAMPLE_RATE_HZ)?;
         meta.uleb(mem, strip.uv_per_unit - MIN_UV_PER_UNIT)?;
-        meta.byte(mem, strip.leads_len as u8)?;
+        let leads_byte = (strip.leads_len as u8) | if strip.derive_limb_leads { 0x80 } else { 0 };
+        meta.byte(mem, leads_byte)?;
         meta.uleb(mem, (strip.num_samples - 1) as u32)?;
 
         // Optional Patient
@@ -446,13 +447,20 @@ pub fn decode_strip<M: Mem + shc2_codec_kit::Mem>(
         return Err(malformed("microvoltsPerUnit out of range"));
     }
 
-    let Some(&leads_len_u8) = body.get(pos) else {
+    let Some(&leads_byte) = body.get(pos) else {
         return Err(malformed("truncated lead count"));
     };
     pos += 1;
-    let leads_len = leads_len_u8 as usize;
+    if (leads_byte & 0x70) != 0 {
+        return Err(malformed("reserved lead count flags set"));
+    }
+    let derive_limb_leads = (leads_byte & 0x80) != 0;
+    let leads_len = (leads_byte & 0x0f) as usize;
     if leads_len == 0 || leads_len > MAX_LEADS {
         return Err(malformed("lead count out of range"));
+    }
+    if derive_limb_leads && leads_len != 2 {
+        return Err(malformed("deriveLimbLeads requires exactly 2 wire leads"));
     }
 
     let num_samples = (read_uleb(body, &mut pos)? as usize)
@@ -636,6 +644,7 @@ pub fn decode_strip<M: Mem + shc2_codec_kit::Mem>(
 
     let strip = EcgStrip {
         has_clinical: true,
+        derive_limb_leads,
         patient,
         source,
         recorded_at,

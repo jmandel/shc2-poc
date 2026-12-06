@@ -7,6 +7,9 @@ import { bytesToDigits, digitsToBytes, toQr, toViewerQr } from "../../src/transp
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
 import {
+  CODEC_DERIVED_TAG,
+  DERIVED_LIMB_LEADS,
+  deriveLimbLeadSamples,
   type EcgStrip,
   type EcgStripInput,
   LEAD_MDC,
@@ -14,6 +17,7 @@ import {
   type LeadName,
   validateEcgStrip,
 } from "./model.ts";
+import { BUDGET_STEPS } from "./budget.ts";
 
 const WASM_BYTES = new Uint8Array(await Bun.file(new URL("./ecg-strip.wasm", import.meta.url)).arrayBuffer());
 const WASM_MOD = new WebAssembly.Module(WASM_BYTES);
@@ -472,6 +476,214 @@ describe("multi-lead, edge cases, and metadata formatting", () => {
       key: shlKey,
       flag: "LPX",
     });
+  });
+});
+
+describe("6-lead wearable limb ECG (deriveLimbLeads: true -> Einthoven/Goldberger)", () => {
+  test("wearable-6lead-limb.model.json: 10s 6-lead limb strip fits <= V25-L with bit-exact I/II + codec-derived III/aVR/aVL/aVF", async () => {
+    const strip = JSON.parse(
+      await Bun.file(new URL("./examples/wearable-6lead-limb.model.json", import.meta.url)).text(),
+    ) as EcgStrip;
+    expect(strip.deriveLimbLeads).toBe(true);
+    expect(strip.leads.map((l) => l.lead)).toEqual(["I", "II"]);
+    expect(validateEcgStrip(strip)).toEqual([]);
+
+    const wire = encodeStrip(strip);
+    const card = pack({ codec: { sha256: WASM_SHA256 }, input: wire });
+    const qrBare = toQr(card, { ecLevel: "L", maxVersion: 40 });
+    const qrViewer = toViewerQr(card, { ecLevel: "L", maxVersion: 40 });
+    expect(qrBare.version).toBeLessThanOrEqual(25);
+    expect(qrViewer.version).toBeLessThanOrEqual(25);
+
+    const run = await runCodec(WASM_BYTES, wire);
+    const bundle = run.bundle;
+    expect(bundle.resourceType).toBe("Bundle");
+    expect(bundle.type).toBe("collection");
+    // Patient (0) + Device (1) + 2 wire leads (2,3) + 4 derived leads (4,5,6,7) = 8 entries
+    expect(bundle.entry.length).toBe(8);
+
+    const sI = strip.leads[0]!.samples;
+    const sII = strip.leads[1]!.samples;
+    const expectedDerived = deriveLimbLeadSamples(sI, sII);
+
+    const expectedLeads: { name: LeadName; samples: number[]; derived: boolean }[] = [
+      { name: "I", samples: sI, derived: false },
+      { name: "II", samples: sII, derived: false },
+      { name: "III", samples: expectedDerived.III, derived: true },
+      { name: "aVR", samples: expectedDerived.aVR, derived: true },
+      { name: "aVL", samples: expectedDerived.aVL, derived: true },
+      { name: "aVF", samples: expectedDerived.aVF, derived: true },
+    ];
+
+    for (let k = 0; k < expectedLeads.length; k++) {
+      const exp = expectedLeads[k]!;
+      const entry = bundle.entry[2 + k];
+      expect(entry.fullUrl).toBe(`resource:${2 + k}`);
+      const obs = entry.resource;
+      expect(obs.resourceType).toBe("Observation");
+      expect(obs.id).toBe(String(2 + k));
+      expect(obs.code.coding[0]).toEqual({
+        system: "urn:iso:std:iso:11073:10101",
+        code: LEAD_MDC[exp.name].code,
+        display: LEAD_MDC[exp.name].display,
+      });
+      expect(obs.code.text).toBe(`ECG Lead ${exp.name}`);
+      expect(obs.valueSampledData.period).toBe(4);
+      expect(obs.valueSampledData.factor).toBe(0.01);
+      const gotSamples = (obs.valueSampledData.data as string).split(" ").map(Number);
+      expect(gotSamples).toEqual(exp.samples);
+
+      if (exp.derived) {
+        expect(obs.meta).toEqual({ tag: [CODEC_DERIVED_TAG] });
+        expect(obs.derivedFrom).toEqual([{ reference: "resource:2" }, { reference: "resource:3" }]);
+      } else {
+        expect(obs.meta).toBeUndefined();
+        expect(obs.derivedFrom).toBeUndefined();
+      }
+    }
+
+    // Clinical sanity: frontal axis ~+45 deg -> I, II, III, aVL, aVF positive peaks; aVR inverted
+    expect(Math.max(...expectedDerived.III)).toBeGreaterThan(20);
+    expect(Math.min(...expectedDerived.aVR)).toBeLessThan(-90);
+    expect(Math.max(...expectedDerived.aVL)).toBeGreaterThan(20);
+    expect(Math.max(...expectedDerived.aVF)).toBeGreaterThan(60);
+
+    // BUDGET_STEPS preserve deriveLimbLeads, are idempotent, and re-encode cleanly
+    let cur: EcgStripInput = strip;
+    for (const step of BUDGET_STEPS) {
+      const r1 = step.apply(cur);
+      const r2 = step.apply(r1.model);
+      expect(r2.changed).toBe(false);
+      expect(r2.model).toEqual(r1.model);
+      expect((r1.model as EcgStrip).deriveLimbLeads).toBe(true);
+      const stepWire = encodeStrip(r1.model);
+      const stepRun = await runCodec(WASM_BYTES, stepWire);
+      expect(stepRun.bundle.entry.length).toBe(8);
+      cur = r1.model;
+    }
+  });
+
+  test("exact integer Einthoven/Goldberger rounding (truncating toward zero) & i16 extremes + shlink", async () => {
+    const leadI = [0, 1, -1, 3, -3, 10, -10, -32768, 32767, -32768, 32767];
+    const leadII = [0, 0, 0, 2, -2, 3, -3, 32767, -32768, -32768, 32767];
+    const strip: EcgStrip = {
+      recordedAt: "2026-04-14T10:00:00Z",
+      sampleRateHz: 250,
+      microvoltsPerUnit: 10,
+      deriveLimbLeads: true,
+      leads: [
+        { lead: "I", samples: leadI },
+        { lead: "II", samples: leadII },
+      ],
+      shlink: {
+        url: "https://cardiology.example.org/shl/6lead-full",
+        key: "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA",
+        flag: "L",
+      },
+    };
+    const wire = encodeStrip(strip);
+    const run = await runCodec(WASM_BYTES, wire);
+    expect(run.shlink?.url).toBe("https://cardiology.example.org/shl/6lead-full");
+    // Anonymous Patient (0) + 6 Observations (1..6) = 7 entries
+    expect(run.bundle.entry.length).toBe(7);
+
+    const exp = deriveLimbLeadSamples(leadI, leadII);
+    // Spot-check exact truncation-toward-zero & non-wrapping III extremes
+    expect(exp.III[7]).toBe(65535);
+    expect(exp.III[8]).toBe(-65535);
+    expect(exp.aVR[3]).toBe(-2); // -(3 + 2)/2 = -2.5 -> -2
+    expect(exp.aVR[4]).toBe(2);  // -(-3 + -2)/2 = +2.5 -> +2
+    expect(exp.aVL[5]).toBe(8);  // (2*10 - 3)/2 = 8.5 -> 8
+    expect(exp.aVL[6]).toBe(-8); // (-20 - -3)/2 = -8.5 -> -8
+    expect(exp.aVF[5]).toBe(-2); // (2*3 - 10)/2 = -2
+    expect(exp.aVF[1]).toBe(0);  // (0 - 1)/2 = -0.5 -> 0
+
+    for (let d = 0; d < DERIVED_LIMB_LEADS.length; d++) {
+      const name = DERIVED_LIMB_LEADS[d]!;
+      const obs = run.bundle.entry[3 + d].resource;
+      expect(obs.meta).toEqual({ tag: [CODEC_DERIVED_TAG] });
+      expect(obs.derivedFrom).toEqual([{ reference: "resource:1" }, { reference: "resource:2" }]);
+      expect(obs.valueSampledData.data.split(" ").map(Number)).toEqual(exp[name as "III" | "aVR" | "aVL" | "aVF"]);
+    }
+  });
+
+  test("deriveLimbLeads canonicality & strict refusal of invalid lead combos or wire flags", () => {
+    const baseTwoLead: EcgStrip = {
+      recordedAt: "2026-04-14T10:00:00Z",
+      sampleRateHz: 250,
+      microvoltsPerUnit: 10,
+      leads: [
+        { lead: "I", samples: [0, 5, 10, 0] },
+        { lead: "II", samples: [0, 8, 15, 0] },
+      ],
+    };
+
+    // deriveLimbLeads: false encodes bit-for-bit identically to omitting deriveLimbLeads
+    const wireOmitted = encodeStrip(baseTwoLead);
+    const wireFalse = encodeStrip({ ...baseTwoLead, deriveLimbLeads: false });
+    expect(wireFalse).toEqual(wireOmitted);
+
+    // Invalid models with deriveLimbLeads
+    const badDeriveModels: unknown[] = [
+      // Wrong order: II before I
+      { ...baseTwoLead, deriveLimbLeads: true, leads: [baseTwoLead.leads[1], baseTwoLead.leads[0]] },
+      // Only 1 lead
+      { ...baseTwoLead, deriveLimbLeads: true, leads: [baseTwoLead.leads[0]] },
+      // 3 leads
+      {
+        ...baseTwoLead,
+        deriveLimbLeads: true,
+        leads: [...baseTwoLead.leads, { lead: "III", samples: [0, 3, 5, 0] }],
+      },
+      // Wrong lead names (MLII instead of II)
+      {
+        ...baseTwoLead,
+        deriveLimbLeads: true,
+        leads: [
+          { lead: "I", samples: [0, 5, 10, 0] },
+          { lead: "MLII", samples: [0, 8, 15, 0] },
+        ],
+      },
+      // Custom CodeableConcept lead
+      {
+        ...baseTwoLead,
+        deriveLimbLeads: true,
+        leads: [
+          { lead: "I", samples: [0, 5, 10, 0] },
+          { lead: { text: "Lead II custom" }, samples: [0, 8, 15, 0] },
+        ],
+      },
+      // Non-boolean deriveLimbLeads
+      { ...baseTwoLead, deriveLimbLeads: 1 },
+      { ...baseTwoLead, deriveLimbLeads: "true" },
+      { ...baseTwoLead, deriveLimbLeads: null },
+      // deriveLimbLeads with shlink-only (missing clinical fields)
+      {
+        deriveLimbLeads: true,
+        shlink: {
+          url: "https://example.org/a",
+          key: "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA",
+        },
+      },
+    ];
+    for (const m of badDeriveModels) {
+      expect(callWasm("shc_encode", enc.encode(JSON.stringify(m))).status).toBe(1);
+    }
+
+    // Wire-level tamper: setting bit 7 on a non-["I","II"] card or reserved bits 6..4 of leads_byte -> MALFORMED (1)
+    const flippedOrderWire = encodeStrip({
+      ...baseTwoLead,
+      leads: [baseTwoLead.leads[1]!, baseTwoLead.leads[0]!],
+    });
+    // [flags][pool=0][rec_tag=1][utc:4][fs:2 (200=c8 01)][uv:1 (9)][leads_byte=0x02]
+    expect(flippedOrderWire[10]).toBe(0x02);
+    const badDeriveWire = flippedOrderWire.slice();
+    badDeriveWire[10] = 0x82;
+    expect(callWasm("shc_decode", badDeriveWire).status).toBe(1);
+
+    const badReservedWire = wireOmitted.slice();
+    badReservedWire[10] = 0x12;
+    expect(callWasm("shc_decode", badReservedWire).status).toBe(1);
   });
 });
 

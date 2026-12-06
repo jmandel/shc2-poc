@@ -95,7 +95,7 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 <!-- gen:registry -->
 | ID | Name | Canonical | Module | Size (B) | Brotli (B) | Max memory | SHA-256 |
 |---:|---|---|---|---|---:|---|---|
-| `1` | `fhir-generic` | `false` | `codecs/fhir-generic/fhir-generic.wasm` | 168,394 | 52,477 | 512 pages (32 MiB) | `941777cb64b6401194c7d19a82ab3d45fbc2457df594af0a8b6a83a064c42afe` |
+| `1` | `fhir-generic` | `false` | `codecs/fhir-generic/fhir-generic.wasm` | 304,386 | 98,143 | 512 pages (32 MiB) | `4beb26432e91cf3b46264f75ece23ad2a8edfab7b442c6b6001228d3b1cf0f49` |
 <!-- /gen -->
 
 ### 6.2 All shipped codecs (registered and hash-addressed)
@@ -103,10 +103,10 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 <!-- gen:all-codecs -->
 | Name | Addressing | Canonical | FHIR | Bundle type | Size (B) | Brotli (B) | Max memory | Samples |
 |---|---|---|---|---|---:|---:|---|---:|
-| `fhir-generic` | registered (id `1`) | `false` | `any` | `any` | 168,394 | 52,477 | 512 pages (32 MiB) | 6 |
+| `fhir-generic` | registered (id `1`) | `false` | `any` | `any` | 304,386 | 98,143 | 512 pages (32 MiB) | 6 |
 | `cycle-log` | hash-addressed | `true` | `4.0.1` | `collection` | 407,429 | 127,655 | 1,024 pages (64 MiB) | 20 |
 | `ips-full` | hash-addressed | `true` | `4.0.1` | `document` | 7,004,901 | 6,793,127 | 512 pages (32 MiB) | 6 |
-| `ecg-strip` | hash-addressed | `true` | `4.0.1` | `collection` | 84,295 | 35,462 | 256 pages (16 MiB) | 8 |
+| `ecg-strip` | hash-addressed | `true` | `4.0.1` | `collection` | 87,034 | 36,280 | 256 pages (16 MiB) | 9 |
 | `cgm-agp` | hash-addressed | `true` | `4.0.1` | `collection` | 66,682 | 29,056 | 512 pages (32 MiB) | 5 |
 | `dental-chart` | hash-addressed | `true` | `4.0.1` | `collection` | 75,544 | 34,942 | 256 pages (16 MiB) | 4 |
 | `pgx-cpic` | hash-addressed | `true` | `4.0.1` | `collection` | 85,235 | 35,067 | 256 pages (16 MiB) | 5 |

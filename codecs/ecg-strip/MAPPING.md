@@ -16,11 +16,12 @@ Every `Bundle.entry[]` uses sequential `fullUrl: "resource:N"` (`N = 0, 1, ...`)
 
 ## 2. Bundle Entries
 
-| Entry `fullUrl` | Resource | Presence | `id` |
-|---|---|---|---|
-| `resource:0` | `Patient` | Always | `"0"` |
-| `resource:1` | `Device` | Only when `source` is present | `"1"` |
-| `resource:k` | `Observation` | One per lead in `leads[]` order (`k = (hasDevice ? 2 : 1) + leadIndex`) | `"<k>"` |
+| Entry `fullUrl` | Resource | Presence | `id` | `codec-derived` tag? |
+|---|---|---|---|---|
+| `resource:0` | `Patient` | Always | `"0"` | No |
+| `resource:1` | `Device` | Only when `source` is present | `"1"` | No |
+| `resource:k` | `Observation` | One per wire lead in `leads[]` order (`k = (hasDevice ? 2 : 1) + leadIndex`) | `"<k>"` | No |
+| `resource:k` | `Observation` | Four synthesized limb leads (`III`, `aVR`, `aVL`, `aVF`, in that order) **only when `deriveLimbLeads: true`** (`k = (hasDevice ? 2 : 1) + 2 + d`, `d = 0..3`) | `"<k>"` | **Yes** |
 
 ### 2.1 `Patient` (`resource:0`)
 
@@ -86,4 +87,15 @@ For each lead `i` in `leads[]` (`oid = (hasDevice ? 2 : 1) + i`):
 
 ## 4. Derived-Artifact Provenance
 
-`ecg-strip` emits only direct lossless waveform and metadata observations; it does not synthesize derived summary resources or `codec-derived` tags.
+When `deriveLimbLeads` is omitted or `false`, `ecg-strip` emits only direct lossless waveform and metadata observations with no `codec-derived` tags.
+
+When `deriveLimbLeads` is `true` (requiring wire `leads` to be `["I", "II"]` in exact order), `shc_decode` emits `I` (`resource:<base>`) and `II` (`resource:<base+1>`) directly from the wire without `meta.tag`, and deterministically synthesizes four additional limb `Observation` resources — `III` (`MDC#131389`), `aVR` (`MDC#131390`), `aVL` (`MDC#131391`), and `aVF` (`MDC#131392`) — at `resource:<base+2>` through `resource:<base+5>`:
+
+- **`meta.tag`:** `[{"system":"https://lab.smarthealth.cards/CodeSystem/codec-provenance","code":"codec-derived","display":"Derived by codec from leads I and II via Einthoven/Goldberger equations"}]`
+- **`derivedFrom`:** `[{"reference":"resource:<base>"},{"reference":"resource:<base+1>"}]` (referencing the wire-encoded Lead `I` and Lead `II` `Observation`s)
+- **Exact pure-integer sample reconstruction** (zero floating-point arithmetic, truncating signed integer division toward zero `/` on `i32`):
+  - `III[n] = II[n] - I[n]`
+  - `aVR[n] = -(I[n] + II[n]) / 2`
+  - `aVL[n] = (2 * I[n] - II[n]) / 2`
+  - `aVF[n] = (2 * II[n] - I[n]) / 2`
+- **Shared strip fields:** `status: "final"`, `category` (`procedure`), `subject` (`resource:0`), `effectiveDateTime`, `valueSampledData` (`origin`, `period`, `factor`, `dimensions: 1`), and optional `interpretation`, `note`, and `device` match the direct leads.

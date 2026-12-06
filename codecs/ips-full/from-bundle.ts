@@ -7,7 +7,6 @@ import {
   checkNarrativeObject,
   checkResourceNarrative,
   codeableConceptLabel,
-  extractCodeableConcept,
   extractHumanName,
   firstCoding,
   hasCoding,
@@ -17,6 +16,8 @@ import {
   recordStructuralMeta,
   sanitizeText,
   summarizeResource,
+  truncateUtf8,
+  utf8ByteLength,
   type BundleRefMap,
   type FhirResource,
   type FromBundleIgnoredItem,
@@ -75,15 +76,162 @@ const TPK1_CODE_SYSTEMS = new Set([
   "http://hl7.org/fhir/uv/ips/CodeSystem/absent-unknown-uv-ips",
 ]);
 
+interface FieldLogCtx {
+  entryIndex?: number;
+  resourceType: string;
+  path: string;
+}
+
+/** Replaces unpaired UTF-16 surrogates with U+FFFD so strict JSON/UTF-8 WASM parsers never reject dirty EHR text. */
+function scrubUnpairedSurrogates(s: string): string {
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    const cu = s.charCodeAt(i);
+    if (cu >= 0xd800 && cu <= 0xdbff) {
+      const next = i + 1 < s.length ? s.charCodeAt(i + 1) : 0;
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out += s[i]! + s[i + 1]!;
+        i++;
+      } else {
+        out += "\ufffd";
+      }
+    } else if (cu >= 0xdc00 && cu <= 0xdfff) {
+      out += "\ufffd";
+    } else {
+      out += s[i]!;
+    }
+  }
+  return out;
+}
+
 /**
- * Extracts a `CodeableConcept` for `ips-full`. When `text` is already present alongside a coding
- * in one of the `TPK1` embedded systems, omits redundant `coding.display` so in-pack codes avoid
- * spilling FSN/case-variant strings into the string pool while `text` preserves the source wording
- * verbatim even for inactive/out-of-pack codes.
+ * Sanitizes text for `ips-full`, truncating to `maxBytes` UTF-8 bytes ONLY while logging an explicit
+ * entry in `clinicalUnmapped[]` whenever truncation occurs.
  */
-function extractIpsConcept(raw: unknown): CodeableConcept | undefined {
-  const cc = extractCodeableConcept(raw);
-  if (!cc) return undefined;
+function sanitizeLoggedText(
+  value: unknown,
+  maxBytes: number,
+  ctx?: FieldLogCtx,
+  clinicalUnmapped?: FromBundleUnmappedItem[],
+  opts?: { stripControlChars?: boolean },
+): string | undefined {
+  if (typeof value !== "string") return undefined;
+  let cleaned = scrubUnpairedSurrogates(value).replace(/\u0000/g, "");
+  if (opts?.stripControlChars) {
+    cleaned = cleaned.replace(/[\u0001-\u001f\u007f]+/g, " ");
+  }
+  cleaned = cleaned.trim();
+  if (cleaned.length === 0) return undefined;
+
+  const origBytes = utf8ByteLength(cleaned);
+  if (origBytes > maxBytes) {
+    const truncated = truncateUtf8(cleaned, maxBytes).trim();
+    if (ctx && clinicalUnmapped) {
+      clinicalUnmapped.push({
+        ...(ctx.entryIndex !== undefined && ctx.entryIndex >= 0 ? { entryIndex: ctx.entryIndex } : {}),
+        resourceType: ctx.resourceType,
+        path: ctx.path,
+        reason: `String exceeded ips-full maxLength (${maxBytes} UTF-8 bytes) and was truncated`,
+        summary: `${truncateUtf8(cleaned, 100)}… (${origBytes} B -> ${utf8ByteLength(truncated)} B)`,
+      });
+    }
+    return truncated.length > 0 ? truncated : undefined;
+  }
+  return cleaned;
+}
+
+/**
+ * Extracts a `CodeableConcept` for `ips-full`:
+ * - Deduplicates repeated `(system, code)` codings cleanly before enforcing the 8-coding wire cap
+ * - Logs truncation if > 8 distinct codings or any field exceeds 512 UTF-8 bytes
+ * - When `text` is already present alongside a coding in one of the `TPK1` embedded systems, omits
+ *   redundant `coding.display` so in-pack codes avoid spilling FSN/case-variant strings into the
+ *   string pool while `text` preserves the source wording verbatim even for inactive/out-of-pack codes.
+ */
+function extractIpsConcept(
+  raw: unknown,
+  ctx?: FieldLogCtx,
+  clinicalUnmapped?: FromBundleUnmappedItem[],
+): CodeableConcept | undefined {
+  if (!isRecord(raw)) return undefined;
+  const deduped: { system?: string; code?: string; display?: string }[] = [];
+  const seenKeys = new Map<string, number>();
+
+  if (Array.isArray(raw.coding)) {
+    for (let i = 0; i < raw.coding.length; i++) {
+      const item = raw.coding[i];
+      if (!isRecord(item)) continue;
+      const system = sanitizeLoggedText(
+        item.system,
+        512,
+        ctx ? { ...ctx, path: `${ctx.path}.coding[${i}].system` } : undefined,
+        clinicalUnmapped,
+      );
+      const code = sanitizeLoggedText(
+        item.code,
+        512,
+        ctx ? { ...ctx, path: `${ctx.path}.coding[${i}].code` } : undefined,
+        clinicalUnmapped,
+      );
+      const display = sanitizeLoggedText(
+        item.display,
+        512,
+        ctx ? { ...ctx, path: `${ctx.path}.coding[${i}].display` } : undefined,
+        clinicalUnmapped,
+      );
+      if (!system && !code && !display) continue;
+
+      const dedupeKey =
+        system || code
+          ? `0\u0000${system ?? ""}\u0000${code ?? ""}`
+          : `1\u0000${display ?? ""}`;
+      const existingIdx = seenKeys.get(dedupeKey);
+      if (existingIdx !== undefined) {
+        if (!deduped[existingIdx]!.display && display) {
+          deduped[existingIdx]!.display = display;
+        }
+        continue;
+      }
+
+      const entry: { system?: string; code?: string; display?: string } = {};
+      if (system) entry.system = system;
+      if (code) entry.code = code;
+      if (display) entry.display = display;
+      seenKeys.set(dedupeKey, deduped.length);
+      deduped.push(entry);
+    }
+  }
+
+  let codings = deduped;
+  if (deduped.length > 8) {
+    codings = deduped.slice(0, 8);
+    if (ctx && clinicalUnmapped) {
+      clinicalUnmapped.push({
+        ...(ctx.entryIndex !== undefined && ctx.entryIndex >= 0 ? { entryIndex: ctx.entryIndex } : {}),
+        resourceType: ctx.resourceType,
+        path: `${ctx.path}.coding`,
+        reason: `CodeableConcept had ${deduped.length} distinct codings; kept first 8 (ips-full maxItems)`,
+        summary: deduped
+          .slice(8)
+          .map((c) => c.display ?? c.code ?? c.system ?? "")
+          .filter(Boolean)
+          .join(", "),
+      });
+    }
+  }
+
+  const text = sanitizeLoggedText(
+    raw.text,
+    512,
+    ctx ? { ...ctx, path: `${ctx.path}.text` } : undefined,
+    clinicalUnmapped,
+  );
+  if (codings.length === 0 && !text) return undefined;
+
+  const cc: CodeableConcept = {};
+  if (codings.length > 0) cc.coding = codings;
+  if (text) cc.text = text;
+
   if (cc.text && cc.coding) {
     cc.coding = cc.coding.map((c) => {
       if (c.system && c.code && c.display && TPK1_CODE_SYSTEMS.has(c.system)) {
@@ -262,18 +410,83 @@ const PREGNANCY_OBS_LOINC = new Set([
 function normalizeQuantityValue(raw: unknown): number | undefined {
   if (typeof raw !== "number" || !Number.isFinite(raw)) return undefined;
   if (Object.is(raw, -0) || Math.abs(raw) < 1e-12) return 0;
-  // ips-full Decimal supports up to 12 fractional digits without scientific notation.
-  const rounded = Number(raw.toFixed(12));
-  if (!Number.isFinite(rounded)) return undefined;
+  // ips-full Decimal supports up to 18 significant digits and scale 0..=12.
+  if (Math.abs(raw) >= 1e18) return undefined;
+  const rounded = Math.abs(raw) >= 1e15 ? Math.round(raw) : Number(raw.toFixed(12));
+  if (!Number.isFinite(rounded) || Math.abs(rounded) >= 1e18) return undefined;
   return Object.is(rounded, -0) ? 0 : rounded;
 }
 
-function extractQuantity(raw: unknown): Quantity | undefined {
+function extractQuantity(
+  raw: unknown,
+  ctx?: FieldLogCtx,
+  clinicalUnmapped?: FromBundleUnmappedItem[],
+): Quantity | undefined {
   if (!isRecord(raw)) return undefined;
   const value = normalizeQuantityValue(raw.value);
   if (value === undefined) return undefined;
-  const unit = sanitizeText(raw.code ?? raw.unit, { maxBytes: 64, stripControlChars: true }) ?? "1";
+  const unit =
+    sanitizeLoggedText(
+      raw.code ?? raw.unit,
+      64,
+      ctx ? { ...ctx, path: `${ctx.path}.unit` } : undefined,
+      clinicalUnmapped,
+      { stripControlChars: true },
+    ) ?? "1";
   return { value, unit };
+}
+
+function formatQuantityText(raw: unknown): string | undefined {
+  if (!isRecord(raw)) return undefined;
+  if (typeof raw.value !== "number" || !Number.isFinite(raw.value)) return undefined;
+  const comp = typeof raw.comparator === "string" && raw.comparator.trim() ? raw.comparator.trim() : "";
+  const rawUnit = sanitizeText(raw.unit ?? raw.code, { maxBytes: 32, stripControlChars: true });
+  const unit = rawUnit === "mm[Hg]" ? "mmHg" : rawUnit;
+  const numPart = comp ? `${comp} ${raw.value}` : String(raw.value);
+  return unit ? `${numPart} ${unit}` : numPart;
+}
+
+function formatReferenceRanges(raw: unknown): string | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const parts: string[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    const text = sanitizeText(item.text, { maxBytes: 128, stripControlChars: true });
+    if (text) {
+      parts.push(text);
+      continue;
+    }
+    const low = formatQuantityText(item.low);
+    const high = formatQuantityText(item.high);
+    if (low && high) parts.push(`${low} – ${high}`);
+    else if (low) parts.push(`>= ${low}`);
+    else if (high) parts.push(`<= ${high}`);
+  }
+  return parts.length > 0 ? parts.join("; ") : undefined;
+}
+
+function checkResourceNotes(
+  res: FhirResource,
+  entryIndex: number,
+  resourceType: string,
+  modelName: string,
+  clinicalUnmapped: FromBundleUnmappedItem[],
+): void {
+  if (!Array.isArray(res.note)) return;
+  const texts: string[] = [];
+  for (const n of res.note) {
+    if (isRecord(n) && typeof n.text === "string" && n.text.trim()) {
+      texts.push(n.text.trim());
+    }
+  }
+  if (texts.length === 0) return;
+  clinicalUnmapped.push({
+    ...(entryIndex >= 0 ? { entryIndex } : {}),
+    resourceType,
+    path: "note",
+    reason: `${resourceType} free-text note not carried by ips-full ${modelName} model`,
+    summary: truncateUtf8(texts.join("; "), 140),
+  });
 }
 
 function extractAuthorOrg(
@@ -292,13 +505,23 @@ function extractAuthorOrg(
   }
 
   if (entry.resourceType === "Organization") {
-    const name = sanitizeText(res.name, { maxBytes: 512 });
+    const name = sanitizeLoggedText(
+      res.name,
+      512,
+      { entryIndex: entry.entryIndex, resourceType: "Organization", path: "name" },
+      clinicalUnmapped,
+    );
     if (!name) return undefined;
     let country: string | undefined;
     if (Array.isArray(res.address)) {
       for (const addr of res.address) {
         if (isRecord(addr)) {
-          country = sanitizeText(addr.country, { maxBytes: 64 });
+          country = sanitizeLoggedText(
+            addr.country,
+            64,
+            { entryIndex: entry.entryIndex, resourceType: "Organization", path: "address.country" },
+            clinicalUnmapped,
+          );
           if (country) break;
         }
       }
@@ -309,9 +532,28 @@ function extractAuthorOrg(
   if (entry.resourceType === "Practitioner") {
     const hn = extractHumanName(res.name, { maxNameBytes: 256, maxGiven: 4 });
     const fullName = [hn.given?.join(" "), hn.family].filter(Boolean).join(" ").trim();
-    const name = sanitizeText(fullName, { maxBytes: 512 });
+    const name = sanitizeLoggedText(
+      fullName,
+      512,
+      { entryIndex: entry.entryIndex, resourceType: "Practitioner", path: "name" },
+      clinicalUnmapped,
+    );
     if (!name) return undefined;
-    return { name };
+    let country: string | undefined;
+    if (Array.isArray(res.address)) {
+      for (const addr of res.address) {
+        if (isRecord(addr)) {
+          country = sanitizeLoggedText(
+            addr.country,
+            64,
+            { entryIndex: entry.entryIndex, resourceType: "Practitioner", path: "address.country" },
+            clinicalUnmapped,
+          );
+          if (country) break;
+        }
+      }
+    }
+    return country ? { name, country } : { name };
   }
 
   if (entry.resourceType === "PractitionerRole") {
@@ -333,7 +575,12 @@ function extractAuthorOrg(
       return extractAuthorOrg(pracEntry, refMap, mapped, clinicalUnmapped, structuralIgnored);
     }
     const label = Array.isArray(res.code) ? codeableConceptLabel(res.code[0]) : undefined;
-    const name = sanitizeText(label, { maxBytes: 512 });
+    const name = sanitizeLoggedText(
+      label,
+      512,
+      { entryIndex: entry.entryIndex, resourceType: "PractitionerRole", path: "code" },
+      clinicalUnmapped,
+    );
     return name ? { name } : undefined;
   }
 
@@ -342,16 +589,23 @@ function extractAuthorOrg(
     if (Array.isArray(res.deviceName)) {
       for (const dn of res.deviceName) {
         if (isRecord(dn)) {
-          name = sanitizeText(dn.name, { maxBytes: 512 });
+          name = sanitizeLoggedText(
+            dn.name,
+            512,
+            { entryIndex: entry.entryIndex, resourceType: "Device", path: "deviceName.name" },
+            clinicalUnmapped,
+          );
           if (name) break;
         }
       }
     }
     if (!name) {
-      name = sanitizeText(
+      name = sanitizeLoggedText(
         [res.manufacturer, res.modelNumber].filter((x) => typeof x === "string" && x.trim()).join(" ") ||
           codeableConceptLabel(res.type),
-        { maxBytes: 512 },
+        512,
+        { entryIndex: entry.entryIndex, resourceType: "Device", path: "type" },
+        clinicalUnmapped,
       );
     }
     return name ? { name } : undefined;
@@ -406,8 +660,12 @@ function markSupportingRefs(
   }
 }
 
-function extractSeverity(raw: unknown): Severity | CodeableConcept | undefined {
-  const cc = extractCodeableConcept(raw);
+function extractSeverity(
+  raw: unknown,
+  ctx?: FieldLogCtx,
+  clinicalUnmapped?: FromBundleUnmappedItem[],
+): Severity | CodeableConcept | undefined {
+  const cc = extractIpsConcept(raw, ctx, clinicalUnmapped);
   if (!cc) return undefined;
   if (!cc.text && cc.coding?.length === 1) {
     const c0 = cc.coding[0]!;
@@ -421,9 +679,13 @@ function extractSeverity(raw: unknown): Severity | CodeableConcept | undefined {
   return cc;
 }
 
-function extractInterpretation(raw: unknown): ObservationInterpretation | CodeableConcept | undefined {
+function extractInterpretation(
+  raw: unknown,
+  ctx?: FieldLogCtx,
+  clinicalUnmapped?: FromBundleUnmappedItem[],
+): ObservationInterpretation | CodeableConcept | undefined {
   const first = Array.isArray(raw) ? raw[0] : raw;
-  const cc = extractCodeableConcept(first);
+  const cc = extractIpsConcept(first, ctx, clinicalUnmapped);
   if (!cc) return undefined;
   if (!cc.text && cc.coding?.length === 1) {
     const c0 = cc.coding[0]!;
@@ -437,9 +699,13 @@ function extractInterpretation(raw: unknown): ObservationInterpretation | Codeab
   return cc;
 }
 
-function extractResultCategory(raw: unknown): ResultCategory | CodeableConcept | undefined {
+function extractResultCategory(
+  raw: unknown,
+  ctx?: FieldLogCtx,
+  clinicalUnmapped?: FromBundleUnmappedItem[],
+): ResultCategory | CodeableConcept | undefined {
   const first = Array.isArray(raw) ? raw[0] : raw;
-  const cc = extractCodeableConcept(first);
+  const cc = extractIpsConcept(first, ctx, clinicalUnmapped);
   if (!cc) return undefined;
   if (!cc.text && cc.coding?.length === 1) {
     const c0 = cc.coding[0]!;
@@ -455,8 +721,13 @@ function extractResultCategory(raw: unknown): ResultCategory | CodeableConcept |
   return cc;
 }
 
-function mapMedicationStatus(res: FhirResource): MedicationStatus {
+function mapMedicationStatus(
+  res: FhirResource,
+  entryIndex: number,
+  clinicalUnmapped: FromBundleUnmappedItem[],
+): MedicationStatus {
   const raw = typeof res.status === "string" ? res.status.trim() : "";
+  if (!raw) return "unknown";
   if (res.resourceType === "MedicationRequest") {
     switch (raw) {
       case "active":
@@ -475,37 +746,94 @@ function mapMedicationStatus(res: FhirResource): MedicationStatus {
       case "unknown":
         return "unknown";
       default:
-        return "active";
+        clinicalUnmapped.push({
+          ...(entryIndex >= 0 ? { entryIndex } : {}),
+          resourceType: "MedicationRequest",
+          path: "status",
+          reason: `Unrecognized MedicationRequest.status "${raw}" mapped to "unknown"`,
+        });
+        return "unknown";
     }
   }
   if (VALID_MED_STATUS.has(raw as MedicationStatus)) {
     return raw as MedicationStatus;
   }
-  return "active";
+  clinicalUnmapped.push({
+    ...(entryIndex >= 0 ? { entryIndex } : {}),
+    resourceType: String(res.resourceType ?? "MedicationStatement"),
+    path: "status",
+    reason: `Unrecognized MedicationStatement.status "${raw}" mapped to "unknown"`,
+  });
+  return "unknown";
 }
 
-function formatComponentsToString(components: unknown[]): string | undefined {
-  const parts: string[] = [];
+function formatComponentsToString(
+  components: unknown[],
+  ctx?: FieldLogCtx,
+  clinicalUnmapped?: FromBundleUnmappedItem[],
+): string | undefined {
+  let systolic: { val: string; unit?: string } | undefined;
+  let diastolic: { val: string; unit?: string } | undefined;
+  const otherParts: string[] = [];
+
   for (const comp of components) {
     if (!isRecord(comp)) continue;
+    const isSys = hasCoding(comp.code, ["8480-6"]);
+    const isDia = hasCoding(comp.code, ["8462-4"]);
+
+    if ((isSys || isDia) && isRecord(comp.valueQuantity) && typeof comp.valueQuantity.value === "number") {
+      const cmp = typeof comp.valueQuantity.comparator === "string" ? comp.valueQuantity.comparator.trim() : "";
+      const val = cmp ? `${cmp}${comp.valueQuantity.value}` : String(comp.valueQuantity.value);
+      const rawUnit = sanitizeText(comp.valueQuantity.unit ?? comp.valueQuantity.code, { maxBytes: 32 });
+      const unit = rawUnit === "mm[Hg]" ? "mmHg" : rawUnit;
+      if (isSys && !systolic) {
+        systolic = { val, unit };
+        continue;
+      }
+      if (isDia && !diastolic) {
+        diastolic = { val, unit };
+        continue;
+      }
+    }
+
     const label = codeableConceptLabel(comp.code);
     let valStr: string | undefined;
-    if (isRecord(comp.valueQuantity) && typeof comp.valueQuantity.value === "number") {
-      const unit = sanitizeText(comp.valueQuantity.unit ?? comp.valueQuantity.code, { maxBytes: 32 });
-      valStr = unit ? `${comp.valueQuantity.value} ${unit}` : String(comp.valueQuantity.value);
+    if (isRecord(comp.valueQuantity)) {
+      valStr = formatQuantityText(comp.valueQuantity);
     } else if (isRecord(comp.valueCodeableConcept)) {
       valStr = codeableConceptLabel(comp.valueCodeableConcept);
     } else if (typeof comp.valueString === "string" && comp.valueString.trim()) {
       valStr = comp.valueString.trim();
     } else if (typeof comp.valueBoolean === "boolean") {
       valStr = String(comp.valueBoolean);
+    } else if (typeof comp.valueInteger === "number" && Number.isFinite(comp.valueInteger)) {
+      valStr = String(comp.valueInteger);
+    } else if (typeof comp.valueDateTime === "string" && comp.valueDateTime.trim()) {
+      valStr = comp.valueDateTime.trim();
+    } else if (isRecord(comp.dataAbsentReason)) {
+      valStr = codeableConceptLabel(comp.dataAbsentReason);
     }
     if (valStr) {
-      parts.push(label ? `${label}: ${valStr}` : valStr);
+      otherParts.push(label ? `${label}: ${valStr}` : valStr);
     }
   }
+
+  const parts: string[] = [];
+  if (systolic && diastolic) {
+    const unit = systolic.unit ?? diastolic.unit;
+    parts.push(unit ? `${systolic.val}/${diastolic.val} ${unit}` : `${systolic.val}/${diastolic.val}`);
+  } else {
+    if (systolic) {
+      parts.push(`Systolic: ${systolic.unit ? `${systolic.val} ${systolic.unit}` : systolic.val}`);
+    }
+    if (diastolic) {
+      parts.push(`Diastolic: ${diastolic.unit ? `${diastolic.val} ${diastolic.unit}` : diastolic.val}`);
+    }
+  }
+  parts.push(...otherParts);
+
   if (parts.length === 0) return undefined;
-  return sanitizeText(parts.join("; "), { maxBytes: 512 });
+  return sanitizeLoggedText(parts.join("; "), 512, ctx, clinicalUnmapped);
 }
 
 function classifyObservationSection(
@@ -597,6 +925,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   const clinicalUnmapped: FromBundleUnmappedItem[] = [];
   const structuralIgnored: FromBundleIgnoredItem[] = [];
   const mappedEntries = new Set<number>();
+  const skippedEntries = new Set<number>();
 
   // 1. Composition
   const compEntry =
@@ -611,6 +940,30 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
     checkResourceNarrative(compEntry.resource, compEntry.entryIndex, clinicalUnmapped, structuralIgnored);
     recordStructuralMeta(compEntry.resource, compEntry.entryIndex, structuralIgnored);
 
+    const recordSectionTarget = (
+      target: IndexedBundleEntry,
+      secCode: string,
+      list: number[],
+      visited: Set<number>,
+    ) => {
+      if (target.entryIndex < 0 || visited.has(target.entryIndex)) return;
+      visited.add(target.entryIndex);
+      if (!entrySectionLoinc.has(target.entryIndex)) {
+        entrySectionLoinc.set(target.entryIndex, secCode);
+      }
+      if (!list.includes(target.entryIndex)) {
+        list.push(target.entryIndex);
+      }
+      if (target.resourceType === "Observation" && Array.isArray(target.resource.hasMember)) {
+        for (const mRef of target.resource.hasMember) {
+          const member = refMap.resolve(mRef, target.resource);
+          if (member && member.entryIndex >= 0) {
+            recordSectionTarget(member, secCode, list, visited);
+          }
+        }
+      }
+    };
+
     if (Array.isArray(compEntry.resource.section)) {
       for (let sIdx = 0; sIdx < compEntry.resource.section.length; sIdx++) {
         const sec = compEntry.resource.section[sIdx];
@@ -624,20 +977,35 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
           structuralIgnored,
         );
         const secCode = firstCoding(sec.code)?.code;
-        if (secCode && Array.isArray(sec.entry)) {
+        if (secCode && Array.isArray(sec.entry) && sec.entry.length > 0) {
           const list = sectionOrderedIndices.get(secCode) ?? [];
+          const visited = new Set<number>();
           for (const ref of sec.entry) {
             const target = refMap.resolve(ref, compEntry.resource);
             if (target && target.entryIndex >= 0) {
-              if (!entrySectionLoinc.has(target.entryIndex)) {
-                entrySectionLoinc.set(target.entryIndex, secCode);
-              }
-              if (!list.includes(target.entryIndex)) {
-                list.push(target.entryIndex);
-              }
+              recordSectionTarget(target, secCode, list, visited);
             }
           }
           sectionOrderedIndices.set(secCode, list);
+        } else if (isRecord(sec.emptyReason)) {
+          const erCode = firstCoding(sec.emptyReason)?.code;
+          const erLabel = codeableConceptLabel(sec.emptyReason) ?? erCode ?? "emptyReason";
+          if (erCode === "nilknown") {
+            structuralIgnored.push({
+              entryIndex: compEntry.entryIndex,
+              resourceType: "Composition",
+              path: `section[${sIdx}].emptyReason`,
+              reason: "Empty section emptyReason=nilknown ignored (re-synthesized for mandatory IPS sections)",
+            });
+          } else {
+            clinicalUnmapped.push({
+              entryIndex: compEntry.entryIndex,
+              resourceType: "Composition",
+              path: `section[${sIdx}].emptyReason`,
+              reason: `Section emptyReason (${erLabel}) not preserved verbatim by ips-full`,
+              summary: `${sanitizeText(sec.title, { maxBytes: 80 }) ?? secCode ?? `section[${sIdx}]`}: ${erLabel}`,
+            });
+          }
         }
       }
     }
@@ -674,9 +1042,46 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
     recordStructuralMeta(pRes, patEntry.entryIndex, structuralIgnored);
     markSupportingRefs(pRes, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
 
+    // Check for oversized Patient.name fields before extracting
+    if (Array.isArray(pRes.name)) {
+      for (let nIdx = 0; nIdx < pRes.name.length; nIdx++) {
+        const rawN = pRes.name[nIdx];
+        if (!isRecord(rawN)) continue;
+        if (typeof rawN.family === "string" && utf8ByteLength(rawN.family.trim()) > 512) {
+          sanitizeLoggedText(
+            rawN.family,
+            512,
+            { entryIndex: patEntry.entryIndex, resourceType: "Patient", path: `name[${nIdx}].family` },
+            clinicalUnmapped,
+          );
+        }
+        if (Array.isArray(rawN.given)) {
+          if (rawN.given.length > 8) {
+            clinicalUnmapped.push({
+              entryIndex: patEntry.entryIndex,
+              resourceType: "Patient",
+              path: `name[${nIdx}].given`,
+              reason: `Patient had ${rawN.given.length} given names; kept first 8 (ips-full maxItems)`,
+            });
+          }
+          for (let gIdx = 0; gIdx < Math.min(rawN.given.length, 8); gIdx++) {
+            const gVal = rawN.given[gIdx];
+            if (typeof gVal === "string" && utf8ByteLength(gVal.trim()) > 512) {
+              sanitizeLoggedText(
+                gVal,
+                512,
+                { entryIndex: patEntry.entryIndex, resourceType: "Patient", path: `name[${nIdx}].given[${gIdx}]` },
+                clinicalUnmapped,
+              );
+            }
+          }
+        }
+      }
+    }
+
     const hn = extractHumanName(pRes.name, { maxNameBytes: 512, maxGiven: 8 });
     if (hn.family) {
-      family = hn.family;
+      family = scrubUnpairedSurrogates(hn.family);
     } else {
       clinicalUnmapped.push({
         entryIndex: patEntry.entryIndex,
@@ -686,7 +1091,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
       });
     }
     if (hn.given && hn.given.length > 0) {
-      given = hn.given;
+      given = hn.given.map((g) => scrubUnpairedSurrogates(g));
     } else {
       clinicalUnmapped.push({
         entryIndex: patEntry.entryIndex,
@@ -708,16 +1113,32 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
       });
     }
 
-    if (typeof pRes.gender === "string" && VALID_GENDERS.has(pRes.gender as AdministrativeGender)) {
-      gender = pRes.gender as AdministrativeGender;
+    if (typeof pRes.gender === "string" && pRes.gender.trim()) {
+      const rawGender = pRes.gender.trim();
+      if (VALID_GENDERS.has(rawGender as AdministrativeGender)) {
+        gender = rawGender as AdministrativeGender;
+      } else {
+        clinicalUnmapped.push({
+          entryIndex: patEntry.entryIndex,
+          resourceType: "Patient",
+          path: "gender",
+          reason: `Unrecognized Patient.gender "${rawGender}" mapped to "unknown"`,
+        });
+      }
     }
 
     if (Array.isArray(pRes.identifier)) {
       let mrVal: string | undefined;
       let firstVal: string | undefined;
-      for (const ident of pRes.identifier) {
+      for (let iIdx = 0; iIdx < pRes.identifier.length; iIdx++) {
+        const ident = pRes.identifier[iIdx];
         if (!isRecord(ident)) continue;
-        const val = sanitizeText(ident.value, { maxBytes: 512 });
+        const val = sanitizeLoggedText(
+          ident.value,
+          512,
+          { entryIndex: patEntry.entryIndex, resourceType: "Patient", path: `identifier[${iIdx}].value` },
+          clinicalUnmapped,
+        );
         if (!val) continue;
         if (!firstVal) firstVal = val;
         if (!mrVal && hasCoding(ident.type, ["MR"])) {
@@ -737,23 +1158,27 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   let author: Organization | undefined;
   let authorEntryIndex: number | undefined;
   if (compEntry && Array.isArray(compEntry.resource.author) && compEntry.resource.author.length > 0) {
-    const firstAuthorRef = compEntry.resource.author[0];
-    const resolved = refMap.resolve(firstAuthorRef, compEntry.resource);
-    if (resolved) {
-      author = extractAuthorOrg(resolved, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
-      authorEntryIndex = resolved.entryIndex;
-    }
-    if (!author && isRecord(firstAuthorRef)) {
-      const disp = sanitizeText(firstAuthorRef.display, { maxBytes: 512 });
-      if (disp) author = { name: disp };
-    }
-    // Mark additional author references as consumed supporting resources if present
-    for (let i = 1; i < compEntry.resource.author.length; i++) {
-      const extra = refMap.resolve(compEntry.resource.author[i], compEntry.resource);
-      if (extra && extra.entryIndex >= 0 && !mappedEntries.has(extra.entryIndex)) {
-        mappedEntries.add(extra.entryIndex);
-        checkResourceNarrative(extra.resource, extra.entryIndex, clinicalUnmapped, structuralIgnored);
-        recordStructuralMeta(extra.resource, extra.entryIndex, structuralIgnored);
+    for (let i = 0; i < compEntry.resource.author.length; i++) {
+      const authorRef = compEntry.resource.author[i];
+      const resolved = refMap.resolve(authorRef, compEntry.resource);
+      if (resolved) {
+        if (!author) {
+          author = extractAuthorOrg(resolved, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
+          if (author) authorEntryIndex = resolved.entryIndex;
+        } else if (resolved.entryIndex >= 0 && !mappedEntries.has(resolved.entryIndex)) {
+          mappedEntries.add(resolved.entryIndex);
+          checkResourceNarrative(resolved.resource, resolved.entryIndex, clinicalUnmapped, structuralIgnored);
+          recordStructuralMeta(resolved.resource, resolved.entryIndex, structuralIgnored);
+          markSupportingRefs(resolved.resource, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
+        }
+      } else if (!author && isRecord(authorRef)) {
+        const disp = sanitizeLoggedText(
+          authorRef.display,
+          512,
+          { entryIndex: compEntry.entryIndex, resourceType: "Composition", path: `author[${i}].display` },
+          clinicalUnmapped,
+        );
+        if (disp) author = { name: disp };
       }
     }
   }
@@ -779,7 +1204,12 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
         }
       }
     } else if (isRecord(compEntry.resource.custodian)) {
-      const disp = sanitizeText(compEntry.resource.custodian.display, { maxBytes: 512 });
+      const disp = sanitizeLoggedText(
+        compEntry.resource.custodian.display,
+        512,
+        { entryIndex: compEntry.entryIndex, resourceType: "Composition", path: "custodian.display" },
+        clinicalUnmapped,
+      );
       if (disp && disp !== author.name) {
         custodian = { name: disp };
       }
@@ -816,6 +1246,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   for (const e of orderedEntriesFor(SECTION_LOINC.allergies, (x) => x.resourceType === "AllergyIntolerance")) {
     const res = e.resource;
     if (allergies.length >= CAPS.allergies) {
+      skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: e.resourceType,
@@ -824,8 +1255,13 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
       });
       continue;
     }
-    const code = extractIpsConcept(res.code);
+    const code = extractIpsConcept(
+      res.code,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "code" },
+      clinicalUnmapped,
+    );
     if (!code) {
+      skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: e.resourceType,
@@ -860,19 +1296,84 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
     if (Array.isArray(res.reaction) && isRecord(res.reaction[0])) {
       const r0 = res.reaction[0];
       if (Array.isArray(r0.manifestation) && r0.manifestation.length > 0) {
-        const manif = extractIpsConcept(r0.manifestation[0]);
+        const manif = extractIpsConcept(
+          r0.manifestation[0],
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "reaction[0].manifestation[0]" },
+          clinicalUnmapped,
+        );
         if (manif) item.reaction = manif;
+        if (r0.manifestation.length > 1) {
+          const extras = r0.manifestation
+            .slice(1)
+            .map((m) => codeableConceptLabel(m))
+            .filter(Boolean)
+            .join(", ");
+          clinicalUnmapped.push({
+            entryIndex: e.entryIndex,
+            resourceType: e.resourceType,
+            path: "reaction[0].manifestation",
+            reason: `AllergyIntolerance reaction had ${r0.manifestation.length} manifestations; ips-full carries first only`,
+            ...(extras ? { summary: extras } : {}),
+          });
+        }
+      } else if (typeof r0.description === "string") {
+        const desc = sanitizeLoggedText(
+          r0.description,
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "reaction[0].description" },
+          clinicalUnmapped,
+        );
+        if (desc) item.reaction = { text: desc };
       }
       if (typeof r0.severity === "string" && VALID_SEVERITY.has(r0.severity as Severity)) {
         item.severity = r0.severity as Severity;
       }
+      if (res.reaction.length > 1) {
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: e.resourceType,
+          path: "reaction",
+          reason: `AllergyIntolerance had ${res.reaction.length} reaction entries; ips-full carries first only`,
+          summary: summarizeResource(res),
+        });
+      }
     }
+
     const onset = normalizeFhirDate(
-      res.onsetDateTime ?? (isRecord(res.onsetPeriod) ? res.onsetPeriod.start : undefined),
+      res.onsetDateTime ??
+        (isRecord(res.onsetPeriod) ? res.onsetPeriod.start : undefined) ??
+        res.onsetString,
       { stripMidnightUtc: true },
     );
-    if (onset) item.onset = onset;
+    if (onset) {
+      item.onset = onset;
+    } else if (typeof res.onsetString === "string" && res.onsetString.trim()) {
+      clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "onsetString",
+        reason: "AllergyIntolerance non-date onsetString not carried by ips-full Allergy model",
+        summary: truncateUtf8(res.onsetString.trim(), 140),
+      });
+    } else if (isRecord(res.onsetAge)) {
+      clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "onsetAge",
+        reason: "AllergyIntolerance onsetAge not carried by ips-full Allergy model",
+        summary: formatQuantityText(res.onsetAge) ?? summarizeResource(res),
+      });
+    } else if (isRecord(res.onsetRange)) {
+      clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "onsetRange",
+        reason: "AllergyIntolerance onsetRange not carried by ips-full Allergy model",
+        summary: summarizeResource(res),
+      });
+    }
 
+    checkResourceNotes(res, e.entryIndex, "AllergyIntolerance", "Allergy", clinicalUnmapped);
     allergies.push(item);
   }
 
@@ -881,6 +1382,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   for (const e of orderedEntriesFor(SECTION_LOINC.problems, (x) => x.resourceType === "Condition")) {
     const res = e.resource;
     if (problems.length >= CAPS.problems) {
+      skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: e.resourceType,
@@ -889,8 +1391,13 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
       });
       continue;
     }
-    const code = extractIpsConcept(res.code);
+    const code = extractIpsConcept(
+      res.code,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "code" },
+      clinicalUnmapped,
+    );
     if (!code) {
+      skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: e.resourceType,
@@ -915,35 +1422,75 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
     if (vs && VALID_VERIFICATION.has(vs as VerificationStatus)) {
       item.verificationStatus = vs as VerificationStatus;
     }
-    const sev = extractSeverity(res.severity);
+    const sev = extractSeverity(
+      res.severity,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "severity" },
+      clinicalUnmapped,
+    );
     if (sev) item.severity = sev;
 
-    const onset = normalizeFhirDate(
-      res.onsetDateTime ??
-        (isRecord(res.onsetPeriod) ? res.onsetPeriod.start : undefined) ??
-        res.recordedDate,
+    const directOnset = normalizeFhirDate(
+      res.onsetDateTime ?? (isRecord(res.onsetPeriod) ? res.onsetPeriod.start : undefined),
       { stripMidnightUtc: true },
     );
-    if (onset) item.onset = onset;
+    if (directOnset) {
+      item.onset = directOnset;
+    } else if (typeof res.onsetString === "string" && res.onsetString.trim()) {
+      const parsedStr = normalizeFhirDate(res.onsetString, { stripMidnightUtc: true });
+      if (parsedStr) {
+        item.onset = parsedStr;
+      } else {
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Condition",
+          path: "onsetString",
+          reason: "Condition non-date onsetString not carried by ips-full Problem model",
+          summary: truncateUtf8(res.onsetString.trim(), 140),
+        });
+      }
+    } else if (isRecord(res.onsetAge)) {
+      clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: "Condition",
+        path: "onsetAge",
+        reason: "Condition onsetAge not carried by ips-full Problem model",
+        summary: formatQuantityText(res.onsetAge) ?? summarizeResource(res),
+      });
+    } else if (isRecord(res.onsetRange)) {
+      clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: "Condition",
+        path: "onsetRange",
+        reason: "Condition onsetRange not carried by ips-full Problem model",
+        summary: summarizeResource(res),
+      });
+    } else {
+      const recorded = normalizeFhirDate(res.recordedDate, { stripMidnightUtc: true });
+      if (recorded) item.onset = recorded;
+    }
 
-    if (res.abatementDateTime || isRecord(res.abatementPeriod)) {
+    if (
+      res.abatementDateTime ||
+      isRecord(res.abatementPeriod) ||
+      isRecord(res.abatementAge) ||
+      (typeof res.abatementString === "string" && res.abatementString.trim())
+    ) {
+      const path = res.abatementDateTime
+        ? "abatementDateTime"
+        : isRecord(res.abatementPeriod)
+          ? "abatementPeriod"
+          : isRecord(res.abatementAge)
+            ? "abatementAge"
+            : "abatementString";
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: "Condition",
-        path: res.abatementDateTime ? "abatementDateTime" : "abatementPeriod",
-        reason: "Condition abatement date not carried by ips-full Problem model",
+        path,
+        reason: "Condition abatement not carried by ips-full Problem model",
         summary: summarizeResource(res),
       });
     }
-    if (Array.isArray(res.note) && res.note.some((n) => isRecord(n) && typeof n.text === "string" && n.text.trim())) {
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: "Condition",
-        path: "note",
-        reason: "Condition free-text note not carried by ips-full Problem model",
-        summary: summarizeResource(res),
-      });
-    }
+    checkResourceNotes(res, e.entryIndex, "Condition", "Problem", clinicalUnmapped);
 
     problems.push(item);
   }
@@ -956,6 +1503,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   )) {
     const res = e.resource;
     if (medications.length >= CAPS.medications) {
+      skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: e.resourceType,
@@ -965,7 +1513,11 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
       continue;
     }
 
-    let code = extractIpsConcept(res.medicationCodeableConcept);
+    let code = extractIpsConcept(
+      res.medicationCodeableConcept,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "medicationCodeableConcept" },
+      clinicalUnmapped,
+    );
     let doseForm: CodeableConcept | undefined;
 
     if (!code && res.medicationReference) {
@@ -977,16 +1529,42 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
           recordStructuralMeta(medEntry.resource, medEntry.entryIndex, structuralIgnored);
           markSupportingRefs(medEntry.resource, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
         }
-        code = extractIpsConcept(medEntry.resource.code);
-        doseForm = extractIpsConcept(medEntry.resource.form);
+        code = extractIpsConcept(
+          medEntry.resource.code,
+          { entryIndex: medEntry.entryIndex, resourceType: "Medication", path: "code" },
+          clinicalUnmapped,
+        );
+        if (!code && Array.isArray(medEntry.resource.ingredient)) {
+          for (const ing of medEntry.resource.ingredient) {
+            if (isRecord(ing) && ing.itemCodeableConcept) {
+              code = extractIpsConcept(
+                ing.itemCodeableConcept,
+                { entryIndex: medEntry.entryIndex, resourceType: "Medication", path: "ingredient.itemCodeableConcept" },
+                clinicalUnmapped,
+              );
+              if (code) break;
+            }
+          }
+        }
+        doseForm = extractIpsConcept(
+          medEntry.resource.form,
+          { entryIndex: medEntry.entryIndex, resourceType: "Medication", path: "form" },
+          clinicalUnmapped,
+        );
       }
       if (!code && isRecord(res.medicationReference)) {
-        const disp = sanitizeText(res.medicationReference.display, { maxBytes: 512 });
+        const disp = sanitizeLoggedText(
+          res.medicationReference.display,
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "medicationReference.display" },
+          clinicalUnmapped,
+        );
         if (disp) code = { text: disp };
       }
     }
 
     if (!code) {
+      skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: e.resourceType,
@@ -1002,9 +1580,10 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
     recordStructuralMeta(res, e.entryIndex, structuralIgnored);
     markSupportingRefs(res, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
 
-    const status = mapMedicationStatus(res);
+    const status = mapMedicationStatus(res, e.entryIndex, clinicalUnmapped);
     const item: Medication = { code, status };
 
+    const dosageField = Array.isArray(res.dosage) ? "dosage" : "dosageInstruction";
     const dosageList = Array.isArray(res.dosage)
       ? res.dosage
       : Array.isArray(res.dosageInstruction)
@@ -1013,20 +1592,43 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
     const d0 = isRecord(dosageList[0]) ? dosageList[0] : undefined;
     if (d0) {
       if (Array.isArray(d0.doseAndRate) && isRecord(d0.doseAndRate[0])) {
-        const dose = extractQuantity(d0.doseAndRate[0].doseQuantity);
+        const dose = extractQuantity(
+          d0.doseAndRate[0].doseQuantity,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: `${dosageField}[0].doseAndRate[0].doseQuantity` },
+          clinicalUnmapped,
+        );
         if (dose) item.dose = dose;
       }
-      const route = extractIpsConcept(d0.route);
+      const route = extractIpsConcept(
+        d0.route,
+        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: `${dosageField}[0].route` },
+        clinicalUnmapped,
+      );
       if (route) item.route = route;
 
-      let freq = sanitizeText(d0.text, { maxBytes: 512 });
-      if (!freq && d0.asNeededBoolean === true) {
-        freq = "as needed";
-      } else if (!freq && isRecord(d0.asNeededCodeableConcept)) {
-        freq = sanitizeText(codeableConceptLabel(d0.asNeededCodeableConcept), { maxBytes: 512 });
-      } else if (!freq && isRecord(d0.timing) && isRecord(d0.timing.code)) {
-        freq = sanitizeText(codeableConceptLabel(d0.timing.code), { maxBytes: 512 });
+      let rawFreq = typeof d0.text === "string" ? d0.text.trim() : "";
+      if (rawFreq) {
+        if (d0.asNeededBoolean === true && !/\b(as needed|prn)\b/i.test(rawFreq)) {
+          rawFreq = `${rawFreq} (as needed)`;
+        } else if (isRecord(d0.asNeededCodeableConcept)) {
+          const prnLabel = codeableConceptLabel(d0.asNeededCodeableConcept);
+          if (prnLabel && !rawFreq.toLowerCase().includes(prnLabel.toLowerCase())) {
+            rawFreq = `${rawFreq} (as needed: ${prnLabel})`;
+          }
+        }
+      } else if (d0.asNeededBoolean === true) {
+        rawFreq = "as needed";
+      } else if (isRecord(d0.asNeededCodeableConcept)) {
+        rawFreq = codeableConceptLabel(d0.asNeededCodeableConcept) ?? "";
+      } else if (isRecord(d0.timing) && isRecord(d0.timing.code)) {
+        rawFreq = codeableConceptLabel(d0.timing.code) ?? "";
       }
+      const freq = sanitizeLoggedText(
+        rawFreq || undefined,
+        512,
+        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: `${dosageField}[0].text` },
+        clinicalUnmapped,
+      );
       if (freq) item.frequency = freq;
     }
 
@@ -1044,12 +1646,18 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
     if (Array.isArray(res.note)) {
       const parts: string[] = [];
       for (const n of res.note) {
-        if (isRecord(n)) {
-          const t = sanitizeText(n.text, { maxBytes: 512 });
-          if (t) parts.push(t);
+        if (isRecord(n) && typeof n.text === "string" && n.text.trim()) {
+          parts.push(n.text.trim());
         }
       }
-      if (parts.length > 0) noteText = sanitizeText(parts.join("; "), { maxBytes: 512 });
+      if (parts.length > 0) {
+        noteText = sanitizeLoggedText(
+          parts.join("; "),
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "note" },
+          clinicalUnmapped,
+        );
+      }
     }
     if (!noteText && Array.isArray(res.reasonCode)) {
       const reasons: string[] = [];
@@ -1058,7 +1666,12 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
         if (label) reasons.push(label);
       }
       if (reasons.length > 0) {
-        noteText = sanitizeText(`Indication: ${reasons.join(", ")}`, { maxBytes: 512 });
+        noteText = sanitizeLoggedText(
+          `Indication: ${reasons.join(", ")}`,
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "reasonCode" },
+          clinicalUnmapped,
+        );
       }
     }
     if (noteText) item.note = noteText;
@@ -1071,6 +1684,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   for (const e of orderedEntriesFor(SECTION_LOINC.immunizations, (x) => x.resourceType === "Immunization")) {
     const res = e.resource;
     if (immunizations.length >= CAPS.immunizations) {
+      skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: e.resourceType,
@@ -1079,14 +1693,25 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
       });
       continue;
     }
-    const vaccine = extractIpsConcept(res.vaccineCode);
+    const vaccine = extractIpsConcept(
+      res.vaccineCode,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "vaccineCode" },
+      clinicalUnmapped,
+    );
     const date = normalizeFhirDate(res.occurrenceDateTime ?? res.occurrenceString, { stripMidnightUtc: true });
     if (!vaccine || !date) {
+      skippedEntries.add(e.entryIndex);
+      const datePath =
+        typeof res.occurrenceString === "string" && !res.occurrenceDateTime
+          ? "occurrenceString"
+          : "occurrenceDateTime";
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: e.resourceType,
-        path: !vaccine ? "vaccineCode" : "occurrenceDateTime",
-        reason: !vaccine ? "Immunization missing vaccineCode; skipped" : "Immunization missing valid occurrence date; skipped",
+        path: !vaccine ? "vaccineCode" : datePath,
+        reason: !vaccine
+          ? "Immunization missing vaccineCode; skipped"
+          : "Immunization missing valid occurrence date; skipped",
         summary: summarizeResource(res),
       });
       continue;
@@ -1101,7 +1726,13 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
       typeof res.status === "string" && VALID_IMM_STATUS.has(res.status as ImmunizationStatus)
         ? (res.status as ImmunizationStatus)
         : "completed";
-    const lotNumber = sanitizeText(res.lotNumber, { maxBytes: 64 });
+    const lotNumber = sanitizeLoggedText(
+      res.lotNumber,
+      64,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "lotNumber" },
+      clinicalUnmapped,
+    );
+    checkResourceNotes(res, e.entryIndex, "Immunization", "Immunization", clinicalUnmapped);
     immunizations.push({
       vaccine,
       date,
@@ -1115,6 +1746,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   for (const e of orderedEntriesFor(SECTION_LOINC.procedures, (x) => x.resourceType === "Procedure")) {
     const res = e.resource;
     if (procedures.length >= CAPS.procedures) {
+      skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: e.resourceType,
@@ -1123,17 +1755,33 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
       });
       continue;
     }
-    const code = extractIpsConcept(res.code);
+    const code = extractIpsConcept(
+      res.code,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "code" },
+      clinicalUnmapped,
+    );
     const date = normalizeFhirDate(
-      res.performedDateTime ?? (isRecord(res.performedPeriod) ? res.performedPeriod.start : undefined),
+      res.performedDateTime ??
+        (isRecord(res.performedPeriod) ? res.performedPeriod.start ?? res.performedPeriod.end : undefined) ??
+        res.performedString,
       { stripMidnightUtc: true },
     );
     if (!code || !date) {
+      skippedEntries.add(e.entryIndex);
+      const datePath = isRecord(res.performedAge)
+        ? "performedAge"
+        : isRecord(res.performedRange)
+          ? "performedRange"
+          : typeof res.performedString === "string"
+            ? "performedString"
+            : isRecord(res.performedPeriod)
+              ? "performedPeriod"
+              : "performedDateTime";
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: e.resourceType,
-        path: !code ? "code" : "performedDateTime",
-        reason: !code ? "Procedure missing code; skipped" : "Procedure missing valid performed date; skipped",
+        path: !code ? "code" : datePath,
+        reason: !code ? "Procedure missing code; skipped" : `Procedure missing valid performed date (${datePath}); skipped`,
         summary: summarizeResource(res),
       });
       continue;
@@ -1148,6 +1796,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
       typeof res.status === "string" && VALID_PROC_STATUS.has(res.status as ProcedureStatus)
         ? (res.status as ProcedureStatus)
         : "completed";
+    checkResourceNotes(res, e.entryIndex, "Procedure", "Procedure", clinicalUnmapped);
     procedures.push({ code, date, status });
   }
 
@@ -1167,6 +1816,28 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   // Preserve section ordering across the 4 Observation sections, then remaining Observations
   const seenObs = new Set<number>();
   const orderedObs: IndexedBundleEntry[] = [];
+  const pushObsAndMembers = (e: IndexedBundleEntry, inheritedSecCode?: string) => {
+    if (e.resourceType !== "Observation") return;
+    if (e.entryIndex >= 0) {
+      if (seenObs.has(e.entryIndex)) return;
+      seenObs.add(e.entryIndex);
+      if (inheritedSecCode && !entrySectionLoinc.has(e.entryIndex)) {
+        entrySectionLoinc.set(e.entryIndex, inheritedSecCode);
+      }
+    }
+    orderedObs.push(e);
+    const secForChildren =
+      (e.entryIndex >= 0 ? entrySectionLoinc.get(e.entryIndex) : undefined) ?? inheritedSecCode;
+    if (Array.isArray(e.resource.hasMember)) {
+      for (const mRef of e.resource.hasMember) {
+        const member = refMap.resolve(mRef, e.resource);
+        if (member && member.resourceType === "Observation") {
+          pushObsAndMembers(member, secForChildren);
+        }
+      }
+    }
+  };
+
   for (const secCode of [
     SECTION_LOINC.results,
     SECTION_LOINC.vitalSigns,
@@ -1175,27 +1846,87 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   ]) {
     for (const idx of sectionOrderedIndices.get(secCode) ?? []) {
       const e = refMap.entries.find((x) => x.entryIndex === idx);
-      if (e && e.resourceType === "Observation" && !seenObs.has(e.entryIndex)) {
-        seenObs.add(e.entryIndex);
-        orderedObs.push(e);
+      if (e && e.resourceType === "Observation") {
+        pushObsAndMembers(e, secCode);
       }
     }
   }
   for (const e of refMap.entries) {
-    if (e.resourceType === "Observation" && !seenObs.has(e.entryIndex)) {
-      seenObs.add(e.entryIndex);
-      orderedObs.push(e);
+    if (e.resourceType === "Observation") {
+      pushObsAndMembers(e);
     }
   }
 
   for (const e of orderedObs) {
     const res = e.resource;
-    const bucketKey = classifyObservationSection(res, entrySectionLoinc.get(e.entryIndex));
+    const bucketKey = classifyObservationSection(
+      res,
+      e.entryIndex >= 0 ? entrySectionLoinc.get(e.entryIndex) : undefined,
+    );
     const bucket = obsBucketInfo[bucketKey];
 
-    if (bucket.arr.length >= bucket.cap) {
+    // Check whether this Observation is a pure `hasMember` panel grouper
+    const hasMemberArr = Array.isArray(res.hasMember) ? res.hasMember : [];
+    let resolvedMemberCount = 0;
+    let unresolvedMemberCount = 0;
+    for (const mRef of hasMemberArr) {
+      const member = refMap.resolve(mRef, res);
+      if (member && member.resourceType === "Observation") {
+        resolvedMemberCount++;
+      } else {
+        unresolvedMemberCount++;
+      }
+    }
+    if (unresolvedMemberCount > 0) {
       clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
+        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
+        resourceType: e.resourceType,
+        path: "hasMember",
+        reason: `${unresolvedMemberCount} Observation.hasMember reference(s) could not be resolved in Bundle`,
+        summary: summarizeResource(res),
+      });
+    }
+
+    const hasDirectValue =
+      res.valueQuantity !== undefined ||
+      res.valueCodeableConcept !== undefined ||
+      res.valueString !== undefined ||
+      res.valueBoolean !== undefined ||
+      res.valueInteger !== undefined ||
+      res.valueDateTime !== undefined ||
+      res.valueTime !== undefined ||
+      res.valuePeriod !== undefined ||
+      res.valueRange !== undefined ||
+      res.valueRatio !== undefined ||
+      res.dataAbsentReason !== undefined ||
+      (Array.isArray(res.component) && res.component.length > 0);
+
+    if (
+      resolvedMemberCount > 0 &&
+      unresolvedMemberCount === 0 &&
+      !hasDirectValue &&
+      res.interpretation === undefined
+    ) {
+      if (e.entryIndex >= 0) {
+        mappedEntries.add(e.entryIndex);
+        checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
+        recordStructuralMeta(res, e.entryIndex, structuralIgnored);
+        markSupportingRefs(res, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
+      }
+      checkResourceNotes(res, e.entryIndex, "Observation", "ObservationEntry", clinicalUnmapped);
+      structuralIgnored.push({
+        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
+        resourceType: "Observation",
+        path: "hasMember",
+        reason: "Panel grouper Observation flattened to its hasMember observations",
+      });
+      continue;
+    }
+
+    if (bucket.arr.length >= bucket.cap) {
+      if (e.entryIndex >= 0) skippedEntries.add(e.entryIndex);
+      clinicalUnmapped.push({
+        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
         resourceType: e.resourceType,
         reason: `Exceeded ips-full maximum of ${bucket.cap} entries in ${bucketKey}`,
         summary: summarizeResource(res),
@@ -1203,10 +1934,15 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
       continue;
     }
 
-    const code = extractIpsConcept(res.code);
+    const code = extractIpsConcept(
+      res.code,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "code" },
+      clinicalUnmapped,
+    );
     if (!code) {
+      if (e.entryIndex >= 0) skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
+        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
         resourceType: e.resourceType,
         path: "code",
         reason: "Observation missing code; skipped",
@@ -1217,7 +1953,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
 
     let date = normalizeFhirDate(
       res.effectiveDateTime ??
-        (isRecord(res.effectivePeriod) ? res.effectivePeriod.start : undefined) ??
+        (isRecord(res.effectivePeriod) ? res.effectivePeriod.start ?? res.effectivePeriod.end : undefined) ??
         res.effectiveInstant ??
         res.issued,
       { stripMidnightUtc: true },
@@ -1225,7 +1961,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
     if (!date) {
       date = summaryDate;
       clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
+        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
         resourceType: e.resourceType,
         path: "effectiveDateTime",
         reason: "Observation missing effective date; defaulted to summary date",
@@ -1233,55 +1969,234 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
       });
     }
 
-    mappedEntries.add(e.entryIndex);
-    checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
-    recordStructuralMeta(res, e.entryIndex, structuralIgnored);
-    markSupportingRefs(res, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
+    if (e.entryIndex >= 0) {
+      mappedEntries.add(e.entryIndex);
+      checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
+      recordStructuralMeta(res, e.entryIndex, structuralIgnored);
+      markSupportingRefs(res, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
+    }
 
     const obs: ObservationEntry = { code, date };
-    const vq = extractQuantity(res.valueQuantity);
-    if (vq) {
-      obs.valueQuantity = vq;
-    } else if (res.valueCodeableConcept) {
-      const vcc = extractIpsConcept(res.valueCodeableConcept);
-      if (vcc) obs.valueCodeableConcept = vcc;
-    } else if (typeof res.valueString === "string") {
-      const vs = sanitizeText(res.valueString, { maxBytes: 512 });
-      if (vs) obs.valueString = vs;
-    } else if (typeof res.valueBoolean === "boolean") {
-      obs.valueString = String(res.valueBoolean);
-    } else if (typeof res.valueInteger === "number" && Number.isFinite(res.valueInteger)) {
-      obs.valueString = String(res.valueInteger);
-    } else if (Array.isArray(res.component) && res.component.length > 0) {
-      const flattened = formatComponentsToString(res.component);
-      if (flattened) {
-        obs.valueString = flattened;
+    const hasQtyComparator =
+      isRecord(res.valueQuantity) &&
+      typeof res.valueQuantity.comparator === "string" &&
+      res.valueQuantity.comparator.trim().length > 0;
+
+    if (hasQtyComparator) {
+      const formatted = formatQuantityText(res.valueQuantity);
+      const vs = sanitizeLoggedText(
+        formatted,
+        512,
+        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueQuantity" },
+        clinicalUnmapped,
+      );
+      if (vs) {
+        obs.valueString = vs;
         clinicalUnmapped.push({
-          entryIndex: e.entryIndex,
+          ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
           resourceType: e.resourceType,
-          path: "component",
-          reason: "Multi-component Observation flattened to valueString",
-          summary: `${codeableConceptLabel(res.code) ?? "Observation"}: ${flattened}`,
+          path: "valueQuantity.comparator",
+          reason: "Observation valueQuantity comparator preserved as valueString to avoid losing inequality sign",
+          summary: vs,
         });
+      }
+    } else {
+      const vq = extractQuantity(
+        res.valueQuantity,
+        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueQuantity" },
+        clinicalUnmapped,
+      );
+      if (vq) {
+        obs.valueQuantity = vq;
+      } else if (res.valueCodeableConcept) {
+        const vcc = extractIpsConcept(
+          res.valueCodeableConcept,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueCodeableConcept" },
+          clinicalUnmapped,
+        );
+        if (vcc) obs.valueCodeableConcept = vcc;
+      } else if (typeof res.valueString === "string") {
+        const vs = sanitizeLoggedText(
+          res.valueString,
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueString" },
+          clinicalUnmapped,
+        );
+        if (vs) obs.valueString = vs;
+      } else if (typeof res.valueBoolean === "boolean") {
+        obs.valueString = String(res.valueBoolean);
+      } else if (typeof res.valueInteger === "number" && Number.isFinite(res.valueInteger)) {
+        obs.valueString = String(res.valueInteger);
+      } else if (typeof res.valueDateTime === "string") {
+        const vs = sanitizeLoggedText(
+          res.valueDateTime,
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueDateTime" },
+          clinicalUnmapped,
+        );
+        if (vs) obs.valueString = vs;
+      } else if (typeof res.valueTime === "string") {
+        const vs = sanitizeLoggedText(
+          res.valueTime,
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueTime" },
+          clinicalUnmapped,
+        );
+        if (vs) obs.valueString = vs;
+      } else if (isRecord(res.valuePeriod)) {
+        const pStr = [res.valuePeriod.start, res.valuePeriod.end]
+          .filter((x) => typeof x === "string" && x.trim())
+          .join(" – ");
+        const vs = sanitizeLoggedText(
+          pStr,
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valuePeriod" },
+          clinicalUnmapped,
+        );
+        if (vs) obs.valueString = vs;
+      } else if (isRecord(res.valueRange)) {
+        const rStr = [formatQuantityText(res.valueRange.low), formatQuantityText(res.valueRange.high)]
+          .filter(Boolean)
+          .join(" – ");
+        const vs = sanitizeLoggedText(
+          rStr,
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueRange" },
+          clinicalUnmapped,
+        );
+        if (vs) obs.valueString = vs;
+      } else if (isRecord(res.valueRatio)) {
+        const numStr = formatQuantityText(res.valueRatio.numerator);
+        const denStr = formatQuantityText(res.valueRatio.denominator);
+        const vs = sanitizeLoggedText(
+          numStr && denStr ? `${numStr} / ${denStr}` : numStr ?? denStr,
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "valueRatio" },
+          clinicalUnmapped,
+        );
+        if (vs) obs.valueString = vs;
+      } else if (Array.isArray(res.component) && res.component.length > 0) {
+        const flattened = formatComponentsToString(
+          res.component,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "component" },
+          clinicalUnmapped,
+        );
+        if (flattened) {
+          obs.valueString = flattened;
+          clinicalUnmapped.push({
+            ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
+            resourceType: e.resourceType,
+            path: "component",
+            reason: "Multi-component Observation flattened to valueString",
+            summary: `${codeableConceptLabel(res.code) ?? "Observation"}: ${flattened}`,
+          });
+        }
+      } else if (isRecord(res.dataAbsentReason)) {
+        const dar = extractIpsConcept(
+          res.dataAbsentReason,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "dataAbsentReason" },
+          clinicalUnmapped,
+        );
+        if (dar) obs.valueCodeableConcept = dar;
       }
     }
 
-    const interp = extractInterpretation(res.interpretation);
+    const interp = extractInterpretation(
+      res.interpretation,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "interpretation" },
+      clinicalUnmapped,
+    );
     if (interp) obs.interpretation = interp;
 
     if (bucket.allowCategory) {
-      const cat = extractResultCategory(res.category);
+      const cat = extractResultCategory(
+        res.category,
+        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "category" },
+        clinicalUnmapped,
+      );
       if (cat) obs.category = cat;
     }
+
+    const rrSummary = formatReferenceRanges(res.referenceRange);
+    if (rrSummary) {
+      clinicalUnmapped.push({
+        ...(e.entryIndex >= 0 ? { entryIndex: e.entryIndex } : {}),
+        resourceType: e.resourceType,
+        path: "referenceRange",
+        reason: "Observation referenceRange not carried by ips-full ObservationEntry model",
+        summary: rrSummary,
+      });
+    }
+    checkResourceNotes(res, e.entryIndex, "Observation", "ObservationEntry", clinicalUnmapped);
 
     bucket.arr.push(obs);
   }
 
   // 11. Medical Devices (`DeviceUseStatement` + referenced `Device`, plus any standalone `Device`)
+  const checkDeviceIdentifiers = (devRes: FhirResource, devEntryIndex: number) => {
+    if (Array.isArray(devRes.udiCarrier) && devRes.udiCarrier.length > 0) {
+      const udis = devRes.udiCarrier
+        .map((u) =>
+          isRecord(u)
+            ? sanitizeText(u.carrierHRF ?? u.deviceIdentifier ?? u.carrierAIDC, { maxBytes: 120 })
+            : undefined,
+        )
+        .filter(Boolean)
+        .join("; ");
+      clinicalUnmapped.push({
+        ...(devEntryIndex >= 0 ? { entryIndex: devEntryIndex } : {}),
+        resourceType: "Device",
+        path: "udiCarrier",
+        reason: "Device UDI carrier not carried by ips-full MedicalDevice model",
+        ...(udis ? { summary: udis } : {}),
+      });
+    }
+    if (typeof devRes.serialNumber === "string" && devRes.serialNumber.trim()) {
+      clinicalUnmapped.push({
+        ...(devEntryIndex >= 0 ? { entryIndex: devEntryIndex } : {}),
+        resourceType: "Device",
+        path: "serialNumber",
+        reason: "Device serialNumber not carried by ips-full MedicalDevice model",
+        summary: truncateUtf8(devRes.serialNumber.trim(), 80),
+      });
+    }
+  };
+
+  const extractDeviceConcept = (devRes: FhirResource, devEntryIndex: number): CodeableConcept | undefined => {
+    let code = extractIpsConcept(
+      devRes.type,
+      { entryIndex: devEntryIndex, resourceType: "Device", path: "type" },
+      clinicalUnmapped,
+    );
+    if (!code && Array.isArray(devRes.deviceName) && isRecord(devRes.deviceName[0])) {
+      const dn = sanitizeLoggedText(
+        devRes.deviceName[0].name,
+        512,
+        { entryIndex: devEntryIndex, resourceType: "Device", path: "deviceName[0].name" },
+        clinicalUnmapped,
+      );
+      if (dn) code = { text: dn };
+    }
+    if (!code) {
+      const mfgModel = [devRes.manufacturer, devRes.modelNumber]
+        .filter((x) => typeof x === "string" && x.trim())
+        .join(" ");
+      const fallback = sanitizeLoggedText(
+        mfgModel || undefined,
+        512,
+        { entryIndex: devEntryIndex, resourceType: "Device", path: "manufacturer" },
+        clinicalUnmapped,
+      );
+      if (fallback) code = { text: fallback };
+    }
+    return code;
+  };
+
   const devices: MedicalDevice[] = [];
   for (const e of orderedEntriesFor(SECTION_LOINC.devices, (x) => x.resourceType === "DeviceUseStatement")) {
     const res = e.resource;
     if (devices.length >= CAPS.devices) {
+      skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: e.resourceType,
@@ -1299,16 +2214,19 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
         recordStructuralMeta(devEntry.resource, devEntry.entryIndex, structuralIgnored);
         markSupportingRefs(devEntry.resource, refMap, mappedEntries, clinicalUnmapped, structuralIgnored);
       }
-      code = extractIpsConcept(devEntry.resource.type);
-      if (!code && Array.isArray(devEntry.resource.deviceName) && isRecord(devEntry.resource.deviceName[0])) {
-        const dn = sanitizeText(devEntry.resource.deviceName[0].name, { maxBytes: 512 });
-        if (dn) code = { text: dn };
-      }
+      code = extractDeviceConcept(devEntry.resource, devEntry.entryIndex);
+      checkDeviceIdentifiers(devEntry.resource, devEntry.entryIndex);
     } else if (isRecord(res.device)) {
-      const disp = sanitizeText(res.device.display, { maxBytes: 512 });
+      const disp = sanitizeLoggedText(
+        res.device.display,
+        512,
+        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "device.display" },
+        clinicalUnmapped,
+      );
       if (disp) code = { text: disp };
     }
     if (!code) {
+      skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: e.resourceType,
@@ -1334,12 +2252,14 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
         res.recordedOn,
       { stripMidnightUtc: true },
     );
+    checkResourceNotes(res, e.entryIndex, "DeviceUseStatement", "MedicalDevice", clinicalUnmapped);
     devices.push({ code, status, ...(start ? { start } : {}) });
   }
 
   for (const e of refMap.entries) {
     if (e.resourceType !== "Device" || mappedEntries.has(e.entryIndex)) continue;
     if (devices.length >= CAPS.devices) {
+      skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: e.resourceType,
@@ -1348,15 +2268,22 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
       });
       continue;
     }
-    let code = extractIpsConcept(e.resource.type);
-    if (!code && Array.isArray(e.resource.deviceName) && isRecord(e.resource.deviceName[0])) {
-      const dn = sanitizeText(e.resource.deviceName[0].name, { maxBytes: 512 });
-      if (dn) code = { text: dn };
+    const code = extractDeviceConcept(e.resource, e.entryIndex);
+    if (!code) {
+      skippedEntries.add(e.entryIndex);
+      clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "type",
+        reason: "Device missing type/deviceName; skipped",
+        summary: summarizeResource(e.resource),
+      });
+      continue;
     }
-    if (!code) continue;
     mappedEntries.add(e.entryIndex);
     checkResourceNarrative(e.resource, e.entryIndex, clinicalUnmapped, structuralIgnored);
     recordStructuralMeta(e.resource, e.entryIndex, structuralIgnored);
+    checkDeviceIdentifiers(e.resource, e.entryIndex);
     devices.push({ code, status: "active" });
   }
 
@@ -1365,6 +2292,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   for (const e of orderedEntriesFor(SECTION_LOINC.advanceDirectives, (x) => x.resourceType === "Consent")) {
     const res = e.resource;
     if (advanceDirectives.length >= CAPS.advanceDirectives) {
+      skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: e.resourceType,
@@ -1374,8 +2302,18 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
       continue;
     }
     const code =
-      (Array.isArray(res.category) ? extractIpsConcept(res.category[0]) : undefined) ??
-      extractIpsConcept(res.scope) ?? { text: "Advance Directive" };
+      (Array.isArray(res.category)
+        ? extractIpsConcept(
+            res.category[0],
+            { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "category[0]" },
+            clinicalUnmapped,
+          )
+        : undefined) ??
+      extractIpsConcept(
+        res.scope,
+        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "scope" },
+        clinicalUnmapped,
+      ) ?? { text: "Advance Directive" };
 
     mappedEntries.add(e.entryIndex);
     checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
@@ -1387,10 +2325,12 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
         ? (res.status as ConsentStatus)
         : "active";
     const date = normalizeFhirDate(res.dateTime, { stripMidnightUtc: true });
-    const note = sanitizeText(
-      (isRecord(res.policyRule) ? res.policyRule.text : undefined) ??
+    const note = sanitizeLoggedText(
+      (isRecord(res.policyRule) ? res.policyRule.text ?? codeableConceptLabel(res.policyRule) : undefined) ??
         (isRecord(res.provision) ? res.provision.text : undefined),
-      { maxBytes: 512 },
+      512,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "policyRule" },
+      clinicalUnmapped,
     );
     advanceDirectives.push({
       code,
@@ -1405,6 +2345,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
   for (const e of orderedEntriesFor(SECTION_LOINC.alerts, (x) => x.resourceType === "Flag")) {
     const res = e.resource;
     if (alerts.length >= CAPS.alerts) {
+      skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: e.resourceType,
@@ -1413,8 +2354,13 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
       });
       continue;
     }
-    const code = extractIpsConcept(res.code);
+    const code = extractIpsConcept(
+      res.code,
+      { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "code" },
+      clinicalUnmapped,
+    );
     if (!code) {
+      skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: e.resourceType,
@@ -1442,12 +2388,7 @@ export function fromBundle(bundle: unknown): FromBundleResult<IpsFullModel> {
 
   // 14. Sweep any remaining unmapped entries in the Bundle
   for (const e of refMap.entries) {
-    if (mappedEntries.has(e.entryIndex)) continue;
-    // Skip entries already reported above due to cap/missing field
-    const alreadyReported = clinicalUnmapped.some(
-      (u) => u.entryIndex === e.entryIndex && u.path === undefined,
-    );
-    if (alreadyReported) continue;
+    if (mappedEntries.has(e.entryIndex) || skippedEntries.has(e.entryIndex)) continue;
 
     checkResourceNarrative(e.resource, e.entryIndex, clinicalUnmapped, structuralIgnored);
     clinicalUnmapped.push({

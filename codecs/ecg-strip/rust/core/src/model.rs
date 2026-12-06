@@ -21,6 +21,9 @@ pub const SYS_MDC: &[u8] = b"urn:iso:std:iso:11073:10101";
 pub const NUM_LEAD_KINDS: usize = 14;
 pub const LEAD_CUSTOM: u8 = 15;
 pub const MAX_CC_CODINGS: usize = 4;
+/// Built-in lead IDs synthesized deterministically from simultaneous `I` (0) and `II` (1)
+/// when `deriveLimbLeads` is `true`: `III` (2), `aVR` (3), `aVL` (4), `aVF` (5).
+pub const DERIVED_LIMB_LEAD_IDS: [u8; 4] = [2, 3, 4, 5];
 
 pub fn validate_no_ctrl_text(s: &[u8], max_len: usize) -> R<()> {
     if s.is_empty() || s.len() > max_len || !is_valid_utf8(s) {
@@ -227,6 +230,7 @@ impl LeadSeries {
 
 pub struct EcgStrip {
     pub has_clinical: bool,
+    pub derive_limb_leads: bool,
     pub patient: Option<Patient>,
     pub source: Option<Source>,
     pub recorded_at: &'static [u8],
@@ -244,6 +248,7 @@ impl EcgStrip {
     pub fn shlink_only(shlink: shc2_codec_kit::ShlInput) -> Self {
         Self {
             has_clinical: false,
+            derive_limb_leads: false,
             patient: None,
             source: None,
             recorded_at: &[],
@@ -300,6 +305,23 @@ impl EcgStrip {
         }
         if self.leads_len.saturating_mul(self.num_samples) > MAX_TOTAL_SAMPLES {
             return Err(limit("total samples exceed 24000"));
+        }
+        if self.derive_limb_leads {
+            let l0_ok = self
+                .leads
+                .first()
+                .map(|l| l.lead_id == 0 && l.custom_code.is_none())
+                .unwrap_or(false);
+            let l1_ok = self
+                .leads
+                .get(1)
+                .map(|l| l.lead_id == 1 && l.custom_code.is_none())
+                .unwrap_or(false);
+            if self.leads_len != 2 || !l0_ok || !l1_ok {
+                return Err(malformed(
+                    "deriveLimbLeads requires leads [\"I\", \"II\"] in exact order",
+                ));
+            }
         }
         let mut seen_mask = 0u32;
         for i in 0..self.leads_len {

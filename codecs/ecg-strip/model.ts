@@ -38,6 +38,45 @@ export const LEAD_MDC: Record<LeadName, { code: string; display: string }> = {
   MLIII: { code: "131389", display: "MDC_ECG_ELEC_POTL_III" },
 };
 
+export const CODEC_DERIVED_TAG = {
+  system: "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+  code: "codec-derived",
+  display: "Derived by codec from leads I and II via Einthoven/Goldberger equations",
+} as const;
+
+export const DERIVED_LIMB_LEADS: readonly LeadName[] = ["III", "aVR", "aVL", "aVF"] as const;
+
+/**
+ * Pure-integer Einthoven/Goldberger limb-lead reconstruction matching `ecg-strip.wasm` bit-for-bit:
+ * - `III[n] = II[n] - I[n]`
+ * - `aVR[n] = -(I[n] + II[n]) / 2` (truncating toward zero)
+ * - `aVL[n] = (2 * I[n] - II[n]) / 2` (truncating toward zero)
+ * - `aVF[n] = (2 * II[n] - I[n]) / 2` (truncating toward zero)
+ */
+export function deriveLimbLeadSamples(
+  leadI: readonly number[],
+  leadII: readonly number[],
+): Record<"III" | "aVR" | "aVL" | "aVF", number[]> {
+  const n = Math.min(leadI.length, leadII.length);
+  const III = new Array<number>(n);
+  const aVR = new Array<number>(n);
+  const aVL = new Array<number>(n);
+  const aVF = new Array<number>(n);
+  for (let i = 0; i < n; i++) {
+    const l1 = leadI[i]!;
+    const l2 = leadII[i]!;
+    const v3 = l2 - l1;
+    const vR = Math.trunc(-(l1 + l2) / 2);
+    const vL = Math.trunc((2 * l1 - l2) / 2);
+    const vF = Math.trunc((2 * l2 - l1) / 2);
+    III[i] = v3 === 0 ? 0 : v3;
+    aVR[i] = vR === 0 ? 0 : vR;
+    aVL[i] = vL === 0 ? 0 : vL;
+    aVF[i] = vF === 0 ? 0 : vF;
+  }
+  return { III, aVR, aVL, aVF };
+}
+
 export const ECG_LIMITS = {
   minSampleRateHz: 50,
   maxSampleRateHz: 1000,
@@ -78,9 +117,17 @@ export function validateEcgStrip(input: EcgStripInput): string[] {
   if (!strip.recordedAt || strip.recordedAt.length > 40) {
     errs.push("recordedAt must be a non-empty FHIR dateTime (<= 40 chars)");
   }
+  if (strip.deriveLimbLeads !== undefined && typeof strip.deriveLimbLeads !== "boolean") {
+    errs.push("deriveLimbLeads must be a boolean");
+  }
   if (!Array.isArray(strip.leads) || strip.leads.length < ECG_LIMITS.minLeads || strip.leads.length > ECG_LIMITS.maxLeads) {
     errs.push(`leads must have ${ECG_LIMITS.minLeads}..${ECG_LIMITS.maxLeads} entries`);
   } else {
+    if (strip.deriveLimbLeads === true) {
+      if (strip.leads.length !== 2 || strip.leads[0]?.lead !== "I" || strip.leads[1]?.lead !== "II") {
+        errs.push('deriveLimbLeads requires leads ["I", "II"] in exact order');
+      }
+    }
     const seen = new Set<string>();
     const expectedLen = strip.leads[0]?.samples.length ?? 0;
     if (expectedLen < ECG_LIMITS.minSamplesPerLead || expectedLen > ECG_LIMITS.maxSamplesPerLead) {

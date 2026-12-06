@@ -119,10 +119,10 @@ const fmtBytes = (n: number) =>
 function optionalCodecLlmsUrls(name: string): string {
   const parts: string[] = [];
   if (existsSync(join(root, "codecs", name, "budget.ts"))) {
-    parts.push(` · Budget: ${SITE}codecs/${name}/budget.ts`);
+    parts.push(` · Budget: ${SITE}codecs/${name}/budget.ts.txt`);
   }
   if (existsSync(join(root, "codecs", name, "from-bundle.ts"))) {
-    parts.push(` · Projection: ${SITE}codecs/${name}/from-bundle.ts`);
+    parts.push(` · Projection: ${SITE}codecs/${name}/from-bundle.ts.txt`);
   }
   return parts.join("");
 }

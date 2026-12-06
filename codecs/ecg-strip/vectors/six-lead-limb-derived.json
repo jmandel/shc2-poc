@@ -1,0 +1,549 @@
+{
+  "description": "6-lead wearable limb ECG (I + II wire-encoded -> deterministic III, aVR, aVL, aVF Einthoven/Goldberger reconstruction tagged codec-derived) plus negative deriveLimbLeads wire rejections.",
+  "vectors": [
+    {
+      "name": "six-lead-limb-derived",
+      "description": "2-channel limb ECG (I, II) with deriveLimbLeads: true exercising positive, negative, odd, and even sums for exact truncating-toward-zero integer Einthoven/Goldberger reconstruction.",
+      "codec": "ecg-strip",
+      "model": {
+        "patient": {
+          "family": "Patel",
+          "given": [
+            "Priya"
+          ],
+          "birthDate": "1981-06-14"
+        },
+        "source": {
+          "name": "Wearable 6-Lead Limb ECG",
+          "version": "6L-250Hz"
+        },
+        "recordedAt": "2026-04-14T09:42:00Z",
+        "sampleRateHz": 250,
+        "microvoltsPerUnit": 10,
+        "deriveLimbLeads": true,
+        "interpretation": {
+          "system": "http://snomed.info/sct",
+          "code": "426783006",
+          "display": "Sinus rhythm",
+          "text": "Normal sinus rhythm"
+        },
+        "leads": [
+          {
+            "lead": "I",
+            "samples": [
+              0,
+              3,
+              -5,
+              96,
+              -13,
+              24,
+              1,
+              -2
+            ]
+          },
+          {
+            "lead": "II",
+            "samples": [
+              0,
+              6,
+              -4,
+              132,
+              -19,
+              31,
+              -2,
+              -3
+            ]
+          }
+        ]
+      },
+      "inputHex": "1c7f04d62e5386b63c461f210b0ee9907c5c5a88641a8e9b839f3fb21f16ae2cbe8e4e8f7c3cf97e2fa3e9f879393e286d34b541afc5efa43a95a8330a9a5aa0d7e2f7d21e2001e80bde69c80109820707010035741d000009b8b5ef7b3b59c6225d0100ea25601a207b81af72b239",
+      "cardHex": "00d68adc427eb1d47424c3acf1d5130fa08af2ecd0ea35cc15f403b188609c47ec1c7f04d62e5386b63c461f210b0ee9907c5c5a88641a8e9b839f3fb21f16ae2cbe8e4e8f7c3cf97e2fa3e9f879393e286d34b541afc5efa43a95a8330a9a5aa0d7e2f7d21e2001e80bde69c80109820707010035741d000009b8b5ef7b3b59c6225d0100ea25601a207b81af72b2397315",
+      "qrText": "shc2:/0023589188917624159800396313194965053652067578626086592429520820728138386821170470015013613943650197081973747514965441635004441017195150437733413818283744902584289057574017162818963106296341214113109905171848913815012827747343916719710423638858265572152080334077065226073801978025716839453000000417536367311670573114084582465906239235718017192907151242005",
+      "expectedAuthKind": "none",
+      "expectedStatus": "OK",
+      "expectedEntries": 8,
+      "expectedBundle": {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+          {
+            "fullUrl": "resource:0",
+            "resource": {
+              "resourceType": "Patient",
+              "id": "0",
+              "name": [
+                {
+                  "family": "Patel",
+                  "given": [
+                    "Priya"
+                  ]
+                }
+              ],
+              "birthDate": "1981-06-14"
+            }
+          },
+          {
+            "fullUrl": "resource:1",
+            "resource": {
+              "resourceType": "Device",
+              "id": "1",
+              "deviceName": [
+                {
+                  "name": "Wearable 6-Lead Limb ECG",
+                  "type": "user-friendly-name"
+                }
+              ],
+              "version": [
+                {
+                  "value": "6L-250Hz"
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:2",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "2",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "procedure",
+                      "display": "Procedure"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "131329",
+                    "display": "MDC_ECG_ELEC_POTL_I"
+                  }
+                ],
+                "text": "ECG Lead I"
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2026-04-14T09:42:00Z",
+              "valueSampledData": {
+                "origin": {
+                  "value": 0,
+                  "unit": "mV",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "mV"
+                },
+                "period": 4,
+                "factor": 0.01,
+                "dimensions": 1,
+                "data": "0 3 -5 96 -13 24 1 -2"
+              },
+              "interpretation": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "426783006",
+                      "display": "Sinus rhythm"
+                    }
+                  ],
+                  "text": "Normal sinus rhythm"
+                }
+              ],
+              "device": {
+                "reference": "resource:1"
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:3",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "3",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "procedure",
+                      "display": "Procedure"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "131330",
+                    "display": "MDC_ECG_ELEC_POTL_II"
+                  }
+                ],
+                "text": "ECG Lead II"
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2026-04-14T09:42:00Z",
+              "valueSampledData": {
+                "origin": {
+                  "value": 0,
+                  "unit": "mV",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "mV"
+                },
+                "period": 4,
+                "factor": 0.01,
+                "dimensions": 1,
+                "data": "0 6 -4 132 -19 31 -2 -3"
+              },
+              "interpretation": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "426783006",
+                      "display": "Sinus rhythm"
+                    }
+                  ],
+                  "text": "Normal sinus rhythm"
+                }
+              ],
+              "device": {
+                "reference": "resource:1"
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:4",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "4",
+              "meta": {
+                "tag": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                    "code": "codec-derived",
+                    "display": "Derived by codec from leads I and II via Einthoven/Goldberger equations"
+                  }
+                ]
+              },
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "procedure",
+                      "display": "Procedure"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "131389",
+                    "display": "MDC_ECG_ELEC_POTL_III"
+                  }
+                ],
+                "text": "ECG Lead III"
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2026-04-14T09:42:00Z",
+              "valueSampledData": {
+                "origin": {
+                  "value": 0,
+                  "unit": "mV",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "mV"
+                },
+                "period": 4,
+                "factor": 0.01,
+                "dimensions": 1,
+                "data": "0 3 1 36 -6 7 -3 -1"
+              },
+              "interpretation": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "426783006",
+                      "display": "Sinus rhythm"
+                    }
+                  ],
+                  "text": "Normal sinus rhythm"
+                }
+              ],
+              "device": {
+                "reference": "resource:1"
+              },
+              "derivedFrom": [
+                {
+                  "reference": "resource:2"
+                },
+                {
+                  "reference": "resource:3"
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:5",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "5",
+              "meta": {
+                "tag": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                    "code": "codec-derived",
+                    "display": "Derived by codec from leads I and II via Einthoven/Goldberger equations"
+                  }
+                ]
+              },
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "procedure",
+                      "display": "Procedure"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "131390",
+                    "display": "MDC_ECG_ELEC_POTL_AVR"
+                  }
+                ],
+                "text": "ECG Lead aVR"
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2026-04-14T09:42:00Z",
+              "valueSampledData": {
+                "origin": {
+                  "value": 0,
+                  "unit": "mV",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "mV"
+                },
+                "period": 4,
+                "factor": 0.01,
+                "dimensions": 1,
+                "data": "0 -4 4 -114 16 -27 0 2"
+              },
+              "interpretation": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "426783006",
+                      "display": "Sinus rhythm"
+                    }
+                  ],
+                  "text": "Normal sinus rhythm"
+                }
+              ],
+              "device": {
+                "reference": "resource:1"
+              },
+              "derivedFrom": [
+                {
+                  "reference": "resource:2"
+                },
+                {
+                  "reference": "resource:3"
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:6",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "6",
+              "meta": {
+                "tag": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                    "code": "codec-derived",
+                    "display": "Derived by codec from leads I and II via Einthoven/Goldberger equations"
+                  }
+                ]
+              },
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "procedure",
+                      "display": "Procedure"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "131391",
+                    "display": "MDC_ECG_ELEC_POTL_AVL"
+                  }
+                ],
+                "text": "ECG Lead aVL"
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2026-04-14T09:42:00Z",
+              "valueSampledData": {
+                "origin": {
+                  "value": 0,
+                  "unit": "mV",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "mV"
+                },
+                "period": 4,
+                "factor": 0.01,
+                "dimensions": 1,
+                "data": "0 0 -3 30 -3 8 2 0"
+              },
+              "interpretation": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "426783006",
+                      "display": "Sinus rhythm"
+                    }
+                  ],
+                  "text": "Normal sinus rhythm"
+                }
+              ],
+              "device": {
+                "reference": "resource:1"
+              },
+              "derivedFrom": [
+                {
+                  "reference": "resource:2"
+                },
+                {
+                  "reference": "resource:3"
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:7",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "7",
+              "meta": {
+                "tag": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                    "code": "codec-derived",
+                    "display": "Derived by codec from leads I and II via Einthoven/Goldberger equations"
+                  }
+                ]
+              },
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "procedure",
+                      "display": "Procedure"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "131392",
+                    "display": "MDC_ECG_ELEC_POTL_AVF"
+                  }
+                ],
+                "text": "ECG Lead aVF"
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2026-04-14T09:42:00Z",
+              "valueSampledData": {
+                "origin": {
+                  "value": 0,
+                  "unit": "mV",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "mV"
+                },
+                "period": 4,
+                "factor": 0.01,
+                "dimensions": 1,
+                "data": "0 4 -1 84 -12 19 -2 -2"
+              },
+              "interpretation": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "426783006",
+                      "display": "Sinus rhythm"
+                    }
+                  ],
+                  "text": "Normal sinus rhythm"
+                }
+              ],
+              "device": {
+                "reference": "resource:1"
+              },
+              "derivedFrom": [
+                {
+                  "reference": "resource:2"
+                },
+                {
+                  "reference": "resource:3"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid-derive-limb-single-lead",
+      "description": "Wire leads_byte bit 7 (derive_limb_leads) set with leads_len = 1 (0x81) must return MALFORMED.",
+      "codec": "ecg-strip",
+      "inputHex": "000001e8b8f469c8010481070100ceece0fd2574493427",
+      "expectedStatus": "MALFORMED"
+    },
+    {
+      "name": "invalid-leads-byte-reserved-bits",
+      "description": "Wire leads_byte reserved bit 4 set (0x11) must return MALFORMED.",
+      "codec": "ecg-strip",
+      "inputHex": "000001e8b8f469c8010411070100ceece0fd2574493427",
+      "expectedStatus": "MALFORMED"
+    }
+  ]
+}

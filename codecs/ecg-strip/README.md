@@ -18,14 +18,14 @@
 | Name | `ecg-strip` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/ecg-strip/ecg-strip.wasm` |
-| SHA-256 | `3414994ea81058273830ba701328d7a9a13771fba8f27a226637e4aab1ca3f1d` |
-| Module size | `84,295` B (`35,462` B brotli) |
+| SHA-256 | `d68adc427eb1d47424c3acf1d5130fa08af2ecd0ea35cc15f403b188609c47ec` |
+| Module size | `87,034` B (`36,280` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `256` pages (`16` MiB) |
 | Canonical | `true` |
 | FHIR version / Bundle type | `4.0.1` / `collection` |
 | ABI | `0.2` (codec version `0.2.0`) |
-| Samples | `8` |
+| Samples | `9` |
 <!-- /gen -->
 
 The Rust core (`ecg_strip_core`) is `#![no_std]` and `#![forbid(unsafe_code)]`, with zero floating-point instructions, zero host imports, and a link-time zero-panic guard.
@@ -35,7 +35,8 @@ The Rust core (`ecg_strip_core`) is `#![no_std]` and `#![forbid(unsafe_code)]`, 
 - **Exact sample fidelity:** Every ADC integer sample (`-32768..32767`) round-trips bit-for-bit into `Observation.valueSampledData.data` with zero quantization or smoothing.
 - **Per-lead predictive entropy coding:** Each lead is tested against four integer predictors (1st-order delta, 2nd-order linear, damped AR(2), and 3-tap integer delta-LMS) paired with a 6-context activity-adaptive range coder; the strictly shortest predictor is selected canonically.
 - **Shared clinical string pool:** Free-text metadata (patient name, device source, rhythm interpretation, attribution note, and non-UTC timestamps) is packed through `shc2-codec-kit::strpool` (`Deflate8k`).
-- **Standardized lead coding:** Supports the 12 standard leads (`I`–`V6`) plus modified limb leads (`MLII`, `MLIII`) mapped to ISO/IEEE 11073-10101 MDC codes.
+- **6-lead wearable limb reconstruction (`deriveLimbLeads: true`):** For simultaneous 2-channel limb wearables (e.g., KardiaMobile 6L), stores only leads `I` and `II` losslessly on the wire and deterministically reconstructs `III`, `aVR`, `aVL`, and `aVF` via pure-integer Einthoven/Goldberger equations during `shc_decode`, tagging all four synthesized `Observation`s with `codec-derived` and `derivedFrom` links to `I` and `II`.
+- **Standardized lead coding:** Supports the 12 standard leads (`I`–`V6`), modified limb leads (`MLII`, `MLIII`) mapped to ISO/IEEE 11073-10101 MDC codes, and custom FHIR `CodeableConcept` lead escapes.
 
 ## Showcase Measurements
 
@@ -49,6 +50,7 @@ All 8 showcase strips in [`examples/`](./examples/) are real human ECG recording
 - `vtach` (`mitdb/207` @ 00:38, `MLII`, 360 Hz): Ventricular tachycardia / flutter
 - `av-block` (`mitdb/231` @ 01:38, `MLII`, 360 Hz): Second-degree AV block (Mobitz II)
 - `stemi` (`edb/e0103` @ 16:15, `MLIII`, 250 Hz): Acute ST-elevation
+- `wearable-6lead-limb` (10 s @ 250 Hz, 10 µV/LSB, `I + II` with `deriveLimbLeads: true`): 6-lead wearable limb ECG (`I, II` lossless on wire + `III, aVR, aVL, aVF` deterministically reconstructed and tagged `codec-derived`)
 
 <!-- gen:sizes:ecg-strip -->
 | Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
@@ -61,6 +63,7 @@ All 8 showcase strips in [`examples/`](./examples/) are real human ECG recording
 | `vtach` | 3 | 14,951 | 5,369 | > Version 40 | 1,894 | 1,929 | 7.8× | Version 33-L / Version 38-M |
 | `av-block` | 3 | 15,428 | 4,216 | > Version 40 | 1,740 | 1,775 | 8.7× | Version 31-L / Version 36-M |
 | `stemi` | 3 | 11,308 | 2,842 | Version 40-L | 1,300 | 1,335 | 8.5× | Version 27-L / Version 31-M |
+| `wearable-6lead-limb` | 8 | 43,465 | 5,936 | > Version 40 | 1,142 | 1,177 | 36.9× | Version 25-L / Version 29-M |
 <!-- /gen -->
 
 ## Build & Test

@@ -11,8 +11,8 @@
  * - FHIR target: version-agnostic FHIR R4 / R4B / R5 / R6 (`fhirVersion: "any"`),
  *   `Bundle.type = "any"` (preserves any FHIR `Bundle.type` verbatim)
  * - Canonicality & exports: non-canonical (`canonical: false`, multiple Zstd compression
- *   levels or raw JSON may decode to the same Bundle); decode-only WASM (`hasEncode: false`);
- *   baseline identifier opt-out (`preserveOriginalIds: true`)
+ *   levels or raw JSON may decode to the same Bundle); self-contained WASM (`hasEncode: true`,
+ *   exports both `shc_encode` and `shc_decode`); baseline identifier opt-out (`preserveOriginalIds: true`)
  * - Wire & precision: 1-byte `flags` header + optional bit-packed unpooled embedded link
  *   (`shc2_codec_kit::shlink`) + optional FHIR Bundle payload (RFC 8878 Zstd frame with the
  *   embedded 112 KiB `fhir112k.dict` dictionary, or raw UTF-8 JSON when `flags & 0x04`).

@@ -1,19 +1,25 @@
 //! CODEC-ABI v0.2 WASM export shim for `fhir-generic.wasm` (Codec #1).
 //!
 //! Zero imports, zero floats, zero SIMD, bounded 512-page (32 MiB) linear memory.
-//! Exports: `memory`, `shc_alloc`, `shc_decode`, `shc_info`.
+//! Exports: `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info`.
 
 #![no_std]
 
+extern crate alloc;
+
+use alloc::vec::Vec;
 use core::alloc::{GlobalAlloc, Layout};
+use core::ffi::c_void;
 use core::ptr::null_mut;
 use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use shc2_codec_kit::mem::{limit, R};
 use shc2_codec_kit::{Mem, Out, Pod, St};
 
 const PAGE: usize = 65_536;
 const MAX_PAGES: usize = 512; // 32 MiB (matches shc_info().maxMemoryPages)
+const ZSTD_ENCODE_LEVEL: i32 = 19;
 
-const INFO_JSON: &[u8] = br#"{"abi":"0.2","name":"fhir-generic","version":"1.0.0","fhirVersion":"any","bundleType":"any","canonical":false,"preserveOriginalIds":true,"maxMemoryPages":512,"hasEncode":false}"#;
+const INFO_JSON: &[u8] = br#"{"abi":"0.2","name":"fhir-generic","version":"1.0.0","fhirVersion":"any","bundleType":"any","canonical":false,"preserveOriginalIds":true,"maxMemoryPages":512,"hasEncode":true}"#;
 static mut INFO_REC: [u32; 3] = [0; 3];
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -152,10 +158,92 @@ fn record(o: Out) -> i32 {
     r.as_ptr() as usize as i32
 }
 
+type CAllocFn = unsafe extern "C" fn(*mut c_void, usize) -> *mut c_void;
+type CFreeFn = unsafe extern "C" fn(*mut c_void, *mut c_void);
+
+extern "C" {
+    fn shc_zstd_compress_bound(src_len: usize) -> usize;
+    fn shc_zstd_compress_dict(
+        src_ptr: *const u8,
+        src_len: usize,
+        dict_ptr: *const u8,
+        dict_len: usize,
+        level: i32,
+        dst_ptr: *mut u8,
+        dst_cap: usize,
+        alloc_fn: CAllocFn,
+        free_fn: CFreeFn,
+    ) -> i32;
+}
+
+unsafe extern "C" fn c_alloc(_opaque: *mut c_void, size: usize) -> *mut c_void {
+    let Some(total) = size.checked_add(16) else {
+        return null_mut();
+    };
+    let Some(base) = bump_aligned(total, 16) else {
+        return null_mut();
+    };
+    *(base as *mut usize) = total;
+    (base + 16) as *mut c_void
+}
+
+unsafe extern "C" fn c_free(_opaque: *mut c_void, ptr: *mut c_void) {
+    if ptr.is_null() {
+        return;
+    }
+    let base = (ptr as usize).wrapping_sub(16);
+    let total = *(base as *const usize);
+    if let Some(end) = base.checked_add(total) {
+        if NEXT.load(Relaxed) == end {
+            NEXT.store(base, Relaxed);
+        }
+    }
+}
+
+fn compress_with_fhir_dict(raw: &[u8]) -> R<Vec<u8>> {
+    let cap = unsafe { shc_zstd_compress_bound(raw.len()) }.saturating_add(64);
+    let mut dst = Vec::<u8>::new();
+    if dst.try_reserve_exact(cap).is_err() {
+        return Err(limit("out of memory allocating zstd output buffer"));
+    }
+    let written = unsafe {
+        shc_zstd_compress_dict(
+            raw.as_ptr(),
+            raw.len(),
+            fhir_generic_core::FHIR_112K_DICT.as_ptr(),
+            fhir_generic_core::FHIR_112K_DICT.len(),
+            ZSTD_ENCODE_LEVEL,
+            dst.as_mut_ptr(),
+            cap,
+            c_alloc,
+            c_free,
+        )
+    };
+    if written < 0 || (written as usize) > cap {
+        return Err(limit("zstd compression failed"));
+    }
+    // SAFETY: shc_zstd_compress_dict initialized `written` bytes within `cap`.
+    unsafe {
+        dst.set_len(written as usize);
+    }
+    Ok(dst)
+}
+
 #[no_mangle]
 pub extern "C" fn shc_decode(ptr: i32, len: i32) -> i32 {
     match input(ptr, len) {
         Some(inp) => record(fhir_generic_core::decode(&mut Arena, inp)),
+        None => record(Out {
+            status: St::Malformed as u32,
+            data: b"input must be the buffer returned by shc_alloc",
+        }),
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn shc_encode(ptr: i32, len: i32) -> i32 {
+    match input(ptr, len) {
+        Some(inp) => record(fhir_generic_core::encode(&mut Arena, inp, compress_with_fhir_dict)),
         None => record(Out {
             status: St::Malformed as u32,
             data: b"input must be the buffer returned by shc_alloc",

@@ -22,9 +22,10 @@ use alloc::vec::Vec;
 use ruzstd::decoding::errors::FrameDecoderError;
 use ruzstd::decoding::{BlockDecodingStrategy, Dictionary, FrameDecoder};
 use ruzstd::io::{Error as IoError, ErrorKind as IoErrorKind, Write as RuzstdWrite};
-use shc2_codec_kit::bits::BitReader;
+use shc2_codec_kit::bits::{BitReader, BitWriter};
+use shc2_codec_kit::json::JsonReader;
 use shc2_codec_kit::mem::*;
-use shc2_codec_kit::shlink::{decode_shlink, emit_shlink_json, ShlInput};
+use shc2_codec_kit::shlink::{decode_shlink, emit_shlink_json, encode_shlink, parse_shlink_json, ShlInput};
 
 pub const FLAG_HAS_BUNDLE: u8 = 0x01;
 pub const FLAG_HAS_SHLINK: u8 = 0x02;
@@ -44,6 +45,163 @@ pub fn decode<M: Mem>(m: &mut M, inp: &[u8]) -> Out {
         Ok(data) => Out { status: St::Ok as u32, data },
         Err(e) => fail(m, e),
     }
+}
+
+pub fn encode<M: Mem, F>(m: &mut M, inp: &[u8], compress_zstd: F) -> Out
+where
+    F: FnMut(&[u8]) -> R<Vec<u8>>,
+{
+    match encode_inner(m, inp, compress_zstd) {
+        Ok(data) => Out { status: St::Ok as u32, data },
+        Err(e) => fail(m, e),
+    }
+}
+
+fn encode_inner<M: Mem, F>(m: &mut M, inp: &[u8], mut compress_zstd: F) -> R<&'static [u8]>
+where
+    F: FnMut(&[u8]) -> R<Vec<u8>>,
+{
+    if inp.len() > MAX_OUTPUT_BYTES {
+        return Err(limit("input exceeds 16 MiB limit"));
+    }
+    if core::str::from_utf8(inp).is_err() {
+        return Err(malformed("input is not valid UTF-8"));
+    }
+
+    let trimmed = trim_json_ws(inp);
+    if trimmed.is_empty() || at(trimmed, 0) != b'{' {
+        return Err(malformed("input JSON must be a JSON object"));
+    }
+
+    let mut v = JsonValidator { s: trimmed, p: 0 };
+    let root = v.scan_root_encode_input()?;
+    v.skip_ws();
+    if v.p != trimmed.len() {
+        return Err(malformed("trailing tokens after root JSON"));
+    }
+
+    let mut pool = Buf::new(m, 256)?;
+    let mut shl = ShlInput::default();
+    let mut has_shlink = false;
+    let mut bundle_min: Option<Vec<u8>> = None;
+
+    if root.has_rt_bundle {
+        if !root.has_entry_array {
+            return Err(malformed("Bundle JSON missing \"entry\" array"));
+        }
+        bundle_min = Some(minify_json(trimmed)?);
+    } else if root.bundle_count > 0 || root.shlink_count > 0 {
+        if root.other_keys > 0 || root.has_entry_array {
+            return Err(malformed("unknown field in fhir-generic envelope"));
+        }
+        if root.bundle_count > 1 {
+            return Err(malformed("duplicate \"bundle\" field"));
+        }
+        if root.shlink_count > 1 {
+            return Err(malformed("duplicate \"shlink\" field"));
+        }
+        if let Some((s, e)) = root.shlink_span {
+            let slice = trimmed.get(s..e).unwrap_or(&[]);
+            let mut jr = JsonReader::new(slice);
+            shl = parse_shlink_json(&mut jr, m, &mut pool)?;
+            has_shlink = true;
+        }
+        if let Some((s, e)) = root.bundle_span {
+            let slice = trimmed.get(s..e).unwrap_or(&[]);
+            let validated = validate_fhir_bundle_json(slice)?;
+            bundle_min = Some(minify_json(validated)?);
+        }
+        if !has_shlink && bundle_min.is_none() {
+            return Err(malformed("fhir-generic input must contain bundle and/or shlink"));
+        }
+    } else {
+        return Err(malformed("expected FHIR Bundle or {bundle, shlink} envelope"));
+    }
+
+    let mut flags: u8 = 0;
+    let shlink_wire: &[u8] = if has_shlink {
+        flags |= FLAG_HAS_SHLINK;
+        let mut bw = BitWriter::new(m, 1024)?;
+        encode_shlink(&mut bw, &pool, &shl)?;
+        bw.finish()
+    } else {
+        &[]
+    };
+
+    let bundle_wire: Vec<u8> = if let Some(raw_min) = bundle_min {
+        flags |= FLAG_HAS_BUNDLE;
+        let compressed = compress_zstd(&raw_min)?;
+        if raw_min.len() < compressed.len() {
+            flags |= FLAG_RAW_UNCOMPRESSED;
+            raw_min
+        } else {
+            compressed
+        }
+    } else {
+        Vec::new()
+    };
+
+    let total = 1usize
+        .checked_add(shlink_wire.len())
+        .and_then(|n| n.checked_add(bundle_wire.len()))
+        .ok_or(limit("encoded payload size overflow"))?;
+    if total > MAX_OUTPUT_BYTES {
+        return Err(limit("encoded payload exceeds 16 MiB limit"));
+    }
+
+    let out = alloc::<M, u8>(m, total)?;
+    put(out, 0, flags);
+    if !shlink_wire.is_empty() {
+        if let Some(dst) = out.get_mut(1..1 + shlink_wire.len()) {
+            dst.copy_from_slice(shlink_wire);
+        }
+    }
+    let b_off = 1 + shlink_wire.len();
+    if !bundle_wire.is_empty() {
+        if let Some(dst) = out.get_mut(b_off..b_off + bundle_wire.len()) {
+            dst.copy_from_slice(&bundle_wire);
+        }
+    }
+    Ok(out)
+}
+
+fn trim_json_ws(raw: &[u8]) -> &[u8] {
+    let mut start = 0usize;
+    let mut end = raw.len();
+    while start < end && is_json_ws(at(raw, start)) {
+        start += 1;
+    }
+    while end > start && is_json_ws(at(raw, end - 1)) {
+        end -= 1;
+    }
+    raw.get(start..end).unwrap_or(&[])
+}
+
+fn minify_json(validated: &[u8]) -> R<Vec<u8>> {
+    let mut out = Vec::new();
+    if out.try_reserve(validated.len()).is_err() {
+        return Err(limit("out of memory"));
+    }
+    let mut in_str = false;
+    let mut escaped = false;
+    for &b in validated {
+        if in_str {
+            out.push(b);
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+        } else if !is_json_ws(b) {
+            out.push(b);
+            if b == b'"' {
+                in_str = true;
+            }
+        }
+    }
+    Ok(out)
 }
 
 fn decode_inner<M: Mem>(m: &mut M, inp: &[u8]) -> R<&'static [u8]> {
@@ -525,4 +683,84 @@ impl<'a> JsonValidator<'a> {
             }
         }
     }
+
+    fn scan_root_encode_input(&mut self) -> R<RootEncodeScan> {
+        self.expect(b'{')?;
+        self.skip_ws();
+        let mut scan = RootEncodeScan::default();
+        if self.peek() == Some(b'}') {
+            self.p += 1;
+            return Ok(scan);
+        }
+        loop {
+            self.skip_ws();
+            let key = self.parse_string()?;
+            self.skip_ws();
+            self.expect(b':')?;
+            self.skip_ws();
+
+            let val_start = self.p;
+            if key == Some(b"resourceType") {
+                if self.peek() == Some(b'"') {
+                    let val = self.parse_string()?;
+                    if val == Some(b"Bundle") {
+                        scan.has_rt_bundle = true;
+                    } else {
+                        scan.other_keys += 1;
+                    }
+                } else {
+                    scan.other_keys += 1;
+                    self.parse_value(1)?;
+                }
+            } else if key == Some(b"entry") {
+                if self.peek() == Some(b'[') {
+                    scan.has_entry_array = true;
+                    self.parse_array(1)?;
+                } else {
+                    scan.other_keys += 1;
+                    self.parse_value(1)?;
+                }
+            } else if key == Some(b"bundle") {
+                scan.bundle_count += 1;
+                let is_null = self.peek() == Some(b'n');
+                self.parse_value(1)?;
+                if !is_null {
+                    scan.bundle_span = Some((val_start, self.p));
+                }
+            } else if key == Some(b"shlink") {
+                scan.shlink_count += 1;
+                let is_null = self.peek() == Some(b'n');
+                self.parse_value(1)?;
+                if !is_null {
+                    scan.shlink_span = Some((val_start, self.p));
+                }
+            } else {
+                scan.other_keys += 1;
+                self.parse_value(1)?;
+            }
+
+            self.skip_ws();
+            match self.peek() {
+                Some(b',') => {
+                    self.p += 1;
+                }
+                Some(b'}') => {
+                    self.p += 1;
+                    return Ok(scan);
+                }
+                _ => return Err(malformed("expected ',' or '}' in root object")),
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct RootEncodeScan {
+    has_rt_bundle: bool,
+    has_entry_array: bool,
+    bundle_count: usize,
+    bundle_span: Option<(usize, usize)>,
+    shlink_count: usize,
+    shlink_span: Option<(usize, usize)>,
+    other_keys: usize,
 }

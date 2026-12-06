@@ -2,7 +2,7 @@
 
 > Standing: Normative · Wire format
 
-This document specifies the exact binary wire format decoded by `fhir-generic` (registered codec id `0x01`, Rust source in [`rust/core/src/lib.rs`](rust/core/src/lib.rs), TypeScript encoders in [`wire.ts`](wire.ts) and [`encode.ts`](encode.ts)).
+This document specifies the exact binary wire format encoded and decoded by `fhir-generic` (registered codec id `0x01`, Rust/C WASM source in [`rust/`](rust/), TypeScript helpers in [`wire.ts`](wire.ts) and [`encode.ts`](encode.ts)).
 
 `fhir-generic` is declared **non-canonical** (`canonical: false`): multiple valid encodings (different Zstd compression levels, optional Zstd header fields, or uncompressed JSON) MAY decode to the same FHIR Bundle. Decoders MUST still enforce every structural, bounds, UTF-8, padding, and JSON-syntax rule below.
 
@@ -84,7 +84,7 @@ When `has_bundle == 1`, all bytes after the header (and after the byte-aligned e
 ### 4.2 Zstd + Embedded Dictionary Mode (`raw_uncompressed == 0`)
 
 - The remaining bytes MUST be a single valid **RFC 8878 Zstandard frame** compressed with the embedded 112 KiB (`114,688`-byte) trained multi-version FHIR dictionary [`fhir112k.dict`](fhir112k.dict).
-- **Dictionary application:** The decoder loads `fhir112k.dict` and applies it unconditionally (`force_dict`) even when the frame omits the 4-byte `Dictionary_ID` field. Reference encoders (`encode.ts`) compress at level 19 with `ZSTD_c_dictIDFlag = 0`, `ZSTD_c_checksumFlag = 0`, and `ZSTD_c_contentSizeFlag = 0` for minimum frame header overhead.
+- **Dictionary application:** The decoder loads `fhir112k.dict` and applies it unconditionally (`force_dict`) even when the frame omits the 4-byte `Dictionary_ID` field. Both `fhir-generic.wasm` (`shc_encode`) and [`encode.ts`](encode.ts) compress at level 19 with `ZSTD_c_dictIDFlag = 0`, `ZSTD_c_checksumFlag = 0`, and `ZSTD_c_contentSizeFlag = 0` for minimum frame header overhead (`shc_encode` falls back to `raw_uncompressed` only if the minified UTF-8 JSON is strictly smaller than the compressed frame).
 - **Strict decompression bounds:**
   - `MAX_WINDOW_BYTES = 4 MiB` (`4,194,304` bytes) — frames requesting a larger window return `LIMIT`.
   - `MAX_OUTPUT_BYTES = 16 MiB` (`16,777,216` bytes) — frames declaring or producing more than `16 MiB` return `LIMIT`.

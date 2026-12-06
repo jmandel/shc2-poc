@@ -3,8 +3,9 @@
  *
  * Runs 100% locally in the browser:
  *  - Baseline codec (`fhir-generic`, FHIR R4–R6) presets with pre-compressed Zstd-19+112K
- *    (both `resource:#` rewritten and `preserveIds`) plus live browser encoding of any
- *    edited/custom FHIR R4–R6 Bundle (`compress: "none"` + `prepareBundle`)
+ *    (both `resource:#` rewritten and `preserveIds`) plus live in-browser WASM `shc_encode`
+ *    (`../codecs/sha256/<sha256>.wasm`, Zstd-19 + embedded 112 KiB FHIR dict) + `prepareBundle`
+ *    for any edited/custom FHIR R4–R6 Bundle and `fitToBudget`
  *  - All 14 hash-addressed domain codecs (`cycle-log` + 13 additional clinical domain codecs)
  *    with instant pre-encoded fast path AND on-demand browser WASM `shc_encode`
  *    (`../codecs/sha256/<sha256>.wasm`) for live model editing and embedded SMART Health Links
@@ -24,6 +25,7 @@ import {
   DEMO_ISSUER_KID,
   DEMO_ISSUER_URL,
   DOMAIN_PRESETS,
+  FHIR_GENERIC_WASM_SHA256,
   GENERIC_PRESETS,
   SHL_TARGETS,
   type DomainPreset,
@@ -31,12 +33,11 @@ import {
   type ShlTargetPreset,
 } from "./generated/presets.ts";
 import {
-  encodeGenericWire,
   encodeShlinkBits,
   FLAG_HAS_BUNDLE,
   FLAG_HAS_SHLINK,
 } from "../../codecs/fhir-generic/wire.ts";
-import { type PrepareStats } from "../../codecs/fhir-generic/prepare.ts";
+import { prepareBundle, type PrepareStats } from "../../codecs/fhir-generic/prepare.ts";
 import {
   AUTH_ALG,
   BIND_TO_CARD,
@@ -572,7 +573,7 @@ interface ComposedOutput {
   offlineSummary: string;
   preparedJsonBytes: number;
   prepareStats: PrepareStats;
-  compressionLabel: "zstd" | "raw" | "domain" | "domain-wasm" | "link-only";
+  compressionLabel: "zstd" | "zstd-wasm" | "domain" | "domain-wasm" | "link-only";
   wasmEncodeMs: number | null;
   zstdSavedVsPreserve: number | null;
   qr: QrCode | null;
@@ -859,6 +860,21 @@ async function applyBudgetAndRecompute(): Promise<void> {
       };
     } else {
       const codecRef: CodecRef = { id: 1 };
+      const isCached = wasmModuleCache.has(FHIR_GENERIC_WASM_SHA256);
+      if (!isCached) {
+        state.codecBusy = "Loading fhir-generic.wasm…";
+        renderDynamicRegions();
+      }
+      let mod: WebAssembly.Module;
+      try {
+        mod = await loadDomainCodecWasm("fhir-generic", FHIR_GENERIC_WASM_SHA256);
+      } finally {
+        if (bSeq === budgetSeq) {
+          state.codecBusy = null;
+        }
+      }
+      if (bSeq !== budgetSeq) return;
+
       const origCompact = JSON.stringify(baseModel);
       const unmodifiedGeneric = Boolean(gen && !gen.shlinkOnly && !computeJsonDirty(state.originalJsonText));
       let fastOrigCardBytes: Uint8Array | null = null;
@@ -875,8 +891,14 @@ async function applyBudgetAndRecompute(): Promise<void> {
         if (fastOrigCardBytes && serialized === origCompact) {
           return fastOrigCardBytes;
         }
-        const enc = encodeGenericWire(m as any, { compress: "none", preserveIds: state.preserveIds });
-        return pack({ codec: codecRef, input: enc.payload });
+        const prepared = prepareBundle(m as any, { preserveIds: state.preserveIds });
+        const enc = callWasmCodec(mod, "shc_encode", utf8.encode(JSON.stringify(prepared.bundle)));
+        if (enc.status !== 0) {
+          throw new Error(
+            `fhir-generic.wasm shc_encode refused (status ${enc.status}): ${enc.text || "invalid FHIR Bundle"}`,
+          );
+        }
+        return pack({ codec: codecRef, input: enc.bytes });
       };
     }
 
@@ -949,7 +971,7 @@ interface BuiltInner {
   offlineSummary: string;
   preparedJsonBytes: number;
   prepareStats: PrepareStats;
-  compressionLabel: "zstd" | "raw" | "domain" | "domain-wasm" | "link-only";
+  compressionLabel: "zstd" | "zstd-wasm" | "domain" | "domain-wasm" | "link-only";
   wasmEncodeMs: number | null;
   zstdSavedVsPreserve: number | null;
   boundShlRequest: BoundShlRequest | null;
@@ -1268,29 +1290,51 @@ async function buildInnerPayload(seq: number): Promise<BuiltInner> {
     };
   }
 
-  // Live browser encoding for edited preset JSON or Custom FHIR R4–R6 JSON (raw UTF-8 + prepareBundle)
+  // Live in-browser WASM shc_encode for edited preset JSON or Custom FHIR R4–R6 JSON (Zstd-19 + embedded 112 KiB FHIR dict)
   const origFhirBytes = contentSeedBytes.length;
   const entries = Array.isArray(parsedBundle?.entry) ? parsedBundle.entry.length : 0;
-  const enc = encodeGenericWire(
-    activeShlink ? { bundle: parsedBundle, shlink: activeShlink } : parsedBundle,
-    { compress: "none", preserveIds: state.preserveIds },
-  );
+  const prepared = prepareBundle(parsedBundle, { preserveIds: state.preserveIds });
+  const preparedJsonBytes = utf8.encode(JSON.stringify(prepared.bundle)).length;
+
+  const isCached = wasmModuleCache.has(FHIR_GENERIC_WASM_SHA256);
+  if (!isCached) {
+    state.codecBusy = "Loading fhir-generic.wasm…";
+    renderDynamicRegions();
+  }
+  let mod: WebAssembly.Module;
+  try {
+    mod = await loadDomainCodecWasm("fhir-generic", FHIR_GENERIC_WASM_SHA256);
+  } finally {
+    if (seq === recomputeSeq) {
+      state.codecBusy = null;
+    }
+  }
+
+  const encodeInputObj = activeShlink ? { bundle: prepared.bundle, shlink: activeShlink } : prepared.bundle;
+  const enc = callWasmCodec(mod, "shc_encode", utf8.encode(JSON.stringify(encodeInputObj)));
+  if (enc.status !== 0) {
+    throw new Error(
+      `fhir-generic.wasm shc_encode refused (status ${enc.status}): ${enc.text || "invalid FHIR Bundle"}`,
+    );
+  }
+
+  const shlinkBytes = activeShlink ? encodeShlinkBits(activeShlink).length : 0;
   const codecRef: CodecRef = { id: 1 };
-  const innerBody = packInnerBody({ codec: codecRef, input: enc.payload });
+  const innerBody = packInnerBody({ codec: codecRef, input: enc.bytes });
   return {
     codecRef,
     innerBody,
     codecRefBytes: 1,
-    shlinkBytes: enc.shlinkWireBytes,
+    shlinkBytes,
     origFhirBytes,
     entries,
     offlineSummary: gen
       ? `Edited ${gen.offlineSummary} (${countFmt.format(entries)} entries)`
       : `Custom FHIR Bundle (${countFmt.format(entries)} ${entries === 1 ? "entry" : "entries"})`,
-    preparedJsonBytes: enc.bundleJsonBytes,
-    prepareStats: enc.prepareStats,
-    compressionLabel: "raw",
-    wasmEncodeMs: null,
+    preparedJsonBytes,
+    prepareStats: prepared.stats,
+    compressionLabel: "zstd-wasm",
+    wasmEncodeMs: enc.ms,
     zstdSavedVsPreserve: null,
     boundShlRequest,
     staticShlInfo,
@@ -1571,7 +1615,7 @@ function mountShell(): void {
       <div id="editor-controls">
         <div class="codec-busy-note" id="codec-busy-note" role="status" hidden></div>
         <div class="mode-strip" id="reset-preset-wrap" hidden>
-          <span class="note" id="reset-preset-note">Edited locally — encoding live via browser raw UTF-8 (<code>flags |= 0x04</code>).</span>
+          <span class="note" id="reset-preset-note">Edited locally — encoding live in browser via <code>fhir-generic.wasm</code> (<code>shc_encode</code>).</span>
           <button type="button" class="small" id="reset-preset-btn">Reset to preset</button>
         </div>
         <details class="json-details" id="json-details">
@@ -1973,7 +2017,9 @@ function renderDynamicRegions(): void {
   } else if (gen && !state.jsonDirty) {
     compTag.innerHTML = `<span class="tag tag-zstd">fhir-generic · Zstd-19 + 112K Dict</span>`;
   } else {
-    compTag.innerHTML = `<span class="tag tag-raw">fhir-generic · Live Browser Raw UTF-8</span>`;
+    const msBit =
+      out?.compressionLabel === "zstd-wasm" && out.wasmEncodeMs != null ? ` (${out.wasmEncodeMs} ms)` : "";
+    compTag.innerHTML = `<span class="tag tag-zstd">fhir-generic · Live WASM Zstd-19 + 112K Dict${esc(msBit)}</span>`;
   }
 
   const descEl = document.getElementById("preset-desc")!;
@@ -1987,7 +2033,7 @@ function renderDynamicRegions(): void {
     descEl.textContent = gen.subtitle;
   } else {
     descEl.textContent =
-      "Paste or edit any FHIR R4, R4B, R5, or R6 Bundle JSON below. Deep resource:# rewriting and fhir-generic wire framing run live in your browser.";
+      "Paste or edit any FHIR R4, R4B, R5, or R6 Bundle JSON below. Deep resource:# rewriting and live Zstd-19 + 112 KiB FHIR dictionary encoding run locally via fhir-generic.wasm (shc_encode).";
   }
 
   const genericOnlyControls = document.getElementById("generic-only-controls")!;
@@ -2082,8 +2128,8 @@ function renderDynamicRegions(): void {
       : `Edited locally — encoding live in browser via <code>${esc(dom.codecName)}.wasm</code> (<code>shc_encode</code>).`;
     resetBtn.textContent = state.loadedExternalSample ? `Switch to ${dom.sampleName} preset` : "Reset to preset";
   } else {
-    resetNote.innerHTML = `Edited locally — encoding live via browser raw UTF-8 (<code>flags |= 0x04</code>).`;
-    resetBtn.textContent = "Reset to preset (Zstd-19)";
+    resetNote.innerHTML = `Edited locally — encoding live in browser via <code>fhir-generic.wasm</code> (<code>shc_encode</code> · Zstd-19 + 112K dict).`;
+    resetBtn.textContent = "Reset to preset";
   }
 
   const jsonSummary = document.getElementById("json-summary")!;

@@ -91,6 +91,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
       { name: "vtach", title: "Ventricular tachycardia / flutter (MIT-BIH 207)", file: "codecs/ecg-strip/examples/vtach.json" },
       { name: "av-block", title: "2nd-degree Mobitz II AV block (MIT-BIH 231)", file: "codecs/ecg-strip/examples/av-block.json" },
       { name: "stemi", title: "Acute inferior ST-segment elevation (European ST-T e0103)", file: "codecs/ecg-strip/examples/stemi.json" },
+      { name: "wearable-6lead-limb", title: "6-lead wearable limb ECG (I + II + 4 codec-derived Einthoven/Goldberger leads)", file: "codecs/ecg-strip/examples/wearable-6lead-limb.model.json" },
     ],
   },
   {

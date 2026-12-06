@@ -14,9 +14,9 @@ Because `fhir-generic` accepts any valid FHIR `Bundle` (and any valid Zstd level
 | Name | `fhir-generic` |
 | Addressing | registered (id `1`) |
 | Module | `codecs/fhir-generic/fhir-generic.wasm` |
-| SHA-256 | `941777cb64b6401194c7d19a82ab3d45fbc2457df594af0a8b6a83a064c42afe` |
-| Module size | `168,394` B (`52,477` B brotli) |
-| Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_info` |
+| SHA-256 | `4beb26432e91cf3b46264f75ece23ad2a8edfab7b442c6b6001228d3b1cf0f49` |
+| Module size | `304,386` B (`98,143` B brotli) |
+| Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `512` pages (`32` MiB) |
 | Canonical | `false` |
 | FHIR version / Bundle type | `any` / `any` |
@@ -33,7 +33,7 @@ Because `fhir-generic` accepts any valid FHIR `Bundle` (and any valid Zstd level
   - **Zstd + dictionary (default):** Uses `fhir112k.dict` (112 KiB, trained on held-out R4/R5 FHIR packages with zero overlap against this repository's samples) and minimal Zstd framing (`dictIDFlag=0`, `checksumFlag=0`, `contentSizeFlag=0`).
   - **Uncompressed UTF-8 JSON (`compress: "none"`):** Sets the `raw_uncompressed` flag so browsers and constrained issuers can encode cards with zero compression dependencies.
 - **Deep `resource:N` rewriting (`prepare.ts`):** Enabled by default (`preserveIds: false`) to replace verbose UUIDs, server base URLs, and top-level `resource.id` values with compact `resource:0`, `resource:1`, … internal references. Callers that must keep original server URLs or IDs intact can opt out via `preserveIds: true` (declared to hosts via `preserveOriginalIds: true` in `shc_info()`).
-- **Decode-only WASM module:** `fhir-generic.wasm` exports `shc_decode` and `shc_info` (`hasEncode: false`). Encoding is provided in TypeScript by [`encode.ts`](encode.ts) (Bun/Node native Zstd) and browser-safe [`wire.ts`](wire.ts).
+- **Self-contained encode + decode WASM module:** `fhir-generic.wasm` exports `shc_encode`, `shc_decode`, and `shc_info` (`hasEncode: true`), reusing the embedded 112 KiB `fhir112k.dict` for both live Zstd-19 encoding and decoding with zero host imports. TypeScript helpers are also provided in [`encode.ts`](encode.ts) (Bun/Node native Zstd), [`wire.ts`](wire.ts), and [`prepare.ts`](prepare.ts).
 
 ## Documentation & Files
 

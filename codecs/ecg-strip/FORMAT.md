@@ -88,7 +88,10 @@ Immediately following the string pool section:
 2. **Sampling & dimensions:**
    - `sampleRateHz - 50` (ULEB128; decoded value must be `<= 1000`).
    - `microvoltsPerUnit - 1` (ULEB128; decoded value must be `<= 1000`).
-   - `leads_len` (`u8`, `1..=12`).
+   - `leads_byte` (`u8`):
+     - Bits `3..0`: `leads_len` (`1..=12`; `0` or `> 12` returns `MALFORMED`).
+     - Bits `6..4`: reserved (`0`; any non-zero bit returns `MALFORMED`).
+     - Bit `7`: `derive_limb_leads` (`1` when `deriveLimbLeads: true`, else `0`). When `1`, `leads_len` MUST be `2` and the two wire leads MUST be built-in `I` (`lead_id = 0`) followed by `II` (`lead_id = 1`); any other lead count or lead order returns `MALFORMED`. When `0`, `leads_byte` is identically `leads_len` (`0x01..=0x0C`), preserving bit-for-bit compatibility with non-derived strips.
    - `num_samples - 1` (ULEB128; decoded value `1..=12000`, `leads_len * num_samples <= 24000`).
 3. **Optional Patient (`has_patient == 1`):**
    - `pf` (`u8`): must be non-zero with bits `7..3 == 0`.
@@ -165,13 +168,27 @@ Each lead chunk (`num_samples > 1`) is coded by a 32-bit carryless multi-symbol 
     - Code the `bits` low bits of `v` MSB-first with fixed probability `p0 = 32768`.
     - Decoder rejects `unary > 16` or `z > 131072` as `MALFORMED`.
 
+### 5.3 Deterministic 6-Lead Limb Reconstruction *(when `derive_limb_leads == 1`)*
+
+When bit `7` of `leads_byte` is `1`, only simultaneous leads `I` (`lead_id = 0`) and `II` (`lead_id = 1`) are encoded on the wire. During `shc_decode`, after lossless reconstruction of `I[0..N]` and `II[0..N]` as signed 16-bit integers (`-32768..=32767`), `shc_decode` deterministically reconstructs leads `III` (`lead_id = 2`), `aVR` (`lead_id = 3`), `aVL` (`lead_id = 4`), and `aVF` (`lead_id = 5`) using pure 32-bit signed integer arithmetic (zero floating-point instructions, zero overflow, truncating integer division toward zero `/` as in Rust `i32` and JS `Math.trunc`):
+
+```text
+III[n] = II[n] - I[n]
+aVR[n] = -(I[n] + II[n]) / 2
+aVL[n] = (2 * I[n] - II[n]) / 2
+aVF[n] = (2 * II[n] - I[n]) / 2
+```
+
+Because `I[n], II[n] ∈ [-32768, 32767]`, all intermediate numerators lie within `[-98303, 98302]` (`i32` exact) and `III[n]` is emitted as an exact signed base-10 integer without clamping.
+
 ## 6. Canonicality
 
-After decoding and validating the `EcgStrip`, `shc_decode` re-encodes it with `encode_strip` and verifies exact byte equality with the input. Any non-optimal string pool mode, non-optimal predictor choice, non-minimal range-coder flush, unpacked UTC instant or birth date, or trailing padding returns `MALFORMED`.
+After decoding and validating the `EcgStrip`, `shc_decode` re-encodes it with `encode_strip` and verifies exact byte equality with the input. Any non-optimal string pool mode, non-optimal predictor choice, non-minimal range-coder flush, unpacked UTC instant or birth date, non-zero reserved `leads_byte` bits (`6..4`), invalid `derive_limb_leads` lead pair, or trailing padding returns `MALFORMED`.
 
 ## 7. Test Vectors
 
-Checked test vectors exercising valid single-lead and multi-lead strips as well as malformed/unsupported rejections live in [`vectors/`](./vectors/):
+Checked test vectors exercising valid single-lead, multi-lead, and 6-lead derived limb strips as well as malformed/unsupported rejections live in [`vectors/`](./vectors/):
 
 - [`vectors/minimal-single-lead.json`](./vectors/minimal-single-lead.json)
 - [`vectors/multi-lead-and-negative.json`](./vectors/multi-lead-and-negative.json)
+- [`vectors/six-lead-limb-derived.json`](./vectors/six-lead-limb-derived.json)

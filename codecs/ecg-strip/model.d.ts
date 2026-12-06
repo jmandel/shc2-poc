@@ -16,7 +16,12 @@
  *   (1st-order delta, 2nd-order linear, damped AR(2), 3-tap Q10 delta-LMS) and a 6-context
  *   activity-adaptive 32-bit range coder (`MAX_CARD_BYTES = 4,096`).
  *   100% bit-exact lossless round trip of signed 16-bit integer ADC samples (`-32768..=32767`).
- * - Derived artifacts: none (emits only direct waveform and metadata resources; no `codec-derived` tags).
+ * - Derived artifacts: optional 6-lead limb reconstruction (`deriveLimbLeads: true` with leads
+ *   `["I", "II"]`) deterministically synthesizes `III`, `aVR`, `aVL`, and `aVF` `Observation`s using
+ *   pure-integer Einthoven/Goldberger arithmetic, tagged
+ *   `https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived` with `derivedFrom`
+ *   references to `I` and `II`. When `deriveLimbLeads` is omitted or `false`, no derived resources
+ *   are synthesized.
  * - Entry type: `EcgStripInput` (`EcgStrip` or `{ shlink: ShlInput }`). Decoded output (`shc_decode`):
  *   bare FHIR R4 `Bundle` (`type: "collection"`) when clinical-only; `{ bundle, shlink }` when
  *   clinical + `shlink`; or `{ shlink }` when `{ shlink }`-only.
@@ -127,10 +132,22 @@ export interface EcgStrip {
    * - `lead` identifiers (built-in `LeadName` or custom `CodeableConcept`) MUST be unique within the strip.
    * - Every lead MUST have the exact same sample count (`1..=12000`).
    * - Total samples across all leads (`leads.length * samples.length`) MUST be `<= 24000`.
+   * - When `deriveLimbLeads` is `true`, `leads` MUST be `["I", "II"]` in exact order (length 2).
    * @minItems 1
    * @maxItems 12
    */
   leads: EcgLead[];
+  /**
+   * When `true`, `leads` MUST contain exactly leads `"I"` and `"II"` (in that order) from a
+   * simultaneous 2-channel limb acquisition (e.g. KardiaMobile 6L or ambulatory limb wearable).
+   * Only leads `I` and `II` are stored on the wire; `shc_decode` emits `I` and `II` directly and
+   * deterministically reconstructs `III`, `aVR`, `aVL`, and `aVF` via Einthoven's law and
+   * Goldberger's equations (`III = II - I`, `aVR = -(I + II) / 2`, `aVL = (2*I - II) / 2`,
+   * `aVF = (2*II - I) / 2`, truncating integer division toward zero) tagged `codec-derived`
+   * (`https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived`) with `derivedFrom`
+   * links to `I` and `II`. Omitted or `false`: only the explicitly supplied `leads` are emitted.
+   */
+  deriveLimbLeads?: boolean;
   /**
    * Optional embedded SMART Health Link (`shc2-codec-kit::shlink`) pointing to supplemental
    * high-resolution 12-lead ECG PDFs, full Holter recordings, or external clinical records.

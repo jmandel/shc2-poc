@@ -279,6 +279,9 @@ export function renderCodecReadme(
     const suffix = frag ? `#${frag}` : "";
     if (!clean) return m;
     if (clean === "model.d.ts") return `<a href="model.d.ts.txt${suffix}"`;
+    if ((clean === "budget.ts" || clean === "from-bundle.ts") && existsSync(join(repo, "codecs", name, clean))) {
+      return `<a href="${clean}.txt${suffix}"`;
+    }
     if (clean === "FORMAT.md") return `<a href="format/"`;
     if (clean === "MAPPING.md") return `<a href="mapping/"`;
     if (clean === "NOTES.md" && name === "cycle-log") return `<a href="notes/"`;
@@ -548,17 +551,17 @@ ${extensionSection}
 function optionalMachineLinks(name: string): string {
   const parts: string[] = [];
   if (existsSync(join(repo, "codecs", name, "budget.ts"))) {
-    parts.push(` · <a href="budget.ts"><code>budget.ts</code></a>`);
+    parts.push(` · <a href="budget.ts.txt"><code>budget.ts</code></a>`);
   }
   if (existsSync(join(repo, "codecs", name, "from-bundle.ts"))) {
-    parts.push(` · <a href="from-bundle.ts"><code>from-bundle.ts</code></a>`);
+    parts.push(` · <a href="from-bundle.ts.txt"><code>from-bundle.ts</code></a>`);
   }
   return parts.join("");
 }
 
 function fromBundleFactRow(name: string): string {
   if (!existsSync(join(repo, "codecs", name, "from-bundle.ts"))) return "";
-  return `\n<div><dt>FHIR Bundle projection</dt><dd><a href="from-bundle.ts"><code>from-bundle.ts</code></a> — optional IG-aware adapter returning <code>{ model, clinicalUnmapped[], structuralIgnored[] }</code> (paste a FHIR Bundle in <a href="../../compose/">Compose</a> to try)</dd></div>`;
+  return `\n<div><dt>FHIR Bundle projection</dt><dd><a href="from-bundle.ts.txt"><code>from-bundle.ts</code></a> — optional IG-aware adapter returning <code>{ model, clinicalUnmapped[], structuralIgnored[] }</code> (paste a FHIR Bundle in <a href="../../compose/">Compose</a> to try)</dd></div>`;
 }
 
 export async function loadCodecBudgetSteps(name: string): Promise<readonly BudgetStep<unknown>[] | null> {
@@ -592,7 +595,7 @@ function codecBudgetDetailsHtml(name: string, steps: readonly BudgetStep<unknown
   return `\n<details class="codec-budget-details">
 <summary>QR budget thinning (<code>fitToBudget</code>) — ${steps.length} ordered ${steps.length === 1 ? "step" : "steps"} (${esc(distinctLossKinds)})</summary>
 <div class="codec-budget-body">
-<p class="note"><a href="../../compose/?codec=${esc(name)}">Try interactively in Card Composer →</a> · Source: <a href="budget.ts"><code>budget.ts</code></a></p>
+<p class="note"><a href="../../compose/?codec=${esc(name)}">Try interactively in Card Composer →</a> · Source: <a href="budget.ts.txt"><code>budget.ts</code></a></p>
 <div class="tablewrap" tabindex="0" role="region" aria-label="${esc(`${name} QR budget thinning steps`)}">
 <table class="codec-budget-table">
 <thead><tr><th>Step</th><th>Loss kind</th><th>What it does</th></tr></thead>

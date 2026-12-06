@@ -304,13 +304,18 @@
         },
         "leads": {
           "title": "Simultaneous ECG leads (`1..=12` entries, emitted in input order)",
-          "description": "Simultaneous ECG leads (`1..=12` entries, emitted in input order). Cross-field rules: - `lead` identifiers (built-in `LeadName` or custom `CodeableConcept`) MUST be unique within the strip. - Every lead MUST have the exact same sample count (`1..=12000`). - Total samples across all leads (`leads.length * samples.length`) MUST be `<= 24000`.",
+          "description": "Simultaneous ECG leads (`1..=12` entries, emitted in input order). Cross-field rules: - `lead` identifiers (built-in `LeadName` or custom `CodeableConcept`) MUST be unique within the strip. - Every lead MUST have the exact same sample count (`1..=12000`). - Total samples across all leads (`leads.length * samples.length`) MUST be `<= 24000`. - When `deriveLimbLeads` is `true`, `leads` MUST be `[\"I\", \"II\"]` in exact order (length 2).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/EcgLead"
           },
           "minItems": 1,
           "maxItems": 12
+        },
+        "deriveLimbLeads": {
+          "title": "When `true`, `leads` MUST contain exactly leads `\"I\"` and `\"II\"` (in that order) from a simultaneous 2-channel limb acquisition (e.g. KardiaMobile 6L or ambulatory limb wearable)",
+          "description": "When `true`, `leads` MUST contain exactly leads `\"I\"` and `\"II\"` (in that order) from a simultaneous 2-channel limb acquisition (e.g. KardiaMobile 6L or ambulatory limb wearable). Only leads `I` and `II` are stored on the wire; `shc_decode` emits `I` and `II` directly and deterministically reconstructs `III`, `aVR`, `aVL`, and `aVF` via Einthoven's law and Goldberger's equations (`III = II - I`, `aVR = -(I + II) / 2`, `aVL = (2*I - II) / 2`, `aVF = (2*II - I) / 2`, truncating integer division toward zero) tagged `codec-derived` (`https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived`) with `derivedFrom` links to `I` and `II`. Omitted or `false`: only the explicitly supplied `leads` are emitted.",
+          "type": "boolean"
         },
         "shlink": {
           "title": "Optional embedded SMART Health Link (`shc2-codec-kit::shlink`) pointing to supplemental high-resolution 12-lead ECG PDFs, full Holter recordings, or external clinical records",

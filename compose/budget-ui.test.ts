@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import {
   BUDGET_TARGETS,
@@ -7,9 +8,10 @@ import {
   getBudgetStepsForCodec,
   hasBudgetSteps,
 } from "./src/budget-ui.ts";
-import { DOMAIN_PRESETS, GENERIC_PRESETS } from "./src/generated/presets.ts";
-import { encodeGenericWire } from "../codecs/fhir-generic/wire.ts";
+import { DOMAIN_PRESETS, FHIR_GENERIC_WASM_SHA256, GENERIC_PRESETS } from "./src/generated/presets.ts";
+import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import { pack } from "../src/card.ts";
+import { hex, sha256 } from "../src/host.ts";
 import { measureExtensions } from "../site/extensions.ts";
 
 const extsPromise = measureExtensions();
@@ -232,15 +234,26 @@ describe("compose computeBudgetAnalysis live wiring", () => {
     expect(manual.shlinkRecommended).toBe(true);
   });
 
-  test("fhir-generic strips generated narratives and server meta losslessly without triggering shlink CTA", async () => {
+  test("fhir-generic strips generated narratives and server meta losslessly via live fhir-generic.wasm shc_encode without triggering shlink CTA", async () => {
     const steps = getBudgetStepsForCodec("fhir-generic")!;
+    const wasmRaw = new Uint8Array(readFileSync(`${import.meta.dir}/../codecs/fhir-generic/fhir-generic.wasm`));
+    expect(hex(await sha256(wasmRaw))).toBe(FHIR_GENERIC_WASM_SHA256);
+    const mod = await WebAssembly.compile(wasmRaw);
+    const te = new TextEncoder();
+    const td = new TextDecoder();
+
+    // Realistic Bundle with high-entropy generated narrative XHTML + server meta that pushes over V22-L even under Zstd-19
+    const uniqueLines = Array.from(
+      { length: 45 },
+      (_, i) => `<li>Visit #${1000 + i} (${2020 + (i % 6)}-${String((i % 12) + 1).padStart(2, "0")}-${String((i % 28) + 1).padStart(2, "0")}): A1c=${(5.1 + (i % 37) * 0.13).toFixed(2)}% BP=${110 + (i * 7) % 45}/${68 + (i * 5) % 25} Dr. Clinician-${i * 19 + 3}</li>`,
+    ).join("");
     const noisyBundle = {
       resourceType: "Bundle",
       type: "collection",
       meta: {
         versionId: "42",
         lastUpdated: "2026-04-15T10:00:00Z",
-        source: "https://ehr.example.org/fhir",
+        source: "https://ehr.example.org/fhir/tenant-987654321",
         profile: ["http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips"],
       },
       entry: [
@@ -252,7 +265,7 @@ describe("compose computeBudgetAnalysis live wiring", () => {
             meta: { versionId: "7", lastUpdated: "2026-04-15T09:30:00Z" },
             text: {
               status: "generated",
-              div: `<div xmlns="http://www.w3.org/1999/xhtml">${"Generated summary narrative ".repeat(40)}</div>`,
+              div: `<div xmlns="http://www.w3.org/1999/xhtml"><ul>${uniqueLines}</ul></div>`,
             },
             name: [{ family: "Rivera", given: ["Elena"] }],
           },
@@ -260,19 +273,39 @@ describe("compose computeBudgetAnalysis live wiring", () => {
       ],
     };
 
-    const encodeGeneric = (m: unknown) =>
-      pack({ codec: { id: 1 }, input: encodeGenericWire(m as any, { compress: "none" }).payload });
+    const encodeGeneric = (m: unknown) => {
+      const prepared = prepareBundle(m as any, { preserveIds: false }).bundle;
+      const inp = te.encode(JSON.stringify(prepared));
+      const inst = new WebAssembly.Instance(mod, {});
+      const ex = inst.exports as {
+        memory: WebAssembly.Memory;
+        shc_alloc: (n: number) => number;
+        shc_encode: (p: number, n: number) => number;
+      };
+      const ptr = ex.shc_alloc(Math.max(inp.length, 1)) >>> 0;
+      new Uint8Array(ex.memory.buffer, ptr, inp.length).set(inp);
+      const rec = ex.shc_encode(ptr, inp.length) >>> 0;
+      const dv = new DataView(ex.memory.buffer);
+      const status = dv.getInt32(rec, true);
+      const outPtr = dv.getUint32(rec + 4, true);
+      const outLen = dv.getUint32(rec + 8, true);
+      const bytes = new Uint8Array(ex.memory.buffer, outPtr, outLen).slice();
+      if (status !== 0) throw new Error(`fhir-generic.wasm shc_encode failed: ${td.decode(bytes)}`);
+      return pack({ codec: { id: 1 }, input: bytes });
+    };
 
     const fit22 = await computeBudgetAnalysis({
       codecName: "fhir-generic",
       originalModel: noisyBundle,
       steps,
       encodeCardBytes: encodeGeneric,
-      mode: "auto",
+      mode: "manual",
       targetQrVersion: 22,
+      manualStepIds: ["strip-generated-narratives", "strip-server-meta"],
     });
-    expect(fit22.active.appliedStepIds).toContain("strip-generated-narratives");
-    expect(fit22.savedBytes).toBeGreaterThan(500);
+    expect(fit22.active.appliedStepIds).toEqual(["strip-generated-narratives", "strip-server-meta"]);
+    expect(fit22.savedBytes).toBeGreaterThan(200);
+    expect(fit22.active.fits).toBe(true);
     expect(fit22.shlinkRecommended).toBe(false);
     expect(fit22.appliedLossBadges.every((b) => b.kind === "lossless")).toBe(true);
   });

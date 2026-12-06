@@ -20,7 +20,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-      - run: bun site/build.ts
+      - name: Check docs, manifests, vectors, and schemas
+        run: bun run docs:check
+      - name: Run unit and integration tests
+        run: bun test src/ verify/ tools/ viewer/ site/ compose/
+      - name: Build static site
+        run: bun site/build.ts
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site/dist

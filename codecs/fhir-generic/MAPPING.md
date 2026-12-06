@@ -14,7 +14,7 @@ This document specifies how `fhir-generic` maps its wire payload to CODEC-ABI v0
 - `bundleType`: `"any"` — preserves whatever `Bundle.type` the encoded Bundle carries (e.g. `"collection"`, `"document"`, `"searchset"`, `"transaction"`).
 - `canonical`: `false` — non-canonical general-purpose baseline codec.
 - `preserveOriginalIds`: `true` — declares the baseline opt-out exception permitting original `fullUrl` / `id` / `Reference.reference` values when encoded with `preserveIds: true`.
-- `hasEncode`: `false` — decode-only WASM module.
+- `hasEncode`: `true` — exports both `shc_encode` (live Zstd-19 + embedded `fhir112k.dict`) and `shc_decode`.
 
 ## 2. Decoded Output Shapes (`shc_decode`)
 

@@ -35,6 +35,8 @@ const dist = `${root}/dist`;
 await mkdir(`${root}/src/generated`, { recursive: true });
 
 // 1. Baseline codec (fhir-generic) presets (all 6 examples from codecs/fhir-generic/examples/)
+const fhirGenericWasm = new Uint8Array(readFileSync(`${repo}/codecs/fhir-generic/fhir-generic.wasm`));
+const fhirGenericWasmSha256Hex = hex(await sha256(fhirGenericWasm));
 const GENERIC_PRESET_SPECS: {
   id: string;
   name: string;
@@ -496,6 +498,7 @@ await Bun.write(
     `  targetEntries: number;\n` +
     `  targetFhirBytes: number;\n` +
     `}\n\n` +
+    `export const FHIR_GENERIC_WASM_SHA256 = ${JSON.stringify(fhirGenericWasmSha256Hex)};\n\n` +
     `export const GENERIC_PRESETS: GenericPreset[] = ${JSON.stringify(genericPresets, null, 1)};\n\n` +
     `export const DOMAIN_PRESETS: DomainPreset[] = ${JSON.stringify(domainPresets, null, 1)};\n\n` +
     `export const SHL_TARGETS: ShlTargetPreset[] = ${JSON.stringify(shlTargets, null, 1)};\n\n` +

@@ -135,6 +135,19 @@ impl<'a> Parser<'a> {
         Ok(slice)
     }
 
+    fn parse_bool(&mut self) -> R<bool> {
+        self.ws();
+        if self.s.get(self.p..self.p + 4) == Some(b"true") {
+            self.p += 4;
+            Ok(true)
+        } else if self.s.get(self.p..self.p + 5) == Some(b"false") {
+            self.p += 5;
+            Ok(false)
+        } else {
+            Err(malformed("expected JSON boolean"))
+        }
+    }
+
     fn parse_i32(&mut self) -> R<i32> {
         self.ws();
         let start = self.p;
@@ -519,6 +532,7 @@ pub fn parse_strip<M: Mem + shc2_codec_kit::Mem>(
     let mut note: Option<&'static [u8]> = None;
     let mut leads = [LeadSeries::empty(); MAX_LEADS];
     let mut leads_len = 0usize;
+    let mut derive_limb_leads = false;
     let mut shlink = shc2_codec_kit::ShlInput::default();
     let mut seen = 0u16;
 
@@ -581,6 +595,10 @@ pub fn parse_strip<M: Mem + shc2_codec_kit::Mem>(
                     }
                 }
                 p.expect(b']')?;
+            } else if k == b"deriveLimbLeads" {
+                if (seen & (1 << 9)) != 0 { return Err(malformed("duplicate deriveLimbLeads")); }
+                seen |= 1 << 9;
+                derive_limb_leads = p.parse_bool()?;
             } else if k == b"shlink" {
                 if (seen & (1 << 8)) != 0 { return Err(malformed("duplicate shlink")); }
                 seen |= 1 << 8;
@@ -605,7 +623,7 @@ pub fn parse_strip<M: Mem + shc2_codec_kit::Mem>(
         return Err(malformed("trailing characters after JSON object"));
     }
 
-    let any_clinical = (seen & 0xff) != 0;
+    let any_clinical = (seen & !(1 << 8)) != 0;
     if !any_clinical && shlink.present {
         let strip = EcgStrip::shlink_only(shlink);
         strip.validate(kit_text)?;
@@ -628,6 +646,7 @@ pub fn parse_strip<M: Mem + shc2_codec_kit::Mem>(
 
     let strip = EcgStrip {
         has_clinical: true,
+        derive_limb_leads,
         patient,
         source,
         recorded_at: rec_at,

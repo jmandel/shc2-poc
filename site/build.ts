@@ -59,7 +59,11 @@ const write = (path: string, data: string | Uint8Array) => {
 const publishOptionalCodecFiles = (name: string) => {
   for (const file of ["budget.ts", "from-bundle.ts"] as const) {
     const src = join(root, "codecs", name, file);
-    if (existsSync(src)) write(`codecs/${name}/${file}`, readFileSync(src, "utf8"));
+    if (existsSync(src)) {
+      const content = readFileSync(src, "utf8");
+      write(`codecs/${name}/${file}`, content);
+      write(`codecs/${name}/${file}.txt`, content);
+    }
   }
 };
 
