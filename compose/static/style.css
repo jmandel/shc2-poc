@@ -927,11 +927,18 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.budget-summary-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.75rem;
+  margin-top: 0.5rem;
+}
 .budget-loss-pills {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
-  margin-top: 0.45rem;
 }
 .budget-exceeds-advice {
   display: flex;

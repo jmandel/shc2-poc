@@ -583,6 +583,8 @@ interface ComposerState {
   signingError: string | null;
   clearMessage: string | null;
   handoffBanner: string | null;
+  loadedExternalSample: { codec: string; sample: string; title?: string } | null;
+  pendingExternalSample: { codec: string; sample: string; title?: string } | null;
   openJsonOnMount: boolean;
   output: ComposedOutput | null;
 }
@@ -623,6 +625,8 @@ const state: ComposerState = {
   signingError: null,
   clearMessage: null,
   handoffBanner: null,
+  loadedExternalSample: null,
+  pendingExternalSample: null,
   openJsonOnMount: false,
   output: null,
 };
@@ -1135,9 +1139,15 @@ async function buildInnerPayload(seq: number): Promise<BuiltInner> {
     }
 
     const innerBody = packInnerBody({ codec: codecRef, input: enc.bytes });
-    const offlineSummary = state.jsonDirty
-      ? `Edited ${dom.codecName} card (${countFmt.format(entries)} FHIR entries)`
-      : dom.offlineSummary;
+    const thinnedSteps = state.budgetResult?.appliedSteps.length ?? 0;
+    const offlineSummary =
+      thinnedSteps > 0
+        ? `Thinned ${dom.codecName} card (${countFmt.format(entries)} FHIR entries)`
+        : state.loadedExternalSample
+          ? `${state.loadedExternalSample.title || state.loadedExternalSample.sample} (${countFmt.format(entries)} FHIR entries)`
+          : state.jsonDirty
+            ? `Edited ${dom.codecName} card (${countFmt.format(entries)} FHIR entries)`
+            : dom.offlineSummary;
 
     return {
       codecRef,
@@ -1719,15 +1729,17 @@ function renderBudgetPanel(): void {
   panel.classList.remove("is-compact");
   const analysis = state.budgetResult;
 
-  // Header status tag
+  // Header status tag (reconciled with actual encoded QR version when a link is attached)
+  const hasRealShlink = effectiveLinkMode === "summary-with-link" && Boolean(out && out.shlinkBytes > 0);
+  const displayActiveQr = hasRealShlink && out ? out.qrL : analysis?.active.qrVersion ?? null;
   let tagHtml = `<span class="tag">${steps.length} ${steps.length === 1 ? "step" : "steps"}</span>`;
   if (state.budgetBusy) {
     tagHtml = `<span class="tag tag-raw">Evaluating…</span>`;
   } else if (analysis) {
     if (analysis.appliedSteps.length > 0 && analysis.active.fits) {
-      tagHtml = `<span class="tag tag-zstd">Thinned → ${esc(fmtQrVer(analysis.active.qrVersion))}</span>`;
+      tagHtml = `<span class="tag tag-zstd">Thinned → ${esc(fmtQrVer(displayActiveQr))}</span>`;
     } else if (analysis.appliedSteps.length > 0 && !analysis.active.fits) {
-      tagHtml = `<span class="tag tag-raw">Best ${esc(fmtQrVer(analysis.active.qrVersion))}</span>`;
+      tagHtml = `<span class="tag tag-raw">Best ${esc(fmtQrVer(displayActiveQr))}</span>`;
     } else if (analysis.targetQrVersion !== null && analysis.active.fits) {
       tagHtml = `<span class="tag tag-zstd">Fits V${analysis.targetQrVersion}-L</span>`;
     } else if (analysis.targetQrVersion !== null && !analysis.active.fits) {
@@ -1756,7 +1768,7 @@ function renderBudgetPanel(): void {
   let summaryClass = "budget-summary";
   let summaryHtml = "";
   const shlinkReserveNote =
-    analysis && analysis.reserveShlinkBytes > 0
+    analysis && analysis.reserveShlinkBytes > 0 && !hasRealShlink
       ? ` · +${countFmt.format(analysis.reserveShlinkBytes)} B reserved for shlink`
       : "";
 
@@ -1764,8 +1776,13 @@ function renderBudgetPanel(): void {
     summaryClass += " is-busy";
     summaryHtml = `<p class="budget-summary-line">Running <code>fitToBudget</code> for <code>${esc(codecName)}</code>…</p>`;
   } else if (analysis) {
-    const origLabel = `${countFmt.format(analysis.original.cardBytes)} B (${fmtQrVer(analysis.original.qrVersion)})`;
-    const activeLabel = `${countFmt.format(analysis.active.cardBytes)} B (${fmtQrVer(analysis.active.qrVersion)})`;
+    const origLabel = hasRealShlink
+      ? `${countFmt.format(analysis.original.cardBytes)} B`
+      : `${countFmt.format(analysis.original.cardBytes)} B (${fmtQrVer(analysis.original.qrVersion)})`;
+    const activeLabel =
+      hasRealShlink && out
+        ? `${countFmt.format(analysis.active.cardBytes)} B + ${countFmt.format(out.shlinkBytes)} B link = ${countFmt.format(out.cardBytes.length)} B (${fmtQrVer(out.qrL)})`
+        : `${countFmt.format(analysis.active.cardBytes)} B (${fmtQrVer(analysis.active.qrVersion)})`;
     const stepCountLabel = `${analysis.appliedSteps.length} ${analysis.appliedSteps.length === 1 ? "step" : "steps"} applied`;
     const modeNote = analysis.mode === "manual" ? " · manual override" : "";
 
@@ -1776,14 +1793,16 @@ function renderBudgetPanel(): void {
       analysis.appliedSteps.length > 0 || state.budgetTarget !== "off" || state.budgetMode === "manual"
         ? `<button type="button" class="small" id="budget-reset-btn">Reset to full record</button>`
         : "";
+    const footerHtml =
+      lossPillsHtml || resetBtnHtml
+        ? `<div class="budget-summary-foot"><div class="budget-loss-pills">${lossPillsHtml}</div>${resetBtnHtml}</div>`
+        : "";
 
     if (analysis.appliedSteps.length === 0 && analysis.targetQrVersion !== null && analysis.active.fits) {
       summaryClass += " is-fits";
       summaryHtml =
-        `<div class="budget-summary-top">` +
-          `<p class="budget-summary-line">Already fits <strong>V${analysis.targetQrVersion}-L</strong> (${esc(activeLabel)}${esc(shlinkReserveNote)}) — no thinning needed.</p>` +
-          resetBtnHtml +
-        `</div>`;
+        `<p class="budget-summary-line">Already fits <strong>V${analysis.targetQrVersion}-L</strong> (${esc(activeLabel)}${esc(shlinkReserveNote)}) — no thinning needed.</p>` +
+        footerHtml;
     } else if (analysis.appliedSteps.length > 0 && (analysis.targetQrVersion === null || analysis.active.fits)) {
       summaryClass += " is-thinned";
       const savedBit =
@@ -1791,11 +1810,8 @@ function renderBudgetPanel(): void {
           ? ` · Saved <strong>${countFmt.format(analysis.savedBytes)} B</strong>`
           : "";
       summaryHtml =
-        `<div class="budget-summary-top">` +
-          `<p class="budget-summary-line">Thinned <strong>${esc(origLabel)}</strong> → <strong>${esc(activeLabel)}</strong>${savedBit} (${esc(stepCountLabel + modeNote + shlinkReserveNote)})</p>` +
-          resetBtnHtml +
-        `</div>` +
-        (lossPillsHtml ? `<div class="budget-loss-pills">${lossPillsHtml}</div>` : "");
+        `<p class="budget-summary-line">Thinned <strong>${esc(origLabel)}</strong> → <strong>${esc(activeLabel)}</strong>${savedBit} (${esc(stepCountLabel + modeNote + shlinkReserveNote)})</p>` +
+        footerHtml;
     } else if (analysis.targetQrVersion !== null && !analysis.active.fits) {
       summaryClass += " is-exceeds";
       const headline =
@@ -1803,21 +1819,16 @@ function renderBudgetPanel(): void {
           ? `Best achieved <strong>${esc(activeLabel)}</strong> after ${esc(stepCountLabel)} (down from ${esc(origLabel)}${esc(shlinkReserveNote)}) — still exceeds <strong>V${analysis.targetQrVersion}-L</strong>.`
           : `Still exceeds <strong>V${analysis.targetQrVersion}-L</strong> (${esc(origLabel)}${esc(shlinkReserveNote)}) — no thinning step reduced this record further.`;
       summaryHtml =
-        `<div class="budget-summary-top">` +
-          `<p class="budget-summary-line">${headline}</p>` +
-          resetBtnHtml +
-        `</div>` +
-        (lossPillsHtml ? `<div class="budget-loss-pills">${lossPillsHtml}</div>` : "") +
+        `<p class="budget-summary-line">${headline}</p>` +
+        footerHtml +
         `<div class="budget-exceeds-advice">` +
           `<span>Recommend pairing with an <strong>Embedded SMART Health Link</strong> (<em>Summary with link</em> or <em>Link-only card</em>) or selecting a larger QR target.</span>` +
           `<button type="button" class="small" id="budget-link-only-btn">Use Link-only card</button>` +
         `</div>`;
     } else {
       summaryHtml =
-        `<div class="budget-summary-top">` +
-          `<p class="budget-summary-line">Full record: <strong>${esc(origLabel)}</strong> — toggle any step below or pick a QR target above.</p>` +
-          resetBtnHtml +
-        `</div>`;
+        `<p class="budget-summary-line">Full record: <strong>${esc(origLabel)}</strong> — toggle any step below or pick a QR target above.</p>` +
+        footerHtml;
     }
   } else if (out) {
     const curLabel = `${countFmt.format(out.cardBytes.length)} B · ${fmtQrVer(out.qrL)}`;
@@ -1847,7 +1858,7 @@ function renderBudgetPanel(): void {
       const badge = row ? row.badge : classifyStepLossBadge(step);
       const checked = row ? row.applied : state.budgetMode === "manual" && state.budgetManualStepIds.includes(step.id);
       const disabled = row ? !row.changed : false;
-      const receiptText = row ? row.receipt : step.description;
+      const receiptText = row ? (row.changed ? row.receipt : "") : step.description;
 
       let metricHtml = `<span class="budget-step-metric is-idle">Click to test</span>`;
       if (row) {
@@ -1868,7 +1879,7 @@ function renderBudgetPanel(): void {
               `<span class="loss-badge ${badge.cssClass}">${esc(badge.label)}</span>` +
               metricHtml +
             `</span>` +
-            `<span class="budget-step-receipt">${esc(receiptText)}</span>` +
+            (receiptText ? `<span class="budget-step-receipt">${esc(receiptText)}</span>` : "") +
           `</span>` +
         `</label>`
       );
@@ -1960,20 +1971,18 @@ function renderDynamicRegions(): void {
   const resetWrap = document.getElementById("reset-preset-wrap")!;
   const resetNote = document.getElementById("reset-preset-note")!;
   const resetBtn = document.getElementById("reset-preset-btn") as HTMLButtonElement;
-  const canReset = Boolean(((gen && !gen.shlinkOnly) || dom) && state.jsonDirty);
-  resetWrap.hidden = !canReset;
   const thinnedCount = state.budgetResult?.appliedSteps.length ?? 0;
+  const presetBaseJson = dom ? prettyDomainModel(dom) : gen ? gen.rawJson : "";
+  const isPureBudgetThin = thinnedCount > 0 && state.originalJsonText === presetBaseJson;
+  const canReset = Boolean(((gen && !gen.shlinkOnly) || dom) && state.jsonDirty && !isPureBudgetThin);
+  resetWrap.hidden = !canReset;
   if (dom) {
-    resetNote.innerHTML =
-      thinnedCount > 0
-        ? `Thinned by <code>fitToBudget</code> (${thinnedCount} ${thinnedCount === 1 ? "step" : "steps"}) — encoding live in browser via <code>${esc(dom.codecName)}.wasm</code> (<code>shc_encode</code>).`
-        : `Edited locally — encoding live in browser via <code>${esc(dom.codecName)}.wasm</code> (<code>shc_encode</code>).`;
-    resetBtn.textContent = thinnedCount > 0 ? "Reset to full preset" : "Reset to preset";
+    resetNote.innerHTML = state.loadedExternalSample
+      ? `Loaded <code>${esc(state.loadedExternalSample.sample)}</code> from Viewer — encoding live in browser via <code>${esc(dom.codecName)}.wasm</code> (<code>shc_encode</code>).`
+      : `Edited locally — encoding live in browser via <code>${esc(dom.codecName)}.wasm</code> (<code>shc_encode</code>).`;
+    resetBtn.textContent = state.loadedExternalSample ? `Switch to ${dom.sampleName} preset` : "Reset to preset";
   } else {
-    resetNote.innerHTML =
-      thinnedCount > 0
-        ? `Thinned by <code>fitToBudget</code> (${thinnedCount} ${thinnedCount === 1 ? "step" : "steps"}) — encoding live via browser raw UTF-8 (<code>flags |= 0x04</code>).`
-        : `Edited locally — encoding live via browser raw UTF-8 (<code>flags |= 0x04</code>).`;
+    resetNote.innerHTML = `Edited locally — encoding live via browser raw UTF-8 (<code>flags |= 0x04</code>).`;
     resetBtn.textContent = "Reset to preset (Zstd-19)";
   }
 
@@ -2011,7 +2020,7 @@ function renderDynamicRegions(): void {
         ? ` (-${countFmt.format(out.zstdSavedVsPreserve)} B Zstd)`
         : "";
     pills.push(
-      `<span class="metric-pill${savedClass}">Bytes saved <strong>${st.savedBytes > 0 ? `-${countFmt.format(st.savedBytes)} B` : "0 B"}${esc(zstdExtra)}</strong></span>`,
+      `<span class="metric-pill${savedClass}">Rewrite saved <strong>${st.savedBytes > 0 ? `${countFmt.format(st.savedBytes)} B` : "0 B"}${esc(zstdExtra)}</strong></span>`,
     );
     metricsEl.innerHTML = pills.join("");
   } else {
@@ -2255,7 +2264,11 @@ function renderPreviewOnly(): void {
   const linkOnlyAlgNote =
     state.authType === "signed-es384"
       ? "the Viewer verifies <code>ES384</code> offline via WebCrypto before running the codec."
-      : "the Viewer verifies <code>ML-DSA-65</code> offline before running the codec.";
+      : state.authType === "signed"
+        ? "the Viewer verifies <code>ML-DSA-65</code> offline before running the codec."
+        : state.authType === "hash-listed"
+          ? "the Viewer checks the issuer's signed hash list before running the codec."
+          : "the Viewer decodes it locally in your browser.";
   const qrHtml = out.qr
     ? `<div class="qr-stage">
         <div class="qr" role="img" aria-label="QR code version ${out.qr.version} holding ${countFmt.format(out.cardBytes.length)} bytes">${qrToSvg(out.qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div>
@@ -2369,6 +2382,8 @@ function bindEvents(): void {
     state.jsonDirty = false;
     state.jsonError = null;
     state.handoffBanner = null;
+    state.loadedExternalSample = null;
+    state.pendingExternalSample = null;
     state.budgetStepsOpen = false;
     const gen = findGenericPreset(state.presetId);
     const dom = findDomainPreset(state.presetId);
@@ -2438,6 +2453,8 @@ function bindEvents(): void {
       return;
     }
     resetBudgetState(false);
+    state.loadedExternalSample = null;
+    state.handoffBanner = null;
     state.jsonDirty = false;
     state.jsonError = null;
     void recompute();
@@ -2766,11 +2783,17 @@ function applyInitialHandoff(): void {
           return;
         }
         if (handoff?.kind === "codec-preset" || handoff?.codec || handoff?.sample) {
+          const reqCodec = handoff.codec ?? codecParam;
           const reqSample = handoff.sample ?? sampleParam;
-          if (selectCodecAndSample(handoff.codec ?? codecParam, reqSample)) {
+          if (selectCodecAndSample(reqCodec, reqSample)) {
             const dom = findDomainPreset(state.presetId);
             if (dom && reqSample && dom.sampleName !== reqSample) {
-              state.handoffBanner = `Opened ${dom.codecName} preset (${dom.sampleName}) from Viewer — edit model JSON, attach a linked record, or sign live in browser.`;
+              state.pendingExternalSample = {
+                codec: dom.codecName,
+                sample: reqSample,
+                title: handoff.title,
+              };
+              state.handoffBanner = `Loading ${handoff.title || reqSample} (${dom.codecName}) from Viewer…`;
             } else if (handoff.title) {
               state.handoffBanner = `Loaded from Viewer: ${handoff.title}`;
             }
@@ -2788,7 +2811,12 @@ function applyInitialHandoff(): void {
       const dom = findDomainPreset(state.presetId);
       const gen = findGenericPreset(state.presetId);
       if (dom) {
-        state.handoffBanner = `Loaded ${dom.codecName} preset (${dom.sampleName}) — edit model JSON, attach a linked record, or sign live in browser.`;
+        if (sampleParam && dom.sampleName !== sampleParam) {
+          state.pendingExternalSample = { codec: dom.codecName, sample: sampleParam };
+          state.handoffBanner = `Loading ${dom.codecName}/${sampleParam}…`;
+        } else {
+          state.handoffBanner = `Loaded ${dom.codecName} preset (${dom.sampleName}) — edit model JSON, attach a linked record, or sign live in browser.`;
+        }
       } else if (gen) {
         state.handoffBanner = `Loaded fhir-generic preset (${gen.name}).`;
       }
@@ -2796,8 +2824,42 @@ function applyInitialHandoff(): void {
   }
 }
 
+async function hydratePendingExternalSample(): Promise<void> {
+  const req = state.pendingExternalSample;
+  if (!req) return;
+  state.pendingExternalSample = null;
+  const dom = findDomainPreset(state.presetId);
+  if (!dom || dom.codecName !== req.codec) return;
+
+  try {
+    const res = await fetch(`../codecs/${encodeURIComponent(req.codec)}/examples/${encodeURIComponent(req.sample)}.model.json`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const parsed = await res.json();
+    // Bail if user switched presets while fetching
+    if (findDomainPreset(state.presetId)?.codecName !== req.codec) return;
+    const pretty = JSON.stringify(parsed, null, 2);
+    state.originalJsonText = pretty;
+    state.jsonText = pretty;
+    state.jsonDirty = true;
+    state.loadedExternalSample = req;
+    state.handoffBanner = `Loaded from Viewer: ${req.title || req.sample} (${req.codec}) — ready to edit, thin with fitToBudget, attach a link, or sign.`;
+    const jsonEditor = document.getElementById("json-editor") as HTMLTextAreaElement | null;
+    if (jsonEditor) jsonEditor.value = pretty;
+    resetBudgetState(false);
+    await recompute();
+  } catch {
+    if (findDomainPreset(state.presetId)?.codecName !== req.codec) return;
+    state.handoffBanner = `Opened ${dom.codecName} preset (${dom.sampleName}) from Viewer — edit model JSON, attach a linked record, or sign live in browser.`;
+    renderDynamicRegions();
+  }
+}
+
 /* ---------- Boot ---------- */
 
 applyInitialHandoff();
 mountShell();
-void recompute();
+if (state.pendingExternalSample) {
+  void hydratePendingExternalSample();
+} else {
+  void recompute();
+}

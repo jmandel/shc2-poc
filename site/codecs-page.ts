@@ -603,7 +603,6 @@ ${codecTabs({ name: ext.name, active: "overview", base: "" })}
 <a class="button" href="../../compose/?codec=${esc(ext.name)}">Open in Compose</a>
 <a class="button" href="format/">Wire format</a>
 <a class="button" href="mapping/">FHIR mapping</a>
-<a class="button" href="model.d.ts.txt">model.d.ts</a>
 </p>
 <p class="note">Quick launch any ${TERMS.sample} in the viewer:</p>
 <p class="actions" style="margin-top:var(--space-2)">${quickLaunch}</p>
@@ -840,7 +839,6 @@ ${codecTabs({ name: "cycle-log", active: "overview", base: "" })}
 <a class="button" href="../../compose/?codec=cycle-log">Open in Compose</a>
 <a class="button" href="format/">Wire format</a>
 <a class="button" href="mapping/">FHIR mapping</a>
-<a class="button" href="input-model/">Input model</a>
 </p>
 <dl class="facts">
 <div><dt>Card reference</dt><dd><code>0x00</code> followed by the 32-byte SHA-256 digest of the WebAssembly module (35 bytes total card framing including the 2-byte SHA-256 check)</dd></div>

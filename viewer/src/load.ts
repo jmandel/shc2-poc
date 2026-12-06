@@ -365,6 +365,22 @@ export function createDemoFetch(baseFetch: typeof fetch = fetch): typeof fetch {
         if (matchedPrefix) {
           const relPathWithQuery = urlStr.slice(matchedPrefix.length);
           const relPath = relPathWithQuery.split("?")[0]!;
+          // Browser-minted local demo SHL files live in localStorage — serve directly to avoid a noisy 404.
+          if (method === "GET" && typeof localStorage !== "undefined") {
+            const shlMatch = DEMO_LOCAL_SHL_RE.exec(relPath);
+            if (shlMatch) {
+              const jwe = readLocalDemoShlFromStorage(shlMatch[1]!);
+              if (jwe) {
+                return new Response(jwe, {
+                  status: 200,
+                  headers: {
+                    "Content-Type": "application/jose",
+                    "X-SHC2-Demo-SHL": "localStorage",
+                  },
+                });
+              }
+            }
+          }
           const mapped = new URL(relPathWithQuery, new URL("../", location.href)).href;
           let res: Response;
           try {

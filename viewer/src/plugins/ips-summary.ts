@@ -248,9 +248,31 @@ function parseBundle(bundle: any): IpsModel {
     }
   }
 
-  // Allergies
-  const allergies: AllergyRec[] = resources
-    .filter((r) => r.resourceType === "AllergyIntolerance")
+  // Allergies (separate IPS absent/unknown sentinels from actual recorded allergies)
+  const ABSENT_ALLERGY_CODES = new Set([
+    "no-allergy-info",
+    "no-known-allergies",
+    "no-known-medication-allergies",
+    "no-known-environmental-allergies",
+    "no-known-food-allergies",
+    "716186003", // SNOMED: No known allergy
+    "1631000175102", // SNOMED: Patient not asked
+  ]);
+  const isAbsentAllergy = (r: any): boolean => {
+    const codings: any[] = Array.isArray(r?.code?.coding) ? r.code.coding : [];
+    return codings.some(
+      (c) =>
+        (typeof c?.system === "string" && c.system.includes("absent-unknown-uv-ips")) ||
+        (typeof c?.code === "string" && ABSENT_ALLERGY_CODES.has(c.code)),
+    );
+  };
+  const allergyResources = resources.filter((r) => r.resourceType === "AllergyIntolerance");
+  const absentAllergyRes = allergyResources.find(isAbsentAllergy);
+  if (absentAllergyRes && !emptyReasons["48765-2"]) {
+    emptyReasons["48765-2"] = extractCoded(absentAllergyRes.code, "No information about allergies").display;
+  }
+  const allergies: AllergyRec[] = allergyResources
+    .filter((r) => !isAbsentAllergy(r))
     .map((r) => {
       const reactions = (Array.isArray(r.reaction) ? r.reaction : []).map((rx: any) => {
         const manis = Array.isArray(rx.manifestation) ? rx.manifestation.map((m: any) => extractCoded(m, "").display).filter(Boolean) : [];

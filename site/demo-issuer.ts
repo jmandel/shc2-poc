@@ -230,7 +230,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         key: b64uEncode(shlKey),
         flag: "U",
         exp: 1924905600,
-        label: "Full Longitudinal EHR IPS · 3-Year Labs, Echo/ECG Reports & Care Plan (ML-DSA-65 SHC2)",
+        label: "Full Longitudinal EHR IPS · 3-Year Labs, Echo/ECG Reports & Care Plan",
       };
       const encPayload = callEncode(ipsFullMod, JSON.stringify(baseModel));
       const innerBody = packInnerBody({ codec: { sha256: ipsFull.sha256Bytes }, input: encPayload });
@@ -296,7 +296,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         key: b64uEncode(shlKey),
         flag: "U",
         exp: 1924905600,
-        label: "Full 14-day FreeStyle Libre trace (4,019 readings, ML-DSA-65 SHC2)",
+        label: "Full 14-Day CGM Trace (4,019 readings)",
       };
       const encPayload = callEncode(cgmAgpMod, JSON.stringify(baseModel));
       const innerBody = packInnerBody({ codec: { sha256: cgmAgp.sha256Bytes }, input: encPayload });
@@ -356,7 +356,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         key: b64uEncode(shlKey),
         flag: "U",
         exp: 1924905600,
-        label: "Full PGx Lab Report (ML-DSA-65 SHC2)",
+        label: "Complete PGx Report & Drug-Gene Dosing Guidance",
       };
       const encPayload = callEncode(pgxCpicMod, JSON.stringify(baseModel));
       const innerBody = packInnerBody({ codec: { sha256: pgxCpic.sha256Bytes }, input: encPayload });
@@ -417,7 +417,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         key: b64uEncode(shlKey),
         flag: "U",
         exp: 1924905600,
-        label: "ED Trauma Transfer IPS (hash-listed Health Link · ML-DSA-65 SHC2)",
+        label: "Full ED Trauma Transfer Summary + Labs",
       };
       const encPayload = encodeGenericPayload({ shlink: shlObj });
       const innerBody = packInnerBody({ codec: { id: 1 }, input: encPayload });
