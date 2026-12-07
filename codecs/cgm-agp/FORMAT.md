@@ -21,7 +21,7 @@ Multi-byte fixed integers (`u16`, `u24`, `u32`) are little-endian. Varints use c
 | Wire Field / Dimension | FHIR R4 Source Path | Valid Range | Error on Violation |
 |---|---|---|---|
 | Codec input size | Encoded wire payload | `1..=4096` bytes | `MALFORMED` (empty) / `LIMIT` (`> 4096`) |
-| Reading count (`count`) | `Shc2CgmAgpSensorReading` (`LOINC#99504-3`) entries | `1..=16384` | `MALFORMED` (`0`) / `LIMIT` (`> 16384`) |
+| Reading count (`count`) | `Shc2CgmAgpSensorReading` (`LOINC#99504-3`) entries | `1..=16384` (or `0` in `FLAG_SUMMARY_ONLY` mode) | `MALFORMED` / `LIMIT` (`> 16384`) |
 | Nominal interval (`nominal_interval_min`) | Inferred mode delta between consecutive `Observation.effectiveDateTime` values | `1..=60` minutes | `MALFORMED` |
 | Shared UTC offset (`utc_offset_min`) | Offset suffix of every reading `Observation.effectiveDateTime` | `-12:00..=+14:00` (`-720..=+840` min; `-00:00` rejected) | `MALFORMED` |
 | Glucose value (`g`) | `Observation.valueQuantity.value` (`mg/dL`) | `20..=600` mg/dL | `MALFORMED` |
@@ -85,12 +85,17 @@ Immediately following the string pool section:
    - Bit `4` (`0x10`): `all_nominal_dt` (`1` iff `count >= 2` and every step equals `nominal_step`; invalid when `count <= 1`).
    - Bit `5` (`0x20`): `has_shlink`.
    - Bit `6` (`0x40`): `has_bundle_meta` (`1` iff `identifier` or `timestamp` is present).
-   - Bit `7` (`0x80`): reserved (`0`; non-zero returns `MALFORMED`).
-2. **`nominal_interval_min` (`u8`):** integer `1..=60`. Let `nominal_step = second_prec ? nominal_interval_min * 60 : nominal_interval_min`.
-3. **`utc_offset_enc` (`u16` LE):** `utc_offset_min + 720`, valid range `0..=1560`.
-4. **`count` (ULEB128, up to 5 bytes):** reading count `1..=16384`.
-5. **`t0` (`u32` LE):** first reading's local timestamp ticks since `1970-01-01T00:00` (in minutes if `second_prec == 0`, in seconds if `second_prec == 1`; checked against `MAX_MINUTE_1970` / `MAX_SECOND_1970`).
-6. **`g0` (`u16` LE):** first reading's glucose value in mg/dL (`20..=600`).
+   - Bit `7` (`0x80`): `summary_only` (`0` = readings mode with `1..=16384` readings + deterministic derived summaries; `1` = ATTD 7-metric summary-only mode with `0` readings; requires `damped2 == 0` and `all_nominal_dt == 0`).
+2. **When `summary_only == 0` (readings mode):**
+   - **`nominal_interval_min` (`u8`):** integer `1..=60`. Let `nominal_step = second_prec ? nominal_interval_min * 60 : nominal_interval_min`.
+   - **`utc_offset_enc` (`u16` LE):** `utc_offset_min + 720`, valid range `0..=1560`.
+   - **`count` (ULEB128, up to 5 bytes):** reading count `1..=16384`.
+   - **`t0` (`u32` LE):** first reading's local timestamp ticks since `1970-01-01T00:00` (in minutes if `second_prec == 0`, in seconds if `second_prec == 1`; checked against `MAX_MINUTE_1970` / `MAX_SECOND_1970`).
+   - **`g0` (`u16` LE):** first reading's glucose value in mg/dL (`20..=600`).
+3. **When `summary_only == 1` (ATTD 7-metric summary-only mode, `0` raw readings):**
+   - **`utc_offset_enc` (`u16` LE):** `utc_offset_min + 720`, valid range `0..=1560`.
+   - **`start_tick`, `end_tick` (`2 × u32` LE):** local reporting period endpoints since `1970-01-01T00:00` (minutes if `second_prec == 0`, seconds if `second_prec == 1`; `end_tick >= start_tick`).
+   - **10 ATTD fixed-point metrics (`10 × u16` LE):** `mean_tenths` (`200..=6000`), `very_low_tenths`, `low_tenths`, `target_tenths`, `high_tenths`, `very_high_tenths` (`0..=1000` each), `gmi_tenths` (`0..=1000`), `cv_tenths` (`0..=2000`), `days_of_wear` (`0..=3660`), `active_tenths` (`0..=1000`). No range-coded body follows.
 7. **Optional Bundle Metadata (`has_bundle_meta == 1`):**
    - `bm` (`u8`): bit `0` = `has_id`, bit `1` = `has_id_sys` (requires `has_id`), bit `2` = `has_timestamp`, bits `7..3` = reserved (`0`). At least one of `has_id` or `has_timestamp` must be set.
 8. **Optional Patient (`has_patient == 1`):**

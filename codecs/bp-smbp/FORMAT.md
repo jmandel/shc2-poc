@@ -21,7 +21,8 @@ Multi-bit fields inside the structured bit-stream are packed MSB-first and zero-
 | Wire Field / Dimension | FHIR R4 Source Path | Valid Range | Error on Violation |
 |---|---|---|---|
 | Codec input size | Encoded wire payload | `1..=4096` bytes | `MALFORMED` (empty) / `LIMIT` (`> 4096`) |
-| Reading count (`count`) | `Shc2BpSmbpReading` (`LOINC#85354-9`) entries | `1..=512` | `MALFORMED` (`0`) / `LIMIT` (`> 512`) |
+| Reading count (`count`) | `Shc2BpSmbpReading` (`LOINC#85354-9`) entries | `1..=512` (or `0` in summary-only mode with `1` primary `AverageSMBP`) | `MALFORMED` / `LIMIT` (`> 512`) |
+| Summary measurement count (`num_measurements`) | `AverageSMBP.extension[NumberOfMeasurementsExt]` (summary-only mode) | `1..=65535` | `MALFORMED` |
 | Shared UTC offset (`utc_offset_min`) | Offset suffix of every reading `Observation.effectiveDateTime` | `-12:00..=+14:00` (`-720..=+840` min; `-00:00` rejected) | `MALFORMED` |
 | Systolic BP (`sys`) | `Observation.component[LOINC#8480-6].valueQuantity.value` | `50..=300` mmHg | `MALFORMED` |
 | Diastolic BP (`dia`) | `Observation.component[LOINC#8462-4].valueQuantity.value` | `30..=200` mmHg, strictly `< sys` | `MALFORMED` |
@@ -94,7 +95,7 @@ Each custom `CodeableConcept` escape packs `ncodings` (`3` bits, `0..=4`), `has_
    - `default_arm` (`2` bits: `0` = none, `1` = `left`, `2` = `right`, `3` = `CodeableConcept` escape)
    - `default_posture` (`3` bits: `0` = none, `1` = `sitting`, `2` = `standing`, `3` = `supine`, `4..=6` = reserved/`MALFORMED`, `7` = `CodeableConcept` escape)
    - `default_cuff` (`3` bits: `0` = none, `1` = `pediatric`, `2` = `small`, `3` = `standard`, `4` = `large`, `5` = `xl`, `6` = reserved/`MALFORMED`, `7` = `CodeableConcept` escape)
-   - `hr_mode` (`2` bits: `0` = no readings have HR, `1` = all readings have HR, `2` = mixed HR presence, `3` = reserved/`MALFORMED`)
+   - `hr_mode` (`2` bits: `0` = no readings have HR, `1` = all readings have HR, `2` = mixed HR presence, `3` = **summary-only mode** — zero raw readings; encodes one primary CardX `AverageSMBP` summary with zero overhead on readings-mode cards)
    - `any_arm` (`1` bit: at least one reading differs from `default_arm`)
    - `any_posture` (`1` bit: at least one reading differs from `default_posture`)
    - `any_cuff` (`1` bit: at least one reading differs from `default_cuff`)
@@ -116,7 +117,18 @@ Each custom `CodeableConcept` escape packs `ncodings` (`3` bits, `0..=4`), `has_
    - If `has_exp == 1`: `exp` (ULEB128, `<= 9007199254740991`)
    - If `has_flag == 1`: `flag_kind` (`2` bits: `0` = `"L"`, `1` = `"P"`, `2` = `"LP"`, `3` = custom string in `strpool`)
 
-### 4.2 Readings Section & Bounded Rice Coding
+### 4.2 Summary-Only Section (`hr_mode == 3`)
+
+When `hr_mode == 3`, all default/override flags (`default_arm`, `default_posture`, `default_cuff`, `any_arm`, `any_posture`, `any_cuff`, `any_irreg`, `any_notes`) MUST be `0` (otherwise `MALFORMED`), no readings or override sections follow, and the bit-stream carries one primary CardX `AverageSMBP` (`LOINC#96607-7`) summary:
+
+1. `start_min` (`27` bits, `0..=68374079` local minutes since `1970-01-01T00:00`)
+2. `end_delta` (`ULEB128`, `end_min - start_min`, `start_min + end_delta <= 68374079`)
+3. `num_measurements_minus_1` (`ULEB128`, `0..=65534` -> `num_measurements = 1..=65535`)
+4. `avg_sys - 50` (`8` bits, `0..=250`)
+5. `avg_dia - 30` (`8` bits, `0..=170`, must satisfy `avg_dia < avg_sys`)
+6. `has_avg_hr` (`1` bit); if `1`, `avg_hr - 30` (`8` bits, `0..=220`)
+
+### 4.3 Readings Section & Bounded Rice Coding (`hr_mode ∈ 0..=2`)
 
 **Bounded Rice(`k`) coding** with escape threshold `Q_ESC = 15`:
 - For `q = val >> k < 15`: emit `q` `1`-bits, one `0`-bit, and `k` low bits `val & ((1 << k) - 1)` MSB-first.

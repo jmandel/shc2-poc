@@ -510,13 +510,13 @@
           "$ref": "#/$defs/Shc2CiedImplantCodeableConcept"
         },
         "property": {
-          "title": "Exactly 3 closed device properties: implant date (`MDC#720901`), implant site (`SCT#363698007`), and MRI safety status (`cied-implant#mri-safety-status`)",
-          "description": "Exactly 3 closed device properties: implant date (`MDC#720901`), implant site (`SCT#363698007`), and MRI safety status (`cied-implant#mri-safety-status`).",
+          "title": "Closed device properties (`1..=3`): optional implant date (`MDC#720901`), optional implant site (`SCT#363698007`), and required MRI safety status (`cied-implant#mri-safety-status`)",
+          "description": "Closed device properties (`1..=3`): optional implant date (`MDC#720901`), optional implant site (`SCT#363698007`), and required MRI safety status (`cied-implant#mri-safety-status`).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Shc2CiedImplantDeviceProperty"
           },
-          "minItems": 3,
+          "minItems": 1,
           "maxItems": 3
         },
         "patient": {
@@ -649,13 +649,13 @@
           "$ref": "#/$defs/Shc2CiedImplantCodeableConcept"
         },
         "property": {
-          "title": "Closed lead properties (`3..=4`): chamber (`MDC#720966`), lead status (`MDC#720970`), implant date (`MDC#720964`), and optional polarity (`MDC#720965`)",
-          "description": "Closed lead properties (`3..=4`): chamber (`MDC#720966`), lead status (`MDC#720970`), implant date (`MDC#720964`), and optional polarity (`MDC#720965`).",
+          "title": "Closed lead properties (`1..=4`): optional chamber (`MDC#720966`), required lead status (`MDC#720970`), optional implant date (`MDC#720964`), and optional polarity (`MDC#720965`)",
+          "description": "Closed lead properties (`1..=4`): optional chamber (`MDC#720966`), required lead status (`MDC#720970`), optional implant date (`MDC#720964`), and optional polarity (`MDC#720965`).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Shc2CiedImplantDeviceProperty"
           },
-          "minItems": 3,
+          "minItems": 1,
           "maxItems": 4
         },
         "patient": {
@@ -833,8 +833,8 @@
           "$ref": "#/$defs/Shc2CiedImplantReference"
         },
         "effectiveDateTime": {
-          "title": "Observation effective date (`YYYY-MM-DD`, matching interrogation date or generator implant date)",
-          "description": "Observation effective date (`YYYY-MM-DD`, matching interrogation date or generator implant date).",
+          "title": "Optional observation effective date (`YYYY-MM-DD`, present iff interrogation date or generator implant date is set)",
+          "description": "Optional observation effective date (`YYYY-MM-DD`, present iff interrogation date or generator implant date is set).",
           "$ref": "#/$defs/IsoDate"
         },
         "performer": {
@@ -884,7 +884,6 @@
         "category",
         "code",
         "subject",
-        "effectiveDateTime",
         "valueCodeableConcept",
         "device"
       ],
@@ -978,8 +977,8 @@
           "$ref": "#/$defs/Shc2CiedImplantReference"
         },
         "effectiveDateTime": {
-          "title": "Observation effective date (`YYYY-MM-DD`)",
-          "description": "Observation effective date (`YYYY-MM-DD`).",
+          "title": "Optional observation effective date (`YYYY-MM-DD`, present iff interrogation date or generator implant date is set)",
+          "description": "Optional observation effective date (`YYYY-MM-DD`, present iff interrogation date or generator implant date is set).",
           "$ref": "#/$defs/IsoDate"
         },
         "performer": {
@@ -1009,7 +1008,6 @@
         "category",
         "code",
         "subject",
-        "effectiveDateTime",
         "valueBoolean",
         "device"
       ],
@@ -1056,8 +1054,8 @@
           "maxItems": 1
         },
         "gender": {
-          "title": "Required patient administrative gender (`http://hl7.org/fhir/administrative-gender`)",
-          "description": "Required patient administrative gender (`http://hl7.org/fhir/administrative-gender`).",
+          "title": "Optional patient administrative gender (`http://hl7.org/fhir/administrative-gender`; optional in US Core 8.0.0 Patient)",
+          "description": "Optional patient administrative gender (`http://hl7.org/fhir/administrative-gender`; optional in US Core 8.0.0 Patient).",
           "$ref": "#/$defs/AdministrativeGender"
         },
         "birthDate": {
@@ -1070,7 +1068,6 @@
         "resourceType",
         "identifier",
         "name",
-        "gender",
         "birthDate"
       ],
       "additionalProperties": false
@@ -1324,8 +1321,8 @@
           "$ref": "#/$defs/Shc2CiedImplantReference"
         },
         "effectiveDateTime": {
-          "title": "Observation effective date (`YYYY-MM-DD`)",
-          "description": "Observation effective date (`YYYY-MM-DD`).",
+          "title": "Optional observation effective date (`YYYY-MM-DD`, present iff interrogation date or generator implant date is set)",
+          "description": "Optional observation effective date (`YYYY-MM-DD`, present iff interrogation date or generator implant date is set).",
           "$ref": "#/$defs/IsoDate"
         },
         "performer": {
@@ -1365,7 +1362,6 @@
         "category",
         "code",
         "subject",
-        "effectiveDateTime",
         "valueCodeableConcept",
         "device",
         "component"

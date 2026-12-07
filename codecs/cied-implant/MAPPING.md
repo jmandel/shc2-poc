@@ -21,8 +21,8 @@ Resources are emitted in strict sequential order:
 
 | Order | Resource | Closed Profile | Presence | Notes |
 |---|---|---|---|---|
-| `resource:0` | `Patient` | `shc2-cied-implant-patient` (US Core Patient derivative) | `1..1` | Required `identifier` (`system` + `value`), `name` (`family` + `1..4` `given`), `gender`, `birthDate` |
-| `resource:1` | `Device` (Generator) | `shc2-cied-implant-generator` (US Core Implantable Device derivative) | `1..1` | `status: "active"`, SNOMED `device-kind` type, optional UDI/US Core fields, optional `owner`, 3 properties (implant date, implant site, MRI safety) |
+| `resource:0` | `Patient` | `shc2-cied-implant-patient` (US Core 8.0.0 Patient derivative) | `1..1` | Required `identifier` (`system` + `value`), `name` (`family` + `1..4` `given`), `birthDate`; optional `gender` (`0..1`) |
+| `resource:1` | `Device` (Generator) | `shc2-cied-implant-generator` (US Core Implantable Device derivative) | `1..1` | `status: "active"`, SNOMED `device-kind` type, optional UDI/US Core fields, optional `owner`, `1..3` properties (optional implant date, optional implant site, required MRI safety) |
 | `resource:2..` | `Device` (Leads) | `shc2-cied-implant-lead` (US Core Implantable Device derivative) | `0..6` | `status: "active"` + `parent: resource:1` for connected leads; `status: "inactive"` without `parent` for abandoned/capped/extracted leads; `status: "unknown"` otherwise |
 | Next | `Organization` | `shc2-cied-implant-organization` (US Core Organization derivative) | `0..1` | `active: true`, implanting center `name`; referenced by `Generator.owner` |
 | Next | `Practitioner` | `shc2-cied-implant-practitioner` | `0..1` | Electrophysiologist `name[0].text` + optional work phone; referenced by every `Observation.performer` |
@@ -39,7 +39,7 @@ Optional `Bundle.identifier` (`system?`, `value`) and `Bundle.timestamp` (FHIR R
 - `meta.profile`: `["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-patient"]` (derived from `us-core-patient`)
 - `identifier`: `[{"system": "<uri>", "value": "<id>"}]` (required by US Core Patient)
 - `name`: `[{"family": "<family>", "given": ["<g1>", ...]}]` (`1..=4` given names)
-- `gender`: `"male" | "female" | "other" | "unknown"` (required by US Core Patient)
+- `gender`: optional `"male" | "female" | "other" | "unknown"` (`0..1`, US Core 8.0.0 Patient — omitted cleanly without synthetic placeholders when absent in source)
 - `birthDate`: `"YYYY-MM-DD"` (`1900-01-01..=2155-12-31`)
 
 ### 2.2 Pulse Generator `Device` (`resource:1`)
@@ -56,10 +56,10 @@ Optional `Bundle.identifier` (`system?`, `value`) and `Bundle.timestamp` (FHIR R
   - Leadless pacemaker: `1204291003` (*Leadless implantable cardiac pacemaker*)
   - S-ICD: `1236894001` (*Subcutaneous implantable cardioverter defibrillator*)
   - ILR: `470646006` (*Implantable cardiac monitor*)
-- `property[]` (exactly 3 entries):
-  1. Implant date: `MDC#720901` (`MDC_IDC_DEV_IMPLANT_DT`), `valueCode: [{"text":"YYYY-MM-DD"}]`
-  2. Implant site: `SCT#363698007` (*Finding site*), dual coding of SNOMED body structure (`78904004` *Chest wall structure*, `818983003` *Abdomen*, `53085002` *Right cardiac ventricular structure*) + `cied-implant#site-*` pocket qualifier, or custom `CodeableConcept` verbatim
-  3. MRI safety status: `cied-implant#mri-safety-status`, `valueCode` matching the MRI Safety Observation (`cied-implant#mr-conditional`, `#mr-unsafe`, `#mr-safe`, `#mri-safety-unknown`, or custom `CodeableConcept` verbatim)
+- `property[]` (`1..3` entries):
+  1. *(optional)* Implant date: `MDC#720901` (`MDC_IDC_DEV_IMPLANT_DT`), `valueCode: [{"text":"YYYY-MM-DD"}]`
+  2. *(optional)* Implant site: `SCT#363698007` (*Finding site*), dual coding of SNOMED body structure (`78904004` *Chest wall structure*, `818983003` *Abdomen*, `53085002` *Right cardiac ventricular structure*) + `cied-implant#site-*` pocket qualifier, or custom `CodeableConcept` verbatim
+  3. *(required)* MRI safety status: `cied-implant#mri-safety-status`, `valueCode` matching the MRI Safety Observation (`cied-implant#mr-conditional`, `#mr-unsafe`, `#mr-safe`, `#mri-safety-unknown`, or custom `CodeableConcept` verbatim)
 
 ### 2.3 Lead `Device` (`resource:2..`)
 
@@ -69,15 +69,15 @@ Optional `Bundle.identifier` (`system?`, `value`) and `Bundle.timestamp` (FHIR R
 - Required fields: `manufacturer`, `serialNumber`, `modelNumber`, `patient: {"reference":"resource:0"}`
 - `parent`: `{"reference":"resource:1"}` (required iff `status == "active"`; forbidden otherwise)
 - `type`: `SCT#360129009` (*Cardiac pacemaker lead*) for pacing-sensing, `SCT#705939002` (*Internal defibrillator electrode*) for defibrillation, dual `[SCT#360129009, cied-implant#lead-function-sensing-only]` for sensing-only, or custom `CodeableConcept` verbatim
-- `property[]` (3 or 4 entries):
-  1. Chamber: `MDC#720966` (`MDC_IDC_LEAD_LOCATION`) -> `MDC#753859` (RA), `MDC#753860` (RV), `MDC#753858` (LV), `cied-implant#chamber-his-bundle`, `#chamber-lbbap`, `#chamber-subcutaneous`, or custom `CodeableConcept`
-  2. Lead status: `MDC#720970` (`MDC_IDC_LEAD_CONNECTION_STATUS`) -> `MDC#753985` (Connected), `MDC#753986` (Abandoned), `cied-implant#lead-status-capped`, `#lead-status-extracted`, `#lead-status-unknown`, or custom `CodeableConcept`
-  3. Implant date: `MDC#720964` (`MDC_IDC_LEAD_IMPLANT_DT`) -> `[{"text":"YYYY-MM-DD"}]`
-  4. Optional polarity: `MDC#720965` (`MDC_IDC_LEAD_POLARITY_TYPE`) -> `MDC#753794` (bipolar), `MDC#753793` (unipolar), `cied-implant#polarity-integrated-bipolar`, `MDC#753796` (quadripolar), or custom `CodeableConcept`
+- `property[]` (`1..4` entries):
+  1. *(optional)* Chamber: `MDC#720966` (`MDC_IDC_LEAD_LOCATION`) -> `MDC#753859` (RA), `MDC#753860` (RV), `MDC#753858` (LV), `cied-implant#chamber-his-bundle`, `#chamber-lbbap`, `#chamber-subcutaneous`, or custom `CodeableConcept`
+  2. *(required)* Lead status: `MDC#720970` (`MDC_IDC_LEAD_CONNECTION_STATUS`) -> `MDC#753985` (Connected), `MDC#753986` (Abandoned), `cied-implant#lead-status-capped`, `#lead-status-extracted`, `#lead-status-unknown`, or custom `CodeableConcept`
+  3. *(optional)* Implant date: `MDC#720964` (`MDC_IDC_LEAD_IMPLANT_DT`) -> `[{"text":"YYYY-MM-DD"}]`
+  4. *(optional)* Polarity: `MDC#720965` (`MDC_IDC_LEAD_POLARITY_TYPE`) -> `MDC#753794` (bipolar), `MDC#753793` (unipolar), `cied-implant#polarity-integrated-bipolar`, `MDC#753796` (quadripolar), or custom `CodeableConcept`
 
 ### 2.4 Clinical `Observation` Resources
 
-All `Observation` resources set `status: "final"`, `subject: {"reference":"resource:0"}`, `effectiveDateTime` (`interrogation.date` if Battery Observation is present, else `generator.implantDate`), `performer: [{"reference":"resource:<pracIdx>"}]` iff a `Practitioner` entry is present, and `device`.
+All `Observation` resources set `status: "final"`, `subject: {"reference":"resource:0"}`, `performer: [{"reference":"resource:<pracIdx>"}]` iff a `Practitioner` entry is present, and `device`. `effectiveDateTime` is required on Battery & Lead Measurements (`interrogation.date`) and optional on MRI Safety, Settings, and Pacemaker Dependence (`interrogation.date` if Battery Observation is present, else `generator.implantDate` if set, else omitted).
 
 - **MRI Safety (`cied-implant#mri-safety-status`):** `valueCodeableConcept` (`#mr-conditional`, `#mr-unsafe`, `#mr-safe`, `#mri-safety-unknown`, or custom), optional `note`, and optional `component[]` for `#mri-max-static-field` (UCUM `T`), `#mri-whole-body-allowed` (`valueBoolean`), `#mri-max-whole-body-sar` (UCUM `W/kg`), `#mri-mode-required` (`valueBoolean`), and `#mri-abandoned-leads-present` (`valueBoolean`).
 - **Programmed Settings (`MDC#730752` `MDC_IDC_SET_BRADY_MODE`):** `valueCodeableConcept` (`MDC_IDC_ENUM_BRADY_MODE_*` for `DDD`/`DDDR`/`VVI`/`VVIR`/`AAI`/`AAIR`/`DDI`/`VOO`/`DOO`/`ODO`, `cied-implant#pacing-mode-crt-ddd`/`#pacing-mode-crt-dddr`, or custom); `component[]` with `MDC#730880` (`MDC_IDC_SET_BRADY_LOWRATE`, `/min`), optional `MDC#731136` (`MDC_IDC_SET_BRADY_MAX_TRACKING_RATE`, `/min`), `MDC#731200` (`MDC_IDC_SET_BRADY_MAX_SENSOR_RATE`, `/min`), `cied-implant#vt-detection-zone-rate` (`/min`), `cied-implant#vf-detection-zone-rate` (`/min`), and `MDC#729472` (`MDC_IDC_SET_MAGNET_RESP`, `cied-implant#magnet-*` or custom).
@@ -94,7 +94,7 @@ All `Observation` resources set `status: "final"`, `subject: {"reference":"resou
 | SHC2 CIED Supplemental CS | `https://lab.smarthealth.cards/CodeSystem/cied-implant` | MRI safety status & conditions, pacemaker dependence, tachycardia rate zones, CRT pacing modes, magnet response, pocket site qualifiers, supplemental chambers/statuses/polarities, lead measurement panel discriminators |
 | Observation Category | `http://terminology.hl7.org/CodeSystem/observation-category` | `procedure`, `exam` |
 | UCUM | `http://unitsofmeasure.org` | `T`, `W/kg`, `/min`, `%`, `a`, `1`, `Ohm`, `V`, `mV` |
-| US Core STU7 (`hl7.fhir.us.core#7.0.0`) | `http://hl7.org/fhir/us/core/StructureDefinition/us-core-*` | Base profiles for `Shc2CiedImplantPatient`, `Shc2CiedImplantGenerator`, `Shc2CiedImplantLead`, and `Shc2CiedImplantOrganization` |
+| US Core STU8 (`hl7.fhir.us.core#8.0.0`) | `http://hl7.org/fhir/us/core/StructureDefinition/us-core-*` | Base profiles for `Shc2CiedImplantPatient` (`gender 0..1`), `Shc2CiedImplantGenerator`, `Shc2CiedImplantLead`, and `Shc2CiedImplantOrganization` |
 
 ## 4. Derived-Artifact Provenance
 

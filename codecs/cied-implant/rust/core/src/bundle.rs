@@ -492,7 +492,7 @@ fn emit_obs_head<M: Mem>(
     code: &[u8],
     code_disp: &[u8],
     code_text: &[u8],
-    effective_days: u32,
+    effective_days: Option<u32>,
     prac_idx: Option<u32>,
 ) {
     emit_entry_start(m, out, idx, b"Observation", profile);
@@ -505,9 +505,12 @@ fn emit_obs_head<M: Mem>(
     out.ws(m, category_disp);
     out.ws(m, b"\"}]}],\"code\":");
     write_single_coding_cc(m, out, code_sys, code, code_disp, Some(code_text));
-    out.ws(m, b",\"subject\":{\"reference\":\"resource:0\"},\"effectiveDateTime\":\"");
-    write_iso_date_days(m, out, effective_days);
-    out.wb(m, b'"');
+    out.ws(m, b",\"subject\":{\"reference\":\"resource:0\"}");
+    if let Some(d) = effective_days {
+        out.ws(m, b",\"effectiveDateTime\":\"");
+        write_iso_date_days(m, out, d);
+        out.wb(m, b'"');
+    }
     if let Some(pidx) = prac_idx {
         out.ws(m, b",\"performer\":[{\"reference\":\"resource:");
         out.wu(m, pidx as u64);
@@ -687,15 +690,19 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &CiedModel) {
         }
         out.wjstr(m, model.text.slice_ref(at(&model.patient.given, i)));
     }
-    let gs: &[u8] = match model.patient.gender {
-        0 => b"male",
-        1 => b"female",
-        2 => b"other",
-        _ => b"unknown",
-    };
-    out.ws(m, b"]}],\"gender\":\"");
-    out.ws(m, gs);
-    out.ws(m, b"\",\"birthDate\":\"");
+    out.ws(m, b"]}]");
+    if model.patient.has_gender {
+        let gs: &[u8] = match model.patient.gender {
+            0 => b"male",
+            1 => b"female",
+            2 => b"other",
+            _ => b"unknown",
+        };
+        out.ws(m, b",\"gender\":\"");
+        out.ws(m, gs);
+        out.wb(m, b'"');
+    }
+    out.ws(m, b",\"birthDate\":\"");
     write_iso_date_days(m, out, model.patient.birth_days);
     out.ws(m, b"\"}}");
 
@@ -719,45 +726,61 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &CiedModel) {
         let (dt_code, dt_disp, dt_text) = device_type_snomed(g.device_type);
         write_single_coding_cc(m, out, SYS_SNOMED, dt_code, dt_disp, Some(dt_text));
     }
-    // Generator properties: implantDate, implantSite, mriSafety
-    out.ws(m, b",\"property\":[{\"type\":");
-    write_single_coding_cc(
-        m,
-        out,
-        SYS_MDC,
-        b"720901",
-        b"MDC_IDC_DEV_IMPLANT_DT",
-        Some(b"Implant date"),
-    );
-    out.ws(m, b",\"valueCode\":[{\"text\":\"");
-    write_iso_date_days(m, out, g.implant_days);
-    out.ws(m, b"\"}]},{\"type\":");
-    write_single_coding_cc(
-        m,
-        out,
-        SYS_SNOMED,
-        b"363698007",
-        b"Finding site",
-        Some(b"Implant site"),
-    );
-    out.ws(m, b",\"valueCode\":[");
-    if g.implant_site == IMPLANT_SITE_CUSTOM {
-        write_custom_cc(m, out, &model.text, &model.codings, g.implant_site_cc);
-    } else {
-        let (sct_code, sct_disp, cied_code, cied_disp) = implant_site_info(g.implant_site);
-        write_dual_coding_cc(
+    // Generator properties: optional implantDate, optional implantSite, required mriSafety
+    out.ws(m, b",\"property\":[");
+    let mut gp_comma = false;
+    if g.has_implant_date {
+        out.ws(m, b"{\"type\":");
+        write_single_coding_cc(
+            m,
+            out,
+            SYS_MDC,
+            b"720901",
+            b"MDC_IDC_DEV_IMPLANT_DT",
+            Some(b"Implant date"),
+        );
+        out.ws(m, b",\"valueCode\":[{\"text\":\"");
+        write_iso_date_days(m, out, g.implant_days);
+        out.ws(m, b"\"}]}");
+        gp_comma = true;
+    }
+    if g.has_implant_site {
+        if gp_comma {
+            out.wb(m, b',');
+        }
+        out.ws(m, b"{\"type\":");
+        write_single_coding_cc(
             m,
             out,
             SYS_SNOMED,
-            sct_code,
-            sct_disp,
-            SYS_CIED,
-            cied_code,
-            cied_disp,
-            Some(cied_disp),
+            b"363698007",
+            b"Finding site",
+            Some(b"Implant site"),
         );
+        out.ws(m, b",\"valueCode\":[");
+        if g.implant_site == IMPLANT_SITE_CUSTOM {
+            write_custom_cc(m, out, &model.text, &model.codings, g.implant_site_cc);
+        } else {
+            let (sct_code, sct_disp, cied_code, cied_disp) = implant_site_info(g.implant_site);
+            write_dual_coding_cc(
+                m,
+                out,
+                SYS_SNOMED,
+                sct_code,
+                sct_disp,
+                SYS_CIED,
+                cied_code,
+                cied_disp,
+                Some(cied_disp),
+            );
+        }
+        out.ws(m, b"]}");
+        gp_comma = true;
     }
-    out.ws(m, b"]},{\"type\":");
+    if gp_comma {
+        out.wb(m, b',');
+    }
+    out.ws(m, b"{\"type\":");
     write_single_coding_cc(
         m,
         out,
@@ -836,18 +859,27 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &CiedModel) {
                     ),
                 }
             }
-            out.ws(m, b",\"property\":[{\"type\":");
-            write_single_coding_cc(
-                m,
-                out,
-                SYS_MDC,
-                b"720966",
-                b"MDC_IDC_LEAD_LOCATION",
-                Some(b"Chamber"),
-            );
-            out.ws(m, b",\"valueCode\":[");
-            write_chamber_cc(m, out, model, l.chamber, l.chamber_cc);
-            out.ws(m, b"]},{\"type\":");
+            out.ws(m, b",\"property\":[");
+            let mut lp_comma = false;
+            if l.has_chamber {
+                out.ws(m, b"{\"type\":");
+                write_single_coding_cc(
+                    m,
+                    out,
+                    SYS_MDC,
+                    b"720966",
+                    b"MDC_IDC_LEAD_LOCATION",
+                    Some(b"Chamber"),
+                );
+                out.ws(m, b",\"valueCode\":[");
+                write_chamber_cc(m, out, model, l.chamber, l.chamber_cc);
+                out.ws(m, b"]}");
+                lp_comma = true;
+            }
+            if lp_comma {
+                out.wb(m, b',');
+            }
+            out.ws(m, b"{\"type\":");
             write_single_coding_cc(
                 m,
                 out,
@@ -858,18 +890,21 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &CiedModel) {
             );
             out.ws(m, b",\"valueCode\":[");
             write_lead_status_cc(m, out, model, l.status, l.status_cc);
-            out.ws(m, b"]},{\"type\":");
-            write_single_coding_cc(
-                m,
-                out,
-                SYS_MDC,
-                b"720964",
-                b"MDC_IDC_LEAD_IMPLANT_DT",
-                Some(b"Implant date"),
-            );
-            out.ws(m, b",\"valueCode\":[{\"text\":\"");
-            write_iso_date_days(m, out, l.implant_days);
-            out.ws(m, b"\"}]}");
+            out.ws(m, b"]}");
+            if l.has_implant_date {
+                out.ws(m, b",{\"type\":");
+                write_single_coding_cc(
+                    m,
+                    out,
+                    SYS_MDC,
+                    b"720964",
+                    b"MDC_IDC_LEAD_IMPLANT_DT",
+                    Some(b"Implant date"),
+                );
+                out.ws(m, b",\"valueCode\":[{\"text\":\"");
+                write_iso_date_days(m, out, l.implant_days);
+                out.ws(m, b"\"}]}");
+            }
             if l.polarity != POLARITY_NONE {
                 out.ws(m, b",{\"type\":");
                 write_single_coding_cc(
@@ -917,10 +952,12 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &CiedModel) {
         idx += 1;
     }
 
-    let eff_days = if model.interrogation.present {
-        model.interrogation.date_days
+    let eff_days: Option<u32> = if model.interrogation.present {
+        Some(model.interrogation.date_days)
+    } else if g.has_implant_date {
+        Some(g.implant_days)
     } else {
-        g.implant_days
+        None
     };
 
     // MRI Safety Observation (always emitted)
@@ -1179,7 +1216,7 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &CiedModel) {
             b"721280",
             b"MDC_IDC_MSMT_BATTERY_STATUS",
             b"CIED Battery Status and Interrogation Summary",
-            ig.date_days,
+            Some(ig.date_days),
             prac_idx,
         );
         out.ws(m, b",\"valueCodeableConcept\":");
@@ -1264,7 +1301,8 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &CiedModel) {
                 let mut dev_idx = 1u32;
                 for j in 0..model.nleads as usize {
                     if let Some(l) = model.leads.get(j) {
-                        if l.status == LEAD_STATUS_ACTIVE
+                        if l.has_chamber
+                            && l.status == LEAD_STATUS_ACTIVE
                             && chambers_equal(
                                 &model.text,
                                 &model.codings,
@@ -1290,7 +1328,7 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &CiedModel) {
                     b"lead-channel-measurements",
                     b"Lead channel electrical measurements",
                     b"Lead channel electrical measurements",
-                    ig.date_days,
+                    Some(ig.date_days),
                     prac_idx,
                 );
                 out.ws(m, b",\"bodySite\":");

@@ -13,6 +13,7 @@ Alias: $COND-VER        = http://terminology.hl7.org/CodeSystem/condition-ver-st
 Alias: $OBS-CAT         = http://terminology.hl7.org/CodeSystem/observation-category
 Alias: $V2-0074         = http://terminology.hl7.org/CodeSystem/v2-0074
 Alias: $PED-VAR-STATUS  = https://lab.smarthealth.cards/CodeSystem/pedigree-variant-status
+Alias: $GEN-Variant     = http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/variant
 
 // ---------------------------------------------------------------------------
 // Local CodeSystem for pedigree-specific variant segregation statuses

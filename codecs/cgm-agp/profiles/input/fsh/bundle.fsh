@@ -23,6 +23,11 @@ Description: "Every internal Reference.reference must resolve to an entry in thi
 Severity: #error
 Expression: "entry.resource.descendants().ofType(Reference).reference.all($this in %resource.entry.fullUrl or %resource.entry.where(resource.id.exists() and ($this = resource.type().name + '/' + resource.id)).exists())"
 
+Invariant: shc2-cgm-bdl-readings-or-summary
+Description: "Bundle must contain either at least 1 CGM sensor reading (LOINC 99504-3) or all 7 ATTD CGM summary Observations (LOINC 107931-8, 97507-8, 106793-3, 97506-0, 104638-2, 104636-6, 104637-4)"
+Severity: #error
+Expression: "entry.resource.ofType(Observation).where(code.coding.code = '99504-3').exists() or (entry.resource.ofType(Observation).where(code.coding.code = '107931-8').exists() and entry.resource.ofType(Observation).where(code.coding.code = '97507-8').exists() and entry.resource.ofType(Observation).where(code.coding.code = '106793-3').exists() and entry.resource.ofType(Observation).where(code.coding.code = '97506-0').exists() and entry.resource.ofType(Observation).where(code.coding.code = '104638-2').exists() and entry.resource.ofType(Observation).where(code.coding.code = '104636-6').exists() and entry.resource.ofType(Observation).where(code.coding.code = '104637-4').exists())"
+
 // ---------------------------------------------------------------------------
 // Closed Collection Bundle
 // ---------------------------------------------------------------------------
@@ -30,11 +35,12 @@ Profile: Shc2CgmAgpBundle
 Parent: Bundle
 Id: shc2-cgm-agp-bundle
 Title: "SHC2 CGM/AGP Closed Collection Bundle"
-Description: "Strictly closed FHIR R4 collection Bundle profile derived from HL7 CGM IG 1.0.0 resource profiles guaranteeing zero clinicalUnmapped projection through cgm-agp."
+Description: "Strictly closed FHIR R4 collection Bundle profile derived from HL7 CGM IG 1.0.0 resource profiles guaranteeing zero clinicalUnmapped projection through cgm-agp (supports both readings + derived summaries and ATTD 7-metric summary-only cards)."
 * obeys shc2-cgm-bdl-unique-fullurl
 * obeys shc2-cgm-bdl-no-contained
 * obeys shc2-cgm-bdl-no-ext
 * obeys shc2-cgm-bdl-refs-resolve
+* obeys shc2-cgm-bdl-readings-or-summary
 * implicitRules 0..0
 * language 0..0
 * meta 0..1
@@ -77,7 +83,7 @@ Description: "Strictly closed FHIR R4 collection Bundle profile derived from HL7
     cv 0..1 and
     daysOfWear 0..1 and
     sensorActivePercentage 0..1 and
-    cgmReading 1..16384
+    cgmReading 0..16384
 
 * entry[patient].resource only Shc2CgmAgpPatient
 * entry[device].resource only Shc2CgmAgpDevice

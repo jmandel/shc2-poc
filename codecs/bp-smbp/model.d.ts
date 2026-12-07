@@ -87,9 +87,9 @@ export interface Shc2BpSmbpCardContents {
  * - `Patient` (`Shc2BpSmbpPatient`): exactly `1`
  * - `Device` (`Shc2BpSmbpDevice`): `0..1`
  * - `Goal` (`Shc2BpSmbpGoal`): `0..1`
- * - `Observation` BP reading (`Shc2BpSmbpReading`, `LOINC#85354-9`): `1..=512`
- * - `Observation` standalone paired heart rate (`Shc2BpSmbpHeartRate`, `LOINC#8867-4`): `0..=512`
- * - `Observation` derived average BP (`Shc2BpSmbpAverage`, `LOINC#96607-7`): `0..=4`
+ * - `Observation` BP reading (`Shc2BpSmbpReading`, `LOINC#85354-9`): `0..=512` (when `0`, summary-only mode requires exactly `1` primary `Shc2BpSmbpAverage` without `codec-derived` tag and `0` standalone heart rates)
+ * - `Observation` standalone paired heart rate (`Shc2BpSmbpHeartRate`, `LOINC#8867-4`): `0..=512` (readings mode only)
+ * - `Observation` average BP (`Shc2BpSmbpAverage`, `LOINC#96607-7`): `0..=4` (`codec-derived` in readings mode; `1` primary without `codec-derived` tag in summary-only mode)
  * - `Observation` derived ACC/AHA 2017 category (`Shc2BpSmbpCategory`): `0..1`
  *
  * Cross-field rules:
@@ -660,10 +660,10 @@ export interface Shc2BpSmbpNumberOfMeasurementsExt {
   /** Always `"http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt"`. */
   url: "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt";
   /**
-   * Exact integer count of primary BP readings averaged (`1..=512`).
+   * Exact integer count of primary BP readings averaged (`1..=512` in readings mode; `1..=65535` in summary-only mode).
    * @integer
    * @minimum 1
-   * @maximum 512
+   * @maximum 65535
    */
   valueInteger: number;
 }

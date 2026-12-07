@@ -72,13 +72,13 @@
           ],
           "rules": "closed"
         },
-        "min": 2
+        "min": 1
       },
       {
         "id": "Group.extension:recordedDate",
         "path": "Group.extension",
         "sliceName": "recordedDate",
-        "min": 1,
+        "min": 0,
         "max": "1",
         "type": [
           {

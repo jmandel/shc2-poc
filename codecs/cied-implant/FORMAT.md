@@ -84,7 +84,8 @@ Optional US Core `Device` extras (packed identically for Generator and each Lead
 | `has_bundle_timestamp` | `1` | If `1`, pulls FHIR `instant` string from pool |
 | `ngiven_minus_1` | `2` | `0..=3` → `1..=4` given names |
 | `birth_days` | `17` | `0..=93501` |
-| `gender` | `2` | `0`=`male`, `1`=`female`, `2`=`other`, `3`=`unknown` |
+| `has_gender` | `1` | `1` iff `Patient.gender` is present |
+| `gender` *(if `has_gender == 1`)* | `2` | `0`=`male`, `1`=`female`, `2`=`other`, `3`=`unknown` |
 
 ### 4.2 Pulse Generator
 
@@ -92,13 +93,15 @@ Optional US Core `Device` extras (packed identically for Generator and each Lead
 |---|---:|---|
 | `device_type` | `3` | `0`=`pacemaker`, `1`=`icd`, `2`=`crt-d`, `3`=`crt-p`, `4`=`leadless-pacemaker`, `5`=`s-icd`, `6`=`ilr`, `7`=`CodeableConcept` escape |
 | `mfr_code` | `3` | `0`=`Medtronic`, `1`=`Abbott`, `2`=`Boston Scientific`, `3`=`Biotronik`, `4`=`MicroPort`, `5`=custom in pool (`6..=7` invalid) |
-| `implant_days` | `17` | `0..=93501` |
-| `implant_site` | `3` | `0`=`left-pectoral`, `1`=`right-pectoral`, `2`=`abdominal`, `3`=`left-midaxillary`, `4`=`intracardiac-rv`, `7`=`CodeableConcept` escape (`5..=6` invalid) |
+| `has_implant_date` | `1` | `1` iff generator `implantDate` (`MDC#720901`) is present |
+| `implant_days` *(if `has_implant_date == 1`)* | `17` | `0..=93501` |
+| `has_implant_site` | `1` | `1` iff generator `implantSite` (`SCT#363698007`) is present |
+| `implant_site` *(if `has_implant_site == 1`)* | `3` | `0`=`left-pectoral`, `1`=`right-pectoral`, `2`=`abdominal`, `3`=`left-midaxillary`, `4`=`intracardiac-rv`, `7`=`CodeableConcept` escape (`5..=6` invalid) |
 | `has_center` | `1` | Pulls `Organization.name` from pool if `1` |
 | `has_ep` | `1` | Pulls `Practitioner.name[0].text` from pool if `1` |
 | `has_ep_phone` *(if `has_ep == 1`)* | `1` | Pulls `Practitioner.telecom[0].value` from pool if `1` |
 | `device_type_cc` *(if `device_type == 7`)* | escape | Inline `CodeableConcept` |
-| `implant_site_cc` *(if `implant_site == 7`)* | escape | Inline `CodeableConcept` |
+| `implant_site_cc` *(if `has_implant_site && implant_site == 7`)* | escape | Inline `CodeableConcept` |
 | `extra` | US Core extras | Section 4.0 US Core `Device` extras |
 
 ### 4.3 MRI Safety
@@ -124,13 +127,15 @@ Write/read `nleads` (`3` bits, `0..=6`; `7` returns `MALFORMED`). For each lead 
 
 | Field | Bits | Valid Value / Meaning |
 |---|---:|---|
-| `chamber` | `3` | `0`=`ra`, `1`=`rv`, `2`=`lv-cs`, `3`=`his-bundle`, `4`=`lbbap`, `5`=`subcutaneous`, `7`=`CodeableConcept` escape (`6` invalid) |
+| `has_chamber` | `1` | `1` iff lead `chamber` (`MDC#720966`) is present |
+| `chamber` *(if `has_chamber == 1`)* | `3` | `0`=`ra`, `1`=`rv`, `2`=`lv-cs`, `3`=`his-bundle`, `4`=`lbbap`, `5`=`subcutaneous`, `7`=`CodeableConcept` escape (`6` invalid) |
 | `function` | `2` | `0`=`pacing-sensing`, `1`=`defibrillation`, `2`=`sensing-only`, `3`=`CodeableConcept` escape |
 | `status` | `3` | `0`=`active`, `1`=`abandoned`, `2`=`capped`, `3`=`extracted`, `4`=`unknown`, `7`=`CodeableConcept` escape (`5..=6` invalid) |
 | `mfr_code` | `3` | `0..=4` known manufacturer, `5`=custom in pool (`6..=7` invalid) |
 | `polarity` | `3` | `0`=omitted, `1`=`bipolar`, `2`=`unipolar`, `3`=`integrated-bipolar`, `4`=`quadripolar`, `7`=`CodeableConcept` escape (`5..=6` invalid) |
-| `same_implant_date` | `1` | `1` = copy generator implant date; `0` = explicit `17`-bit date follows (must differ from generator implant date) |
-| `implant_days` *(if `same_implant_date == 0`)* | `17` | `0..=93501`, must not equal generator implant date |
+| `has_implant_date` | `1` | `1` iff lead `implantDate` (`MDC#720964`) is present |
+| `same_implant_date` *(if `has_implant_date && gen_has_implant_date`)* | `1` | `1` = copy generator implant date; `0` = explicit `17`-bit date follows (must differ from generator implant date) |
+| `implant_days` *(if `has_implant_date && (!gen_has_implant_date \|\| !same_implant_date)`)* | `17` | `0..=93501`, must not equal generator implant date when `gen_has_implant_date == 1` |
 | Escapes *(in order: `chamber`, `function`, `status`, `polarity`)* | escape | Inline `CodeableConcept` for each escaped field |
 | `extra` | US Core extras | Section 4.0 US Core `Device` extras |
 

@@ -103,7 +103,7 @@ Description: "Closed FHIR R4 Group carrying pedigree metadata (recordedDate, pro
 * extension ^slicing.discriminator.path = "url"
 * extension ^slicing.rules = #closed
 * extension contains
-    PedigreeRecordedDate named recordedDate 1..1 and
+    PedigreeRecordedDate named recordedDate 0..1 and
     PedigreeProband named proband 1..1 and
     PedigreeCounselor named counselor 0..1 and
     PedigreeIndication named indication 0..1 and
@@ -158,7 +158,7 @@ Description: "Closed FHIR R4 Condition representing a recorded hereditary or med
 * identifier 0..0
 * clinicalStatus 1..1
 * clinicalStatus only Shc2GeneticPedigreeCodeableConcept
-* clinicalStatus = $COND-CLIN#active
+* clinicalStatus from http://hl7.org/fhir/ValueSet/condition-clinical (required)
 * verificationStatus 1..1
 * verificationStatus only Shc2GeneticPedigreeCodeableConcept
 * verificationStatus = $COND-VER#confirmed
@@ -178,7 +178,7 @@ Description: "Closed FHIR R4 Condition representing a recorded hereditary or med
 * onset[x] 0..1
 * onset[x] only Shc2GeneticPedigreeAge
 * abatement[x] 0..0
-* recordedDate 1..1
+* recordedDate 0..1
 * recorder 0..0
 * asserter 0..0
 * stage 0..0
@@ -186,14 +186,17 @@ Description: "Closed FHIR R4 Condition representing a recorded hereditary or med
 * note 0..0
 
 // ---------------------------------------------------------------------------
-// 6. Proband Genetic Variant Observation (LOINC 69548-6)
+// 6. Proband Genetic Variant Observation (derived from Genomics Reporting 3.0.0 Variant)
 // ---------------------------------------------------------------------------
 Profile: Shc2GeneticPedigreeVariant
-Parent: Observation
+Parent: $GEN-Variant
 Id: shc2-genetic-pedigree-variant
 Title: "SHC2 Genetic Pedigree Proband Genetic Variant"
-Description: "Closed FHIR R4 Observation (LOINC 69548-6) representing a proband genetic variant finding."
-* insert ClosePedDomainResource
+Description: "Closed FHIR R4 Observation (LOINC 69548-6) derived from HL7 Genomics Reporting 3.0.0 Variant representing a proband genetic variant finding."
+* insert ClosePedDomainResourceWithExt
+* extension[secondary-finding] 0..0
+* extension[body-structure] 0..0
+* extension 0..0
 * identifier 0..0
 * basedOn 0..0
 * partOf 0..0
@@ -201,17 +204,13 @@ Description: "Closed FHIR R4 Observation (LOINC 69548-6) representing a proband 
 * status = #final (exactly)
 * category 2..2
 * category only Shc2GeneticPedigreeCodeableConcept
-* category ^slicing.discriminator.type = #pattern
-* category ^slicing.discriminator.path = "$this"
 * category ^slicing.rules = #closed
-* category contains
-    laboratory 1..1 and
-    genetics 1..1
-* category[laboratory] = $OBS-CAT#laboratory
-* category[genetics] = $V2-0074#GE
+* category[labCategory] 1..1
+* category[labCategory] only Shc2GeneticPedigreeCodeableConcept
+* category[geCategory] 1..1
+* category[geCategory] only Shc2GeneticPedigreeCodeableConcept
 * code 1..1
 * code only Shc2GeneticPedigreeCodeableConcept
-* code = $LOINC#69548-6
 * subject 1..1
 * subject only Reference(Shc2GeneticPedigreePatient)
 * subject.extension 0..0
@@ -221,7 +220,7 @@ Description: "Closed FHIR R4 Observation (LOINC 69548-6) representing a proband 
 * subject.display 0..0
 * focus 0..0
 * encounter 0..0
-* effective[x] 1..1
+* effective[x] 0..1
 * effective[x] only dateTime
 * issued 0..0
 * performer 0..1
@@ -233,6 +232,7 @@ Description: "Closed FHIR R4 Observation (LOINC 69548-6) representing a proband 
 * performer.display 0..0
 * value[x] 0..1
 * value[x] only Shc2GeneticPedigreeCodeableConcept
+* valueCodeableConcept only Shc2GeneticPedigreeCodeableConcept
 * valueCodeableConcept from Shc2GeneticPedigreeVariantPresenceVS (required)
 * dataAbsentReason 0..0
 * interpretation 0..0
@@ -244,25 +244,64 @@ Description: "Closed FHIR R4 Observation (LOINC 69548-6) representing a proband 
 * referenceRange 0..0
 * hasMember 0..0
 * derivedFrom 0..0
-* component 2..3
-* component.extension 0..0
-* component.modifierExtension 0..0
-* component.code only Shc2GeneticPedigreeCodeableConcept
-* component.value[x] 1..1
-* component.value[x] only Shc2GeneticPedigreeCodeableConcept
-* component.dataAbsentReason 0..0
-* component.interpretation 0..0
-* component.referenceRange 0..0
-* component ^slicing.discriminator.type = #pattern
-* component ^slicing.discriminator.path = "code"
 * component ^slicing.rules = #closed
-* component contains
-    geneStudied 1..1 and
-    clinicalSignificance 1..1 and
-    discreteVariant 0..1
-* component[geneStudied].code = $LOINC#48018-6
+* component[conclusion-string] 0..0
+* component[cytogenetic-location] 0..0
+* component[reference-sequence-assembly] 0..0
+* component[chromosome-identifier] 0..0
+* component[representative-coding-hgvs] 0..0
+* component[genomic-hgvs] 0..0
+* component[cytogenomic-nomenclature] 0..0
+* component[genomic-ref-seq] 0..0
+* component[representative-protein-ref-seq] 0..0
+* component[representative-transcript-ref-seq] 0..0
+* component[exact-start-end] 0..0
+* component[inner-start-end] 0..0
+* component[outer-start-end] 0..0
+* component[coordinate-system] 0..0
+* component[ref-allele] 0..0
+* component[alt-allele] 0..0
+* component[coding-change-type] 0..0
+* component[genomic-source-class] 0..0
+* component[sample-allelic-frequency] 0..0
+* component[allelic-read-depth] 0..0
+* component[allelic-state] 0..0
+* component[variant-inheritance] 0..0
+* component[variant-inheritance-basis] 0..0
+* component[representative-protein-hgvs] 0..0
+* component[copy-number] 0..0
+* component[variant-confidence-status] 0..0
+* component[repeat-motif] 0..0
+* component[repeat-number] 0..0
+* component[gene-studied] 1..1
+* component[gene-studied].extension 0..0
+* component[gene-studied].modifierExtension 0..0
+* component[gene-studied].code only Shc2GeneticPedigreeCodeableConcept
+* component[gene-studied].value[x] 1..1
+* component[gene-studied].value[x] only Shc2GeneticPedigreeCodeableConcept
+* component[gene-studied].dataAbsentReason 0..0
+* component[gene-studied].interpretation 0..0
+* component[gene-studied].referenceRange 0..0
+* component[variation-code] 0..1
+* component[variation-code].extension 0..0
+* component[variation-code].modifierExtension 0..0
+* component[variation-code].code only Shc2GeneticPedigreeCodeableConcept
+* component[variation-code].value[x] 1..1
+* component[variation-code].value[x] only Shc2GeneticPedigreeCodeableConcept
+* component[variation-code].dataAbsentReason 0..0
+* component[variation-code].interpretation 0..0
+* component[variation-code].referenceRange 0..0
+* component contains clinicalSignificance 1..1
+* component[clinicalSignificance].extension 0..0
+* component[clinicalSignificance].modifierExtension 0..0
+* component[clinicalSignificance].code only Shc2GeneticPedigreeCodeableConcept
 * component[clinicalSignificance].code = $LOINC#53037-8
-* component[discreteVariant].code = $LOINC#81252-9
+* component[clinicalSignificance].value[x] 1..1
+* component[clinicalSignificance].value[x] only Shc2GeneticPedigreeCodeableConcept
+* component[clinicalSignificance].dataAbsentReason 0..0
+* component[clinicalSignificance].interpretation 0..0
+* component[clinicalSignificance].referenceRange 0..0
+* component 2..3
 
 // ---------------------------------------------------------------------------
 // 7. Non-proband Relative FamilyMemberHistory
@@ -322,7 +361,7 @@ Description: "Closed FHIR R4 FamilyMemberHistory representing a non-proband rela
 * patient.type 0..0
 * patient.identifier 0..0
 * patient.display 0..0
-* date 1..1
+* date 0..1
 * name 0..1
 * name ^maxLength = 256
 * relationship 1..1

@@ -8,6 +8,7 @@ import {
   checkPatientSafetyFields,
   checkResourceNarrative,
   checkResourceSubject,
+  checkSafetyExtensions,
   codeableConceptLabel,
   extractCodeableConcept,
   extractHumanName,
@@ -922,9 +923,9 @@ interface ExtractedLead {
   serialNumber: string;
   modelNumber: string;
   type: Shc2CiedImplantCodeableConcept;
-  chamber: Shc2CiedImplantCodeableConcept;
+  chamber?: Shc2CiedImplantCodeableConcept;
   leadStatus: Shc2CiedImplantCodeableConcept;
-  implantDate: string;
+  implantDate?: string;
   polarity?: Shc2CiedImplantCodeableConcept;
   extra: ReturnType<typeof extractDeviceExtra>;
 }
@@ -975,6 +976,7 @@ export function fromBundle(
   if (!daScope.ok) {
     throw new Error(daScope.reason);
   }
+  checkSafetyExtensions(bundle, { codecName: "cied-implant" });
 
   const sourceEntries = Array.isArray(bundle.entry) ? bundle.entry.length : 0;
   const clinicalUnmapped: FromBundleUnmappedItem[] = [];
@@ -1097,17 +1099,13 @@ export function fromBundle(
     typeof pRes.gender === "string" && VALID_GENDERS.has(pRes.gender as AdministrativeGender)
       ? (pRes.gender as AdministrativeGender)
       : undefined;
-  if (!patGender) {
-    if (strict) {
-      clinicalUnmapped.push({
-        entryIndex: patEntry.entryIndex,
-        resourceType: "Patient",
-        path: "gender",
-        reason: "Patient.gender is required in closed SHC2 CIED profile",
-      });
-    } else {
-      throw new Error("Patient.gender is required by cied-implant");
-    }
+  if (pRes.gender !== undefined && !patGender) {
+    clinicalUnmapped.push({
+      entryIndex: patEntry.entryIndex,
+      resourceType: "Patient",
+      path: "gender",
+      reason: `Unsupported Patient.gender "${String(pRes.gender)}"`,
+    });
   }
   const patBirthDate = extractIsoDate(pRes.birthDate, 1900, 2155);
   if (!patBirthDate) {
@@ -1252,64 +1250,22 @@ export function fromBundle(
   let genImplantDate: string | undefined;
   if (genDateProp && Array.isArray(genDateProp.valueCode) && isRecord(genDateProp.valueCode[0])) {
     genImplantDate = extractIsoDate(genDateProp.valueCode[0].text, 1900, 2155);
+    if (!genImplantDate) {
+      clinicalUnmapped.push({
+        entryIndex: genEntry.entryIndex,
+        resourceType: "Device",
+        path: "property[implantDate]",
+        reason: "Generator implant date property (MDC#720901) is not a valid YYYY-MM-DD date in 1900..2155",
+      });
+    }
   }
   if (!genImplantDate && !strict) {
     genImplantDate = assocByDeviceIdx.get(genEntry.entryIndex)?.implantDate;
-  }
-  if (!genImplantDate && !strict) {
-    // Fallback to manufactureDate or Bundle.timestamp date only if logged honestly
-    const fallbackDate =
-      genExtra.manufactureDate ??
-      (bundleTimestamp ? extractIsoDate(bundleTimestamp, 1900, 2155) : undefined);
-    if (fallbackDate) {
-      genImplantDate = fallbackDate;
-      clinicalUnmapped.push({
-        entryIndex: genEntry.entryIndex,
-        resourceType: "Device",
-        path: "property[implantDate]",
-        reason: `Generator implant date absent in source; approximated using ${fallbackDate} to satisfy cied-implant required property`,
-      });
-    }
-  }
-  if (!genImplantDate) {
-    if (strict) {
-      clinicalUnmapped.push({
-        entryIndex: genEntry.entryIndex,
-        resourceType: "Device",
-        path: "property[implantDate]",
-        reason: "Generator Device missing required implant date property (MDC#720901, YYYY-MM-DD)",
-      });
-      throw new FromBundleStrictError(
-        `Strict SHC2 CIED Implant projection refused (${clinicalUnmapped.length} unmapped item(s)): Generator Device missing required implant date property (MDC#720901)`,
-        clinicalUnmapped,
-        sourceEntries,
-        mappedEntries.size,
-      );
-    }
-    throw new Error("Generator Device missing valid implant date (YYYY-MM-DD)");
   }
 
   let genSiteCc: Shc2CiedImplantCodeableConcept | undefined;
   if (genSiteProp && Array.isArray(genSiteProp.valueCode) && isRecord(genSiteProp.valueCode[0])) {
     genSiteCc = extractCodeableConcept(genSiteProp.valueCode[0], CC_OPTS);
-  }
-  if (!genSiteCc) {
-    if (strict) {
-      clinicalUnmapped.push({
-        entryIndex: genEntry.entryIndex,
-        resourceType: "Device",
-        path: "property[implantSite]",
-        reason: "Generator implant site property (SCT#363698007) is required in closed SHC2 CIED profile",
-      });
-    } else {
-      clinicalUnmapped.push({
-        entryIndex: genEntry.entryIndex,
-        resourceType: "Device",
-        path: "property[implantSite]",
-        reason: "Generator implant site not present in source; emitted as 'Unspecified implant site'",
-      });
-    }
-    genSiteCc = { text: "Unspecified implant site" };
   }
 
   let genMriCc: Shc2CiedImplantCodeableConcept | undefined;
@@ -1556,26 +1512,8 @@ export function fromBundle(
     const dtProp = findDeviceProperty(lRes, SYS_MDC, "720964");
     const polProp = findDeviceProperty(lRes, SYS_MDC, "720965");
 
-    let chamberCc =
+    const chamberCc =
       chProp && Array.isArray(chProp.valueCode) ? extractCodeableConcept(chProp.valueCode[0], CC_OPTS) : undefined;
-    if (!chamberCc) {
-      if (strict) {
-        clinicalUnmapped.push({
-          entryIndex: le.entryIndex,
-          resourceType: "Device",
-          path: "property[chamber]",
-          reason: "Lead chamber property (MDC#720966) is required in closed SHC2 CIED profile",
-        });
-      } else {
-        clinicalUnmapped.push({
-          entryIndex: le.entryIndex,
-          resourceType: "Device",
-          path: "property[chamber]",
-          reason: "Lead chamber location absent in source; emitted as 'Unspecified chamber'",
-        });
-      }
-      chamberCc = { text: "Unspecified chamber" };
-    }
 
     const assoc = assocByDeviceIdx.get(le.entryIndex);
     let leadStatusCc =
@@ -1657,26 +1595,17 @@ export function fromBundle(
     let leadImplantDate: string | undefined;
     if (dtProp && Array.isArray(dtProp.valueCode) && isRecord(dtProp.valueCode[0])) {
       leadImplantDate = extractIsoDate(dtProp.valueCode[0].text, 1900, 2155);
-    }
-    if (!leadImplantDate && !strict) {
-      leadImplantDate = assoc?.implantDate ?? genImplantDate;
-      if (!assoc?.implantDate) {
+      if (!leadImplantDate) {
         clinicalUnmapped.push({
           entryIndex: le.entryIndex,
           resourceType: "Device",
           path: "property[implantDate]",
-          reason: `Lead implant date absent in source; defaulted to generator implant date (${genImplantDate})`,
+          reason: "Lead implant date property (MDC#720964) is not a valid YYYY-MM-DD date in 1900..2155",
         });
       }
     }
-    if (!leadImplantDate) {
-      clinicalUnmapped.push({
-        entryIndex: le.entryIndex,
-        resourceType: "Device",
-        path: "property[implantDate]",
-        reason: "Lead implant date property (MDC#720964) is required; excluded",
-      });
-      continue;
+    if (!leadImplantDate && !strict) {
+      leadImplantDate = assoc?.implantDate;
     }
 
     const polarityCc =
@@ -2386,14 +2315,24 @@ export function fromBundle(
       if (mappedAnyIdco) {
         mappedEntries.add(e.entryIndex);
         if (!batteryData && (idcoBatStatus || leadMeasByChamber.size > 0)) {
-          batteryData = {
-            statusCc: idcoBatStatus ?? { text: "Battery status unspecified" },
-            effectiveDate: idcoDate ?? genImplantDate,
-            batteryPct: idcoBatPct,
-            batteryLongevityYr: idcoBatYr,
-            atrialBurdenPct: idcoAtBurden,
-            shocksDelivered12m: idcoShocks,
-          };
+          const effDate = idcoDate ?? genImplantDate;
+          if (effDate) {
+            batteryData = {
+              statusCc: idcoBatStatus ?? { text: "Battery status unspecified" },
+              effectiveDate: effDate,
+              batteryPct: idcoBatPct,
+              batteryLongevityYr: idcoBatYr,
+              atrialBurdenPct: idcoAtBurden,
+              shocksDelivered12m: idcoShocks,
+            };
+          } else {
+            clinicalUnmapped.push({
+              entryIndex: e.entryIndex,
+              resourceType: "Observation",
+              path: "effectiveDateTime",
+              reason: "CardX IDCO Observation lacked an interrogation or implant date; battery/lead measurements omitted",
+            });
+          }
         }
       }
       continue;
@@ -2447,26 +2386,26 @@ export function fromBundle(
     leadMeasByChamber.clear();
   }
 
-  const effectiveObsDate = batteryData ? batteryData.effectiveDate : genImplantDate;
+  const effectiveObsDate: string | undefined = batteryData ? batteryData.effectiveDate : genImplantDate;
   if (mriObsData.effectiveDate && mriObsData.effectiveDate !== effectiveObsDate) {
     clinicalUnmapped.push({
       resourceType: "Observation",
       path: "effectiveDateTime",
-      reason: `MRI Safety effectiveDateTime (${mriObsData.effectiveDate}) differs from expected interrogation/implant date (${effectiveObsDate})`,
+      reason: `MRI Safety effectiveDateTime (${mriObsData.effectiveDate}) differs from expected interrogation/implant date (${effectiveObsDate ?? "omitted"})`,
     });
   }
   if (settingsData?.effectiveDate && settingsData.effectiveDate !== effectiveObsDate) {
     clinicalUnmapped.push({
       resourceType: "Observation",
       path: "effectiveDateTime",
-      reason: `Settings effectiveDateTime (${settingsData.effectiveDate}) differs from expected interrogation/implant date (${effectiveObsDate})`,
+      reason: `Settings effectiveDateTime (${settingsData.effectiveDate}) differs from expected interrogation/implant date (${effectiveObsDate ?? "omitted"})`,
     });
   }
   if (pmDepData?.effectiveDate && pmDepData.effectiveDate !== effectiveObsDate) {
     clinicalUnmapped.push({
       resourceType: "Observation",
       path: "effectiveDateTime",
-      reason: `PacemakerDependence effectiveDateTime (${pmDepData.effectiveDate}) differs from expected interrogation/implant date (${effectiveObsDate})`,
+      reason: `PacemakerDependence effectiveDateTime (${pmDepData.effectiveDate}) differs from expected interrogation/implant date (${effectiveObsDate ?? "omitted"})`,
     });
   }
   for (const lm of leadMeasByChamber.values()) {
@@ -2474,7 +2413,7 @@ export function fromBundle(
       clinicalUnmapped.push({
         resourceType: "Observation",
         path: "effectiveDateTime",
-        reason: `LeadMeasurement effectiveDateTime (${lm.sourceDate}) differs from interrogation date (${effectiveObsDate})`,
+        reason: `LeadMeasurement effectiveDateTime (${lm.sourceDate}) differs from interrogation date (${effectiveObsDate ?? "omitted"})`,
       });
     }
   }
@@ -2524,7 +2463,7 @@ export function fromBundle(
     meta: { profile: [PROF_PATIENT] },
     identifier: [patIdent!],
     name: [{ family: hn.family!, given: hn.given! }],
-    gender: patGender!,
+    ...(patGender ? { gender: patGender } : {}),
     birthDate: patBirthDate!,
   };
   entries.push({ fullUrl: `resource:${nextIdx++}`, resource: patRes });
@@ -2533,29 +2472,32 @@ export function fromBundle(
   const pracIdx = pracName ? 2 + leads.length + (orgIdx !== undefined ? 1 : 0) : undefined;
 
   // 1: Pulse Generator Device
-  const genProps: Shc2CiedImplantDeviceProperty[] = [
-    {
+  const genProps: Shc2CiedImplantDeviceProperty[] = [];
+  if (genImplantDate !== undefined) {
+    genProps.push({
       type: {
         coding: [{ system: SYS_MDC, code: "720901", display: "MDC_IDC_DEV_IMPLANT_DT" }],
         text: "Implant date",
       },
       valueCode: [{ text: genImplantDate }],
-    },
-    {
+    });
+  }
+  if (genSiteCc !== undefined) {
+    genProps.push({
       type: {
         coding: [{ system: SYS_SNOMED, code: "363698007", display: "Finding site" }],
         text: "Implant site",
       },
       valueCode: [genSiteCc],
+    });
+  }
+  genProps.push({
+    type: {
+      coding: [{ system: SYS_CIED, code: "mri-safety-status", display: "MRI safety status" }],
+      text: "MRI safety status",
     },
-    {
-      type: {
-        coding: [{ system: SYS_CIED, code: "mri-safety-status", display: "MRI safety status" }],
-        text: "MRI safety status",
-      },
-      valueCode: [mriObsData.statusCc],
-    },
-  ];
+    valueCode: [mriObsData.statusCc],
+  });
 
   const genOut: Shc2CiedImplantGenerator = {
     resourceType: "Device",
@@ -2580,29 +2522,32 @@ export function fromBundle(
   // 2..2+leads.length-1: Lead Devices
   for (const l of leads) {
     const lid = String(nextIdx);
-    const lProps: Shc2CiedImplantDeviceProperty[] = [
-      {
+    const lProps: Shc2CiedImplantDeviceProperty[] = [];
+    if (l.chamber !== undefined) {
+      lProps.push({
         type: {
           coding: [{ system: SYS_MDC, code: "720966", display: "MDC_IDC_LEAD_LOCATION" }],
           text: "Chamber",
         },
         valueCode: [l.chamber],
+      });
+    }
+    lProps.push({
+      type: {
+        coding: [{ system: SYS_MDC, code: "720970", display: "MDC_IDC_LEAD_CONNECTION_STATUS" }],
+        text: "Lead status",
       },
-      {
-        type: {
-          coding: [{ system: SYS_MDC, code: "720970", display: "MDC_IDC_LEAD_CONNECTION_STATUS" }],
-          text: "Lead status",
-        },
-        valueCode: [l.leadStatus],
-      },
-      {
+      valueCode: [l.leadStatus],
+    });
+    if (l.implantDate !== undefined) {
+      lProps.push({
         type: {
           coding: [{ system: SYS_MDC, code: "720964", display: "MDC_IDC_LEAD_IMPLANT_DT" }],
           text: "Implant date",
         },
         valueCode: [{ text: l.implantDate }],
-      },
-    ];
+      });
+    }
     if (l.polarity) {
       lProps.push({
         type: {
@@ -2724,7 +2669,7 @@ export function fromBundle(
       text: "CIED MRI Safety Status",
     },
     subject: { reference: "resource:0" },
-    effectiveDateTime: effectiveObsDate,
+    ...(effectiveObsDate !== undefined ? { effectiveDateTime: effectiveObsDate } : {}),
     ...(performer ? { performer } : {}),
     valueCodeableConcept: mriObsData.statusCc,
     ...(mriObsData.note ? { note: [{ text: mriObsData.note }] } : {}),
@@ -2800,7 +2745,7 @@ export function fromBundle(
         text: "Programmed pacing mode and rate settings",
       },
       subject: { reference: "resource:0" },
-      effectiveDateTime: effectiveObsDate,
+      ...(effectiveObsDate !== undefined ? { effectiveDateTime: effectiveObsDate } : {}),
       ...(performer ? { performer } : {}),
       valueCodeableConcept: settingsData.pacingModeCc,
       device: { reference: "resource:1" },
@@ -2820,7 +2765,7 @@ export function fromBundle(
           text: "Pacemaker dependent",
         },
         subject: { reference: "resource:0" },
-        effectiveDateTime: effectiveObsDate,
+        ...(effectiveObsDate !== undefined ? { effectiveDateTime: effectiveObsDate } : {}),
         ...(performer ? { performer } : {}),
         valueBoolean: pmDepData.value,
         device: { reference: "resource:1" },
@@ -2892,7 +2837,8 @@ export function fromBundle(
       const targetKey = chamberCanonicalKey(lm.chamber);
       let devIdx = 1;
       for (let j = 0; j < leads.length; j++) {
-        if (leads[j]!.fhirStatus === "active" && chamberCanonicalKey(leads[j]!.chamber) === targetKey) {
+        const lj = leads[j]!;
+        if (lj.fhirStatus === "active" && lj.chamber !== undefined && chamberCanonicalKey(lj.chamber) === targetKey) {
           devIdx = 2 + j;
           break;
         }

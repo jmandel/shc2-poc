@@ -62,6 +62,41 @@ pub fn lookup_fmh_status(s: &[u8]) -> Option<u8> {
     None
 }
 
+// FHIR R4 Condition.clinicalStatus (`http://terminology.hl7.org/CodeSystem/condition-clinical`)
+pub const COND_CLIN_ACTIVE: u8 = 0;
+pub const COND_CLIN_COUNT: usize = 6;
+
+pub const COND_CLIN_CODES: [&[u8]; COND_CLIN_COUNT] = [
+    b"active",
+    b"recurrence",
+    b"relapse",
+    b"inactive",
+    b"remission",
+    b"resolved",
+];
+
+pub const COND_CLIN_DISPLAYS: [&[u8]; COND_CLIN_COUNT] = [
+    b"Active",
+    b"Recurrence",
+    b"Relapse",
+    b"Inactive",
+    b"Remission",
+    b"Resolved",
+];
+
+pub fn lookup_cond_clinical_status(s: &[u8]) -> Option<u8> {
+    let mut i = 0usize;
+    while i < COND_CLIN_CODES.len() {
+        if let Some(&code) = COND_CLIN_CODES.get(i) {
+            if code == s {
+                return Some(i as u8);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
 pub struct RelationSpec {
     pub slug: &'static [u8],
     pub role_code: &'static [u8],

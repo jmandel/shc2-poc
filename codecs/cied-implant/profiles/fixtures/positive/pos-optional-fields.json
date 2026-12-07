@@ -1,0 +1,202 @@
+{
+  "resourceType": "Bundle",
+  "meta": {
+    "profile": [
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-bundle"
+    ]
+  },
+  "identifier": {
+    "system": "https://lab.smarthealth.cards/cied-cards",
+    "value": "CARD-2025-0918-MICRA"
+  },
+  "type": "collection",
+  "timestamp": "2025-09-18T14:30:00Z",
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555501",
+      "resource": {
+        "resourceType": "Patient",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-patient"
+          ]
+        },
+        "identifier": [
+          {
+            "system": "urn:oid:2.16.840.1.113883.19.5",
+            "value": "P-288412"
+          }
+        ],
+        "name": [
+          {
+            "family": "Okafor",
+            "given": [
+              "Chidi"
+            ]
+          }
+        ],
+        "birthDate": "1952-11-04"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555502",
+      "resource": {
+        "resourceType": "Device",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-generator"
+          ]
+        },
+        "status": "active",
+        "manufacturer": "Medtronic",
+        "serialNumber": "MCV2884120",
+        "modelNumber": "Micra VR2 MC2VR01",
+        "type": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "1204291003",
+              "display": "Leadless implantable cardiac pacemaker"
+            }
+          ],
+          "text": "Leadless cardiac pacemaker"
+        },
+        "property": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                  "code": "mri-safety-status",
+                  "display": "MRI safety status"
+                }
+              ],
+              "text": "MRI safety status"
+            },
+            "valueCode": [
+              {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+                    "code": "mr-conditional",
+                    "display": "MR Conditional"
+                  }
+                ],
+                "text": "MR Conditional"
+              }
+            ]
+          }
+        ],
+        "patient": {
+          "reference": "urn:uuid:11111111-2222-4333-8444-555555555501"
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555504",
+      "resource": {
+        "resourceType": "Device",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead"
+          ]
+        },
+        "status": "active",
+        "manufacturer": "Medtronic",
+        "serialNumber": "L-900112",
+        "modelNumber": "CapSureFix Novus 5076",
+        "type": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "360129009",
+              "display": "Cardiac pacemaker lead"
+            }
+          ],
+          "text": "Pacing and sensing lead"
+        },
+        "property": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "urn:iso:std:iso:11073:10101",
+                  "code": "720970",
+                  "display": "MDC_IDC_LEAD_CONNECTION_STATUS"
+                }
+              ],
+              "text": "Lead status"
+            },
+            "valueCode": [
+              {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "753985",
+                    "display": "MDC_IDC_ENUM_LEAD_STATUS_Connected"
+                  }
+                ],
+                "text": "active"
+              }
+            ]
+          }
+        ],
+        "patient": {
+          "reference": "urn:uuid:11111111-2222-4333-8444-555555555501"
+        },
+        "parent": {
+          "reference": "urn:uuid:11111111-2222-4333-8444-555555555502"
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:11111111-2222-4333-8444-555555555503",
+      "resource": {
+        "resourceType": "Observation",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-mri-safety"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "procedure",
+                "display": "Procedure"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+              "code": "mri-safety-status",
+              "display": "MRI safety status"
+            }
+          ],
+          "text": "CIED MRI Safety Status"
+        },
+        "subject": {
+          "reference": "urn:uuid:11111111-2222-4333-8444-555555555501"
+        },
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/cied-implant",
+              "code": "mr-conditional",
+              "display": "MR Conditional"
+            }
+          ],
+          "text": "MR Conditional"
+        },
+        "device": {
+          "reference": "urn:uuid:11111111-2222-4333-8444-555555555502"
+        }
+      }
+    }
+  ]
+}

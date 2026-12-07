@@ -6,7 +6,7 @@
   "name": "Shc2CgmAgpBundle",
   "title": "SHC2 CGM/AGP Closed Collection Bundle",
   "status": "draft",
-  "description": "Strictly closed FHIR R4 collection Bundle profile derived from HL7 CGM IG 1.0.0 resource profiles guaranteeing zero clinicalUnmapped projection through cgm-agp.",
+  "description": "Strictly closed FHIR R4 collection Bundle profile derived from HL7 CGM IG 1.0.0 resource profiles guaranteeing zero clinicalUnmapped projection through cgm-agp (supports both readings + derived summaries and ATTD 7-metric summary-only cards).",
   "fhirVersion": "4.0.1",
   "kind": "resource",
   "abstract": false,
@@ -45,6 +45,13 @@
             "severity": "error",
             "human": "Every internal Reference.reference must resolve to an entry in this Bundle (fullUrl or Type/id)",
             "expression": "entry.resource.descendants().ofType(Reference).reference.all($this in %resource.entry.fullUrl or %resource.entry.where(resource.id.exists() and ($this = resource.type().name + '/' + resource.id)).exists())",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle"
+          },
+          {
+            "key": "shc2-cgm-bdl-readings-or-summary",
+            "severity": "error",
+            "human": "Bundle must contain either at least 1 CGM sensor reading (LOINC 99504-3) or all 7 ATTD CGM summary Observations (LOINC 107931-8, 97507-8, 106793-3, 97506-0, 104638-2, 104636-6, 104637-4)",
+            "expression": "entry.resource.ofType(Observation).where(code.coding.code = '99504-3').exists() or (entry.resource.ofType(Observation).where(code.coding.code = '107931-8').exists() and entry.resource.ofType(Observation).where(code.coding.code = '97507-8').exists() and entry.resource.ofType(Observation).where(code.coding.code = '106793-3').exists() and entry.resource.ofType(Observation).where(code.coding.code = '97506-0').exists() and entry.resource.ofType(Observation).where(code.coding.code = '104638-2').exists() and entry.resource.ofType(Observation).where(code.coding.code = '104636-6').exists() and entry.resource.ofType(Observation).where(code.coding.code = '104637-4').exists())",
             "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle"
           }
         ]
@@ -344,7 +351,7 @@
         "id": "Bundle.entry:cgmReading",
         "path": "Bundle.entry",
         "sliceName": "cgmReading",
-        "min": 1,
+        "min": 0,
         "max": "16384"
       },
       {

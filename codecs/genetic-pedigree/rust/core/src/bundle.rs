@@ -129,6 +129,11 @@ pub fn format_variant_note_raw<M: Mem>(
         }
     } else {
         out.ws(m, text.slice_ref(var.custom_gene));
+        if var.has_custom_hgnc {
+            out.ws(m, b" (");
+            out.ws(m, text.slice_ref(var.custom_hgnc));
+            out.wb(m, b')');
+        }
     }
     if var.has_variant {
         out.wb(m, b' ');
@@ -422,9 +427,18 @@ fn emit_proband_condition<M: Mem>(
         out.ws(m, EXT_BASE);
         out.ws(m, b"pedigree-contributed-to-death\",\"valueBoolean\":true}]");
     }
+    let clin_code = COND_CLIN_CODES
+        .get(cond.clinical_status as usize)
+        .copied()
+        .unwrap_or(b"active");
     out.ws(
         m,
-        b",\"clinicalStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-clinical\",\"code\":\"active\"}]},\"verificationStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-ver-status\",\"code\":\"confirmed\"}]},\"code\":",
+        b",\"clinicalStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-clinical\",\"code\":",
+    );
+    out.wjstr(m, clin_code);
+    out.ws(
+        m,
+        b"}]},\"verificationStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-ver-status\",\"code\":\"confirmed\"}]},\"code\":",
     );
     write_condition_code(m, out, &ped.text, &ped.codings, cond);
     out.ws(m, b",\"subject\":{\"reference\":\"resource:0\"}");
@@ -432,9 +446,12 @@ fn emit_proband_condition<M: Mem>(
         out.ws(m, b",\"onsetAge\":");
         write_age_quantity(m, out, cond.onset_age);
     }
-    out.ws(m, b",\"recordedDate\":\"");
-    write_iso_date(m, out, ped.recorded_days);
-    out.ws(m, b"\"}}");
+    if ped.has_recorded_date {
+        out.ws(m, b",\"recordedDate\":\"");
+        write_iso_date(m, out, ped.recorded_days);
+        out.wb(m, b'"');
+    }
+    out.ws(m, b"}}");
 }
 
 fn emit_proband_variant<M: Mem>(
@@ -459,10 +476,13 @@ fn emit_proband_variant<M: Mem>(
     out.ws(m, LOINC_SYS);
     out.ws(
         m,
-        b"\",\"code\":\"69548-6\",\"display\":\"Genetic variant assessment\"}]},\"subject\":{\"reference\":\"resource:0\"},\"effectiveDateTime\":\"",
+        b"\",\"code\":\"69548-6\",\"display\":\"Genetic variant assessment\"}]},\"subject\":{\"reference\":\"resource:0\"}",
     );
-    write_iso_date(m, out, ped.recorded_days);
-    out.wb(m, b'"');
+    if ped.has_recorded_date {
+        out.ws(m, b",\"effectiveDateTime\":\"");
+        write_iso_date(m, out, ped.recorded_days);
+        out.wb(m, b'"');
+    }
     if let Some(pi) = prac_idx {
         out.ws(m, b",\"performer\":[{\"reference\":\"resource:");
         out.wu(m, pi as u64);
@@ -495,6 +515,17 @@ fn emit_proband_variant<M: Mem>(
             out.ws(m, b"}],\"text\":");
             out.wjstr(m, gs.symbol);
         }
+    } else if var.has_custom_hgnc {
+        let sym = ped.text.slice_ref(var.custom_gene);
+        let hgnc = ped.text.slice_ref(var.custom_hgnc);
+        out.ws(m, b"\"coding\":[{\"system\":\"");
+        out.ws(m, HGNC_SYS);
+        out.ws(m, b"\",\"code\":");
+        out.wjstr(m, hgnc);
+        out.ws(m, b",\"display\":");
+        out.wjstr(m, sym);
+        out.ws(m, b"}],\"text\":");
+        out.wjstr(m, sym);
     } else {
         out.ws(m, b"\"text\":");
         out.wjstr(m, ped.text.slice_ref(var.custom_gene));
@@ -612,6 +643,10 @@ fn emit_family_member_history<M: Mem>(
                 }
             } else {
                 out.wjstr(m, ped.text.slice_ref(var.custom_gene));
+                if var.has_custom_hgnc {
+                    out.ws(m, b"},{\"url\":\"hgnc\",\"valueString\":");
+                    out.wjstr(m, ped.text.slice_ref(var.custom_hgnc));
+                }
             }
             out.wb(m, b'}');
             if var.has_variant {
@@ -640,9 +675,12 @@ fn emit_family_member_history<M: Mem>(
         .copied()
         .unwrap_or(b"completed");
     out.wjstr(m, st_name);
-    out.ws(m, b",\"patient\":{\"reference\":\"resource:0\"},\"date\":\"");
-    write_iso_date(m, out, ped.recorded_days);
-    out.wb(m, b'"');
+    out.ws(m, b",\"patient\":{\"reference\":\"resource:0\"}");
+    if ped.has_recorded_date {
+        out.ws(m, b",\"date\":\"");
+        write_iso_date(m, out, ped.recorded_days);
+        out.wb(m, b'"');
+    }
 
     if mem.has_display_label {
         out.ws(m, b",\"name\":");
@@ -725,6 +763,11 @@ fn emit_family_member_history<M: Mem>(
                     }
                 } else {
                     write_jstr_inner(m, out, ped.text.slice_ref(var.custom_gene));
+                    if var.has_custom_hgnc {
+                        out.ws(m, b" (");
+                        write_jstr_inner(m, out, ped.text.slice_ref(var.custom_hgnc));
+                        out.wb(m, b')');
+                    }
                 }
                 if var.has_variant {
                     out.wb(m, b' ');
@@ -835,10 +878,12 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, ped: &Pedigree) -> R<()> {
     write_meta_profile(m, out, P_GROUP);
     out.ws(m, b",\"extension\":[");
     let mut gfirst = true;
-    write_ext_prefix(m, out, &mut gfirst, b"pedigree-recorded-date");
-    out.ws(m, b"\"valueDate\":\"");
-    write_iso_date(m, out, ped.recorded_days);
-    out.ws(m, b"\"}");
+    if ped.has_recorded_date {
+        write_ext_prefix(m, out, &mut gfirst, b"pedigree-recorded-date");
+        out.ws(m, b"\"valueDate\":\"");
+        write_iso_date(m, out, ped.recorded_days);
+        out.ws(m, b"\"}");
+    }
     write_ext_ref(m, out, &mut gfirst, b"pedigree-proband", 0);
     if let Some(pi) = prac_idx {
         write_ext_ref(m, out, &mut gfirst, b"pedigree-counselor", pi);

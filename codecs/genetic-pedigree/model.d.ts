@@ -11,16 +11,18 @@
  * - Addressing: hash-addressed (`0x00 || sha256(wasm)`)
  * - FHIR target: FHIR R4 (4.0.1), `Bundle.type = "collection"`
  *   (`https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle`, closed
- *   base-R4 profiles covering `Patient`, `Group`, `FamilyMemberHistory`, proband `Condition`,
- *   proband genetic variant `Observation` / LOINC `69548-6`, and optional `Practitioner` and
- *   `Organization`)
+ *   profiles covering `Patient`, `Group`, `FamilyMemberHistory`, proband `Condition` with full
+ *   FHIR R4 `condition-clinical` status, proband genetic variant `Observation` derived from
+ *   `hl7.fhir.uv.genomics-reporting#3.0.0` `Variant` / LOINC `69548-6`, and optional
+ *   `Practitioner` and `Organization`)
  * - Canonicality: canonical (`canonical: true`; one wire encoding per dataset;
  *   `shc_encode(shc_decode(wire)) === wire` bit-for-bit; non-canonical wire payloads rejected)
- * - Wire & precision: exact integer years (`1850..=2100`) and ages (`1..=120` yr), 6-bit acyclic
- *   parent graph indices, 23-code `v3-RoleCode` relationships + `CodeableConcept` escape,
- *   28-code SNOMED CT hereditary conditions + `CodeableConcept` escape, 31-gene ACMG HGNC table
- *   + escape, 8 built-in variant statuses + `CodeableConcept` escape, and `shc2-codec-kit::strpool`
- *   (`PoolProfile::Deflate8k`, max `4096` wire bytes)
+ * - Wire & precision: optional pedigree `recordedDate` (1-bit flag, zero synthetic date fallbacks),
+ *   exact integer years (`1850..=2100`) and ages (`1..=120` yr), 6-bit acyclic parent graph
+ *   indices, 23-code `v3-RoleCode` relationships + `CodeableConcept` escape, 28-code SNOMED CT
+ *   hereditary conditions + `CodeableConcept` escape, 31-gene ACMG HGNC table + custom gene &
+ *   custom HGNC ID escape, 8 built-in variant statuses + `CodeableConcept` escape, and
+ *   `shc2-codec-kit::strpool` (`PoolProfile::Deflate8k`, max `4096` wire bytes)
  * - Derived artifacts: none (all emitted FHIR resources directly represent input facts)
  * - Entry type: `Shc2GeneticPedigreeCardContents` (`shc_encode` accepts ONLY
  *   `{ "bundle": Shc2GeneticPedigreeBundle, "shlink"?: ShlInput }`; `shc_decode` ALWAYS emits
@@ -222,9 +224,10 @@ export interface Shc2GeneticPedigreeGroup {
   /** Optional closed metadata (`profile` only). */
   meta?: Shc2GeneticPedigreeResourceMeta;
   /**
-   * Pedigree metadata extensions: required `pedigree-recorded-date` and `pedigree-proband`,
-   * plus optional `pedigree-counselor`, `pedigree-indication`, and `pedigree-ancestry-notes`.
-   * @minItems 2
+   * Pedigree metadata extensions: required `pedigree-proband`, plus optional
+   * `pedigree-recorded-date`, `pedigree-counselor`, `pedigree-indication`, and
+   * `pedigree-ancestry-notes`.
+   * @minItems 1
    * @maxItems 5
    */
   extension: Shc2GeneticPedigreeGroupExtension[];
@@ -277,7 +280,7 @@ export interface Shc2GeneticPedigreeCondition {
    * @maxItems 1
    */
   extension?: [Shc2GeneticPedigreeContributedToDeathExtension];
-  /** Always `http://terminology.hl7.org/CodeSystem/condition-clinical#active`. */
+  /** FHIR R4 `http://terminology.hl7.org/CodeSystem/condition-clinical` (`active | recurrence | relapse | inactive | remission | resolved`). */
   clinicalStatus: Shc2GeneticPedigreeCodeableConcept;
   /** Always `http://terminology.hl7.org/CodeSystem/condition-ver-status#confirmed`. */
   verificationStatus: Shc2GeneticPedigreeCodeableConcept;
@@ -290,13 +293,14 @@ export interface Shc2GeneticPedigreeCondition {
   subject: Shc2GeneticPedigreeReference;
   /** Optional age at onset/diagnosis (`1..=120` yr, UCUM `"a"`). */
   onsetAge?: Shc2GeneticPedigreeAge;
-  /** Date the pedigree condition was recorded (`YYYY-MM-DD`, matching `pedigree-recorded-date`). */
-  recordedDate: IsoDate;
+  /** Optional date the pedigree condition was recorded (`YYYY-MM-DD`, present iff Group carries `pedigree-recorded-date`). */
+  recordedDate?: IsoDate;
 }
 
 /**
- * Closed FHIR R4 `Observation` (`shc2-genetic-pedigree-variant`, LOINC `69548-6`) representing
- * one genetic variant finding recorded for the proband (`0..4`).
+ * Closed FHIR R4 `Observation` (`shc2-genetic-pedigree-variant`, derived from HL7 Genomics
+ * Reporting 3.0.0 `Variant` / LOINC `69548-6`) representing one genetic variant finding recorded
+ * for the proband (`0..4`).
  */
 export interface Shc2GeneticPedigreeVariant {
   /** Always `"Observation"`. */
@@ -317,8 +321,8 @@ export interface Shc2GeneticPedigreeVariant {
   code: Shc2GeneticPedigreeCodeableConcept;
   /** Reference to the proband `Patient`. */
   subject: Shc2GeneticPedigreeReference;
-  /** Assessment date (`YYYY-MM-DD`, matching `pedigree-recorded-date`). */
-  effectiveDateTime: IsoDate;
+  /** Optional assessment date (`YYYY-MM-DD`, present iff Group carries `pedigree-recorded-date`). */
+  effectiveDateTime?: IsoDate;
   /**
    * Optional reference to the genetic counselor `Practitioner` (`1` entry when present).
    * @minItems 1
@@ -379,8 +383,8 @@ export interface Shc2GeneticPedigreeFamilyMemberHistory {
   status: FamilyHistoryStatus;
   /** Reference to the proband `Patient`. */
   patient: Shc2GeneticPedigreeReference;
-  /** Date recorded (`YYYY-MM-DD`, matching `pedigree-recorded-date`). */
-  date: IsoDate;
+  /** Optional date recorded (`YYYY-MM-DD`, present iff Group carries `pedigree-recorded-date`). */
+  date?: IsoDate;
   /**
    * Optional relative display label or formatted name (`1..=256` UTF-8 bytes).
    * @maxLength 256
@@ -712,6 +716,23 @@ export type AdministrativeGender =
   | "other"
   /** Unknown. @code http://hl7.org/fhir/administrative-gender|unknown */
   | "unknown";
+
+/**
+ * FHIR R4 `Condition.clinicalStatus` (`http://terminology.hl7.org/CodeSystem/condition-clinical`).
+ */
+export type ConditionClinicalStatus =
+  /** Active condition. @code http://terminology.hl7.org/CodeSystem/condition-clinical|active */
+  | "active"
+  /** Recurrence. @code http://terminology.hl7.org/CodeSystem/condition-clinical|recurrence */
+  | "recurrence"
+  /** Relapse. @code http://terminology.hl7.org/CodeSystem/condition-clinical|relapse */
+  | "relapse"
+  /** Inactive condition. @code http://terminology.hl7.org/CodeSystem/condition-clinical|inactive */
+  | "inactive"
+  /** In remission. @code http://terminology.hl7.org/CodeSystem/condition-clinical|remission */
+  | "remission"
+  /** Resolved condition. @code http://terminology.hl7.org/CodeSystem/condition-clinical|resolved */
+  | "resolved";
 
 /**
  * Closed `FamilyMemberHistory.status` (`http://hl7.org/fhir/history-status`) excluding

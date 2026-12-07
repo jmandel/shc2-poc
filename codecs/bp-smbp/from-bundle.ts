@@ -9,6 +9,7 @@ import {
   checkPatientSafetyFields,
   checkResourceNarrative,
   checkResourceSubject,
+  checkSafetyExtensions,
   codeableConceptLabel,
   extractCodeableConcept,
   extractHumanName,
@@ -21,6 +22,7 @@ import {
   isFhirBundle,
   isRecord,
   isResourceSubjectValid,
+  parseFhirTimestamp,
   recordStructuralMeta,
   sanitizeText,
   summarizeResource,
@@ -28,6 +30,7 @@ import {
   utf8ByteLength,
   validateQuantity,
   validateSinglePatientScope,
+  verifyDerivedSummary,
   type BundleRefMap,
   type FhirResource,
   type FromBundleIgnoredItem,
@@ -39,6 +42,7 @@ import {
 } from "../../src/from-bundle.ts";
 import type {
   AdministrativeGender,
+  Shc2BpSmbpAverage,
   Shc2BpSmbpBundle,
   Shc2BpSmbpBundleEntry,
   Shc2BpSmbpCardContents,
@@ -48,6 +52,7 @@ import type {
   Shc2BpSmbpHumanName,
   Shc2BpSmbpIdentifier,
   Shc2BpSmbpPatient,
+  Shc2BpSmbpQuantityComponent,
   Shc2BpSmbpReading,
   Shc2BpSmbpReadingComponent,
 } from "./model.d.ts";
@@ -85,11 +90,14 @@ const SHC2_BP_SMBP_DEVICE_PROFILE =
   "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-device";
 const SHC2_BP_SMBP_GOAL_PROFILE =
   "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-goal";
+const SHC2_BP_SMBP_AVERAGE_PROFILE =
+  "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average";
 const SHC2_BP_SMBP_READING_PROFILE =
   "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading";
 
 const CARDX_NUM_MEAS_EXT_URL =
   "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt";
+const MAX_SUMMARY_MEASUREMENTS = 65535;
 
 /** Optional projection settings for `fromBundle`. */
 export interface BpFromBundleOptions {
@@ -128,6 +136,8 @@ const BP_SMBP_SYSTEM = "https://lab.smarthealth.cards/CodeSystem/bp-smbp";
 const BP_PANEL_CODES = new Set(["85354-9", "55284-4", "85353-1"]);
 const BP_SYSTOLIC_CODES = new Set(["8480-6"]);
 const BP_DIASTOLIC_CODES = new Set(["8462-4"]);
+const BP_AVG_SYSTOLIC_CODES = new Set(["8480-6", "96608-5"]);
+const BP_AVG_DIASTOLIC_CODES = new Set(["8462-4", "96609-3"]);
 const HR_CODES = new Set(["8867-4"]);
 const POSTURE_COMP_CODES = new Set(["8361-8"]);
 const CUFF_SIZE_COMP_CODES = new Set(["8358-4"]);
@@ -551,6 +561,158 @@ function validateRawBpPressures(
   return { systolicMmHg, diastolicMmHg };
 }
 
+function divRound(num: number, den: number): number {
+  if (den <= 0) return 0;
+  return Math.floor((num + Math.floor(den / 2)) / den);
+}
+
+interface BpCategoryInfo {
+  code: string;
+  display: string;
+  interpCode: "N" | "A" | "H" | "HH";
+  interpDisplay: string;
+}
+
+function classifyAccAha2017(avgSys: number, avgDia: number): BpCategoryInfo {
+  if (avgSys >= 180 || avgDia >= 120) {
+    return {
+      code: "hypertensive-crisis",
+      display: "Hypertensive Crisis",
+      interpCode: "HH",
+      interpDisplay: "Critical high",
+    };
+  }
+  if (avgSys >= 140 || avgDia >= 90) {
+    return {
+      code: "stage-2-hypertension",
+      display: "Stage 2 Hypertension",
+      interpCode: "H",
+      interpDisplay: "High",
+    };
+  }
+  if (avgSys >= 130 || avgDia >= 80) {
+    return {
+      code: "stage-1-hypertension",
+      display: "Stage 1 Hypertension",
+      interpCode: "H",
+      interpDisplay: "High",
+    };
+  }
+  if (avgSys >= 120) {
+    return {
+      code: "elevated",
+      display: "Elevated",
+      interpCode: "A",
+      interpDisplay: "Abnormal",
+    };
+  }
+  return {
+    code: "normal",
+    display: "Normal",
+    interpCode: "N",
+    interpDisplay: "Normal",
+  };
+}
+
+interface ExtractedAverageBp {
+  startTs?: ParsedFhirTimestamp;
+  endTs?: ParsedFhirTimestamp;
+  numMeasurements?: number;
+  avgSys?: number;
+  avgDia?: number;
+  avgHr?: number;
+  error?: string;
+}
+
+function extractNumberOfMeasurements(res: FhirResource): number | undefined {
+  if (!Array.isArray(res.extension)) return undefined;
+  for (const ext of res.extension) {
+    if (
+      isRecord(ext) &&
+      ext.url === CARDX_NUM_MEAS_EXT_URL &&
+      typeof ext.valueInteger === "number" &&
+      Number.isInteger(ext.valueInteger)
+    ) {
+      return ext.valueInteger;
+    }
+  }
+  return undefined;
+}
+
+function extractAverageBpMetrics(res: FhirResource, strict?: boolean): ExtractedAverageBp {
+  let startTs: ParsedFhirTimestamp | undefined;
+  let endTs: ParsedFhirTimestamp | undefined;
+  if (isRecord(res.effectivePeriod)) {
+    if (typeof res.effectivePeriod.start === "string") {
+      startTs = parseFhirTimestamp(res.effectivePeriod.start);
+    }
+    if (typeof res.effectivePeriod.end === "string") {
+      endTs = parseFhirTimestamp(res.effectivePeriod.end);
+    }
+  }
+  const numMeasurements = extractNumberOfMeasurements(res);
+
+  const sysComp = findComponent(res, BP_AVG_SYSTOLIC_CODES);
+  const diaComp = findComponent(res, BP_AVG_DIASTOLIC_CODES);
+  const sysRes = sysComp
+    ? extractBpPressureMmHg(sysComp.valueQuantity, "Average systolic BP component", strict)
+    : { error: "AverageSMBP missing systolic component (8480-6 / 96608-5)" };
+  const diaRes = diaComp
+    ? extractBpPressureMmHg(diaComp.valueQuantity, "Average diastolic BP component", strict)
+    : { error: "AverageSMBP missing diastolic component (8462-4 / 96609-3)" };
+
+  let avgHr: number | undefined;
+  const hrComp = findComponent(res, HR_CODES);
+  if (hrComp && hrComp.valueQuantity !== undefined) {
+    const hrRes = extractHeartRateBpm(hrComp.valueQuantity, "Average heart rate component");
+    if (hrRes.bpm !== undefined) {
+      avgHr = hrRes.bpm;
+    }
+  }
+
+  let error: string | undefined;
+  if (sysRes.mmHg === undefined) {
+    error = sysRes.error;
+  } else if (diaRes.mmHg === undefined) {
+    error = diaRes.error;
+  } else if (
+    sysRes.mmHg < 50 ||
+    sysRes.mmHg > 300 ||
+    diaRes.mmHg < 30 ||
+    diaRes.mmHg > 200 ||
+    diaRes.mmHg >= sysRes.mmHg
+  ) {
+    error = `Average BP ${sysRes.mmHg}/${diaRes.mmHg} mmHg outside bp-smbp bounds (sys 50..300, dia 30..200, dia < sys)`;
+  }
+
+  return {
+    startTs,
+    endTs,
+    numMeasurements,
+    avgSys: sysRes.mmHg,
+    avgDia: diaRes.mmHg,
+    avgHr,
+    error,
+  };
+}
+
+function isValidPrimaryAverageBp(res: FhirResource): boolean {
+  if (!hasCoding(res.code, ["96607-7"])) return false;
+  if (hasCodecProvenanceTag(res, "codec-derived")) return false;
+  const m = extractAverageBpMetrics(res);
+  if (m.error || m.avgSys === undefined || m.avgDia === undefined) return false;
+  if (!m.startTs || !m.endTs) return false;
+  if (Math.floor(m.startTs.utcSeconds / 60) > Math.floor(m.endTs.utcSeconds / 60)) return false;
+  if (
+    m.numMeasurements === undefined ||
+    m.numMeasurements < 1 ||
+    m.numMeasurements > MAX_SUMMARY_MEASUREMENTS
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export function canProjectBpBundle(bundle: unknown): number {
   if (!isFhirBundle(bundle) || !Array.isArray(bundle.entry) || bundle.entry.length === 0) {
     return 0;
@@ -561,6 +723,7 @@ export function canProjectBpBundle(bundle: unknown): number {
 
   let bpReadings = 0;
   let derivedBp = 0;
+  let primaryAvgSummaries = 0;
   let hasIpsComp = false;
   let otherClinical = 0;
 
@@ -577,8 +740,18 @@ export function canProjectBpBundle(bundle: unknown): number {
         ) {
           bpReadings++;
         }
-      } else if (isDerivedBpSummary(e.resource, refMap)) derivedBp++;
-      else if (!isStandaloneHrObs(e.resource, refMap)) otherClinical++;
+      } else if (isDerivedBpSummary(e.resource, refMap)) {
+        derivedBp++;
+        if (
+          e.resource.status === "final" &&
+          isResourceSubjectValid(e.resource, refMap, scope) &&
+          isValidPrimaryAverageBp(e.resource)
+        ) {
+          primaryAvgSummaries++;
+        }
+      } else if (!isStandaloneHrObs(e.resource, refMap)) {
+        otherClinical++;
+      }
     } else if (
       e.resourceType !== "Patient" &&
       e.resourceType !== "Device" &&
@@ -590,7 +763,13 @@ export function canProjectBpBundle(bundle: unknown): number {
     }
   }
 
-  if (bpReadings === 0) return 0;
+  if (bpReadings === 0) {
+    if (primaryAvgSummaries === 0) return 0;
+    if (hasIpsComp) return 15;
+    if (declaresClosedBpProfile(bundle) && otherClinical === 0) return 100;
+    if (otherClinical === 0) return 92;
+    return 70;
+  }
   if (hasIpsComp) return 15;
   if (declaresClosedBpProfile(bundle) && otherClinical === 0) return 100;
   if (derivedBp > 0 && otherClinical === 0) return 95;
@@ -737,6 +916,7 @@ function auditStrictClosedProfile(
   bundle: FhirResource,
   refMap: BundleRefMap,
   clinicalUnmapped: FromBundleUnmappedItem[],
+  summaryOnlyMode: boolean,
 ): void {
   if (bundle.type !== "collection") {
     clinicalUnmapped.push({
@@ -900,7 +1080,7 @@ function auditStrictClosedProfile(
       hasCoding(res.code, ["acc-aha-2017-bp-category", "bp-category"]);
     const isReading = isRawBpReading(res, refMap);
     const isHr = isStandaloneHrObs(res, refMap);
-    const isDerived = isAvg || isCat;
+    const isDerived = isCat || (isAvg && !summaryOnlyMode);
 
     let allowedFields = STRICT_ALLOWED_FIELDS[e.resourceType];
     if (e.resourceType === "Observation") {
@@ -908,6 +1088,25 @@ function auditStrictClosedProfile(
       else if (isAvg) allowedFields = STRICT_AVERAGE_FIELDS;
       else if (isCat) allowedFields = STRICT_CATEGORY_FIELDS;
       else if (isHr) allowedFields = STRICT_HR_FIELDS;
+    }
+
+    if (summaryOnlyMode && isAvg) {
+      if (res.note !== undefined) {
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Observation",
+          path: "note",
+          reason: "Summary-only AverageSMBP Observation.note is not supported in closed SHC2 BP-SMBP summary-only mode",
+        });
+      }
+      if (res.derivedFrom !== undefined) {
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Observation",
+          path: "derivedFrom",
+          reason: "Summary-only AverageSMBP Observation.derivedFrom is not supported in closed SHC2 BP-SMBP summary-only mode",
+        });
+      }
     }
 
     if (allowedFields) {
@@ -973,6 +1172,7 @@ export function fromBundle(
   if (!scope.ok) {
     throw new Error(scope.reason);
   }
+  checkSafetyExtensions(bundle, { codecName: "bp-smbp" });
 
   const sourceEntries = Array.isArray(bundle.entry) ? bundle.entry.length : 0;
   const clinicalUnmapped: FromBundleUnmappedItem[] = [];
@@ -1026,8 +1226,9 @@ export function fromBundle(
     }
   }
 
-  // 2. Scan Observations: separate derived BP summaries, raw BP readings, standalone HR observations
+  // 2. Scan Observations: separate BP summary observations, raw BP readings, standalone HR observations
   const rawReadings: ExtractedReading[] = [];
+  const summaryObsEntries: IndexedBundleEntry[] = [];
   const hrObsByMinute = new Map<number, { bpm: number; entry: IndexedBundleEntry }[]>();
 
   for (const e of refMap.entries) {
@@ -1035,13 +1236,7 @@ export function fromBundle(
     const res = e.resource;
 
     if (isDerivedBpSummary(res, refMap)) {
-      derivedEntries.add(e.entryIndex);
-      checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
-      structuralIgnored.push({
-        entryIndex: e.entryIndex,
-        resourceType: "Observation",
-        reason: "Derived BP summary observation ignored (re-synthesized by bp-smbp codec)",
-      });
+      summaryObsEntries.push(e);
       continue;
     }
 
@@ -1186,22 +1381,7 @@ export function fromBundle(
     });
   }
 
-  if (rawReadings.length === 0) {
-    throw new Error("Bundle contains no valid finalized blood pressure readings for bp-smbp");
-  }
-
-  // 3. Attach matching-timestamp standalone HR Observations to BP readings lacking an HR component
-  for (const r of rawReadings) {
-    if (r.heartRateBpm !== undefined) continue;
-    const matches = hrObsByMinute.get(r.minuteUtc);
-    if (matches && matches.length > 0) {
-      const match = matches.shift()!;
-      r.heartRateBpm = match.bpm;
-      r.pairedHrEntry = match.entry;
-    }
-  }
-
-  // 4. Target BP Goal (optional)
+  // 3. Target BP Goal (optional; shared by readings mode and summary-only mode)
   let targetBp: BpTarget | undefined;
   for (const e of refMap.entries) {
     if (e.resourceType !== "Goal") continue;
@@ -1236,6 +1416,516 @@ export function fromBundle(
         reason: extracted.errorReason,
         summary: summarizeResource(e.resource),
       });
+    }
+  }
+
+  const toFhirTs = (minuteTs: string): string =>
+    minuteTs.length === 22 ? `${minuteTs.slice(0, 16)}:00${minuteTs.slice(16)}` : minuteTs;
+
+  // Summary-only wire mode: 0 raw readings -> project primary CardX AverageSMBP (LOINC 96607-7)
+  if (rawReadings.length === 0) {
+    interface ExtractedPrimaryAvg {
+      entry: IndexedBundleEntry;
+      startTs: ParsedFhirTimestamp;
+      endTs: ParsedFhirTimestamp;
+      numMeasurements: number;
+      avgSys: number;
+      avgDia: number;
+      avgHr?: number;
+      deviceEntryIndex?: number;
+    }
+
+    let primaryAvg: ExtractedPrimaryAvg | undefined;
+    const categoryEntries: IndexedBundleEntry[] = [];
+
+    for (const e of summaryObsEntries) {
+      const res = e.resource;
+      if (hasCoding(res.code, ["acc-aha-2017-bp-category", "bp-category"])) {
+        categoryEntries.push(e);
+        continue;
+      }
+      if (!hasCoding(res.code, ["96607-7"])) {
+        skippedEntries.add(e.entryIndex);
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Observation",
+          reason: "Standalone BP summary observation without LOINC 96607-7 panel cannot be encoded in bp-smbp summary-only mode",
+          summary: summarizeResource(res),
+        });
+        continue;
+      }
+      if (hasCodecProvenanceTag(res, "codec-derived")) {
+        skippedEntries.add(e.entryIndex);
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Observation",
+          path: "meta.tag",
+          reason: "Summary-only AverageSMBP Observation must not be tagged codec-derived when no primary BP readings are present",
+          summary: summarizeResource(res),
+        });
+        continue;
+      }
+      const subjectOk = checkResourceSubject(res, e.entryIndex, refMap, scope, clinicalUnmapped);
+      const statusOk = checkExactStatus(res, e.entryIndex, "status", "final", "bp-smbp", clinicalUnmapped);
+      if (!subjectOk || !statusOk) {
+        skippedEntries.add(e.entryIndex);
+        continue;
+      }
+      const m = extractAverageBpMetrics(res, strict);
+      if (m.error || m.avgSys === undefined || m.avgDia === undefined) {
+        skippedEntries.add(e.entryIndex);
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Observation",
+          path: "component",
+          reason: `${m.error ?? "Invalid AverageSMBP component values"}; skipped`,
+          summary: summarizeResource(res),
+        });
+        continue;
+      }
+      if (!m.startTs || !m.endTs) {
+        skippedEntries.add(e.entryIndex);
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Observation",
+          path: "effectivePeriod",
+          reason: "AverageSMBP Observation missing valid effectivePeriod.start and effectivePeriod.end; skipped",
+          summary: summarizeResource(res),
+        });
+        continue;
+      }
+      if (Math.floor(m.startTs.utcSeconds / 60) > Math.floor(m.endTs.utcSeconds / 60)) {
+        skippedEntries.add(e.entryIndex);
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Observation",
+          path: "effectivePeriod",
+          reason: "AverageSMBP effectivePeriod.start is after effectivePeriod.end; skipped",
+          summary: summarizeResource(res),
+        });
+        continue;
+      }
+      if (
+        m.numMeasurements === undefined ||
+        m.numMeasurements < 1 ||
+        m.numMeasurements > MAX_SUMMARY_MEASUREMENTS
+      ) {
+        skippedEntries.add(e.entryIndex);
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Observation",
+          path: "extension",
+          reason: `AverageSMBP missing valid CardX NumberOfMeasurementsExt (1..${MAX_SUMMARY_MEASUREMENTS}); skipped`,
+          summary: summarizeResource(res),
+        });
+        continue;
+      }
+      if (primaryAvg) {
+        skippedEntries.add(e.entryIndex);
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Observation",
+          reason: "Additional AverageSMBP Observation ignored (bp-smbp summary-only mode carries one primary AverageSMBP)",
+          summary: summarizeResource(res),
+        });
+        continue;
+      }
+      const { deviceEntryIndex } = extractDeviceRef(res, refMap);
+      primaryAvg = {
+        entry: e,
+        startTs: m.startTs,
+        endTs: m.endTs,
+        numMeasurements: m.numMeasurements,
+        avgSys: m.avgSys,
+        avgDia: m.avgDia,
+        avgHr: m.avgHr,
+        deviceEntryIndex,
+      };
+    }
+
+    if (!primaryAvg) {
+      throw new Error(
+        "Bundle contains no valid finalized blood pressure readings or AverageSMBP summary for bp-smbp",
+      );
+    }
+
+    mappedEntries.add(primaryAvg.entry.entryIndex);
+    checkResourceNarrative(primaryAvg.entry.resource, primaryAvg.entry.entryIndex, clinicalUnmapped, structuralIgnored);
+    recordStructuralMeta(primaryAvg.entry.resource, primaryAvg.entry.entryIndex, structuralIgnored);
+
+    if (Array.isArray(primaryAvg.entry.resource.note) && primaryAvg.entry.resource.note.length > 0) {
+      clinicalUnmapped.push({
+        entryIndex: primaryAvg.entry.entryIndex,
+        resourceType: "Observation",
+        path: "note",
+        reason: "Summary-only AverageSMBP Observation.note is not carried by bp-smbp compact wire format",
+      });
+    }
+
+    // Offset & sub-minute truncation audit for effectivePeriod.start/end
+    const offsetSummary = analyzeTimestampOffsets([primaryAvg.startTs, primaryAvg.endTs]);
+    const offsetMinutes = offsetSummary.dominantOffsetMinutes;
+    if (offsetSummary.hasMixedNaiveAndExplicit) {
+      clinicalUnmapped.push({
+        entryIndex: primaryAvg.entry.entryIndex,
+        resourceType: "Observation",
+        path: "effectivePeriod",
+        reason: "AverageSMBP effectivePeriod mixes naive and explicit-offset timestamps",
+      });
+    } else if (offsetSummary.explicitCount === 0 && offsetSummary.naiveCount > 0) {
+      clinicalUnmapped.push({
+        entryIndex: primaryAvg.entry.entryIndex,
+        resourceType: "Observation",
+        path: "effectivePeriod",
+        reason: "AverageSMBP effectivePeriod timestamps lacked explicit UTC offsets; emitted with +00:00",
+      });
+    } else if (
+      primaryAvg.startTs.hasExplicitOffset &&
+      primaryAvg.endTs.hasExplicitOffset &&
+      primaryAvg.startTs.offsetMinutes !== primaryAvg.endTs.offsetMinutes
+    ) {
+      if (strict) {
+        clinicalUnmapped.push({
+          entryIndex: primaryAvg.entry.entryIndex,
+          resourceType: "Observation",
+          path: "effectivePeriod",
+          reason: "AverageSMBP effectivePeriod.start and end have differing UTC offsets in closed profile",
+        });
+      } else {
+        structuralIgnored.push({
+          entryIndex: primaryAvg.entry.entryIndex,
+          resourceType: "Observation",
+          path: "effectivePeriod",
+          reason: `Normalized differing effectivePeriod UTC offsets to ${formatUtcOffset(offsetMinutes)}`,
+        });
+      }
+    }
+
+    for (const [label, ts] of [
+      ["effectivePeriod.start", primaryAvg.startTs],
+      ["effectivePeriod.end", primaryAvg.endTs],
+    ] as const) {
+      if (ts.hasSeconds && ts.second !== 0) {
+        const ss = String(ts.second).padStart(2, "0");
+        if (strict) {
+          clinicalUnmapped.push({
+            entryIndex: primaryAvg.entry.entryIndex,
+            resourceType: "Observation",
+            path: label,
+            reason: `Sub-minute seconds (:${ss}) are not permitted in closed SHC2 BP-SMBP profile`,
+          });
+        } else {
+          structuralIgnored.push({
+            entryIndex: primaryAvg.entry.entryIndex,
+            resourceType: "Observation",
+            path: label,
+            reason: `Sub-minute seconds (:${ss}) truncated to minute precision (:00) by bp-smbp`,
+          });
+        }
+      }
+    }
+
+    const startMinFmt = formatLocalTimestamp(
+      Math.floor(primaryAvg.startTs.utcSeconds / 60) * 60,
+      offsetMinutes,
+      "minute",
+    );
+    const endMinFmt = formatLocalTimestamp(
+      Math.floor(primaryAvg.endTs.utcSeconds / 60) * 60,
+      offsetMinutes,
+      "minute",
+    );
+    if (!startMinFmt || !endMinFmt) {
+      throw new Error("AverageSMBP effectivePeriod falls outside bp-smbp range (1970..2099)");
+    }
+
+    const catInfo = classifyAccAha2017(primaryAvg.avgSys, primaryAvg.avgDia);
+
+    // Verify any upstream bp-category Observation against the summary's ACC/AHA 2017 category
+    for (const ce of categoryEntries) {
+      checkResourceNarrative(ce.resource, ce.entryIndex, clinicalUnmapped, structuralIgnored);
+      if (hasCoding(ce.resource.valueCodeableConcept, [catInfo.code])) {
+        derivedEntries.add(ce.entryIndex);
+        structuralIgnored.push({
+          entryIndex: ce.entryIndex,
+          resourceType: "Observation",
+          reason: "Derived BP category observation verified against primary AverageSMBP and re-synthesized by bp-smbp codec",
+        });
+      } else {
+        clinicalUnmapped.push({
+          entryIndex: ce.entryIndex,
+          resourceType: "Observation",
+          path: "valueCodeableConcept",
+          reason: `Upstream BP category (${codeableConceptLabel(ce.resource.valueCodeableConcept) ?? "unknown"}) disagrees with computed ACC/AHA 2017 category "${catInfo.display}"`,
+          summary: summarizeResource(ce.resource),
+        });
+      }
+    }
+
+    // Optional Device
+    let device: ExtractedDevice | undefined;
+    const devEntry =
+      (primaryAvg.deviceEntryIndex !== undefined
+        ? refMap.entries.find((e) => e.resourceType === "Device" && e.entryIndex === primaryAvg.deviceEntryIndex)
+        : undefined) ?? refMap.entries.find((e) => e.resourceType === "Device");
+    if (devEntry) {
+      const extracted = extractDevice(devEntry.resource);
+      if (extracted) {
+        device = extracted;
+        mappedEntries.add(devEntry.entryIndex);
+        checkResourceNarrative(devEntry.resource, devEntry.entryIndex, clinicalUnmapped, structuralIgnored);
+        recordStructuralMeta(devEntry.resource, devEntry.entryIndex, structuralIgnored);
+      }
+    }
+
+    // Sweep remaining unmapped entries (including any unpaired standalone HR)
+    const ignoredEntryIndices = new Set(
+      structuralIgnored.filter((i) => i.entryIndex !== undefined && !i.path).map((i) => i.entryIndex!),
+    );
+    const reportedUnmappedIndices = new Set(
+      clinicalUnmapped.filter((u) => u.entryIndex !== undefined).map((u) => u.entryIndex!),
+    );
+    for (const e of refMap.entries) {
+      if (
+        mappedEntries.has(e.entryIndex) ||
+        skippedEntries.has(e.entryIndex) ||
+        ignoredEntryIndices.has(e.entryIndex) ||
+        reportedUnmappedIndices.has(e.entryIndex)
+      ) {
+        continue;
+      }
+      checkResourceNarrative(e.resource, e.entryIndex, clinicalUnmapped, structuralIgnored);
+      clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        reason: `Resource type ${e.resourceType} is not supported in bp-smbp summary-only mode`,
+        summary: summarizeResource(e.resource),
+      });
+    }
+
+    if (strict) {
+      auditStrictClosedProfile(bundle, refMap, clinicalUnmapped, true);
+      if (
+        clinicalUnmapped.length > 0 ||
+        skippedEntries.size > 0 ||
+        mappedEntries.size + derivedEntries.size < sourceEntries
+      ) {
+        const preview = clinicalUnmapped
+          .slice(0, 5)
+          .map((u) => `${u.resourceType}${u.path ? `.${u.path}` : ""}: ${u.reason}`)
+          .join("; ");
+        const count = clinicalUnmapped.length;
+        const reason =
+          preview ||
+          `${sourceEntries - mappedEntries.size - derivedEntries.size} of ${sourceEntries} Bundle entries could not be mapped`;
+        throw new FromBundleStrictError(
+          `Strict SHC2 BP-SMBP projection refused (${count} unmapped item(s), ${mappedEntries.size}/${sourceEntries} entries mapped): ${reason}`,
+          clinicalUnmapped,
+          sourceEntries,
+          mappedEntries.size,
+        );
+      }
+    }
+
+    const entries: Shc2BpSmbpBundleEntry[] = [];
+    let nextIdx = 0;
+    const patRes: Shc2BpSmbpPatient = {
+      resourceType: "Patient",
+      id: "0",
+      meta: { profile: [SHC2_BP_SMBP_PATIENT_PROFILE] },
+      ...(patient?.identifier ? { identifier: patient.identifier } : {}),
+      ...(patient?.name ? { name: patient.name } : {}),
+      ...(patient?.gender ? { gender: patient.gender } : {}),
+      ...(patient?.birthDate ? { birthDate: patient.birthDate } : {}),
+    };
+    entries.push({ fullUrl: `resource:${nextIdx++}`, resource: patRes });
+
+    if (device) {
+      const devRes: Shc2BpSmbpDevice = {
+        resourceType: "Device",
+        id: "1",
+        meta: { profile: [SHC2_BP_SMBP_DEVICE_PROFILE] },
+        ...(device.udiCarrier ? { udiCarrier: device.udiCarrier } : {}),
+        ...(device.manufacturer ? { manufacturer: device.manufacturer } : {}),
+        ...(device.serialNumber ? { serialNumber: device.serialNumber } : {}),
+        deviceName: [{ name: device.deviceName[0]!.name, type: "user-friendly-name" }],
+        ...(device.modelNumber ? { modelNumber: device.modelNumber } : {}),
+        type: {
+          coding: [
+            {
+              system: "urn:iso:std:iso:11073:10101",
+              code: "528391",
+              display: "MDC_DEV_SPEC_PROFILE_BP",
+            },
+          ],
+          text: "Blood pressure monitor",
+        },
+      };
+      entries.push({ fullUrl: `resource:${nextIdx++}`, resource: devRes });
+    }
+
+    if (targetBp) {
+      const goalRes: Shc2BpSmbpGoal = {
+        resourceType: "Goal",
+        id: "bp-target",
+        meta: { profile: [SHC2_BP_SMBP_GOAL_PROFILE] },
+        lifecycleStatus: "active",
+        description: { text: "Target home blood pressure" },
+        subject: { reference: "resource:0" },
+        target: [
+          {
+            measure: {
+              coding: [{ system: "http://loinc.org", code: "8480-6", display: "Systolic blood pressure" }],
+            },
+            detailQuantity: {
+              value: targetBp.systolicMmHg,
+              comparator: "<",
+              unit: "mmHg",
+              system: "http://unitsofmeasure.org",
+              code: "mm[Hg]",
+            },
+          },
+          {
+            measure: {
+              coding: [{ system: "http://loinc.org", code: "8462-4", display: "Diastolic blood pressure" }],
+            },
+            detailQuantity: {
+              value: targetBp.diastolicMmHg,
+              comparator: "<",
+              unit: "mmHg",
+              system: "http://unitsofmeasure.org",
+              code: "mm[Hg]",
+            },
+          },
+        ],
+      };
+      entries.push({ fullUrl: `resource:${nextIdx++}`, resource: goalRes });
+    }
+
+    const avgComponents: Shc2BpSmbpQuantityComponent[] = [
+      {
+        code: {
+          coding: [
+            { system: "http://loinc.org", code: "8480-6", display: "Systolic blood pressure" },
+            { system: "http://loinc.org", code: "96608-5", display: "Systolic blood pressure mean" },
+          ],
+        },
+        valueQuantity: {
+          value: primaryAvg.avgSys,
+          unit: "mmHg",
+          system: "http://unitsofmeasure.org",
+          code: "mm[Hg]",
+        },
+      },
+      {
+        code: {
+          coding: [
+            { system: "http://loinc.org", code: "8462-4", display: "Diastolic blood pressure" },
+            { system: "http://loinc.org", code: "96609-3", display: "Diastolic blood pressure mean" },
+          ],
+        },
+        valueQuantity: {
+          value: primaryAvg.avgDia,
+          unit: "mmHg",
+          system: "http://unitsofmeasure.org",
+          code: "mm[Hg]",
+        },
+      },
+    ];
+    if (primaryAvg.avgHr !== undefined) {
+      avgComponents.push({
+        code: { coding: [{ system: "http://loinc.org", code: "8867-4", display: "Heart rate" }] },
+        valueQuantity: {
+          value: primaryAvg.avgHr,
+          unit: "/min",
+          system: "http://unitsofmeasure.org",
+          code: "/min",
+        },
+      });
+    }
+
+    const startFhirTs = toFhirTs(startMinFmt);
+    const endFhirTs = toFhirTs(endMinFmt);
+    const avgRes: Shc2BpSmbpAverage = {
+      resourceType: "Observation",
+      id: "bp-average-overall",
+      meta: { profile: [SHC2_BP_SMBP_AVERAGE_PROFILE] },
+      extension: [
+        {
+          url: CARDX_NUM_MEAS_EXT_URL,
+          valueInteger: primaryAvg.numMeasurements,
+        },
+      ],
+      status: "final",
+      category: [
+        {
+          coding: [
+            {
+              system: "http://terminology.hl7.org/CodeSystem/observation-category",
+              code: "vital-signs",
+              display: "Vital Signs",
+            },
+          ],
+        },
+      ],
+      code: {
+        coding: [
+          {
+            system: "http://loinc.org",
+            code: "96607-7",
+            display: "Blood pressure panel mean systolic and mean diastolic",
+          },
+        ],
+        text: "Overall Average Blood Pressure",
+      },
+      subject: { reference: "resource:0" },
+      effectivePeriod: { start: startFhirTs, end: endFhirTs },
+      issued: endFhirTs,
+      performer: [{ reference: "resource:0" }],
+      interpretation: [
+        {
+          coding: [
+            {
+              system: "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+              code: catInfo.interpCode,
+              display: catInfo.interpDisplay,
+            },
+          ],
+          text: catInfo.display,
+        },
+      ],
+      ...(device ? { device: { reference: "resource:1" } } : {}),
+      component: avgComponents,
+    };
+    entries.push({ fullUrl: `resource:${nextIdx++}`, resource: avgRes });
+
+    const closedBundle: Shc2BpSmbpBundle = {
+      resourceType: "Bundle",
+      meta: { profile: [SHC2_BP_SMBP_BUNDLE_PROFILE] },
+      ...(identifier ? { identifier } : {}),
+      type: "collection",
+      ...(timestamp ? { timestamp } : {}),
+      entry: entries,
+    };
+    return {
+      codecName: "bp-smbp",
+      igLabel: "HL7 FHIR R4 Home / Self-Measured Blood Pressure (CardX HTN 1.0.0)",
+      model: { bundle: closedBundle },
+      clinicalUnmapped,
+      structuralIgnored,
+      sourceEntries,
+      mappedEntries: mappedEntries.size,
+    };
+  }
+
+  // 4. Attach matching-timestamp standalone HR Observations to BP readings lacking an HR component
+  for (const r of rawReadings) {
+    if (r.heartRateBpm !== undefined) continue;
+    const matches = hrObsByMinute.get(r.minuteUtc);
+    if (matches && matches.length > 0) {
+      const match = matches.shift()!;
+      r.heartRateBpm = match.bpm;
+      r.pairedHrEntry = match.entry;
     }
   }
 
@@ -1342,10 +2032,48 @@ export function fromBundle(
     checkResourceNarrative(r.resource, r.entryIndex, clinicalUnmapped, structuralIgnored);
     recordStructuralMeta(r.resource, r.entryIndex, structuralIgnored);
 
+    if (r.parsedTs.hasSeconds && r.parsedTs.second !== 0) {
+      const ss = String(r.parsedTs.second).padStart(2, "0");
+      if (strict) {
+        clinicalUnmapped.push({
+          entryIndex: r.entryIndex,
+          resourceType: "Observation",
+          path: r.tsPath,
+          reason: `Sub-minute seconds (:${ss}) are not permitted in closed SHC2 BP-SMBP profile`,
+        });
+      } else {
+        structuralIgnored.push({
+          entryIndex: r.entryIndex,
+          resourceType: "Observation",
+          path: r.tsPath,
+          reason: `Sub-minute seconds (:${ss}) truncated to minute precision (:00) by bp-smbp`,
+        });
+      }
+    }
+
     if (r.pairedHrEntry) {
       mappedEntries.add(r.pairedHrEntry.entryIndex);
       checkResourceNarrative(r.pairedHrEntry.resource, r.pairedHrEntry.entryIndex, clinicalUnmapped, structuralIgnored);
       recordStructuralMeta(r.pairedHrEntry.resource, r.pairedHrEntry.entryIndex, structuralIgnored);
+      const { parsed: hrTs, path: hrTsPath } = extractObservationTimestamp(r.pairedHrEntry.resource);
+      if (hrTs && hrTs.hasSeconds && hrTs.second !== 0) {
+        const ss = String(hrTs.second).padStart(2, "0");
+        if (strict) {
+          clinicalUnmapped.push({
+            entryIndex: r.pairedHrEntry.entryIndex,
+            resourceType: "Observation",
+            path: hrTsPath,
+            reason: `Sub-minute seconds (:${ss}) are not permitted in closed SHC2 BP-SMBP profile`,
+          });
+        } else {
+          structuralIgnored.push({
+            entryIndex: r.pairedHrEntry.entryIndex,
+            resourceType: "Observation",
+            path: hrTsPath,
+            reason: `Sub-minute seconds (:${ss}) truncated to minute precision (:00) by bp-smbp`,
+          });
+        }
+      }
     }
 
     if (r.deviceEntryIndex !== undefined) keptReferencedDeviceEntries.add(r.deviceEntryIndex);
@@ -1443,6 +2171,220 @@ export function fromBundle(
     });
   }
 
+  // 6b. Verify upstream derived BP summary Observations against deterministic readings-mode math
+  if (summaryObsEntries.length > 0) {
+    interface ComputedWindow {
+      count: number;
+      firstMinUtc: number;
+      lastMinUtc: number;
+      avgSys: number;
+      avgDia: number;
+      avgHr?: number;
+    }
+
+    const computeWindow = (items: typeof kept): ComputedWindow => {
+      const n = items.length;
+      let sumSys = 0;
+      let sumDia = 0;
+      let sumHr = 0;
+      let hrCount = 0;
+      for (const it of items) {
+        sumSys += it.systolicMmHg;
+        sumDia += it.diastolicMmHg;
+        if (it.heartRateBpm !== undefined) {
+          sumHr += it.heartRateBpm;
+          hrCount++;
+        }
+      }
+      return {
+        count: n,
+        firstMinUtc: items[0]!.minuteUtc,
+        lastMinUtc: items[n - 1]!.minuteUtc,
+        avgSys: divRound(sumSys, n),
+        avgDia: divRound(sumDia, n),
+        avgHr: hrCount > 0 ? divRound(sumHr, hrCount) : undefined,
+      };
+    };
+
+    const localDay = (minuteUtc: number): number => Math.floor((minuteUtc + offsetMinutes) / 1440);
+    const localTod = (minuteUtc: number): number => {
+      const m = (minuteUtc + offsetMinutes) % 1440;
+      return m < 0 ? m + 1440 : m;
+    };
+
+    const firstDay = localDay(kept[0]!.minuteUtc);
+    const lastDay = localDay(kept[kept.length - 1]!.minuteUtc);
+    const spanDays = lastDay - firstDay + 1;
+    const cutoff7dDay = lastDay - 6;
+
+    const overallWin = computeWindow(kept);
+    const recentItems = spanDays >= 2 ? kept.filter((r) => localDay(r.minuteUtc) >= cutoff7dDay) : [];
+    const recent7dWin = recentItems.length > 0 ? computeWindow(recentItems) : undefined;
+    const amItems = kept.filter((r) => {
+      const tod = localTod(r.minuteUtc);
+      return tod >= 240 && tod < 720;
+    });
+    const amWin = amItems.length > 0 ? computeWindow(amItems) : undefined;
+    const pmItems = kept.filter((r) => localTod(r.minuteUtc) >= 720);
+    const pmWin = pmItems.length > 0 ? computeWindow(pmItems) : undefined;
+    const overallCat = classifyAccAha2017(overallWin.avgSys, overallWin.avgDia);
+
+    for (const se of summaryObsEntries) {
+      const sRes = se.resource;
+      checkResourceNarrative(sRes, se.entryIndex, clinicalUnmapped, structuralIgnored);
+
+      if (hasCoding(sRes.code, ["acc-aha-2017-bp-category", "bp-category"])) {
+        if (hasCoding(sRes.valueCodeableConcept, [overallCat.code])) {
+          derivedEntries.add(se.entryIndex);
+          structuralIgnored.push({
+            entryIndex: se.entryIndex,
+            resourceType: "Observation",
+            reason: "Derived BP category observation verified against primary readings and re-synthesized by bp-smbp codec",
+          });
+        } else {
+          clinicalUnmapped.push({
+            entryIndex: se.entryIndex,
+            resourceType: "Observation",
+            path: "valueCodeableConcept",
+            reason: `Upstream BP category (${codeableConceptLabel(sRes.valueCodeableConcept) ?? "unknown"}) disagrees with re-synthesized ACC/AHA 2017 category "${overallCat.display}"`,
+            summary: summarizeResource(sRes),
+          });
+        }
+        continue;
+      }
+
+      if (hasCoding(sRes.code, ["96607-7"]) || (Array.isArray(sRes.component) && sRes.component.some((c) => isRecord(c) && hasCoding(c.code, ["96608-5", "96609-3"])))) {
+        const m = extractAverageBpMetrics(sRes, false);
+        const startMin = m.startTs ? Math.floor(m.startTs.utcSeconds / 60) : undefined;
+        const endMin = m.endTs ? Math.floor(m.endTs.utcSeconds / 60) : undefined;
+
+        let targetWin: ComputedWindow = overallWin;
+        let windowLabel = "overall";
+        if (sRes.id === "bp-average-7d" && recent7dWin) {
+          targetWin = recent7dWin;
+          windowLabel = "7-day";
+        } else if (sRes.id === "bp-average-am" && amWin) {
+          targetWin = amWin;
+          windowLabel = "AM";
+        } else if (sRes.id === "bp-average-pm" && pmWin) {
+          targetWin = pmWin;
+          windowLabel = "PM";
+        } else if (sRes.id !== "bp-average-overall") {
+          const candidates: Array<[string, ComputedWindow | undefined]> = [
+            ["overall", overallWin],
+            ["7-day", recent7dWin],
+            ["AM", amWin],
+            ["PM", pmWin],
+          ];
+          for (const [lbl, cw] of candidates) {
+            if (!cw) continue;
+            if (
+              (m.numMeasurements === undefined || m.numMeasurements === cw.count) &&
+              (startMin === undefined || startMin === cw.firstMinUtc) &&
+              (endMin === undefined || endMin === cw.lastMinUtc)
+            ) {
+              targetWin = cw;
+              windowLabel = lbl;
+              break;
+            }
+          }
+        }
+
+        const verification = verifyDerivedSummary({
+          sourceMetrics: {
+            systolic: m.avgSys,
+            diastolic: m.avgDia,
+            heartRate: m.avgHr,
+            numberOfMeasurements: m.numMeasurements,
+          },
+          computedMetrics: {
+            systolic: targetWin.avgSys,
+            diastolic: targetWin.avgDia,
+            heartRate: targetWin.avgHr,
+            numberOfMeasurements: targetWin.count,
+          },
+          tolerance: 0,
+          resourceType: "Observation",
+          entryIndex: se.entryIndex,
+          labels: {
+            systolic: `AverageSMBP (${windowLabel}) systolic`,
+            diastolic: `AverageSMBP (${windowLabel}) diastolic`,
+            heartRate: `AverageSMBP (${windowLabel}) heart rate`,
+            numberOfMeasurements: `AverageSMBP (${windowLabel}) measurement count`,
+          },
+          units: {
+            systolic: "mmHg",
+            diastolic: "mmHg",
+            heartRate: "bpm",
+          },
+          pathPrefix: "derivedSummary",
+          clinicalUnmapped,
+        });
+
+        let periodConsistent = true;
+        if (
+          (startMin !== undefined && startMin !== targetWin.firstMinUtc) ||
+          (endMin !== undefined && endMin !== targetWin.lastMinUtc)
+        ) {
+          periodConsistent = false;
+          clinicalUnmapped.push({
+            entryIndex: se.entryIndex,
+            resourceType: "Observation",
+            path: "effectivePeriod",
+            reason: `Upstream AverageSMBP (${windowLabel}) effectivePeriod differs from projected primary BP readings window`,
+            summary: summarizeResource(sRes),
+          });
+        }
+
+        if (verification.consistent && periodConsistent) {
+          derivedEntries.add(se.entryIndex);
+          structuralIgnored.push({
+            entryIndex: se.entryIndex,
+            resourceType: "Observation",
+            reason: "Derived BP summary observation verified against primary readings and re-synthesized by bp-smbp codec",
+          });
+        }
+        continue;
+      }
+
+      if (hasCoding(sRes.code, ["96608-5", "96609-3"]) && isRecord(sRes.valueQuantity)) {
+        const isSysMean = hasCoding(sRes.code, ["96608-5"]);
+        const extracted = extractBpPressureMmHg(
+          sRes.valueQuantity,
+          isSysMean ? "Mean systolic BP" : "Mean diastolic BP",
+          false,
+        );
+        const verification = verifyDerivedSummary({
+          sourceMetrics: isSysMean ? { systolic: extracted.mmHg } : { diastolic: extracted.mmHg },
+          computedMetrics: isSysMean ? { systolic: overallWin.avgSys } : { diastolic: overallWin.avgDia },
+          tolerance: 0,
+          resourceType: "Observation",
+          entryIndex: se.entryIndex,
+          labels: isSysMean ? { systolic: "Mean systolic BP" } : { diastolic: "Mean diastolic BP" },
+          units: isSysMean ? { systolic: "mmHg" } : { diastolic: "mmHg" },
+          pathPrefix: "derivedSummary",
+          clinicalUnmapped,
+        });
+        if (verification.consistent) {
+          derivedEntries.add(se.entryIndex);
+          structuralIgnored.push({
+            entryIndex: se.entryIndex,
+            resourceType: "Observation",
+            reason: "Derived BP mean observation verified against primary readings and re-synthesized by bp-smbp codec",
+          });
+        }
+        continue;
+      }
+
+      derivedEntries.add(se.entryIndex);
+      structuralIgnored.push({
+        entryIndex: se.entryIndex,
+        resourceType: "Observation",
+        reason: "Derived BP summary observation ignored (re-synthesized by bp-smbp codec)",
+      });
+    }
+  }
+
   // 7. Build canonical closed FHIR R4 Shc2BpSmbpBundle entries
   const armToCc = (val: BpArm | CodeableConcept): Shc2BpSmbpCodeableConcept => {
     if (val === "left") {
@@ -1489,9 +2431,6 @@ export function fromBundle(
     return val;
   };
 
-  const toFhirTs = (minuteTs: string): string =>
-    minuteTs.length === 22 ? `${minuteTs.slice(0, 16)}:00${minuteTs.slice(16)}` : minuteTs;
-
   // 8. Sweep remaining unmapped entries (ignoring already-recorded derived summaries or skipped readings)
   const ignoredEntryIndices = new Set(
     structuralIgnored.filter((i) => i.entryIndex !== undefined && !i.path).map((i) => i.entryIndex!),
@@ -1520,7 +2459,7 @@ export function fromBundle(
 
   // 9. Strict closed-profile audit (auto-enabled via Bundle.meta.profile or explicit `{ strict: true }`)
   if (strict) {
-    auditStrictClosedProfile(bundle, refMap, clinicalUnmapped);
+    auditStrictClosedProfile(bundle, refMap, clinicalUnmapped, false);
     if (
       clinicalUnmapped.length > 0 ||
       skippedEntries.size > 0 ||

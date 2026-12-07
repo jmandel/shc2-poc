@@ -24,12 +24,12 @@ Entries are emitted in strict deterministic order:
 | `resource:0` | `Patient` | `"0"` | Always | No |
 | `resource:1` | `Device` | `"1"` | When a `Shc2BpSmbpDevice` entry is present | No |
 | next | `Goal` | `"bp-target"` | When a `Shc2BpSmbpGoal` entry is present | No |
-| next | `Observation` (Overall Average BP) | `"bp-average-overall"` | Always | **Yes** |
-| next | `Observation` (7-Day Recent Average BP) | `"bp-average-7d"` | When readings span >= 2 calendar days | **Yes** |
-| next | `Observation` (AM Average BP) | `"bp-average-am"` | When >= 1 reading is in `04:00..=11:59` | **Yes** |
-| next | `Observation` (PM Average BP) | `"bp-average-pm"` | When >= 1 reading is in `12:00..=23:59` | **Yes** |
+| next | `Observation` (Overall Average BP) | `"bp-average-overall"` | Always | **Yes** (readings mode) / **No** (summary-only mode) |
+| next | `Observation` (7-Day Recent Average BP) | `"bp-average-7d"` | Readings mode when readings span >= 2 calendar days | **Yes** |
+| next | `Observation` (AM Average BP) | `"bp-average-am"` | Readings mode when >= 1 reading is in `04:00..=11:59` | **Yes** |
+| next | `Observation` (PM Average BP) | `"bp-average-pm"` | Readings mode when >= 1 reading is in `12:00..=23:59` | **Yes** |
 | next | `Observation` (ACC/AHA 2017 BP Category) | `"bp-category"` | Always | **Yes** |
-| remaining `N` | `Observation` (Reading `i = 0..N-1`) | `"bp-<i>"` | Always (`1..=512`) | No |
+| remaining `N` | `Observation` (Reading `i = 0..N-1`) | `"bp-<i>"` | Readings mode (`1..=512`; `0` in summary-only mode) | No |
 
 ### 2.1 `Patient` (`resource:0`), Optional `Device` (`resource:1`), and Optional `Goal`
 
@@ -97,6 +97,8 @@ For each chronological `Shc2BpSmbpReading` (`i = 0..N-1`):
   5. *(optional)* `LOINC#8358-4` (*Blood pressure device Cuff size*): `valueCodeableConcept` in `https://lab.smarthealth.cards/CodeSystem/bp-smbp` (`cuff-pediatric`, `cuff-small`, `cuff-standard`, `cuff-large`, `cuff-xl`), or the lossless custom `CodeableConcept` when escaped (e.g., neonatal, thigh, wrist cuff, arm-circumference cm band, or free-text)
   6. *(optional)* `https://lab.smarthealth.cards/CodeSystem/bp-smbp#irregular-pulse` (*Irregular pulse detected*): `valueBoolean: true` (emitted iff irregular pulse is flagged)
 
-## 3. Derived-Artifact Provenance
+## 3. Derived-Artifact Provenance & Summary-Only Mode
 
-All synthesized SMBP summary `Observation` resources (`bp-average-overall`, `bp-average-7d`, `bp-average-am`, `bp-average-pm`, and `bp-category`) carry `meta.tag` with `system: "https://lab.smarthealth.cards/CodeSystem/codec-provenance"` and `code: "codec-derived"` so downstream systems cleanly distinguish deterministic codec-computed summary metrics from the raw home readings encoded in the card.
+- **Readings mode (`1..=512` raw readings):** All synthesized SMBP summary `Observation` resources (`bp-average-overall`, `bp-average-7d`, `bp-average-am`, `bp-average-pm`, and `bp-category`) carry `meta.tag` with `system: "https://lab.smarthealth.cards/CodeSystem/codec-provenance"` and `code: "codec-derived"` so downstream systems cleanly distinguish deterministic codec-computed summary metrics from the raw home readings encoded in the card. On sender-side `fromBundle()`, upstream CardX `AverageSMBP` and category observations are verified against deterministic primary-reading math via `verifyDerivedSummary()`; discrepancies are surfaced in `clinicalUnmapped[]` rather than silently overwritten, and `:SS` sub-minute timestamp truncations are logged in `structuralIgnored[]`.
+- **Summary-only mode (`0` raw readings, wire `hr_mode = 3`):** Encodes one primary CardX `AverageSMBP` (`LOINC#96607-7`, `id: "bp-average-overall"`, **without** `codec-derived` tag, with `NumberOfMeasurementsExt` `1..=65535`, `effectivePeriod`, optional `device`, and integer mean systolic/diastolic/optional HR components) plus a deterministic `codec-derived` `bp-category` Observation.
+- **Safety gate:** `fromBundle()` calls `checkSafetyExtensions()` to fail closed on any unrepresented `modifierExtension` or safety-critical extension.

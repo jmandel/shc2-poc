@@ -36,7 +36,7 @@ describe("codecs/cied-implant/profiles fast CI conformance suite (no Java/SUSHI 
 
     expect(manifest.codec).toBe("cied-implant");
     expect(manifest.fhirVersion).toBe("4.0.1");
-    expect(manifest.baseIg).toBe("hl7.fhir.us.core#7.0.0");
+    expect(manifest.baseIg).toBe("hl7.fhir.us.core#8.0.0");
     expect(manifest.closedBundleProfile).toBe(SHC2_CIED_BUNDLE_PROFILE);
     expect(manifest.directFhirInput).toBe(true);
 
@@ -83,7 +83,7 @@ describe("codecs/cied-implant/profiles fast CI conformance suite (no Java/SUSHI 
     const posFiles = readdirSync(POS_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
-    expect(posFiles.length).toBe(3);
+    expect(posFiles.length).toBe(4);
 
     for (const file of posFiles) {
       const bundle = JSON.parse(readFileSync(join(POS_DIR, file), "utf8"));

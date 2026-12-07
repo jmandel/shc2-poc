@@ -184,7 +184,8 @@ pub struct Patient {
     pub ngiven: u8,
     pub given: [StrRef; MAX_GIVEN],
     pub birth_days: u32,
-    /// 0 = male, 1 = female, 2 = other, 3 = unknown (required in US Core Patient)
+    pub has_gender: bool,
+    /// 0 = male, 1 = female, 2 = other, 3 = unknown (optional in US Core 7.0.0 Patient)
     pub gender: u8,
 }
 
@@ -207,8 +208,10 @@ pub struct PulseGenerator {
     pub model: StrRef,
     pub serial_number: StrRef,
     pub extra: DeviceUsCoreExtra,
+    pub has_implant_date: bool,
     pub implant_days: u32,
-    /// 0..=4 built-in, 7 = CodeableConcept escape
+    pub has_implant_site: bool,
+    /// 0..=4 built-in, 7 = CodeableConcept escape (only valid when `has_implant_site`)
     pub implant_site: u8,
     pub implant_site_cc: CustomCc,
     pub has_center: bool,
@@ -239,7 +242,8 @@ pub struct MriSafety {
 
 #[derive(Clone, Copy, Default)]
 pub struct CiedLead {
-    /// 0..=5 built-in, 7 = CodeableConcept escape
+    pub has_chamber: bool,
+    /// 0..=5 built-in, 7 = CodeableConcept escape (only valid when `has_chamber`)
     pub chamber: u8,
     pub chamber_cc: CustomCc,
     /// 0..=2 built-in, 3 = CodeableConcept escape
@@ -254,6 +258,7 @@ pub struct CiedLead {
     pub model: StrRef,
     pub serial_number: StrRef,
     pub extra: DeviceUsCoreExtra,
+    pub has_implant_date: bool,
     pub implant_days: u32,
     /// 0=omitted, 1=bipolar, 2=unipolar, 3=integrated-bipolar, 4=quadripolar, 7=CodeableConcept escape
     pub polarity: u8,

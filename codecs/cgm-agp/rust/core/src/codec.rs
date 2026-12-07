@@ -21,7 +21,7 @@ const FLAG_HAS_DEVICE: u8 = 0x08;
 const FLAG_ALL_NOMINAL_DT: u8 = 0x10;
 const FLAG_HAS_SHLINK: u8 = 0x20;
 const FLAG_HAS_BUNDLE_META: u8 = 0x40;
-const FLAG_RESERVED_MASK: u8 = 0x80;
+const FLAG_SUMMARY_ONLY: u8 = 0x80;
 
 const BMFLAG_ID: u8 = 0x01;
 const BMFLAG_ID_SYS: u8 = 0x02;
@@ -184,13 +184,32 @@ fn write_structured_header<M: Mem>(
     if has_bundle_meta {
         flags |= FLAG_HAS_BUNDLE_META;
     }
+    if rec.summary_only.is_some() {
+        flags |= FLAG_SUMMARY_ONLY;
+    }
     b.byte(mem, flags)?;
-    b.byte(mem, rec.nominal_interval_min)?;
     let off_enc = (rec.utc_offset_min + 720) as u16;
-    write_u16_le(mem, b, off_enc)?;
-    write_uleb(mem, b, rec.values.n as u32)?;
-    write_u32_le(mem, b, rec.times.get(0))?;
-    write_u16_le(mem, b, rec.values.get(0))?;
+    if let Some(es) = rec.summary_only {
+        write_u16_le(mem, b, off_enc)?;
+        write_u32_le(mem, b, es.start_tick)?;
+        write_u32_le(mem, b, es.end_tick)?;
+        write_u16_le(mem, b, es.mean_tenths)?;
+        write_u16_le(mem, b, es.very_low_tenths)?;
+        write_u16_le(mem, b, es.low_tenths)?;
+        write_u16_le(mem, b, es.target_tenths)?;
+        write_u16_le(mem, b, es.high_tenths)?;
+        write_u16_le(mem, b, es.very_high_tenths)?;
+        write_u16_le(mem, b, es.gmi_tenths)?;
+        write_u16_le(mem, b, es.cv_tenths)?;
+        write_u16_le(mem, b, es.days_of_wear)?;
+        write_u16_le(mem, b, es.active_tenths)?;
+    } else {
+        b.byte(mem, rec.nominal_interval_min)?;
+        write_u16_le(mem, b, off_enc)?;
+        write_uleb(mem, b, rec.values.n as u32)?;
+        write_u32_le(mem, b, rec.times.get(0))?;
+        write_u16_le(mem, b, rec.values.get(0))?;
+    }
 
     if has_bundle_meta {
         let mut bm = 0u8;
@@ -420,6 +439,40 @@ fn encode_body<M: Mem>(
 }
 
 pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
+    if rec.summary_only.is_some() {
+        if rec.values.n != 0 {
+            return Err(malformed("summary-only record must not carry readings"));
+        }
+        let pool_raw = alloc::<M, u8>(mem, MAX_STR_POOL_BYTES)?;
+        let mut str_pool = StrPoolWriter::new(pool_raw);
+        let mut struct_hdr = Buf::new(mem, 128)?;
+        write_structured_header(mem, &mut struct_hdr, &mut str_pool, rec, false, false)?;
+
+        let scratch_len = PoolProfile::Deflate8k.encode_scratch_bytes(MAX_STR_POOL_BYTES);
+        let scratch = alloc::<M, u8>(mem, scratch_len)?;
+        let pool_sec_cap = 11usize.saturating_add(str_pool.len());
+        let pool_sec_buf = alloc::<M, u8>(mem, pool_sec_cap)?;
+        let pool_sec_len = write_pool_section(
+            pool_sec_buf,
+            &str_pool,
+            PoolProfile::Deflate8k,
+            scratch,
+        )?;
+        let pool_sec = pool_sec_buf.get(..pool_sec_len).unwrap_or(&[]);
+
+        let total = 1usize
+            .saturating_add(pool_sec_len)
+            .saturating_add(struct_hdr.n);
+        if total > MAX_CARD {
+            return Err(limit("encoded card exceeds 4096 bytes"));
+        }
+        let mut out = Buf::new(mem, total)?;
+        out.byte(mem, MAGIC_FORMAT)?;
+        out.s(mem, pool_sec)?;
+        out.s(mem, struct_hdr.as_slice())?;
+        return Ok(out.into_slice());
+    }
+
     let n = rec.values.n;
     if n == 0 || n > MAX_READINGS {
         return Err(malformed("readings count out of range"));
@@ -731,9 +784,6 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &'static [u8]) -> R<Record> {
 
     let mut r = Reader::new(rest);
     let flags = r.u8()?;
-    if (flags & FLAG_RESERVED_MASK) != 0 {
-        return Err(malformed("reserved header flags set"));
-    }
     let second_prec = (flags & FLAG_SECOND_PREC) != 0;
     let damped2 = (flags & FLAG_PRED_DAMPED2) != 0;
     let has_patient = (flags & FLAG_HAS_PATIENT) != 0;
@@ -741,52 +791,116 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &'static [u8]) -> R<Record> {
     let all_nominal = (flags & FLAG_ALL_NOMINAL_DT) != 0;
     let has_shlink = (flags & FLAG_HAS_SHLINK) != 0;
     let has_bundle_meta = (flags & FLAG_HAS_BUNDLE_META) != 0;
+    let summary_only = (flags & FLAG_SUMMARY_ONLY) != 0;
 
-    let nominal_interval_min = r.u8()?;
-    if nominal_interval_min < MIN_INTERVAL_MIN || nominal_interval_min > MAX_INTERVAL_MIN {
-        return Err(malformed("nominalIntervalMin out of range"));
-    }
-
-    let off_enc = r.u16_le()?;
-    if off_enc > 1560 {
-        return Err(malformed("utcOffset out of range"));
-    }
-    let utc_offset_min = (off_enc as i16) - 720;
-
-    let count = r.uleb()? as usize;
-    if count == 0 {
-        return Err(malformed("readings count must be >= 1"));
-    }
-    if count > MAX_READINGS {
-        return Err(limit("readings count exceeds 16384"));
-    }
-    if count <= 1 && all_nominal {
-        return Err(malformed("all_nominal flag invalid for count <= 1"));
-    }
-    if count <= 2 && damped2 {
-        return Err(malformed("damped2 predictor invalid for count <= 2"));
-    }
-
-    let t0 = r.u32_le()?;
     let max_t = if second_prec {
         MAX_SECOND_1970
     } else {
         MAX_MINUTE_1970
     };
-    if t0 > max_t {
-        return Err(malformed("initial timestamp out of range"));
-    }
-    let g0 = r.u16_le()?;
-    if g0 < MIN_MGDL || g0 > MAX_MGDL {
-        return Err(malformed("initial glucose value out of range"));
-    }
 
     let mut rec = Record::empty();
     rec.has_patient = has_patient;
     rec.has_device = has_device;
-    rec.utc_offset_min = utc_offset_min;
     rec.second_prec = second_prec;
-    rec.nominal_interval_min = nominal_interval_min;
+
+    let mut count = 0usize;
+    let mut t0 = 0u32;
+    let mut g0 = 0u16;
+
+    if summary_only {
+        if damped2 || all_nominal {
+            return Err(malformed("predictor/nominal flags invalid in summary-only mode"));
+        }
+        let off_enc = r.u16_le()?;
+        if off_enc > 1560 {
+            return Err(malformed("utcOffset out of range"));
+        }
+        rec.utc_offset_min = (off_enc as i16) - 720;
+
+        let start_tick = r.u32_le()?;
+        let end_tick = r.u32_le()?;
+        if start_tick > max_t || end_tick > max_t || end_tick < start_tick {
+            return Err(malformed("summary effectivePeriod out of range"));
+        }
+        if second_prec && (start_tick % 60 == 0) && (end_tick % 60 == 0) {
+            return Err(malformed("non-canonical second precision when summary endpoints have :00 seconds"));
+        }
+        let mean_tenths = r.u16_le()?;
+        let very_low_tenths = r.u16_le()?;
+        let low_tenths = r.u16_le()?;
+        let target_tenths = r.u16_le()?;
+        let high_tenths = r.u16_le()?;
+        let very_high_tenths = r.u16_le()?;
+        let gmi_tenths = r.u16_le()?;
+        let cv_tenths = r.u16_le()?;
+        let days_of_wear = r.u16_le()?;
+        let active_tenths = r.u16_le()?;
+
+        if mean_tenths < MIN_MEAN_TENTHS
+            || mean_tenths > MAX_MEAN_TENTHS
+            || very_low_tenths > MAX_PCT_TENTHS
+            || low_tenths > MAX_PCT_TENTHS
+            || target_tenths > MAX_PCT_TENTHS
+            || high_tenths > MAX_PCT_TENTHS
+            || very_high_tenths > MAX_PCT_TENTHS
+            || gmi_tenths > MAX_PCT_TENTHS
+            || cv_tenths > MAX_CV_TENTHS
+            || days_of_wear > MAX_DAYS_OF_WEAR
+            || active_tenths > MAX_PCT_TENTHS
+        {
+            return Err(malformed("summary-only metric value out of bounds"));
+        }
+        rec.summary_only = Some(ExplicitSummary {
+            start_tick,
+            end_tick,
+            mean_tenths,
+            very_low_tenths,
+            low_tenths,
+            target_tenths,
+            high_tenths,
+            very_high_tenths,
+            gmi_tenths,
+            cv_tenths,
+            days_of_wear,
+            active_tenths,
+        });
+    } else {
+        let nominal_interval_min = r.u8()?;
+        if nominal_interval_min < MIN_INTERVAL_MIN || nominal_interval_min > MAX_INTERVAL_MIN {
+            return Err(malformed("nominalIntervalMin out of range"));
+        }
+
+        let off_enc = r.u16_le()?;
+        if off_enc > 1560 {
+            return Err(malformed("utcOffset out of range"));
+        }
+        rec.utc_offset_min = (off_enc as i16) - 720;
+        rec.nominal_interval_min = nominal_interval_min;
+
+        count = r.uleb()? as usize;
+        if count == 0 {
+            return Err(malformed("readings count must be >= 1"));
+        }
+        if count > MAX_READINGS {
+            return Err(limit("readings count exceeds 16384"));
+        }
+        if count <= 1 && all_nominal {
+            return Err(malformed("all_nominal flag invalid for count <= 1"));
+        }
+        if count <= 2 && damped2 {
+            return Err(malformed("damped2 predictor invalid for count <= 2"));
+        }
+
+        t0 = r.u32_le()?;
+        if t0 > max_t {
+            return Err(malformed("initial timestamp out of range"));
+        }
+        g0 = r.u16_le()?;
+        if g0 < MIN_MGDL || g0 > MAX_MGDL {
+            return Err(malformed("initial glucose value out of range"));
+        }
+    }
 
     if has_bundle_meta {
         let bm = r.u8()?;
@@ -942,6 +1056,17 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &'static [u8]) -> R<Record> {
     }
 
     str_pool.finish()?;
+
+    if summary_only {
+        if !r.rest().is_empty() {
+            return Err(malformed("trailing bytes after summary-only payload"));
+        }
+        let reenc = encode_record(mem, &rec)?;
+        if reenc != inp {
+            return Err(malformed("non-canonical encoding"));
+        }
+        return Ok(rec);
+    }
 
     rec.times = Av::with_cap(mem, count)?;
     rec.values = Av::with_cap(mem, count)?;

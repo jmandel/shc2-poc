@@ -81,7 +81,7 @@ describe("codecs/bp-smbp/profiles fast CI conformance suite (no Java/SUSHI requi
     const posFiles = readdirSync(POS_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
-    expect(posFiles.length).toBe(3);
+    expect(posFiles.length).toBe(4);
 
     for (const file of posFiles) {
       const bundle = JSON.parse(readFileSync(join(POS_DIR, file), "utf8"));

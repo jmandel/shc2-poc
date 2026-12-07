@@ -4,19 +4,18 @@
 // Pacemaker Dependence Observation, Battery & Interrogation Observation, and Lead Measurement Observation.
 
 // ---------------------------------------------------------------------------
-// Patient (derived from US Core Patient)
+// Patient (derived from US Core 8.0.0 Patient — optional gender 0..1, no synthetic placeholders)
 // ---------------------------------------------------------------------------
 Profile: Shc2CiedImplantPatient
 Parent: $USCORE-Patient
 Id: shc2-cied-implant-patient
 Title: "SHC2 CIED Implant Closed Patient"
-Description: "Closed derivative of US Core Patient carrying required identifier (system + value), name (family + 1..4 given), gender, and birthDate."
+Description: "Closed derivative of US Core 8.0.0 Patient carrying required identifier (system + value), name (family + 1..4 given), birthDate, and optional gender (0..1)."
 * extension[race] 0..0
 * extension[ethnicity] 0..0
 * extension[tribalAffiliation] 0..0
-* extension[birthsex] 0..0
 * extension[sex] 0..0
-* extension[genderIdentity] 0..0
+* extension[interpreterRequired] 0..0
 * insert CloseDomainResource
 * identifier 1..1
 * identifier only Shc2CiedImplantIdentifier
@@ -35,7 +34,7 @@ Description: "Closed derivative of US Core Patient carrying required identifier 
 * name.suffix 0..0
 * name.period 0..0
 * telecom 0..0
-* gender 1..1
+* gender 0..1
 * birthDate 1..1
 * deceased[x] 0..0
 * address 0..0
@@ -172,8 +171,8 @@ Description: "Closed derivative of US Core Implantable Device for a cardiac puls
 * safety 0..0
 * parent 0..0
 
-// Closed property slicing: implantDate, implantSite, mriSafety
-* property 3..3
+// Closed property slicing: optional implantDate, optional implantSite, required mriSafety
+* property 1..3
 * property.extension 0..0
 * property.valueQuantity 0..0
 * property.valueCode 1..1
@@ -183,8 +182,8 @@ Description: "Closed derivative of US Core Implantable Device for a cardiac puls
 * property ^slicing.rules = #closed
 * property ^slicing.ordered = false
 * property contains
-    implantDate 1..1 and
-    implantSite 1..1 and
+    implantDate 0..1 and
+    implantSite 0..1 and
     mriSafety 1..1
 * property[implantDate].type = $MDC#720901
 * property[implantDate].type only Shc2CiedImplantCodeableConcept
@@ -260,8 +259,8 @@ Description: "Closed derivative of US Core Implantable Device for an implanted o
 * parent.identifier 0..0
 * parent.display 0..0
 
-// Closed property slicing: chamber, leadStatus, implantDate, optional polarity
-* property 3..4
+// Closed property slicing: optional chamber, required leadStatus, optional implantDate, optional polarity
+* property 1..4
 * property.extension 0..0
 * property.valueQuantity 0..0
 * property.valueCode 1..1
@@ -271,9 +270,9 @@ Description: "Closed derivative of US Core Implantable Device for an implanted o
 * property ^slicing.rules = #closed
 * property ^slicing.ordered = false
 * property contains
-    chamber 1..1 and
+    chamber 0..1 and
     leadStatus 1..1 and
-    implantDate 1..1 and
+    implantDate 0..1 and
     polarity 0..1
 * property[chamber].type = $MDC#720966
 * property[chamber].type only Shc2CiedImplantCodeableConcept
@@ -305,7 +304,7 @@ RuleSet: CloseCiedObservation
 * subject.display 0..0
 * focus 0..0
 * encounter 0..0
-* effective[x] 1..1
+* effective[x] 0..1
 * effective[x] only dateTime
 * issued 0..0
 * performer 0..1
@@ -483,6 +482,7 @@ Id: shc2-cied-implant-battery
 Title: "SHC2 CIED Implant Closed Battery and Interrogation Summary Observation"
 Description: "Closed Observation capturing latest interrogation battery status (MDC 721280), remaining percentage, estimated longevity, AT/AF burden, and recent shock count."
 * insert CloseCiedObservation
+* effective[x] 1..1
 * category = $OBS-CAT#procedure
 * code = $MDC#721280
 * value[x] 1..1
@@ -540,6 +540,7 @@ Id: shc2-cied-implant-lead-measurement
 Title: "SHC2 CIED Implant Closed Lead Channel Electrical Measurements"
 Description: "Closed Observation capturing per-chamber lead pacing impedance, capture threshold, and intrinsic sensing amplitude."
 * insert CloseCiedObservation
+* effective[x] 1..1
 * category = $OBS-CAT#procedure
 * code = $CIED-CS#lead-channel-measurements
 * value[x] 0..0

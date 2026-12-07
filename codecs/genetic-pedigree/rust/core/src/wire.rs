@@ -157,7 +157,10 @@ pub fn encode_wire<M: Mem>(m: &mut M, ped: &Pedigree) -> R<&'static [u8]> {
 
     // 2. Structured bit-stream + member strings in deterministic traversal order
     let mut w = BitWriter::new(m, MAX_CARD_BYTES)?;
-    w.write_bits(ped.recorded_days as u64, 16)?;
+    w.write_bit(ped.has_recorded_date)?;
+    if ped.has_recorded_date {
+        w.write_bits(ped.recorded_days as u64, 16)?;
+    }
     let n = ped.members.n;
     w.write_bits((n - 1) as u64, 6)?;
 
@@ -257,6 +260,9 @@ pub fn encode_wire<M: Mem>(m: &mut M, ped: &Pedigree) -> R<&'static [u8]> {
                 w.write_bit(cond.has_custom_label)?;
                 w.write_bit(cond.has_onset_age)?;
                 w.write_bit(cond.contributed_to_death)?;
+                if i == 0 {
+                    w.write_bits(cond.clinical_status as u64, 3)?;
+                }
                 if cond.has_custom_label {
                     str_pool.push(ped.text.slice_ref(cond.custom_label))?;
                 }
@@ -283,7 +289,11 @@ pub fn encode_wire<M: Mem>(m: &mut M, ped: &Pedigree) -> R<&'static [u8]> {
                 }
                 w.write_bit(var.has_variant)?;
                 if var.gene_code == GENE_ESCAPE {
+                    w.write_bit(var.has_custom_hgnc)?;
                     str_pool.push(ped.text.slice_ref(var.custom_gene))?;
+                    if var.has_custom_hgnc {
+                        str_pool.push(ped.text.slice_ref(var.custom_hgnc))?;
+                    }
                 }
                 if var.has_variant {
                     let vs = ped.text.slice_ref(var.variant);
@@ -363,7 +373,10 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<Pedigree> {
     }
 
     let mut r = BitReader::new(structured);
-    ped.recorded_days = r.read_bits(16)? as u16;
+    ped.has_recorded_date = r.read_bit()?;
+    if ped.has_recorded_date {
+        ped.recorded_days = r.read_bits(16)? as u16;
+    }
     let n_minus_1 = r.read_bits(6)? as usize;
     let n = n_minus_1 + 1;
     if n > MAX_MEMBERS {
@@ -490,6 +503,13 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<Pedigree> {
                 cond.has_custom_label = r.read_bit()?;
                 cond.has_onset_age = r.read_bit()?;
                 cond.contributed_to_death = r.read_bit()?;
+                if i == 0 {
+                    let cs = r.read_bits(3)? as u8;
+                    if cs as usize >= COND_CLIN_COUNT {
+                        return Err(malformed("invalid Condition.clinicalStatus code"));
+                    }
+                    cond.clinical_status = cs;
+                }
                 if cond.has_custom_label {
                     cond.custom_label =
                         str_pool.next_ref(m, &mut ped.text, MAX_CUSTOM_LABEL_LEN)?;
@@ -524,7 +544,11 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<Pedigree> {
                 }
                 var.has_variant = r.read_bit()?;
                 if var.gene_code == GENE_ESCAPE {
+                    var.has_custom_hgnc = r.read_bit()?;
                     var.custom_gene = str_pool.next_ref(m, &mut ped.text, MAX_GENE_LEN)?;
+                    if var.has_custom_hgnc {
+                        var.custom_hgnc = str_pool.next_ref(m, &mut ped.text, MAX_GENE_LEN)?;
+                    }
                 }
                 if var.has_variant {
                     if let Some(prev) = last_variant {

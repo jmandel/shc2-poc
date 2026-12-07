@@ -109,6 +109,54 @@ const posUuidCard = buildPedigreeCard(
 );
 writeJson(POS_DIR, "02-minimal-urn-uuid.json", posUuidCard.bundle);
 
+// 3. Rules A/B/C positive fixture: omitted recordedDate, Condition.clinicalStatus="remission",
+// and custom HGNC code escape (`HGNC:882` / `ATR`) on both proband Variant and FMH variant.
+const posRulesAbcCard = buildPedigreeCard({
+  indication: "Rules A/B/C conformance: no recordedDate, remission cancer, custom HGNC:882 ATR",
+  members: [
+    {
+      id: "P0",
+      name: { family: "M", given: ["Jenny"] },
+      sex: "female",
+      vitalStatus: "living",
+      birthYear: 1974,
+      relationToProband: "self",
+      motherIndex: 1,
+      conditions: [
+        {
+          condition: "breast-cancer",
+          clinicalStatus: "remission",
+          onsetAgeYears: 45,
+        },
+      ],
+      variants: [
+        {
+          gene: "ATR",
+          hgnc: "HGNC:882",
+          variant: "c.6318A>G",
+          status: "vus",
+        },
+      ],
+    },
+    {
+      id: "M1",
+      displayLabel: "Mother",
+      sex: "female",
+      vitalStatus: "living",
+      relationToProband: "mother",
+      variants: [
+        {
+          gene: "ATR",
+          hgnc: "HGNC:882",
+          variant: "c.6318A>G",
+          status: "carrier",
+        },
+      ],
+    },
+  ],
+});
+writeJson(POS_DIR, "03-optional-date-remission-custom-hgnc.json", posRulesAbcCard.bundle);
+
 // ── Negative fixtures (10 targeted mutations — MUST fail both HL7 Validator & WASM shc_encode) ──
 
 const minimalCard = JSON.parse(readFileSync(join(EXAMPLES_DIR, "minimal-nuclear-trio.json"), "utf8"));
@@ -215,4 +263,4 @@ const baseMinimal = () => structuredClone(minimalCard.bundle);
   writeJson(NEG_DIR, "10-pedigree-age-ext-without-born.json", b);
 }
 
-console.log("Generated 2 positive and 10 negative fixtures cleanly.");
+console.log("Generated 3 positive and 10 negative fixtures cleanly.");

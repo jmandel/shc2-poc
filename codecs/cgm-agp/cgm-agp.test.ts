@@ -6,10 +6,14 @@
 import { describe, expect, test } from "bun:test";
 import { deflateRawSync } from "node:zlib";
 import { pack, parse } from "../../src/card.ts";
-import { callCodecExport, hex, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
+import { callCodecExport, hex, readCodecInfo, runCodec, sha256, validateBundle } from "../../src/host.ts";
 import { bytesToDigits, digitsToBytes, toQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { BUDGET_STEPS } from "./budget.ts";
+import { canProjectCgmBundle, fromBundle } from "./from-bundle.ts";
+import { fitToBudget, orderBudgetStepsByRisk } from "../../src/budget.ts";
+import { FromBundleSafetyError } from "../../src/from-bundle.ts";
+import { qrVersionForBytes } from "../../src/transport.ts";
 import type { CgmCardContents, Shc2CgmAgpDevice, Shc2CgmAgpPatient } from "./model.d.ts";
 import {
   buildCgmCardContents,
@@ -823,5 +827,286 @@ describe("malformed, corrupted, truncated, and fuzz inputs (0 WASM traps)", () =
       const res = await encodeCard(s);
       expect(res.status, `expected MALFORMED for ${s.slice(0, 120)}`).toBe(ST.MALFORMED);
     }
+  });
+});
+
+describe("pocket-cards-v2: summary-only wire mode, molar LOINCs, verifyDerivedSummary, safety gate, risk-ordered thinning", () => {
+  test("summary-only wire mode: 0-reading ATTD 7-metric summary encodes to V11-L, round-trips bit-for-bit, and projects cleanly via fromBundle", async () => {
+    const libre = JSON.parse(await loadExampleText("libre-14d")) as CgmCardContents;
+    const summaryStep = BUDGET_STEPS.find((s) => s.id === "thin-summary-only")!;
+    expect(summaryStep).toBeDefined();
+    expect(summaryStep.clinicalRisk).toBe("high");
+
+    const thinned = summaryStep.apply(libre);
+    expect(thinned.changed).toBe(true);
+    // Idempotent when applied again
+    expect(summaryStep.apply(thinned.model).changed).toBe(false);
+
+    const enc = await encodeCard(JSON.stringify(thinned.model));
+    expect(enc.status).toBe(0);
+    const card = pack({ codec: { sha256: wasmSha }, input: enc.bytes });
+    const qrVer = qrVersionForBytes(card.length, { ecLevel: "L", prefix: "https://lab.smarthealth.cards/view/#shc2:/" });
+    expect(card.length).toBeLessThanOrEqual(160);
+    expect(qrVer).toBeLessThanOrEqual(11);
+
+    const dec = await decodeInput(enc.bytes);
+    expect(dec.status).toBe(0);
+    const decoded = JSON.parse(dec.text) as CgmCardContents;
+    validateBundle(decoded.bundle);
+    // 1 Patient + 1 Device + 7 summary Observations = 9 entries, 0 raw readings, 0 codec-derived tags
+    expect(decoded.bundle.entry.length).toBe(9);
+    const rawReadings = decoded.bundle.entry.filter(
+      (e: any) => e.resource?.code?.coding?.[0]?.code === "99504-3",
+    );
+    expect(rawReadings.length).toBe(0);
+    for (const e of decoded.bundle.entry) {
+      if (e.resource.resourceType === "Observation") {
+        expect((e.resource.meta as any)?.tag).toBeUndefined();
+      }
+    }
+
+    // Bit-for-bit idempotence
+    const reEnc = await encodeCard(dec.text);
+    expect(reEnc.status).toBe(0);
+    expect(reEnc.bytes).toEqual(enc.bytes);
+
+    // fromBundle recognizes and projects 0-reading summary Bundle with 0 clinicalUnmapped
+    expect(canProjectCgmBundle(decoded.bundle)).toBe(95);
+    const proj = fromBundle(decoded.bundle, { strict: true });
+    expect(proj.clinicalUnmapped).toEqual([]);
+    const projEnc = await encodeCard(JSON.stringify(proj.model));
+    expect(projEnc.status).toBe(0);
+    expect(projEnc.bytes).toEqual(enc.bytes);
+
+    // Reject summary-only Bundle carrying codec-derived tag
+    const badTag = structuredClone(decoded);
+    const sumObs = badTag.bundle.entry.find((e: any) => e.resource?.id === "cgm-summary")!.resource as any;
+    sumObs.meta.tag = [CGM_PROVENANCE_TAG];
+    expect((await encodeCard(JSON.stringify(badTag))).status).toBe(ST.MALFORMED);
+  });
+
+  test("from-bundle accepts HL7 CGM 1.0.0 molar LOINC 105272-9 (readings) and 105273-7 (mean glucose summary)", async () => {
+    const molarReadingsBundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        { fullUrl: "Patient/p1", resource: { resourceType: "Patient", id: "p1", name: [{ family: "Vance", given: ["Ada"] }] } },
+        {
+          fullUrl: "Observation/r1",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "105272-9", display: "Glucose [Moles/volume] in Interstitial fluid" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-05-01T08:00:00+00:00",
+            valueQuantity: { value: 6.0, unit: "mmol/L", system: "http://unitsofmeasure.org", code: "mmol/L" },
+          },
+        },
+        {
+          fullUrl: "Observation/r2",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "105272-9" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2026-05-01T08:05:00+00:00",
+            valueQuantity: { value: 7.5, unit: "mmol/L", system: "http://unitsofmeasure.org", code: "mmol/L" },
+          },
+        },
+      ],
+    };
+    expect(canProjectCgmBundle(molarReadingsBundle)).toBe(95);
+    const res = fromBundle(molarReadingsBundle);
+    expect(res.clinicalUnmapped).toEqual([]);
+    const readings = extractReadings(res.model);
+    expect(readings.map((r) => r.mgdl)).toEqual([108, 135]);
+    expect((await encodeCard(JSON.stringify(res.model))).status).toBe(0);
+
+    // 0-reading summary with molar mean glucose LOINC 105273-7 (7.8 mmol/L -> 140.5 mg/dL)
+    const molarSummaryBundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        { fullUrl: "Patient/p1", resource: { resourceType: "Patient", id: "p1" } },
+        {
+          fullUrl: "Observation/mean",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "105273-7" }] },
+            subject: { reference: "Patient/p1" },
+            effectivePeriod: { start: "2026-05-01T00:00:00+00:00", end: "2026-05-14T23:55:00+00:00" },
+            valueQuantity: { value: 7.8, unit: "mmol/L", system: "http://unitsofmeasure.org", code: "mmol/L" },
+          },
+        },
+        {
+          fullUrl: "Observation/tir",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "106793-3" }] },
+            subject: { reference: "Patient/p1" },
+            effectivePeriod: { start: "2026-05-01T00:00:00+00:00", end: "2026-05-14T23:55:00+00:00" },
+            component: [
+              { code: { coding: [{ system: "http://loinc.org", code: "104642-4" }] }, valueQuantity: { value: 1.0, unit: "%", code: "%" } },
+              { code: { coding: [{ system: "http://loinc.org", code: "104641-6" }] }, valueQuantity: { value: 3.0, unit: "%", code: "%" } },
+              { code: { coding: [{ system: "http://loinc.org", code: "97510-2" }] }, valueQuantity: { value: 74.0, unit: "%", code: "%" } },
+              { code: { coding: [{ system: "http://loinc.org", code: "104640-8" }] }, valueQuantity: { value: 18.0, unit: "%", code: "%" } },
+              { code: { coding: [{ system: "http://loinc.org", code: "104639-0" }] }, valueQuantity: { value: 4.0, unit: "%", code: "%" } },
+            ],
+          },
+        },
+        {
+          fullUrl: "Observation/gmi",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "97506-0" }] },
+            subject: { reference: "Patient/p1" },
+            effectivePeriod: { start: "2026-05-01T00:00:00+00:00", end: "2026-05-14T23:55:00+00:00" },
+            valueQuantity: { value: 6.7, unit: "%", code: "%" },
+          },
+        },
+        {
+          fullUrl: "Observation/cv",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "104638-2" }] },
+            subject: { reference: "Patient/p1" },
+            effectivePeriod: { start: "2026-05-01T00:00:00+00:00", end: "2026-05-14T23:55:00+00:00" },
+            valueQuantity: { value: 31.2, unit: "%", code: "%" },
+          },
+        },
+        {
+          fullUrl: "Observation/days",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "104636-6" }] },
+            subject: { reference: "Patient/p1" },
+            effectivePeriod: { start: "2026-05-01T00:00:00+00:00", end: "2026-05-14T23:55:00+00:00" },
+            valueQuantity: { value: 14, unit: "days", code: "d" },
+          },
+        },
+        {
+          fullUrl: "Observation/active",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "104637-4" }] },
+            subject: { reference: "Patient/p1" },
+            effectivePeriod: { start: "2026-05-01T00:00:00+00:00", end: "2026-05-14T23:55:00+00:00" },
+            valueQuantity: { value: 96.5, unit: "%", code: "%" },
+          },
+        },
+      ],
+    };
+    expect(canProjectCgmBundle(molarSummaryBundle)).toBe(95);
+    const sumProj = fromBundle(molarSummaryBundle);
+    expect(sumProj.clinicalUnmapped).toEqual([]);
+    const encSum = await encodeCard(JSON.stringify(sumProj.model));
+    expect(encSum.status).toBe(0);
+    const decSum = JSON.parse((await decodeInput(encSum.bytes)).text) as CgmCardContents;
+    expect(getObs(decSum.bundle, "mean-glucose-mass-per-volume").valueQuantity.value).toBe(140.5);
+  });
+
+  test("verifyDerivedSummary catches 31-day summary + 1-reading discrepancy (never silently overwrites) and safety gate fails closed", () => {
+    const submissionBundle = {
+      resourceType: "Bundle",
+      type: "transaction",
+      entry: [
+        { fullUrl: "Patient/p1", resource: { resourceType: "Patient", id: "p1", name: [{ family: "Doe", given: ["Amy"] }] } },
+        {
+          fullUrl: "Observation/mean31",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "97507-8" }] },
+            subject: { reference: "Patient/p1" },
+            effectivePeriod: { start: "2024-05-01", end: "2024-05-31" },
+            valueQuantity: { value: 142.0, unit: "mg/dL", code: "mg/dL" },
+          },
+        },
+        {
+          fullUrl: "Observation/gmi31",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "97506-0" }] },
+            subject: { reference: "Patient/p1" },
+            effectivePeriod: { start: "2024-05-01", end: "2024-05-31" },
+            valueQuantity: { value: 6.7, unit: "%", code: "%" },
+          },
+        },
+        {
+          fullUrl: "Observation/days31",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "104636-6" }] },
+            subject: { reference: "Patient/p1" },
+            effectivePeriod: { start: "2024-05-01", end: "2024-05-31" },
+            valueQuantity: { value: 31, unit: "days", code: "d" },
+          },
+        },
+        {
+          fullUrl: "Observation/one-reading",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "99504-3" }] },
+            subject: { reference: "Patient/p1" },
+            effectiveDateTime: "2024-05-31T12:00:00Z",
+            valueQuantity: { value: 120, unit: "mg/dL", code: "mg/dL" },
+          },
+        },
+      ],
+    };
+
+    const res = fromBundle(submissionBundle);
+    // Discrepancies MUST appear in clinicalUnmapped (and NOT silently buried in structuralIgnored)
+    expect(res.clinicalUnmapped.some((u) => u.path === "cgmSummary.mean")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.path === "cgmSummary.gmi")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.path === "cgmSummary.daysOfWear")).toBe(true);
+    expect(res.structuralIgnored.filter((i) => i.reason.includes("Derived CGM/AGP summary")).length).toBe(0);
+
+    // Fail-closed safety gate
+    const withMod = structuredClone(submissionBundle) as any;
+    withMod.entry[4].resource.modifierExtension = [
+      { url: "https://example.org/fhir/StructureDefinition/cgm-sensor-fault", valueBoolean: true },
+    ];
+    expect(() => fromBundle(withMod)).toThrow(FromBundleSafetyError);
+  });
+
+  test("risk-ordered thinning on libre-14d tries low-risk TIR-preserving steps (keeping all 14 days) before cutting to 7 days", async () => {
+    expect(orderBudgetStepsByRisk(BUDGET_STEPS).map((s) => s.id)).toEqual([
+      "thin-14d-window",
+      "thin-tir-exact-step3",
+      "thin-15m-uniform",
+      "thin-7d-window",
+      "thin-summary-only",
+    ]);
+
+    const libre = JSON.parse(await loadExampleText("libre-14d")) as CgmCardContents;
+    const encodeCardBytes = async (m: CgmCardContents) => {
+      const enc = await encodeCard(JSON.stringify(m));
+      if (enc.status !== 0) throw new Error(enc.text);
+      return pack({ codec: { sha256: wasmSha }, input: enc.bytes });
+    };
+
+    const riskFit = await fitToBudget(libre, BUDGET_STEPS, encodeCardBytes, {
+      targetQrVersion: 25,
+      orderByRisk: true,
+    });
+    expect(riskFit.fits).toBe(true);
+    expect(riskFit.appliedStepIds).not.toContain("thin-7d-window");
+    expect(riskFit.appliedStepIds).toContain("thin-15m-uniform");
+    // Full 14-day window preserved!
+    const keptReadings = extractReadings(riskFit.model);
+    const spanDays =
+      (Date.parse(keptReadings[keptReadings.length - 1]!.time) - Date.parse(keptReadings[0]!.time)) /
+      86_400_000;
+    expect(spanDays).toBeGreaterThan(13);
   });
 });

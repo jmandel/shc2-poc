@@ -10,7 +10,7 @@
 //! then infers canonical wire defaults for bit-for-bit `shc_encode(shc_decode(wire)) === wire`.
 
 use crate::model::*;
-use crate::stats::{compute_summary, WindowAvg};
+use crate::stats::{classify_acc_aha_2017, compute_summary, BpSummary, WindowAvg};
 use shc2_codec_kit::fhir_bundle::{
     check_domain_resource_closed, check_keys, check_no_unexpected_primitive_exts,
     parse_annotation, parse_bundle_envelope, parse_card_input, parse_codeable_concept,
@@ -1365,6 +1365,250 @@ fn validate_average_obs(
     Ok(())
 }
 
+fn parse_summary_only_average_obs(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    res_node: NodeId,
+    patient_idx: usize,
+    device_idx: Option<usize>,
+) -> R<(ExplicitBpSummary, i16)> {
+    check_domain_resource_closed(
+        doc,
+        res_node,
+        &[
+            "extension",
+            "status",
+            "category",
+            "code",
+            "subject",
+            "effectivePeriod",
+            "issued",
+            "performer",
+            "interpretation",
+            "device",
+            "component",
+        ],
+        false,
+    )?;
+    check_meta_no_tag(doc, res_node)?;
+
+    // CardX NumberOfMeasurementsExt (required, 1..1)
+    let ext_arr = doc
+        .get_array(res_node, "extension")
+        .ok_or(malformed("summary-only average BP Observation requires NumberOfMeasurementsExt"))?;
+    if ext_arr.len() != 1 {
+        return Err(malformed("summary-only average BP Observation must have exactly 1 extension"));
+    }
+    let ext0 = at(ext_arr, 0);
+    check_keys(doc, ext0, &["url", "valueInteger"])?;
+    if doc.get_str(ext0, "url") != Some(CARDX_NUM_MEAS_EXT) {
+        return Err(malformed("unexpected extension on summary-only average BP Observation"));
+    }
+    let num_node = doc
+        .get(ext0, "valueInteger")
+        .ok_or(malformed("NumberOfMeasurementsExt requires valueInteger"))?;
+    let num_meas = doc
+        .as_strict_u64(num_node)
+        .ok_or(malformed("NumberOfMeasurementsExt.valueInteger must be a positive integer"))?;
+    if num_meas == 0 || num_meas > MAX_SUMMARY_MEASUREMENTS as u64 {
+        return Err(malformed("NumberOfMeasurementsExt out of range for summary-only mode"));
+    }
+
+    if doc.get_str(res_node, "status") != Some("final") {
+        return Err(malformed("summary-only average BP Observation.status must be \"final\""));
+    }
+    check_vital_signs_category(doc, res_node)?;
+
+    let code_node = doc
+        .get(res_node, "code")
+        .ok_or(malformed("summary-only average BP Observation.code is required"))?;
+    let code_cc = validate_closed_cc(doc, code_node)?;
+    if !cc_has_coding(doc, &code_cc, LOINC, "96607-7") {
+        return Err(malformed("summary-only average BP Observation.code must carry LOINC 96607-7"));
+    }
+
+    let subj_node = doc
+        .get(res_node, "subject")
+        .ok_or(malformed("summary-only average BP Observation.subject is required"))?;
+    resolve_ref_exact(
+        doc,
+        bundle,
+        subj_node,
+        patient_idx,
+        "summary-only average BP Observation.subject must resolve to Patient",
+    )?;
+
+    let ep_node = doc
+        .get(res_node, "effectivePeriod")
+        .ok_or(malformed("summary-only average BP Observation.effectivePeriod is required"))?;
+    let (start_opt, end_opt) = parse_period(doc, ep_node)?;
+    let (Some(start_s), Some(end_s)) = (start_opt, end_opt) else {
+        return Err(malformed("summary-only average BP Observation.effectivePeriod requires start and end"));
+    };
+    let (start_min, start_off) = parse_local_ts(start_s.as_bytes())
+        .ok_or(malformed("invalid summary-only average BP effectivePeriod.start"))?;
+    let (end_min, end_off) = parse_local_ts(end_s.as_bytes())
+        .ok_or(malformed("invalid summary-only average BP effectivePeriod.end"))?;
+    if start_off != end_off || start_min > end_min {
+        return Err(malformed("summary-only average BP effectivePeriod offset or bounds mismatch"));
+    }
+
+    let issued_str = doc.req_str(res_node, "issued", MAX_INSTANT_LEN)?;
+    if !valid_instant(issued_str.as_bytes()) {
+        return Err(malformed("invalid summary-only average BP issued instant"));
+    }
+
+    let perf_arr = doc
+        .get_array(res_node, "performer")
+        .ok_or(malformed("summary-only average BP Observation.performer is required"))?;
+    if perf_arr.len() != 1 {
+        return Err(malformed("summary-only average BP Observation.performer must have 1 entry"));
+    }
+    resolve_ref_exact(
+        doc,
+        bundle,
+        at(perf_arr, 0),
+        patient_idx,
+        "summary-only average BP Observation.performer must resolve to Patient",
+    )?;
+
+    let mut interp_code_opt: Option<&str> = None;
+    if let Some(i_node) = doc.get(res_node, "interpretation") {
+        let i_arr = doc
+            .as_array(i_node)
+            .ok_or(malformed("summary-only average BP interpretation must be an array"))?;
+        if i_arr.len() != 1 {
+            return Err(malformed("summary-only average BP interpretation must have 1 entry"));
+        }
+        let icc = validate_closed_cc(doc, at(i_arr, 0))?;
+        let mut found: Option<&str> = None;
+        for k in 0..icc.coding_len() {
+            if let Some(c) = icc.coding(doc, k) {
+                if c.system == Some(OBS_INTERP) {
+                    if let Some(code) = c.code {
+                        if matches!(code, "N" | "A" | "H" | "HH") {
+                            found = Some(code);
+                        }
+                    }
+                }
+            }
+        }
+        if found.is_none() {
+            return Err(malformed("invalid summary-only average BP interpretation code"));
+        }
+        interp_code_opt = found;
+    }
+
+    if let Some(dev_ref) = doc.get(res_node, "device") {
+        let Some(didx) = device_idx else {
+            return Err(malformed("summary-only average BP Observation.device has no Device entry in Bundle"));
+        };
+        resolve_ref_exact(
+            doc,
+            bundle,
+            dev_ref,
+            didx,
+            "summary-only average BP Observation.device must resolve to Bundle Device",
+        )?;
+    }
+
+    let comps = doc
+        .get_array(res_node, "component")
+        .ok_or(malformed("summary-only average BP Observation.component is required"))?;
+    if comps.len() < 2 || comps.len() > 3 {
+        return Err(malformed("summary-only average BP Observation.component count out of range"));
+    }
+
+    let mut avg_sys_opt: Option<u16> = None;
+    let mut avg_dia_opt: Option<u16> = None;
+    let mut avg_hr_opt: Option<u16> = None;
+
+    for &comp in comps {
+        check_keys(doc, comp, &["code", "valueQuantity"])?;
+        let cc_node = doc
+            .get(comp, "code")
+            .ok_or(malformed("summary-only average BP component.code is required"))?;
+        let ccc = validate_closed_cc(doc, cc_node)?;
+        let vq = doc
+            .get(comp, "valueQuantity")
+            .ok_or(malformed("summary-only average BP component.valueQuantity is required"))?;
+
+        if cc_has_coding(doc, &ccc, LOINC, "8480-6") || cc_has_coding(doc, &ccc, LOINC, "96608-5") {
+            if avg_sys_opt.is_some() {
+                return Err(malformed("duplicate systolic component in summary-only average BP"));
+            }
+            let v = parse_strict_ucum_int_quantity(
+                doc,
+                vq,
+                "mm[Hg]",
+                None,
+                MIN_SYS as u64,
+                MAX_SYS as u64,
+                "invalid summary-only average BP systolic valueQuantity",
+            )?;
+            avg_sys_opt = Some(v as u16);
+        } else if cc_has_coding(doc, &ccc, LOINC, "8462-4")
+            || cc_has_coding(doc, &ccc, LOINC, "96609-3")
+        {
+            if avg_dia_opt.is_some() {
+                return Err(malformed("duplicate diastolic component in summary-only average BP"));
+            }
+            let v = parse_strict_ucum_int_quantity(
+                doc,
+                vq,
+                "mm[Hg]",
+                None,
+                MIN_DIA as u64,
+                MAX_DIA as u64,
+                "invalid summary-only average BP diastolic valueQuantity",
+            )?;
+            avg_dia_opt = Some(v as u16);
+        } else if cc_has_coding(doc, &ccc, LOINC, "8867-4") {
+            if avg_hr_opt.is_some() {
+                return Err(malformed("duplicate HR component in summary-only average BP"));
+            }
+            let v = parse_strict_ucum_int_quantity(
+                doc,
+                vq,
+                "/min",
+                None,
+                MIN_HR as u64,
+                MAX_HR as u64,
+                "invalid summary-only average BP heart rate valueQuantity",
+            )?;
+            avg_hr_opt = Some(v as u16);
+        } else {
+            return Err(malformed("unsupported component in summary-only average BP Observation"));
+        }
+    }
+
+    let (Some(avg_sys), Some(avg_dia)) = (avg_sys_opt, avg_dia_opt) else {
+        return Err(malformed("summary-only average BP Observation requires systolic and diastolic components"));
+    };
+    if avg_dia >= avg_sys {
+        return Err(malformed("summary-only average BP diastolic must be strictly less than systolic"));
+    }
+
+    if let Some(ic) = interp_code_opt {
+        let cat = classify_acc_aha_2017(avg_sys as u32, avg_dia as u32);
+        if ic.as_bytes() != cat.interp_code() {
+            return Err(malformed("summary-only average BP interpretation mismatches ACC/AHA 2017 category"));
+        }
+    }
+
+    Ok((
+        ExplicitBpSummary {
+            start_min,
+            end_min,
+            num_measurements: num_meas as u16,
+            avg_sys,
+            avg_dia,
+            avg_hr: avg_hr_opt.unwrap_or(0),
+        },
+        start_off,
+    ))
+}
+
 fn validate_category_obs(
     doc: &JsonDoc,
     bundle: &ParsedBundle,
@@ -1629,9 +1873,6 @@ pub fn parse_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
     let Some(pidx) = patient_idx else {
         return Err(malformed("Shc2BpSmbpBundle requires exactly 1 Patient"));
     };
-    if reading_indices.n == 0 {
-        return Err(malformed("Shc2BpSmbpBundle requires 1..=512 BP reading Observations"));
-    }
 
     // Pass 2: Parse Patient, optional Device, optional Goal
     let p_entry = bundle
@@ -1649,6 +1890,66 @@ pub fn parse_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
     if let Some(gidx) = goal_idx {
         let g_entry = bundle.entry(gidx).ok_or(malformed("missing Goal entry"))?;
         parse_goal(&doc, &bundle, g_entry.resource, pidx, &mut rec)?;
+    }
+
+    // Summary-only mode: 0 raw readings, 0 standalone HR, exactly 1 primary AverageSMBP Observation
+    if reading_indices.n == 0 {
+        if hr_indices.n != 0 {
+            return Err(malformed("summary-only Shc2BpSmbpBundle cannot include standalone heart rate Observations"));
+        }
+        if avg_indices.n != 1 {
+            return Err(malformed(
+                "Shc2BpSmbpBundle requires 1..=512 BP readings or 1 primary average BP summary Observation",
+            ));
+        }
+        let aidx = avg_indices.get(0) as usize;
+        let a_entry = bundle
+            .entry(aidx)
+            .ok_or(malformed("missing summary-only average BP entry"))?;
+        let (es, off) =
+            parse_summary_only_average_obs(&doc, &bundle, a_entry.resource, pidx, device_idx)?;
+        rec.utc_offset_min = off;
+        rec.summary_only = Some(es);
+
+        if let Some(cidx) = cat_idx {
+            let c_entry = bundle
+                .entry(cidx)
+                .ok_or(malformed("missing category BP entry"))?;
+            let synth_summary = BpSummary {
+                overall: WindowAvg {
+                    count: es.num_measurements as u32,
+                    first_min: es.start_min,
+                    last_min: es.end_min,
+                    avg_sys: es.avg_sys as u32,
+                    avg_dia: es.avg_dia as u32,
+                    hr_count: if es.avg_hr != 0 { 1 } else { 0 },
+                    avg_hr: es.avg_hr as u32,
+                    min_sys: 0,
+                    max_sys: 0,
+                    min_dia: 0,
+                    max_dia: 0,
+                },
+                distinct_days: 0,
+                span_days: 0,
+                has_7d: false,
+                recent_7d: WindowAvg::default(),
+                has_am: false,
+                am: WindowAvg::default(),
+                has_pm: false,
+                pm: WindowAvg::default(),
+                category: classify_acc_aha_2017(es.avg_sys as u32, es.avg_dia as u32),
+            };
+            validate_category_obs(
+                &doc,
+                &bundle,
+                c_entry.resource,
+                pidx,
+                &avg_indices,
+                &rec,
+                &synth_summary,
+            )?;
+        }
+        return Ok(rec);
     }
 
     // Pass 3: Parse all BP readings

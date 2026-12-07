@@ -8,6 +8,7 @@ import {
   checkPatientSafetyFields,
   checkResourceNarrative,
   checkResourceSubject,
+  checkSafetyExtensions,
   CODEC_PROVENANCE_SYSTEM,
   codeableConceptLabel,
   extractCodeableConcept,
@@ -828,6 +829,7 @@ export function fromBundle(
   if (!scope.ok) {
     throw new Error(scope.reason);
   }
+  checkSafetyExtensions(bundle, { codecName: "ecg-strip" });
 
   const sourceEntries = Array.isArray(bundle.entry) ? bundle.entry.length : 0;
   const clinicalUnmapped: FromBundleUnmappedItem[] = [];

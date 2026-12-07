@@ -157,8 +157,8 @@ export interface Shc2CiedImplantPatient {
    * @maxItems 1
    */
   name: Shc2CiedImplantPatientName[];
-  /** Required patient administrative gender (`http://hl7.org/fhir/administrative-gender`). */
-  gender: AdministrativeGender;
+  /** Optional patient administrative gender (`http://hl7.org/fhir/administrative-gender`; optional in US Core 8.0.0 Patient). */
+  gender?: AdministrativeGender;
   /** Required patient date of birth (`YYYY-MM-DD`, `1900-01-01..=2155-12-31`). */
   birthDate: IsoDate;
 }
@@ -267,9 +267,9 @@ export interface Shc2CiedImplantGenerator {
    */
   type: Shc2CiedImplantCodeableConcept;
   /**
-   * Exactly 3 closed device properties: implant date (`MDC#720901`), implant site
-   * (`SCT#363698007`), and MRI safety status (`cied-implant#mri-safety-status`).
-   * @minItems 3
+   * Closed device properties (`1..=3`): optional implant date (`MDC#720901`), optional implant site
+   * (`SCT#363698007`), and required MRI safety status (`cied-implant#mri-safety-status`).
+   * @minItems 1
    * @maxItems 3
    */
   property: Shc2CiedImplantDeviceProperty[];
@@ -338,9 +338,9 @@ export interface Shc2CiedImplantLead {
    */
   type: Shc2CiedImplantCodeableConcept;
   /**
-   * Closed lead properties (`3..=4`): chamber (`MDC#720966`), lead status (`MDC#720970`),
-   * implant date (`MDC#720964`), and optional polarity (`MDC#720965`).
-   * @minItems 3
+   * Closed lead properties (`1..=4`): optional chamber (`MDC#720966`), required lead status
+   * (`MDC#720970`), optional implant date (`MDC#720964`), and optional polarity (`MDC#720965`).
+   * @minItems 1
    * @maxItems 4
    */
   property: Shc2CiedImplantDeviceProperty[];
@@ -375,8 +375,8 @@ export interface Shc2CiedImplantMriSafety {
   code: Shc2CiedImplantCodeableConcept;
   /** Reference resolving to the Bundle's `Patient`. */
   subject: Shc2CiedImplantReference;
-  /** Observation effective date (`YYYY-MM-DD`, matching interrogation date or generator implant date). */
-  effectiveDateTime: IsoDate;
+  /** Optional observation effective date (`YYYY-MM-DD`, present iff interrogation date or generator implant date is set). */
+  effectiveDateTime?: IsoDate;
   /**
    * Optional performer reference resolving to the Bundle's `Practitioner` (required iff present).
    * @minItems 1
@@ -428,8 +428,8 @@ export interface Shc2CiedImplantSettings {
   code: Shc2CiedImplantCodeableConcept;
   /** Reference resolving to the Bundle's `Patient`. */
   subject: Shc2CiedImplantReference;
-  /** Observation effective date (`YYYY-MM-DD`). */
-  effectiveDateTime: IsoDate;
+  /** Optional observation effective date (`YYYY-MM-DD`, present iff interrogation date or generator implant date is set). */
+  effectiveDateTime?: IsoDate;
   /**
    * Optional performer reference resolving to the Bundle's `Practitioner`.
    * @minItems 1
@@ -470,8 +470,8 @@ export interface Shc2CiedImplantPacemakerDependence {
   code: Shc2CiedImplantCodeableConcept;
   /** Reference resolving to the Bundle's `Patient`. */
   subject: Shc2CiedImplantReference;
-  /** Observation effective date (`YYYY-MM-DD`). */
-  effectiveDateTime: IsoDate;
+  /** Optional observation effective date (`YYYY-MM-DD`, present iff interrogation date or generator implant date is set). */
+  effectiveDateTime?: IsoDate;
   /**
    * Optional performer reference resolving to the Bundle's `Practitioner`.
    * @minItems 1

@@ -50,7 +50,7 @@ Let `hasPrac` = `1` if `Practitioner` is present else `0`, `hasOrg` = `1` if `Or
 - `type`: `"person"`, `actual`: `true`, `name`: `"Family Pedigree"`, `quantity`: `N` (`1..=48`).
 - `managingEntity`: references `Organization` if present, else `Practitioner` if present, else omitted.
 - `extension[]`:
-  - `pedigree-recorded-date` (`valueDate`: `YYYY-MM-DD`)
+  - Optional `pedigree-recorded-date` (`valueDate`: `YYYY-MM-DD`; omitted cleanly when no pedigree date exists — never synthesized)
   - `pedigree-proband` (`valueReference`: `{"reference":"resource:0"}`)
   - Optional `pedigree-counselor` (`valueReference` to `Practitioner`)
   - Optional `pedigree-indication` (`valueString`)
@@ -60,31 +60,31 @@ Let `hasPrac` = `1` if `Practitioner` is present else `0`, `hasOrg` = `1` if `Or
 ### 2.4 Proband `Condition` Resources (`id: "proband-cond-<1..C>"`)
 
 - `meta.profile`: `["https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-condition"]`
-- `clinicalStatus`: `active` (`http://terminology.hl7.org/CodeSystem/condition-clinical`)
+- `clinicalStatus`: FHIR R4 `http://terminology.hl7.org/CodeSystem/condition-clinical` (`active`, `recurrence`, `relapse`, `inactive`, `remission`, or `resolved`)
 - `verificationStatus`: `confirmed` (`http://terminology.hl7.org/CodeSystem/condition-ver-status`)
 - `code`: SNOMED CT coding (`http://snomed.info/sct`) + optional `text` subtype for built-in conditions, `{"text": label}` for short text-only conditions, or a lossless custom `CodeableConcept` (`{ coding?, text? }`) escape.
 - `subject`: `{"reference":"resource:0"}`
 - `onsetAge`: optional UCUM `Age` (`1..=120`, `unit: "yr"`, `code: "a"`)
-- `recordedDate`: matches `pedigree-recorded-date`
+- `recordedDate`: optional, present iff Group carries `pedigree-recorded-date` (and matching its value)
 - Optional `extension[pedigree-contributed-to-death]`: `true` (only when proband is deceased).
 
 ### 2.5 Proband Genetic Variant `Observation` Resources (`id: "proband-var-<1..V>"`)
 
-- `meta.profile`: `["https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-variant"]`
+- `meta.profile`: `["https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-variant"]` (derived from `hl7.fhir.uv.genomics-reporting#3.0.0` `Variant`)
 - `status`: `"final"`
 - `category`: `[laboratory (observation-category), GE (v2-0074)]`
 - `code`: LOINC `69548-6` (*Genetic variant assessment*)
-- `subject`: `{"reference":"resource:0"}`, `effectiveDateTime`: matches `pedigree-recorded-date`, optional `performer`: `[{"reference":"resource:<pracIdx>"}]`
+- `subject`: `{"reference":"resource:0"}`, `effectiveDateTime`: optional (present iff Group carries `pedigree-recorded-date`), optional `performer`: `[{"reference":"resource:<pracIdx>"}]`
 - `valueCodeableConcept`: for built-in statuses, LOINC `LA9634-2` (*Absent*) for `"negative-tested"` and LOINC `LA9633-4` (*Present*) for all other built-ins; omitted when clinical significance uses a custom `CodeableConcept` escape.
 - `component[]`:
-  - LOINC `48018-6` (*Gene studied [ID]*): HGNC coding (`http://www.genenames.org/geneId`) + `text` for the 31 built-in genes, or `text` only for custom genes.
+  - LOINC `48018-6` (*Gene studied [ID]*): HGNC coding (`http://www.genenames.org/geneId`) + `text` for the 31 built-in ACMG genes OR for any custom gene carrying a custom HGNC identifier (e.g., `HGNC:882` / `ATR`), or `text` only for symbol-only custom genes.
   - LOINC `53037-8` (*Genetic variation clinical significance [Imp]*): LOINC Answer code (`LA6668-3`, `LA26332-9`, `LA26333-7`, `LA6675-8`, `LA26334-5`) or `pedigree-variant-status` code (`obligate-carrier`, `negative-tested`, `carrier`) + `text: slug`, or a lossless custom `CodeableConcept` escape.
   - Optional LOINC `81252-9` (*Discrete genetic variant*): `valueCodeableConcept.text = variant`.
 
 ### 2.6 Relative `FamilyMemberHistory` Resources (`id: "member-<1..N-1>"`)
 
 - `meta.profile`: `["https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"]`
-- `status`: `"completed"`, `"partial"`, or `"health-unknown"` (`http://hl7.org/fhir/history-status`, excluding `entered-in-error`), `patient`: `{"reference":"resource:0"}`, `date`: matches `pedigree-recorded-date`
+- `status`: `"completed"`, `"partial"`, or `"health-unknown"` (`http://hl7.org/fhir/history-status`, excluding `entered-in-error`), `patient`: `{"reference":"resource:0"}`, `date`: optional (present iff Group carries `pedigree-recorded-date`)
 - `name`: `pedigree-display-label` if present, else formatted `given + " " + family` if structured name extensions are present
 - `relationship`: HL7 `v3-RoleCode` coding (`http://terminology.hl7.org/CodeSystem/v3-RoleCode`, excluding `ONESELF`) or a lossless custom `CodeableConcept` escape
 - `sex`: `http://hl7.org/fhir/administrative-gender` coding
@@ -105,7 +105,7 @@ Let `hasPrac` = `1` if `Practitioner` is present else `0`, `hasOrg` = `1` if `Or
 | FHIR Administrative Gender | `http://hl7.org/fhir/administrative-gender` | `Patient.gender`, `FamilyMemberHistory.sex` |
 | FHIR History Status | `http://hl7.org/fhir/history-status` | `FamilyMemberHistory.status` (`completed`, `partial`, `health-unknown`) |
 | SNOMED CT | `http://snomed.info/sct` | 27 built-in hereditary & chronic conditions |
-| HGNC | `http://www.genenames.org/geneId` | 31 built-in hereditary gene identifiers (`HGNC:*`) |
+| HGNC | `http://www.genenames.org/geneId` | 31 built-in ACMG gene identifiers + lossless custom `HGNC:*` escape |
 | LOINC | `http://loinc.org` | Variant assessment `69548-6`, gene `48018-6`, clinical significance `53037-8`, discrete variant `81252-9`, Answer codes `LA*` |
 | UCUM | `http://unitsofmeasure.org` | Whole-year age quantities (`a` / `"yr"`) |
 | Pedigree Variant Status | `https://lab.smarthealth.cards/CodeSystem/pedigree-variant-status` | `obligate-carrier`, `negative-tested`, `carrier` |

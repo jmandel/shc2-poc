@@ -3,6 +3,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { callCodecExport } from "../../src/host.ts";
+import { FromBundleSafetyError } from "../../src/from-bundle.ts";
+import { orderBudgetStepsByRisk } from "../../src/budget.ts";
+import { BUDGET_STEPS } from "./budget.ts";
 import {
   canProject,
   ECG_STRIP_FROM_BUNDLE,
@@ -218,5 +221,37 @@ describe("ecg-strip from-bundle", () => {
     expect(enc.status).toBe(0);
     const dec = await callCodecExport(wasmMod, "shc_decode", enc.bytes);
     expect(dec.status).toBe(0);
+  });
+
+  test("fails closed with FromBundleSafetyError on unrepresented modifierExtension or safety-critical extension", () => {
+    const baseBundle = JSON.parse(readFileSync(join(POS_DIR, posFiles[0]!), "utf8"));
+    const withModExt = structuredClone(baseBundle);
+    delete withModExt.meta;
+    withModExt.entry[1].resource.modifierExtension = [
+      { url: "https://example.org/fhir/StructureDefinition/unmapped-ecg-modifier", valueBoolean: true },
+    ];
+    expect(() => fromBundle(withModExt)).toThrow(FromBundleSafetyError);
+
+    const withSafetyExt = structuredClone(baseBundle);
+    delete withSafetyExt.meta;
+    withSafetyExt.entry[1].resource.extension = [
+      { url: "http://hl7.org/fhir/StructureDefinition/request-doNotPerform", valueBoolean: true },
+    ];
+    expect(() => fromBundle(withSafetyExt)).toThrow(FromBundleSafetyError);
+  });
+
+  test("annotates BUDGET_STEPS with clinicalRisk and preserves low-before-moderate ordering under orderBudgetStepsByRisk", () => {
+    expect(BUDGET_STEPS.map((s) => [s.id, s.clinicalRisk])).toEqual([
+      ["drop-strip-notes", "low"],
+      ["quantize-10uv", "low"],
+      ["downsample-to-250hz", "moderate"],
+      ["downsample-half-rate", "moderate"],
+    ]);
+    expect(orderBudgetStepsByRisk(BUDGET_STEPS).map((s) => s.id)).toEqual([
+      "drop-strip-notes",
+      "quantize-10uv",
+      "downsample-to-250hz",
+      "downsample-half-rate",
+    ]);
   });
 });

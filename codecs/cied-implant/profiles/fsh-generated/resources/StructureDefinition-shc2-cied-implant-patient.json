@@ -6,7 +6,7 @@
   "name": "Shc2CiedImplantPatient",
   "title": "SHC2 CIED Implant Closed Patient",
   "status": "draft",
-  "description": "Closed derivative of US Core Patient carrying required identifier (system + value), name (family + 1..4 given), gender, and birthDate.",
+  "description": "Closed derivative of US Core 8.0.0 Patient carrying required identifier (system + value), name (family + 1..4 given), birthDate, and optional gender (0..1).",
   "fhirVersion": "4.0.1",
   "kind": "resource",
   "abstract": false,
@@ -84,21 +84,15 @@
         "max": "0"
       },
       {
-        "id": "Patient.extension:birthsex",
-        "path": "Patient.extension",
-        "sliceName": "birthsex",
-        "max": "0"
-      },
-      {
         "id": "Patient.extension:sex",
         "path": "Patient.extension",
         "sliceName": "sex",
         "max": "0"
       },
       {
-        "id": "Patient.extension:genderIdentity",
+        "id": "Patient.extension:interpreterRequired",
         "path": "Patient.extension",
-        "sliceName": "genderIdentity",
+        "sliceName": "interpreterRequired",
         "max": "0"
       },
       {

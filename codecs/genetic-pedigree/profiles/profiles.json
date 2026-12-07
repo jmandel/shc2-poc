@@ -1,7 +1,7 @@
 {
   "codec": "genetic-pedigree",
   "fhirVersion": "4.0.1",
-  "baseIg": null,
+  "baseIg": "hl7.fhir.uv.genomics-reporting#3.0.0",
   "baseBundleProfile": "http://hl7.org/fhir/StructureDefinition/Bundle",
   "closedBundleProfile": "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle",
   "resourcesDir": "fsh-generated/resources",

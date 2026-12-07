@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { FromBundleSafetyError } from "../../src/from-bundle.ts";
 import { callCodecExport, encodeCodec, runCodec } from "../../src/host.ts";
 import {
   canProject,
@@ -222,7 +223,7 @@ describe("genetic-pedigree from-bundle: upstream R4 / mCODE / Genomics projectio
     expect(vars[0].component.some((c: any) => c.valueCodeableConcept?.text === "pathogenic")).toBe(true);
   });
 
-  test("excludes entered-in-error FMH, remission Condition, and unmapped resources honestly", async () => {
+  test("preserves remission Condition while excluding entered-in-error FMH, refuted Condition, and unmapped resources honestly", async () => {
     const bundle = {
       resourceType: "Bundle",
       type: "collection",
@@ -257,9 +258,20 @@ describe("genetic-pedigree from-bundle: upstream R4 / mCODE / Genomics projectio
           resource: {
             resourceType: "Condition",
             id: "rem",
-            clinicalStatus: { coding: [{ code: "remission" }] },
-            verificationStatus: { coding: [{ code: "confirmed" }] },
+            clinicalStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "remission" }] },
+            verificationStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-ver-status", code: "confirmed" }] },
             code: { text: "Breast cancer" },
+            subject: { reference: "Patient/p1" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:c2",
+          resource: {
+            resourceType: "Condition",
+            id: "ref",
+            clinicalStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "active" }] },
+            verificationStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-ver-status", code: "refuted" }] },
+            code: { text: "Ruled-out melanoma" },
             subject: { reference: "Patient/p1" },
           },
         },
@@ -277,13 +289,130 @@ describe("genetic-pedigree from-bundle: upstream R4 / mCODE / Genomics projectio
 
     const res = fromBundle(bundle);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "FamilyMemberHistory" && u.path === "status")).toBe(true);
-    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Condition" && u.path === "clinicalStatus")).toBe(true);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Condition" && u.path === "verificationStatus")).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "MedicationRequest")).toBe(true);
+
+    // Rule B: remission Condition survives projection AND WASM round-trip!
+    const conds = res.model.bundle.entry.filter((e) => e.resource.resourceType === "Condition").map((e) => e.resource as any);
+    expect(conds.length).toBe(1);
+    expect(conds[0].clinicalStatus.coding[0].code).toBe("remission");
 
     const { bytes } = await encodeCodec(WASM_MOD, res.model);
     expect(bytes.length).toBeGreaterThan(0);
+    const dec = await runCodec(WASM_MOD, bytes);
+    const decConds = dec.bundle!.entry.filter((e: any) => e.resource.resourceType === "Condition").map((e: any) => e.resource);
+    expect(decConds.length).toBe(1);
+    expect(decConds[0].clinicalStatus.coding[0].code).toBe("remission");
 
     expect(() => fromBundle(bundle, { strict: true })).toThrow(FromBundleStrictError);
+  });
+
+  test("Rules A/B/C: omits recordedDate when source lacks dates, preserves remission cancer, and preserves custom HGNC:882 ATR", async () => {
+    const bundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        {
+          fullUrl: "urn:uuid:jenny",
+          resource: { resourceType: "Patient", id: "jenny", gender: "female", birthDate: "1974-05-10" },
+        },
+        {
+          fullUrl: "urn:uuid:cond-rem",
+          resource: {
+            resourceType: "Condition",
+            id: "c-rem",
+            clinicalStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "remission" }] },
+            verificationStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-ver-status", code: "confirmed" }] },
+            code: { coding: [{ system: "http://snomed.info/sct", code: "254837009", display: "Malignant neoplasm of breast" }] },
+            subject: { reference: "Patient/jenny" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:var-atr",
+          resource: {
+            resourceType: "Observation",
+            id: "v-atr",
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "69548-6" }] },
+            subject: { reference: "Patient/jenny" },
+            component: [
+              {
+                code: { coding: [{ system: "http://loinc.org", code: "48018-6" }] },
+                valueCodeableConcept: {
+                  coding: [{ system: "http://www.genenames.org/geneId", code: "HGNC:882", display: "ATR" }],
+                },
+              },
+              {
+                code: { coding: [{ system: "http://loinc.org", code: "53037-8" }] },
+                valueCodeableConcept: { coding: [{ system: "http://loinc.org", code: "LA26333-7", display: "Uncertain significance" }] },
+              },
+            ],
+          },
+        },
+        {
+          fullUrl: "urn:uuid:mom",
+          resource: {
+            resourceType: "FamilyMemberHistory",
+            id: "mom",
+            status: "completed",
+            patient: { reference: "Patient/jenny" },
+            relationship: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/v3-RoleCode", code: "MTH" }] },
+            sex: { coding: [{ system: "http://hl7.org/fhir/administrative-gender", code: "female" }] },
+          },
+        },
+      ],
+    };
+
+    const res = fromBundle(bundle);
+    // Rule A: No synthetic 1970-01-01 date!
+    const grp = res.model.bundle.entry.find((e) => e.resource.resourceType === "Group")!.resource as any;
+    expect(grp.extension.some((x: any) => x.url.endsWith("pedigree-recorded-date"))).toBe(false);
+    expect(JSON.stringify(res.model.bundle)).not.toContain("1970-01-01");
+    expect(res.clinicalUnmapped.some((u) => u.path === "extension[pedigree-recorded-date]")).toBe(false);
+
+    // Rule C: Custom HGNC:882 ATR preserved cleanly without unmapped drop!
+    expect(res.clinicalUnmapped.some((u) => u.path === "component[48018-6]")).toBe(false);
+
+    const { bytes } = await encodeCodec(WASM_MOD, res.model);
+    const dec = await runCodec(WASM_MOD, bytes);
+    const decGrp = dec.bundle!.entry.find((e: any) => e.resource.resourceType === "Group")!.resource;
+    expect(decGrp.extension.some((x: any) => x.url.endsWith("pedigree-recorded-date"))).toBe(false);
+    const decCond = dec.bundle!.entry.find((e: any) => e.resource.resourceType === "Condition")!.resource;
+    expect(decCond.clinicalStatus.coding[0].code).toBe("remission");
+    expect(decCond.recordedDate).toBeUndefined();
+    const decVar = dec.bundle!.entry.find((e: any) => e.resource.resourceType === "Observation")!.resource;
+    expect(decVar.effectiveDateTime).toBeUndefined();
+    const geneComp = decVar.component.find((c: any) => c.code.coding[0].code === "48018-6");
+    expect(geneComp.valueCodeableConcept.coding[0]).toEqual({
+      system: "http://www.genenames.org/geneId",
+      code: "HGNC:882",
+      display: "ATR",
+    });
+    expect(geneComp.valueCodeableConcept.text).toBe("ATR");
+  });
+
+  test("refuses Bundles containing safety-critical modifierExtension with FromBundleSafetyError", () => {
+    const bundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        {
+          fullUrl: "urn:uuid:p1",
+          resource: { resourceType: "Patient", id: "p1", gender: "female" },
+        },
+        {
+          fullUrl: "urn:uuid:f1",
+          resource: {
+            resourceType: "FamilyMemberHistory",
+            status: "completed",
+            modifierExtension: [{ url: "http://example.org/fhir/StructureDefinition/negated", valueBoolean: true }],
+            patient: { reference: "Patient/p1" },
+            relationship: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/v3-RoleCode", code: "MTH" }] },
+          },
+        },
+      ],
+    };
+    expect(() => fromBundle(bundle)).toThrow(FromBundleSafetyError);
   });
 
   test("refuses multi-patient Bundles (including mismatched FamilyMemberHistory.patient)", () => {

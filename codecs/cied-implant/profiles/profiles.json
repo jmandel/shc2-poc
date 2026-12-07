@@ -1,7 +1,7 @@
 {
   "codec": "cied-implant",
   "fhirVersion": "4.0.1",
-  "baseIg": "hl7.fhir.us.core#7.0.0",
+  "baseIg": "hl7.fhir.us.core#8.0.0",
   "baseBundleProfile": "http://hl7.org/fhir/StructureDefinition/Bundle",
   "closedBundleProfile": "https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-bundle",
   "resourcesDir": "fsh-generated/resources",

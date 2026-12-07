@@ -55,7 +55,7 @@ Every string MUST be non-empty valid UTF-8 with no ASCII control bytes (`< 0x20`
      - `code.text` label when `has_custom_label == 1` (`1..=96` B).
    - For each variant `0..var_len`:
      - `status` custom `CodeableConcept` strings when `status == 15`.
-     - `gene` when `gene_code == 31` (`1..=24` B; MUST NOT match any of the 31 built-in gene symbols).
+     - `gene` when `gene_code == 31` (`1..=24` B; MUST NOT match any of the 31 built-in gene symbols), followed by custom `hgnc` (`1..=24` B; MUST NOT match any of the 31 built-in HGNC IDs) when `has_custom_hgnc == 1`.
      - `variant` when `has_variant == 1` and either no prior variant string has been seen or `same_as_last == 0` (`1..=64` B; MUST NOT equal `last_variant` when `same_as_last == 0`).
 
 Each custom `CodeableConcept` escape packs `ncodings` (`3` bits, `0..=4`), `has_text` (`1` bit; `ncodings == 0 && !has_text` returns `MALFORMED`), then per coding `3` presence bits `(has_system, has_code, has_display)` (at least one `1`) with present strings in `strpool` (`system` `1..=128` B, `code` `1..=64` B, `display` `1..=128` B), followed by `text` (`1..=240` B) in `strpool` when `has_text == 1`.
@@ -71,7 +71,9 @@ The 32-byte raw `shlink.key` is **never** placed in the string pool. After decod
 
 Immediately following the string pool section (MSB-first bit stream):
 
-1. **`recorded_days` (`16` bits):** days since `1900-01-01`.
+1. **Optional pedigree recorded date:**
+   - `has_recorded_date` (`1` bit): `0` = omitted (zero synthetic date placeholders), `1` = present.
+   - `recorded_days` (`16` bits, present ONLY when `has_recorded_date == 1`): days since `1900-01-01`.
 2. **`member_count_minus_1` (`6` bits):** `0..=47` representing `N = 1..=48` members (`48..=63` returns `MALFORMED`).
 3. **Member records (`i = 0..N-1`):**
    - `sex` (`2` bits): `0` = `female`, `1` = `male`, `2` = `other`, `3` = `unknown`.
@@ -108,13 +110,15 @@ Immediately following the string pool section (MSB-first bit stream):
        - `has_custom_label` (`1` bit; MUST be `1` when `condition == 27` (text-only), MUST be `0` when `condition == 31`).
        - `has_onset_age` (`1` bit).
        - `contributed_to_death` (`1` bit; MUST be `0` unless `vital_status == deceased`).
+       - `clinical_status` (`3` bits, present ONLY for proband `i == 0`): `0` = `active`, `1` = `recurrence`, `2` = `relapse`, `3` = `inactive`, `4` = `remission`, `5` = `resolved` (`6..=7` reserved/`MALFORMED`). Non-proband `FamilyMemberHistory.condition` entries omit these bits.
        - `onset_age` (`7` bits, present ONLY when `has_onset_age == 1`; `1..=120` and `<= age_years` when `has_age_years == 1`).
    - **Genetic Variants (`0..=4`):**
      - `has_variants` (`1` bit).
      - When `1`: `var_count_minus_1` (`2` bits, `0..=3` -> `1..=4`), followed by each variant:
-       - `gene_code` (`5` bits, `0..=30` built-in HGNC gene, `31` = custom gene in string pool).
+       - `gene_code` (`5` bits, `0..=30` built-in HGNC gene, `31` = custom gene escape).
        - `status` (`4` bits, `0..=7` built-ins: `pathogenic`, `likely-pathogenic`, `vus`, `obligate-carrier`, `negative-tested`, `benign`, `likely-benign`, `carrier`; `8..=14` reserved/`MALFORMED`; `15` (`2^4 - 1`) = `CodeableConcept` escape payload immediately following).
        - `has_variant` (`1` bit).
+       - `has_custom_hgnc` (`1` bit, present ONLY when `gene_code == 31`): `1` if a custom non-built-in HGNC identifier (e.g., `HGNC:882`) follows `custom_gene` in the string pool, `0` for symbol-only text escape.
        - When `has_variant == 1` and a prior variant string has already been seen in this pedigree: `same_as_last` (`1` bit; `1` reuses the immediately preceding variant string with zero pool bytes; `0` pulls a new distinct variant string from the pool and updates `last_variant`).
 4. **Optional Embedded SMART Health Link (`has_shlink == 1`):**
    Packed via `shc2_codec_kit::shlink::encode_shlink_pooled` (`is_https: 1 bit`, raw 32-byte `key`, `has_exp: 1 bit`, `has_flag: 1 bit`, `has_label: 1 bit`, optional ULEB128 `exp`, optional 2-bit `flag_kind`).

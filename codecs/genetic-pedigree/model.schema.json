@@ -349,8 +349,8 @@
           "maxItems": 1
         },
         "clinicalStatus": {
-          "title": "Always `http://terminology.hl7.org/CodeSystem/condition-clinical#active`",
-          "description": "Always `http://terminology.hl7.org/CodeSystem/condition-clinical#active`.",
+          "title": "FHIR R4 `http://terminology.hl7.org/CodeSystem/condition-clinical` (`active | recurrence | relapse | inactive | remission | resolved`)",
+          "description": "FHIR R4 `http://terminology.hl7.org/CodeSystem/condition-clinical` (`active | recurrence | relapse | inactive | remission | resolved`).",
           "$ref": "#/$defs/Shc2GeneticPedigreeCodeableConcept"
         },
         "verificationStatus": {
@@ -374,8 +374,8 @@
           "$ref": "#/$defs/Shc2GeneticPedigreeAge"
         },
         "recordedDate": {
-          "title": "Date the pedigree condition was recorded (`YYYY-MM-DD`, matching `pedigree-recorded-date`)",
-          "description": "Date the pedigree condition was recorded (`YYYY-MM-DD`, matching `pedigree-recorded-date`).",
+          "title": "Optional date the pedigree condition was recorded (`YYYY-MM-DD`, present iff Group carries `pedigree-recorded-date`)",
+          "description": "Optional date the pedigree condition was recorded (`YYYY-MM-DD`, present iff Group carries `pedigree-recorded-date`).",
           "$ref": "#/$defs/IsoDate"
         }
       },
@@ -384,8 +384,7 @@
         "clinicalStatus",
         "verificationStatus",
         "code",
-        "subject",
-        "recordedDate"
+        "subject"
       ],
       "additionalProperties": false
     },
@@ -447,8 +446,8 @@
           "$ref": "#/$defs/Shc2GeneticPedigreeReference"
         },
         "date": {
-          "title": "Date recorded (`YYYY-MM-DD`, matching `pedigree-recorded-date`)",
-          "description": "Date recorded (`YYYY-MM-DD`, matching `pedigree-recorded-date`).",
+          "title": "Optional date recorded (`YYYY-MM-DD`, present iff Group carries `pedigree-recorded-date`)",
+          "description": "Optional date recorded (`YYYY-MM-DD`, present iff Group carries `pedigree-recorded-date`).",
           "$ref": "#/$defs/IsoDate"
         },
         "name": {
@@ -518,7 +517,6 @@
         "extension",
         "status",
         "patient",
-        "date",
         "relationship",
         "sex"
       ],
@@ -659,13 +657,13 @@
           "$ref": "#/$defs/Shc2GeneticPedigreeResourceMeta"
         },
         "extension": {
-          "title": "Pedigree metadata extensions: required `pedigree-recorded-date` and `pedigree-proband`, plus optional `pedigree-counselor`, `pedigree-indication`, and `pedigree-ancestry-notes`",
-          "description": "Pedigree metadata extensions: required `pedigree-recorded-date` and `pedigree-proband`, plus optional `pedigree-counselor`, `pedigree-indication`, and `pedigree-ancestry-notes`.",
+          "title": "Pedigree metadata extensions: required `pedigree-proband`, plus optional `pedigree-recorded-date`, `pedigree-counselor`, `pedigree-indication`, and `pedigree-ancestry-notes`",
+          "description": "Pedigree metadata extensions: required `pedigree-proband`, plus optional `pedigree-recorded-date`, `pedigree-counselor`, `pedigree-indication`, and `pedigree-ancestry-notes`.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Shc2GeneticPedigreeGroupExtension"
           },
-          "minItems": 2,
+          "minItems": 1,
           "maxItems": 5
         },
         "type": {
@@ -1251,8 +1249,8 @@
       "additionalProperties": false
     },
     "Shc2GeneticPedigreeVariant": {
-      "title": "Closed FHIR R4 `Observation` (`shc2-genetic-pedigree-variant`, LOINC `69548-6`) representing one genetic variant finding recorded for the proband (`0..4`)",
-      "description": "Closed FHIR R4 `Observation` (`shc2-genetic-pedigree-variant`, LOINC `69548-6`) representing one genetic variant finding recorded for the proband (`0..4`).",
+      "title": "Closed FHIR R4 `Observation` (`shc2-genetic-pedigree-variant`, derived from HL7 Genomics Reporting 3.0.0 `Variant` / LOINC `69548-6`) representing one genetic variant finding recorded for the proband (`0..4`)",
+      "description": "Closed FHIR R4 `Observation` (`shc2-genetic-pedigree-variant`, derived from HL7 Genomics Reporting 3.0.0 `Variant` / LOINC `69548-6`) representing one genetic variant finding recorded for the proband (`0..4`).",
       "type": "object",
       "properties": {
         "resourceType": {
@@ -1302,8 +1300,8 @@
           "$ref": "#/$defs/Shc2GeneticPedigreeReference"
         },
         "effectiveDateTime": {
-          "title": "Assessment date (`YYYY-MM-DD`, matching `pedigree-recorded-date`)",
-          "description": "Assessment date (`YYYY-MM-DD`, matching `pedigree-recorded-date`).",
+          "title": "Optional assessment date (`YYYY-MM-DD`, present iff Group carries `pedigree-recorded-date`)",
+          "description": "Optional assessment date (`YYYY-MM-DD`, present iff Group carries `pedigree-recorded-date`).",
           "$ref": "#/$defs/IsoDate"
         },
         "performer": {
@@ -1341,7 +1339,6 @@
         "category",
         "code",
         "subject",
-        "effectiveDateTime",
         "component"
       ],
       "additionalProperties": false

@@ -265,17 +265,20 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
         push_text(&mut str_pool, ts, MAX_TIMESTAMP_LEN)?;
     }
 
-    // 1. Patient (US Core Patient: identifier, name, gender, birthDate)
+    // 1. Patient (US Core 7.0.0 Patient: identifier, name, birthDate, optional gender)
     let p = &model.patient;
     if p.ngiven < 1 || p.ngiven as usize > MAX_GIVEN {
         return Err(malformed("invalid patient.given count"));
     }
-    if p.birth_days > MAX_DATE_DAYS || p.gender > 3 {
+    if p.birth_days > MAX_DATE_DAYS || (p.has_gender && p.gender > 3) {
         return Err(malformed("invalid patient demographics"));
     }
     w.write_bits((p.ngiven - 1) as u64, 2)?;
     w.write_bits(p.birth_days as u64, 17)?;
-    w.write_bits(p.gender as u64, 2)?;
+    w.write_bit(p.has_gender)?;
+    if p.has_gender {
+        w.write_bits(p.gender as u64, 2)?;
+    }
     push_text(&mut str_pool, model.text.slice_ref(p.ident_system), MAX_IDENT_LEN)?;
     push_text(&mut str_pool, model.text.slice_ref(p.ident_value), MAX_IDENT_LEN)?;
     push_text(&mut str_pool, model.text.slice_ref(p.family), MAX_NAME_LEN)?;
@@ -287,15 +290,22 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
     let g = &model.generator;
     if !valid_enum_or_custom(g.device_type, DEVICE_TYPE_MAX_BUILTIN, DEVICE_TYPE_CUSTOM)
         || g.mfr_code > MFR_CUSTOM
-        || g.implant_days > MAX_DATE_DAYS
-        || !valid_enum_or_custom(g.implant_site, IMPLANT_SITE_MAX_BUILTIN, IMPLANT_SITE_CUSTOM)
+        || (g.has_implant_date && g.implant_days > MAX_DATE_DAYS)
+        || (g.has_implant_site
+            && !valid_enum_or_custom(g.implant_site, IMPLANT_SITE_MAX_BUILTIN, IMPLANT_SITE_CUSTOM))
     {
         return Err(malformed("invalid generator fields"));
     }
     w.write_bits(g.device_type as u64, 3)?;
     w.write_bits(g.mfr_code as u64, 3)?;
-    w.write_bits(g.implant_days as u64, 17)?;
-    w.write_bits(g.implant_site as u64, 3)?;
+    w.write_bit(g.has_implant_date)?;
+    if g.has_implant_date {
+        w.write_bits(g.implant_days as u64, 17)?;
+    }
+    w.write_bit(g.has_implant_site)?;
+    if g.has_implant_site {
+        w.write_bits(g.implant_site as u64, 3)?;
+    }
     w.write_bit(g.has_center)?;
     w.write_bit(g.ep.present)?;
     if g.ep.present {
@@ -304,7 +314,7 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
     if g.device_type == DEVICE_TYPE_CUSTOM {
         write_cc(&mut w, &mut str_pool, &model.text, &model.codings, g.device_type_cc)?;
     }
-    if g.implant_site == IMPLANT_SITE_CUSTOM {
+    if g.has_implant_site && g.implant_site == IMPLANT_SITE_CUSTOM {
         write_cc(&mut w, &mut str_pool, &model.text, &model.codings, g.implant_site_cc)?;
     }
     if g.mfr_code == MFR_CUSTOM {
@@ -371,26 +381,36 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &CiedModel) -> R<&'static [u8]> {
         let Some(l) = model.leads.get(i) else {
             return Err(malformed("lead index out of range"));
         };
-        if !valid_enum_or_custom(l.chamber, CHAMBER_MAX_BUILTIN, CHAMBER_CUSTOM)
+        if (l.has_chamber && !valid_enum_or_custom(l.chamber, CHAMBER_MAX_BUILTIN, CHAMBER_CUSTOM))
             || !valid_enum_or_custom(l.function, LEAD_FUNC_MAX_BUILTIN, LEAD_FUNC_CUSTOM)
             || !valid_enum_or_custom(l.status, LEAD_STATUS_UNKNOWN, LEAD_STATUS_CUSTOM)
             || l.mfr_code > MFR_CUSTOM
             || !valid_enum_or_custom(l.polarity, POLARITY_QUADRIPOLAR, POLARITY_CUSTOM)
-            || l.implant_days > MAX_DATE_DAYS
+            || (l.has_implant_date && l.implant_days > MAX_DATE_DAYS)
         {
             return Err(malformed("invalid lead fields"));
         }
-        w.write_bits(l.chamber as u64, 3)?;
+        w.write_bit(l.has_chamber)?;
+        if l.has_chamber {
+            w.write_bits(l.chamber as u64, 3)?;
+        }
         w.write_bits(l.function as u64, 2)?;
         w.write_bits(l.status as u64, 3)?;
         w.write_bits(l.mfr_code as u64, 3)?;
         w.write_bits(l.polarity as u64, 3)?;
-        let same_dt = l.implant_days == g.implant_days;
-        w.write_bit(same_dt)?;
-        if !same_dt {
-            w.write_bits(l.implant_days as u64, 17)?;
+        w.write_bit(l.has_implant_date)?;
+        if l.has_implant_date {
+            if g.has_implant_date {
+                let same_dt = l.implant_days == g.implant_days;
+                w.write_bit(same_dt)?;
+                if !same_dt {
+                    w.write_bits(l.implant_days as u64, 17)?;
+                }
+            } else {
+                w.write_bits(l.implant_days as u64, 17)?;
+            }
         }
-        if l.chamber == CHAMBER_CUSTOM {
+        if l.has_chamber && l.chamber == CHAMBER_CUSTOM {
             write_cc(&mut w, &mut str_pool, &model.text, &model.codings, l.chamber_cc)?;
         }
         if l.function == LEAD_FUNC_CUSTOM {
@@ -628,8 +648,9 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
     // 1. Patient
     let ngiven = (r.read_bits(2)? as u8) + 1;
     let birth_days = r.read_bits(17)? as u32;
-    let gender = r.read_bits(2)? as u8;
-    if birth_days > MAX_DATE_DAYS || gender > 3 {
+    let has_gender = r.read_bit()?;
+    let gender = if has_gender { r.read_bits(2)? as u8 } else { 0 };
+    if birth_days > MAX_DATE_DAYS || (has_gender && gender > 3) {
         return Err(malformed("invalid patient fields"));
     }
     model.patient.ident_system = pull_text(&mut str_pool, m, &mut model.text, MAX_IDENT_LEN)?;
@@ -641,21 +662,25 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
         put(&mut model.patient.given, i, g);
     }
     model.patient.birth_days = birth_days;
+    model.patient.has_gender = has_gender;
     model.patient.gender = gender;
 
     // 2. Pulse Generator
     let device_type = r.read_bits(3)? as u8;
     let mfr_code = r.read_bits(3)? as u8;
-    let implant_days = r.read_bits(17)? as u32;
-    let implant_site = r.read_bits(3)? as u8;
+    let gen_has_implant_date = r.read_bit()?;
+    let implant_days = if gen_has_implant_date { r.read_bits(17)? as u32 } else { 0 };
+    let gen_has_implant_site = r.read_bit()?;
+    let implant_site = if gen_has_implant_site { r.read_bits(3)? as u8 } else { 0 };
     let has_center = r.read_bit()?;
     let has_ep = r.read_bit()?;
     let has_ep_phone = if has_ep { r.read_bit()? } else { false };
 
     if !valid_enum_or_custom(device_type, DEVICE_TYPE_MAX_BUILTIN, DEVICE_TYPE_CUSTOM)
         || mfr_code > MFR_CUSTOM
-        || implant_days > MAX_DATE_DAYS
-        || !valid_enum_or_custom(implant_site, IMPLANT_SITE_MAX_BUILTIN, IMPLANT_SITE_CUSTOM)
+        || (gen_has_implant_date && implant_days > MAX_DATE_DAYS)
+        || (gen_has_implant_site
+            && !valid_enum_or_custom(implant_site, IMPLANT_SITE_MAX_BUILTIN, IMPLANT_SITE_CUSTOM))
     {
         return Err(malformed("invalid generator fields"));
     }
@@ -664,8 +689,9 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
         model.generator.device_type_cc =
             read_cc(&mut r, &mut str_pool, m, &mut model.text, &mut model.codings)?;
     }
+    model.generator.has_implant_site = gen_has_implant_site;
     model.generator.implant_site = implant_site;
-    if implant_site == IMPLANT_SITE_CUSTOM {
+    if gen_has_implant_site && implant_site == IMPLANT_SITE_CUSTOM {
         model.generator.implant_site_cc =
             read_cc(&mut r, &mut str_pool, m, &mut model.text, &mut model.codings)?;
     }
@@ -680,6 +706,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
     model.generator.model = pull_text(&mut str_pool, m, &mut model.text, MAX_MODEL_LEN)?;
     model.generator.serial_number = pull_text(&mut str_pool, m, &mut model.text, MAX_SERIAL_LEN)?;
     model.generator.extra = read_device_extra(&mut r, &mut str_pool, m, &mut model.text)?;
+    model.generator.has_implant_date = gen_has_implant_date;
     model.generator.implant_days = implant_days;
     if has_center {
         model.generator.has_center = true;
@@ -745,13 +772,14 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
     }
     model.nleads = nleads;
     for i in 0..nleads as usize {
-        let chamber = r.read_bits(3)? as u8;
+        let has_chamber = r.read_bit()?;
+        let chamber = if has_chamber { r.read_bits(3)? as u8 } else { 0 };
         let function = r.read_bits(2)? as u8;
         let status = r.read_bits(3)? as u8;
         let lmfr_code = r.read_bits(3)? as u8;
         let polarity = r.read_bits(3)? as u8;
-        let same_dt = r.read_bit()?;
-        if !valid_enum_or_custom(chamber, CHAMBER_MAX_BUILTIN, CHAMBER_CUSTOM)
+        let lead_has_implant_date = r.read_bit()?;
+        if (has_chamber && !valid_enum_or_custom(chamber, CHAMBER_MAX_BUILTIN, CHAMBER_CUSTOM))
             || !valid_enum_or_custom(function, LEAD_FUNC_MAX_BUILTIN, LEAD_FUNC_CUSTOM)
             || !valid_enum_or_custom(status, LEAD_STATUS_UNKNOWN, LEAD_STATUS_CUSTOM)
             || lmfr_code > MFR_CUSTOM
@@ -759,16 +787,29 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
         {
             return Err(malformed("invalid lead fields"));
         }
-        let limplant_days = if same_dt {
-            implant_days
-        } else {
-            let d = r.read_bits(17)? as u32;
-            if d > MAX_DATE_DAYS || d == implant_days {
-                return Err(malformed("invalid or non-canonical lead implant date"));
+        let limplant_days = if lead_has_implant_date {
+            if gen_has_implant_date {
+                let same_dt = r.read_bit()?;
+                if same_dt {
+                    implant_days
+                } else {
+                    let d = r.read_bits(17)? as u32;
+                    if d > MAX_DATE_DAYS || d == implant_days {
+                        return Err(malformed("invalid or non-canonical lead implant date"));
+                    }
+                    d
+                }
+            } else {
+                let d = r.read_bits(17)? as u32;
+                if d > MAX_DATE_DAYS {
+                    return Err(malformed("invalid lead implant date"));
+                }
+                d
             }
-            d
+        } else {
+            0
         };
-        let chamber_cc = if chamber == CHAMBER_CUSTOM {
+        let chamber_cc = if has_chamber && chamber == CHAMBER_CUSTOM {
             read_cc(&mut r, &mut str_pool, m, &mut model.text, &mut model.codings)?
         } else {
             CustomCc::default()
@@ -804,6 +845,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
             &mut model.leads,
             i,
             CiedLead {
+                has_chamber,
                 chamber,
                 chamber_cc,
                 function,
@@ -815,6 +857,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<CiedModel> {
                 model: lmodel,
                 serial_number: lserial,
                 extra: lextra,
+                has_implant_date: lead_has_implant_date,
                 implant_days: limplant_days,
                 polarity,
                 polarity_cc,

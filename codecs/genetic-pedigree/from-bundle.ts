@@ -13,6 +13,7 @@ import {
   checkExactStatus,
   checkResourceNarrative,
   checkResourceSubject,
+  checkSafetyExtensions,
   codeableConceptLabel,
   extractCodeableConcept,
   extractHumanName,
@@ -40,6 +41,7 @@ import {
 } from "../../src/from-bundle.ts";
 import type {
   AdministrativeGender,
+  ConditionClinicalStatus,
   FamilyHistoryStatus,
   Shc2GeneticPedigreeAge,
   Shc2GeneticPedigreeBundle,
@@ -560,16 +562,27 @@ function validatePedigreePatientScope(
   return { ok: true, scope: effectiveScope };
 }
 
+const VALID_CONDITION_CLINICAL_STATUSES = new Set<ConditionClinicalStatus>([
+  "active",
+  "recurrence",
+  "relapse",
+  "inactive",
+  "remission",
+  "resolved",
+]);
+
 interface ParsedVariantData {
   geneSymbol: string;
   builtinGene?: GeneSpec;
+  customHgnc?: string;
   variantText?: string;
   builtinStatus?: VariantStatusSpec;
   customStatusCc?: Shc2GeneticPedigreeCodeableConcept;
 }
 
 function formatVariantNote(v: ParsedVariantData): string {
-  const genePart = v.builtinGene ? `${v.builtinGene.symbol} (${v.builtinGene.hgnc})` : v.geneSymbol;
+  const hgnc = v.builtinGene?.hgnc ?? v.customHgnc;
+  const genePart = hgnc ? `${v.geneSymbol} (${hgnc})` : v.geneSymbol;
   const varPart = v.variantText ? ` ${v.variantText}` : "";
   let statusPart: string;
   if (v.builtinStatus) {
@@ -676,18 +689,23 @@ function extractFmhVariantExtension(
   }
 
   const builtinGene = GENE_BY_SYMBOL.get(geneRaw);
+  let customHgnc: string | undefined;
   if (builtinGene) {
     if (hgncRaw && hgncRaw !== builtinGene.hgnc) {
       return { error: `pedigree-genetic-variant hgnc "${hgncRaw}" mismatches built-in gene ${builtinGene.symbol} (${builtinGene.hgnc})` };
     }
   } else if (hgncRaw) {
-    return { error: `hgnc sub-extension "${hgncRaw}" is only permitted for built-in HGNC genes` };
+    if (GENE_BY_HGNC.has(hgncRaw)) {
+      return { error: `pedigree-genetic-variant built-in hgnc "${hgncRaw}" must use its built-in gene symbol` };
+    }
+    customHgnc = hgncRaw;
   }
 
   return {
     data: {
       geneSymbol: builtinGene ? builtinGene.symbol : geneRaw,
       builtinGene,
+      customHgnc,
       variantText: variantRaw,
       builtinStatus,
       customStatusCc,
@@ -699,8 +717,9 @@ function buildFmhVariantExtension(v: ParsedVariantData): Shc2GeneticPedigreeGene
   const subs: Shc2GeneticPedigreeVariantSubExtension[] = [
     { url: "gene", valueString: v.geneSymbol },
   ];
-  if (v.builtinGene) {
-    subs.push({ url: "hgnc", valueString: v.builtinGene.hgnc });
+  const hgnc = v.builtinGene?.hgnc ?? v.customHgnc;
+  if (hgnc) {
+    subs.push({ url: "hgnc", valueString: hgnc });
   }
   if (v.variantText) {
     subs.push({ url: "variant", valueString: v.variantText });
@@ -1518,6 +1537,7 @@ export function fromBundle(
   if (!scopeCheck.ok) {
     throw new Error(scopeCheck.reason);
   }
+  checkSafetyExtensions(bundle, { codecName: "genetic-pedigree" });
   const scope = scopeCheck.scope;
 
   const sourceEntries = Array.isArray(bundle.entry) ? bundle.entry.length : 0;
@@ -1936,7 +1956,7 @@ export function fromBundle(
       });
     }
 
-    // Date
+    // Date (optional in closed profile; must match Group pedigree-recorded-date presence & value)
     let originalDate: string | undefined;
     if (res.date !== undefined) {
       const d = extractIsoDate(res.date, 1900, 2079);
@@ -1951,13 +1971,6 @@ export function fromBundle(
           reason: `Invalid FamilyMemberHistory.date "${String(res.date)}" in closed genetic-pedigree profile`,
         });
       }
-    } else if (strict) {
-      clinicalUnmapped.push({
-        entryIndex: eIdx,
-        resourceType: "FamilyMemberHistory",
-        path: "date",
-        reason: "FamilyMemberHistory.date is required in closed genetic-pedigree profile",
-      });
     }
 
     // Extensions
@@ -2635,6 +2648,7 @@ export function fromBundle(
   // 6. Proband Conditions (0..8)
   interface ExtractedProbandCondition {
     entryIndex: number;
+    clinicalStatus: ConditionClinicalStatus;
     code: Shc2GeneticPedigreeCodeableConcept;
     onsetAge?: number;
     contributedToDeath?: boolean;
@@ -2651,20 +2665,25 @@ export function fromBundle(
       continue;
     }
 
-    // clinicalStatus must be active; verificationStatus must be confirmed
-    const clinCode = extractCodeableConcept(res.clinicalStatus, CC_OPTS)?.coding?.[0]?.code;
+    // clinicalStatus supports full FHIR R4 condition-clinical enum; verificationStatus must be confirmed
+    const clinCc = extractCodeableConcept(res.clinicalStatus, CC_OPTS);
+    const clinCoding =
+      clinCc?.coding?.find((c) => c.system === COND_CLIN_SYS) ??
+      (!strict ? clinCc?.coding?.[0] : undefined);
+    const clinCode = clinCoding?.code;
     const verCode = extractCodeableConcept(res.verificationStatus, CC_OPTS)?.coding?.[0]?.code;
-    if (clinCode !== "active") {
+    if (!clinCode || !VALID_CONDITION_CLINICAL_STATUSES.has(clinCode as ConditionClinicalStatus)) {
       skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: "Condition",
         path: "clinicalStatus",
-        reason: `Condition.clinicalStatus is "${clinCode ?? "missing"}" (genetic-pedigree hardcodes clinicalStatus: 'active' and cannot represent other statuses without altering clinical meaning); excluded`,
+        reason: `Condition.clinicalStatus is "${clinCode ?? "missing"}" (expected FHIR R4 condition-clinical: active|recurrence|relapse|inactive|remission|resolved); excluded`,
         summary: summarizeResource(res),
       });
       continue;
     }
+    const clinicalStatus = clinCode as ConditionClinicalStatus;
     if (verCode !== "confirmed") {
       skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
@@ -2758,14 +2777,14 @@ export function fromBundle(
       if (rd && isValidPedigreeDate(rd)) {
         origRecDate = rd;
         seenDates.push(rd);
+      } else if (strict) {
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Condition",
+          path: "recordedDate",
+          reason: `Invalid Condition.recordedDate "${String(res.recordedDate)}" in closed genetic-pedigree profile`,
+        });
       }
-    } else if (strict) {
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: "Condition",
-        path: "recordedDate",
-        reason: "Condition.recordedDate is required in closed genetic-pedigree profile",
-      });
     }
 
     if (!strict) {
@@ -2784,6 +2803,7 @@ export function fromBundle(
     mappedEntries.add(e.entryIndex);
     probandConditions.push({
       entryIndex: e.entryIndex,
+      clinicalStatus,
       code: codeCc,
       onsetAge,
       contributedToDeath,
@@ -2867,11 +2887,11 @@ export function fromBundle(
       continue;
     }
 
-    // Parse gene (48018-6)
+    // Parse gene (48018-6) — supports 31 built-in ACMG HGNC genes + lossless custom HGNC escape + text-only escape
     const geneCc = extractCodeableConcept(geneComp.valueCodeableConcept, CC_OPTS);
     let builtinGene: GeneSpec | undefined;
     let geneSymbol: string | undefined;
-    let droppedCustomHgnc: string | undefined;
+    let customHgnc: string | undefined;
 
     if (geneCc?.coding && geneCc.coding.length > 0) {
       const isHgncSystem = (s?: string) =>
@@ -2881,12 +2901,26 @@ export function fromBundle(
         builtinGene = GENE_BY_HGNC.get(hgncCoding.code);
         if (builtinGene) {
           geneSymbol = builtinGene.symbol;
-        } else if (!strict) {
-          geneSymbol = sanitizeText(hgncCoding.display ?? geneCc.text ?? hgncCoding.code, {
+        } else {
+          const cleanHgnc = sanitizeText(hgncCoding.code, {
             maxBytes: 24,
             stripControlChars: true,
           });
-          droppedCustomHgnc = hgncCoding.code;
+          const candSym = sanitizeText(hgncCoding.display ?? geneCc.text ?? hgncCoding.code, {
+            maxBytes: 24,
+            stripControlChars: true,
+          });
+          if (cleanHgnc && candSym) {
+            if (GENE_BY_SYMBOL.has(candSym)) {
+              if (!strict) {
+                builtinGene = GENE_BY_SYMBOL.get(candSym);
+                geneSymbol = builtinGene?.symbol;
+              }
+            } else {
+              geneSymbol = candSym;
+              customHgnc = cleanHgnc;
+            }
+          }
         }
       } else if (!strict) {
         const cand = sanitizeText(hgncCoding.display ?? geneCc.text ?? hgncCoding.code, {
@@ -2979,15 +3013,6 @@ export function fromBundle(
     checkResourceNarrative(res, e.entryIndex, clinicalUnmapped, structuralIgnored);
     recordStructuralMeta(res, e.entryIndex, structuralIgnored);
 
-    if (droppedCustomHgnc) {
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: "Observation",
-        path: "component[48018-6]",
-        reason: `Non-built-in HGNC code "${droppedCustomHgnc}" omitted (gene symbol "${geneSymbol}" preserved via text escape)`,
-      });
-    }
-
     // Log extra components & method on upstream variant Observation
     if (!strict) {
       for (const c of comps) {
@@ -3036,14 +3061,14 @@ export function fromBundle(
       if (d && isValidPedigreeDate(d)) {
         origDate = d;
         seenDates.push(d);
+      } else if (strict) {
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Observation",
+          path: "effectiveDateTime",
+          reason: `Invalid Variant Observation.effectiveDateTime "${String(res.effectiveDateTime)}" in closed genetic-pedigree profile`,
+        });
       }
-    } else if (strict) {
-      clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: "Observation",
-        path: "effectiveDateTime",
-        reason: "Variant Observation.effectiveDateTime is required in closed genetic-pedigree profile",
-      });
     }
 
     let perfPractIdx: number | undefined;
@@ -3063,6 +3088,7 @@ export function fromBundle(
       data: {
         geneSymbol,
         builtinGene,
+        customHgnc,
         variantText,
         builtinStatus: statusRes.builtin,
         customStatusCc: statusRes.custom,
@@ -3072,51 +3098,70 @@ export function fromBundle(
     });
   }
 
-  // 9. Determine canonical pedigree recordedDate (`1900-01-01..=2079-06-06`)
-  let recordedDate: string;
+  // 9. Determine optional canonical pedigree recordedDate (`1900-01-01..=2079-06-06`; never synthesized!)
+  let recordedDate: string | undefined;
   if (groupRecordedDate) {
     recordedDate = groupRecordedDate;
-  } else if (seenDates.length > 0) {
+  } else if (!strict && seenDates.length > 0) {
     seenDates.sort();
     recordedDate = seenDates[seenDates.length - 1]!;
-  } else {
-    recordedDate = "1970-01-01";
-    clinicalUnmapped.push({
-      resourceType: "Group",
-      path: "extension[pedigree-recorded-date]",
-      reason:
-        'Source Bundle lacked any recorded date; defaulted pedigree-recorded-date to "1970-01-01" for closed profile compliance',
-    });
   }
 
   // Check date consistency across FMHs, Conditions, Variants
   for (const r of extractedRelatives) {
-    if (r.originalDate && r.originalDate !== recordedDate) {
+    if (r.originalDate && (!recordedDate || r.originalDate !== recordedDate)) {
       clinicalUnmapped.push({
         entryIndex: r.sourceEntryIndex,
         resourceType: "FamilyMemberHistory",
         path: "date",
-        reason: `FamilyMemberHistory.date (${r.originalDate}) differed from pedigree recordedDate (${recordedDate}); normalized to ${recordedDate}`,
+        reason: recordedDate
+          ? `FamilyMemberHistory.date (${r.originalDate}) differed from pedigree recordedDate (${recordedDate}); normalized to ${recordedDate}`
+          : `FamilyMemberHistory.date (${r.originalDate}) present without Group pedigree-recorded-date in closed profile`,
+      });
+    } else if (strict && recordedDate && !r.originalDate) {
+      clinicalUnmapped.push({
+        entryIndex: r.sourceEntryIndex,
+        resourceType: "FamilyMemberHistory",
+        path: "date",
+        reason: "FamilyMemberHistory.date is required when Group has pedigree-recorded-date",
       });
     }
   }
   for (const c of probandConditions) {
-    if (c.originalRecordedDate && c.originalRecordedDate !== recordedDate) {
+    if (c.originalRecordedDate && (!recordedDate || c.originalRecordedDate !== recordedDate)) {
       clinicalUnmapped.push({
         entryIndex: c.entryIndex,
         resourceType: "Condition",
         path: "recordedDate",
-        reason: `Condition.recordedDate (${c.originalRecordedDate}) differed from pedigree recordedDate (${recordedDate}); normalized to ${recordedDate}`,
+        reason: recordedDate
+          ? `Condition.recordedDate (${c.originalRecordedDate}) differed from pedigree recordedDate (${recordedDate}); normalized to ${recordedDate}`
+          : `Condition.recordedDate (${c.originalRecordedDate}) present without Group pedigree-recorded-date in closed profile`,
+      });
+    } else if (strict && recordedDate && !c.originalRecordedDate) {
+      clinicalUnmapped.push({
+        entryIndex: c.entryIndex,
+        resourceType: "Condition",
+        path: "recordedDate",
+        reason: "Condition.recordedDate is required when Group has pedigree-recorded-date",
       });
     }
   }
   for (const v of probandVariants) {
-    if (v.originalDate && v.originalDate !== recordedDate) {
+    if (v.originalDate && (!recordedDate || v.originalDate !== recordedDate)) {
       clinicalUnmapped.push({
         entryIndex: v.entryIndex,
         resourceType: "Observation",
         path: "effectiveDateTime",
-        reason: `Variant Observation.effectiveDateTime (${v.originalDate}) differed from pedigree recordedDate (${recordedDate}); normalized to ${recordedDate}`,
+        reason: recordedDate
+          ? `Variant Observation.effectiveDateTime (${v.originalDate}) differed from pedigree recordedDate (${recordedDate}); normalized to ${recordedDate}`
+          : `Variant Observation.effectiveDateTime (${v.originalDate}) present without Group pedigree-recorded-date in closed profile`,
+      });
+    } else if (strict && recordedDate && !v.originalDate) {
+      clinicalUnmapped.push({
+        entryIndex: v.entryIndex,
+        resourceType: "Observation",
+        path: "effectiveDateTime",
+        reason: "Variant Observation.effectiveDateTime is required when Group has pedigree-recorded-date",
       });
     }
   }
@@ -3307,10 +3352,11 @@ export function fromBundle(
   }
 
   // Family Pedigree Group
-  const groupExts: Shc2GeneticPedigreeGroupExtension[] = [
-    { url: `${EXT_PREFIX}pedigree-recorded-date`, valueDate: recordedDate },
-    { url: `${EXT_PREFIX}pedigree-proband`, valueReference: { reference: "resource:0" } },
-  ];
+  const groupExts: Shc2GeneticPedigreeGroupExtension[] = [];
+  if (recordedDate) {
+    groupExts.push({ url: `${EXT_PREFIX}pedigree-recorded-date`, valueDate: recordedDate });
+  }
+  groupExts.push({ url: `${EXT_PREFIX}pedigree-proband`, valueReference: { reference: "resource:0" } });
   if (practRef) {
     groupExts.push({ url: `${EXT_PREFIX}pedigree-counselor`, valueReference: practRef });
   }
@@ -3347,12 +3393,12 @@ export function fromBundle(
             extension: [{ url: `${EXT_PREFIX}pedigree-contributed-to-death`, valueBoolean: true }],
           }
         : {}),
-      clinicalStatus: { coding: [{ system: COND_CLIN_SYS, code: "active" }] },
+      clinicalStatus: { coding: [{ system: COND_CLIN_SYS, code: c.clinicalStatus }] },
       verificationStatus: { coding: [{ system: COND_VER_SYS, code: "confirmed" }] },
       code: c.code,
       subject: { reference: "resource:0" },
       ...(c.onsetAge !== undefined ? { onsetAge: makeAgeQty(c.onsetAge) } : {}),
-      recordedDate,
+      ...(recordedDate ? { recordedDate } : {}),
     };
     entries.push({ fullUrl: `resource:${nextIdx++}`, resource: condOut });
   }
@@ -3365,7 +3411,12 @@ export function fromBundle(
           coding: [{ system: HGNC_SYS, code: v.builtinGene.hgnc, display: v.builtinGene.symbol }],
           text: v.builtinGene.symbol,
         }
-      : { text: v.geneSymbol };
+      : v.customHgnc
+        ? {
+            coding: [{ system: HGNC_SYS, code: v.customHgnc, display: v.geneSymbol }],
+            text: v.geneSymbol,
+          }
+        : { text: v.geneSymbol };
 
     const sigVal: Shc2GeneticPedigreeCodeableConcept = v.builtinStatus
       ? {
@@ -3416,7 +3467,7 @@ export function fromBundle(
       ],
       code: { coding: [{ system: LOINC_SYS, code: "69548-6", display: "Genetic variant assessment" }] },
       subject: { reference: "resource:0" },
-      effectiveDateTime: recordedDate,
+      ...(recordedDate ? { effectiveDateTime: recordedDate } : {}),
       ...(practRef ? { performer: [practRef] } : {}),
       ...(v.builtinStatus
         ? {
@@ -3539,7 +3590,7 @@ export function fromBundle(
       extension: fmhExts,
       status: r.status,
       patient: { reference: "resource:0" },
-      date: recordedDate,
+      ...(recordedDate ? { date: recordedDate } : {}),
       ...(emitName ? { name: emitName } : {}),
       relationship: r.relationship,
       sex: {

@@ -95,6 +95,10 @@ For each wire-encoded lead `i` (`oid = (hasDevice ? 2 : 1) + i`):
 - **Interpretation:** shorthand wire tags for `http://snomed.info/sct` and `http://loinc.org`, plus arbitrary system URIs
 - **Derived provenance:** `https://lab.smarthealth.cards/CodeSystem/codec-provenance` (`codec-derived`)
 
+### 3.3 Relationship to HL7 PHD IG (`hl7.fhir.uv.phd#2.0.1`)
+
+`Shc2EcgStripLeadObservation` derives from base FHIR R4 `Observation` rather than `PhdRtsaObservation` (`PhdBaseObservation`) because PHD 2.0.1 mandates `extension:GatewayDevice` (`1..1` -> `PhgDevice`), `device` (`1..1` -> `PhdDevice`), `category:PHD-Observation` (`phd`), `interpretation.coding:MsmtStatusInterpretation` (`pocd/measurement-status`), and the `mdc-1` invariant on `code` — all of which conflict with general device-optional clinical ECG strips carrying rhythm interpretations and custom/LOINC lead codes. `from-bundle.ts` still projects upstream PHD RTSA ECG waveforms cleanly (with fail-closed `checkSafetyExtensions()` protection).
+
 ## 4. Derived-Artifact Provenance & Verification
 
 When no `codec-derived` limb leads are supplied, `ecg-strip` sets `derive_limb_leads = 0` on the wire and `shc_decode` emits only the direct wire-encoded lead `Observation`s.

@@ -17,7 +17,11 @@ Optional `Bundle.identifier` and `Bundle.timestamp` (canonical FHIR `instant`) a
 
 ## 2. Bundle Entries
 
-Let `hasDevice` be `1` when a `Shc2CgmAgpDevice` entry is present and `0` otherwise, and let `N` be the number of `Shc2CgmAgpSensorReading` (`LOINC#99504-3`) entries (`1..=16384`). Total entries: `1 + hasDevice + 7 + N`.
+Let `hasDevice` be `1` when a `Shc2CgmAgpDevice` entry is present and `0` otherwise, and let `N` be the number of `Shc2CgmAgpSensorReading` (`LOINC#99504-3`) entries (`1..=16384` in readings mode, or `0` in ATTD 7-metric summary-only mode). Total entries: `1 + hasDevice + 7 + N`.
+
+In **readings mode** (`N >= 1`), the 7 summary Observations are deterministically computed from the readings and carry `meta.tag = codec-provenance#codec-derived`. In **summary-only mode** (`N == 0`, wire flag `0x80`), the 7 ATTD summary Observations are primary wire-encoded data and omit `meta.tag = codec-derived`.
+
+In `from-bundle.ts`, upstream HL7 CGM IG 1.0.0 molar LOINC codes (`105272-9` interstitial glucose mmol/L and `105273-7` mean glucose mmol/L) are converted to `mg/dL`, `checkSafetyExtensions()` fails closed on unrepresented `modifierExtension`/safety extensions, and `verifyDerivedSummary()` compares upstream summary metrics against deterministic readings-derived metrics so mismatched multi-day summaries (e.g. a 31-day summary paired with a single sample reading) are never silently overwritten.
 
 | `fullUrl` | Resource | `id` | Closed Profile (`shc2-cgm-agp-*`) | `codec-derived` tag? |
 |---|---|---|---|---|

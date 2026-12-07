@@ -197,6 +197,46 @@ writeFileSync(
   JSON.stringify(posMinimalUrnUuid, null, 2) + "\n",
 );
 
+// 3. Positive summary-only fixture (0 raw readings + complete ATTD 7-metric summary -> V11-L card).
+const summaryOnlyInput: CgmCardContents = {
+  bundle: {
+    resourceType: "Bundle",
+    meta: { profile: [SHC2_CGM_PROFILES.bundle] },
+    type: "collection",
+    entry: [
+      {
+        fullUrl: "resource:0",
+        resource: {
+          resourceType: "Patient",
+          id: "0",
+          meta: { profile: [SHC2_CGM_PROFILES.patient] },
+          name: [{ family: "Okafor", given: ["David"] }],
+          birthDate: "1969-09-12",
+        },
+      },
+      ...posComprehensive.entry
+        .filter((e: any) => e.resource?.resourceType === "Observation" && e.resource?.id !== "g-0" && !String(e.resource?.id ?? "").startsWith("g-"))
+        .map((e: any, idx: number) => {
+          const r = structuredClone(e.resource);
+          if (r.meta?.tag) delete r.meta.tag;
+          if (r.id === "cgm-summary") {
+            r.hasMember = [2, 3, 4, 5, 6, 7].map((n) => ({ reference: `resource:${n}` }));
+          }
+          return { fullUrl: `resource:${idx + 1}`, resource: r };
+        }),
+    ],
+  },
+};
+const encSum = await callCodecExport(wasmMod, "shc_encode", JSON.stringify(summaryOnlyInput));
+if (encSum.status !== 0) throw new Error(`summary-only shc_encode failed: ${encSum.text}`);
+const decSum = await callCodecExport(wasmMod, "shc_decode", encSum.bytes);
+if (decSum.status !== 0) throw new Error(`summary-only shc_decode failed: ${decSum.text}`);
+const posSummaryOnly = (JSON.parse(decSum.text) as { bundle: Shc2CgmAgpBundle }).bundle;
+writeFileSync(
+  join(POS_DIR, "pos-summary-only.json"),
+  JSON.stringify(posSummaryOnly, null, 2) + "\n",
+);
+
 // Helper to clone positive comprehensive fixture and apply a single targeted negative mutation
 function writeNeg(filename: string, mutate: (b: any) => void) {
   const b = structuredClone(posComprehensive);

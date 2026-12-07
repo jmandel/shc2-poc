@@ -3,7 +3,7 @@
 //! Zero floats, zero panics, fixed key order.
 
 use crate::model::*;
-use crate::stats::compute_summary;
+use crate::stats::{compute_summary, Summary};
 use crate::util::*;
 
 const PROFILE_PREFIX: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/";
@@ -32,6 +32,7 @@ fn emit_summary_header<M: Mem>(
     end_ts: &[u8],
     loinc_code: &[u8],
     loinc_display: &[u8],
+    emit_derived_tag: bool,
 ) -> R<()> {
     if *entry_idx > 0 {
         b.byte(mem, b',')?;
@@ -44,7 +45,9 @@ fn emit_summary_header<M: Mem>(
     b.s(mem, PROFILE_PREFIX)?;
     b.s(mem, profile_id)?;
     b.s(mem, b"\"]")?;
-    b.s(mem, CGM_DERIVED_TAG)?;
+    if emit_derived_tag {
+        b.s(mem, CGM_DERIVED_TAG)?;
+    }
     b.s(mem, b"},\"status\":\"final\"")?;
     b.s(mem, OBS_LAB_CAT)?;
     b.s(mem, b",\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"")?;
@@ -82,15 +85,39 @@ fn emit_pct_component<M: Mem>(
 
 pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
     let n = rec.values.n;
-    if n == 0 {
-        return Err(malformed("cannot render empty record"));
-    }
-
-    let summary = compute_summary(rec);
+    let (summary, start_tick, end_tick, emit_derived_tag) = if let Some(es) = rec.summary_only {
+        (
+            Summary {
+                mean_tenths: es.mean_tenths as u64,
+                very_low_tenths: es.very_low_tenths as u64,
+                low_tenths: es.low_tenths as u64,
+                target_tenths: es.target_tenths as u64,
+                high_tenths: es.high_tenths as u64,
+                very_high_tenths: es.very_high_tenths as u64,
+                gmi_tenths: es.gmi_tenths as u64,
+                cv_tenths: es.cv_tenths as u64,
+                days_of_wear: es.days_of_wear as u32,
+                active_tenths: es.active_tenths as u64,
+            },
+            es.start_tick,
+            es.end_tick,
+            false,
+        )
+    } else {
+        if n == 0 {
+            return Err(malformed("cannot render empty record"));
+        }
+        (
+            compute_summary(rec),
+            rec.times.get(0),
+            rec.times.get(n - 1),
+            true,
+        )
+    };
 
     let mut start_buf = [0u8; 25];
     let start_len = fmt_local_ts(
-        rec.times.get(0),
+        start_tick,
         rec.second_prec,
         rec.utc_offset_min,
         &mut start_buf,
@@ -99,7 +126,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
 
     let mut end_buf = [0u8; 25];
     let end_len = fmt_local_ts(
-        rec.times.get(n - 1),
+        end_tick,
         rec.second_prec,
         rec.utc_offset_min,
         &mut end_buf,
@@ -239,6 +266,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         end_ts,
         b"107931-8",
         b"Continuous glucose monitoring summary panel - Reporting Period",
+        emit_derived_tag,
     )?;
     let member_base = entry_idx;
     b.s(mem, b",\"hasMember\":[")?;
@@ -263,6 +291,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         end_ts,
         b"97507-8",
         b"Average glucose [Mass/volume] in Interstitial fluid during Reporting Period",
+        emit_derived_tag,
     )?;
     b.s(mem, b",\"valueQuantity\":{\"value\":")?;
     write_tenths(&mut b, mem, summary.mean_tenths)?;
@@ -279,6 +308,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         end_ts,
         b"106793-3",
         b"Continuous glucose monitoring time in ranges panel",
+        emit_derived_tag,
     )?;
     b.s(mem, b",\"component\":[")?;
     emit_pct_component(
@@ -334,6 +364,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         end_ts,
         b"97506-0",
         b"Glucose management indicator",
+        emit_derived_tag,
     )?;
     b.s(mem, b",\"valueQuantity\":{\"value\":")?;
     write_tenths(&mut b, mem, summary.gmi_tenths)?;
@@ -350,6 +381,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         end_ts,
         b"104638-2",
         b"Glucose standard deviation/Glucose mean in Reporting Period Interstitial fluid by calculation",
+        emit_derived_tag,
     )?;
     b.s(mem, b",\"valueQuantity\":{\"value\":")?;
     write_tenths(&mut b, mem, summary.cv_tenths)?;
@@ -366,6 +398,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         end_ts,
         b"104636-6",
         b"Days continuous glucose monitor device worn [#] Reporting Period Estimated",
+        emit_derived_tag,
     )?;
     b.s(mem, b",\"valueQuantity\":{\"value\":")?;
     b.u(mem, summary.days_of_wear as u64)?;
@@ -382,6 +415,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         end_ts,
         b"104637-4",
         b"Percentage of time continuous glucose monitor device worn Reporting Period Calculated",
+        emit_derived_tag,
     )?;
     b.s(mem, b",\"valueQuantity\":{\"value\":")?;
     write_tenths(&mut b, mem, summary.active_tenths)?;

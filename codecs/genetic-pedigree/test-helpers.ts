@@ -4,6 +4,7 @@
  */
 import type {
   AdministrativeGender,
+  ConditionClinicalStatus,
   FamilyHistoryStatus,
   Shc2GeneticPedigreeAge,
   Shc2GeneticPedigreeBundle,
@@ -206,6 +207,7 @@ const GENDER_DISPLAY: Record<AdministrativeGender, string> = {
 
 export interface PedigreeConditionDraft {
   condition: string | Shc2GeneticPedigreeCodeableConcept;
+  clinicalStatus?: ConditionClinicalStatus;
   customLabel?: string;
   onsetAgeYears?: number;
   contributedToDeath?: boolean;
@@ -213,6 +215,7 @@ export interface PedigreeConditionDraft {
 
 export interface PedigreeVariantDraft {
   gene: string;
+  hgnc?: string;
   variant?: string;
   status: VariantStatusCode | Shc2GeneticPedigreeCodeableConcept;
 }
@@ -239,7 +242,7 @@ export interface PedigreeMemberDraft {
 }
 
 export interface PedigreeDraft {
-  recordedDate: string;
+  recordedDate?: string;
   counselorName?: string;
   clinicName?: string;
   indication?: string;
@@ -277,7 +280,7 @@ function ccSummary(cc: Shc2GeneticPedigreeCodeableConcept): string {
 }
 
 function formatVariantNote(v: PedigreeVariantDraft): string {
-  const hgnc = GENE_HGNC[v.gene];
+  const hgnc = GENE_HGNC[v.gene] ?? v.hgnc;
   const genePart = hgnc ? `${v.gene} (${hgnc})` : v.gene;
   const varPart = v.variant ? ` ${v.variant}` : "";
   const statusPart = typeof v.status === "string" ? v.status : ccSummary(v.status);
@@ -399,10 +402,11 @@ export function buildPedigreeCard(
   }
 
   // 4. Family Pedigree Group (references ONLY proband Patient in member[0])
-  const gExts: Shc2GeneticPedigreeGroupExtension[] = [
-    { url: `${EXT_BASE}pedigree-recorded-date`, valueDate: draft.recordedDate },
-    { url: `${EXT_BASE}pedigree-proband`, valueReference: { reference: patUrl } },
-  ];
+  const gExts: Shc2GeneticPedigreeGroupExtension[] = [];
+  if (draft.recordedDate !== undefined) {
+    gExts.push({ url: `${EXT_BASE}pedigree-recorded-date`, valueDate: draft.recordedDate });
+  }
+  gExts.push({ url: `${EXT_BASE}pedigree-proband`, valueReference: { reference: patUrl } });
   if (pracUrl) {
     gExts.push({ url: `${EXT_BASE}pedigree-counselor`, valueReference: { reference: pracUrl } });
   }
@@ -435,14 +439,19 @@ export function buildPedigreeCard(
       id: `proband-cond-${ci + 1}`,
       meta: { profile: [P_CONDITION] },
       clinicalStatus: {
-        coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "active" }],
+        coding: [
+          {
+            system: "http://terminology.hl7.org/CodeSystem/condition-clinical",
+            code: c.clinicalStatus ?? "active",
+          },
+        ],
       },
       verificationStatus: {
         coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-ver-status", code: "confirmed" }],
       },
       code: buildConditionCode(c),
       subject: { reference: patUrl },
-      recordedDate: draft.recordedDate,
+      ...(draft.recordedDate !== undefined ? { recordedDate: draft.recordedDate } : {}),
     };
     if (c.contributedToDeath === true) {
       cond.extension = [{ url: `${EXT_BASE}pedigree-contributed-to-death`, valueBoolean: true }];
@@ -455,7 +464,7 @@ export function buildPedigreeCard(
 
   // 6. Proband Variants
   (proband.variants ?? []).forEach((v, vi) => {
-    const hgnc = GENE_HGNC[v.gene];
+    const hgnc = GENE_HGNC[v.gene] ?? v.hgnc;
     const geneVal: Shc2GeneticPedigreeCodeableConcept = hgnc
       ? { coding: [{ system: HGNC_SYS, code: hgnc, display: v.gene }], text: v.gene }
       : { text: v.gene };
@@ -513,7 +522,7 @@ export function buildPedigreeCard(
       ],
       code: { coding: [{ system: LOINC_SYS, code: "69548-6", display: "Genetic variant assessment" }] },
       subject: { reference: patUrl },
-      effectiveDateTime: draft.recordedDate,
+      ...(draft.recordedDate !== undefined ? { effectiveDateTime: draft.recordedDate } : {}),
       component: comps,
     };
     if (pracUrl) obs.performer = [{ reference: pracUrl }];
@@ -549,7 +558,7 @@ export function buildPedigreeCard(
     }
     for (const v of m.variants ?? []) {
       const sub: Shc2GeneticPedigreeVariantSubExtension[] = [{ url: "gene", valueString: v.gene }];
-      const hgnc = GENE_HGNC[v.gene];
+      const hgnc = GENE_HGNC[v.gene] ?? v.hgnc;
       if (hgnc) sub.push({ url: "hgnc", valueString: hgnc });
       if (v.variant !== undefined) sub.push({ url: "variant", valueString: v.variant });
       if (typeof v.status === "string") {
@@ -580,7 +589,7 @@ export function buildPedigreeCard(
       extension: fExts,
       status: m.status ?? "completed",
       patient: { reference: patUrl },
-      date: draft.recordedDate,
+      ...(draft.recordedDate !== undefined ? { date: draft.recordedDate } : {}),
       relationship: relCc,
       sex: {
         coding: [{ system: GENDER_SYS, code: m.sex, display: GENDER_DISPLAY[m.sex] }],

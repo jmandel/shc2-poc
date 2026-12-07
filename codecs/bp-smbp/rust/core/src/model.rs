@@ -16,6 +16,7 @@ pub const MIN_DIA: u16 = 30;
 pub const MAX_DIA: u16 = 200;
 pub const MIN_HR: u16 = 30;
 pub const MAX_HR: u16 = 250;
+pub const MAX_SUMMARY_MEASUREMENTS: u16 = 65_535;
 
 pub const MIN_TARGET_SYS: u16 = 80;
 pub const MAX_TARGET_SYS: u16 = 200;
@@ -152,6 +153,17 @@ pub struct Reading {
 }
 impl Pod for Reading {}
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct ExplicitBpSummary {
+    pub start_min: u32,
+    pub end_min: u32,
+    pub num_measurements: u16,
+    pub avg_sys: u16,
+    pub avg_dia: u16,
+    /// `0` means not recorded; otherwise `30..=250`.
+    pub avg_hr: u16,
+}
+
 pub struct Record {
     pub text: Buf,
     pub codings: Av<Coding>,
@@ -192,6 +204,8 @@ pub struct Record {
 
     pub utc_offset_min: i16,
     pub readings: Av<Reading>,
+    /// Present iff summary-only wire mode is active (`readings.n == 0`).
+    pub summary_only: Option<ExplicitBpSummary>,
     pub shlink: ShlInput,
 }
 
@@ -231,6 +245,7 @@ impl Record {
             default_cuff_cc: CustomCc::default(),
             utc_offset_min: 0,
             readings: Av::empty(),
+            summary_only: None,
             shlink: ShlInput::default(),
         })
     }

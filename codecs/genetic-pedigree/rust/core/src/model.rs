@@ -138,6 +138,7 @@ pub struct PedigreeCondition {
     pub has_onset_age: bool,
     pub onset_age: u8, // 0..=120
     pub contributed_to_death: bool,
+    pub clinical_status: u8, // 0..=5 (Condition.clinicalStatus on proband; always 0 on FMH)
 }
 impl Pod for PedigreeCondition {}
 
@@ -145,6 +146,8 @@ impl Pod for PedigreeCondition {}
 pub struct GeneticVariant {
     pub gene_code: u8, // 0..=30 built-in, 31 escape
     pub custom_gene: StrRef,
+    pub has_custom_hgnc: bool,
+    pub custom_hgnc: StrRef,
     pub has_variant: bool,
     pub variant: StrRef,
     pub status: u8, // 0..=7 built-in, 15 = CodeableConcept escape
@@ -202,6 +205,7 @@ impl PedigreeMember {
 }
 
 pub struct Pedigree {
+    pub has_recorded_date: bool,
     pub recorded_days: u16,
     pub has_counselor: bool,
     pub counselor_name: StrRef,
@@ -220,6 +224,7 @@ pub struct Pedigree {
 impl Pedigree {
     pub fn new<M: Mem>(m: &mut M) -> R<Self> {
         Ok(Self {
+            has_recorded_date: false,
             recorded_days: 0,
             has_counselor: false,
             counselor_name: StrRef::EMPTY,
@@ -238,6 +243,9 @@ impl Pedigree {
 
     /// Strict semantic + graph validation enforced on both encode and decode paths.
     pub fn validate(&self) -> R<()> {
+        if !self.has_recorded_date && self.recorded_days != 0 {
+            return Err(malformed("recorded_days must be 0 when recordedDate is absent"));
+        }
         if self.has_counselor {
             validate_text(self.text.slice_ref(self.counselor_name), MAX_COUNSELOR_LEN)?;
         }
@@ -471,6 +479,12 @@ impl Pedigree {
                 if cond.contributed_to_death && mem.vital_status != VITAL_DECEASED {
                     return Err(malformed("contributedToDeath requires vitalStatus \"deceased\""));
                 }
+                if cond.clinical_status as usize >= COND_CLIN_COUNT {
+                    return Err(malformed("invalid Condition.clinicalStatus code"));
+                }
+                if i > 0 && cond.clinical_status != COND_CLIN_ACTIVE {
+                    return Err(malformed("Condition.clinicalStatus is only valid on proband Condition"));
+                }
                 c += 1;
             }
 
@@ -490,6 +504,15 @@ impl Pedigree {
                     if lookup_gene(g_s).is_some() {
                         return Err(malformed("built-in gene must not use custom escape"));
                     }
+                    if var.has_custom_hgnc {
+                        let h_s = self.text.slice_ref(var.custom_hgnc);
+                        validate_text(h_s, MAX_GENE_LEN)?;
+                        if lookup_gene_by_hgnc(h_s).is_some() {
+                            return Err(malformed("built-in HGNC code must not use custom escape"));
+                        }
+                    }
+                } else if var.has_custom_hgnc {
+                    return Err(malformed("custom HGNC code is only valid with custom gene escape"));
                 }
                 if var.has_variant {
                     validate_text(self.text.slice_ref(var.variant), MAX_VARIANT_LEN)?;

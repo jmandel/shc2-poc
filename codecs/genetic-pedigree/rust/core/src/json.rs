@@ -440,25 +440,44 @@ fn parse_fmh_variant_ext<M: Mem>(
         return Err(malformed("pedigree-genetic-variant requires gene and status"));
     }
 
-    let (gene_code, custom_gene) = if let Some(g_idx) = lookup_gene(gene_str.as_bytes()) {
-        if has_hgnc {
-            if let Some(gs) = GENES.get(g_idx as usize) {
-                if hgnc_str.as_bytes() != gs.hgnc_id {
-                    return Err(malformed("pedigree-genetic-variant hgnc mismatches built-in gene"));
+    let (gene_code, custom_gene, has_custom_hgnc, custom_hgnc) =
+        if let Some(g_idx) = lookup_gene(gene_str.as_bytes()) {
+            if has_hgnc {
+                if let Some(gs) = GENES.get(g_idx as usize) {
+                    if hgnc_str.as_bytes() != gs.hgnc_id {
+                        return Err(malformed(
+                            "pedigree-genetic-variant hgnc mismatches built-in gene",
+                        ));
+                    }
                 }
             }
-        }
-        (g_idx, StrRef::EMPTY)
-    } else {
-        if has_hgnc {
-            return Err(malformed("hgnc sub-extension only supported for built-in HGNC genes"));
-        }
-        (GENE_ESCAPE, ped.text.push_str(m, gene_str.as_bytes())?)
-    };
+            (g_idx, StrRef::EMPTY, false, StrRef::EMPTY)
+        } else if has_hgnc {
+            if lookup_gene_by_hgnc(hgnc_str.as_bytes()).is_some() {
+                return Err(malformed(
+                    "built-in HGNC code must use its built-in gene symbol",
+                ));
+            }
+            (
+                GENE_ESCAPE,
+                ped.text.push_str(m, gene_str.as_bytes())?,
+                true,
+                ped.text.push_str(m, hgnc_str.as_bytes())?,
+            )
+        } else {
+            (
+                GENE_ESCAPE,
+                ped.text.push_str(m, gene_str.as_bytes())?,
+                false,
+                StrRef::EMPTY,
+            )
+        };
 
     Ok(GeneticVariant {
         gene_code,
         custom_gene,
+        has_custom_hgnc,
+        custom_hgnc,
         has_variant,
         variant: variant_ref,
         status: status_code,
@@ -510,7 +529,22 @@ fn parse_proband_condition<M: Mem>(
     let cs_node = doc
         .get_object(node, "clinicalStatus")
         .ok_or(malformed("Condition.clinicalStatus is required"))?;
-    check_single_coding_cc(doc, cs_node, COND_CLIN_SYS, "active", Some("Active"))?;
+    let cs_cc = parse_codeable_concept(doc, cs_node, 1, 64)?;
+    if cs_cc.text.is_some() || cs_cc.coding_len() != 1 {
+        return Err(malformed("Condition.clinicalStatus must have 1 condition-clinical coding"));
+    }
+    let cs_c = cs_cc.coding(doc, 0).ok_or(malformed("missing clinicalStatus coding"))?;
+    if cs_c.system != Some(COND_CLIN_SYS) {
+        return Err(malformed("Condition.clinicalStatus system must be condition-clinical"));
+    }
+    let cs_code_str = cs_c.code.ok_or(malformed("Condition.clinicalStatus missing code"))?;
+    let clinical_status = lookup_cond_clinical_status(cs_code_str.as_bytes())
+        .ok_or(malformed("invalid Condition.clinicalStatus code"))?;
+    if let Some(d) = cs_c.display {
+        if COND_CLIN_DISPLAYS.get(clinical_status as usize).copied() != Some(d.as_bytes()) {
+            return Err(malformed("unexpected Condition.clinicalStatus display"));
+        }
+    }
 
     let vs_node = doc
         .get_object(node, "verificationStatus")
@@ -524,10 +558,16 @@ fn parse_proband_condition<M: Mem>(
         return Err(malformed("Condition.subject must reference proband Patient"));
     }
 
-    let rec_date_str = doc.req_str(node, "recordedDate", 16)?;
-    let rec_days = parse_iso_date_str(rec_date_str)?;
-    if rec_days != ped.recorded_days {
-        return Err(malformed("Condition.recordedDate must match pedigree recordedDate"));
+    if let Some(rec_date_str) = doc.opt_str(node, "recordedDate", 16)? {
+        if !ped.has_recorded_date {
+            return Err(malformed("Condition.recordedDate present without pedigree recordedDate"));
+        }
+        let rec_days = parse_iso_date_str(rec_date_str)?;
+        if rec_days != ped.recorded_days {
+            return Err(malformed("Condition.recordedDate must match pedigree recordedDate"));
+        }
+    } else if ped.has_recorded_date {
+        return Err(malformed("Condition.recordedDate is required when pedigree has recordedDate"));
     }
 
     let (has_onset_age, onset_age) = if let Some(oa) = doc.get_object(node, "onsetAge") {
@@ -552,6 +592,7 @@ fn parse_proband_condition<M: Mem>(
         has_onset_age,
         onset_age,
         contributed_to_death: contributed,
+        clinical_status,
     })
 }
 
@@ -626,9 +667,15 @@ fn parse_proband_variant<M: Mem>(
         return Err(malformed("Observation.subject must reference proband Patient"));
     }
 
-    let eff_str = doc.req_str(node, "effectiveDateTime", 16)?;
-    if parse_iso_date_str(eff_str)? != ped.recorded_days {
-        return Err(malformed("Observation.effectiveDateTime must match pedigree recordedDate"));
+    if let Some(eff_str) = doc.opt_str(node, "effectiveDateTime", 16)? {
+        if !ped.has_recorded_date {
+            return Err(malformed("Observation.effectiveDateTime present without pedigree recordedDate"));
+        }
+        if parse_iso_date_str(eff_str)? != ped.recorded_days {
+            return Err(malformed("Observation.effectiveDateTime must match pedigree recordedDate"));
+        }
+    } else if ped.has_recorded_date {
+        return Err(malformed("Observation.effectiveDateTime is required when pedigree has recordedDate"));
     }
 
     if let Some(perf_node) = doc.get(node, "performer") {
@@ -654,6 +701,8 @@ fn parse_proband_variant<M: Mem>(
     let mut has_gene = false;
     let mut gene_code: u8 = 0;
     let mut custom_gene = StrRef::EMPTY;
+    let mut has_custom_hgnc = false;
+    let mut custom_hgnc = StrRef::EMPTY;
     let mut has_status = false;
     let mut status: u8 = 0;
     let mut status_cc = CustomCc::default();
@@ -682,20 +731,36 @@ fn parse_proband_variant<M: Mem>(
                     return Err(malformed("gene coding system must be HGNC"));
                 }
                 let hgnc_code = c.code.ok_or(malformed("gene coding missing HGNC code"))?;
-                let g_idx = lookup_gene_by_hgnc(hgnc_code.as_bytes())
-                    .ok_or(malformed("unknown HGNC gene code"))?;
-                let gs = GENES.get(g_idx as usize).ok_or(malformed("invalid gene index"))?;
-                if let Some(d) = c.display {
-                    if d.as_bytes() != gs.symbol {
-                        return Err(malformed("gene coding display must match HGNC symbol"));
+                if let Some(g_idx) = lookup_gene_by_hgnc(hgnc_code.as_bytes()) {
+                    let gs = GENES.get(g_idx as usize).ok_or(malformed("invalid gene index"))?;
+                    if let Some(d) = c.display {
+                        if d.as_bytes() != gs.symbol {
+                            return Err(malformed("gene coding display must match HGNC symbol"));
+                        }
                     }
-                }
-                if let Some(t) = g_cc.text {
-                    if t.as_bytes() != gs.symbol {
-                        return Err(malformed("gene text must match HGNC symbol"));
+                    if let Some(t) = g_cc.text {
+                        if t.as_bytes() != gs.symbol {
+                            return Err(malformed("gene text must match HGNC symbol"));
+                        }
                     }
+                    gene_code = g_idx;
+                } else {
+                    validate_text(hgnc_code.as_bytes(), MAX_GENE_LEN)?;
+                    if let (Some(d), Some(t)) = (c.display, g_cc.text) {
+                        if d != t {
+                            return Err(malformed("custom gene display and text must match"));
+                        }
+                    }
+                    let sym = c.display.or(g_cc.text).unwrap_or(hgnc_code);
+                    validate_text(sym.as_bytes(), MAX_GENE_LEN)?;
+                    if lookup_gene(sym.as_bytes()).is_some() {
+                        return Err(malformed("built-in gene symbol must use built-in HGNC code"));
+                    }
+                    gene_code = GENE_ESCAPE;
+                    custom_gene = ped.text.push_str(m, sym.as_bytes())?;
+                    has_custom_hgnc = true;
+                    custom_hgnc = ped.text.push_str(m, hgnc_code.as_bytes())?;
                 }
-                gene_code = g_idx;
             } else if g_cc.coding_len() == 0 {
                 let t = g_cc.text.ok_or(malformed("gene component requires text"))?;
                 validate_text(t.as_bytes(), MAX_GENE_LEN)?;
@@ -774,6 +839,8 @@ fn parse_proband_variant<M: Mem>(
     Ok(GeneticVariant {
         gene_code,
         custom_gene,
+        has_custom_hgnc,
+        custom_hgnc,
         has_variant,
         variant: variant_ref,
         status,
@@ -1020,9 +1087,7 @@ pub fn parse_pedigree_json<M: Mem>(m: &mut M, input: &[u8]) -> R<Pedigree> {
                 _ => return Err(malformed("unauthorized extension on Group")),
             }
         }
-        if !has_rec_date {
-            return Err(malformed("Group requires pedigree-recorded-date extension"));
-        }
+        ped.has_recorded_date = has_rec_date;
         if !has_proband_ext {
             return Err(malformed("Group requires pedigree-proband extension"));
         }
@@ -1284,10 +1349,16 @@ pub fn parse_pedigree_json<M: Mem>(m: &mut M, input: &[u8]) -> R<Pedigree> {
             return Err(malformed("FamilyMemberHistory.patient must reference proband Patient"));
         }
 
-        // date
-        let date_str = doc.req_str(fnode, "date", 16)?;
-        if parse_iso_date_str(date_str)? != ped.recorded_days {
-            return Err(malformed("FamilyMemberHistory.date must match pedigree recordedDate"));
+        // date (optional, must match Group pedigree-recorded-date presence & value)
+        if let Some(date_str) = doc.opt_str(fnode, "date", 16)? {
+            if !ped.has_recorded_date {
+                return Err(malformed("FamilyMemberHistory.date present without pedigree recordedDate"));
+            }
+            if parse_iso_date_str(date_str)? != ped.recorded_days {
+                return Err(malformed("FamilyMemberHistory.date must match pedigree recordedDate"));
+            }
+        } else if ped.has_recorded_date {
+            return Err(malformed("FamilyMemberHistory.date is required when pedigree has recordedDate"));
         }
 
         // relationship
@@ -1652,6 +1723,7 @@ pub fn parse_pedigree_json<M: Mem>(m: &mut M, input: &[u8]) -> R<Pedigree> {
                         has_onset_age,
                         onset_age,
                         contributed_to_death: contributed,
+                        clinical_status: COND_CLIN_ACTIVE,
                     },
                 );
                 ci += 1;

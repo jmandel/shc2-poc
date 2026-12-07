@@ -23,6 +23,11 @@ Description: "Every internal Reference.reference must resolve to an entry in thi
 Severity: #error
 Expression: "entry.resource.descendants().ofType(Reference).reference.all($this in %resource.entry.fullUrl or %resource.entry.where(resource.id.exists() and ($this = resource.type().name + '/' + resource.id)).exists())"
 
+Invariant: shc2-bp-bdl-readings-or-average
+Description: "Bundle must contain either at least one raw BP reading (LOINC 85354-9) or a primary AverageSMBP summary (LOINC 96607-7)"
+Severity: #error
+Expression: "entry.resource.ofType(Observation).code.coding.where(system = 'http://loinc.org' and (code = '85354-9' or code = '96607-7')).exists()"
+
 // ---------------------------------------------------------------------------
 // Bundle
 // ---------------------------------------------------------------------------
@@ -35,6 +40,7 @@ Description: "Strictly closed FHIR R4 collection Bundle profile guaranteeing zer
 * obeys shc2-bp-bdl-no-contained
 * obeys shc2-bp-bdl-no-ext
 * obeys shc2-bp-bdl-refs-resolve
+* obeys shc2-bp-bdl-readings-or-average
 * implicitRules 0..0
 * language 0..0
 * meta 0..1
@@ -71,7 +77,7 @@ Description: "Strictly closed FHIR R4 collection Bundle profile guaranteeing zer
     goal 0..1 and
     averageBp 0..4 and
     categoryBp 0..1 and
-    bpReading 1..512 and
+    bpReading 0..512 and
     heartRate 0..512
 * entry[patient].resource only Shc2BpSmbpPatient
 * entry[device].resource only Shc2BpSmbpDevice

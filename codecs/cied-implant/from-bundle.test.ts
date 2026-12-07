@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { callCodecExport } from "../../src/host.ts";
+import { FromBundleSafetyError } from "../../src/from-bundle.ts";
+import { callCodecExport, validateBundle } from "../../src/host.ts";
 import {
   canProject,
   CIED_IMPLANT_FROM_BUNDLE,
@@ -268,5 +269,122 @@ describe("cied-implant from-bundle", () => {
     expect(enc.status).toBe(0);
     const dec = await callCodecExport(wasmMod, "shc_decode", enc.bytes);
     expect(dec.status).toBe(0);
+    // Zero synthetic placeholders ("Unspecified implant site" / "Unspecified chamber") in decoded output
+    expect(dec.text).not.toContain("Unspecified implant site");
+    expect(dec.text).not.toContain("Unspecified chamber");
+  });
+
+  test("Rule A: omits Patient.gender, generator implantDate/site, and lead chamber/date with zero synthetic placeholders", async () => {
+    const minimalCardx = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        {
+          fullUrl: "urn:uuid:p1",
+          resource: {
+            resourceType: "Patient",
+            identifier: [{ system: "urn:oid:2.16.840.1.113883.19.5", value: "MRN-CARDX-1" }],
+            name: [{ family: "Kowalski", given: ["Marek"] }],
+            birthDate: "1964-07-22",
+            // gender intentionally omitted
+          },
+        },
+        {
+          fullUrl: "urn:uuid:g1",
+          resource: {
+            resourceType: "Device",
+            status: "active",
+            manufacturer: "Abbott",
+            serialNumber: "ABT-991002",
+            modelNumber: "Gallant HF CDHFA500Q",
+            type: {
+              coding: [{ system: "http://snomed.info/sct", code: "704707009" }],
+            },
+            property: [
+              {
+                type: {
+                  coding: [{ system: "https://lab.smarthealth.cards/CodeSystem/cied-implant", code: "mri-safety-status" }],
+                },
+                valueCode: [
+                  {
+                    coding: [{ system: "https://lab.smarthealth.cards/CodeSystem/cied-implant", code: "mr-conditional" }],
+                  },
+                ],
+              },
+            ],
+            patient: { reference: "urn:uuid:p1" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:l1",
+          resource: {
+            resourceType: "Device",
+            status: "active",
+            manufacturer: "Abbott",
+            serialNumber: "ABT-L1002",
+            modelNumber: "Durata 7122Q",
+            type: {
+              coding: [{ system: "http://snomed.info/sct", code: "705939002" }],
+            },
+            property: [
+              {
+                type: {
+                  coding: [{ system: "urn:iso:std:iso:11073:10101", code: "720970" }],
+                },
+                valueCode: [
+                  {
+                    coding: [{ system: "urn:iso:std:iso:11073:10101", code: "753985" }],
+                  },
+                ],
+              },
+            ],
+            patient: { reference: "urn:uuid:p1" },
+            parent: { reference: "urn:uuid:g1" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:m1",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            category: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/observation-category", code: "procedure" }] }],
+            code: { coding: [{ system: "https://lab.smarthealth.cards/CodeSystem/cied-implant", code: "mri-safety-status" }] },
+            subject: { reference: "urn:uuid:p1" },
+            valueCodeableConcept: {
+              coding: [{ system: "https://lab.smarthealth.cards/CodeSystem/cied-implant", code: "mr-conditional" }],
+            },
+            device: { reference: "urn:uuid:g1" },
+          },
+        },
+      ],
+    };
+
+    const res = fromBundle(minimalCardx);
+    expect(res.clinicalUnmapped).toEqual([]);
+
+    const enc = await callCodecExport(wasmMod, "shc_encode", JSON.stringify(res.model));
+    expect(enc.status).toBe(0);
+    const dec = await callCodecExport(wasmMod, "shc_decode", enc.bytes);
+    expect(dec.status).toBe(0);
+
+    const decoded = JSON.parse(dec.text) as { bundle: any };
+    expect(() => validateBundle(decoded.bundle)).not.toThrow();
+    expect(decoded.bundle.entry[0].resource.gender).toBeUndefined();
+    expect(decoded.bundle.entry[1].resource.property.length).toBe(1); // mriSafety only
+    expect(decoded.bundle.entry[2].resource.property.length).toBe(1); // leadStatus only
+    expect(decoded.bundle.entry[3].resource.effectiveDateTime).toBeUndefined();
+
+    // Bit-for-bit idempotence
+    const reEnc = await callCodecExport(wasmMod, "shc_encode", dec.text);
+    expect(reEnc.status).toBe(0);
+    expect(reEnc.bytes).toEqual(enc.bytes);
+  });
+
+  test("checkSafetyExtensions fails closed with FromBundleSafetyError on modifierExtension", () => {
+    const pos = JSON.parse(readFileSync(join(POS_DIR, "pos-leadless-minimal-uuid.json"), "utf8"));
+    pos.entry[1].resource.modifierExtension = [
+      { url: "https://example.org/fhir/StructureDefinition/device-explanted-negation", valueBoolean: true },
+    ];
+    expect(() => fromBundle(pos, { strict: false })).toThrow(FromBundleSafetyError);
   });
 });

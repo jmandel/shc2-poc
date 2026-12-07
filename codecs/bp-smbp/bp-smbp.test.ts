@@ -6,11 +6,13 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { pack, parse, parseEnvelope } from "../../src/card.ts";
-import { callCodecExport, CodecError, hex, hexToBytes, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
+import { FromBundleSafetyError } from "../../src/from-bundle.ts";
+import { callCodecExport, CodecError, hex, hexToBytes, readCodecInfo, runCodec, sha256, validateBundle } from "../../src/host.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../../site/shared/terms.ts";
 import { BUDGET_STEPS } from "./budget.ts";
+import { canProjectBpBundle, fromBundle } from "./from-bundle.ts";
 import type {
   BpCategory,
   Shc2BpSmbpBundle,
@@ -885,6 +887,174 @@ describe("fuzzing: truncation, bit-flips, malformed & oversized payloads (0 WASM
     const big = new Uint8Array(4097);
     big[0] = 0x01;
     expect((await decodeInput(big, Infinity)).status).toBe(ST.LIMIT);
+  });
+});
+
+describe("pocket-cards-v2: summary-only wire mode, derived summary verification, :SS logging & safety gate", () => {
+  test("summary-only AverageSMBP (0 raw readings) projects, encodes compactly, and round-trips bit-for-bit", async () => {
+    const summaryOnlyBundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        {
+          fullUrl: "urn:uuid:pat-sum-1",
+          resource: {
+            resourceType: "Patient",
+            name: [{ family: "Vega", given: ["Mateo"] }],
+            gender: "male",
+            birthDate: "1968-11-04",
+          },
+        },
+        {
+          fullUrl: "urn:uuid:avg-sum-1",
+          resource: {
+            resourceType: "Observation",
+            extension: [
+              {
+                url: "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt",
+                valueInteger: 28,
+              },
+            ],
+            status: "final",
+            category: [
+              {
+                coding: [
+                  {
+                    system: "http://terminology.hl7.org/CodeSystem/observation-category",
+                    code: "vital-signs",
+                  },
+                ],
+              },
+            ],
+            code: {
+              coding: [{ system: "http://loinc.org", code: "96607-7" }],
+            },
+            subject: { reference: "urn:uuid:pat-sum-1" },
+            effectivePeriod: {
+              start: "2026-03-01T07:10:25-05:00",
+              end: "2026-03-14T19:45:40-05:00",
+            },
+            issued: "2026-03-14T19:45:40-05:00",
+            performer: [{ reference: "urn:uuid:pat-sum-1" }],
+            component: [
+              {
+                code: { coding: [{ system: "http://loinc.org", code: "96608-5" }] },
+                valueQuantity: { value: 136, unit: "mmHg", system: "http://unitsofmeasure.org", code: "mm[Hg]" },
+              },
+              {
+                code: { coding: [{ system: "http://loinc.org", code: "96609-3" }] },
+                valueQuantity: { value: 86, unit: "mmHg", system: "http://unitsofmeasure.org", code: "mm[Hg]" },
+              },
+              {
+                code: { coding: [{ system: "http://loinc.org", code: "8867-4" }] },
+                valueQuantity: { value: 70, unit: "/min", system: "http://unitsofmeasure.org", code: "/min" },
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    expect(canProjectBpBundle(summaryOnlyBundle)).toBeGreaterThanOrEqual(90);
+    const proj = fromBundle(summaryOnlyBundle);
+    expect(proj.clinicalUnmapped).toEqual([]);
+    // Non-zero seconds on effectivePeriod.start and end logged in structuralIgnored
+    expect(proj.structuralIgnored.some((s) => s.path === "effectivePeriod.start" && s.reason.includes(":25"))).toBe(true);
+    expect(proj.structuralIgnored.some((s) => s.path === "effectivePeriod.end" && s.reason.includes(":40"))).toBe(true);
+
+    const enc = await encodeCard(JSON.stringify(proj.model));
+    expect(enc.status).toBe(ST.OK);
+    expect(enc.bytes.length).toBeLessThan(64);
+
+    const dec = await decodeInput(enc.bytes);
+    expect(dec.status).toBe(ST.OK);
+    const decoded = JSON.parse(dec.text) as { bundle: Shc2BpSmbpBundle };
+    expect(() => validateBundle(decoded.bundle)).not.toThrow();
+
+    const readings = getReadings(decoded.bundle);
+    expect(readings.length).toBe(0);
+    const avg = getRes(decoded.bundle, "bp-average-overall");
+    expect(avg.meta?.tag).toBeUndefined(); // primary wire data, NOT codec-derived
+    expect(avg.extension[0].valueInteger).toBe(28);
+    expect(getComp(avg, "8480-6").valueQuantity.value).toBe(136);
+    expect(getComp(avg, "8462-4").valueQuantity.value).toBe(86);
+    expect(getComp(avg, "8867-4").valueQuantity.value).toBe(70);
+
+    const cat = getRes(decoded.bundle, "bp-category");
+    expect(cat.meta?.tag?.[0]?.code).toBe("codec-derived");
+    expect(cat.valueCodeableConcept.coding[0].code).toBe("stage-1-hypertension");
+
+    // Bit-for-bit canonicality
+    const reEnc = await encodeCard(dec.text);
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(enc.bytes);
+  });
+
+  test("verifyDerivedSummary catches CardX AverageSMBP discrepancy in clinicalUnmapped[] and logs :SS truncation in structuralIgnored", () => {
+    const bundleWithDiscrepantSummary = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        {
+          fullUrl: "urn:uuid:p1",
+          resource: { resourceType: "Patient", name: [{ family: "Ng", given: ["Lin"] }] },
+        },
+        {
+          fullUrl: "urn:uuid:r1",
+          resource: {
+            resourceType: "Observation",
+            status: "final",
+            category: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/observation-category", code: "vital-signs" }] }],
+            code: { coding: [{ system: "http://loinc.org", code: "85354-9" }] },
+            subject: { reference: "urn:uuid:p1" },
+            effectiveDateTime: "2026-04-01T08:00:37-05:00",
+            issued: "2026-04-01T08:00:37-05:00",
+            performer: [{ reference: "urn:uuid:p1" }],
+            component: [
+              { code: { coding: [{ system: "http://loinc.org", code: "8480-6" }] }, valueQuantity: { value: 120, unit: "mmHg", system: "http://unitsofmeasure.org", code: "mm[Hg]" } },
+              { code: { coding: [{ system: "http://loinc.org", code: "8462-4" }] }, valueQuantity: { value: 78, unit: "mmHg", system: "http://unitsofmeasure.org", code: "mm[Hg]" } },
+            ],
+          },
+        },
+        {
+          fullUrl: "urn:uuid:avg1",
+          resource: {
+            resourceType: "Observation",
+            extension: [
+              { url: "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt", valueInteger: 14 },
+            ],
+            status: "final",
+            category: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/observation-category", code: "vital-signs" }] }],
+            code: { coding: [{ system: "http://loinc.org", code: "96607-7" }] },
+            subject: { reference: "urn:uuid:p1" },
+            effectivePeriod: { start: "2026-03-19T08:00:00-05:00", end: "2026-04-01T08:00:00-05:00" },
+            issued: "2026-04-01T08:00:00-05:00",
+            performer: [{ reference: "urn:uuid:p1" }],
+            component: [
+              { code: { coding: [{ system: "http://loinc.org", code: "96608-5" }] }, valueQuantity: { value: 148, unit: "mmHg", system: "http://unitsofmeasure.org", code: "mm[Hg]" } },
+              { code: { coding: [{ system: "http://loinc.org", code: "96609-3" }] }, valueQuantity: { value: 92, unit: "mmHg", system: "http://unitsofmeasure.org", code: "mm[Hg]" } },
+            ],
+          },
+        },
+      ],
+    };
+
+    const proj = fromBundle(bundleWithDiscrepantSummary);
+    expect(proj.clinicalUnmapped.some((u) => u.path === "derivedSummary.systolic")).toBe(true);
+    expect(proj.clinicalUnmapped.some((u) => u.path === "derivedSummary.diastolic")).toBe(true);
+    expect(proj.clinicalUnmapped.some((u) => u.path === "derivedSummary.numberOfMeasurements")).toBe(true);
+    // Discrepant summary must NOT be silently buried in structuralIgnored
+    expect(proj.structuralIgnored.some((s) => s.entryIndex === 2 && !s.path)).toBe(false);
+    // Sub-minute :37 truncation logged in structuralIgnored
+    expect(proj.structuralIgnored.some((s) => s.entryIndex === 1 && s.path === "effectiveDateTime" && s.reason.includes(":37"))).toBe(true);
+  });
+
+  test("checkSafetyExtensions fails closed with FromBundleSafetyError on modifierExtension", () => {
+    const example = structuredClone(loadExample("minimal-7d").bundle) as any;
+    example.entry[0].resource.modifierExtension = [
+      { url: "https://example.org/fhir/StructureDefinition/negated-record", valueBoolean: true },
+    ];
+    expect(() => fromBundle(example, { strict: false })).toThrow(FromBundleSafetyError);
   });
 });
 

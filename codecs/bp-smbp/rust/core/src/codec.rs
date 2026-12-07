@@ -17,6 +17,7 @@ const RICE_ESCAPE_Q: u32 = 15;
 const HR_NONE: u8 = 0;
 const HR_ALL: u8 = 1;
 const HR_MIXED: u8 = 2;
+const HR_SUMMARY_ONLY: u8 = 3;
 
 #[inline]
 fn is_am_minute(time_min: u32) -> bool {
@@ -291,8 +292,13 @@ fn read_cc<M: Mem>(
 }
 
 pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
+    let is_summary_only = rec.summary_only.is_some();
     let n = rec.readings.n;
-    if n == 0 || n > MAX_READINGS {
+    if is_summary_only {
+        if n != 0 {
+            return Err(malformed("summary-only bp-smbp record must not carry readings"));
+        }
+    } else if n == 0 || n > MAX_READINGS {
         return Err(malformed("readings count out of range"));
     }
 
@@ -325,7 +331,9 @@ pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         }
     }
 
-    let hr_mode = if hr_count == 0 {
+    let hr_mode = if is_summary_only {
+        HR_SUMMARY_ONLY
+    } else if hr_count == 0 {
         HR_NONE
     } else if hr_count == n {
         HR_ALL
@@ -558,7 +566,32 @@ pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         }
     }
 
-    // 7. Readings count & Rice parameters
+    // 7. Either summary-only AverageSMBP payload OR Readings count & Rice parameters
+    if let Some(es) = rec.summary_only {
+        if es.start_min > MAX_MINUTE_1970
+            || es.end_min > MAX_MINUTE_1970
+            || es.end_min < es.start_min
+            || es.num_measurements == 0
+            || es.avg_sys < MIN_SYS
+            || es.avg_sys > MAX_SYS
+            || es.avg_dia < MIN_DIA
+            || es.avg_dia > MAX_DIA
+            || es.avg_dia >= es.avg_sys
+            || (es.avg_hr != 0 && (es.avg_hr < MIN_HR || es.avg_hr > MAX_HR))
+        {
+            return Err(malformed("summary-only AverageSMBP values out of bounds"));
+        }
+        w.write_bits(es.start_min as u64, 27)?;
+        w.write_uleb((es.end_min - es.start_min) as u64)?;
+        w.write_uleb((es.num_measurements - 1) as u64)?;
+        w.write_bits((es.avg_sys - MIN_SYS) as u64, 8)?;
+        w.write_bits((es.avg_dia - MIN_DIA) as u64, 8)?;
+        let has_hr = es.avg_hr != 0;
+        w.write_bit(has_hr)?;
+        if has_hr {
+            w.write_bits((es.avg_hr - MIN_HR) as u64, 8)?;
+        }
+    } else {
     w.write_bits((n - 1) as u64, 9)?;
     if n >= 2 {
         w.write_bits((k_dt - 3) as u64, 2)?;
@@ -766,6 +799,7 @@ pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
             }
         }
     }
+    } // end readings mode
 
     let structured = w.finish();
 
@@ -863,14 +897,24 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
         return Err(malformed("invalid defaultCuffSize code"));
     }
     let hr_mode = r.read_bits(2)? as u8;
-    if hr_mode > HR_MIXED {
-        return Err(malformed("invalid hr_mode code"));
-    }
+    let is_summary_only = hr_mode == HR_SUMMARY_ONLY;
     let any_arm = r.read_bit()?;
     let any_posture = r.read_bit()?;
     let any_cuff = r.read_bit()?;
     let any_irreg = r.read_bit()?;
     let any_notes = r.read_bit()?;
+    if is_summary_only
+        && (default_arm != ARM_NONE
+            || default_posture != POSTURE_NONE
+            || default_cuff != CUFF_NONE
+            || any_arm
+            || any_posture
+            || any_cuff
+            || any_irreg
+            || any_notes)
+    {
+        return Err(malformed("reading defaults/overrides must be clear in summary-only mode"));
+    }
 
     rec.has_identifier = has_identifier;
     rec.has_timestamp = has_timestamp;
@@ -1069,7 +1113,57 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
         }
     }
 
-    // 7. Readings count & Rice parameters
+    // 7. Either summary-only AverageSMBP payload OR Readings count & Rice parameters
+    if is_summary_only {
+        let start_min = r.read_bits(27)? as u32;
+        if start_min > MAX_MINUTE_1970 {
+            return Err(malformed("summary-only start timestamp out of range"));
+        }
+        let span = r.read_uleb()?;
+        let end_u64 = (start_min as u64)
+            .checked_add(span)
+            .ok_or(malformed("summary-only end timestamp overflow"))?;
+        if end_u64 > MAX_MINUTE_1970 as u64 {
+            return Err(malformed("summary-only end timestamp out of range"));
+        }
+        let end_min = end_u64 as u32;
+        let nm_m1 = r.read_uleb()?;
+        if nm_m1 >= MAX_SUMMARY_MEASUREMENTS as u64 {
+            return Err(malformed("summary-only NumberOfMeasurements out of range"));
+        }
+        let num_measurements = (nm_m1 as u16) + 1;
+        let avg_sys = (r.read_bits(8)? as u16) + MIN_SYS;
+        let avg_dia = (r.read_bits(8)? as u16) + MIN_DIA;
+        if avg_sys > MAX_SYS || avg_dia > MAX_DIA || avg_dia >= avg_sys {
+            return Err(malformed("summary-only average BP out of range"));
+        }
+        let has_hr = r.read_bit()?;
+        let avg_hr = if has_hr {
+            let h = (r.read_bits(8)? as u16) + MIN_HR;
+            if h > MAX_HR {
+                return Err(malformed("summary-only average heart rate out of range"));
+            }
+            h
+        } else {
+            0
+        };
+        rec.summary_only = Some(ExplicitBpSummary {
+            start_min,
+            end_min,
+            num_measurements,
+            avg_sys,
+            avg_dia,
+            avg_hr,
+        });
+        r.finish()?;
+        str_pool.finish()?;
+        let reencoded = encode_record(mem, &rec)?;
+        if reencoded != inp {
+            return Err(malformed("non-canonical bp-smbp wire encoding"));
+        }
+        return Ok(rec);
+    }
+
     let n = (r.read_bits(9)? as usize) + 1;
     let (k_dt, k_sys, k_dia, k_hr) = if n >= 2 {
         let kd = (r.read_bits(2)? as u8) + 3;

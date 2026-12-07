@@ -46,6 +46,13 @@
             "human": "Every internal Reference.reference must resolve to an entry in this Bundle (fullUrl or Type/id)",
             "expression": "entry.resource.descendants().ofType(Reference).reference.all($this in %resource.entry.fullUrl or %resource.entry.where(resource.id.exists() and ($this = resource.type().name + '/' + resource.id)).exists())",
             "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle"
+          },
+          {
+            "key": "shc2-bp-bdl-readings-or-average",
+            "severity": "error",
+            "human": "Bundle must contain either at least one raw BP reading (LOINC 85354-9) or a primary AverageSMBP summary (LOINC 96607-7)",
+            "expression": "entry.resource.ofType(Observation).code.coding.where(system = 'http://loinc.org' and (code = '85354-9' or code = '96607-7')).exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-bundle"
           }
         ]
       },
@@ -265,7 +272,7 @@
         "id": "Bundle.entry:bpReading",
         "path": "Bundle.entry",
         "sliceName": "bpReading",
-        "min": 1,
+        "min": 0,
         "max": "512"
       },
       {

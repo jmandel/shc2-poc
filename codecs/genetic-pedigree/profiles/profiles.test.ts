@@ -36,6 +36,7 @@ describe("codecs/genetic-pedigree/profiles fast CI conformance suite (no Java/SU
 
     expect(manifest.codec).toBe("genetic-pedigree");
     expect(manifest.fhirVersion).toBe("4.0.1");
+    expect(manifest.baseIg).toBe("hl7.fhir.uv.genomics-reporting#3.0.0");
     expect(manifest.closedBundleProfile).toBe(SHC2_GENETIC_PEDIGREE_BUNDLE_PROFILE);
     expect(manifest.directFhirInput).toBe(true);
 
@@ -82,7 +83,7 @@ describe("codecs/genetic-pedigree/profiles fast CI conformance suite (no Java/SU
     const posFiles = readdirSync(POS_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
-    expect(posFiles.length).toBe(2);
+    expect(posFiles.length).toBe(3);
 
     for (const file of posFiles) {
       const bundle = JSON.parse(readFileSync(join(POS_DIR, file), "utf8"));

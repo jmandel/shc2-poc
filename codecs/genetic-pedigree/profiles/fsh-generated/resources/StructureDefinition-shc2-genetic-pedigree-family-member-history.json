@@ -382,11 +382,6 @@
         "max": "0"
       },
       {
-        "id": "FamilyMemberHistory.date",
-        "path": "FamilyMemberHistory.date",
-        "min": 1
-      },
-      {
         "id": "FamilyMemberHistory.name",
         "path": "FamilyMemberHistory.name",
         "maxLength": 256

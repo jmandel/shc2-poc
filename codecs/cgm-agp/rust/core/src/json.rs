@@ -67,6 +67,30 @@ fn tenths_decimal(tenths: u64) -> Decimal {
     .normalize()
 }
 
+fn decimal_to_tenths_u16(d: Decimal, min: u16, max: u16, err_msg: &'static str) -> R<u16> {
+    let n = d.normalize();
+    if n.neg || n.scale > 1 {
+        return Err(malformed(err_msg));
+    }
+    let tenths = if n.scale == 0 {
+        n.mantissa.checked_mul(10).ok_or(malformed(err_msg))?
+    } else {
+        n.mantissa
+    };
+    if tenths < min as u64 || tenths > max as u64 {
+        return Err(malformed(err_msg));
+    }
+    Ok(tenths as u16)
+}
+
+fn decimal_to_u16_int(d: Decimal, min: u16, max: u16, err_msg: &'static str) -> R<u16> {
+    let n = d.normalize();
+    if n.neg || n.scale != 0 || n.mantissa < min as u64 || n.mantissa > max as u64 {
+        return Err(malformed(err_msg));
+    }
+    Ok(n.mantissa as u16)
+}
+
 /* -------------------------------------------------------------------------- */
 /* Zero-alloc stack string decoding & value skipping                          */
 /* -------------------------------------------------------------------------- */
@@ -737,6 +761,7 @@ impl Pod for EntryMeta {}
 #[derive(Clone, Copy, Default)]
 struct SummaryRecord {
     present: bool,
+    has_derived_tag: bool,
     entry_idx: usize,
     period: ParsedPeriod,
     val: Decimal,
@@ -1672,6 +1697,7 @@ fn parse_observation_resource<M: Mem>(
         slot,
         SummaryRecord {
             present: true,
+            has_derived_tag,
             entry_idx: 0, // filled by caller after register_entry
             period: eff_period,
             val: qty.dec,
@@ -1956,13 +1982,6 @@ fn parse_bundle<M: Mem>(mem: &mut M, jr: &mut JsonReader<'_>, rec: &mut Record) 
         .patient_entry
         .ok_or(malformed("Shc2CgmAgpBundle requires exactly 1 Patient entry"))?;
 
-    let n = rec.values.n;
-    if n == 0 {
-        return Err(malformed(
-            "Shc2CgmAgpBundle requires at least 1 glucose reading Observation",
-        ));
-    }
-
     // Verify every Observation.subject reference resolves to the single Patient entry.
     for i in 0..ctx.n_subj_refs {
         let rb = ctx.ref_pool.slice_ref(at(&ctx.subj_refs, i));
@@ -1986,6 +2005,155 @@ fn parse_bundle<M: Mem>(mem: &mut M, jr: &mut JsonReader<'_>, rec: &mut Record) 
                 ));
             }
         }
+    }
+
+    let n = rec.values.n;
+    if n == 0 {
+        // Summary-only wire mode: require all 7 ATTD summary Observations with consistent period and valid panel hasMember.
+        for slot in 0..7usize {
+            let srec = at(&ctx.summaries, slot);
+            if !srec.present {
+                return Err(malformed(
+                    "Shc2CgmAgpBundle requires either >= 1 glucose reading or all 7 CGM summary Observations",
+                ));
+            }
+            if srec.has_derived_tag {
+                return Err(malformed(
+                    "summary-only CGM Observations must not carry codec-derived provenance tag",
+                ));
+            }
+        }
+
+        let p0 = at(&ctx.summaries, 0).period;
+        if p0.start_off != p0.end_off || p0.end_secs < p0.start_secs {
+            return Err(malformed(
+                "summary-only CGM effectivePeriod requires matching UTC offsets and end >= start",
+            ));
+        }
+        for slot in 1..7usize {
+            let sp = at(&ctx.summaries, slot).period;
+            if sp.start_secs != p0.start_secs
+                || sp.end_secs != p0.end_secs
+                || sp.start_off != p0.start_off
+                || sp.end_off != p0.end_off
+            {
+                return Err(malformed(
+                    "all 7 summary-only CGM Observations must share the same effectivePeriod",
+                ));
+            }
+        }
+
+        // Verify cgm-summary panel hasMember resolves to all 6 distinct member Observations.
+        let mut seen_members = 0u8;
+        for m in 0..6usize {
+            let rb = ctx.ref_pool.slice_ref(at(&ctx.panel_member_refs, m));
+            let mut matched = false;
+            for target_slot in 1..=6usize {
+                let target = at(&ctx.summaries, target_slot);
+                if target.present && ctx.ref_matches_entry(rb, target.entry_idx) {
+                    let bit = 1u8 << (target_slot - 1);
+                    if (seen_members & bit) != 0 {
+                        return Err(malformed(
+                            "duplicate member reference in cgm-summary.hasMember",
+                        ));
+                    }
+                    seen_members |= bit;
+                    matched = true;
+                    break;
+                }
+            }
+            if !matched {
+                return Err(malformed(
+                    "dangling or invalid reference in cgm-summary.hasMember",
+                ));
+            }
+        }
+        if seen_members != 0b11_1111 {
+            return Err(malformed(
+                "cgm-summary.hasMember must reference all 6 summary Observations",
+            ));
+        }
+
+        let mean_tenths = decimal_to_tenths_u16(
+            at(&ctx.summaries, 1).val,
+            MIN_MEAN_TENTHS,
+            MAX_MEAN_TENTHS,
+            "summary-only mean glucose must be 20.0..=600.0 mg/dL (max 1 decimal)",
+        )?;
+        let tir = at(&ctx.summaries, 2).tir_vals;
+        let very_low_tenths = decimal_to_tenths_u16(
+            at(&tir, 0),
+            0,
+            MAX_PCT_TENTHS,
+            "summary-only TIR very-low must be 0.0..=100.0% (max 1 decimal)",
+        )?;
+        let low_tenths = decimal_to_tenths_u16(
+            at(&tir, 1),
+            0,
+            MAX_PCT_TENTHS,
+            "summary-only TIR low must be 0.0..=100.0% (max 1 decimal)",
+        )?;
+        let target_tenths = decimal_to_tenths_u16(
+            at(&tir, 2),
+            0,
+            MAX_PCT_TENTHS,
+            "summary-only TIR target must be 0.0..=100.0% (max 1 decimal)",
+        )?;
+        let high_tenths = decimal_to_tenths_u16(
+            at(&tir, 3),
+            0,
+            MAX_PCT_TENTHS,
+            "summary-only TIR high must be 0.0..=100.0% (max 1 decimal)",
+        )?;
+        let very_high_tenths = decimal_to_tenths_u16(
+            at(&tir, 4),
+            0,
+            MAX_PCT_TENTHS,
+            "summary-only TIR very-high must be 0.0..=100.0% (max 1 decimal)",
+        )?;
+        let gmi_tenths = decimal_to_tenths_u16(
+            at(&ctx.summaries, 3).val,
+            0,
+            MAX_PCT_TENTHS,
+            "summary-only GMI must be 0.0..=100.0% (max 1 decimal)",
+        )?;
+        let cv_tenths = decimal_to_tenths_u16(
+            at(&ctx.summaries, 4).val,
+            0,
+            MAX_CV_TENTHS,
+            "summary-only CV must be 0.0..=200.0% (max 1 decimal)",
+        )?;
+        let days_of_wear = decimal_to_u16_int(
+            at(&ctx.summaries, 5).val,
+            0,
+            MAX_DAYS_OF_WEAR,
+            "summary-only days-of-wear must be an integer 0..=3660",
+        )?;
+        let active_tenths = decimal_to_tenths_u16(
+            at(&ctx.summaries, 6).val,
+            0,
+            MAX_PCT_TENTHS,
+            "summary-only sensor-active-percentage must be 0.0..=100.0% (max 1 decimal)",
+        )?;
+
+        let second_prec = (p0.start_secs % 60 != 0) || (p0.end_secs % 60 != 0);
+        rec.utc_offset_min = p0.start_off;
+        rec.second_prec = second_prec;
+        rec.summary_only = Some(ExplicitSummary {
+            start_tick: if second_prec { p0.start_secs } else { p0.start_secs / 60 },
+            end_tick: if second_prec { p0.end_secs } else { p0.end_secs / 60 },
+            mean_tenths,
+            very_low_tenths,
+            low_tenths,
+            target_tenths,
+            high_tenths,
+            very_high_tenths,
+            gmi_tenths,
+            cv_tenths,
+            days_of_wear,
+            active_tenths,
+        });
+        return Ok(());
     }
 
     // Finalize precision (minute if all readings have :00 seconds, else second) and nominalIntervalMin.

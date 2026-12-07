@@ -1,0 +1,317 @@
+{
+  "resourceType": "Bundle",
+  "meta": {
+    "profile": [
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle"
+    ]
+  },
+  "type": "collection",
+  "entry": [
+    {
+      "fullUrl": "resource:0",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "0",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-patient"
+          ]
+        },
+        "extension": [
+          {
+            "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+            "valueInteger": 0
+          },
+          {
+            "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-mother-index",
+            "valueInteger": 1
+          },
+          {
+            "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+            "valueString": "P0"
+          }
+        ],
+        "gender": "female",
+        "name": [
+          {
+            "family": "M",
+            "given": [
+              "Jenny"
+            ]
+          }
+        ],
+        "birthDate": "1974",
+        "deceasedBoolean": false
+      }
+    },
+    {
+      "fullUrl": "resource:1",
+      "resource": {
+        "resourceType": "Group",
+        "id": "pedigree",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-group"
+          ]
+        },
+        "extension": [
+          {
+            "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-proband",
+            "valueReference": {
+              "reference": "resource:0"
+            }
+          },
+          {
+            "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-indication",
+            "valueString": "Rules A/B/C conformance: no recordedDate, remission cancer, custom HGNC:882 ATR"
+          }
+        ],
+        "type": "person",
+        "actual": true,
+        "name": "Family Pedigree",
+        "quantity": 2,
+        "member": [
+          {
+            "entity": {
+              "reference": "resource:0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:2",
+      "resource": {
+        "resourceType": "Condition",
+        "id": "proband-cond-1",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-condition"
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "remission"
+            }
+          ]
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+              "code": "confirmed"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "254837009",
+              "display": "Malignant neoplasm of breast"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "onsetAge": {
+          "value": 45,
+          "unit": "yr",
+          "system": "http://unitsofmeasure.org",
+          "code": "a"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:3",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "proband-var-1",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-variant"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          },
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                "code": "GE",
+                "display": "Genetics"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "69548-6",
+              "display": "Genetic variant assessment"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "component": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "48018-6",
+                  "display": "Gene studied [ID]"
+                }
+              ]
+            },
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "http://www.genenames.org/geneId",
+                  "code": "HGNC:882",
+                  "display": "ATR"
+                }
+              ],
+              "text": "ATR"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "53037-8",
+                  "display": "Genetic variation clinical significance [Imp]"
+                }
+              ]
+            },
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "LA26333-7",
+                  "display": "Uncertain significance"
+                }
+              ],
+              "text": "vus"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "81252-9",
+                  "display": "Discrete genetic variant"
+                }
+              ]
+            },
+            "valueCodeableConcept": {
+              "text": "c.6318A>G"
+            }
+          }
+        ],
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "LA9633-4",
+              "display": "Present"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:4",
+      "resource": {
+        "resourceType": "FamilyMemberHistory",
+        "id": "member-1",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-family-member-history"
+          ]
+        },
+        "extension": [
+          {
+            "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-index",
+            "valueInteger": 1
+          },
+          {
+            "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-member-id",
+            "valueString": "M1"
+          },
+          {
+            "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-display-label",
+            "valueString": "Mother"
+          },
+          {
+            "url": "https://lab.smarthealth.cards/StructureDefinition/pedigree-genetic-variant",
+            "extension": [
+              {
+                "url": "gene",
+                "valueString": "ATR"
+              },
+              {
+                "url": "hgnc",
+                "valueString": "HGNC:882"
+              },
+              {
+                "url": "variant",
+                "valueString": "c.6318A>G"
+              },
+              {
+                "url": "status",
+                "valueCode": "carrier"
+              }
+            ]
+          }
+        ],
+        "status": "completed",
+        "patient": {
+          "reference": "resource:0"
+        },
+        "relationship": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+              "code": "MTH",
+              "display": "mother"
+            }
+          ]
+        },
+        "sex": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/administrative-gender",
+              "code": "female",
+              "display": "Female"
+            }
+          ]
+        },
+        "name": "Mother",
+        "deceasedBoolean": false,
+        "note": [
+          {
+            "text": "Genetic finding: ATR (HGNC:882) c.6318A>G - carrier"
+          }
+        ]
+      }
+    }
+  ]
+}

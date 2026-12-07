@@ -666,7 +666,7 @@ fn validate_obs_common(
     expected_cat: &str,
     patient_idx: usize,
     prac_idx: Option<usize>,
-) -> R<u32> {
+) -> R<Option<u32>> {
     check_domain_resource_closed(doc, obs_node, allowed_fields, false)?;
     check_meta_no_tag(doc, obs_node)?;
     if doc.get_str(obs_node, "status") != Some("final") {
@@ -687,8 +687,11 @@ fn validate_obs_common(
         .ok_or(malformed("Observation.subject is required"))?;
     resolve_ref_exact(doc, bundle, subj, patient_idx, "Observation.subject must reference Patient")?;
 
-    let eff_s = doc.req_str(obs_node, "effectiveDateTime", 16)?;
-    let eff_days = parse_iso_date_days(eff_s.as_bytes())?;
+    let eff_days = if let Some(eff_s) = doc.opt_str(obs_node, "effectiveDateTime", 16)? {
+        Some(parse_iso_date_days(eff_s.as_bytes())?)
+    } else {
+        None
+    };
 
     match (doc.get(obs_node, "performer"), prac_idx) {
         (Some(p_node), Some(expected_prac)) => {
@@ -718,7 +721,8 @@ fn validate_obs_common(
 }
 
 fn classify_device(doc: &JsonDoc, dev_node: NodeId) -> R<bool> {
-    // Returns Ok(true) for Generator (has property MDC#720901), Ok(false) for Lead (has MDC#720966).
+    // Returns Ok(true) for Generator (has property mri-safety-status / MDC#720901 / SCT#363698007),
+    // Ok(false) for Lead (has MDC#720970 / MDC#720966 / MDC#720964 / MDC#720965).
     let props = doc
         .get_array(dev_node, "property")
         .ok_or(malformed("Device.property is required"))?;
@@ -729,10 +733,17 @@ fn classify_device(doc: &JsonDoc, dev_node: NodeId) -> R<bool> {
             return Err(malformed("Device.property.type is required"));
         };
         let cc = validate_closed_cc(doc, t)?;
-        if cc_has_coding(doc, &cc, SYS_MDC, "720901") {
+        if cc_has_coding(doc, &cc, SYS_CIED, "mri-safety-status")
+            || cc_has_coding(doc, &cc, SYS_MDC, "720901")
+            || cc_has_coding(doc, &cc, SYS_SNOMED, "363698007")
+        {
             is_gen = true;
         }
-        if cc_has_coding(doc, &cc, SYS_MDC, "720966") {
+        if cc_has_coding(doc, &cc, SYS_MDC, "720970")
+            || cc_has_coding(doc, &cc, SYS_MDC, "720966")
+            || cc_has_coding(doc, &cc, SYS_MDC, "720964")
+            || cc_has_coding(doc, &cc, SYS_MDC, "720965")
+        {
             is_lead = true;
         }
     }
@@ -938,14 +949,16 @@ pub fn parse_model<M: Mem>(m: &mut M, inp: &[u8]) -> R<CiedModel> {
             put(&mut model.patient.given, i, r);
         }
 
-        let gender_s = doc.req_str(pat_node, "gender", 16)?;
-        model.patient.gender = match gender_s {
-            "male" => 0,
-            "female" => 1,
-            "other" => 2,
-            "unknown" => 3,
-            _ => return Err(malformed("invalid Patient.gender")),
-        };
+        if let Some(gender_s) = doc.opt_str(pat_node, "gender", 16)? {
+            model.patient.has_gender = true;
+            model.patient.gender = match gender_s {
+                "male" => 0,
+                "female" => 1,
+                "other" => 2,
+                "unknown" => 3,
+                _ => return Err(malformed("invalid Patient.gender")),
+            };
+        }
 
         let bd_s = doc.req_str(pat_node, "birthDate", 16)?;
         model.patient.birth_days = parse_iso_date_days(bd_s.as_bytes())?;
@@ -1064,8 +1077,8 @@ pub fn parse_model<M: Mem>(m: &mut M, inp: &[u8]) -> R<CiedModel> {
         let props = doc
             .get_array(gen_node, "property")
             .ok_or(malformed("Generator Device.property is required"))?;
-        if props.len() != 3 {
-            return Err(malformed("Generator Device.property must have exactly 3 entries"));
+        if props.is_empty() || props.len() > 3 {
+            return Err(malformed("Generator Device.property must have 1..=3 entries"));
         }
         let mut seen_date = false;
         let mut seen_site = false;
@@ -1082,6 +1095,7 @@ pub fn parse_model<M: Mem>(m: &mut M, inp: &[u8]) -> R<CiedModel> {
                     return Err(malformed("duplicate generator implant date property"));
                 }
                 seen_date = true;
+                model.generator.has_implant_date = true;
                 model.generator.implant_days = parse_date_value_code(&doc, vc)?;
             } else if cc_has_coding(&doc, &pt_cc, SYS_SNOMED, "363698007") {
                 if seen_site {
@@ -1090,6 +1104,7 @@ pub fn parse_model<M: Mem>(m: &mut M, inp: &[u8]) -> R<CiedModel> {
                 seen_site = true;
                 let (site, site_cc) =
                     parse_implant_site_cc(&doc, vc, m, &mut model.text, &mut model.codings)?;
+                model.generator.has_implant_site = true;
                 model.generator.implant_site = site;
                 model.generator.implant_site_cc = site_cc;
             } else if cc_has_coding(&doc, &pt_cc, SYS_CIED, "mri-safety-status") {
@@ -1105,8 +1120,8 @@ pub fn parse_model<M: Mem>(m: &mut M, inp: &[u8]) -> R<CiedModel> {
                 return Err(malformed("unknown Generator Device.property type"));
             }
         }
-        if !seen_date || !seen_site || !seen_mri {
-            return Err(malformed("Generator Device missing required property"));
+        if !seen_mri {
+            return Err(malformed("Generator Device missing required MRI safety property"));
         }
         gen_mri_status = tmp_mri_st;
         gen_mri_status_cc = tmp_mri_cc;
@@ -1168,8 +1183,8 @@ pub fn parse_model<M: Mem>(m: &mut M, inp: &[u8]) -> R<CiedModel> {
         let props = doc
             .get_array(lnode, "property")
             .ok_or(malformed("Lead Device.property is required"))?;
-        if props.len() < 3 || props.len() > 4 {
-            return Err(malformed("Lead Device.property must have 3 or 4 entries"));
+        if props.is_empty() || props.len() > 4 {
+            return Err(malformed("Lead Device.property must have 1..=4 entries"));
         }
 
         let mut seen_chamber = false;
@@ -1224,8 +1239,8 @@ pub fn parse_model<M: Mem>(m: &mut M, inp: &[u8]) -> R<CiedModel> {
                 return Err(malformed("unknown Lead Device.property type"));
             }
         }
-        if !seen_chamber || !seen_status || !seen_date {
-            return Err(malformed("Lead Device missing required property"));
+        if !seen_status {
+            return Err(malformed("Lead Device missing required lead status property"));
         }
 
         let expected_fhir_status = match lstatus {
@@ -1249,6 +1264,7 @@ pub fn parse_model<M: Mem>(m: &mut M, inp: &[u8]) -> R<CiedModel> {
             &mut model.leads,
             i,
             CiedLead {
+                has_chamber: seen_chamber,
                 chamber,
                 chamber_cc,
                 function: lfunc,
@@ -1260,6 +1276,7 @@ pub fn parse_model<M: Mem>(m: &mut M, inp: &[u8]) -> R<CiedModel> {
                 model: lmodel,
                 serial_number: lserial,
                 extra: lextra,
+                has_implant_date: seen_date,
                 implant_days: limplant_days,
                 polarity,
                 polarity_cc,
@@ -1288,7 +1305,8 @@ pub fn parse_model<M: Mem>(m: &mut M, inp: &[u8]) -> R<CiedModel> {
             "procedure",
             patient_idx,
             prac_idx,
-        )?;
+        )?
+        .ok_or(malformed("Battery Observation.effectiveDateTime is required"))?;
         let dev_ref = doc.get(bnode, "device").ok_or(malformed("Battery Observation.device is required"))?;
         resolve_ref_exact(&doc, &bundle, dev_ref, gen_idx, "Battery Observation.device must reference Generator")?;
 
@@ -1375,7 +1393,7 @@ pub fn parse_model<M: Mem>(m: &mut M, inp: &[u8]) -> R<CiedModel> {
                 patient_idx,
                 prac_idx,
             )?;
-            if m_days != b_days {
+            if m_days != Some(b_days) {
                 return Err(malformed("LeadMeasurement effectiveDateTime must match interrogation date"));
             }
             let bs_node = doc
@@ -1396,7 +1414,8 @@ pub fn parse_model<M: Mem>(m: &mut M, inp: &[u8]) -> R<CiedModel> {
             let mut expected_dev_idx = gen_idx;
             for j in 0..nleads {
                 let l = at(&model.leads, j);
-                if l.status == LEAD_STATUS_ACTIVE
+                if l.has_chamber
+                    && l.status == LEAD_STATUS_ACTIVE
                     && chambers_equal(&model.text, &model.codings, l.chamber, l.chamber_cc, ch, ch_cc)
                 {
                     expected_dev_idx = at(&lead_indices, j);
@@ -1461,10 +1480,12 @@ pub fn parse_model<M: Mem>(m: &mut M, inp: &[u8]) -> R<CiedModel> {
         }
     }
 
-    let expected_eff_days = if model.interrogation.present {
-        model.interrogation.date_days
+    let expected_eff_days: Option<u32> = if model.interrogation.present {
+        Some(model.interrogation.date_days)
+    } else if model.generator.has_implant_date {
+        Some(model.generator.implant_days)
     } else {
-        model.generator.implant_days
+        None
     };
 
     // Pass 8: Parse MRI Safety Observation

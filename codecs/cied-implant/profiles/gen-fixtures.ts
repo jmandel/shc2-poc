@@ -220,6 +220,69 @@ const posMinimalUuid = {
 };
 writeJson(POS_DIR, "pos-leadless-minimal-uuid.json", posMinimalUuid);
 
+// Positive 4: Optional fields omitted (Rule A: no Patient.gender, no generator implantDate/implantSite,
+// no lead chamber/implantDate, no effectiveDateTime on MRI Safety — zero synthetic placeholders!)
+{
+  const b = clone(posMinimalUuid) as any;
+  delete b.entry[0].resource.gender;
+  b.entry[1].resource.property = b.entry[1].resource.property.filter(
+    (p: any) => p.type?.coding?.some((c: any) => c.code === "mri-safety-status"),
+  );
+  delete b.entry[2].resource.effectiveDateTime;
+  b.entry.splice(2, 0, {
+    fullUrl: "urn:uuid:11111111-2222-4333-8444-555555555504",
+    resource: {
+      resourceType: "Device",
+      meta: {
+        profile: ["https://lab.smarthealth.cards/StructureDefinition/shc2-cied-implant-lead"],
+      },
+      status: "active",
+      manufacturer: "Medtronic",
+      serialNumber: "L-900112",
+      modelNumber: "CapSureFix Novus 5076",
+      type: {
+        coding: [
+          {
+            system: "http://snomed.info/sct",
+            code: "360129009",
+            display: "Cardiac pacemaker lead",
+          },
+        ],
+        text: "Pacing and sensing lead",
+      },
+      property: [
+        {
+          type: {
+            coding: [
+              {
+                system: "urn:iso:std:iso:11073:10101",
+                code: "720970",
+                display: "MDC_IDC_LEAD_CONNECTION_STATUS",
+              },
+            ],
+            text: "Lead status",
+          },
+          valueCode: [
+            {
+              coding: [
+                {
+                  system: "urn:iso:std:iso:11073:10101",
+                  code: "753985",
+                  display: "MDC_IDC_ENUM_LEAD_STATUS_Connected",
+                },
+              ],
+              text: "active",
+            },
+          ],
+        },
+      ],
+      patient: { reference: U_PAT },
+      parent: { reference: U_GEN },
+    },
+  });
+  writeJson(POS_DIR, "pos-optional-fields.json", b);
+}
+
 // Negative 1: 2nd Patient entry
 {
   const b = clone(posMinimalUuid);
@@ -316,4 +379,4 @@ writeJson(POS_DIR, "pos-leadless-minimal-uuid.json", posMinimalUuid);
   writeJson(NEG_DIR, "neg-missing-patient-identifier.json", b);
 }
 
-console.log("Generated 3 positive and 10 negative fixtures for cied-implant.");
+console.log("Generated 4 positive and 10 negative fixtures for cied-implant.");

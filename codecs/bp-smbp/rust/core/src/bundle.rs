@@ -4,7 +4,7 @@
 //! Zero floats, zero panics, strict `resource:N` references, fixed key order.
 
 use crate::model::*;
-use crate::stats::{compute_summary, BpCategory, WindowAvg};
+use crate::stats::{classify_acc_aha_2017, compute_summary, BpCategory, WindowAvg};
 use shc2_codec_kit::fhir_bundle::emit_card_contents_with_shl;
 use shc2_codec_kit::mem::*;
 
@@ -12,6 +12,7 @@ const BUNDLE_META: &[u8] = b",\"meta\":{\"profile\":[\"https://lab.smarthealth.c
 const PATIENT_META: &[u8] = b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-patient\"]}";
 const DEVICE_META: &[u8] = b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-device\"]}";
 const GOAL_META: &[u8] = b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-goal\"]}";
+const AVERAGE_PRIMARY_META: &[u8] = b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average\"]}";
 const AVERAGE_META: &[u8] = b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average\"],\"tag\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/codec-provenance\",\"code\":\"codec-derived\",\"display\":\"Computed deterministically by WASM codec from raw home BP readings\"}]}";
 const CATEGORY_META: &[u8] = b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-category\"],\"tag\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/codec-provenance\",\"code\":\"codec-derived\",\"display\":\"Computed deterministically by WASM codec from raw home BP readings\"}]}";
 const READING_META: &[u8] = b",\"meta\":{\"profile\":[\"https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading\"]}";
@@ -100,8 +101,10 @@ fn emit_bp_avg_obs<M: Mem>(
     avg: &WindowAvg,
     utc_offset_min: i16,
     interp: Option<BpCategory>,
-    note_suffix: &[u8],
+    note_suffix: Option<&[u8]>,
     distinct_days: Option<u32>,
+    emit_derived_tag: bool,
+    emit_device_ref: bool,
 ) -> R<usize> {
     let my_idx = *entry_idx;
     let mut s_buf = [0u8; 25];
@@ -114,7 +117,7 @@ fn emit_bp_avg_obs<M: Mem>(
     b.s(mem, b"\",\"resource\":{\"resourceType\":\"Observation\",\"id\":\"")?;
     b.s(mem, id)?;
     b.byte(mem, b'"')?;
-    b.s(mem, AVERAGE_META)?;
+    b.s(mem, if emit_derived_tag { AVERAGE_META } else { AVERAGE_PRIMARY_META })?;
     b.s(
         mem,
         b",\"extension\":[{\"url\":\"http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt\",\"valueInteger\":",
@@ -146,23 +149,29 @@ fn emit_bp_avg_obs<M: Mem>(
         b.s(mem, b"\"}]")?;
     }
 
-    // Note summarizing count & span / range
-    b.s(mem, b",\"note\":[{\"text\":\"")?;
-    b.u(mem, avg.count as u64)?;
-    b.s(mem, note_suffix)?;
-    if let Some(days) = distinct_days {
-        b.u(mem, days as u64)?;
-        b.s(mem, if days == 1 { b" day (range " } else { b" days (range " })?;
-        b.u(mem, avg.min_sys as u64)?;
-        b.byte(mem, b'-')?;
-        b.u(mem, avg.max_sys as u64)?;
-        b.byte(mem, b'/')?;
-        b.u(mem, avg.min_dia as u64)?;
-        b.byte(mem, b'-')?;
-        b.u(mem, avg.max_dia as u64)?;
-        b.s(mem, b" mmHg)")?;
+    // Optional note summarizing count & span / range (derived readings mode only)
+    if let Some(suffix) = note_suffix {
+        b.s(mem, b",\"note\":[{\"text\":\"")?;
+        b.u(mem, avg.count as u64)?;
+        b.s(mem, suffix)?;
+        if let Some(days) = distinct_days {
+            b.u(mem, days as u64)?;
+            b.s(mem, if days == 1 { b" day (range " } else { b" days (range " })?;
+            b.u(mem, avg.min_sys as u64)?;
+            b.byte(mem, b'-')?;
+            b.u(mem, avg.max_sys as u64)?;
+            b.byte(mem, b'/')?;
+            b.u(mem, avg.min_dia as u64)?;
+            b.byte(mem, b'-')?;
+            b.u(mem, avg.max_dia as u64)?;
+            b.s(mem, b" mmHg)")?;
+        }
+        b.s(mem, b"\"}]")?;
     }
-    b.s(mem, b"\"}]")?;
+
+    if emit_device_ref {
+        b.s(mem, b",\"device\":{\"reference\":\"resource:1\"}")?;
+    }
 
     // Components: Systolic (8480-6 + 96608-5), Diastolic (8462-4 + 96609-3), optional Heart Rate (8867-4)
     b.s(
@@ -245,11 +254,10 @@ fn emit_bp_category_obs<M: Mem>(
 
 pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
     let n = rec.readings.n;
-    if n == 0 {
+    if n == 0 && rec.summary_only.is_none() {
         return Err(malformed("cannot render empty record"));
     }
 
-    let summary = compute_summary(rec);
     let init_cap = n.saturating_mul(1400).saturating_add(12288);
     let mut b = Buf::new(mem, init_cap)?;
 
@@ -370,91 +378,141 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         entry_idx += 1;
     }
 
-    // 4. Derived Summary Observations (all tagged codec-derived)
-    let overall_idx = emit_bp_avg_obs(
-        mem,
-        &mut b,
-        &mut entry_idx,
-        b"bp-average-overall",
-        b"Overall Average Blood Pressure",
-        &summary.overall,
-        rec.utc_offset_min,
-        Some(summary.category),
-        if summary.overall.count == 1 {
-            b" reading across "
-        } else {
-            b" readings across "
-        },
-        Some(summary.distinct_days),
-    )?;
-
-    if summary.has_7d {
-        emit_bp_avg_obs(
+    // 4. Summary Observations (primary wire summary in summary-only mode; derived summaries in readings mode)
+    if let Some(es) = rec.summary_only {
+        let win = WindowAvg {
+            count: es.num_measurements as u32,
+            first_min: es.start_min,
+            last_min: es.end_min,
+            avg_sys: es.avg_sys as u32,
+            avg_dia: es.avg_dia as u32,
+            hr_count: if es.avg_hr != 0 { 1 } else { 0 },
+            avg_hr: es.avg_hr as u32,
+            min_sys: 0,
+            max_sys: 0,
+            min_dia: 0,
+            max_dia: 0,
+        };
+        let cat = classify_acc_aha_2017(win.avg_sys, win.avg_dia);
+        let overall_idx = emit_bp_avg_obs(
             mem,
             &mut b,
             &mut entry_idx,
-            b"bp-average-7d",
-            b"7-Day Recent Average Blood Pressure",
-            &summary.recent_7d,
+            b"bp-average-overall",
+            b"Overall Average Blood Pressure",
+            &win,
             rec.utc_offset_min,
+            Some(cat),
             None,
-            if summary.recent_7d.count == 1 {
-                b" reading in recent 7-day window"
-            } else {
-                b" readings in recent 7-day window"
-            },
             None,
+            false,
+            rec.has_device,
         )?;
-    }
-
-    if summary.has_am {
-        emit_bp_avg_obs(
+        emit_bp_category_obs(
             mem,
             &mut b,
             &mut entry_idx,
-            b"bp-average-am",
-            b"Morning (AM 04:00-11:59) Average Blood Pressure",
-            &summary.am,
+            overall_idx,
+            cat,
+            win.first_min,
+            win.last_min,
             rec.utc_offset_min,
-            None,
-            if summary.am.count == 1 {
-                b" morning (04:00-11:59) reading"
-            } else {
-                b" morning (04:00-11:59) readings"
-            },
-            None,
         )?;
-    }
-
-    if summary.has_pm {
-        emit_bp_avg_obs(
+    } else {
+        let summary = compute_summary(rec);
+        let overall_idx = emit_bp_avg_obs(
             mem,
             &mut b,
             &mut entry_idx,
-            b"bp-average-pm",
-            b"Afternoon/Evening (PM 12:00-23:59) Average Blood Pressure",
-            &summary.pm,
+            b"bp-average-overall",
+            b"Overall Average Blood Pressure",
+            &summary.overall,
             rec.utc_offset_min,
-            None,
-            if summary.pm.count == 1 {
-                b" afternoon/evening (12:00-23:59) reading"
+            Some(summary.category),
+            Some(if summary.overall.count == 1 {
+                b" reading across "
             } else {
-                b" afternoon/evening (12:00-23:59) readings"
-            },
-            None,
+                b" readings across "
+            }),
+            Some(summary.distinct_days),
+            true,
+            false,
+        )?;
+
+        if summary.has_7d {
+            emit_bp_avg_obs(
+                mem,
+                &mut b,
+                &mut entry_idx,
+                b"bp-average-7d",
+                b"7-Day Recent Average Blood Pressure",
+                &summary.recent_7d,
+                rec.utc_offset_min,
+                None,
+                Some(if summary.recent_7d.count == 1 {
+                    b" reading in recent 7-day window"
+                } else {
+                    b" readings in recent 7-day window"
+                }),
+                None,
+                true,
+                false,
+            )?;
+        }
+
+        if summary.has_am {
+            emit_bp_avg_obs(
+                mem,
+                &mut b,
+                &mut entry_idx,
+                b"bp-average-am",
+                b"Morning (AM 04:00-11:59) Average Blood Pressure",
+                &summary.am,
+                rec.utc_offset_min,
+                None,
+                Some(if summary.am.count == 1 {
+                    b" morning (04:00-11:59) reading"
+                } else {
+                    b" morning (04:00-11:59) readings"
+                }),
+                None,
+                true,
+                false,
+            )?;
+        }
+
+        if summary.has_pm {
+            emit_bp_avg_obs(
+                mem,
+                &mut b,
+                &mut entry_idx,
+                b"bp-average-pm",
+                b"Afternoon/Evening (PM 12:00-23:59) Average Blood Pressure",
+                &summary.pm,
+                rec.utc_offset_min,
+                None,
+                Some(if summary.pm.count == 1 {
+                    b" afternoon/evening (12:00-23:59) reading"
+                } else {
+                    b" afternoon/evening (12:00-23:59) readings"
+                }),
+                None,
+                true,
+                false,
+            )?;
+        }
+
+        emit_bp_category_obs(
+            mem,
+            &mut b,
+            &mut entry_idx,
+            overall_idx,
+            summary.category,
+            summary.overall.first_min,
+            summary.overall.last_min,
+            rec.utc_offset_min,
         )?;
     }
-
-    emit_bp_category_obs(
-        mem,
-        &mut b,
-        &mut entry_idx,
-        overall_idx,
-        summary.category,
-        summary.overall.first_min,
-        summary.overall.last_min,
-        rec.utc_offset_min,
-    )?;
 
     // 5. Individual Blood Pressure Observations (id: "bp-0", "bp-1", ...)
     let mut ts_buf = [0u8; 25];

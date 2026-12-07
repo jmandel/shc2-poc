@@ -110,13 +110,9 @@
             ]
           }
         ],
-        "patternCodeableConcept": {
-          "coding": [
-            {
-              "code": "active",
-              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical"
-            }
-          ]
+        "binding": {
+          "strength": "required",
+          "valueSet": "http://hl7.org/fhir/ValueSet/condition-clinical"
         }
       },
       {
@@ -226,11 +222,6 @@
         "id": "Condition.abatement[x]",
         "path": "Condition.abatement[x]",
         "max": "0"
-      },
-      {
-        "id": "Condition.recordedDate",
-        "path": "Condition.recordedDate",
-        "min": 1
       },
       {
         "id": "Condition.recorder",

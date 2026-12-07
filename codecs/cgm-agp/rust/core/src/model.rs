@@ -5,6 +5,11 @@ use crate::util::Av;
 pub const MAX_READINGS: usize = 16_384;
 pub const MIN_MGDL: u16 = 20;
 pub const MAX_MGDL: u16 = 600;
+pub const MIN_MEAN_TENTHS: u16 = 200;  // 20.0 mg/dL
+pub const MAX_MEAN_TENTHS: u16 = 6000; // 600.0 mg/dL
+pub const MAX_PCT_TENTHS: u16 = 1000;  // 100.0 %
+pub const MAX_CV_TENTHS: u16 = 2000;   // 200.0 %
+pub const MAX_DAYS_OF_WEAR: u16 = 3660;
 pub const MIN_INTERVAL_MIN: u8 = 1;
 pub const MAX_INTERVAL_MIN: u8 = 60;
 pub const MAX_ID_LEN: usize = 256;
@@ -33,6 +38,24 @@ pub struct ShLink {
     pub exp: Option<u64>,
     pub flag: Option<&'static [u8]>,
     pub label: Option<&'static [u8]>,
+}
+
+/// Wire-encoded ATTD 7-metric summary payload used when `summary_only` mode (`0` raw readings) is active.
+#[derive(Clone, Copy, Default)]
+pub struct ExplicitSummary {
+    /// Local ticks since 1970-01-01 (minutes if `!second_prec`, seconds if `second_prec`).
+    pub start_tick: u32,
+    pub end_tick: u32,
+    pub mean_tenths: u16,
+    pub very_low_tenths: u16,
+    pub low_tenths: u16,
+    pub target_tenths: u16,
+    pub high_tenths: u16,
+    pub very_high_tenths: u16,
+    pub gmi_tenths: u16,
+    pub cv_tenths: u16,
+    pub days_of_wear: u16,
+    pub active_tenths: u16,
 }
 
 pub struct Record {
@@ -69,6 +92,8 @@ pub struct Record {
     pub times: Av<u32>,
     /// Exact integer glucose readings in mg/dL (20..=600).
     pub values: Av<u16>,
+    /// Present iff summary-only wire mode is active (`values.n == 0`).
+    pub summary_only: Option<ExplicitSummary>,
 }
 
 impl Record {
@@ -100,6 +125,7 @@ impl Record {
             nominal_interval_min: 5,
             times: Av::empty(),
             values: Av::empty(),
+            summary_only: None,
         }
     }
 

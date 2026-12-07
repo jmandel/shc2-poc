@@ -7,6 +7,7 @@ import type {
   Shc2CgmAgpBundleEntry,
   Shc2CgmAgpSensorReading,
 } from "./model.d.ts";
+import { computeSummaryMetrics, SHC2_CGM_PROFILES } from "./test-helpers.ts";
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_DAY = 86_400_000;
@@ -218,6 +219,269 @@ export const BUDGET_STEPS: readonly BudgetStep<CgmCardContents>[] = [
         model: next,
         changed: true,
         receipt: `Thinned ${dropped} readings uniformly to 15-minute cadence (${kept.length} kept; unweighted AGP proportions preserved)`,
+      };
+    },
+  },
+  {
+    id: "thin-summary-only",
+    label: "ATTD 7-metric summary only",
+    description:
+      "Replace raw glucose readings with the exact 7-metric ATTD/HL7 CGM IG 1.0.0 Ambulatory Glucose Profile summary (mean, TIR 5-band, GMI, CV, days of wear, sensor active %) for ultra-compact V11-L cards.",
+    lossKind: "coarsening",
+    clinicalRisk: "high",
+    setsSubsetted: true,
+    apply(model) {
+      const next = cloneCard(model);
+      const { primaryNonReadings, readings } = splitEntries(next.bundle.entry);
+      if (readings.length === 0) {
+        return {
+          model: next,
+          changed: false,
+          receipt: "Card is already in ATTD 7-metric summary-only mode",
+        };
+      }
+      const m = computeSummaryMetrics(next);
+      const patEntry = primaryNonReadings.find((e) => e.resource.resourceType === "Patient");
+      const patRef = patEntry?.fullUrl ?? "resource:0";
+      const baseIdx = primaryNonReadings.length;
+      const labCat = [
+        {
+          coding: [
+            {
+              system: "http://terminology.hl7.org/CodeSystem/observation-category" as const,
+              code: "laboratory" as const,
+              display: "Laboratory",
+            },
+          ],
+        },
+      ];
+      const period = { start: m.periodStart, end: m.periodEnd };
+      const summaryEntries: Shc2CgmAgpBundleEntry[] = [
+        {
+          fullUrl: `resource:${baseIdx}`,
+          resource: {
+            resourceType: "Observation",
+            id: "cgm-summary",
+            meta: { profile: [SHC2_CGM_PROFILES.summary] },
+            status: "final",
+            category: labCat,
+            code: {
+              coding: [
+                {
+                  system: "http://loinc.org",
+                  code: "107931-8",
+                  display: "Continuous glucose monitoring summary panel - Reporting Period",
+                },
+              ],
+            },
+            subject: { reference: patRef },
+            effectivePeriod: period,
+            hasMember: [1, 2, 3, 4, 5, 6].map((k) => ({ reference: `resource:${baseIdx + k}` })),
+          },
+        },
+        {
+          fullUrl: `resource:${baseIdx + 1}`,
+          resource: {
+            resourceType: "Observation",
+            id: "mean-glucose-mass-per-volume",
+            meta: { profile: [SHC2_CGM_PROFILES.meanGlucose] },
+            status: "final",
+            category: labCat,
+            code: {
+              coding: [
+                {
+                  system: "http://loinc.org",
+                  code: "97507-8",
+                  display: "Average glucose [Mass/volume] in Interstitial fluid during Reporting Period",
+                },
+              ],
+            },
+            subject: { reference: patRef },
+            effectivePeriod: period,
+            valueQuantity: {
+              value: m.meanMgDlTenths / 10,
+              unit: "mg/dl",
+              system: "http://unitsofmeasure.org",
+              code: "mg/dL",
+            },
+          },
+        },
+        {
+          fullUrl: `resource:${baseIdx + 2}`,
+          resource: {
+            resourceType: "Observation",
+            id: "times-in-ranges",
+            meta: { profile: [SHC2_CGM_PROFILES.timesInRanges] },
+            status: "final",
+            category: labCat,
+            code: {
+              coding: [
+                {
+                  system: "http://loinc.org",
+                  code: "106793-3",
+                  display: "Continuous glucose monitoring time in ranges panel",
+                },
+              ],
+            },
+            subject: { reference: patRef },
+            effectivePeriod: period,
+            component: [
+              {
+                code: {
+                  coding: [
+                    {
+                      system: "http://loinc.org",
+                      code: "104642-4",
+                      display: "Time below range, very low in Reporting Period Interstitial fluid by calculation",
+                    },
+                  ],
+                },
+                valueQuantity: { value: m.veryLowPctTenths / 10, unit: "%", system: "http://unitsofmeasure.org", code: "%" },
+              },
+              {
+                code: {
+                  coding: [
+                    {
+                      system: "http://loinc.org",
+                      code: "104641-6",
+                      display: "Time below range, low in Reporting Period Interstitial fluid by calculation",
+                    },
+                  ],
+                },
+                valueQuantity: { value: m.lowPctTenths / 10, unit: "%", system: "http://unitsofmeasure.org", code: "%" },
+              },
+              {
+                code: {
+                  coding: [
+                    {
+                      system: "http://loinc.org",
+                      code: "97510-2",
+                      display: "Glucose measurements in range out of Total glucose measurements during reporting period",
+                    },
+                  ],
+                },
+                valueQuantity: { value: m.targetPctTenths / 10, unit: "%", system: "http://unitsofmeasure.org", code: "%" },
+              },
+              {
+                code: {
+                  coding: [
+                    {
+                      system: "http://loinc.org",
+                      code: "104640-8",
+                      display: "Time above range, high in Reporting Period Interstitial fluid by calculation",
+                    },
+                  ],
+                },
+                valueQuantity: { value: m.highPctTenths / 10, unit: "%", system: "http://unitsofmeasure.org", code: "%" },
+              },
+              {
+                code: {
+                  coding: [
+                    {
+                      system: "http://loinc.org",
+                      code: "104639-0",
+                      display: "Time above range, very high in Reporting Period Interstitial fluid by calculation",
+                    },
+                  ],
+                },
+                valueQuantity: { value: m.veryHighPctTenths / 10, unit: "%", system: "http://unitsofmeasure.org", code: "%" },
+              },
+            ],
+          },
+        },
+        {
+          fullUrl: `resource:${baseIdx + 3}`,
+          resource: {
+            resourceType: "Observation",
+            id: "gmi",
+            meta: { profile: [SHC2_CGM_PROFILES.gmi] },
+            status: "final",
+            category: labCat,
+            code: {
+              coding: [{ system: "http://loinc.org", code: "97506-0", display: "Glucose management indicator" }],
+            },
+            subject: { reference: patRef },
+            effectivePeriod: period,
+            valueQuantity: { value: m.gmiPctTenths / 10, unit: "%", system: "http://unitsofmeasure.org", code: "%" },
+          },
+        },
+        {
+          fullUrl: `resource:${baseIdx + 4}`,
+          resource: {
+            resourceType: "Observation",
+            id: "cv",
+            meta: { profile: [SHC2_CGM_PROFILES.cv] },
+            status: "final",
+            category: labCat,
+            code: {
+              coding: [
+                {
+                  system: "http://loinc.org",
+                  code: "104638-2",
+                  display: "Glucose standard deviation/Glucose mean in Reporting Period Interstitial fluid by calculation",
+                },
+              ],
+            },
+            subject: { reference: patRef },
+            effectivePeriod: period,
+            valueQuantity: { value: m.cvPctTenths / 10, unit: "%", system: "http://unitsofmeasure.org", code: "%" },
+          },
+        },
+        {
+          fullUrl: `resource:${baseIdx + 5}`,
+          resource: {
+            resourceType: "Observation",
+            id: "days-of-wear",
+            meta: { profile: [SHC2_CGM_PROFILES.daysOfWear] },
+            status: "final",
+            category: labCat,
+            code: {
+              coding: [
+                {
+                  system: "http://loinc.org",
+                  code: "104636-6",
+                  display: "Days continuous glucose monitor device worn [#] Reporting Period Estimated",
+                },
+              ],
+            },
+            subject: { reference: patRef },
+            effectivePeriod: period,
+            valueQuantity: { value: m.daysOfWear, unit: "days", system: "http://unitsofmeasure.org", code: "d" },
+          },
+        },
+        {
+          fullUrl: `resource:${baseIdx + 6}`,
+          resource: {
+            resourceType: "Observation",
+            id: "sensor-active-percentage",
+            meta: { profile: [SHC2_CGM_PROFILES.sensorActivePercentage] },
+            status: "final",
+            category: labCat,
+            code: {
+              coding: [
+                {
+                  system: "http://loinc.org",
+                  code: "104637-4",
+                  display: "Percentage of time continuous glucose monitor device worn Reporting Period Calculated",
+                },
+              ],
+            },
+            subject: { reference: patRef },
+            effectivePeriod: period,
+            valueQuantity: {
+              value: m.sensorActivePctTenths / 10,
+              unit: "%",
+              system: "http://unitsofmeasure.org",
+              code: "%",
+            },
+          },
+        },
+      ];
+      next.bundle.entry = [...primaryNonReadings, ...summaryEntries];
+      return {
+        model: next,
+        changed: true,
+        receipt: `Collapsed ${readings.length} raw glucose readings to ATTD 7-metric summary-only AGP (${m.daysOfWear}d, mean ${(m.meanMgDlTenths / 10).toFixed(1)} mg/dL, TIR ${(m.targetPctTenths / 10).toFixed(1)}%)`,
       };
     },
   },

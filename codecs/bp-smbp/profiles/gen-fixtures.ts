@@ -18,6 +18,7 @@ const P_BUNDLE = "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp
 const P_PATIENT = "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-patient";
 const P_DEVICE = "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-device";
 const P_GOAL = "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-goal";
+const P_AVERAGE = "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-average";
 const P_READING = "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-reading";
 const P_HR = "https://lab.smarthealth.cards/StructureDefinition/shc2-bp-smbp-heart-rate";
 
@@ -481,6 +482,98 @@ const posStandaloneHrUrnUuid = {
   ],
 };
 
+// 4. Positive summary-only fixture (0 raw readings, primary CardX AverageSMBP + Device + Goal, canonicalized via bp-smbp.wasm)
+const summaryOnlyInput: Shc2BpSmbpCardContents = {
+  bundle: {
+    resourceType: "Bundle",
+    meta: { profile: [P_BUNDLE] },
+    type: "collection",
+    entry: [
+      clone(comprehensiveInput.bundle.entry[0]!),
+      clone(comprehensiveInput.bundle.entry[1]!),
+      clone(comprehensiveInput.bundle.entry[2]!),
+      {
+        fullUrl: "resource:3",
+        resource: {
+          resourceType: "Observation",
+          id: "bp-average-overall",
+          meta: { profile: [P_AVERAGE] },
+          extension: [
+            {
+              url: "http://hl7.org/fhir/uv/cardx-htn-mng/StructureDefinition/NumberOfMeasurementsExt",
+              valueInteger: 28,
+            },
+          ],
+          status: "final",
+          category: VITAL_SIGNS,
+          code: {
+            coding: [
+              {
+                system: "http://loinc.org",
+                code: "96607-7",
+                display: "Blood pressure panel mean systolic and mean diastolic",
+              },
+            ],
+            text: "Overall Average Blood Pressure",
+          },
+          subject: { reference: "resource:0" },
+          effectivePeriod: {
+            start: "2026-03-20T07:15:00-05:00",
+            end: "2026-04-02T19:30:00-05:00",
+          },
+          issued: "2026-04-02T19:30:00-05:00",
+          performer: [{ reference: "resource:0" }],
+          interpretation: [
+            {
+              coding: [
+                {
+                  system: "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  code: "H",
+                  display: "High",
+                },
+              ],
+              text: "Stage 1 Hypertension",
+            },
+          ],
+          device: { reference: "resource:1" },
+          component: [
+            {
+              code: {
+                coding: [
+                  { system: "http://loinc.org", code: "8480-6", display: "Systolic blood pressure" },
+                  { system: "http://loinc.org", code: "96608-5", display: "Systolic blood pressure mean" },
+                ],
+              },
+              valueQuantity: { value: 134, unit: "mmHg", system: "http://unitsofmeasure.org", code: "mm[Hg]" },
+            },
+            {
+              code: {
+                coding: [
+                  { system: "http://loinc.org", code: "8462-4", display: "Diastolic blood pressure" },
+                  { system: "http://loinc.org", code: "96609-3", display: "Diastolic blood pressure mean" },
+                ],
+              },
+              valueQuantity: { value: 84, unit: "mmHg", system: "http://unitsofmeasure.org", code: "mm[Hg]" },
+            },
+            {
+              code: {
+                coding: [{ system: "http://loinc.org", code: "8867-4", display: "Heart rate" }],
+              },
+              valueQuantity: { value: 71, unit: "/min", system: "http://unitsofmeasure.org", code: "/min" },
+            },
+          ],
+        },
+      },
+    ],
+  },
+};
+
+const sumEnc = await callCodecExport(wasmMod, "shc_encode", JSON.stringify(summaryOnlyInput));
+if (sumEnc.status !== 0) throw new Error(`shc_encode(summaryOnly) failed: ${sumEnc.text}`);
+const sumDec = await callCodecExport(wasmMod, "shc_decode", sumEnc.bytes);
+if (sumDec.status !== 0) throw new Error(`shc_decode(summaryOnly) failed: ${sumDec.text}`);
+const posSummaryOnly = (JSON.parse(sumDec.text) as { bundle: Shc2BpSmbpBundle }).bundle as Record<string, any>;
+
 // Clean & write positive fixtures
 rmSync(POS_DIR, { recursive: true, force: true });
 rmSync(NEG_DIR, { recursive: true, force: true });
@@ -490,6 +583,7 @@ mkdirSync(NEG_DIR, { recursive: true });
 writeJson(join(POS_DIR, "pos-comprehensive-resource-n.json"), posComprehensive);
 writeJson(join(POS_DIR, "pos-minimal-urn-uuid.json"), posMinimalUrnUuid);
 writeJson(join(POS_DIR, "pos-standalone-hr-urn-uuid.json"), posStandaloneHrUrnUuid);
+writeJson(join(POS_DIR, "pos-summary-only.json"), posSummaryOnly);
 
 // Build 10 targeted negative mutations from posComprehensive
 function firstReadingEntry(bundle: any): any {
@@ -603,4 +697,4 @@ function firstReadingEntry(bundle: any): any {
   writeJson(join(NEG_DIR, "neg-goal-cancelled.json"), b);
 }
 
-console.log("Generated 3 positive and 10 negative bp-smbp profile fixtures.");
+console.log("Generated 4 positive and 10 negative bp-smbp profile fixtures.");
