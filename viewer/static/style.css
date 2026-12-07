@@ -748,6 +748,12 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
   border-color: var(--brand);
   color: #fff;
   font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  padding: 0.2rem 0.65rem;
+  border-radius: var(--radius-sm);
+  line-height: 1.35;
 }
 .shl-badge-untrusted {
   background: #c53030;
