@@ -67,6 +67,7 @@ import {
   isViewingLoud,
   pluginTabsHtml,
   shlinkPanelHtml,
+  subsettedBannerHtml,
   trustBannerHtml,
   type ActiveRecordState,
 } from "./trust-ui.ts";
@@ -356,7 +357,10 @@ function renderActive(focusResult: boolean, restoreY: number | null): void {
       : "";
     const composeButton = `<button type="button" class="button small" id="pivot-compose" aria-label="Open in Compose (sign or link)">Compose →</button>`;
     const tabsHtml = pluginTabsHtml(matches, chosen.id);
-    const injectedAfterHeader = `${trustHtml}${shlHtml}${tabsHtml}`;
+    const subsettedHtml = view.html.includes('id="reduced-note"')
+      ? ""
+      : subsettedBannerHtml(activeBundle, { hasLinkedRecord: Boolean(record.shlink) && !isRemote });
+    const injectedAfterHeader = `${trustHtml}${shlHtml}${subsettedHtml}${tabsHtml}`;
     const bodyHtml = view.html.includes("</header>")
       ? view.html.replace(
           "</header>",

@@ -720,6 +720,28 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
 }
 .shl-error p { margin: 0; }
 
+.subsetted-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: 0.6rem 0.9rem;
+  border: 1px solid #d97706;
+  border-left: 5px solid #d97706;
+  border-radius: var(--radius-md);
+  background: #fffbeb;
+  color: #78350f;
+  font-size: var(--fs-sm);
+}
+.subsetted-pill {
+  background: #b45309;
+  border-color: #b45309;
+  color: #fff;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
 .shl-toggle-bar {
   display: flex;
   flex-wrap: wrap;

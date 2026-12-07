@@ -31,6 +31,7 @@ import {
   resolvePlugins,
   scoreCycleLog,
 } from "../src/renderers.ts";
+import { isSubsettedBundle, subsettedBannerHtml } from "../src/trust-ui.ts";
 import {
   ALL_DOMAIN_PLUGINS,
   adiPolstPlugin,
@@ -2353,7 +2354,18 @@ describe("Unified ViewerPlugin contract, shared helpers & head CSS mounting", ()
       bundleBytes: 1200,
       qrVersion: 25,
     });
-    expect(out.html).toContain('class="ips-subset-note"');
+    // SUBSETTED notice lives generically in the viewer shell (not per-plugin in ips-summary)
+    expect(out.html).not.toContain('class="ips-subset-note"');
+    expect(isSubsettedBundle(bundle)).toBe(true);
+    const linkedSub = subsettedBannerHtml(bundle, { hasLinkedRecord: true });
+    expect(linkedSub).toContain('class="subsetted-banner"');
+    expect(linkedSub).toContain("SUBSETTED");
+    expect(linkedSub).toContain("some entries or details from the source record may have been omitted or summarized");
+    expect(linkedSub).toContain("linked record above");
+    const standaloneSub = subsettedBannerHtml(bundle, { hasLinkedRecord: false });
+    expect(standaloneSub).toContain("Check the source EHR for the complete record.");
+    expect(standaloneSub).not.toContain("linked record");
+    expect(subsettedBannerHtml({ resourceType: "Bundle", type: "collection", entry: [] })).toBe("");
     expect(out.html).toContain('class="ips-deny-strip"');
     expect(out.html).toContain("⊘ DENY");
     expect(out.html).toContain("✓ PERMIT");

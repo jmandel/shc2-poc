@@ -42,6 +42,32 @@ export function activeLinkedFile(resolved: ResolvedShlinkResult | null): Resolve
   return resolved.resolvedFiles[resolved.activeIndex] ?? resolved.resolvedFiles[0] ?? null;
 }
 
+const SUBSETTED_SYSTEM = "http://terminology.hl7.org/CodeSystem/v3-ObservationValue";
+
+/** Returns true when a FHIR Bundle carries the standard `SUBSETTED` meta.tag. */
+export function isSubsettedBundle(bundle: any): boolean {
+  const tags = bundle?.meta?.tag;
+  if (!Array.isArray(tags)) return false;
+  return tags.some(
+    (t: any) => t?.code === "SUBSETTED" && (!t?.system || t.system === SUBSETTED_SYSTEM),
+  );
+}
+
+/**
+ * Generic viewer-shell notice rendered for any FHIR Bundle carrying `Bundle.meta.tag = SUBSETTED`
+ * (works uniformly across all clinical plugins, generic FHIR view, and pasted Bundles).
+ */
+export function subsettedBannerHtml(bundle: any, opts: { hasLinkedRecord?: boolean } = {}): string {
+  if (!isSubsettedBundle(bundle)) return "";
+  const followUp = opts.hasLinkedRecord
+    ? " Use the linked record above or the source EHR for the complete record."
+    : " Check the source EHR for the complete record.";
+  return `<div class="subsetted-banner" role="status">
+  <span class="tag subsetted-pill">SUBSETTED</span>
+  <span>This Bundle is marked <code>SUBSETTED</code>: some entries or details from the source record may have been omitted or summarized.${followUp}</span>
+</div>`;
+}
+
 export function isViewingLoud(state: ActiveRecordState): boolean {
   if (state.record.auth.loud) return true;
   if (state.viewMode === "remote") {

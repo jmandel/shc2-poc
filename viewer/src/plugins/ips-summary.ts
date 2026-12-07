@@ -157,7 +157,6 @@ interface EmptySectionReason {
 interface IpsModel {
   title: string;
   date: string;
-  subsetted: boolean;
   patient: {
     name: string;
     birthDate: string;
@@ -733,14 +732,9 @@ function parseBundle(bundle: any): IpsModel {
     }
   }
 
-  const subsetted = (Array.isArray(bundle?.meta?.tag) ? bundle.meta.tag : []).some(
-    (t: any) => t?.code === "SUBSETTED" && (!t?.system || t.system === "http://terminology.hl7.org/CodeSystem/v3-ObservationValue"),
-  );
-
   return {
     title: String(comp?.title ?? "International Patient Summary"),
     date: String(comp?.date ?? bundle?.timestamp ?? "").slice(0, 10),
-    subsetted,
     patient: {
       name: pat ? formatPersonName(pat) : "",
       birthDate: pat?.birthDate ? String(pat.birthDate) : "",
@@ -796,13 +790,6 @@ function renderSafetyStrip(m: IpsModel): string {
   </div>` : ""}
 </div>`;
 
-  const subsettedBanner = m.subsetted
-    ? `<div class="ips-subset-note" role="status">
-  <span class="ips-subset-pill">SUBSETTED</span>
-  <span>This Bundle is marked <code>SUBSETTED</code>: some entries or details from the source record may have been omitted or summarized. Check the linked record (if attached) or source EHR for the complete record.</span>
-</div>`
-    : "";
-
   const denyConsents = m.consents.filter((c) => c.provisionType === "deny");
   const denyBanner = denyConsents.length
     ? `<div class="ips-deny-strip" role="note">
@@ -850,7 +837,7 @@ function renderSafetyStrip(m: IpsModel): string {
 </div>`;
   }
 
-  return `${patientCard}${subsettedBanner}${allergyBanner}${denyBanner}`;
+  return `${patientCard}${allergyBanner}${denyBanner}`;
 }
 
 function renderAllergiesSection(m: IpsModel): string {
@@ -1195,8 +1182,6 @@ function renderAlertsSection(m: IpsModel): string {
 const CSS = `
 .ips-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--bg-alt); margin: var(--space-3) 0; }
 .ips-photo { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 2px solid var(--border-strong); flex: 0 0 auto; }
-.ips-subset-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border: 1px solid #d97706; border-left: 5px solid #d97706; border-radius: var(--radius-md); background: #fffbeb; color: #78350f; font-size: var(--fs-sm); margin: var(--space-2) 0; }
-.ips-subset-pill { display: inline-block; padding: 1px 8px; border-radius: var(--radius-pill); background: #b45309; color: #fff; font-size: var(--fs-xs); font-weight: 800; letter-spacing: 0.04em; }
 .ips-deny-strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border: 1px solid #dc2626; border-left: 5px solid #991b1b; border-radius: var(--radius-md); background: #fef2f2; color: #7f1d1d; font-size: var(--fs-sm); margin: var(--space-2) 0; }
 .ips-deny-pill { display: inline-block; padding: 1px 8px; border-radius: var(--radius-pill); background: #991b1b; color: #fff; font-size: var(--fs-xs); font-weight: 800; }
 .ips-chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 4px; }
