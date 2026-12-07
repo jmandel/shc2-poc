@@ -7,6 +7,7 @@ import {
   buildBundleRefMap,
   checkPatientSafetyFields,
   checkResourceNarrative,
+  checkSafetyExtensions,
   CLINICAL_SUBJECT_RESOURCE_TYPES,
   codeableConceptLabel,
   extractCodeableConcept,
@@ -83,6 +84,7 @@ const CS_ORG_TYPE = "http://terminology.hl7.org/CodeSystem/organization-type";
 const CS_C4DIC_ID_TYPE = "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICIdentifierType";
 const CS_C4DIC_CONTACT_TYPE = "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS";
 const CS_C4DIC_COPAY_TYPE = "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS";
+const CS_C4DIC_COPAY_TYPE_THO = "http://terminology.hl7.org/CodeSystem/C4DICExtendedCopayTypeCS";
 const CS_USDF_DRUG_TIER =
   "http://hl7.org/fhir/us/davinci-drug-formulary/CodeSystem/usdf-DrugTierCS-TEMPORARY-TRIAL-USE";
 const CS_CONTACT_ENTITY = "http://terminology.hl7.org/CodeSystem/contactentity-type";
@@ -248,6 +250,21 @@ const C4DIC_EXTENDED_COPAY_MAP: Record<string, { benefit: number; network: Netwo
   FamOutMax: { benefit: 13, network: "out-of-network" },
 };
 
+const C4DIC_EXTENDED_CUSTOM_META: Record<
+  string,
+  { network: NetworkTier; isLimitLike: boolean; display: string }
+> = {
+  IndRxInDed: { network: "in-network", isLimitLike: true, display: "Individual Pharmacy In Network Deductible" },
+  IndRxOutDed: { network: "out-of-network", isLimitLike: true, display: "Individual Pharmacy Out of Network Deductible" },
+  FamRxInDed: { network: "in-network", isLimitLike: true, display: "Family Pharmacy In Network Deductible" },
+  FamRxOutDed: { network: "out-of-network", isLimitLike: true, display: "Family Pharmacy Out of Network Deductible" },
+  IndRxInMax: { network: "in-network", isLimitLike: true, display: "Individual Pharmacy In Network Out of Pocket Maximum" },
+  IndRxOutMax: { network: "out-of-network", isLimitLike: true, display: "Individual Pharmacy Out of Network Out of Pocket Maximum" },
+  FamRxInMax: { network: "in-network", isLimitLike: true, display: "Family Pharmacy In Network Out of Pocket Maximum" },
+  FamRxOutMax: { network: "out-of-network", isLimitLike: true, display: "Family Pharmacy Out of Network Out of Pocket Maximum" },
+  rx: { network: "in-network", isLimitLike: false, display: "Prescription" },
+};
+
 const COPAY_TYPE_TO_BENEFIT: Record<string, number> = {
   gpvisit: 0,
   spvisit: 1,
@@ -262,7 +279,7 @@ const DRUG_TIER_TO_BENEFIT: Record<string, number> = {
   specialty: 7,
 };
 
-type CostKind = "copay" | "coinsurance" | "amount" | "no-charge" | "deductible-then-coinsurance";
+type CostKind = "copay" | "coinsurance" | "amount" | "no-charge" | "deductible-then-coinsurance" | "text";
 
 const COST_KIND_DISPLAY: Record<CostKind, string> = {
   copay: "Copay",
@@ -270,6 +287,7 @@ const COST_KIND_DISPLAY: Record<CostKind, string> = {
   amount: "Amount",
   "no-charge": "No Charge",
   "deductible-then-coinsurance": "Deductible then Coinsurance",
+  text: "Text",
 };
 
 const NETWORK_ORDER: Record<NetworkTier, number> = {
@@ -361,6 +379,9 @@ function formatDollarText(cents: number): string {
 }
 
 function formatC4dicCostString(e: NormalizedCostEntry): string {
+  if (e.kind === "text") {
+    return e.note ?? "";
+  }
   let base: string;
   switch (e.kind) {
     case "copay":
@@ -613,11 +634,14 @@ function classifyPlanType(raw: unknown): {
   return { customCc: cc };
 }
 
-function classifyBenefitCc(raw: unknown): {
+function classifyBenefitCc(
+  raw: unknown,
+  strict = false,
+): {
   benefit?: number;
   benefitCc?: Shc2InsuranceCardCodeableConcept;
   c4dicNet?: NetworkTier;
-  unsupportedC4dicCode?: string;
+  isLimitLike?: boolean;
   error?: string;
 } {
   const cc = cleanCardCodeableConcept(raw);
@@ -627,6 +651,8 @@ function classifyBenefitCc(raw: unknown): {
   let shc2Benefit: number | undefined;
   let c4dicBenefit: number | undefined;
   let c4dicNet: NetworkTier | undefined;
+  let customC4dicNet: NetworkTier | undefined;
+  let customIsLimitLike = false;
 
   for (const c of codings) {
     if (c.system === CS_BENEFIT_TYPE && c.code) {
@@ -634,16 +660,21 @@ function classifyBenefitCc(raw: unknown): {
       if (!spec) return { error: `Unsupported shc2-insurance-benefit-type code "${c.code}"` };
       if (shc2Benefit !== undefined) return { error: "Duplicate shc2-insurance-benefit-type coding" };
       shc2Benefit = spec.idx;
-    } else if (c.system === CS_C4DIC_COPAY_TYPE && c.code) {
+    } else if (
+      (c.system === CS_C4DIC_COPAY_TYPE || (!strict && c.system === CS_C4DIC_COPAY_TYPE_THO)) &&
+      c.code
+    ) {
       const hit = C4DIC_EXTENDED_COPAY_MAP[c.code];
-      if (!hit) {
-        return {
-          unsupportedC4dicCode: c.code,
-          error: `Unsupported C4DICExtendedCopayTypeCS code "${c.code}" (insurance-card codec only supports IndInDed/IndOutDed/FamInDed/FamOutDed/IndInMax/IndOutMax/FamInMax/FamOutMax)`,
-        };
+      if (hit) {
+        c4dicBenefit = hit.benefit;
+        c4dicNet = hit.network;
+      } else {
+        const meta = C4DIC_EXTENDED_CUSTOM_META[c.code];
+        if (meta) {
+          customC4dicNet = meta.network;
+          customIsLimitLike = meta.isLimitLike;
+        }
       }
-      c4dicBenefit = hit.benefit;
-      c4dicNet = hit.network;
     }
   }
 
@@ -669,7 +700,24 @@ function classifyBenefitCc(raw: unknown): {
     }
   }
 
-  return { benefit: BENEFIT_CUSTOM, benefitCc: cc };
+  // Normalize C4DIC 2.0-ballot THO URI to C4DIC 1.1.0 URI in non-strict mode so decoded bundles
+  // validate cleanly against hl7.fhir.us.insurance-card#1.1.0.
+  const normalizedCc: Shc2InsuranceCardCodeableConcept =
+    !strict && cc.coding?.some((c) => c.system === CS_C4DIC_COPAY_TYPE_THO)
+      ? {
+          ...cc,
+          coding: cc.coding.map((c) =>
+            c.system === CS_C4DIC_COPAY_TYPE_THO ? { ...c, system: CS_C4DIC_COPAY_TYPE } : c,
+          ),
+        }
+      : cc;
+
+  return {
+    benefit: BENEFIT_CUSTOM,
+    benefitCc: normalizedCc,
+    ...(customC4dicNet ? { c4dicNet: customC4dicNet } : {}),
+    ...(customIsLimitLike ? { isLimitLike: true } : {}),
+  };
 }
 
 function parseGeneralCostComment(comment: string): { network: NetworkTier; note?: string } | undefined {
@@ -1248,6 +1296,12 @@ export function fromBundle(
   if (!isFhirBundle(bundle) || !Array.isArray(bundle.entry)) {
     throw new Error("Input must be a FHIR R4 Bundle with an entry array");
   }
+
+  // Fail-closed safety gate: refuse any unrepresented modifierExtension or safety-critical extension.
+  checkSafetyExtensions(bundle, {
+    codecName: "insurance-card",
+    supportedExtensionUrls: [EXT_C4DIC_ADDL_CARD_INFO, EXT_C4DIC_COST_STRING],
+  });
 
   const strict = opts?.strict === true || declaresClosedInsuranceProfile(bundle);
   const clinicalUnmapped: FromBundleUnmappedItem[] = [];
@@ -2451,13 +2505,12 @@ export function fromBundle(
     }
   }
 
-  // Enforce complete pharmacy routing tuple (rxbin + rxpcn + rxgroup)
-  const hasCompleteRx = Boolean(rxBin && rxPcn && rxGroup);
+  // Enforce pharmacy routing minimum tuple (rxbin + rxpcn; rxgroup and rxid are optional)
+  const hasCompleteRx = Boolean(rxBin && rxPcn);
   if (!hasCompleteRx && rxClassIndices.length > 0) {
     const missing = [
       !rxBin ? "rxbin" : null,
       !rxPcn ? "rxpcn" : null,
-      !rxGroup ? "rxgroup" : null,
     ]
       .filter(Boolean)
       .join(", ");
@@ -2466,7 +2519,7 @@ export function fromBundle(
         entryIndex: primaryCov.entryIndex,
         resourceType: "Coverage",
         path: `class[${item.idx}]`,
-        reason: `Incomplete pharmacy routing set (missing ${missing}; closed profile requires rxbin, rxpcn, and rxgroup together)`,
+        reason: `Incomplete pharmacy routing set (missing ${missing}; closed profile requires rxbin and rxpcn together)`,
         summary: `${item.slice}=${item.value}`,
       });
     }
@@ -2583,7 +2636,7 @@ export function fromBundle(
             structuralIgnored,
             strict,
           );
-          const ben = classifyBenefitCc(gc.type);
+          const ben = classifyBenefitCc(gc.type, strict);
           if (ben.error || ben.benefit === undefined || !isPlanLimitBenefit(ben.benefit)) {
             clinicalUnmapped.push({
               entryIndex: primaryPlanEntry.entryIndex,
@@ -2656,7 +2709,7 @@ export function fromBundle(
               structuralIgnored,
               strict,
             );
-            const ben = classifyBenefitCc(bn.type);
+            const ben = classifyBenefitCc(bn.type, strict);
             if (ben.error || ben.benefit === undefined || isPlanLimitBenefit(ben.benefit)) {
               clinicalUnmapped.push({
                 entryIndex: primaryPlanEntry.entryIndex,
@@ -2722,7 +2775,18 @@ export function fromBundle(
               }
 
               let parsedVal: number | undefined;
-              if (isRecord(cn.value)) {
+              if (kind === "text") {
+                if (!note || cn.value !== undefined) {
+                  clinicalUnmapped.push({
+                    entryIndex: primaryPlanEntry.entryIndex,
+                    resourceType: "InsurancePlan",
+                    path: `plan[0].specificCost[${sci}].benefit[${bi}].cost[${ci}]`,
+                    reason: 'Cost kind "text" requires qualifiers[0].text and must omit value',
+                  });
+                  continue;
+                }
+                parsedVal = 0;
+              } else if (isRecord(cn.value)) {
                 if (kind === "copay" && cn.value.code === "USD" && cn.value.system === CS_ISO_4217) {
                   parsedVal = parseUsdCentsNumber(cn.value.value, MAX_COPAY_CENTS);
                 } else if (kind === "amount" && cn.value.code === "USD" && cn.value.system === CS_ISO_4217) {
@@ -2770,7 +2834,7 @@ export function fromBundle(
         if (isPlanLimitBenefit(ce.benefit) && ce.value === 0) {
           const matchingNoCharge = rawCtb.some((item) => {
             if (!isRecord(item)) return false;
-            const b = classifyBenefitCc(item.type);
+            const b = classifyBenefitCc(item.type, strict);
             if (b.benefit !== ce.benefit) return false;
             if (b.c4dicNet && b.c4dicNet !== ce.network) return false;
             const vm = item.valueMoney;
@@ -2796,8 +2860,10 @@ export function fromBundle(
         });
       }
     }
-  } else if (rawCtb.length > 0) {
-    // Upstream C4DIC Coverage with costToBeneficiary[] and NO InsurancePlan — project & synthesize matching InsurancePlan!
+  }
+
+  if ((!primaryPlanEntry || (!strict && costEntries.length === 0)) && rawCtb.length > 0) {
+    // Upstream C4DIC Coverage with costToBeneficiary[] (and no closed-profile InsurancePlan cost schedule) — project & synthesize matching InsurancePlan!
     for (let i = 0; i < rawCtb.length; i++) {
       const item = rawCtb[i];
       if (!isRecord(item)) continue;
@@ -2811,33 +2877,34 @@ export function fromBundle(
         structuralIgnored,
         strict,
       );
-      const ben = classifyBenefitCc(item.type);
+      const ben = classifyBenefitCc(item.type, strict);
       if (ben.error || ben.benefit === undefined) {
         clinicalUnmapped.push({
           entryIndex: primaryCov.entryIndex,
           resourceType: "Coverage",
           path: `costToBeneficiary[${i}]`,
           reason: ben.error ?? "Unsupported Coverage.costToBeneficiary.type",
-          summary: codeableConceptLabel(item.type) ?? ben.unsupportedC4dicCode,
+          summary: codeableConceptLabel(item.type),
         });
         continue;
       }
 
       const network: NetworkTier = ben.c4dicNet ?? "in-network";
       const isLimit = isPlanLimitBenefit(ben.benefit);
+      const isAmountLike = isLimit || ben.isLimitLike === true;
       let entry: NormalizedCostEntry | undefined;
 
       if (isRecord(item.valueMoney)) {
         const vm = item.valueMoney;
         if (typeof vm.value === "number" && vm.currency === "USD") {
-          const maxC = isLimit ? MAX_AMOUNT_CENTS : MAX_COPAY_CENTS;
+          const maxC = isAmountLike ? MAX_AMOUNT_CENTS : MAX_COPAY_CENTS;
           const cents = parseUsdCentsNumber(vm.value, maxC);
           if (cents !== undefined) {
             entry = {
               benefit: ben.benefit,
               ...(ben.benefitCc ? { benefitCc: ben.benefitCc } : {}),
               network,
-              kind: isLimit ? "amount" : "copay",
+              kind: isAmountLike ? "amount" : "copay",
               value: cents,
             };
           }
@@ -2855,12 +2922,34 @@ export function fromBundle(
                 value: parsed.value,
                 ...(parsed.note ? { note: parsed.note } : {}),
               };
+            } else if (!isLimit) {
+              const cleaned = sanitizeText(vs, { maxBytes: MAX_COST_NOTE_LEN, stripControlChars: true });
+              if (cleaned) {
+                const collapsed = vs.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+                if (utf8ByteLength(collapsed) > MAX_COST_NOTE_LEN) {
+                  clinicalUnmapped.push({
+                    entryIndex: primaryCov.entryIndex,
+                    resourceType: "Coverage",
+                    path: `costToBeneficiary[${i}].valueMoney`,
+                    reason: `C4DIC BeneficiaryCostString truncated from ${utf8ByteLength(collapsed)} to ${MAX_COST_NOTE_LEN} UTF-8 bytes`,
+                    summary: collapsed,
+                  });
+                }
+                entry = {
+                  benefit: ben.benefit,
+                  ...(ben.benefitCc ? { benefitCc: ben.benefitCc } : {}),
+                  network,
+                  kind: "text",
+                  value: 0,
+                  note: cleaned,
+                };
+              }
             } else {
               clinicalUnmapped.push({
                 entryIndex: primaryCov.entryIndex,
                 resourceType: "Coverage",
                 path: `costToBeneficiary[${i}].valueMoney`,
-                reason: `Free-form C4DIC BeneficiaryCostString "${vs}" cannot be mapped into structured 5-kind cost-sharing schedule`,
+                reason: `Free-form C4DIC BeneficiaryCostString "${vs}" cannot be mapped into generalCost USD plan-limit amount`,
                 summary: `${codeableConceptLabel(item.type) ?? "benefit"}: ${vs}`,
               });
               continue;
@@ -3075,7 +3164,7 @@ export function fromBundle(
       value: planName!,
     },
   ];
-  if (rxBin && rxPcn && rxGroup) {
+  if (rxBin && rxPcn) {
     covClasses.push({
       type: { coding: [{ system: CS_COV_CLASS, code: "rxbin", display: "RX BIN" }] },
       value: rxBin,
@@ -3085,10 +3174,12 @@ export function fromBundle(
       type: { coding: [{ system: CS_COV_CLASS, code: "rxpcn", display: "RX PCN" }] },
       value: rxPcn,
     });
-    covClasses.push({
-      type: { coding: [{ system: CS_COV_CLASS, code: "rxgroup", display: "RX Group" }] },
-      value: rxGroup,
-    });
+    if (rxGroup) {
+      covClasses.push({
+        type: { coding: [{ system: CS_COV_CLASS, code: "rxgroup", display: "RX Group" }] },
+        value: rxGroup,
+      });
+    }
     if (rxId) {
       covClasses.push({
         type: { coding: [{ system: CS_COV_CLASS, code: "rxid", display: "RX Id" }] },
@@ -3231,15 +3322,19 @@ export function fromBundle(
               coding: [{ system: CS_APPLICABILITY, code: ce.network, display: NETWORK_DISPLAY[ce.network] }],
             },
             ...(ce.note ? { qualifiers: [{ text: ce.note }] } : {}),
-            value:
-              ce.kind === "coinsurance" || ce.kind === "deductible-then-coinsurance"
-                ? { value: ce.value, unit: "%", system: CS_UCUM, code: "%" }
-                : {
-                    value: ce.kind === "no-charge" ? 0 : dollarsFromCents(ce.value),
-                    unit: "USD",
-                    system: CS_ISO_4217,
-                    code: "USD",
-                  },
+            ...(ce.kind !== "text"
+              ? {
+                  value:
+                    ce.kind === "coinsurance" || ce.kind === "deductible-then-coinsurance"
+                      ? { value: ce.value, unit: "%", system: CS_UCUM, code: "%" }
+                      : {
+                          value: ce.kind === "no-charge" ? 0 : dollarsFromCents(ce.value),
+                          unit: "USD",
+                          system: CS_ISO_4217,
+                          code: "USD",
+                        },
+                }
+              : {}),
           })),
         });
       }

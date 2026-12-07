@@ -23,11 +23,12 @@ Every decoded resource declares its closed derivative `meta.profile` URL (`https
 | 2 *(opt.)* | `Practitioner` | `shc2-oncology-mcode-practitioner` | `Practitioner` | No |
 | 3 *(opt.)* | `Organization` | `shc2-oncology-mcode-organization` | `Organization` | No |
 | 4 | `Condition` (`primaryIdx`) | `shc2-oncology-mcode-primary-cancer-condition` | `mcode-primary-cancer-condition` | No |
-| 5 *(opt.)* | `Observation` | `shc2-oncology-mcode-tnm-stage-group` | `mcode-tnm-stage-group` | No |
+| 5 *(opt.)* | `Observation` | `shc2-oncology-mcode-tnm-stage-group` OR `shc2-oncology-mcode-cancer-stage` | `mcode-tnm-stage-group` / `mcode-cancer-stage` | No |
 | 5a *(opt.)* | `Observation` | `shc2-oncology-mcode-tnm-primary-tumor` | `mcode-tnm-primary-tumor-category` | No |
 | 5b *(opt.)* | `Observation` | `shc2-oncology-mcode-tnm-regional-nodes` | `mcode-tnm-regional-nodes-category` | No |
 | 5c *(opt.)* | `Observation` | `shc2-oncology-mcode-tnm-distant-metastases` | `mcode-tnm-distant-metastases-category` | No |
 | 6 *(0..8)* | `Condition` | `shc2-oncology-mcode-secondary-cancer-condition` | `mcode-secondary-cancer-condition` | No |
+| 6b *(opt.)* | `Observation` | `shc2-oncology-mcode-cancer-disease-status` | `mcode-cancer-disease-status` | No |
 | 7 *(opt.)* | `Observation` | `shc2-oncology-mcode-ecog-performance-status` | `mcode-ecog-performance-status` | No |
 | 8 *(opt.)* | `Observation` | `shc2-oncology-mcode-karnofsky-performance-status` | `mcode-karnofsky-performance-status` | No |
 | 9 *(0..24)* | `Observation` | `shc2-oncology-mcode-genomic-variant` / `tumor-marker-test` | `mcode-genomic-variant` / `mcode-tumor-marker-test` | No |
@@ -48,23 +49,25 @@ Every decoded resource declares its closed derivative `meta.profile` URL (`https
 
 ### 3.2 Primary Cancer `Condition` (`primaryIdx`)
 
+- `extension`: optional `mcode-histology-morphology-behavior` (`0..1`, `valueCodeableConcept`, e.g. `SNOMED#82711006` *Infiltrating duct carcinoma*).
 - `clinicalStatus`: `http://terminology.hl7.org/CodeSystem/condition-clinical` (`active` | `recurrence` | `relapse` | `inactive` | `remission` | `resolved`).
 - `verificationStatus`: `confirmed`; `category`: `problem-list-item`.
 - `code`: Built-in site SNOMED CT + ICD-10-CM codings with histology/default text, or verbatim `CodeableConcept` escape (`1..=4` codings and/or `text`).
 - `bodySite`: Built-in SNOMED CT body structure or verbatim `CodeableConcept` escape, with optional `mcode-laterality-qualifier` extension bound to `mcode-laterality-qualifier-vs` (`7771000` Left, `24028007` Right, `51440002` Right and left, `399488007` Midline).
-- `onsetDateTime`: `diagnosisDate`; optional `recorder` -> `Practitioner`; optional `stage[0]` (`summary` + `assessment[0]` -> TNM Stage Group Observation).
+- `onsetDateTime`: `diagnosisDate`; optional `recorder` -> `Practitioner`; optional `stage[0]` (`summary` + `assessment[0]` -> TNM Stage Group OR non-TNM Cancer Stage Observation).
 
-### 3.3 TNM Stage Group & Category `Observation`s (`hasMember[]`)
+### 3.3 TNM Stage Group (`hasMember[]`) & Non-TNM Cancer Stage `Observation`s
 
 - **Stage Group (`mcode-tnm-stage-group`):** `status: "final"`, `code`: `SNOMED#399537006` (clinical) or `SNOMED#399588009` (pathologic), `subject: resource:0`, `focus[0]: resource:<primaryIdx>`, optional `effectiveDateTime`, `valueCodeableConcept` (AJCC SNOMED `descendent-of 1222592004` or verbatim `CodeableConcept`), `method` (`SNOMED#897275008` *American Joint Committee on Cancer, Cancer Staging Manual, 8th edition neoplasm staging system* or custom `CodeableConcept`), and `hasMember[]` referencing the individual T, N, and M category Observations. `Observation.component[]` is forbidden on TNM observations.
 - **Primary Tumor (`mcode-tnm-primary-tumor-category`):** `SNOMED#399504009` (clinical) or `384625004` (pathologic), `valueCodeableConcept` (`cT*`/`pT*` SNOMED or text), `method`.
 - **Regional Nodes (`mcode-tnm-regional-nodes-category`):** `SNOMED#399534004` (clinical) or `371494008` (pathologic), `valueCodeableConcept` (`cN*`/`pN*`), `method`.
 - **Distant Metastases (`mcode-tnm-distant-metastases-category`):** `SNOMED#399387003` (clinical) or `371497001` (pathologic), `valueCodeableConcept` (`cM*`/`pM*`), `method`.
+- **Non-TNM Cancer Stage (`mcode-cancer-stage`, mutually exclusive with TNM):** `status: "final"`, `category`: `observation-category#exam`, `code` (non-TNM staging code such as FIGO/Ann Arbor/Rai/Binet/ISS), `subject: resource:0`, `focus[0]: resource:<primaryIdx>`, optional `effectiveDateTime`, `valueCodeableConcept`, optional `method`.
 
-### 3.4 Secondary / Metastatic `Condition`s (`0..8`)
+### 3.4 Secondary / Metastatic `Condition`s (`0..8`) & Cancer Disease Status (`0..1`)
 
-- `extension`: `http://hl7.org/fhir/StructureDefinition/condition-related` pointing to `resource:<primaryIdx>`.
-- `code`: `SNOMED#128462008` (*Secondary malignant neoplastic disease*) + built-in secondary ICD-10-CM (`C78.x`/`C79.x`) when built-in; `bodySite[0]` with SNOMED CT body structure + site text.
+- **Secondary Cancer (`mcode-secondary-cancer-condition`):** `extension`: `http://hl7.org/fhir/StructureDefinition/condition-related` pointing to `resource:<primaryIdx>`; `clinicalStatus`: full `condition-clinical` ValueSet (`active` | `recurrence` | `relapse` | `inactive` | `remission` | `resolved`); `code`: `SNOMED#128462008` (*Metastatic malignant neoplasm*) + built-in secondary ICD-10-CM (`C78.x`/`C79.x`) when built-in; `bodySite[0]` with SNOMED CT body structure + site text.
+- **Cancer Disease Status (`mcode-cancer-disease-status`):** `status: "final"`, optional `0..4` `mcode-cancer-disease-status-evidence-type` extensions, `code`: `LOINC#97509-4` (*Cancer Disease Progression*), `subject: resource:0`, `focus[0]: resource:<primaryIdx>`, optional `effectiveDateTime`, `valueCodeableConcept` (`mcode-condition-status-trend-vs`: `SNOMED#268910001` improved, `359746009` stable, `271299001` worsened, `709137006` undetermined, or verbatim `CodeableConcept`).
 
 ### 3.5 Performance Status `Observation`s (ECOG & Karnofsky)
 
@@ -74,7 +77,7 @@ Every decoded resource declares its closed derivative `meta.profile` URL (`https
 ### 3.6 Genomic Variant vs Tumor Marker `Observation`s (`0..24` combined)
 
 - **Genomic Variant (`mcode-genomic-variant`):** `status: "final"`, `category`: `laboratory`, `code`: `LOINC#69548-6` (*Genetic variant assessment*) + `text: "<gene>"`, `focus[0]`: `resource:<primaryIdx>`, `valueCodeableConcept`: required `http://loinc.org/vs/LL1971-2` (`LA9633-4` Present, `LA9634-2` Absent, `LA11884-6` Indeterminate, `LA18198-4` No call) + optional status text, `component[gene-studied]` (`LOINC#48018-6`, `http://www.genenames.org` `HGNC:*`), optional `note[0].text` (variant/HGVS detail).
-- **Tumor Marker Test (`mcode-tumor-marker-test`):** `status: "final"`, `category`: `laboratory`, `code`: specific `mcode-tumor-marker-test-vs` LOINC (`85337-4` ER, `85339-0` PR, `48676-1` HER2, `85147-7` PD-L1, `81695-9` MSI, `94076-7` TMB, or custom `CodeableConcept`), `focus[0]`: `resource:<primaryIdx>`, `valueCodeableConcept` (verified LOINC/SNOMED/NCIt coding or verbatim `CodeableConcept`), optional `note[0].text`.
+- **Tumor Marker Test (`mcode-tumor-marker-test`):** `status: "final"`, `category`: `laboratory`, `code`: specific `mcode-tumor-marker-test-vs` LOINC (`85337-4` ER, `85339-0` PR, `48676-1` HER2, `85147-7` PD-L1, `81695-9` MSI, `94076-7` TMB, or custom `CodeableConcept`), `focus[0]`: `resource:<primaryIdx>`, `valueCodeableConcept` (verified LOINC/SNOMED/NCIt coding or verbatim `CodeableConcept`) **OR** exact-decimal `valueQuantity` (`Shc2OncologyMcodeQuantity`, e.g. Oncotype DX recurrence score, TMB mut/Mb, PSA), optional `interpretation[0]` (`CodeableConcept`), optional `note[0].text`.
 
 ### 3.7 Systemic Therapy `MedicationStatement` & Emergency Immunotherapy `Flag`
 

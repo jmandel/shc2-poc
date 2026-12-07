@@ -1294,7 +1294,7 @@ fn parse_fhir_procedure<M: Mem>(
         doc,
         node,
         "Procedure",
-        &["status", "code", "subject", "performedDateTime", "note"],
+        &["status", "code", "subject", "performedDateTime", "_performedDateTime", "note"],
     )?;
     resolve_patient_ref(doc, bundle, node, "subject", pat_idx)?;
     let status = match doc.req_str(node, "status", 24)? {
@@ -1309,7 +1309,22 @@ fn parse_fhir_procedure<M: Mem>(
     };
     let code_node = doc.get(node, "code").ok_or(malformed("Procedure.code is required"))?;
     let code = parse_fhir_cc(doc, code_node, m, pool, codings)?;
-    let performed_date_time = parse_req_date(doc, node, "performedDateTime", m, pool)?;
+    let mut performed_date_time = CompactDate::default();
+    let mut p_count = 0u8;
+    if let Some(pdt) = doc.opt_str(node, "performedDateTime", 64)? {
+        performed_date_time = parse_date_str(m, pool, pdt)?;
+        p_count += 1;
+    }
+    if let Some(dar_node) = doc.get(node, "_performedDateTime") {
+        check_dar_unknown_ext(doc, dar_node)?;
+        performed_date_time = CompactDate::default();
+        p_count += 1;
+    }
+    if p_count != 1 {
+        return Err(malformed(
+            "Procedure requires exactly one of performedDateTime or _performedDateTime (DAR unknown)",
+        ));
+    }
     let (has_note, note) = parse_opt_note(doc, node, m, pool)?;
     Ok(Procedure { code, performed_date_time, status, has_note, note })
 }
@@ -1393,6 +1408,7 @@ fn parse_fhir_consent<M: Mem>(
     codings: &mut Av<Coding>,
     provision_actions: &mut Av<CodeableConcept>,
     provision_purposes: &mut Av<Coding>,
+    provision_codes: &mut Av<CodeableConcept>,
 ) -> R<AdvanceDirective> {
     check_ips_resource(
         doc,
@@ -1454,20 +1470,26 @@ fn parse_fhir_consent<M: Mem>(
     };
 
     let mut has_provision = false;
+    let mut has_provision_type = false;
     let mut provision_type = 0u8;
     let provision_action_start = provision_actions.n as u32;
     let mut provision_action_len = 0u8;
     let provision_purpose_start = provision_purposes.n as u32;
     let mut provision_purpose_len = 0u8;
+    let provision_code_start = provision_codes.n as u32;
+    let mut provision_code_len = 0u8;
 
     if let Some(prov_node) = doc.get(node, "provision") {
-        check_keys(doc, prov_node, &["type", "action", "purpose"])?;
+        check_keys(doc, prov_node, &["type", "action", "purpose", "code"])?;
         has_provision = true;
-        provision_type = match doc.req_str(prov_node, "type", 16)? {
-            "permit" => 0,
-            "deny" => 1,
-            _ => return Err(malformed("Consent.provision.type must be permit or deny")),
-        };
+        if let Some(ptype) = doc.opt_str(prov_node, "type", 16)? {
+            has_provision_type = true;
+            provision_type = match ptype {
+                "permit" => 0,
+                "deny" => 1,
+                _ => return Err(malformed("Consent.provision.type must be permit or deny")),
+            };
+        }
         if let Some(act_val) = doc.get(prov_node, "action") {
             let arr = doc
                 .as_array(act_val)
@@ -1500,6 +1522,31 @@ fn parse_fhir_consent<M: Mem>(
             }
             provision_purpose_len = arr.len() as u8;
         }
+        if let Some(code_val) = doc.get(prov_node, "code") {
+            let arr = doc
+                .as_array(code_val)
+                .ok_or(malformed("Consent.provision.code must be an array"))?;
+            if arr.is_empty() {
+                return Err(malformed("Consent.provision.code must not be empty"));
+            }
+            if arr.len() > MAX_PROVISION_CODES {
+                return Err(limit("too many Consent.provision.code entries"));
+            }
+            for &cn in arr {
+                let cc = parse_fhir_cc(doc, cn, m, pool, codings)?;
+                provision_codes.push(m, cc)?;
+            }
+            provision_code_len = arr.len() as u8;
+        }
+        if !has_provision_type
+            && provision_action_len == 0
+            && provision_purpose_len == 0
+            && provision_code_len == 0
+        {
+            return Err(malformed(
+                "Consent.provision must carry at least one of type, action, purpose, or code",
+            ));
+        }
     }
 
     Ok(AdvanceDirective {
@@ -1511,11 +1558,14 @@ fn parse_fhir_consent<M: Mem>(
         has_policy_rule,
         policy_rule,
         has_provision,
+        has_provision_type,
         provision_type,
         provision_action_start,
         provision_action_len,
         provision_purpose_start,
         provision_purpose_len,
+        provision_code_start,
+        provision_code_len,
     })
 }
 
@@ -1598,6 +1648,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
     let mut components = Av::empty();
     let mut provision_actions = Av::empty();
     let mut provision_purposes = Av::empty();
+    let mut provision_codes = Av::empty();
     let mut problems = Av::empty();
     let mut allergies = Av::empty();
     let mut medications = Av::empty();
@@ -2056,6 +2107,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                             &mut codings,
                             &mut provision_actions,
                             &mut provision_purposes,
+                            &mut provision_codes,
                         )?;
                         advance_directives.push(m, ad)?;
                     }
@@ -2100,6 +2152,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
         components,
         provision_actions,
         provision_purposes,
+        provision_codes,
         has_clinical,
         subsetted,
         has_bundle_identifier,

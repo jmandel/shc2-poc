@@ -18,7 +18,7 @@ const wasmBytes = new Uint8Array(readFileSync(join(CODEC_DIR, "oncology-mcode.wa
 const wasmMod = await WebAssembly.compile(wasmBytes);
 
 describe("codecs/oncology-mcode/profiles fast CI conformance suite (no Java/SUSHI required)", () => {
-  test("profiles.json manifest and all 29 compiled StructureDefinition/CodeSystem/ValueSet artifacts are valid with matching canonical URLs", () => {
+  test("profiles.json manifest and all 33 compiled StructureDefinition/CodeSystem/ValueSet artifacts are valid with matching canonical URLs", () => {
     const manifestPath = join(HERE, "profiles.json");
     expect(existsSync(manifestPath)).toBe(true);
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
@@ -43,7 +43,7 @@ describe("codecs/oncology-mcode/profiles fast CI conformance suite (no Java/SUSH
     const files = readdirSync(RESOURCES_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
-    expect(files.length).toBe(29);
+    expect(files.length).toBe(33);
 
     let sdCount = 0;
     let csCount = 0;
@@ -73,9 +73,9 @@ describe("codecs/oncology-mcode/profiles fast CI conformance suite (no Java/SUSH
       }
     }
 
-    expect(sdCount).toBe(26);
+    expect(sdCount).toBe(29);
     expect(csCount).toBe(1);
-    expect(vsCount).toBe(2);
+    expect(vsCount).toBe(3);
     expect(foundClosedBundleProfile).toBe(true);
   });
 
@@ -83,7 +83,7 @@ describe("codecs/oncology-mcode/profiles fast CI conformance suite (no Java/SUSH
     const posFiles = readdirSync(POS_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
-    expect(posFiles.length).toBe(2);
+    expect(posFiles.length).toBe(3);
 
     for (const file of posFiles) {
       const bundle = JSON.parse(readFileSync(join(POS_DIR, file), "utf8"));
@@ -107,11 +107,11 @@ describe("codecs/oncology-mcode/profiles fast CI conformance suite (no Java/SUSH
     }
   });
 
-  test("all 10 negative fixtures are refused by oncology-mcode.wasm shc_encode", async () => {
+  test("all 11 negative fixtures are refused by oncology-mcode.wasm shc_encode", async () => {
     const negFiles = readdirSync(NEG_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
-    expect(negFiles.length).toBe(10);
+    expect(negFiles.length).toBe(11);
 
     for (const file of negFiles) {
       const bundle = JSON.parse(readFileSync(join(NEG_DIR, file), "utf8"));

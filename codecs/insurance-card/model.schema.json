@@ -716,8 +716,8 @@
           "maxItems": 1
         },
         "class": {
-          "title": "Closed C4DIC `Coverage.class` slices (`group` and `plan` required; optional pharmacy set `rxbin` + `rxpcn` + `rxgroup` + optional `rxid`, with optional PBM name on `rxbin.name`)",
-          "description": "Closed C4DIC `Coverage.class` slices (`group` and `plan` required; optional pharmacy set `rxbin` + `rxpcn` + `rxgroup` + optional `rxid`, with optional PBM name on `rxbin.name`).",
+          "title": "Closed C4DIC `Coverage.class` slices (`group` and `plan` required; optional pharmacy set `rxbin` + `rxpcn` + optional `rxgroup` + optional `rxid`, with optional PBM name on `rxbin.name`)",
+          "description": "Closed C4DIC `Coverage.class` slices (`group` and `plan` required; optional pharmacy set `rxbin` + `rxpcn` + optional `rxgroup` + optional `rxid`, with optional PBM name on `rxbin.name`).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Shc2InsuranceCardCoverageClass"
@@ -1542,8 +1542,8 @@
       "type": "object",
       "properties": {
         "type": {
-          "title": "Cost-sharing kind (`https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind`)",
-          "description": "Cost-sharing kind (`https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind`).",
+          "title": "Cost-sharing kind (`https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind`: `copay | coinsurance | amount | no-charge | deductible-then-coinsurance | text`)",
+          "description": "Cost-sharing kind (`https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind`: `copay | coinsurance | amount | no-charge | deductible-then-coinsurance | text`).",
           "$ref": "#/$defs/Shc2InsuranceCardCodeableConcept"
         },
         "applicability": {
@@ -1552,8 +1552,8 @@
           "$ref": "#/$defs/Shc2InsuranceCardApplicabilityCC"
         },
         "qualifiers": {
-          "title": "Optional single qualifier note (`[{\"text\": \"...\"}]`)",
-          "description": "Optional single qualifier note (`[{\"text\": \"...\"}]`).",
+          "title": "Optional single qualifier note (`[{\"text\": \"...\"}]`); required for `text` cost kind where it carries the verbatim `C4DIC-BeneficiaryCostString-extension` string (e.g., `\"DED THEN $10/$40/$70/25%\"`, `\"N/A\"`)",
+          "description": "Optional single qualifier note (`[{\"text\": \"...\"}]`); required for `text` cost kind where it carries the verbatim `C4DIC-BeneficiaryCostString-extension` string (e.g., `\"DED THEN $10/$40/$70/25%\"`, `\"N/A\"`).",
           "type": "array",
           "prefixItems": [
             {
@@ -1565,15 +1565,14 @@
           "maxItems": 1
         },
         "value": {
-          "title": "Exact USD (`urn:iso:std:iso:4217#USD`) or percentage (`http://unitsofmeasure.org#%`) `Quantity`",
-          "description": "Exact USD (`urn:iso:std:iso:4217#USD`) or percentage (`http://unitsofmeasure.org#%`) `Quantity`.",
+          "title": "Exact USD (`urn:iso:std:iso:4217#USD`) or percentage (`http://unitsofmeasure.org#%`) `Quantity` (required for structured kinds; omitted for `text`)",
+          "description": "Exact USD (`urn:iso:std:iso:4217#USD`) or percentage (`http://unitsofmeasure.org#%`) `Quantity` (required for structured kinds; omitted for `text`).",
           "$ref": "#/$defs/Shc2InsuranceCardCostQuantity"
         }
       },
       "required": [
         "type",
-        "applicability",
-        "value"
+        "applicability"
       ],
       "additionalProperties": false
     },

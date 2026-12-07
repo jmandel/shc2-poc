@@ -3,7 +3,7 @@
   "description": "Clinical IPS document Bundle (header 0x18) exercising dual-coded SNOMED+ICD-10-CM, RxNorm, LOINC, UCUM TPK1 ordinal hydration, mandatory nilknown Allergies section, SHC2 closed profiles, and strict resource:N references.",
   "codec": "ips-full",
   "expectedAuthKind": "none",
-  "cardHex": "00076e7c2760eb041064e1a508104a14aa87970e23699774a0a6607cbf67e625ed189af34b2fad0456edc030cc00fa1db2d114f5ee72507b06697d170012943953f1245200640109d0184554305784004121220193d00cc341083fee7e1988200001003e40",
+  "cardHex": "00100bf171cbf75a5382de8f47376ca6ce657193b3753f4ac47b883e099d8f9a8a189af34b2fad0456edc030cc00fa1db2d114f5ee72507b06697d170012943953f1245200640109d0184554305784004121220193d00cc341083fee7e198820000100cafb",
   "inputHex": "189af34b2fad0456edc030cc00fa1db2d114f5ee72507b06697d170012943953f1245200640109d0184554305784004121220193d00cc341083fee7e198820000100",
   "expectedEntries": 6,
   "expectedBundle": {

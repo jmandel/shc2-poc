@@ -308,7 +308,7 @@ export interface DataAbsentReasonExtension {
 
 /**
  * Closed `data-absent-reason: unknown` wrapper used on `MedicationStatement._effectiveDateTime`,
- * `DeviceUseStatement._timingDateTime`, and Lab/Radiology `Observation.performer[0]`.
+ * `Procedure._performedDateTime`, `DeviceUseStatement._timingDateTime`, and Lab/Radiology `Observation.performer[0]`.
  */
 export interface DataAbsentReasonUnknown {
   /**
@@ -1088,6 +1088,9 @@ export interface Shc2IpsImmunization {
 
 /**
  * Closed `Procedure` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-procedure`).
+ *
+ * Cross-field rule:
+ * - Exactly one of `performedDateTime` or `_performedDateTime` (`data-absent-reason: unknown`) MUST be present.
  */
 export interface Shc2IpsProcedure {
   /** Fixed FHIR resourceType (`"Procedure"`). */
@@ -1102,8 +1105,10 @@ export interface Shc2IpsProcedure {
   code: CodeableConcept;
   /** Reference to the Bundle `Patient`. */
   subject: Reference;
-  /** Date or dateTime the procedure was performed (`Procedure.performedDateTime`). */
-  performedDateTime: FhirDate;
+  /** Date or dateTime the procedure was performed (`Procedure.performedDateTime`). Mutually exclusive with `_performedDateTime`. */
+  performedDateTime?: FhirDate;
+  /** Unknown performed date (`data-absent-reason: unknown`). Mutually exclusive with `performedDateTime`. */
+  _performedDateTime?: DataAbsentReasonUnknown;
   /**
    * Optional clinical note (`Procedure.note`).
    * @minItems 1
@@ -1259,12 +1264,15 @@ export interface ConsentPolicy {
 }
 
 /**
- * Closed FHIR R4 `Consent.provision` entry carrying `type` (`permit` or `deny`), optional `action[]`,
- * and optional `purpose[]` (`Shc2IpsConsent`).
+ * Closed FHIR R4 `Consent.provision` entry carrying optional `type` (`permit` or `deny`), optional `action[]`,
+ * optional `purpose[]`, and optional `code[]` (`Shc2IpsConsent`).
+ *
+ * Cross-field rule (`shc2-ips-consent-provision-nonempty`):
+ * - At least one of `type`, `action`, `purpose`, or `code` MUST be present.
  */
 export interface ConsentProvision {
-  /** Required provision decision (`permit` or `deny`). */
-  type: ConsentProvisionType;
+  /** Optional provision decision (`permit` or `deny`). */
+  type?: ConsentProvisionType;
   /**
    * Optional permitted or denied actions (`Consent.provision.action`), `1..=8` concepts.
    * @minItems 1
@@ -1277,6 +1285,12 @@ export interface ConsentProvision {
    * @maxItems 24
    */
   purpose?: Coding[];
+  /**
+   * Optional clinical or directive codes governed by this provision (`Consent.provision.code`, e.g., SNOMED CT `304253006` "Not for resuscitation"), `1..=8` concepts.
+   * @minItems 1
+   * @maxItems 8
+   */
+  code?: CodeableConcept[];
 }
 
 /**

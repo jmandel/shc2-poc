@@ -107,13 +107,14 @@ export type BuiltinCostKind =
   | "coinsurance"
   | "amount"
   | "no-charge"
-  | "deductible-then-coinsurance";
+  | "deductible-then-coinsurance"
+  | "text";
 
 export interface CardSpecCostEntry {
   benefit: BuiltinBenefitType | Shc2InsuranceCardCodeableConcept;
   network: NetworkTier;
   kind: BuiltinCostKind;
-  /** Exact USD dollars (e.g. 25, 12.5, 1500) for copay/amount, 0..=100 for coinsurance, 0 for no-charge. */
+  /** Exact USD dollars (e.g. 25, 12.5, 1500) for copay/amount, 0..=100 for coinsurance, 0 for no-charge/text. */
   value: number;
   note?: string;
 }
@@ -145,7 +146,7 @@ export interface CardSpec {
   pharmacy?: {
     rxBin: string;
     rxPcn: string;
-    rxGroup: string;
+    rxGroup?: string;
     rxId?: string;
     pbmName?: string;
   };
@@ -247,6 +248,7 @@ const KIND_DISPLAY: Record<BuiltinCostKind, string> = {
   amount: "Amount",
   "no-charge": "No Charge",
   "deductible-then-coinsurance": "Deductible then Coinsurance",
+  text: "Text",
 };
 
 function isPlanLimit(b: BuiltinBenefitType | Shc2InsuranceCardCodeableConcept): boolean {
@@ -315,6 +317,9 @@ function normalizeMoneyValue(val: number): number {
 }
 
 function formatC4dicCostString(e: CardSpecCostEntry): string {
+  if (e.kind === "text") {
+    return e.note ?? "";
+  }
   let base: string;
   switch (e.kind) {
     case "copay":
@@ -647,10 +652,12 @@ export function buildInsuranceCardContents(spec: CardSpec): Shc2InsuranceCardCon
       type: { coding: [{ system: CS_COV_CLASS, code: "rxpcn", display: "RX PCN" }] },
       value: spec.pharmacy.rxPcn,
     });
-    classes.push({
-      type: { coding: [{ system: CS_COV_CLASS, code: "rxgroup", display: "RX Group" }] },
-      value: spec.pharmacy.rxGroup,
-    });
+    if (spec.pharmacy.rxGroup) {
+      classes.push({
+        type: { coding: [{ system: CS_COV_CLASS, code: "rxgroup", display: "RX Group" }] },
+        value: spec.pharmacy.rxGroup,
+      });
+    }
     if (spec.pharmacy.rxId) {
       classes.push({
         type: { coding: [{ system: CS_COV_CLASS, code: "rxid", display: "RX Id" }] },
@@ -798,14 +805,18 @@ export function buildInsuranceCardContents(spec: CardSpec): Shc2InsuranceCardCon
                 ],
               },
               ...(ce.note ? { qualifiers: [{ text: ce.note }] } : {}),
-              value: isPct
-                ? { value: ce.value, unit: "%", system: CS_UCUM, code: "%" }
-                : {
-                    value: ce.kind === "no-charge" ? 0 : normalizeMoneyValue(ce.value),
-                    unit: "USD",
-                    system: CS_ISO_4217,
-                    code: "USD",
-                  },
+              ...(ce.kind !== "text"
+                ? {
+                    value: isPct
+                      ? { value: ce.value, unit: "%", system: CS_UCUM, code: "%" }
+                      : {
+                          value: ce.kind === "no-charge" ? 0 : normalizeMoneyValue(ce.value),
+                          unit: "USD",
+                          system: CS_ISO_4217,
+                          code: "USD",
+                        },
+                  }
+                : {}),
             };
           }),
         });

@@ -7,7 +7,7 @@ use crate::model::*;
 use crate::tables::*;
 use shc2_codec_kit::{
     alloc, days_in_month, decode_shlink_pooled, encode_shlink_pooled, limit, malformed, put,
-    read_versioned_pooled, write_versioned_pooled_payload, BitReader, BitWriter, Buf, Mem,
+    read_versioned_pooled, write_versioned_pooled_payload, BitReader, BitWriter, Buf, Decimal, Mem,
     PoolProfile, StrPoolReader, StrPoolWriter, StrRef, R,
 };
 
@@ -155,6 +155,151 @@ fn read_cc<M: Mem>(
     Ok(cc)
 }
 
+fn write_decimal(w: &mut BitWriter, dec: Decimal) -> R<()> {
+    let d = dec.normalize();
+    if d.scale > MAX_DECIMAL_SCALE || d.mantissa > MAX_DECIMAL_MANTISSA {
+        return Err(malformed("decimal value out of range"));
+    }
+    w.write_bit(d.neg)?;
+    w.write_bits(d.scale as u64, 4)?;
+    if d.mantissa <= 1023 {
+        w.write_bits(0, 2)?;
+        w.write_bits(d.mantissa, 10)
+    } else if d.mantissa <= 1_048_575 {
+        w.write_bits(1, 2)?;
+        w.write_bits(d.mantissa, 20)
+    } else if d.mantissa <= 4_294_967_295 {
+        w.write_bits(2, 2)?;
+        w.write_bits(d.mantissa, 32)
+    } else {
+        w.write_bits(3, 2)?;
+        w.write_bits(d.mantissa, 53)
+    }
+}
+
+fn read_decimal(r: &mut BitReader) -> R<Decimal> {
+    let neg = r.read_bit()?;
+    let scale = r.read_bits(4)? as u8;
+    if scale > MAX_DECIMAL_SCALE {
+        return Err(malformed("decimal scale out of range"));
+    }
+    let tier = r.read_bits(2)? as u8;
+    let mantissa = match tier {
+        0 => r.read_bits(10)?,
+        1 => {
+            let v = r.read_bits(20)?;
+            if v <= 1023 {
+                return Err(malformed("non-canonical decimal tier"));
+            }
+            v
+        }
+        2 => {
+            let v = r.read_bits(32)?;
+            if v <= 1_048_575 {
+                return Err(malformed("non-canonical decimal tier"));
+            }
+            v
+        }
+        _ => {
+            let v = r.read_bits(53)?;
+            if v <= 4_294_967_295 {
+                return Err(malformed("non-canonical decimal tier"));
+            }
+            v
+        }
+    };
+    if mantissa == 0 && (neg || scale != 0) {
+        return Err(malformed("non-canonical zero decimal"));
+    }
+    if scale > 0 && mantissa % 10 == 0 {
+        return Err(malformed("non-canonical trailing zero in decimal"));
+    }
+    Ok(Decimal { neg, scale, mantissa })
+}
+
+fn write_onc_quantity(
+    w: &mut BitWriter,
+    str_pool: &mut StrPoolWriter,
+    text: &Buf,
+    q: &OncQuantity,
+) -> R<()> {
+    if q.comparator > QTY_COMP_GT {
+        return Err(malformed("invalid Quantity comparator"));
+    }
+    if q.system_kind > QTY_SYS_CUSTOM {
+        return Err(malformed("invalid Quantity system_kind"));
+    }
+    let has_unit = !q.unit.is_empty();
+    let has_code = !q.code.is_empty();
+    if has_code && q.system_kind == QTY_SYS_NONE {
+        return Err(malformed("Quantity.code requires Quantity.system"));
+    }
+    write_decimal(w, q.value)?;
+    w.write_bits(q.comparator as u64, 3)?;
+    w.write_bit(has_unit)?;
+    w.write_bits(q.system_kind as u64, 2)?;
+    w.write_bit(has_code)?;
+    if has_unit {
+        push_pool_text(str_pool, text, q.unit, MAX_UNIT_LEN)?;
+    }
+    if q.system_kind == QTY_SYS_CUSTOM {
+        let sys = text.slice_ref(q.system);
+        validate_uri(sys, MAX_CODING_SYSTEM_LEN)?;
+        if sys == b"http://unitsofmeasure.org" {
+            return Err(malformed("non-canonical custom UCUM system URI"));
+        }
+        str_pool.push(sys)?;
+    }
+    if has_code {
+        push_pool_text(str_pool, text, q.code, MAX_UNIT_LEN)?;
+    }
+    Ok(())
+}
+
+fn read_onc_quantity<M: Mem>(
+    r: &mut BitReader,
+    str_pool: &mut StrPoolReader<'_>,
+    m: &mut M,
+    text: &mut Buf,
+) -> R<OncQuantity> {
+    let value = read_decimal(r)?;
+    let comparator = r.read_bits(3)? as u8;
+    if comparator > QTY_COMP_GT {
+        return Err(malformed("invalid Quantity comparator"));
+    }
+    let has_unit = r.read_bit()?;
+    let system_kind = r.read_bits(2)? as u8;
+    if system_kind > QTY_SYS_CUSTOM {
+        return Err(malformed("invalid Quantity system_kind"));
+    }
+    let has_code = r.read_bit()?;
+    if has_code && system_kind == QTY_SYS_NONE {
+        return Err(malformed("Quantity.code requires Quantity.system"));
+    }
+    let unit = if has_unit {
+        pull_pool_text(str_pool, m, text, MAX_UNIT_LEN)?
+    } else {
+        StrRef::EMPTY
+    };
+    let system = if system_kind == QTY_SYS_CUSTOM {
+        let s = pull_pool_text(str_pool, m, text, MAX_CODING_SYSTEM_LEN)?;
+        let slice = text.slice_ref(s);
+        validate_uri(slice, MAX_CODING_SYSTEM_LEN)?;
+        if slice == b"http://unitsofmeasure.org" {
+            return Err(malformed("non-canonical custom UCUM system URI"));
+        }
+        s
+    } else {
+        StrRef::EMPTY
+    };
+    let code = if has_code {
+        pull_pool_text(str_pool, m, text, MAX_UNIT_LEN)?
+    } else {
+        StrRef::EMPTY
+    };
+    Ok(OncQuantity { value, comparator, unit, system_kind, system, code })
+}
+
 pub fn encode_wire<M: Mem>(
     m: &mut M,
     sum: &OncologySummary,
@@ -224,10 +369,12 @@ pub fn encode_wire<M: Mem>(
     let has_snomed = !pc.snomed.is_empty();
     let has_hist = !pc.histology.is_empty();
     let has_body_site = pc.has_body_site;
+    let has_hist_morph = pc.has_histology_morph;
     w.write_bit(has_icd10)?;
     w.write_bit(has_snomed)?;
     w.write_bit(has_hist)?;
     w.write_bit(has_body_site)?;
+    w.write_bit(has_hist_morph)?;
     if has_icd10 {
         push_pool_text(&mut str_pool, text, pc.icd10, MAX_ICD10_LEN)?;
     }
@@ -242,36 +389,56 @@ pub fn encode_wire<M: Mem>(
     if has_body_site {
         write_cc(&mut w, &mut str_pool, text, &pc.body_site_cc)?;
     }
+    if has_hist_morph {
+        write_cc(&mut w, &mut str_pool, text, &pc.histology_morph_cc)?;
+    }
     write_onc_date_bits(&mut w, pc.diagnosis_date)?;
 
-    // 6. Optional TNM Staging (hasMember T/N/M Observations + method)
+    // 6. Optional Staging (TNM Stage Group + hasMember T/N/M, OR non-TNM mcode-cancer-stage)
     if pc.staging.present {
         let st = &pc.staging;
-        w.write_bits(st.stage_group as u64, 4)?;
-        if st.stage_group == STAGE_GROUP_CC_CODE {
+        if st.staging_kind > STAGING_KIND_NON_TNM {
+            return Err(malformed("invalid staging_kind"));
+        }
+        w.write_bits(st.staging_kind as u64, 2)?;
+        if st.staging_kind == STAGING_KIND_NON_TNM {
+            write_cc(&mut w, &mut str_pool, text, &st.stage_code_cc)?;
             write_cc(&mut w, &mut str_pool, text, &st.stage_group_cc)?;
-        }
-        w.write_bit(st.staging_kind != 0)?;
-        w.write_bit(st.has_custom_method)?;
-        w.write_bit(st.has_t)?;
-        w.write_bit(st.has_n)?;
-        w.write_bit(st.has_m)?;
-        let has_d = st.staging_date.is_present();
-        w.write_bit(has_d)?;
-        if st.has_custom_method {
-            write_cc(&mut w, &mut str_pool, text, &st.method_cc)?;
-        }
-        if st.has_t {
-            write_cc(&mut w, &mut str_pool, text, &st.t_cc)?;
-        }
-        if st.has_n {
-            write_cc(&mut w, &mut str_pool, text, &st.n_cc)?;
-        }
-        if st.has_m {
-            write_cc(&mut w, &mut str_pool, text, &st.m_cc)?;
-        }
-        if has_d {
-            write_onc_date_bits(&mut w, st.staging_date)?;
+            w.write_bit(st.has_custom_method)?;
+            let has_d = st.staging_date.is_present();
+            w.write_bit(has_d)?;
+            if st.has_custom_method {
+                write_cc(&mut w, &mut str_pool, text, &st.method_cc)?;
+            }
+            if has_d {
+                write_onc_date_bits(&mut w, st.staging_date)?;
+            }
+        } else {
+            w.write_bits(st.stage_group as u64, 4)?;
+            if st.stage_group == STAGE_GROUP_CC_CODE {
+                write_cc(&mut w, &mut str_pool, text, &st.stage_group_cc)?;
+            }
+            w.write_bit(st.has_custom_method)?;
+            w.write_bit(st.has_t)?;
+            w.write_bit(st.has_n)?;
+            w.write_bit(st.has_m)?;
+            let has_d = st.staging_date.is_present();
+            w.write_bit(has_d)?;
+            if st.has_custom_method {
+                write_cc(&mut w, &mut str_pool, text, &st.method_cc)?;
+            }
+            if st.has_t {
+                write_cc(&mut w, &mut str_pool, text, &st.t_cc)?;
+            }
+            if st.has_n {
+                write_cc(&mut w, &mut str_pool, text, &st.n_cc)?;
+            }
+            if st.has_m {
+                write_cc(&mut w, &mut str_pool, text, &st.m_cc)?;
+            }
+            if has_d {
+                write_onc_date_bits(&mut w, st.staging_date)?;
+            }
         }
     }
 
@@ -281,9 +448,34 @@ pub fn encode_wire<M: Mem>(
         for i in 0..pc.metastatic_len as usize {
             if let Some(ms) = pc.metastatic.get(i) {
                 w.write_bits(ms.code as u64, 4)?;
+                w.write_bits(ms.clinical_status as u64, 3)?;
                 if ms.code == METASTATIC_CUSTOM_CODE {
                     push_pool_text(&mut str_pool, text, ms.custom, MAX_MET_SITE_LEN)?;
                 }
+            }
+        }
+    }
+
+    // 7b. Optional Cancer Disease Status (mcode-cancer-disease-status, LOINC 97509-4)
+    w.write_bit(sum.disease_status.present)?;
+    if sum.disease_status.present {
+        let ds = &sum.disease_status;
+        w.write_bits(ds.status as u64, 3)?;
+        if ds.status == DISEASE_STATUS_CC_CODE {
+            write_cc(&mut w, &mut str_pool, text, &ds.status_cc)?;
+        }
+        let has_d = ds.date.is_present();
+        w.write_bit(has_d)?;
+        if ds.evidence_types_len as usize > MAX_DISEASE_EVIDENCE {
+            return Err(malformed("diseaseStatus evidenceTypes count out of range"));
+        }
+        w.write_bits(ds.evidence_types_len as u64, 3)?;
+        if has_d {
+            write_onc_date_bits(&mut w, ds.date)?;
+        }
+        for i in 0..ds.evidence_types_len as usize {
+            if let Some(ev) = ds.evidence_types.get(i) {
+                write_cc(&mut w, &mut str_pool, text, ev)?;
             }
         }
     }
@@ -328,8 +520,14 @@ pub fn encode_wire<M: Mem>(
                 }
             } else {
                 w.write_bits(b.status as u64, 4)?;
-                if b.status == BIOMARKER_STATUS_CC_CODE {
+                if b.status == BIOMARKER_STATUS_QTY_CODE {
+                    write_onc_quantity(&mut w, &mut str_pool, text, &b.val_qty)?;
+                } else if b.status == BIOMARKER_STATUS_CC_CODE {
                     write_cc(&mut w, &mut str_pool, text, &b.status_cc)?;
+                }
+                w.write_bit(b.has_interpretation)?;
+                if b.has_interpretation {
+                    write_cc(&mut w, &mut str_pool, text, &b.interpretation_cc)?;
                 }
             }
             if has_note {
@@ -550,6 +748,7 @@ pub fn decode_wire<M: Mem>(
     let has_snomed = r.read_bit()?;
     let has_hist = r.read_bit()?;
     let has_body_site = r.read_bit()?;
+    let has_hist_morph = r.read_bit()?;
     if has_icd10 {
         sum.primary_cancer.icd10 = pull_pool_text(&mut str_pool, m, text, MAX_ICD10_LEN)?;
     }
@@ -565,43 +764,66 @@ pub fn decode_wire<M: Mem>(
         sum.primary_cancer.has_body_site = true;
         sum.primary_cancer.body_site_cc = read_cc(&mut r, &mut str_pool, m, text)?;
     }
+    if has_hist_morph {
+        sum.primary_cancer.has_histology_morph = true;
+        sum.primary_cancer.histology_morph_cc = read_cc(&mut r, &mut str_pool, m, text)?;
+    }
     sum.primary_cancer.diagnosis_date = read_onc_date_bits(&mut r)?;
 
-    // 6. Optional TNM Staging
+    // 6. Optional Staging (TNM or non-TNM)
     if has_staging {
         sum.primary_cancer.staging.present = true;
-        let sg = r.read_bits(4)? as u8;
-        if sg as usize >= STAGE_GROUPS.len() && sg != STAGE_GROUP_CC_CODE {
-            return Err(malformed("invalid stageGroup code"));
+        let sk = r.read_bits(2)? as u8;
+        if sk > STAGING_KIND_NON_TNM {
+            return Err(malformed("invalid staging_kind code"));
         }
-        sum.primary_cancer.staging.stage_group = sg;
-        if sg == STAGE_GROUP_CC_CODE {
+        sum.primary_cancer.staging.staging_kind = sk;
+        if sk == STAGING_KIND_NON_TNM {
+            sum.primary_cancer.staging.stage_group = STAGE_GROUP_CC_CODE;
+            sum.primary_cancer.staging.stage_code_cc = read_cc(&mut r, &mut str_pool, m, text)?;
             sum.primary_cancer.staging.stage_group_cc = read_cc(&mut r, &mut str_pool, m, text)?;
-        }
-        sum.primary_cancer.staging.staging_kind = if r.read_bit()? { 1 } else { 0 };
-        let has_custom_method = r.read_bit()?;
-        let has_t = r.read_bit()?;
-        let has_n = r.read_bit()?;
-        let has_m = r.read_bit()?;
-        let has_d = r.read_bit()?;
-        sum.primary_cancer.staging.has_custom_method = has_custom_method;
-        sum.primary_cancer.staging.has_t = has_t;
-        sum.primary_cancer.staging.has_n = has_n;
-        sum.primary_cancer.staging.has_m = has_m;
-        if has_custom_method {
-            sum.primary_cancer.staging.method_cc = read_cc(&mut r, &mut str_pool, m, text)?;
-        }
-        if has_t {
-            sum.primary_cancer.staging.t_cc = read_cc(&mut r, &mut str_pool, m, text)?;
-        }
-        if has_n {
-            sum.primary_cancer.staging.n_cc = read_cc(&mut r, &mut str_pool, m, text)?;
-        }
-        if has_m {
-            sum.primary_cancer.staging.m_cc = read_cc(&mut r, &mut str_pool, m, text)?;
-        }
-        if has_d {
-            sum.primary_cancer.staging.staging_date = read_onc_date_bits(&mut r)?;
+            let has_custom_method = r.read_bit()?;
+            let has_d = r.read_bit()?;
+            sum.primary_cancer.staging.has_custom_method = has_custom_method;
+            if has_custom_method {
+                sum.primary_cancer.staging.method_cc = read_cc(&mut r, &mut str_pool, m, text)?;
+            }
+            if has_d {
+                sum.primary_cancer.staging.staging_date = read_onc_date_bits(&mut r)?;
+            }
+        } else {
+            let sg = r.read_bits(4)? as u8;
+            if sg as usize >= STAGE_GROUPS.len() && sg != STAGE_GROUP_CC_CODE {
+                return Err(malformed("invalid stageGroup code"));
+            }
+            sum.primary_cancer.staging.stage_group = sg;
+            if sg == STAGE_GROUP_CC_CODE {
+                sum.primary_cancer.staging.stage_group_cc = read_cc(&mut r, &mut str_pool, m, text)?;
+            }
+            let has_custom_method = r.read_bit()?;
+            let has_t = r.read_bit()?;
+            let has_n = r.read_bit()?;
+            let has_m = r.read_bit()?;
+            let has_d = r.read_bit()?;
+            sum.primary_cancer.staging.has_custom_method = has_custom_method;
+            sum.primary_cancer.staging.has_t = has_t;
+            sum.primary_cancer.staging.has_n = has_n;
+            sum.primary_cancer.staging.has_m = has_m;
+            if has_custom_method {
+                sum.primary_cancer.staging.method_cc = read_cc(&mut r, &mut str_pool, m, text)?;
+            }
+            if has_t {
+                sum.primary_cancer.staging.t_cc = read_cc(&mut r, &mut str_pool, m, text)?;
+            }
+            if has_n {
+                sum.primary_cancer.staging.n_cc = read_cc(&mut r, &mut str_pool, m, text)?;
+            }
+            if has_m {
+                sum.primary_cancer.staging.m_cc = read_cc(&mut r, &mut str_pool, m, text)?;
+            }
+            if has_d {
+                sum.primary_cancer.staging.staging_date = read_onc_date_bits(&mut r)?;
+            }
         }
     }
 
@@ -613,6 +835,10 @@ pub fn decode_wire<M: Mem>(
             let code = r.read_bits(4)? as u8;
             if code > METASTATIC_CUSTOM_CODE {
                 return Err(malformed("invalid metastatic site code"));
+            }
+            let clinical_status = r.read_bits(3)? as u8;
+            if clinical_status as usize >= CLINICAL_STATUSES.len() {
+                return Err(malformed("invalid metastatic clinicalStatus code"));
             }
             let custom = if code == METASTATIC_CUSTOM_CODE {
                 let s = pull_pool_text(&mut str_pool, m, text, MAX_MET_SITE_LEN)?;
@@ -636,7 +862,33 @@ pub fn decode_wire<M: Mem>(
                     }
                 }
             }
-            put(&mut sum.primary_cancer.metastatic, i, MetastaticSite { code, custom });
+            put(&mut sum.primary_cancer.metastatic, i, MetastaticSite { code, custom, clinical_status });
+        }
+    }
+
+    // 7b. Optional Cancer Disease Status
+    if r.read_bit()? {
+        sum.disease_status.present = true;
+        let ds_st = r.read_bits(3)? as u8;
+        if ds_st as usize >= DISEASE_STATUSES.len() && ds_st != DISEASE_STATUS_CC_CODE {
+            return Err(malformed("invalid diseaseStatus code"));
+        }
+        sum.disease_status.status = ds_st;
+        if ds_st == DISEASE_STATUS_CC_CODE {
+            sum.disease_status.status_cc = read_cc(&mut r, &mut str_pool, m, text)?;
+        }
+        let has_d = r.read_bit()?;
+        let ev_len = r.read_bits(3)? as u8;
+        if ev_len as usize > MAX_DISEASE_EVIDENCE {
+            return Err(malformed("diseaseStatus evidenceTypes count out of range"));
+        }
+        sum.disease_status.evidence_types_len = ev_len;
+        if has_d {
+            sum.disease_status.date = read_onc_date_bits(&mut r)?;
+        }
+        for i in 0..ev_len as usize {
+            let ev = read_cc(&mut r, &mut str_pool, m, text)?;
+            put(&mut sum.disease_status.evidence_types, i, ev);
         }
     }
 
@@ -689,27 +941,46 @@ pub fn decode_wire<M: Mem>(
         } else {
             CodeableConcept::default()
         };
-        let (status, status_cc, status_text) = if is_variant {
-            let st = r.read_bits(2)? as u8;
-            let has_st = r.read_bit()?;
-            let st_text = if has_st {
-                pull_pool_text(&mut str_pool, m, text, MAX_CC_TEXT_LEN)?
+        let (status, status_cc, val_qty, has_interpretation, interpretation_cc, status_text) =
+            if is_variant {
+                let st = r.read_bits(2)? as u8;
+                let has_st = r.read_bit()?;
+                let st_text = if has_st {
+                    pull_pool_text(&mut str_pool, m, text, MAX_CC_TEXT_LEN)?
+                } else {
+                    StrRef::EMPTY
+                };
+                (
+                    st,
+                    CodeableConcept::default(),
+                    OncQuantity::default(),
+                    false,
+                    CodeableConcept::default(),
+                    st_text,
+                )
             } else {
-                StrRef::EMPTY
+                let st = r.read_bits(4)? as u8;
+                if st as usize >= TUMOR_MARKER_STATUSES.len()
+                    && st != BIOMARKER_STATUS_QTY_CODE
+                    && st != BIOMARKER_STATUS_CC_CODE
+                {
+                    return Err(malformed("invalid tumor marker status"));
+                }
+                let (st_cc, vq) = if st == BIOMARKER_STATUS_QTY_CODE {
+                    (CodeableConcept::default(), read_onc_quantity(&mut r, &mut str_pool, m, text)?)
+                } else if st == BIOMARKER_STATUS_CC_CODE {
+                    (read_cc(&mut r, &mut str_pool, m, text)?, OncQuantity::default())
+                } else {
+                    (CodeableConcept::default(), OncQuantity::default())
+                };
+                let has_interp = r.read_bit()?;
+                let interp_cc = if has_interp {
+                    read_cc(&mut r, &mut str_pool, m, text)?
+                } else {
+                    CodeableConcept::default()
+                };
+                (st, st_cc, vq, has_interp, interp_cc, StrRef::EMPTY)
             };
-            (st, CodeableConcept::default(), st_text)
-        } else {
-            let st = r.read_bits(4)? as u8;
-            if st as usize >= TUMOR_MARKER_STATUSES.len() && st != BIOMARKER_STATUS_CC_CODE {
-                return Err(malformed("invalid tumor marker status"));
-            }
-            let st_cc = if st == BIOMARKER_STATUS_CC_CODE {
-                read_cc(&mut r, &mut str_pool, m, text)?
-            } else {
-                CodeableConcept::default()
-            };
-            (st, st_cc, StrRef::EMPTY)
-        };
         let note = if has_note {
             pull_pool_text(&mut str_pool, m, text, MAX_VARIANT_NOTE_LEN)?
         } else {
@@ -729,6 +1000,9 @@ pub fn decode_wire<M: Mem>(
                 custom_cc,
                 status,
                 status_cc,
+                val_qty,
+                has_interpretation,
+                interpretation_cc,
                 status_text,
                 note,
                 test_date,

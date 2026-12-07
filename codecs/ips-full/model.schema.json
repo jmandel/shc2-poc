@@ -650,13 +650,13 @@
       "additionalProperties": false
     },
     "ConsentProvision": {
-      "title": "Closed FHIR R4 `Consent.provision` entry carrying `type` (`permit` or `deny`), optional `action[]`, and optional `purpose[]` (`Shc2IpsConsent`)",
-      "description": "Closed FHIR R4 `Consent.provision` entry carrying `type` (`permit` or `deny`), optional `action[]`, and optional `purpose[]` (`Shc2IpsConsent`).",
+      "title": "Closed FHIR R4 `Consent.provision` entry carrying optional `type` (`permit` or `deny`), optional `action[]`, optional `purpose[]`, and optional `code[]` (`Shc2IpsConsent`)",
+      "description": "Closed FHIR R4 `Consent.provision` entry carrying optional `type` (`permit` or `deny`), optional `action[]`, optional `purpose[]`, and optional `code[]` (`Shc2IpsConsent`).\n\nCross-field rule (`shc2-ips-consent-provision-nonempty`): - At least one of `type`, `action`, `purpose`, or `code` MUST be present.",
       "type": "object",
       "properties": {
         "type": {
-          "title": "Required provision decision (`permit` or `deny`)",
-          "description": "Required provision decision (`permit` or `deny`).",
+          "title": "Optional provision decision (`permit` or `deny`)",
+          "description": "Optional provision decision (`permit` or `deny`).",
           "$ref": "#/$defs/ConsentProvisionType"
         },
         "action": {
@@ -678,11 +678,18 @@
           },
           "minItems": 1,
           "maxItems": 24
+        },
+        "code": {
+          "title": "Optional clinical or directive codes governed by this provision (`Consent.provision.code`, e.g., SNOMED CT `304253006` \"Not for resuscitation\"), `1..=8` concepts",
+          "description": "Optional clinical or directive codes governed by this provision (`Consent.provision.code`, e.g., SNOMED CT `304253006` \"Not for resuscitation\"), `1..=8` concepts.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CodeableConcept"
+          },
+          "minItems": 1,
+          "maxItems": 8
         }
       },
-      "required": [
-        "type"
-      ],
       "additionalProperties": false
     },
     "ConsentProvisionType": {
@@ -806,8 +813,8 @@
       "additionalProperties": false
     },
     "DataAbsentReasonUnknown": {
-      "title": "Closed `data-absent-reason: unknown` wrapper used on `MedicationStatement._effectiveDateTime`, `DeviceUseStatement._timingDateTime`, and Lab/Radiology `Observation.performer[0]`",
-      "description": "Closed `data-absent-reason: unknown` wrapper used on `MedicationStatement._effectiveDateTime`, `DeviceUseStatement._timingDateTime`, and Lab/Radiology `Observation.performer[0]`.",
+      "title": "Closed `data-absent-reason: unknown` wrapper used on `MedicationStatement._effectiveDateTime`, `Procedure._performedDateTime`, `DeviceUseStatement._timingDateTime`, and Lab/Radiology `Observation.performer[0]`",
+      "description": "Closed `data-absent-reason: unknown` wrapper used on `MedicationStatement._effectiveDateTime`, `Procedure._performedDateTime`, `DeviceUseStatement._timingDateTime`, and Lab/Radiology `Observation.performer[0]`.",
       "type": "object",
       "properties": {
         "extension": {
@@ -2683,7 +2690,7 @@
     },
     "Shc2IpsProcedure": {
       "title": "Closed `Procedure` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-procedure`)",
-      "description": "Closed `Procedure` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-procedure`).",
+      "description": "Closed `Procedure` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-procedure`).\n\nCross-field rule: - Exactly one of `performedDateTime` or `_performedDateTime` (`data-absent-reason: unknown`) MUST be present.",
       "type": "object",
       "properties": {
         "resourceType": {
@@ -2718,8 +2725,13 @@
         },
         "performedDateTime": {
           "title": "Date or dateTime the procedure was performed (`Procedure.performedDateTime`)",
-          "description": "Date or dateTime the procedure was performed (`Procedure.performedDateTime`).",
+          "description": "Date or dateTime the procedure was performed (`Procedure.performedDateTime`). Mutually exclusive with `_performedDateTime`.",
           "$ref": "#/$defs/FhirDate"
+        },
+        "_performedDateTime": {
+          "title": "Unknown performed date (`data-absent-reason: unknown`)",
+          "description": "Unknown performed date (`data-absent-reason: unknown`). Mutually exclusive with `performedDateTime`.",
+          "$ref": "#/$defs/DataAbsentReasonUnknown"
         },
         "note": {
           "title": "Optional clinical note (`Procedure.note`)",
@@ -2736,8 +2748,7 @@
         "resourceType",
         "status",
         "code",
-        "subject",
-        "performedDateTime"
+        "subject"
       ],
       "additionalProperties": false
     },

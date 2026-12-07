@@ -348,6 +348,11 @@ Description: "InsurancePlan.plan must carry at least one generalCost or specific
 Severity: #error
 Expression: "generalCost.exists() or specificCost.exists()"
 
+Invariant: shc2-ins-cost-value-or-text
+Description: "Text cost kind requires qualifiers and omits value; structured cost kinds require value"
+Severity: #error
+Expression: "(type.coding.where(code = 'text').exists() and qualifiers.exists() and value.empty()) or (type.coding.where(code != 'text').exists() and value.exists())"
+
 Profile: Shc2InsuranceCardPlan
 Parent: InsurancePlan
 Id: shc2-insurance-card-plan
@@ -411,6 +416,7 @@ Description: "Closed InsurancePlan profile carrying structured SBC annual plan l
 * plan.specificCost.benefit.type 1..1
 * plan.specificCost.benefit.type only Shc2InsuranceCardCodeableConcept
 * plan.specificCost.benefit.cost 1..3
+* plan.specificCost.benefit.cost obeys shc2-ins-cost-value-or-text
 * plan.specificCost.benefit.cost.extension 0..0
 * plan.specificCost.benefit.cost.modifierExtension 0..0
 * plan.specificCost.benefit.cost.type 1..1
@@ -423,7 +429,7 @@ Description: "Closed InsurancePlan profile carrying structured SBC annual plan l
 * plan.specificCost.benefit.cost.qualifiers.coding 0..0
 * plan.specificCost.benefit.cost.qualifiers.text 1..1
 * plan.specificCost.benefit.cost.qualifiers.text ^maxLength = 96
-* plan.specificCost.benefit.cost.value 1..1
+* plan.specificCost.benefit.cost.value 0..1
 * plan.specificCost.benefit.cost.value.extension 0..0
 * plan.specificCost.benefit.cost.value.value 1..1
 * plan.specificCost.benefit.cost.value.comparator 0..0

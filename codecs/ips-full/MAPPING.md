@@ -108,10 +108,11 @@ Sections 4–12 are emitted only when non-empty. Non-empty sections generate an 
 - **`Quantity` (`Shc2IpsQuantity`):** Same as `SimpleQuantity`, with optional `"comparator":"<"|"<="|">="|">"` immediately after `"value"`.
 - **`Period` (`Shc2IpsPeriod`):** Emits optional `start` and/or `end` (at least one present).
 - **Dates:** Emitted verbatim at recorded precision (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or raw ISO string).
-- **`data-absent-reason: unknown`:** The only extension permitted by `Shc2IpsBundle`'s `shc2-bdl-no-ext` invariant is `{"url":"http://hl7.org/fhir/StructureDefinition/data-absent-reason","valueCode":"unknown"}`, emitted deterministically in three IPS 2.0.1 mandatory slots:
+- **`data-absent-reason: unknown`:** The only extension permitted by `Shc2IpsBundle`'s `shc2-bdl-no-ext` invariant is `{"url":"http://hl7.org/fhir/StructureDefinition/data-absent-reason","valueCode":"unknown"}`, emitted deterministically in four IPS 2.0.1 mandatory slots:
   1. `MedicationStatement._effectiveDateTime` when both `effectiveDateTime` and `effectivePeriod` are omitted.
-  2. `DeviceUseStatement._timingDateTime` when both `timingDateTime` and `timingPeriod` are omitted.
-  3. `Observation.performer` (`[{"extension":[{"url":"...data-absent-reason","valueCode":"unknown"}]}]`) on Laboratory and Radiology `ResultObservation` entries so the decoder never fabricates that the summary `author` ran the lab test.
+  2. `Procedure._performedDateTime` when `performedDateTime` is omitted.
+  3. `DeviceUseStatement._timingDateTime` when both `timingDateTime` and `timingPeriod` are omitted.
+  4. `Observation.performer` (`[{"extension":[{"url":"...data-absent-reason","valueCode":"unknown"}]}]`) on Laboratory and Radiology `ResultObservation` entries so the decoder never fabricates that the summary `author` ran the lab test.
 
 ### 5.2 `Patient` (`resource:1`) & `Organization` (`resource:2`, optional `resource:3`)
 - **`Patient` (`shc2-ips-patient`):** optional `identifier: [{ system?, value }]`, `name: [{ family, given }]`, `gender`, `birthDate`.
@@ -130,7 +131,7 @@ All clinical resources below except `Flag` and `Consent` support optional text-o
 - **`Immunization` (`shc2-ips-immunization`):**
   - `status` (`"completed"` default, `"not-done"`), `vaccineCode`, `patient: resource:1`, `occurrenceDateTime`, optional `lotNumber`, optional `note: [{ text }]`.
 - **`Procedure` (`shc2-ips-procedure`):**
-  - `status` (`"completed"` default, `"preparation"`, `"in-progress"`, `"not-done"`, `"on-hold"`, `"stopped"`, `"unknown"`), `code`, `subject: resource:1`, `performedDateTime`, optional `note: [{ text }]`.
+  - `status` (`"completed"` default, `"preparation"`, `"in-progress"`, `"not-done"`, `"on-hold"`, `"stopped"`, `"unknown"`), `code`, `subject: resource:1`, `performedDateTime` or `_performedDateTime` (`data-absent-reason: unknown`), optional `note: [{ text }]`.
 - **`Observation` (Diagnostic Results, Vital Signs, Social History, Pregnancy):**
   - `status`: `"final"` / `"preliminary"` / `"amended"` / `"corrected"` on Diagnostic Results; fixed `"final"` on Vital Signs, Social History, and Pregnancy.
   - `category` and closed profile:
@@ -149,7 +150,7 @@ All clinical resources below except `Flag` and `Consent` support optional text-o
   - `Device` (`resource:<did>`): `Device.type` (`Shc2IpsDevice.type`), `Device.patient: resource:1`.
   - `DeviceUseStatement` (`resource:<did+1>`): `status` (`"active"` default, `"completed"`, `"intended"`, `"stopped"`, `"on-hold"`), `subject: resource:1`, `timingDateTime` / `timingPeriod` / `_timingDateTime` (`data-absent-reason: unknown`), `device: {"reference":"resource:<did>"}`, optional `note: [{ text }]`.
 - **`Consent` (`shc2-ips-consent`, Advance Directives):**
-  - `status` (`"active"` default, `"draft"`, `"proposed"`, `"rejected"`, `"inactive"`), fixed `scope` (`consentscope|adr` *"Advanced Care Directive"*), `category: [cc]`, `patient: resource:1`, optional `dateTime`, optional `policy: [{ uri }]` (max 512 chars), optional `policyRule` (`Shc2IpsCodeableConcept`; at least one of `policy` or `policyRule` is required per FHIR R4 `ppc-1`), and optional `provision: { type: "permit"|"deny", action?: Shc2IpsCodeableConcept[0..8], purpose?: Shc2IpsCoding[0..24] }`.
+  - `status` (`"active"` default, `"draft"`, `"proposed"`, `"rejected"`, `"inactive"`), fixed `scope` (`consentscope|adr` *"Advanced Care Directive"*), `category: [cc]`, `patient: resource:1`, optional `dateTime`, optional `policy: [{ uri }]` (max 512 chars), optional `policyRule` (`Shc2IpsCodeableConcept`; at least one of `policy` or `policyRule` is required per FHIR R4 `ppc-1`), and optional non-empty `provision: { type?: "permit"|"deny", action?: Shc2IpsCodeableConcept[0..8], purpose?: Shc2IpsCoding[0..24], code?: Shc2IpsCodeableConcept[0..8] }`.
 - **`Flag` (`shc2-ips-flag`, Alerts):**
   - Fixed `status: "active"`, `code`, `subject: resource:1`, optional `period`.
 

@@ -304,6 +304,33 @@ pub fn lookup_clinical_status(s: &[u8]) -> Option<u8> {
     None
 }
 
+pub const STAGING_KIND_CLINICAL: u8 = 0;
+pub const STAGING_KIND_PATHOLOGIC: u8 = 1;
+pub const STAGING_KIND_NON_TNM: u8 = 2;
+
+pub const DISEASE_STATUS_CC_CODE: u8 = 7;
+
+/// Exact `hl7.fhir.us.mcode#4.0.0` `mcode-condition-status-trend-vs` SNOMED CT codes.
+pub const DISEASE_STATUSES: [CodeSpec; 4] = [
+    CodeSpec { slug: b"improved", code: b"268910001", display: b"Patient's condition improved (finding)" },
+    CodeSpec { slug: b"stable", code: b"359746009", display: b"Patient's condition stable (finding)" },
+    CodeSpec { slug: b"worsened", code: b"271299001", display: b"Patient's condition worsened (finding)" },
+    CodeSpec { slug: b"undetermined", code: b"709137006", display: b"Patient condition undetermined (finding)" },
+];
+
+pub fn lookup_disease_status_by_code(code: &[u8]) -> Option<u8> {
+    let mut i = 0usize;
+    while i < DISEASE_STATUSES.len() {
+        if let Some(c) = DISEASE_STATUSES.get(i) {
+            if c.code == code {
+                return Some(i as u8);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
 pub const STAGE_GROUP_CC_CODE: u8 = 15;
 
 /// Verified AJCC SNOMED CT stage group codes (`descendent-of 1222592004`, `mcode-tnm-stage-group-vs`).
@@ -484,6 +511,7 @@ pub struct BiomarkerStatusSpec {
     pub display: &'static [u8],
 }
 
+pub const BIOMARKER_STATUS_QTY_CODE: u8 = 14;
 pub const BIOMARKER_STATUS_CC_CODE: u8 = 15;
 
 /// Verified SNOMED CT / LOINC statuses for `mcode-tumor-marker-test.valueCodeableConcept`.

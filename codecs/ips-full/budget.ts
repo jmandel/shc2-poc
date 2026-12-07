@@ -224,6 +224,7 @@ function collectResourceConcepts(res: Shc2IpsResource): TaggedConcept[] {
       for (const c of res.category ?? []) out.push({ cc: c });
       if (res.policyRule) out.push({ cc: res.policyRule });
       for (const act of res.provision?.action ?? []) out.push({ cc: act });
+      for (const code of res.provision?.code ?? []) out.push({ cc: code });
       break;
     case "Flag":
       out.push({ cc: res.code });

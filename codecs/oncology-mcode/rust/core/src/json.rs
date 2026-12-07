@@ -33,6 +33,10 @@ const FLAG_CAT: &str = "http://terminology.hl7.org/CodeSystem/flag-category";
 
 const EXT_LATERALITY: &str =
     "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-laterality-qualifier";
+const EXT_HISTOLOGY_MORPH: &str =
+    "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-histology-morphology-behavior";
+const EXT_DISEASE_STATUS_EV: &str =
+    "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-disease-status-evidence-type";
 const EXT_COND_RELATED: &str = "http://hl7.org/fhir/StructureDefinition/condition-related";
 const EXT_PROC_INTENT: &str =
     "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent";
@@ -231,6 +235,8 @@ enum ObsKind {
     TnmPrimaryTumor,
     TnmRegionalNodes,
     TnmDistantMetastases,
+    CancerStage,
+    CancerDiseaseStatus,
     Ecog,
     Karnofsky,
     GenomicVariant,
@@ -268,6 +274,9 @@ fn classify_observation(doc: &JsonDoc, node: NodeId) -> R<ObsKind> {
     {
         return Ok(ObsKind::TnmDistantMetastases);
     }
+    if cc_has_coding(doc, &cc, LOINC, "97509-4") {
+        return Ok(ObsKind::CancerDiseaseStatus);
+    }
     if cc_has_coding(doc, &cc, LOINC, "89247-1") {
         return Ok(ObsKind::Ecog);
     }
@@ -277,14 +286,17 @@ fn classify_observation(doc: &JsonDoc, node: NodeId) -> R<ObsKind> {
     if cc_has_coding(doc, &cc, LOINC, "69548-6") {
         return Ok(ObsKind::GenomicVariant);
     }
-    // Otherwise must be a laboratory TumorMarkerTest
+    // Otherwise must be a laboratory TumorMarkerTest or an exam non-TNM CancerStage
     let cats = doc
         .get_array(node, "category")
-        .ok_or(malformed("unrecognized Observation (missing laboratory category)"))?;
+        .ok_or(malformed("unrecognized Observation (missing category)"))?;
     if cats.len() == 1 {
         let cat_cc = parse_cc_strict(doc, at(cats, 0))?;
         if cc_has_coding(doc, &cat_cc, OBS_CAT, "laboratory") {
             return Ok(ObsKind::TumorMarker);
+        }
+        if cc_has_coding(doc, &cat_cc, OBS_CAT, "exam") {
+            return Ok(ObsKind::CancerStage);
         }
     }
     Err(malformed("unsupported Observation type in oncology-mcode Bundle"))
@@ -433,6 +445,8 @@ pub fn parse_model_json<M: Mem>(
     let mut tnm_t_idx: Option<usize> = None;
     let mut tnm_n_idx: Option<usize> = None;
     let mut tnm_m_idx: Option<usize> = None;
+    let mut cancer_stage_idx: Option<usize> = None;
+    let mut disease_status_idx: Option<usize> = None;
 
     let mut ecog_idx: Option<usize> = None;
     let mut kps_idx: Option<usize> = None;
@@ -516,6 +530,18 @@ pub fn parse_model_json<M: Mem>(
                     }
                     tnm_m_idx = Some(idx);
                 }
+                ObsKind::CancerStage => {
+                    if cancer_stage_idx.is_some() {
+                        return Err(malformed("duplicate non-TNM Cancer Stage Observation"));
+                    }
+                    cancer_stage_idx = Some(idx);
+                }
+                ObsKind::CancerDiseaseStatus => {
+                    if disease_status_idx.is_some() {
+                        return Err(malformed("duplicate Cancer Disease Status Observation"));
+                    }
+                    disease_status_idx = Some(idx);
+                }
                 ObsKind::Ecog => {
                     if ecog_idx.is_some() {
                         return Err(malformed("duplicate ECOG Performance Status Observation"));
@@ -586,6 +612,9 @@ pub fn parse_model_json<M: Mem>(
     let pat_i = pat_idx.ok_or(malformed("Bundle must contain a Patient"))?;
     let prim_i = primary_idx.ok_or(malformed("Bundle must contain a primary cancer Condition"))?;
 
+    if tnm_group_idx.is_some() && cancer_stage_idx.is_some() {
+        return Err(malformed("Bundle cannot contain both TNM Stage Group and non-TNM Cancer Stage Observation"));
+    }
     if (tnm_t_idx.is_some() || tnm_n_idx.is_some() || tnm_m_idx.is_some()) && tnm_group_idx.is_none()
     {
         return Err(malformed("TNM category Observation requires TNM Stage Group Observation"));
@@ -701,6 +730,7 @@ pub fn parse_model_json<M: Mem>(
             &doc,
             c_node,
             &[
+                "extension",
                 "clinicalStatus",
                 "verificationStatus",
                 "category",
@@ -714,6 +744,24 @@ pub fn parse_model_json<M: Mem>(
             false,
         )?;
         check_meta_no_tag(&doc, c_node)?;
+
+        // optional mcode-histology-morphology-behavior extension (0..1)
+        if let Some(exts) = doc.get_array(c_node, "extension") {
+            if exts.len() != 1 {
+                return Err(malformed("PrimaryCancerCondition.extension must have 1 histologyMorphologyBehavior entry"));
+            }
+            let ex0 = at(exts, 0);
+            check_keys(&doc, ex0, &["url", "valueCodeableConcept"])?;
+            if doc.get_str(ex0, "url") != Some(EXT_HISTOLOGY_MORPH) {
+                return Err(malformed("unauthorized extension on PrimaryCancerCondition"));
+            }
+            let hm_val = doc
+                .get_object(ex0, "valueCodeableConcept")
+                .ok_or(malformed("histologyMorphologyBehavior valueCodeableConcept is required"))?;
+            let hm_cc = parse_cc_strict(&doc, hm_val)?;
+            sum.primary_cancer.has_histology_morph = true;
+            sum.primary_cancer.histology_morph_cc = store_cc(&doc, &hm_cc, m, text)?;
+        }
 
         // clinicalStatus
         let cs_node = doc
@@ -962,7 +1010,8 @@ pub fn parse_model_json<M: Mem>(
             }
         }
 
-        // stage[0] check against tnm_group_idx
+        // stage[0] check against tnm_group_idx or cancer_stage_idx
+        let stage_target_idx = tnm_group_idx.or(cancer_stage_idx);
         if let Some(st_arr) = doc.get_array(c_node, "stage") {
             if st_arr.len() != 1 {
                 return Err(malformed("Condition.stage must have 1 entry when present"));
@@ -980,16 +1029,16 @@ pub fn parse_model_json<M: Mem>(
                 return Err(malformed("Condition.stage.assessment must have 1 reference"));
             }
             let expected_sg =
-                tnm_group_idx.ok_or(malformed("Condition.stage.assessment references missing TNM Stage Group"))?;
+                stage_target_idx.ok_or(malformed("Condition.stage.assessment references missing Stage Observation"))?;
             resolve_ref_exact(
                 &doc,
                 &bundle,
                 at(assess, 0),
                 expected_sg,
-                "Condition.stage.assessment must reference TNM Stage Group Observation",
+                "Condition.stage.assessment must reference Stage Observation",
             )?;
-        } else if tnm_group_idx.is_some() {
-            return Err(malformed("TNM Stage Group Observation must be referenced by Condition.stage.assessment"));
+        } else if stage_target_idx.is_some() {
+            return Err(malformed("Stage Observation must be referenced by Condition.stage.assessment"));
         }
     }
 
@@ -1204,6 +1253,66 @@ pub fn parse_model_json<M: Mem>(
     }
 
     // -----------------------------------------------------------------------
+    // Pass 2.5b: Non-TNM Cancer Stage Observation (mcode-cancer-stage)
+    // -----------------------------------------------------------------------
+    if let Some(cs_i) = cancer_stage_idx {
+        let cs_node = bundle.entry(cs_i).ok_or(malformed("missing CancerStage Observation"))?.resource;
+        check_domain_resource_closed(
+            &doc,
+            cs_node,
+            &[
+                "status",
+                "category",
+                "code",
+                "subject",
+                "focus",
+                "effectiveDateTime",
+                "valueCodeableConcept",
+                "method",
+            ],
+            false,
+        )?;
+        check_meta_no_tag(&doc, cs_node)?;
+        if doc.get_str(cs_node, "status") != Some("final") {
+            return Err(malformed("CancerStage status must be \"final\""));
+        }
+        check_single_category(&doc, cs_node, OBS_CAT, "exam", "CancerStage category must be exam")?;
+
+        let code_cc = parse_cc_strict(
+            &doc,
+            doc.get_object(cs_node, "code").ok_or(malformed("missing CancerStage code"))?,
+        )?;
+        let sub = doc.get_object(cs_node, "subject").ok_or(malformed("missing CancerStage subject"))?;
+        resolve_ref_exact(&doc, &bundle, sub, pat_i, "CancerStage subject must reference Patient")?;
+
+        let focus = doc.get_array(cs_node, "focus").ok_or(malformed("CancerStage focus is required"))?;
+        if focus.len() != 1 {
+            return Err(malformed("CancerStage focus must have 1 reference"));
+        }
+        resolve_ref_exact(&doc, &bundle, at(focus, 0), prim_i, "CancerStage focus must reference PrimaryCancerCondition")?;
+
+        let val_cc = parse_cc_strict(
+            &doc,
+            doc.get_object(cs_node, "valueCodeableConcept")
+                .ok_or(malformed("CancerStage valueCodeableConcept is required"))?,
+        )?;
+
+        sum.primary_cancer.staging.present = true;
+        sum.primary_cancer.staging.staging_kind = STAGING_KIND_NON_TNM;
+        sum.primary_cancer.staging.stage_group = STAGE_GROUP_CC_CODE;
+        sum.primary_cancer.staging.stage_code_cc = store_cc(&doc, &code_cc, m, text)?;
+        sum.primary_cancer.staging.stage_group_cc = store_cc(&doc, &val_cc, m, text)?;
+        if let Some(ed) = doc.opt_str(cs_node, "effectiveDateTime", 16)? {
+            sum.primary_cancer.staging.staging_date = parse_onc_date(ed.as_bytes())?;
+        }
+        if let Some(m_node) = doc.get_object(cs_node, "method") {
+            let m_cc = parse_cc_strict(&doc, m_node)?;
+            sum.primary_cancer.staging.has_custom_method = true;
+            sum.primary_cancer.staging.method_cc = store_cc(&doc, &m_cc, m, text)?;
+        }
+    }
+
+    // -----------------------------------------------------------------------
     // Pass 2.6: Secondary / Metastatic Cancer Conditions
     // -----------------------------------------------------------------------
     sum.primary_cancer.metastatic_len = secondary_len as u8;
@@ -1248,15 +1357,22 @@ pub fn parse_model_json<M: Mem>(
             "condition-related must reference PrimaryCancerCondition",
         )?;
 
-        // clinicalStatus = active, verificationStatus = confirmed, category = problem-list-item
+        // clinicalStatus (full FHIR R4 condition-clinical ValueSet), verificationStatus = confirmed, category = problem-list-item
         let cs_cc = parse_cc_strict(
             &doc,
             doc.get_object(s_node, "clinicalStatus")
                 .ok_or(malformed("secondary clinicalStatus required"))?,
         )?;
-        if cs_cc.coding_len() != 1 || !cc_has_coding(&doc, &cs_cc, COND_CLIN, "active") {
-            return Err(malformed("secondary clinicalStatus must be active"));
+        if cs_cc.coding_len() != 1 || cs_cc.text.is_some() {
+            return Err(malformed("secondary clinicalStatus must have 1 coding and no text"));
         }
+        let scs0 = cs_cc.coding(&doc, 0).ok_or(malformed("missing secondary clinicalStatus coding"))?;
+        if scs0.system != Some(COND_CLIN) {
+            return Err(malformed("invalid secondary clinicalStatus system"));
+        }
+        let sec_cs_code = scs0.code.ok_or(malformed("missing secondary clinicalStatus code"))?;
+        let sec_clinical_status = lookup_clinical_status(sec_cs_code.as_bytes())
+            .ok_or(malformed("invalid secondary clinicalStatus code"))?;
         let vs_cc = parse_cc_strict(
             &doc,
             doc.get_object(s_node, "verificationStatus")
@@ -1314,7 +1430,101 @@ pub fn parse_model_json<M: Mem>(
                 }
             }
         }
-        put(&mut sum.primary_cancer.metastatic, i, MetastaticSite { code: mcode, custom: mcustom });
+        put(
+            &mut sum.primary_cancer.metastatic,
+            i,
+            MetastaticSite { code: mcode, custom: mcustom, clinical_status: sec_clinical_status },
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // Pass 2.6b: Cancer Disease Status Observation (mcode-cancer-disease-status)
+    // -----------------------------------------------------------------------
+    if let Some(ds_i) = disease_status_idx {
+        let ds_node = bundle.entry(ds_i).ok_or(malformed("missing CancerDiseaseStatus"))?.resource;
+        check_domain_resource_closed(
+            &doc,
+            ds_node,
+            &[
+                "extension",
+                "status",
+                "code",
+                "subject",
+                "focus",
+                "effectiveDateTime",
+                "valueCodeableConcept",
+            ],
+            false,
+        )?;
+        check_meta_no_tag(&doc, ds_node)?;
+        if doc.get_str(ds_node, "status") != Some("final") {
+            return Err(malformed("CancerDiseaseStatus status must be \"final\""));
+        }
+        let sub = doc.get_object(ds_node, "subject").ok_or(malformed("CancerDiseaseStatus subject required"))?;
+        resolve_ref_exact(&doc, &bundle, sub, pat_i, "CancerDiseaseStatus subject must reference Patient")?;
+        if let Some(foc) = doc.get_array(ds_node, "focus") {
+            if foc.len() != 1 {
+                return Err(malformed("CancerDiseaseStatus focus must have 1 reference"));
+            }
+            resolve_ref_exact(
+                &doc,
+                &bundle,
+                at(foc, 0),
+                prim_i,
+                "CancerDiseaseStatus focus must reference PrimaryCancerCondition",
+            )?;
+        }
+        sum.disease_status.present = true;
+        if let Some(ed) = doc.opt_str(ds_node, "effectiveDateTime", 16)? {
+            sum.disease_status.date = parse_onc_date(ed.as_bytes())?;
+        }
+        if let Some(exts) = doc.get_array(ds_node, "extension") {
+            if exts.len() > MAX_DISEASE_EVIDENCE {
+                return Err(limit("too many CancerDiseaseStatus evidenceType extensions (max 4)"));
+            }
+            sum.disease_status.evidence_types_len = exts.len() as u8;
+            for (ei, &ex) in exts.iter().enumerate() {
+                check_keys(&doc, ex, &["url", "valueCodeableConcept"])?;
+                if doc.get_str(ex, "url") != Some(EXT_DISEASE_STATUS_EV) {
+                    return Err(malformed("unauthorized extension on CancerDiseaseStatus"));
+                }
+                let ev_val = doc
+                    .get_object(ex, "valueCodeableConcept")
+                    .ok_or(malformed("evidenceType valueCodeableConcept required"))?;
+                let ev_cc = parse_cc_strict(&doc, ev_val)?;
+                put(&mut sum.disease_status.evidence_types, ei, store_cc(&doc, &ev_cc, m, text)?);
+            }
+        }
+        let val_cc = parse_cc_strict(
+            &doc,
+            doc.get_object(ds_node, "valueCodeableConcept")
+                .ok_or(malformed("CancerDiseaseStatus valueCodeableConcept required"))?,
+        )?;
+        let mut matched_ds = None;
+        if val_cc.coding_len() == 1 && val_cc.text.is_none() {
+            if let Some(vc0) = val_cc.coding(&doc, 0) {
+                if vc0.system == Some(SNOMED) {
+                    if let Some(vc) = vc0.code {
+                        if let Some(ds_idx) = lookup_disease_status_by_code(vc.as_bytes()) {
+                            if let Some(spec) = DISEASE_STATUSES.get(ds_idx as usize) {
+                                if vc0.display.is_none()
+                                    || vc0.display
+                                        == Some(core::str::from_utf8(spec.display).unwrap_or(""))
+                                {
+                                    matched_ds = Some(ds_idx);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(ds_idx) = matched_ds {
+            sum.disease_status.status = ds_idx;
+        } else {
+            sum.disease_status.status = DISEASE_STATUS_CC_CODE;
+            sum.disease_status.status_cc = store_cc(&doc, &val_cc, m, text)?;
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -1423,6 +1633,8 @@ pub fn parse_model_json<M: Mem>(
                     "focus",
                     "effectiveDateTime",
                     "valueCodeableConcept",
+                    "valueQuantity",
+                    "interpretation",
                     "note",
                 ],
                 false,
@@ -1459,11 +1671,6 @@ pub fn parse_model_json<M: Mem>(
             StrRef::EMPTY
         };
 
-        let val_node = doc
-            .get_object(bn, "valueCodeableConcept")
-            .ok_or(malformed("biomarker valueCodeableConcept is required"))?;
-        let val_cc = parse_cc_strict(&doc, val_node)?;
-
         let mut b = Biomarker {
             is_variant,
             note: note_ref,
@@ -1472,6 +1679,10 @@ pub fn parse_model_json<M: Mem>(
         };
 
         if is_variant {
+            let val_node = doc
+                .get_object(bn, "valueCodeableConcept")
+                .ok_or(malformed("GenomicVariant valueCodeableConcept is required"))?;
+            let val_cc = parse_cc_strict(&doc, val_node)?;
             // valueCodeableConcept MUST carry a required LL1971-2 LOINC coding
             if val_cc.coding_len() != 1 {
                 return Err(malformed("GenomicVariant valueCodeableConcept must have 1 LL1971-2 coding"));
@@ -1553,23 +1764,76 @@ pub fn parse_model_json<M: Mem>(
                 b.custom_cc = store_cc(&doc, &code_cc, m, text)?;
             }
 
-            let mut matched_st = None;
-            if val_cc.coding_len() == 1 {
-                if let Some(vc0) = val_cc.coding(&doc, 0) {
-                    if let (Some(vs), Some(vc)) = (vc0.system, vc0.code) {
-                        matched_st = lookup_tumor_marker_status(
-                            vs.as_bytes(),
-                            vc.as_bytes(),
-                            val_cc.text.map(|s| s.as_bytes()),
-                        );
+            let vcc_node = doc.get_object(bn, "valueCodeableConcept");
+            let vqty_node = doc.get_object(bn, "valueQuantity");
+            if vcc_node.is_some() && vqty_node.is_some() {
+                return Err(malformed("TumorMarkerTest cannot carry both valueCodeableConcept and valueQuantity"));
+            }
+            if let Some(val_node) = vcc_node {
+                let val_cc = parse_cc_strict(&doc, val_node)?;
+                let mut matched_st = None;
+                if val_cc.coding_len() == 1 {
+                    if let Some(vc0) = val_cc.coding(&doc, 0) {
+                        if let (Some(vs), Some(vc)) = (vc0.system, vc0.code) {
+                            matched_st = lookup_tumor_marker_status(
+                                vs.as_bytes(),
+                                vc.as_bytes(),
+                                val_cc.text.map(|s| s.as_bytes()),
+                            );
+                        }
                     }
                 }
-            }
-            if let Some(st_idx) = matched_st {
-                b.status = st_idx;
+                if let Some(st_idx) = matched_st {
+                    b.status = st_idx;
+                } else {
+                    b.status = BIOMARKER_STATUS_CC_CODE;
+                    b.status_cc = store_cc(&doc, &val_cc, m, text)?;
+                }
+            } else if let Some(qty_node) = vqty_node {
+                let q = parse_quantity_raw(&doc, qty_node, true)?;
+                let dec = q.decimal.normalize();
+                if dec.scale > MAX_DECIMAL_SCALE || dec.mantissa > MAX_DECIMAL_MANTISSA {
+                    return Err(malformed("TumorMarkerTest valueQuantity decimal out of range"));
+                }
+                if q.code.is_some() && q.system.is_none() {
+                    return Err(malformed("TumorMarkerTest valueQuantity.code requires system"));
+                }
+                let comparator = match q.comparator {
+                    None => QTY_COMP_NONE,
+                    Some("<") => QTY_COMP_LT,
+                    Some("<=") => QTY_COMP_LE,
+                    Some(">=") => QTY_COMP_GE,
+                    Some(">") => QTY_COMP_GT,
+                    _ => return Err(malformed("invalid TumorMarkerTest valueQuantity.comparator")),
+                };
+                let unit = if let Some(u) = q.unit {
+                    push_text(m, text, u, MAX_UNIT_LEN)?
+                } else {
+                    StrRef::EMPTY
+                };
+                let (system_kind, system) = match q.system {
+                    None => (QTY_SYS_NONE, StrRef::EMPTY),
+                    Some(UCUM) => (QTY_SYS_UCUM, StrRef::EMPTY),
+                    Some(other) => (QTY_SYS_CUSTOM, push_uri(m, text, other, MAX_CODING_SYSTEM_LEN)?),
+                };
+                let code = if let Some(c) = q.code {
+                    push_text(m, text, c, MAX_UNIT_LEN)?
+                } else {
+                    StrRef::EMPTY
+                };
+                b.status = BIOMARKER_STATUS_QTY_CODE;
+                b.val_qty = OncQuantity { value: dec, comparator, unit, system_kind, system, code };
             } else {
-                b.status = BIOMARKER_STATUS_CC_CODE;
-                b.status_cc = store_cc(&doc, &val_cc, m, text)?;
+                return Err(malformed("TumorMarkerTest requires valueCodeableConcept or valueQuantity"));
+            }
+
+            if let Some(interp_arr) = doc.get_array(bn, "interpretation") {
+                if interp_arr.len() != 1 {
+                    return Err(malformed("TumorMarkerTest.interpretation must have 1 entry"));
+                }
+                let icc = parse_cc_strict(&doc, at(interp_arr, 0))?;
+                b.has_interpretation = true;
+                b.interpretation_cc = store_cc(&doc, &icc, m, text)?;
             }
         }
 

@@ -8,6 +8,7 @@ import { callCodecExport, hex, hexToBytes, readCodecInfo, sha256 } from "../../s
 import { pack } from "../../src/card.ts";
 import { toQr } from "../../src/transport.ts";
 import { fromBundle, IPS_FROM_BUNDLE, SHC2_IPS_BUNDLE_PROFILE } from "./from-bundle.ts";
+import { FromBundleSafetyError } from "../../src/from-bundle.ts";
 import { BUDGET_STEPS } from "./budget.ts";
 import type {
   CompositionSection,
@@ -1482,4 +1483,230 @@ describe("ips-full adversarial fuzzing, canonicality, and zero-trap safety", () 
     expect(tested).toBeGreaterThanOrEqual(250);
     console.log(`✓ Fuzz suite executed ${tested} malformed/truncated/random/mutated inputs with 0 WASM traps.`);
   }, 30000);
+});
+
+describe("ips-full Rule A/C pocket-card upgrades & Stage 1 safety gate", () => {
+  test("round-trips Procedure._performedDateTime (DAR unknown) and Consent.provision.code[] with optional provision.type", async () => {
+    const CONSENT_CAT = "http://terminology.hl7.org/CodeSystem/consentcategorycodes";
+    const bundle = makeClosedBundle({
+      sections: {
+        "47519-4": {
+          title: "History of Procedures",
+          entries: [
+            {
+              resourceType: "Procedure",
+              status: "completed",
+              code: { coding: [{ system: SCT, code: "36969009", display: "Placement of stent in coronary artery" }] },
+              subject: { reference: "resource:1" },
+              _performedDateTime: { extension: DAR_UNKNOWN },
+            },
+          ],
+        },
+        "42348-3": {
+          title: "Advance Directives",
+          entries: [
+            {
+              resourceType: "Consent",
+              status: "active",
+              scope: { coding: [{ system: CONSENT_SCOPE, code: "adr" }] },
+              category: [{ coding: [{ system: CONSENT_CAT, code: "dnr" }] }],
+              patient: { reference: "resource:1" },
+              dateTime: "2021-09-01",
+              policyRule: { text: "Advance directive on file" },
+              provision: {
+                code: [{ coding: [{ system: SCT, code: "304253006", display: "Not for resuscitation" }] }],
+              },
+            },
+            {
+              resourceType: "Consent",
+              status: "active",
+              scope: { coding: [{ system: CONSENT_SCOPE, code: "adr" }] },
+              category: [{ coding: [{ system: CONSENT_CAT, code: "acd" }] }],
+              patient: { reference: "resource:1" },
+              policy: [{ uri: "https://example.org/policies/dnr-deny" }],
+              provision: {
+                type: "deny",
+                code: [{ coding: [{ system: SCT, code: "304253006" }] }],
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    const enc = await encodeModel({ bundle });
+    expect(enc.status).toBe(ST.OK);
+    const dec = await decodePayload(enc.bytes);
+    expect(dec.status).toBe(ST.OK);
+
+    // Bit-for-bit idempotence
+    const reEnc = await encodeRaw(dec.bytes);
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(enc.bytes);
+
+    const procs = dec.json.bundle.entry.map((e: any) => e.resource).filter((r: any) => r.resourceType === "Procedure");
+    expect(procs).toHaveLength(1);
+    expect(procs[0].performedDateTime).toBeUndefined();
+    expect(procs[0]._performedDateTime).toEqual({ extension: DAR_UNKNOWN });
+
+    const consents = dec.json.bundle.entry.map((e: any) => e.resource).filter((r: any) => r.resourceType === "Consent");
+    expect(consents).toHaveLength(2);
+    expect(consents[0].provision).toEqual({
+      code: [{ coding: [{ system: SCT, code: "304253006", display: "Not for resuscitation" }] }],
+    });
+    expect(consents[0].provision.type).toBeUndefined();
+    expect(consents[1].provision).toEqual({
+      type: "deny",
+      code: [{ coding: [{ system: SCT, code: "304253006", display: "Not for resuscitation" }] }],
+    });
+
+    // Strict fromBundle projection returns 0 clinicalUnmapped and identical wire bytes
+    const proj = fromBundle(dec.json.bundle, { strict: true });
+    expect(proj.clinicalUnmapped).toEqual([]);
+    const projEnc = await encodeModel(proj.model);
+    expect(projEnc.status).toBe(ST.OK);
+    expect(projEnc.bytes).toEqual(enc.bytes);
+
+    // Empty Consent.provision ({}) must be rejected
+    const emptyProvBundle: any = makeClosedBundle({
+      sections: {
+        "42348-3": {
+          title: "Advance Directives",
+          entries: [
+            {
+              resourceType: "Consent",
+              status: "active",
+              scope: { coding: [{ system: CONSENT_SCOPE, code: "adr" }] },
+              category: [{ coding: [{ system: CONSENT_CAT, code: "dnr" }] }],
+              patient: { reference: "resource:1" },
+              policyRule: { text: "Advance directive on file" },
+              provision: {} as any,
+            },
+          ],
+        },
+      },
+    });
+    expect((await encodeModel({ bundle: emptyProvBundle })).status).toBe(ST.MALFORMED);
+  });
+
+  test("fromBundle fails closed on modifierExtension & safety-critical extensions, and honestly accounts for timing.repeat, abatement, flag-priority, and Practitioner author", async () => {
+    const baseBundle: any = {
+      resourceType: "Bundle",
+      type: "document",
+      timestamp: "2026-04-06T00:00:00Z",
+      entry: [
+        {
+          fullUrl: "urn:uuid:comp",
+          resource: {
+            resourceType: "Composition",
+            status: "final",
+            type: { coding: [{ system: LOINC, code: "60591-5" }] },
+            subject: { reference: "urn:uuid:pat" },
+            date: "2026-04-06",
+            author: [{ reference: "urn:uuid:prac" }],
+            title: "IPS",
+          },
+        },
+        {
+          fullUrl: "urn:uuid:pat",
+          resource: {
+            resourceType: "Patient",
+            name: [{ family: "Smith", given: ["Alex"] }],
+            gender: "female",
+            birthDate: "1980-01-01",
+          },
+        },
+        {
+          fullUrl: "urn:uuid:prac",
+          resource: {
+            resourceType: "Practitioner",
+            name: [{ family: "House", given: ["Gregory"], prefix: ["Dr."] }],
+            telecom: [{ system: "phone", value: "555-0100" }],
+          },
+        },
+        {
+          fullUrl: "urn:uuid:alg",
+          resource: {
+            resourceType: "AllergyIntolerance",
+            clinicalStatus: { coding: [{ system: ALLERGY_CLIN, code: "resolved" }] },
+            code: { coding: [{ system: SCT, code: "764146007", display: "Penicillin" }] },
+            patient: { reference: "urn:uuid:pat" },
+            extension: [
+              { url: "http://hl7.org/fhir/StructureDefinition/allergyintolerance-abatement", valueDateTime: "2020-01-01" },
+            ],
+          },
+        },
+        {
+          fullUrl: "urn:uuid:med",
+          resource: {
+            resourceType: "MedicationStatement",
+            status: "active",
+            medicationCodeableConcept: { coding: [{ system: RXNORM, code: "861007" }] },
+            subject: { reference: "urn:uuid:pat" },
+            dosage: [
+              {
+                timing: { repeat: { count: 1, periodUnit: "d" } },
+                route: { coding: [{ system: "http://standardterms.edqm.eu", code: "20053000" }] },
+              },
+            ],
+          },
+        },
+        {
+          fullUrl: "urn:uuid:flag",
+          resource: {
+            resourceType: "Flag",
+            status: "active",
+            code: { coding: [{ system: SCT, code: "129839007", display: "At risk for falls" }] },
+            subject: { reference: "urn:uuid:pat" },
+            extension: [
+              {
+                url: "http://hl7.org/fhir/StructureDefinition/flag-priority",
+                valueCodeableConcept: { coding: [{ system: "http://hl7.org/fhir/flag-priority-code", code: "PH", display: "High priority" }] },
+              },
+            ],
+          },
+        },
+        {
+          fullUrl: "urn:uuid:proc",
+          resource: {
+            resourceType: "Procedure",
+            status: "completed",
+            code: { coding: [{ system: SCT, code: "36969009", display: "Placement of stent in coronary artery" }] },
+            subject: { reference: "urn:uuid:pat" },
+            _performedDateTime: { extension: DAR_UNKNOWN },
+          },
+        },
+      ],
+    };
+
+    const res = fromBundle(baseBundle);
+    // timing.repeat projected into dosage.text AND explicitly logged in clinicalUnmapped
+    const bundleModel = "bundle" in res.model ? res.model.bundle : undefined;
+    const med = bundleModel?.entry.find((e) => e.resource.resourceType === "MedicationStatement")?.resource as any;
+    expect(med.dosage?.[0]?.text).toBe("1x per d");
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "MedicationStatement" && u.path === "dosage[0].timing.repeat")).toBe(true);
+    // allergyintolerance-abatement logged explicitly
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "AllergyIntolerance" && Boolean(u.path?.includes("allergyintolerance-abatement")))).toBe(true);
+    // flag-priority logged explicitly
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Flag" && Boolean(u.path?.includes("flag-priority")))).toBe(true);
+    // Practitioner author flattening logged explicitly
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Practitioner" && u.path === "author")).toBe(true);
+    // Procedure with DAR unknown rescued with 0 unmapped on Procedure
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Procedure")).toBe(false);
+    const enc = await encodeModel(res.model);
+    expect(enc.status).toBe(ST.OK);
+
+    // Stage 1 safety gate: modifierExtension throws FromBundleSafetyError
+    const modExtBundle = structuredClone(baseBundle);
+    modExtBundle.entry[3].resource.modifierExtension = [{ url: "http://example.org/ext/negated", valueBoolean: true }];
+    expect(() => fromBundle(modExtBundle)).toThrow(FromBundleSafetyError);
+
+    // Stage 1 safety gate: default safety-critical extension (allergyintolerance-certainty) throws FromBundleSafetyError
+    const safetyExtBundle = structuredClone(baseBundle);
+    safetyExtBundle.entry[3].resource.extension.push({
+      url: "http://hl7.org/fhir/StructureDefinition/allergyintolerance-certainty",
+      valueCodeableConcept: { coding: [{ code: "unlikely" }] },
+    });
+    expect(() => fromBundle(safetyExtBundle)).toThrow(FromBundleSafetyError);
+  });
 });

@@ -33,9 +33,14 @@
       "code": "deductible-then-coinsurance",
       "display": "Deductible then Coinsurance",
       "definition": "Percentage coinsurance after annual deductible"
+    },
+    {
+      "code": "text",
+      "display": "Text",
+      "definition": "Free-text beneficiary cost string (C4DIC-BeneficiaryCostString-extension)"
     }
   ],
   "experimental": false,
   "caseSensitive": true,
-  "count": 5
+  "count": 6
 }

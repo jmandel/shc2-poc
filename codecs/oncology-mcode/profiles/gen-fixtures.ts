@@ -1188,6 +1188,195 @@ function buildColorectalMsiH(): Shc2OncologyMcodeCardContents {
   return { bundle: b.finish() };
 }
 
+function buildRemissionNonTnmDiseaseStatusQty(): Shc2OncologyMcodeBundle {
+  const b = buildBundleBuilder();
+  const patRef = b.add({
+    resourceType: "Patient",
+    meta: { profile: [P("patient")] },
+    identifier: [{ system: "urn:oid:2.16.840.1.113883.19.5", value: "ONC-2026" }],
+    name: [{ family: "M", given: ["Jenny"] }],
+    gender: "female",
+    birthDate: "1965-01-01",
+  });
+
+  const stageRef = b.reserve(1);
+  const primRef = b.add({
+    resourceType: "Condition",
+    meta: { profile: [P("primary-cancer-condition")] },
+    extension: [
+      {
+        url: "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-histology-morphology-behavior",
+        valueCodeableConcept: {
+          coding: [
+            {
+              system: SNOMED,
+              code: "82711006",
+              display: "Infiltrating duct carcinoma (morphologic abnormality)",
+            },
+          ],
+        },
+      },
+    ],
+    clinicalStatus: { coding: [{ system: COND_CLIN, code: "remission", display: "Remission" }] },
+    verificationStatus: { coding: [{ system: COND_VER, code: "confirmed", display: "Confirmed" }] },
+    category: [{ coding: [{ system: COND_CAT, code: "problem-list-item", display: "Problem List Item" }] }],
+    code: {
+      coding: [
+        { system: SNOMED, code: "363443007", display: "Malignant neoplasm of ovary" },
+        { system: ICD10, code: "C56.9" },
+      ],
+      text: "High-grade serous ovarian carcinoma",
+    },
+    bodySite: [
+      {
+        coding: [{ system: SNOMED, code: "15497006", display: "Ovarian structure" }],
+        text: "Ovarian structure",
+      },
+    ],
+    subject: { reference: patRef },
+    onsetDateTime: "2024-03-16",
+    stage: [
+      {
+        summary: {
+          coding: [
+            {
+              system: "http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl",
+              code: "C96256",
+              display: "FIGO Stage IIIA",
+            },
+          ],
+        },
+        assessment: [{ reference: stageRef }],
+      },
+    ],
+  });
+
+  // Non-TNM mcode-cancer-stage (FIGO Stage IIIA)
+  b.add({
+    resourceType: "Observation",
+    meta: { profile: [P("cancer-stage")] },
+    status: "final",
+    category: [{ coding: [{ system: OBS_CAT, code: "exam", display: "Exam" }] }],
+    code: {
+      coding: [
+        {
+          system: SNOMED,
+          code: "385361009",
+          display: "International Federation of Gynecology and Obstetrics stage for gynecological malignancy (observable entity)",
+        },
+      ],
+    },
+    subject: { reference: patRef },
+    focus: [{ reference: primRef }],
+    effectiveDateTime: "2024-04-01",
+    valueCodeableConcept: {
+      coding: [
+        {
+          system: "http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl",
+          code: "C96256",
+          display: "FIGO Stage IIIA",
+        },
+      ],
+    },
+    method: {
+      coding: [
+        {
+          system: SNOMED,
+          code: "106250008",
+          display: "International Federation of Gynecology and Obstetrics staging system for cervical carcinoma (tumor staging)",
+        },
+      ],
+    },
+  });
+
+  // Secondary cancer Condition with non-active clinicalStatus (resolved!)
+  b.add({
+    resourceType: "Condition",
+    meta: { profile: [P("secondary-cancer-condition")] },
+    extension: [
+      {
+        url: "http://hl7.org/fhir/StructureDefinition/condition-related",
+        valueReference: { reference: primRef },
+      },
+    ],
+    clinicalStatus: { coding: [{ system: COND_CLIN, code: "resolved", display: "Resolved" }] },
+    verificationStatus: { coding: [{ system: COND_VER, code: "confirmed", display: "Confirmed" }] },
+    category: [{ coding: [{ system: COND_CAT, code: "problem-list-item", display: "Problem List Item" }] }],
+    code: {
+      coding: [
+        { system: SNOMED, code: "128462008", display: "Metastatic malignant neoplasm" },
+        { system: ICD10, code: "C78.6" },
+      ],
+      text: "Metastatic neoplasm of peritoneum",
+    },
+    bodySite: [
+      {
+        coding: [
+          { system: SNOMED, code: "15425007", display: "Structure of serous membrane of peritoneum" },
+        ],
+        text: "peritoneum",
+      },
+    ],
+    subject: { reference: patRef },
+  });
+
+  // Cancer Disease Status Observation (mcode-cancer-disease-status, LOINC 97509-4)
+  b.add({
+    resourceType: "Observation",
+    meta: { profile: [P("cancer-disease-status")] },
+    extension: [
+      {
+        url: "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-disease-status-evidence-type",
+        valueCodeableConcept: {
+          coding: [{ system: SNOMED, code: "363679005", display: "Imaging (procedure)" }],
+        },
+      },
+    ],
+    status: "final",
+    code: { coding: [{ system: LOINC, code: "97509-4", display: "Cancer Disease Progression" }] },
+    subject: { reference: patRef },
+    focus: [{ reference: primRef }],
+    effectiveDateTime: "2025-11-01",
+    valueCodeableConcept: {
+      coding: [{ system: SNOMED, code: "268910001", display: "Patient's condition improved (finding)" }],
+    },
+  });
+
+  // Quantitative TumorMarkerTest (TMB 14.5 mut/Mb + High interpretation)
+  b.add({
+    resourceType: "Observation",
+    meta: { profile: [P("tumor-marker-test")] },
+    status: "final",
+    category: [{ coding: [{ system: OBS_CAT, code: "laboratory", display: "Laboratory" }] }],
+    code: {
+      coding: [{ system: LOINC, code: "94076-7", display: "Mutations/Megabase [# Ratio] in Tumor" }],
+      text: "TMB",
+    },
+    subject: { reference: patRef },
+    focus: [{ reference: primRef }],
+    effectiveDateTime: "2024-04-05",
+    valueQuantity: {
+      value: 14.5,
+      unit: "mut/Mb",
+      system: UCUM,
+      code: "1/1000000{Base}",
+    },
+    interpretation: [
+      {
+        coding: [
+          {
+            system: "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+            code: "H",
+            display: "High",
+          },
+        ],
+      },
+    ],
+  });
+
+  return b.finish();
+}
+
 function rewriteToUrnUuid(bundle: Shc2OncologyMcodeBundle): Shc2OncologyMcodeBundle {
   const clone = structuredClone(bundle);
   const map = new Map<string, string>();
@@ -1249,9 +1438,10 @@ async function main() {
     console.log(`Wrote example ${name}: ${enc.bytes.length} B wire (${canonical.bundle.entry.length} entries)`);
   }
 
-  // Positive fixtures (2)
+  // Positive fixtures (3)
   const posComprehensive = buildNsclcEgfr({ includeSurgery: true, includeShlink: false }).bundle;
   const posMinimalUuid = rewriteToUrnUuid(buildMinimalProstate().bundle);
+  const posRemissionNonTnm = buildRemissionNonTnmDiseaseStatusQty();
   writeFileSync(
     join(POS_DIR, "pos-nsclc-comprehensive-resource-n.json"),
     `${JSON.stringify(posComprehensive, null, 2)}\n`,
@@ -1260,7 +1450,11 @@ async function main() {
     join(POS_DIR, "pos-minimal-prostate-uuid.json"),
     `${JSON.stringify(posMinimalUuid, null, 2)}\n`,
   );
-  console.log("Wrote 2 positive fixtures");
+  writeFileSync(
+    join(POS_DIR, "pos-remission-non-tnm-disease-status-qty.json"),
+    `${JSON.stringify(posRemissionNonTnm, null, 2)}\n`,
+  );
+  console.log("Wrote 3 positive fixtures");
 
   // Negative fixtures (10)
   const baseNeg = () => structuredClone(posComprehensive) as any;
@@ -1350,8 +1544,15 @@ async function main() {
     doseExt.extension = doseExt.extension.filter((s: any) => s.url !== "volume");
     writeFileSync(join(NEG_DIR, "neg-radiotherapy-missing-volume.json"), `${JSON.stringify(b, null, 2)}\n`);
   }
+  // 11. CancerDiseaseStatus carrying forbidden Observation.category
+  {
+    const b = structuredClone(posRemissionNonTnm) as any;
+    const ds = b.entry.find((e: any) => e.resource.meta?.profile?.[0]?.includes("cancer-disease-status"));
+    ds.resource.category = [{ coding: [{ system: OBS_CAT, code: "exam", display: "Exam" }] }];
+    writeFileSync(join(NEG_DIR, "neg-disease-status-with-category.json"), `${JSON.stringify(b, null, 2)}\n`);
+  }
 
-  console.log("Wrote 10 negative fixtures");
+  console.log("Wrote 11 negative fixtures");
 }
 
 await main();

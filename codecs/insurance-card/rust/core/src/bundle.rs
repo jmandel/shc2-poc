@@ -108,6 +108,10 @@ pub fn format_c4dic_cost_string<M: Mem>(
     text_buf: &Buf,
     e: &CostSharingEntry,
 ) {
+    if e.kind == KIND_TEXT {
+        out.ws(m, text_buf.slice_ref(e.note));
+        return;
+    }
     match e.kind {
         KIND_COPAY => {
             emit_dollar_text(m, out, e.value);
@@ -494,8 +498,10 @@ fn emit_specific_cost_category<M: Mem>(
                 b.wjstr(m, text_buf.slice_ref(ce.note));
                 b.ws(m, b"}]");
             }
-            b.ws(m, b",\"value\":");
-            emit_cost_value_quantity(m, b, &ce);
+            if ce.kind != KIND_TEXT {
+                b.ws(m, b",\"value\":");
+                emit_cost_value_quantity(m, b, &ce);
+            }
             b.wb(m, b'}');
             i += 1;
         }
@@ -838,15 +844,17 @@ pub fn render_card_contents<M: Mem>(
             text_buf.slice_ref(card.pharmacy.rx_pcn),
             None,
         );
-        emit_cov_class(
-            m,
-            &mut b,
-            &mut first_cls,
-            b"rxgroup",
-            b"RX Group",
-            text_buf.slice_ref(card.pharmacy.rx_group),
-            None,
-        );
+        if !card.pharmacy.rx_group.is_empty() {
+            emit_cov_class(
+                m,
+                &mut b,
+                &mut first_cls,
+                b"rxgroup",
+                b"RX Group",
+                text_buf.slice_ref(card.pharmacy.rx_group),
+                None,
+            );
+        }
         if !card.pharmacy.rx_id.is_empty() {
             emit_cov_class(
                 m,

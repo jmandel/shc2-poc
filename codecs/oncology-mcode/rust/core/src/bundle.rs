@@ -17,6 +17,8 @@ const P_TNM_GROUP: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/s
 const P_TNM_T: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-primary-tumor";
 const P_TNM_N: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-regional-nodes";
 const P_TNM_M: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-distant-metastases";
+const P_CANCER_STAGE: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-cancer-stage";
+const P_DISEASE_STATUS: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-cancer-disease-status";
 const P_ECOG: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-ecog-performance-status";
 const P_KPS: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-karnofsky-performance-status";
 const P_TUMOR_MARKER: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tumor-marker-test";
@@ -141,6 +143,39 @@ fn write_gy_from_cgy<M: Mem>(m: &mut M, out: &mut Buf, cgy: u32) {
     if dec.write_json(m, out).is_err() {
         out.oom = true;
     }
+}
+
+fn write_onc_quantity<M: Mem>(m: &mut M, out: &mut Buf, q: &OncQuantity, text: &Buf) {
+    out.ws(m, b"{\"value\":");
+    if q.value.write_json(m, out).is_err() {
+        out.oom = true;
+    }
+    let comp_bytes: Option<&[u8]> = match q.comparator {
+        QTY_COMP_LT => Some(b"<"),
+        QTY_COMP_LE => Some(b"<="),
+        QTY_COMP_GE => Some(b">="),
+        QTY_COMP_GT => Some(b">"),
+        _ => None,
+    };
+    if let Some(c) = comp_bytes {
+        out.ws(m, b",\"comparator\":");
+        out.wjstr(m, c);
+    }
+    if !q.unit.is_empty() {
+        out.ws(m, b",\"unit\":");
+        out.wjstr(m, text.slice_ref(q.unit));
+    }
+    if q.system_kind == QTY_SYS_UCUM {
+        out.ws(m, b",\"system\":\"http://unitsofmeasure.org\"");
+    } else if q.system_kind == QTY_SYS_CUSTOM {
+        out.ws(m, b",\"system\":");
+        out.wjstr(m, text.slice_ref(q.system));
+    }
+    if !q.code.is_empty() {
+        out.ws(m, b",\"code\":");
+        out.wjstr(m, text.slice_ref(q.code));
+    }
+    out.wb(m, b'}');
 }
 
 pub fn render_output<M: Mem>(
@@ -280,6 +315,12 @@ fn render_bundle_into<M: Mem>(
     out.wu(m, primary_idx as u64);
     out.ws(m, b"\",");
     write_meta_profile(m, out, P_PRIMARY);
+
+    if pc.has_histology_morph {
+        out.ws(m, b",\"extension\":[{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-histology-morphology-behavior\",\"valueCodeableConcept\":");
+        write_codeable_concept(m, out, &pc.histology_morph_cc, text);
+        out.ws(m, b"}]");
+    }
 
     if let Some(cs) = CLINICAL_STATUSES.get(pc.clinical_status as usize) {
         out.ws(m, b",\"clinicalStatus\":{\"coding\":[");
@@ -474,37 +515,45 @@ fn render_bundle_into<M: Mem>(
 
     if pc.staging.present {
         let st = &pc.staging;
-        let has_tnm = st.has_t || st.has_n || st.has_m;
-        if st.stage_group == STAGE_GROUP_CC_CODE {
-            out.ws(m, b",\"stage\":[{\"summary\":{");
-            let mut need_comma = false;
-            if st.stage_group_cc.coding_len > 0 {
-                out.ws(m, b"\"coding\":[");
-                write_cc_codings(m, out, &st.stage_group_cc, text);
-                out.wb(m, b']');
-                need_comma = true;
-            }
-            if has_tnm || !st.stage_group_cc.text.is_empty() {
-                if need_comma {
-                    out.wb(m, b',');
+        if st.staging_kind == STAGING_KIND_NON_TNM {
+            out.ws(m, b",\"stage\":[{\"summary\":");
+            write_codeable_concept(m, out, &st.stage_group_cc, text);
+            out.ws(m, b",\"assessment\":[");
+            write_ref_obj(m, out, stage_obs_idx);
+            out.ws(m, b"]}]");
+        } else {
+            let has_tnm = st.has_t || st.has_n || st.has_m;
+            if st.stage_group == STAGE_GROUP_CC_CODE {
+                out.ws(m, b",\"stage\":[{\"summary\":{");
+                let mut need_comma = false;
+                if st.stage_group_cc.coding_len > 0 {
+                    out.ws(m, b"\"coding\":[");
+                    write_cc_codings(m, out, &st.stage_group_cc, text);
+                    out.wb(m, b']');
+                    need_comma = true;
                 }
-                out.ws(m, b"\"text\":\"");
-                write_json_escaped_inner(m, out, st.stage_group_cc.label(text));
+                if has_tnm || !st.stage_group_cc.text.is_empty() {
+                    if need_comma {
+                        out.wb(m, b',');
+                    }
+                    out.ws(m, b"\"text\":\"");
+                    write_json_escaped_inner(m, out, st.stage_group_cc.label(text));
+                    write_tnm_suffix_text(m, out, st, text);
+                    out.wb(m, b'"');
+                }
+                out.ws(m, b"},\"assessment\":[");
+                write_ref_obj(m, out, stage_obs_idx);
+                out.ws(m, b"]}]");
+            } else if let Some(sg) = STAGE_GROUPS.get(st.stage_group as usize) {
+                out.ws(m, b",\"stage\":[{\"summary\":{\"coding\":[");
+                write_coding(m, out, b"http://snomed.info/sct", sg.code, sg.display);
+                out.ws(m, b"],\"text\":\"Stage ");
+                write_json_escaped_inner(m, out, sg.slug);
                 write_tnm_suffix_text(m, out, st, text);
-                out.wb(m, b'"');
+                out.ws(m, b"\"},\"assessment\":[");
+                write_ref_obj(m, out, stage_obs_idx);
+                out.ws(m, b"]}]");
             }
-            out.ws(m, b"},\"assessment\":[");
-            write_ref_obj(m, out, stage_obs_idx);
-            out.ws(m, b"]}]");
-        } else if let Some(sg) = STAGE_GROUPS.get(st.stage_group as usize) {
-            out.ws(m, b",\"stage\":[{\"summary\":{\"coding\":[");
-            write_coding(m, out, b"http://snomed.info/sct", sg.code, sg.display);
-            out.ws(m, b"],\"text\":\"Stage ");
-            write_json_escaped_inner(m, out, sg.slug);
-            write_tnm_suffix_text(m, out, st, text);
-            out.ws(m, b"\"},\"assessment\":[");
-            write_ref_obj(m, out, stage_obs_idx);
-            out.ws(m, b"]}]");
         }
     }
 
@@ -512,9 +561,41 @@ fn render_bundle_into<M: Mem>(
     end_entry(m, out);
 
     // -----------------------------------------------------------------------
-    // 5. TNM Stage Group Observation + hasMember[] T/N/M Category Observations
+    // 5. Staging Observation (TNM Stage Group + hasMember[] T/N/M, OR non-TNM mcode-cancer-stage)
     // -----------------------------------------------------------------------
-    if pc.staging.present {
+    if pc.staging.present && pc.staging.staging_kind == STAGING_KIND_NON_TNM {
+        let st = &pc.staging;
+        let sid = start_entry(m, out, &mut idx);
+        out.ws(m, b"{\"resourceType\":\"Observation\",\"id\":\"");
+        out.wu(m, sid as u64);
+        out.ws(m, b"\",");
+        write_meta_profile(m, out, P_CANCER_STAGE);
+        out.ws(m, b",\"status\":\"final\",\"category\":[{\"coding\":[");
+        write_coding(
+            m,
+            out,
+            b"http://terminology.hl7.org/CodeSystem/observation-category",
+            b"exam",
+            b"Exam",
+        );
+        out.ws(m, b"]}],\"code\":");
+        write_codeable_concept(m, out, &st.stage_code_cc, text);
+        out.ws(m, b",\"subject\":{\"reference\":\"resource:0\"},\"focus\":[");
+        write_ref_obj(m, out, primary_idx);
+        out.wb(m, b']');
+        if st.staging_date.is_present() {
+            out.ws(m, b",\"effectiveDateTime\":");
+            write_date_json(m, out, st.staging_date);
+        }
+        out.ws(m, b",\"valueCodeableConcept\":");
+        write_codeable_concept(m, out, &st.stage_group_cc, text);
+        if st.has_custom_method {
+            out.ws(m, b",\"method\":");
+            write_codeable_concept(m, out, &st.method_cc, text);
+        }
+        out.wb(m, b'}');
+        end_entry(m, out);
+    } else if pc.staging.present {
         let st = &pc.staging;
         let sid = start_entry(m, out, &mut idx);
         let is_path = st.staging_kind != 0;
@@ -685,12 +766,15 @@ fn render_bundle_into<M: Mem>(
             out.ws(m, b",\"extension\":[{\"url\":\"http://hl7.org/fhir/StructureDefinition/condition-related\",\"valueReference\":");
             write_ref_obj(m, out, primary_idx);
             out.ws(m, b"}],\"clinicalStatus\":{\"coding\":[");
+            let sec_cs = CLINICAL_STATUSES
+                .get(ms.clinical_status as usize)
+                .unwrap_or(&CLINICAL_STATUSES[0]);
             write_coding(
                 m,
                 out,
                 b"http://terminology.hl7.org/CodeSystem/condition-clinical",
-                b"active",
-                b"Active",
+                sec_cs.code,
+                sec_cs.display,
             );
             out.ws(m, b"]},\"verificationStatus\":{\"coding\":[");
             write_coding(
@@ -754,6 +838,51 @@ fn render_bundle_into<M: Mem>(
             out.ws(m, b"}],\"subject\":{\"reference\":\"resource:0\"}}");
             end_entry(m, out);
         }
+    }
+
+    // -----------------------------------------------------------------------
+    // 6b. Cancer Disease Status Observation (mcode-cancer-disease-status)
+    // -----------------------------------------------------------------------
+    if sum.disease_status.present {
+        let ds = &sum.disease_status;
+        let did = start_entry(m, out, &mut idx);
+        out.ws(m, b"{\"resourceType\":\"Observation\",\"id\":\"");
+        out.wu(m, did as u64);
+        out.ws(m, b"\",");
+        write_meta_profile(m, out, P_DISEASE_STATUS);
+        if ds.evidence_types_len > 0 {
+            out.ws(m, b",\"extension\":[");
+            for i in 0..ds.evidence_types_len as usize {
+                if i > 0 {
+                    out.wb(m, b',');
+                }
+                if let Some(ev) = ds.evidence_types.get(i) {
+                    out.ws(m, b"{\"url\":\"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-disease-status-evidence-type\",\"valueCodeableConcept\":");
+                    write_codeable_concept(m, out, ev, text);
+                    out.wb(m, b'}');
+                }
+            }
+            out.wb(m, b']');
+        }
+        out.ws(m, b",\"status\":\"final\",\"code\":{\"coding\":[");
+        write_coding(m, out, b"http://loinc.org", b"97509-4", b"Cancer Disease Progression");
+        out.ws(m, b"]},\"subject\":{\"reference\":\"resource:0\"},\"focus\":[");
+        write_ref_obj(m, out, primary_idx);
+        out.wb(m, b']');
+        if ds.date.is_present() {
+            out.ws(m, b",\"effectiveDateTime\":");
+            write_date_json(m, out, ds.date);
+        }
+        if ds.status == DISEASE_STATUS_CC_CODE {
+            out.ws(m, b",\"valueCodeableConcept\":");
+            write_codeable_concept(m, out, &ds.status_cc, text);
+        } else if let Some(spec) = DISEASE_STATUSES.get(ds.status as usize) {
+            out.ws(m, b",\"valueCodeableConcept\":{\"coding\":[");
+            write_coding(m, out, b"http://snomed.info/sct", spec.code, spec.display);
+            out.ws(m, b"]}");
+        }
+        out.wb(m, b'}');
+        end_entry(m, out);
     }
 
     // -----------------------------------------------------------------------
@@ -900,6 +1029,9 @@ fn render_bundle_into<M: Mem>(
                     }
                     out.wb(m, b'}');
                 }
+            } else if b.status == BIOMARKER_STATUS_QTY_CODE {
+                out.ws(m, b",\"valueQuantity\":");
+                write_onc_quantity(m, out, &b.val_qty, text);
             } else if b.status == BIOMARKER_STATUS_CC_CODE {
                 out.ws(m, b",\"valueCodeableConcept\":");
                 write_codeable_concept(m, out, &b.status_cc, text);
@@ -909,6 +1041,12 @@ fn render_bundle_into<M: Mem>(
                 out.ws(m, b"],\"text\":");
                 out.wjstr(m, st.slug);
                 out.wb(m, b'}');
+            }
+
+            if !b.is_variant && b.has_interpretation {
+                out.ws(m, b",\"interpretation\":[");
+                write_codeable_concept(m, out, &b.interpretation_cc, text);
+                out.wb(m, b']');
             }
 
             if !b.note.is_empty() {

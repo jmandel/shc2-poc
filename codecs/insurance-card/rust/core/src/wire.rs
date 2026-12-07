@@ -276,7 +276,11 @@ pub fn encode_wire<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) -> R
         w.write_bit(has_rx_id)?;
         w.write_bit(has_pbm)?;
         push_str(&mut str_pool, text_buf, ph.rx_pcn, MAX_RX_SHORT_LEN)?;
-        push_str(&mut str_pool, text_buf, ph.rx_group, MAX_RX_SHORT_LEN)?;
+        if !ph.rx_group.is_empty() {
+            push_str(&mut str_pool, text_buf, ph.rx_group, MAX_RX_SHORT_LEN)?;
+        } else {
+            str_pool.push(b"")?;
+        }
         if has_rx_id {
             push_str(&mut str_pool, text_buf, ph.rx_id, MAX_ID_LEN)?;
         }
@@ -335,13 +339,16 @@ pub fn encode_wire<M: Mem>(m: &mut M, text_buf: &Buf, card: &InsuranceCard) -> R
             }
             validate_cost_entry(e.benefit, e.kind, e.value)?;
             let has_note = !e.note.is_empty();
+            if e.kind == KIND_TEXT && !has_note {
+                return Err(malformed("text costSharing entry requires non-empty text"));
+            }
 
             w.write_bits(e.benefit as u64, 4)?;
             w.write_bits(e.network as u64, 2)?;
             w.write_bits(e.kind as u64, 3)?;
             w.write_bit(has_note)?;
             match e.kind {
-                KIND_NO_CHARGE => {}
+                KIND_NO_CHARGE | KIND_TEXT => {}
                 KIND_COINSURANCE | KIND_DED_THEN_COINS => {
                     w.write_bits(e.value as u64, 7)?;
                 }
@@ -583,7 +590,11 @@ pub fn decode_wire<M: Mem>(
         card.pharmacy.present = true;
         card.pharmacy.rx_bin = rx_bin;
         card.pharmacy.rx_pcn = pull_str(m, &mut str_pool, text_buf, MAX_RX_SHORT_LEN)?;
-        card.pharmacy.rx_group = pull_str(m, &mut str_pool, text_buf, MAX_RX_SHORT_LEN)?;
+        let rx_grp_s = str_pool.next_with_max(MAX_RX_SHORT_LEN)?;
+        if !rx_grp_s.is_empty() {
+            validate_text(rx_grp_s, MAX_RX_SHORT_LEN)?;
+            card.pharmacy.rx_group = text_buf.push_str(m, rx_grp_s)?;
+        }
         if has_rx_id {
             card.pharmacy.rx_id = pull_str(m, &mut str_pool, text_buf, MAX_ID_LEN)?;
         }
@@ -643,8 +654,11 @@ pub fn decode_wire<M: Mem>(
                 return Err(malformed("invalid cost kind enum"));
             }
             let has_note = r.read_bit()?;
+            if kind == KIND_TEXT && !has_note {
+                return Err(malformed("text costSharing entry requires text"));
+            }
             let value: u32 = match kind {
-                KIND_NO_CHARGE => 0,
+                KIND_NO_CHARGE | KIND_TEXT => 0,
                 KIND_COINSURANCE | KIND_DED_THEN_COINS => r.read_bits(7)? as u32,
                 KIND_COPAY | KIND_AMOUNT => {
                     let has_cents = r.read_bit()?;

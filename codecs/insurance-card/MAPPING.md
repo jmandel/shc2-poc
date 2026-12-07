@@ -69,12 +69,12 @@ This document specifies the closed FHIR R4 card-contents contract accepted by `s
 - `class[]` (closed C4DIC slices in `http://terminology.hl7.org/CodeSystem/coverage-class`):
   - `group` (`1..1`): `value = groupNumber`, optional `name = groupName`
   - `plan` (`1..1`): `value = planName`
-  - Optional pharmacy routing set: `rxbin` (`6`-digit string, optional `name = pbmName`), `rxpcn`, `rxgroup`, and optional `rxid`
+  - Optional pharmacy routing set: `rxbin` (`6`-digit string, optional `name = pbmName`), `rxpcn`, optional `rxgroup`, and optional `rxid`
 - Optional `costToBeneficiary[]` (`1..=16`, paired 1-to-1 with `InsurancePlan`):
-  - `type`: official `C4DICCopayTypeVS` coding (`coverage-copay-type` `gpvisit`/`spvisit`/`urgentcare`/`emergency`/`inpthosp`/`deductible`/`maxoutofpocket`, DaVinci `usdf-DrugTierCS-TEMPORARY-TRIAL-USE` `generic`/`preferred-brand`/`specialty`, `C4DICExtendedCopayTypeCS` `IndInDed`/`IndOutDed`/`FamInDed`/`FamOutDed`/`IndInMax`/`IndOutMax`/`FamInMax`/`FamOutMax`) paired with `shc2-insurance-benefit-type` (or custom `CodeableConcept` escape verbatim)
+  - `type`: official `C4DICCopayTypeVS` coding (`coverage-copay-type` `gpvisit`/`spvisit`/`urgentcare`/`emergency`/`inpthosp`/`deductible`/`maxoutofpocket`, DaVinci `usdf-DrugTierCS-TEMPORARY-TRIAL-USE` `generic`/`preferred-brand`/`specialty`, `C4DICExtendedCopayTypeCS` `IndInDed`/`IndOutDed`/`FamInDed`/`FamOutDed`/`IndInMax`/`IndOutMax`/`FamInMax`/`FamOutMax`) paired with `shc2-insurance-benefit-type`, or custom `CodeableConcept` escape verbatim (including `C4DICExtendedCopayTypeCS` pharmacy deductible/OOP-max codes `FamRxInDed`/`FamRxOutDed`/`FamRxInMax`/`FamRxOutMax`/`IndRxInDed`/`IndRxOutDed`/`IndRxInMax`/`IndRxOutMax` and `rx`)
   - `valueMoney` (satisfies C4DIC `ValueMoney-details-or-extension`):
     - Exact decimal USD `{"value": <decimal>, "currency": "USD"}` for unannotated `copay` / `amount` entries
-    - Official `C4DIC-BeneficiaryCostString-extension` (`valueString`) for `coinsurance`, `deductible-then-coinsurance`, `no-charge`, or annotated entries (e.g., `"$250 copay; Waived if admitted"`, `"20% after deductible"`, `"$0 (No charge)"`)
+    - Official `C4DIC-BeneficiaryCostString-extension` (`valueString`) for `coinsurance`, `deductible-then-coinsurance`, `no-charge`, annotated entries (e.g., `"$250 copay; Waived if admitted"`, `"20% after deductible"`, `"$0 (No charge)"`), or free-text `text` entries (e.g., `"DED THEN $10/$40/$70/25%"`, `"N/A"`)
 
 ### 2.4 `RelatedPerson` (`shc2-insurance-card-subscriber`, optional)
 
@@ -90,7 +90,7 @@ Present if and only if `Coverage.costToBeneficiary` is present:
 
 - `status`: `"active"` (`active`), `"draft"` (`draft`), or `"retired"` (`cancelled`)
 - `type`: `[<Coverage.type>]`, `name`: `planName`, `period`: `<Coverage.period>`, `ownedBy`: `Reference(Organization)`
-- `plan[0]`: `identifier: [{"value": groupNumber}]`, `type: <Coverage.type>`, optional `generalCost[]` (annual deductibles & OOP maximums with exact USD `Money` and network/note `comment`), and optional `specificCost[]` grouped into `medical`, `pharmacy`, and `other` categories (`shc2-insurance-benefit-category`) with `cost.type` (`shc2-insurance-cost-kind`), `applicability` (`http://terminology.hl7.org/CodeSystem/applicability`), optional `qualifiers: [{"text": note}]`, and `value` (`Quantity` in `urn:iso:std:iso:4217#USD` or `http://unitsofmeasure.org#%`).
+- `plan[0]`: `identifier: [{"value": groupNumber}]`, `type: <Coverage.type>`, optional `generalCost[]` (annual deductibles & OOP maximums with exact USD `Money` and network/note `comment`), and optional `specificCost[]` grouped into `medical`, `pharmacy`, and `other` categories (`shc2-insurance-benefit-category`) with `cost.type` (`shc2-insurance-cost-kind`: `copay | coinsurance | amount | no-charge | deductible-then-coinsurance | text`), `applicability` (`http://terminology.hl7.org/CodeSystem/applicability`), optional `qualifiers: [{"text": note}]` (required for `text`), and `value` (`Quantity` in `urn:iso:std:iso:4217#USD` or `http://unitsofmeasure.org#%`, omitted for `text`).
 
 ## 3. Terminology Bindings
 
@@ -101,7 +101,7 @@ Present if and only if `Coverage.costToBeneficiary` is present:
 | C4DIC Extensions | `http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-{AdditionalCardInformation,BeneficiaryCostString}-extension` | Card note & cost string |
 | CARIN Identifier Type | `http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICIdentifierType` | `payerid` |
 | CARIN Contact Type | `http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedContactTypeCS` | `provider`, `pharma`, `virtual` |
-| CARIN Copay Type | `http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS` | `IndInDed`, `IndOutDed`, `FamInDed`, `FamOutDed`, `IndInMax`, `IndOutMax`, `FamInMax`, `FamOutMax` |
+| CARIN Copay Type | `http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS` | `IndInDed`, `IndOutDed`, `FamInDed`, `FamOutDed`, `IndInMax`, `IndOutMax`, `FamInMax`, `FamOutMax`, plus pharmacy deductible/OOP-max (`FamRxInDed`, `FamRxOutDed`, `FamRxInMax`, `FamRxOutMax`, `IndRxInDed`, `IndRxOutDed`, `IndRxInMax`, `IndRxOutMax`) & `rx` via custom escape |
 | DaVinci Drug Tier | `http://hl7.org/fhir/us/davinci-drug-formulary/CodeSystem/usdf-DrugTierCS-TEMPORARY-TRIAL-USE` | `generic`, `preferred-brand`, `specialty` |
 | HL7 Contact Entity | `http://terminology.hl7.org/CodeSystem/contactentity-type` | `PATINF`, `PAYOR` |
 | HL7 v2-0203 | `http://terminology.hl7.org/CodeSystem/v2-0203` | `MB` (*Member Number*) |

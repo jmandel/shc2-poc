@@ -1070,8 +1070,15 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model, payload_dige
         out.ws(m, st);
         out.ws(m, b"\",\"code\":");
         write_cc_json(m, out, model, pr.code);
-        out.ws(m, b",\"subject\":{\"reference\":\"resource:1\"},\"performedDateTime\":");
-        write_date_str(m, out, &model.pool, pr.performed_date_time);
+        out.ws(m, b",\"subject\":{\"reference\":\"resource:1\"}");
+        if pr.performed_date_time.kind != 0 {
+            out.ws(m, b",\"performedDateTime\":");
+            write_date_str(m, out, &model.pool, pr.performed_date_time);
+        } else {
+            out.ws(m, b",\"_performedDateTime\":{\"extension\":");
+            out.ws(m, DAR_UNKNOWN_EXT);
+            out.wb(m, b'}');
+        }
         write_opt_note_json(m, out, &model.pool, pr.has_note, pr.note);
         out.ws(m, b"}}");
     }
@@ -1254,11 +1261,20 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model, payload_dige
             out.ws(m, b",\"policyRule\":{\"text\":\"Advance directive on file\"}");
         }
         if ad.has_provision {
-            out.ws(m, b",\"provision\":{\"type\":\"");
-            out.ws(m, if ad.provision_type == 1 { b"deny" } else { b"permit" });
-            out.wb(m, b'"');
+            out.ws(m, b",\"provision\":{");
+            let mut first_prov = true;
+            if ad.has_provision_type {
+                out.ws(m, b"\"type\":\"");
+                out.ws(m, if ad.provision_type == 1 { b"deny" } else { b"permit" });
+                out.wb(m, b'"');
+                first_prov = false;
+            }
             if ad.provision_action_len > 0 {
-                out.ws(m, b",\"action\":[");
+                if !first_prov {
+                    out.wb(m, b',');
+                }
+                first_prov = false;
+                out.ws(m, b"\"action\":[");
                 for j in 0..(ad.provision_action_len as usize) {
                     if j > 0 {
                         out.wb(m, b',');
@@ -1271,7 +1287,11 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model, payload_dige
                 out.wb(m, b']');
             }
             if ad.provision_purpose_len > 0 {
-                out.ws(m, b",\"purpose\":[");
+                if !first_prov {
+                    out.wb(m, b',');
+                }
+                first_prov = false;
+                out.ws(m, b"\"purpose\":[");
                 for j in 0..(ad.provision_purpose_len as usize) {
                     if j > 0 {
                         out.wb(m, b',');
@@ -1286,6 +1306,22 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model, payload_dige
                         if c.has_code { Some(model.pool.slice_ref(c.code)) } else { None },
                         if c.has_display { Some(model.pool.slice_ref(c.display)) } else { None },
                     );
+                }
+                out.wb(m, b']');
+            }
+            if ad.provision_code_len > 0 {
+                if !first_prov {
+                    out.wb(m, b',');
+                }
+                out.ws(m, b"\"code\":[");
+                for j in 0..(ad.provision_code_len as usize) {
+                    if j > 0 {
+                        out.wb(m, b',');
+                    }
+                    let code_cc = model
+                        .provision_codes
+                        .get(ad.provision_code_start as usize + j);
+                    write_cc_json(m, out, model, code_cc);
                 }
                 out.wb(m, b']');
             }

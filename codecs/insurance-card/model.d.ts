@@ -365,7 +365,7 @@ export interface Shc2InsuranceCardCoverage {
   payor: [Shc2InsuranceCardReference];
   /**
    * Closed C4DIC `Coverage.class` slices (`group` and `plan` required; optional pharmacy set
-   * `rxbin` + `rxpcn` + `rxgroup` + optional `rxid`, with optional PBM name on `rxbin.name`).
+   * `rxbin` + `rxpcn` + optional `rxgroup` + optional `rxid`, with optional PBM name on `rxbin.name`).
    * @minItems 2
    * @maxItems 6
    */
@@ -675,18 +675,19 @@ export interface Shc2InsuranceCardSpecificBenefit {
 
 /** Single cost row inside `InsurancePlan.plan[].specificCost[].benefit[].cost[]`. */
 export interface Shc2InsuranceCardSpecificBenefitCost {
-  /** Cost-sharing kind (`https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind`). */
+  /** Cost-sharing kind (`https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind`: `copay | coinsurance | amount | no-charge | deductible-then-coinsurance | text`). */
   type: Shc2InsuranceCardCodeableConcept;
   /** Network applicability (`http://terminology.hl7.org/CodeSystem/applicability`). */
   applicability: Shc2InsuranceCardApplicabilityCC;
   /**
-   * Optional single qualifier note (`[{"text": "..."}]`).
+   * Optional single qualifier note (`[{"text": "..."}]`); required for `text` cost kind where it carries
+   * the verbatim `C4DIC-BeneficiaryCostString-extension` string (e.g., `"DED THEN $10/$40/$70/25%"`, `"N/A"`).
    * @minItems 1
    * @maxItems 1
    */
   qualifiers?: [Shc2InsuranceCardQualifier];
-  /** Exact USD (`urn:iso:std:iso:4217#USD`) or percentage (`http://unitsofmeasure.org#%`) `Quantity`. */
-  value: Shc2InsuranceCardCostQuantity;
+  /** Exact USD (`urn:iso:std:iso:4217#USD`) or percentage (`http://unitsofmeasure.org#%`) `Quantity` (required for structured kinds; omitted for `text`). */
+  value?: Shc2InsuranceCardCostQuantity;
 }
 
 /** Closed `applicability` `CodeableConcept` bound to FHIR R4 `insuranceplan-applicability`. */

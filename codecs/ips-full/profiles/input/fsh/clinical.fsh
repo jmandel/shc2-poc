@@ -358,7 +358,7 @@ Profile: Shc2IpsProcedure
 Parent: $IPS-Procedure
 Id: shc2-ips-procedure
 Title: "SHC2 IPS Closed Procedure"
-Description: "Closed derivative of Procedure-uv-ips."
+Description: "Closed derivative of Procedure-uv-ips supporting performedDateTime or _performedDateTime (data-absent-reason: unknown)."
 * insert CloseDomainResource
 * identifier 0..0
 * instantiatesCanonical 0..0
@@ -474,11 +474,16 @@ Description: "Closed derivative of DeviceUseStatement-uv-ips with mandatory timi
 // ---------------------------------------------------------------------------
 // 9. Consent (Advance Directives)
 // ---------------------------------------------------------------------------
+Invariant: shc2-ips-consent-provision-nonempty
+Description: "Consent.provision must carry at least one of type, action, purpose, or code"
+Severity: #error
+Expression: "type.exists() or action.exists() or purpose.exists() or code.exists()"
+
 Profile: Shc2IpsConsent
 Parent: Consent
 Id: shc2-ips-consent
 Title: "SHC2 IPS Closed Advance Directive Consent"
-Description: "Closed Consent profile for IPS Advance Directives section supporting policy.uri and/or policyRule (satisfying R4 ppc-1) and optional provision (permit/deny, action, purpose)."
+Description: "Closed Consent profile for IPS Advance Directives section supporting policy.uri and/or policyRule (satisfying R4 ppc-1) and optional provision (type, action, purpose, code)."
 * insert CloseDomainResource
 * identifier 0..0
 * status 1..1
@@ -508,9 +513,10 @@ Description: "Closed Consent profile for IPS Advance Directives section supporti
 * policyRule only Shc2IpsCodeableConcept
 * verification 0..0
 * provision 0..1
+* provision obeys shc2-ips-consent-provision-nonempty
 * provision.extension 0..0
 * provision.modifierExtension 0..0
-* provision.type 1..1
+* provision.type 0..1
 * provision.period 0..0
 * provision.actor 0..0
 * provision.securityLabel 0..0
@@ -519,7 +525,8 @@ Description: "Closed Consent profile for IPS Advance Directives section supporti
 * provision.purpose 0..24
 * provision.purpose only Shc2IpsCoding
 * provision.class 0..0
-* provision.code 0..0
+* provision.code 0..8
+* provision.code only Shc2IpsCodeableConcept
 * provision.dataPeriod 0..0
 * provision.data 0..0
 * provision.provision 0..0

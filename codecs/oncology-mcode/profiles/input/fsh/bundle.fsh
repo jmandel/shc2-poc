@@ -16,7 +16,7 @@ Expression: "entry.resource.contained.empty()"
 Invariant: shc2-onc-bdl-no-ext
 Description: "No modifierExtensions anywhere, and no extensions except the exact mCODE 4.0.0 extensions emitted by oncology-mcode"
 Severity: #error
-Expression: "descendants().modifierExtension.empty() and descendants().extension.where(url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-laterality-qualifier' and url != 'http://hl7.org/fhir/StructureDefinition/condition-related' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-sessions' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-dose-delivered-to-volume' and url != 'volume' and url != 'totalDoseDelivered' and url != 'fractionsDelivered' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality-and-technique' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-technique').empty()"
+Expression: "descendants().modifierExtension.empty() and descendants().extension.where(url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-laterality-qualifier' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-histology-morphology-behavior' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-disease-status-evidence-type' and url != 'http://hl7.org/fhir/StructureDefinition/condition-related' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-sessions' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-dose-delivered-to-volume' and url != 'volume' and url != 'totalDoseDelivered' and url != 'fractionsDelivered' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality-and-technique' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-technique').empty()"
 
 Invariant: shc2-onc-bdl-refs-resolve
 Description: "Every internal Reference.reference must resolve to an entry in this Bundle (fullUrl or Type/id)"
@@ -75,6 +75,8 @@ Description: "Strictly closed FHIR R4 collection Bundle profile derived from hl7
     tnmPrimaryTumor 0..1 and
     tnmRegionalNodes 0..1 and
     tnmDistantMetastases 0..1 and
+    cancerStage 0..1 and
+    cancerDiseaseStatus 0..1 and
     ecog 0..1 and
     karnofsky 0..1 and
     tumorMarker 0..24 and
@@ -93,6 +95,8 @@ Description: "Strictly closed FHIR R4 collection Bundle profile derived from hl7
 * entry[tnmPrimaryTumor].resource only Shc2OncologyMcodeTnmPrimaryTumor
 * entry[tnmRegionalNodes].resource only Shc2OncologyMcodeTnmRegionalNodes
 * entry[tnmDistantMetastases].resource only Shc2OncologyMcodeTnmDistantMetastases
+* entry[cancerStage].resource only Shc2OncologyMcodeCancerStage
+* entry[cancerDiseaseStatus].resource only Shc2OncologyMcodeCancerDiseaseStatus
 * entry[ecog].resource only Shc2OncologyMcodeEcogPerformanceStatus
 * entry[karnofsky].resource only Shc2OncologyMcodeKarnofskyPerformanceStatus
 * entry[tumorMarker].resource only Shc2OncologyMcodeTumorMarkerTest

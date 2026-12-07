@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { callCodecExport } from "../../src/host.ts";
+import { FromBundleSafetyError } from "../../src/from-bundle.ts";
 import {
   canProject,
   fromBundle,
@@ -292,6 +293,7 @@ describe("insurance-card from-bundle", () => {
     expect(resourceTypes).toEqual(["Patient", "Organization", "Coverage", "RelatedPerson", "InsurancePlan"]);
 
     // Honest accounting of every dropped field/extension/resource
+    // Note: FamRxInDed ($1500) and gpvisit free-text "N/A" are now RESCUED cleanly!
     const paths = res.clinicalUnmapped.map((u) => `${u.resourceType}${u.path ? `.${u.path}` : ""}`);
     expect(paths).toContain("Patient.telecom");
     expect(paths).toContain("Organization.contact[1]");
@@ -299,9 +301,19 @@ describe("insurance-card from-bundle", () => {
     expect(paths).toContain("Coverage.extension[0]");
     expect(paths).toContain("Coverage.class[1].value");
     expect(paths).toContain("Coverage.class[2]");
-    expect(paths).toContain("Coverage.costToBeneficiary[1]");
-    expect(paths).toContain("Coverage.costToBeneficiary[2].valueMoney");
+    expect(paths).not.toContain("Coverage.costToBeneficiary[1]");
+    expect(paths).not.toContain("Coverage.costToBeneficiary[2].valueMoney");
     expect(paths).toContain("Observation");
+
+    // Verify FamRxInDed and free-text "N/A" made it into the projected Coverage
+    const projCov = res.model.bundle.entry.find((e) => e.resource.resourceType === "Coverage")!.resource as any;
+    expect(projCov.costToBeneficiary.length).toBe(3);
+    expect(projCov.costToBeneficiary.some((c: any) => c.type.coding?.some((cd: any) => cd.code === "FamRxInDed"))).toBe(true);
+    expect(
+      projCov.costToBeneficiary.some(
+        (c: any) => c.valueMoney?.extension?.[0]?.valueString === "N/A",
+      ),
+    ).toBe(true);
 
     // Must round-trip cleanly through insurance-card.wasm!
     const enc = await callCodecExport(wasmMod, "shc_encode", JSON.stringify(res.model));
@@ -311,6 +323,172 @@ describe("insurance-card from-bundle", () => {
 
     // Strict mode must refuse this lossy upstream bundle
     expect(() => fromBundle(upstreamC4dic, { strict: true })).toThrow(FromBundleStrictError);
+  });
+
+  test("rescues optional rxgroup (rxbin+rxpcn without rxgroup), pharmacy Rx deductibles/OOP-max, rx, and free-text cost strings", async () => {
+    const c4dicOfficialStyle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        {
+          fullUrl: "urn:uuid:p1",
+          resource: {
+            resourceType: "Patient",
+            id: "p1",
+            name: [{ family: "Smith", given: ["Alex"] }],
+            birthDate: "1985-04-12",
+          },
+        },
+        {
+          fullUrl: "urn:uuid:o1",
+          resource: {
+            resourceType: "Organization",
+            id: "o1",
+            active: true,
+            name: "Acme Payer",
+          },
+        },
+        {
+          fullUrl: "urn:uuid:c1",
+          resource: {
+            resourceType: "Coverage",
+            id: "c1",
+            status: "active",
+            type: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/v3-ActCode", code: "PPO" }] },
+            subscriber: { reference: "Patient/p1" },
+            subscriberId: "MEM-100",
+            beneficiary: { reference: "Patient/p1" },
+            relationship: {
+              coding: [{ system: "http://terminology.hl7.org/CodeSystem/subscriber-relationship", code: "self" }],
+            },
+            period: { start: "2026-01-01" },
+            payor: [{ reference: "Organization/o1" }],
+            class: [
+              {
+                type: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/coverage-class", code: "group" }] },
+                value: "993355",
+              },
+              {
+                type: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/coverage-class", code: "plan" }] },
+                value: "Acme Gold Plus",
+              },
+              {
+                type: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/coverage-class", code: "rxbin" }] },
+                value: "100045",
+              },
+              {
+                type: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/coverage-class", code: "rxpcn" }] },
+                value: "1234000",
+              },
+            ],
+            costToBeneficiary: [
+              {
+                type: {
+                  coding: [
+                    {
+                      system: "http://terminology.hl7.org/CodeSystem/C4DICExtendedCopayTypeCS",
+                      code: "FamRxInDed",
+                      display: "Family Pharmacy In Network Deductible",
+                    },
+                  ],
+                },
+                valueMoney: { value: 1500, currency: "USD" },
+              },
+              {
+                type: {
+                  coding: [
+                    {
+                      system: "http://terminology.hl7.org/CodeSystem/C4DICExtendedCopayTypeCS",
+                      code: "FamRxOutDed",
+                      display: "Family Pharmacy Out of Network Deductible",
+                    },
+                  ],
+                },
+                valueMoney: { value: 2000, currency: "USD" },
+              },
+              {
+                type: {
+                  coding: [
+                    {
+                      system: "http://terminology.hl7.org/CodeSystem/C4DICExtendedCopayTypeCS",
+                      code: "FamRxInMax",
+                      display: "Family Pharmacy In Network Out of Pocket Maximum",
+                    },
+                  ],
+                },
+                valueMoney: { value: 2000, currency: "USD" },
+              },
+              {
+                type: {
+                  coding: [
+                    {
+                      system: "http://terminology.hl7.org/CodeSystem/C4DICExtendedCopayTypeCS",
+                      code: "FamRxOutMax",
+                      display: "Family Pharmacy Out of Network Out of Pocket Maximum",
+                    },
+                  ],
+                },
+                valueMoney: { value: 3000, currency: "USD" },
+              },
+              {
+                type: {
+                  coding: [{ system: "http://terminology.hl7.org/CodeSystem/coverage-copay-type", code: "gpvisit" }],
+                },
+                valueMoney: {
+                  extension: [
+                    {
+                      url: "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension",
+                      valueString: "N/A",
+                    },
+                  ],
+                },
+              },
+              {
+                type: {
+                  coding: [
+                    {
+                      system: "http://terminology.hl7.org/CodeSystem/C4DICExtendedCopayTypeCS",
+                      code: "rx",
+                    },
+                  ],
+                },
+                valueMoney: {
+                  extension: [
+                    {
+                      url: "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension",
+                      valueString: "DED THEN $10/$40/$70/25%",
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    const res = fromBundle(c4dicOfficialStyle);
+    expect(res.clinicalUnmapped).toEqual([]);
+    const cov = res.model.bundle.entry.find((e) => e.resource.resourceType === "Coverage")!.resource as any;
+    const clsCodes = cov.class.map((c: any) => c.type.coding[0].code);
+    expect(clsCodes).toEqual(["group", "plan", "rxbin", "rxpcn"]);
+    expect(cov.costToBeneficiary.length).toBe(6);
+
+    const enc = await callCodecExport(wasmMod, "shc_encode", JSON.stringify(res.model));
+    expect(enc.status, enc.text).toBe(0);
+    const dec = await callCodecExport(wasmMod, "shc_decode", enc.bytes);
+    expect(dec.status, dec.text).toBe(0);
+    const enc2 = await callCodecExport(wasmMod, "shc_encode", dec.text);
+    expect(enc2.status).toBe(0);
+    expect(enc2.bytes).toEqual(enc.bytes);
+  });
+
+  test("fails closed with FromBundleSafetyError on unrepresented modifierExtension", () => {
+    const pos = JSON.parse(readFileSync(join(POS_DIR, posFiles[0]!), "utf8"));
+    pos.entry[2].resource.modifierExtension = [
+      { url: "https://example.org/StructureDefinition/coverage-suspended", valueBoolean: true },
+    ];
+    expect(() => fromBundle(pos)).toThrow(FromBundleSafetyError);
   });
 
   test("refuses multi-patient and non-insurance Bundles", () => {

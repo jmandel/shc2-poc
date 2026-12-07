@@ -6,7 +6,7 @@
   "name": "Shc2IpsConsent",
   "title": "SHC2 IPS Closed Advance Directive Consent",
   "status": "draft",
-  "description": "Closed Consent profile for IPS Advance Directives section supporting policy.uri and/or policyRule (satisfying R4 ppc-1) and optional provision (permit/deny, action, purpose).",
+  "description": "Closed Consent profile for IPS Advance Directives section supporting policy.uri and/or policyRule (satisfying R4 ppc-1) and optional provision (type, action, purpose, code).",
   "fhirVersion": "4.0.1",
   "kind": "resource",
   "abstract": false,
@@ -208,6 +208,19 @@
         "max": "0"
       },
       {
+        "id": "Consent.provision",
+        "path": "Consent.provision",
+        "constraint": [
+          {
+            "key": "shc2-ips-consent-provision-nonempty",
+            "severity": "error",
+            "human": "Consent.provision must carry at least one of type, action, purpose, or code",
+            "expression": "type.exists() or action.exists() or purpose.exists() or code.exists()",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-consent"
+          }
+        ]
+      },
+      {
         "id": "Consent.provision.extension",
         "path": "Consent.provision.extension",
         "max": "0"
@@ -216,11 +229,6 @@
         "id": "Consent.provision.modifierExtension",
         "path": "Consent.provision.modifierExtension",
         "max": "0"
-      },
-      {
-        "id": "Consent.provision.type",
-        "path": "Consent.provision.type",
-        "min": 1
       },
       {
         "id": "Consent.provision.period",
@@ -271,7 +279,15 @@
       {
         "id": "Consent.provision.code",
         "path": "Consent.provision.code",
-        "max": "0"
+        "max": "8",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-codeable-concept"
+            ]
+          }
+        ]
       },
       {
         "id": "Consent.provision.dataPeriod",

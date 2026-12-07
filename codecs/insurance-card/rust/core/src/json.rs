@@ -339,19 +339,24 @@ fn parse_benefit_cc_node<M: Mem>(
             }
             shc2_benefit = Some(b);
         } else if sys_b == CS_C4DIC_COPAY_TYPE {
-            let (b, n) = match code_b {
-                b"IndInDed" => (10u8, NET_IN),
-                b"IndOutDed" => (10u8, NET_OUT),
-                b"FamInDed" => (11u8, NET_IN),
-                b"FamOutDed" => (11u8, NET_OUT),
-                b"IndInMax" => (12u8, NET_IN),
-                b"IndOutMax" => (12u8, NET_OUT),
-                b"FamInMax" => (13u8, NET_IN),
-                b"FamOutMax" => (13u8, NET_OUT),
-                _ => return Err(malformed("unsupported C4DICExtendedCopayTypeCS code")),
+            let mapped: Option<(u8, u8)> = match code_b {
+                b"IndInDed" => Some((10u8, NET_IN)),
+                b"IndOutDed" => Some((10u8, NET_OUT)),
+                b"FamInDed" => Some((11u8, NET_IN)),
+                b"FamOutDed" => Some((11u8, NET_OUT)),
+                b"IndInMax" => Some((12u8, NET_IN)),
+                b"IndOutMax" => Some((12u8, NET_OUT)),
+                b"FamInMax" => Some((13u8, NET_IN)),
+                b"FamOutMax" => Some((13u8, NET_OUT)),
+                // Pharmacy deductibles/OOP-max (FamRxInDed, FamRxOutDed, FamRxInMax, FamRxOutMax,
+                // IndRxInDed, IndRxOutDed, IndRxInMax, IndRxOutMax) and `rx` pass through cleanly
+                // via BENEFIT_CUSTOM so their exact C4DICExtendedCopayTypeCS coding round-trips.
+                _ => None,
             };
-            c4dic_benefit = Some(b);
-            c4dic_net = Some(n);
+            if let Some((b, n)) = mapped {
+                c4dic_benefit = Some(b);
+                c4dic_net = Some(n);
+            }
         }
     }
 
@@ -1311,8 +1316,8 @@ pub fn parse_card_json<M: Mem>(
     }
     let any_rx = has_rxbin || has_rxpcn || has_rxgroup || has_rxid;
     if any_rx {
-        if !(has_rxbin && has_rxpcn && has_rxgroup) {
-            return Err(malformed("pharmacy routing requires rxbin, rxpcn, and rxgroup"));
+        if !(has_rxbin && has_rxpcn) {
+            return Err(malformed("pharmacy routing requires rxbin and rxpcn"));
         }
         card.pharmacy.present = true;
     }
@@ -1585,59 +1590,69 @@ pub fn parse_card_json<M: Mem>(
                             StrRef::EMPTY
                         };
 
-                        let val_obj = doc
-                            .get_object(cn, "value")
-                            .ok_or(malformed("cost.value is required"))?;
-                        check_keys(&doc, val_obj, &["value", "unit", "system", "code"])?;
-                        let v_node = doc
-                            .get(val_obj, "value")
-                            .ok_or(malformed("cost.value.value is required"))?;
-                        let unit = doc.req_str(val_obj, "unit", 16)?;
-                        let vsys = doc.req_str(val_obj, "system", 64)?;
-                        let vcode = doc.req_str(val_obj, "code", 16)?;
+                        let value: u32 = if kind == KIND_TEXT {
+                            if note.is_empty() {
+                                return Err(malformed("text cost kind requires qualifiers[0].text"));
+                            }
+                            if doc.get(cn, "value").is_some() {
+                                return Err(malformed("text cost kind must omit cost.value"));
+                            }
+                            0
+                        } else {
+                            let val_obj = doc
+                                .get_object(cn, "value")
+                                .ok_or(malformed("cost.value is required"))?;
+                            check_keys(&doc, val_obj, &["value", "unit", "system", "code"])?;
+                            let v_node = doc
+                                .get(val_obj, "value")
+                                .ok_or(malformed("cost.value.value is required"))?;
+                            let unit = doc.req_str(val_obj, "unit", 16)?;
+                            let vsys = doc.req_str(val_obj, "system", 64)?;
+                            let vcode = doc.req_str(val_obj, "code", 16)?;
 
-                        let value: u32 = match kind {
-                            KIND_COPAY => {
-                                if unit != "USD" || vsys.as_bytes() != CS_ISO_4217 || vcode != "USD" {
-                                    return Err(malformed("copay cost.value must be USD"));
+                            match kind {
+                                KIND_COPAY => {
+                                    if unit != "USD" || vsys.as_bytes() != CS_ISO_4217 || vcode != "USD" {
+                                        return Err(malformed("copay cost.value must be USD"));
+                                    }
+                                    let dec = doc
+                                        .as_decimal(v_node)
+                                        .ok_or(malformed("cost.value.value must be a JSON number"))?;
+                                    parse_usd_cents(dec, MAX_COPAY_CENTS)?
                                 }
-                                let dec = doc
-                                    .as_decimal(v_node)
-                                    .ok_or(malformed("cost.value.value must be a JSON number"))?;
-                                parse_usd_cents(dec, MAX_COPAY_CENTS)?
+                                KIND_AMOUNT => {
+                                    if unit != "USD" || vsys.as_bytes() != CS_ISO_4217 || vcode != "USD" {
+                                        return Err(malformed("amount cost.value must be USD"));
+                                    }
+                                    let dec = doc
+                                        .as_decimal(v_node)
+                                        .ok_or(malformed("cost.value.value must be a JSON number"))?;
+                                    parse_usd_cents(dec, MAX_AMOUNT_CENTS)?
+                                }
+                                KIND_NO_CHARGE => {
+                                    if unit != "USD" || vsys.as_bytes() != CS_ISO_4217 || vcode != "USD" {
+                                        return Err(malformed("no-charge cost.value must be USD"));
+                                    }
+                                    let dec = doc
+                                        .as_decimal(v_node)
+                                        .ok_or(malformed("cost.value.value must be a JSON number"))?;
+                                    let c = parse_usd_cents(dec, 0)?;
+                                    c
+                                }
+                                KIND_COINSURANCE | KIND_DED_THEN_COINS => {
+                                    if unit != "%" || vsys.as_bytes() != CS_UCUM || vcode != "%" {
+                                        return Err(malformed("coinsurance cost.value must be UCUM %"));
+                                    }
+                                    let pct = doc
+                                        .as_strict_u64(v_node)
+                                        .ok_or(malformed("coinsurance percentage must be an integer"))?;
+                                    if pct > MAX_COINSURANCE_PCT as u64 {
+                                        return Err(malformed("coinsurance percentage must be 0..=100"));
+                                    }
+                                    pct as u32
+                                }
+                                _ => return Err(malformed("invalid cost kind")),
                             }
-                            KIND_AMOUNT => {
-                                if unit != "USD" || vsys.as_bytes() != CS_ISO_4217 || vcode != "USD" {
-                                    return Err(malformed("amount cost.value must be USD"));
-                                }
-                                let dec = doc
-                                    .as_decimal(v_node)
-                                    .ok_or(malformed("cost.value.value must be a JSON number"))?;
-                                parse_usd_cents(dec, MAX_AMOUNT_CENTS)?
-                            }
-                            KIND_NO_CHARGE => {
-                                if unit != "USD" || vsys.as_bytes() != CS_ISO_4217 || vcode != "USD" {
-                                    return Err(malformed("no-charge cost.value must be USD"));
-                                }
-                                let dec = doc
-                                    .as_decimal(v_node)
-                                    .ok_or(malformed("cost.value.value must be a JSON number"))?;
-                                let c = parse_usd_cents(dec, 0)?;
-                                c
-                            }
-                            KIND_COINSURANCE | KIND_DED_THEN_COINS => {
-                                if unit != "%" || vsys.as_bytes() != CS_UCUM || vcode != "%" {
-                                    return Err(malformed("coinsurance cost.value must be UCUM %"));
-                                }
-                                let pct = doc
-                                    .as_strict_u64(v_node)
-                                    .ok_or(malformed("coinsurance percentage must be an integer"))?;
-                                if pct > MAX_COINSURANCE_PCT as u64 {
-                                    return Err(malformed("coinsurance percentage must be 0..=100"));
-                                }
-                                pct as u32
-                            }
-                            _ => return Err(malformed("invalid cost kind")),
                         };
 
                         validate_cost_entry(benefit, kind, value)?;

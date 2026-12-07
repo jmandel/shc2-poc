@@ -624,8 +624,75 @@ function makeMinimalUrnUuidBundle(): Record<string, any> {
   };
 }
 
-rmSync(POS_DIR, { recursive: true, force: true });
-rmSync(NEG_DIR, { recursive: true, force: true });
+function makeProcedureDarAndConsentCodeBundle(): Record<string, any> {
+  const b = makeMinimalUrnUuidBundle();
+  const comp = b.entry[0].resource;
+  const uPat = b.entry[1].fullUrl;
+  const uProc = "urn:uuid:00000000-0000-4000-8000-000000000010";
+  const uConsent1 = "urn:uuid:00000000-0000-4000-8000-000000000011";
+  const uConsent2 = "urn:uuid:00000000-0000-4000-8000-000000000012";
+  comp.section.push(
+    {
+      title: "History of Procedures",
+      code: { coding: [{ system: "http://loinc.org", code: "47519-4", display: "History of Procedures Document" }] },
+      text: div("<ul><li>Coronary artery stent placement</li></ul>"),
+      entry: [{ reference: uProc }],
+    },
+    {
+      title: "Advance Directives",
+      code: { coding: [{ system: "http://loinc.org", code: "42348-3", display: "Advance Healthcare Directives" }] },
+      text: div("<ul><li>Do Not Resuscitate</li><li>Research directive</li></ul>"),
+      entry: [{ reference: uConsent1 }, { reference: uConsent2 }],
+    },
+  );
+  b.entry.push(
+    {
+      fullUrl: uProc,
+      resource: {
+        resourceType: "Procedure",
+        meta: { profile: [`${SHC2_BASE}/shc2-ips-procedure`] },
+        status: "completed",
+        code: { coding: [{ system: "http://snomed.info/sct", code: "36969009", display: "Placement of stent in coronary artery" }] },
+        subject: { reference: uPat },
+        _performedDateTime: { extension: DAR_UNKNOWN_EXT },
+      },
+    },
+    {
+      fullUrl: uConsent1,
+      resource: {
+        resourceType: "Consent",
+        meta: { profile: [`${SHC2_BASE}/shc2-ips-consent`] },
+        status: "active",
+        scope: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/consentscope", code: "adr", display: "Advanced Care Directive" }] },
+        category: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/consentcategorycodes", code: "dnr", display: "Do Not Resuscitate" }] }],
+        patient: { reference: uPat },
+        dateTime: "2021-09-01",
+        policyRule: { text: "Advance directive on file" },
+        provision: {
+          code: [{ coding: [{ system: "http://snomed.info/sct", code: "304253006", display: "Not for resuscitation" }] }],
+        },
+      },
+    },
+    {
+      fullUrl: uConsent2,
+      resource: {
+        resourceType: "Consent",
+        meta: { profile: [`${SHC2_BASE}/shc2-ips-consent`] },
+        status: "active",
+        scope: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/consentscope", code: "adr", display: "Advanced Care Directive" }] },
+        category: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/consentcategorycodes", code: "acd", display: "Advance Directive" }] }],
+        patient: { reference: uPat },
+        policy: [{ uri: "https://eur-lex.europa.eu/eli/reg/2016/679/oj" }],
+        provision: {
+          type: "deny",
+          code: [{ coding: [{ system: "http://snomed.info/sct", code: "304253006", display: "Not for resuscitation" }] }],
+        },
+      },
+    },
+  );
+  return b;
+}
+
 mkdirSync(POS_DIR, { recursive: true });
 mkdirSync(NEG_DIR, { recursive: true });
 
@@ -636,6 +703,7 @@ const writeJson = (dir: string, name: string, obj: unknown) =>
 const posComprehensive = makeComprehensiveBundle();
 writeJson(POS_DIR, "pos-comprehensive-resource-n.json", posComprehensive);
 writeJson(POS_DIR, "pos-minimal-empty-urn-uuid.json", makeMinimalUrnUuidBundle());
+writeJson(POS_DIR, "pos-procedure-dar-and-consent-provision-code.json", makeProcedureDarAndConsentCodeBundle());
 
 // Negative fixtures (13 targeted safety & closure violations)
 const clone = (): Record<string, any> => JSON.parse(JSON.stringify(posComprehensive));
@@ -710,11 +778,11 @@ const clone = (): Record<string, any> => JSON.parse(JSON.stringify(posComprehens
   writeJson(NEG_DIR, "neg-patient-telecom.json", b);
 }
 
-// 8. Unsupported AllergyIntolerance.note rejected by 0..0
+// 8. Unsupported AllergyIntolerance.note.authorString rejected by CloseNote
 {
   const b = clone();
-  b.entry[3].resource.note = [{ text: "Patient carries EpiPen at all times" }];
-  writeJson(NEG_DIR, "neg-allergy-note.json", b);
+  b.entry[3].resource.note = [{ authorString: "Dr. House", text: "Patient carries EpiPen at all times" }];
+  writeJson(NEG_DIR, "neg-allergy-note-author.json", b);
 }
 
 // 9. Contained resource rejected by contained 0..0 and shc2-bdl-no-contained
@@ -758,4 +826,11 @@ const clone = (): Record<string, any> => JSON.parse(JSON.stringify(posComprehens
   writeJson(NEG_DIR, "neg-dangling-reference.json", b);
 }
 
-console.log("Generated 2 positive + 13 negative fixtures under", join(HERE, "fixtures"));
+// 14. Empty Consent.provision rejected by shc2-ips-consent-provision-nonempty
+{
+  const b = clone();
+  b.entry[20].resource.provision = {};
+  writeJson(NEG_DIR, "neg-empty-consent-provision.json", b);
+}
+
+console.log("Generated 3 positive + 14 negative fixtures under", join(HERE, "fixtures"));

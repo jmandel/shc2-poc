@@ -119,11 +119,11 @@ describe("codecs/ips-full/profiles fast CI conformance suite (no Java/SUSHI requ
     }
   });
 
-  test("all 15 negative fixtures are rejected directly by ips-full.wasm AND refused by fromBundle", async () => {
+  test("all 16 negative fixtures are rejected directly by ips-full.wasm AND refused by fromBundle", async () => {
     const negFiles = readdirSync(NEG_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
-    expect(negFiles.length).toBe(15);
+    expect(negFiles.length).toBe(16);
 
     for (const file of negFiles) {
       const bundle = JSON.parse(readFileSync(join(NEG_DIR, file), "utf8"));

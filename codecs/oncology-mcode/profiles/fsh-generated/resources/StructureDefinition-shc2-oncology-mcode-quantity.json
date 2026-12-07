@@ -1,0 +1,45 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-oncology-mcode-quantity",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-quantity",
+  "version": "0.1.0",
+  "name": "Shc2OncologyMcodeQuantity",
+  "title": "SHC2 Oncology mCODE Closed Quantity",
+  "status": "draft",
+  "description": "Closed exact-decimal Quantity with optional comparator, unit, system, and code for quantitative TumorMarkerTest results (e.g., Oncotype DX, TMB, PSA).",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "type": "Quantity",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Quantity",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Quantity.extension",
+        "path": "Quantity.extension",
+        "max": "0"
+      },
+      {
+        "id": "Quantity.value",
+        "path": "Quantity.value",
+        "min": 1
+      },
+      {
+        "id": "Quantity.unit",
+        "path": "Quantity.unit",
+        "maxLength": 64
+      },
+      {
+        "id": "Quantity.system",
+        "path": "Quantity.system",
+        "maxLength": 128
+      },
+      {
+        "id": "Quantity.code",
+        "path": "Quantity.code",
+        "maxLength": 64
+      }
+    ]
+  }
+}

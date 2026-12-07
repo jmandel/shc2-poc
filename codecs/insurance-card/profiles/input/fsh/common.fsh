@@ -90,6 +90,7 @@ Description: "Cost-sharing valuation kinds used in InsurancePlan.plan.specificCo
 * #amount "Amount" "Fixed USD amount or annual limit"
 * #no-charge "No Charge" "Covered at $0 member cost"
 * #deductible-then-coinsurance "Deductible then Coinsurance" "Percentage coinsurance after annual deductible"
+* #text "Text" "Free-text beneficiary cost string (C4DIC-BeneficiaryCostString-extension)"
 
 CodeSystem: Shc2InsuranceContactPurposeCS
 Id: shc2-insurance-contact-purpose

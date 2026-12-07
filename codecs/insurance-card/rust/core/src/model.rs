@@ -47,7 +47,7 @@ pub const PLAN_TYPE_COUNT: u8 = 10;
 pub const PLAN_TYPE_CUSTOM: u8 = 15;
 pub const BENEFIT_COUNT: u8 = 14;
 pub const BENEFIT_CUSTOM: u8 = 15;
-pub const COST_KIND_COUNT: u8 = 5;
+pub const COST_KIND_COUNT: u8 = 6;
 
 pub const GENDER_NONE: u8 = 0;
 pub const GENDER_MALE: u8 = 1;
@@ -77,6 +77,7 @@ pub const KIND_COINSURANCE: u8 = 1;
 pub const KIND_AMOUNT: u8 = 2;
 pub const KIND_NO_CHARGE: u8 = 3;
 pub const KIND_DED_THEN_COINS: u8 = 4;
+pub const KIND_TEXT: u8 = 5;
 
 #[derive(Clone, Copy, Default)]
 pub struct CustomCoding {
@@ -727,6 +728,7 @@ pub fn parse_cost_kind(s: &[u8]) -> R<u8> {
         b"amount" => Ok(KIND_AMOUNT),
         b"no-charge" => Ok(KIND_NO_CHARGE),
         b"deductible-then-coinsurance" => Ok(KIND_DED_THEN_COINS),
+        b"text" => Ok(KIND_TEXT),
         _ => Err(malformed("invalid cost kind")),
     }
 }
@@ -737,7 +739,8 @@ pub fn cost_kind_code_display(code: u8) -> (&'static [u8], &'static [u8]) {
         KIND_COINSURANCE => (b"coinsurance", b"Coinsurance"),
         KIND_AMOUNT => (b"amount", b"Amount"),
         KIND_NO_CHARGE => (b"no-charge", b"No Charge"),
-        _ => (b"deductible-then-coinsurance", b"Deductible then Coinsurance"),
+        KIND_DED_THEN_COINS => (b"deductible-then-coinsurance", b"Deductible then Coinsurance"),
+        _ => (b"text", b"Text"),
     }
 }
 
@@ -767,6 +770,12 @@ pub fn validate_cost_entry(benefit: u8, kind: u8, value: u32) -> R<()> {
         KIND_NO_CHARGE => {
             if value != 0 {
                 return Err(malformed("no-charge value must be 0"));
+            }
+            Ok(())
+        }
+        KIND_TEXT => {
+            if value != 0 {
+                return Err(malformed("text cost kind value must be 0"));
             }
             Ok(())
         }

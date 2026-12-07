@@ -37,7 +37,7 @@
             "key": "shc2-onc-bdl-no-ext",
             "severity": "error",
             "human": "No modifierExtensions anywhere, and no extensions except the exact mCODE 4.0.0 extensions emitted by oncology-mcode",
-            "expression": "descendants().modifierExtension.empty() and descendants().extension.where(url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-laterality-qualifier' and url != 'http://hl7.org/fhir/StructureDefinition/condition-related' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-sessions' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-dose-delivered-to-volume' and url != 'volume' and url != 'totalDoseDelivered' and url != 'fractionsDelivered' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality-and-technique' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-technique').empty()",
+            "expression": "descendants().modifierExtension.empty() and descendants().extension.where(url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-laterality-qualifier' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-histology-morphology-behavior' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-disease-status-evidence-type' and url != 'http://hl7.org/fhir/StructureDefinition/condition-related' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-sessions' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-dose-delivered-to-volume' and url != 'volume' and url != 'totalDoseDelivered' and url != 'fractionsDelivered' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality-and-technique' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-modality' and url != 'http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-technique').empty()",
             "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-bundle"
           },
           {
@@ -333,6 +333,44 @@
             "code": "Observation",
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-distant-metastases"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:cancerStage",
+        "path": "Bundle.entry",
+        "sliceName": "cancerStage",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:cancerStage.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-cancer-stage"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:cancerDiseaseStatus",
+        "path": "Bundle.entry",
+        "sliceName": "cancerDiseaseStatus",
+        "min": 0,
+        "max": "1"
+      },
+      {
+        "id": "Bundle.entry:cancerDiseaseStatus.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-cancer-disease-status"
             ]
           }
         ]

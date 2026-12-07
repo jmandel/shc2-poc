@@ -22,6 +22,7 @@ pub const MAX_NOTE_LEN: usize = 1024;
 pub const MAX_REF_RANGE_TEXT_LEN: usize = 128;
 pub const MAX_PROVISION_ACTIONS: usize = 8;
 pub const MAX_PROVISION_PURPOSES: usize = 24;
+pub const MAX_PROVISION_CODES: usize = 8;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ObsSection {
@@ -296,12 +297,15 @@ pub struct AdvanceDirective {
     pub has_policy_rule: bool,
     pub policy_rule: CodeableConcept,
     pub has_provision: bool,
-    /// 0=permit, 1=deny (only used when has_provision == true)
+    pub has_provision_type: bool,
+    /// 0=permit, 1=deny (only used when has_provision && has_provision_type)
     pub provision_type: u8,
     pub provision_action_start: u32,
     pub provision_action_len: u8,
     pub provision_purpose_start: u32,
     pub provision_purpose_len: u8,
+    pub provision_code_start: u32,
+    pub provision_code_len: u8,
 }
 impl Pod for AdvanceDirective {}
 
@@ -319,6 +323,7 @@ pub struct Model {
     pub components: Av<ObsComponent>,
     pub provision_actions: Av<CodeableConcept>,
     pub provision_purposes: Av<Coding>,
+    pub provision_codes: Av<CodeableConcept>,
 
     pub has_clinical: bool,
     pub subsetted: bool,

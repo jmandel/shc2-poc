@@ -5,10 +5,14 @@ Alias: $MCODE-Patient             = http://hl7.org/fhir/us/mcode/StructureDefini
 Alias: $MCODE-PrimaryCancer       = http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-primary-cancer-condition
 Alias: $MCODE-SecondaryCancer     = http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-secondary-cancer-condition
 Alias: $MCODE-LateralityExt       = http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-laterality-qualifier
+Alias: $MCODE-HistologyMorphExt   = http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-histology-morphology-behavior
+Alias: $MCODE-CancerStage         = http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-stage
 Alias: $MCODE-TnmStageGroup       = http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-tnm-stage-group
 Alias: $MCODE-TnmPrimaryTumor     = http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-tnm-primary-tumor-category
 Alias: $MCODE-TnmRegionalNodes    = http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-tnm-regional-nodes-category
 Alias: $MCODE-TnmDistantMet       = http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-tnm-distant-metastases-category
+Alias: $MCODE-DiseaseStatus       = http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-disease-status
+Alias: $MCODE-DiseaseStatusEvExt  = http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-disease-status-evidence-type
 Alias: $MCODE-Ecog                = http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-ecog-performance-status
 Alias: $MCODE-Karnofsky           = http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-karnofsky-performance-status
 Alias: $MCODE-TumorMarker         = http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-tumor-marker-test
@@ -200,9 +204,34 @@ Description: "Closed ContactPoint restricted to phone system and value."
 * rank 0..0
 * period 0..0
 
+Profile: Shc2OncologyMcodeQuantity
+Parent: Quantity
+Id: shc2-oncology-mcode-quantity
+Title: "SHC2 Oncology mCODE Closed Quantity"
+Description: "Closed exact-decimal Quantity with optional comparator, unit, system, and code for quantitative TumorMarkerTest results (e.g., Oncotype DX, TMB, PSA)."
+* extension 0..0
+* value 1..1
+* comparator 0..1
+* unit 0..1
+* unit ^maxLength = 64
+* system 0..1
+* system ^maxLength = 128
+* code 0..1
+* code ^maxLength = 64
+
 // ---------------------------------------------------------------------------
 // Closed ValueSets
 // ---------------------------------------------------------------------------
+ValueSet: Shc2OncologyMcodeConditionClinicalStatusVS
+Id: shc2-oncology-mcode-condition-clinical-status
+Title: "SHC2 Oncology mCODE Condition Clinical Statuses"
+Description: "Complete FHIR R4 Condition clinicalStatus ValueSet (active, recurrence, relapse, inactive, remission, resolved)."
+* $COND-CLIN#active "Active"
+* $COND-CLIN#recurrence "Recurrence"
+* $COND-CLIN#relapse "Relapse"
+* $COND-CLIN#inactive "Inactive"
+* $COND-CLIN#remission "Remission"
+* $COND-CLIN#resolved "Resolved"
 ValueSet: Shc2OncologyMcodeMedicationStatusVS
 Id: shc2-oncology-mcode-medication-status
 Title: "SHC2 Oncology mCODE Active/Historical MedicationStatement Statuses"

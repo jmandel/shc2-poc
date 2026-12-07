@@ -8,6 +8,7 @@ import {
   checkPatientSafetyFields,
   checkResourceNarrative,
   checkResourceSubject,
+  checkSafetyExtensions,
   codeableConceptLabel,
   extractCodeableConcept,
   extractHumanName,
@@ -35,9 +36,12 @@ import type {
   AdministrativeGender,
   EcogScore,
   KarnofskyScore,
+  QuantityComparator,
   RadiotherapyStatus,
   Shc2OncologyMcodeBundle,
   Shc2OncologyMcodeBundleEntry,
+  Shc2OncologyMcodeCancerDiseaseStatus,
+  Shc2OncologyMcodeCancerStage,
   Shc2OncologyMcodeCardContents,
   Shc2OncologyMcodeCodeableConcept,
   Shc2OncologyMcodeCoding,
@@ -52,6 +56,7 @@ import type {
   Shc2OncologyMcodePractitioner,
   Shc2OncologyMcodePrimaryBodySite,
   Shc2OncologyMcodePrimaryCancerCondition,
+  Shc2OncologyMcodeQuantity,
   Shc2OncologyMcodeRadiotherapyCourseSummary,
   Shc2OncologyMcodeRadiotherapyVolume,
   Shc2OncologyMcodeSecondaryCancerCondition,
@@ -75,6 +80,8 @@ const P_TNM_GROUP = "https://lab.smarthealth.cards/StructureDefinition/shc2-onco
 const P_TNM_T = "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-primary-tumor";
 const P_TNM_N = "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-regional-nodes";
 const P_TNM_M = "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-distant-metastases";
+const P_CANCER_STAGE = "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-cancer-stage";
+const P_DISEASE_STATUS = "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-cancer-disease-status";
 const P_ECOG = "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-ecog-performance-status";
 const P_KPS = "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-karnofsky-performance-status";
 const P_TUMOR_MARKER = "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tumor-marker-test";
@@ -91,6 +98,8 @@ const MCODE_TNM_GROUP_PROFILE = "http://hl7.org/fhir/us/mcode/StructureDefinitio
 const MCODE_TNM_T_PROFILE = "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-tnm-primary-tumor-category";
 const MCODE_TNM_N_PROFILE = "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-tnm-regional-nodes-category";
 const MCODE_TNM_M_PROFILE = "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-tnm-distant-metastases-category";
+const MCODE_CANCER_STAGE_PROFILE = "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-stage";
+const MCODE_DISEASE_STATUS_PROFILE = "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-disease-status";
 const MCODE_ECOG_PROFILE = "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-ecog-performance-status";
 const MCODE_KPS_PROFILE = "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-karnofsky-performance-status";
 const MCODE_TUMOR_MARKER_PROFILE = "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-tumor-marker-test";
@@ -115,6 +124,8 @@ const FLAG_CAT = "http://terminology.hl7.org/CodeSystem/flag-category";
 const CODEC_PROV_SYS = "https://lab.smarthealth.cards/CodeSystem/codec-provenance";
 
 const EXT_LATERALITY = "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-laterality-qualifier";
+const EXT_HISTOLOGY_MORPH = "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-histology-morphology-behavior";
+const EXT_DISEASE_STATUS_EV = "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-disease-status-evidence-type";
 const EXT_COND_RELATED = "http://hl7.org/fhir/StructureDefinition/condition-related";
 const EXT_PROC_INTENT = "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-procedure-intent";
 const EXT_RT_SESSIONS = "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-radiotherapy-sessions";
@@ -125,6 +136,8 @@ const EXT_RT_TECHNIQUE = "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode
 
 const CLOSED_EXT_URLS = new Set([
   EXT_LATERALITY,
+  EXT_HISTOLOGY_MORPH,
+  EXT_DISEASE_STATUS_EV,
   EXT_COND_RELATED,
   EXT_PROC_INTENT,
   EXT_RT_SESSIONS,
@@ -173,11 +186,15 @@ export class FromBundleStrictError extends Error {
 /* ── Codec bounds (from rust/core/src/model.rs) ── */
 const MAX_GIVEN = 6;
 const MAX_METASTATIC_SITES = 8;
+const MAX_DISEASE_EVIDENCE = 4;
 const MAX_BIOMARKERS = 24;
 const MAX_REGIMENS = 12;
 const MAX_RADIATION = 6;
 const MAX_SURGERIES = 6;
 const MAX_CC_CODINGS = 4;
+const MAX_UNIT_LEN = 64;
+const MAX_DECIMAL_SCALE = 9;
+const VALID_QTY_COMPARATORS = new Set<QuantityComparator>(["<", "<=", ">=", ">"]);
 
 const MAX_ID_SYSTEM_LEN = 128;
 const MAX_ID_VALUE_LEN = 128;
@@ -434,6 +451,48 @@ function cleanOncCodeableConcept(raw: unknown, maxText = MAX_CC_TEXT_LEN): Shc2O
   };
 }
 
+/**
+ * Extracts a closed exact-decimal `Shc2OncologyMcodeQuantity` for quantitative `TumorMarkerTest`
+ * values (e.g., Oncotype DX recurrence score, TMB mut/Mb, PSA ng/mL).
+ */
+function cleanOncQuantity(raw: unknown, strict: boolean): Shc2OncologyMcodeQuantity | undefined {
+  if (!isRecord(raw)) return undefined;
+  const val = raw.value;
+  if (typeof val !== "number" || !Number.isFinite(val)) return undefined;
+  const normalized = Object.is(val, -0) ? 0 : val;
+  const s = normalized.toString();
+  // Reject scientific notation or > MAX_DECIMAL_SCALE fractional digits / mantissa > MAX_SAFE_INTEGER
+  const m = /^-?(\d+)(?:\.(\d+))?$/.exec(s);
+  if (!m) return undefined;
+  const frac = m[2] ?? "";
+  if (frac.length > MAX_DECIMAL_SCALE) return undefined;
+  const mantissa = Number(`${m[1]!}${frac}`);
+  if (!Number.isSafeInteger(mantissa)) return undefined;
+
+  let comparator: QuantityComparator | undefined;
+  if (raw.comparator !== undefined) {
+    if (typeof raw.comparator === "string" && VALID_QTY_COMPARATORS.has(raw.comparator as QuantityComparator)) {
+      comparator = raw.comparator as QuantityComparator;
+    } else if (strict) {
+      return undefined;
+    }
+  }
+  const unit = sanitizeText(raw.unit, { maxBytes: MAX_UNIT_LEN, stripControlChars: true });
+  const sysRaw = sanitizeText(raw.system, { maxBytes: MAX_CODING_SYSTEM_LEN, stripControlChars: true });
+  const system = sysRaw && !sysRaw.includes(" ") ? sysRaw : undefined;
+  const codeRaw = sanitizeText(raw.code, { maxBytes: MAX_UNIT_LEN, stripControlChars: true });
+  if (codeRaw && !system && strict) return undefined;
+  const code = system ? codeRaw : undefined;
+
+  return {
+    value: normalized,
+    ...(comparator ? { comparator } : {}),
+    ...(unit ? { unit } : {}),
+    ...(system ? { system } : {}),
+    ...(code ? { code } : {}),
+  };
+}
+
 function ccLabel(cc: Shc2OncologyMcodeCodeableConcept): string {
   if (cc.text) return cc.text;
   if (cc.coding?.[0]?.display) return cc.coding[0].display;
@@ -538,6 +597,8 @@ type ObsKind =
   | "tnm-t"
   | "tnm-n"
   | "tnm-m"
+  | "cancer-stage"
+  | "disease-status"
   | "ecog"
   | "karnofsky"
   | "genomic-variant"
@@ -578,6 +639,13 @@ function classifyObservation(res: FhirResource, strict: boolean): ObsKind {
   ) {
     return "tnm-m";
   }
+  if (
+    hasProfile(res, P_DISEASE_STATUS) ||
+    hasProfile(res, MCODE_DISEASE_STATUS_PROFILE) ||
+    hasCoding(res.code, ["97509-4"], LOINC)
+  ) {
+    return "disease-status";
+  }
   if (hasProfile(res, P_ECOG) || hasProfile(res, MCODE_ECOG_PROFILE) || hasCoding(res.code, ["89247-1"], LOINC)) {
     return "ecog";
   }
@@ -591,6 +659,9 @@ function classifyObservation(res: FhirResource, strict: boolean): ObsKind {
   ) {
     return "genomic-variant";
   }
+  if (hasProfile(res, P_CANCER_STAGE) || hasProfile(res, MCODE_CANCER_STAGE_PROFILE)) {
+    return "cancer-stage";
+  }
   if (
     hasProfile(res, P_TUMOR_MARKER) ||
     hasProfile(res, MCODE_TUMOR_MARKER_PROFILE) ||
@@ -600,9 +671,14 @@ function classifyObservation(res: FhirResource, strict: boolean): ObsKind {
   ) {
     return "tumor-marker";
   }
-  // In strict closed profile mode, any laboratory Observation not classified above is a custom TumorMarkerTest
-  if (strict && Array.isArray(res.category) && res.category.some((c) => hasCoding(c, ["laboratory"], OBS_CAT))) {
-    return "tumor-marker";
+  // In strict closed profile mode, laboratory -> TumorMarkerTest, exam -> non-TNM CancerStage
+  if (strict && Array.isArray(res.category)) {
+    if (res.category.some((c) => hasCoding(c, ["laboratory"], OBS_CAT))) {
+      return "tumor-marker";
+    }
+    if (res.category.some((c) => hasCoding(c, ["exam"], OBS_CAT))) {
+      return "cancer-stage";
+    }
   }
   return "other";
 }
@@ -1099,6 +1175,12 @@ export function fromBundle(
     throw new Error("Input must be a FHIR R4 Bundle with an entry array");
   }
 
+  // Stage 1 safety gate: fail closed on unmapped modifierExtension / data-absent-reason / negation
+  checkSafetyExtensions(bundle, {
+    codecName: "oncology-mcode",
+    supportedExtensionUrls: CLOSED_EXT_URLS,
+  });
+
   const strict = opts?.strict === true || declaresClosedOncologyProfile(bundle);
   const clinicalUnmapped: FromBundleUnmappedItem[] = [];
   const structuralIgnored: FromBundleIgnoredItem[] = [];
@@ -1536,6 +1618,7 @@ export function fromBundle(
       "id",
       "meta",
       "text",
+      "extension",
       "clinicalStatus",
       "verificationStatus",
       "category",
@@ -1554,6 +1637,45 @@ export function fromBundle(
     strict,
     new Set(["language"]),
   );
+
+  // Optional mcode-histology-morphology-behavior extension (0..1)
+  let primaryHistologyMorph: Shc2OncologyMcodeCodeableConcept | undefined;
+  if (Array.isArray(pcRes.extension)) {
+    for (let ei = 0; ei < pcRes.extension.length; ei++) {
+      const ex = pcRes.extension[ei];
+      if (!isRecord(ex)) continue;
+      if (ex.url === EXT_HISTOLOGY_MORPH && !primaryHistologyMorph) {
+        const hmCc = cleanOncCodeableConcept(ex.valueCodeableConcept);
+        if (hmCc) {
+          primaryHistologyMorph = hmCc;
+          checkExtraKeys(
+            ex,
+            new Set(["url", "valueCodeableConcept"]),
+            "Condition",
+            primaryCondEntry.entryIndex,
+            `extension[${ei}]`,
+            clinicalUnmapped,
+            structuralIgnored,
+            strict,
+          );
+        } else {
+          clinicalUnmapped.push({
+            entryIndex: primaryCondEntry.entryIndex,
+            resourceType: "Condition",
+            path: `extension[${ei}]`,
+            reason: "mcode-histology-morphology-behavior extension missing valid valueCodeableConcept",
+          });
+        }
+      } else {
+        clinicalUnmapped.push({
+          entryIndex: primaryCondEntry.entryIndex,
+          resourceType: "Condition",
+          path: `extension[${ei}]`,
+          reason: `Unsupported Condition.extension "${String(ex.url ?? "missing")}"`,
+        });
+      }
+    }
+  }
 
   // Clinical status
   let clinStatus = "active";
@@ -1718,19 +1840,37 @@ export function fromBundle(
   }
   const diagnosisDate = diagDateRes.date ?? "1900";
 
-  // ── 4. TNM Stage Group (0..1) + T/N/M Category Observations ──
+  // ── 4. Staging (TNM Stage Group + T/N/M, OR non-TNM CancerStage) + Disease Status ──
   const obsEntries = refMap.entries.filter((e) => e.resourceType === "Observation");
+  const primaryStageAssessRefs = new Set<number>();
+  if (Array.isArray(pcRes.stage)) {
+    for (const st of pcRes.stage) {
+      if (isRecord(st) && Array.isArray(st.assessment)) {
+        for (const aref of st.assessment) {
+          const target = refMap.resolve(aref, pcRes);
+          if (target && target.resourceType === "Observation") {
+            primaryStageAssessRefs.add(target.entryIndex);
+          }
+        }
+      }
+    }
+  }
   const tnmGroupCandidates: IndexedBundleEntry[] = [];
   const tnmTCandidates: IndexedBundleEntry[] = [];
   const tnmNCandidates: IndexedBundleEntry[] = [];
   const tnmMCandidates: IndexedBundleEntry[] = [];
+  const cancerStageCandidates: IndexedBundleEntry[] = [];
+  const diseaseStatusCandidates: IndexedBundleEntry[] = [];
   const ecogCandidates: IndexedBundleEntry[] = [];
   const kpsCandidates: IndexedBundleEntry[] = [];
   const variantCandidates: IndexedBundleEntry[] = [];
   const markerCandidates: IndexedBundleEntry[] = [];
 
   for (const e of obsEntries) {
-    const kind = classifyObservation(e.resource, strict);
+    let kind = classifyObservation(e.resource, strict);
+    if (kind === "other" && !strict && primaryStageAssessRefs.has(e.entryIndex)) {
+      kind = "cancer-stage";
+    }
     if (kind === "other") continue;
     if (!checkResourceSubject(e.resource, e.entryIndex, refMap, scope, clinicalUnmapped)) continue;
     if (e.resource.status !== "final") {
@@ -1755,6 +1895,12 @@ export function fromBundle(
         break;
       case "tnm-m":
         tnmMCandidates.push(e);
+        break;
+      case "cancer-stage":
+        cancerStageCandidates.push(e);
+        break;
+      case "disease-status":
+        diseaseStatusCandidates.push(e);
         break;
       case "ecog":
         ecogCandidates.push(e);
@@ -1990,6 +2136,122 @@ export function fromBundle(
     }
   }
 
+  interface ExtractedCancerStage {
+    codeCc: Shc2OncologyMcodeCodeableConcept;
+    valueCc: Shc2OncologyMcodeCodeableConcept;
+    methodCc?: Shc2OncologyMcodeCodeableConcept;
+    date?: string;
+  }
+
+  let extractedCancerStage: ExtractedCancerStage | undefined;
+  if (extractedTnm && cancerStageCandidates.length > 0) {
+    for (const c of cancerStageCandidates) {
+      clinicalUnmapped.push({
+        entryIndex: c.entryIndex,
+        resourceType: "Observation",
+        reason: "Non-TNM CancerStage Observation omitted because TNM Stage Group is already present (oncology-mcode carries 0..1 staging summary)",
+        summary: summarizeResource(c.resource),
+      });
+    }
+  } else if (!extractedTnm && cancerStageCandidates.length > 0) {
+    cancerStageCandidates.sort((a, b) =>
+      (extractOncologyDate(b.resource.effectiveDateTime, false).date ?? "").localeCompare(
+        extractOncologyDate(a.resource.effectiveDateTime, false).date ?? "",
+      ),
+    );
+    const chosenCs = cancerStageCandidates[0]!;
+    for (let i = 1; i < cancerStageCandidates.length; i++) {
+      clinicalUnmapped.push({
+        entryIndex: cancerStageCandidates[i]!.entryIndex,
+        resourceType: "Observation",
+        reason: "Additional non-TNM CancerStage Observation not supported (oncology-mcode carries 0..1 staging summary)",
+        summary: summarizeResource(cancerStageCandidates[i]!.resource),
+      });
+    }
+    const csr = chosenCs.resource;
+    const codeCc = cleanOncCodeableConcept(csr.code);
+    const valCc = cleanOncCodeableConcept(csr.valueCodeableConcept);
+    if (!codeCc || !valCc) {
+      clinicalUnmapped.push({
+        entryIndex: chosenCs.entryIndex,
+        resourceType: "Observation",
+        path: !codeCc ? "code" : "valueCodeableConcept",
+        reason: "Non-TNM CancerStage Observation missing valid code or valueCodeableConcept",
+      });
+    } else {
+      mappedEntries.add(chosenCs.entryIndex);
+      checkResourceNarrative(csr, chosenCs.entryIndex, clinicalUnmapped, structuralIgnored);
+      recordStructuralMeta(csr, chosenCs.entryIndex, structuralIgnored);
+      if (typeof csr.id === "string") {
+        structuralIgnored.push({ entryIndex: chosenCs.entryIndex, resourceType: "Observation", path: "id", reason: "Observation.id ignored" });
+      }
+      if (strict && !(Array.isArray(csr.category) && csr.category.length === 1 && hasCoding(csr.category[0], ["exam"], OBS_CAT))) {
+        clinicalUnmapped.push({
+          entryIndex: chosenCs.entryIndex,
+          resourceType: "Observation",
+          path: "category",
+          reason: "Non-TNM CancerStage Observation.category must be observation-category#exam in closed profile",
+        });
+      }
+      checkExtraKeys(
+        csr,
+        new Set([
+          "resourceType",
+          "id",
+          "meta",
+          "text",
+          "status",
+          "category",
+          "code",
+          "subject",
+          "focus",
+          "effectiveDateTime",
+          "valueCodeableConcept",
+          "method",
+        ]),
+        "Observation",
+        chosenCs.entryIndex,
+        "",
+        clinicalUnmapped,
+        structuralIgnored,
+        strict,
+        new Set(["language"]),
+      );
+      const csd = extractOncologyDate(csr.effectiveDateTime, strict);
+      if (csd.timeTruncated) {
+        clinicalUnmapped.push({
+          entryIndex: chosenCs.entryIndex,
+          resourceType: "Observation",
+          path: "effectiveDateTime",
+          reason: `CancerStage effectiveDateTime time truncated to "${csd.date}"`,
+        });
+      }
+      const methodCc = csr.method !== undefined ? cleanOncCodeableConcept(csr.method) : undefined;
+      if (csr.method !== undefined && !methodCc) {
+        clinicalUnmapped.push({
+          entryIndex: chosenCs.entryIndex,
+          resourceType: "Observation",
+          path: "method",
+          reason: "Non-TNM CancerStage method is not a valid CodeableConcept",
+        });
+      }
+      extractedCancerStage = {
+        codeCc,
+        valueCc: valCc,
+        ...(methodCc ? { methodCc } : {}),
+        ...(csd.date ? { date: csd.date } : {}),
+      };
+      if (strict && (!Array.isArray(pcRes.stage) || pcRes.stage.length !== 1)) {
+        clinicalUnmapped.push({
+          entryIndex: primaryCondEntry.entryIndex,
+          resourceType: "Condition",
+          path: "stage",
+          reason: "Primary cancer Condition.stage must reference CancerStage Observation in closed profile",
+        });
+      }
+    }
+  }
+
   // ── 5. Secondary / Metastatic Cancer Conditions (0..8) ──
   const secondarySites: Array<{
     slug?: string;
@@ -1997,6 +2259,7 @@ export function fromBundle(
     bodySnomed?: string;
     bodyDisplay?: string;
     icd10?: string;
+    clinicalStatus: string;
   }> = [];
   const seenSecondaryKeys = new Set<string>();
 
@@ -2016,15 +2279,28 @@ export function fromBundle(
     }
     if (!checkResourceSubject(e.resource, e.entryIndex, refMap, scope, clinicalUnmapped)) continue;
     const sr = e.resource;
-    if (sr.clinicalStatus !== undefined && !hasCoding(sr.clinicalStatus, ["active"], COND_CLIN)) {
+    let secClinStatus = "active";
+    if (isRecord(sr.clinicalStatus) && Array.isArray(sr.clinicalStatus.coding)) {
+      const c = sr.clinicalStatus.coding.find(
+        (x) => isRecord(x) && (x.system === COND_CLIN || !x.system) && typeof x.code === "string",
+      ) as FhirResource | undefined;
+      if (c && typeof c.code === "string" && VALID_CLIN_STATUSES.has(c.code)) {
+        secClinStatus = c.code;
+      } else {
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Condition",
+          path: "clinicalStatus",
+          reason: `Unsupported secondary cancer clinicalStatus; defaulted to "active"`,
+        });
+      }
+    } else if (strict) {
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: "Condition",
         path: "clinicalStatus",
-        reason: `Secondary cancer clinicalStatus is not "active" (${codeableConceptLabel(sr.clinicalStatus) ?? "unknown"}); excluded`,
-        summary: summarizeResource(sr),
+        reason: "Secondary cancer Condition.clinicalStatus is required in closed profile",
       });
-      continue;
     }
     if (sr.verificationStatus !== undefined && !hasCoding(sr.verificationStatus, ["confirmed"], COND_VER)) {
       clinicalUnmapped.push({
@@ -2084,7 +2360,131 @@ export function fromBundle(
       strict,
       new Set(["language"]),
     );
-    secondarySites.push(site);
+    secondarySites.push({ ...site, clinicalStatus: secClinStatus });
+  }
+
+  // ── 5b. Cancer Disease Status Observation (mcode-cancer-disease-status, LOINC 97509-4) ──
+  interface ExtractedDiseaseStatus {
+    valueCc: Shc2OncologyMcodeCodeableConcept;
+    date?: string;
+    evidenceTypes: Shc2OncologyMcodeCodeableConcept[];
+  }
+  let extractedDiseaseStatus: ExtractedDiseaseStatus | undefined;
+  if (diseaseStatusCandidates.length > 0) {
+    diseaseStatusCandidates.sort((a, b) =>
+      (extractOncologyDate(b.resource.effectiveDateTime, false).date ?? "").localeCompare(
+        extractOncologyDate(a.resource.effectiveDateTime, false).date ?? "",
+      ),
+    );
+    const chosen = diseaseStatusCandidates[0]!;
+    for (let i = 1; i < diseaseStatusCandidates.length; i++) {
+      clinicalUnmapped.push({
+        entryIndex: diseaseStatusCandidates[i]!.entryIndex,
+        resourceType: "Observation",
+        reason: "Additional Cancer Disease Status Observation (oncology-mcode carries latest 1)",
+        summary: summarizeResource(diseaseStatusCandidates[i]!.resource),
+      });
+    }
+    const dr = chosen.resource;
+    const valCc = cleanOncCodeableConcept(dr.valueCodeableConcept);
+    if (!valCc) {
+      clinicalUnmapped.push({
+        entryIndex: chosen.entryIndex,
+        resourceType: "Observation",
+        path: "valueCodeableConcept",
+        reason: "Cancer Disease Status Observation missing valid valueCodeableConcept",
+      });
+    } else {
+      mappedEntries.add(chosen.entryIndex);
+      checkResourceNarrative(dr, chosen.entryIndex, clinicalUnmapped, structuralIgnored);
+      recordStructuralMeta(dr, chosen.entryIndex, structuralIgnored);
+      if (typeof dr.id === "string") {
+        structuralIgnored.push({ entryIndex: chosen.entryIndex, resourceType: "Observation", path: "id", reason: "Observation.id ignored" });
+      }
+      checkExtraKeys(
+        dr,
+        new Set([
+          "resourceType",
+          "id",
+          "meta",
+          "text",
+          "extension",
+          "status",
+          "code",
+          "subject",
+          "focus",
+          "effectiveDateTime",
+          "valueCodeableConcept",
+        ]),
+        "Observation",
+        chosen.entryIndex,
+        "",
+        clinicalUnmapped,
+        structuralIgnored,
+        strict,
+        new Set(["language"]),
+      );
+      const evidenceTypes: Shc2OncologyMcodeCodeableConcept[] = [];
+      if (Array.isArray(dr.extension)) {
+        for (let ei = 0; ei < dr.extension.length; ei++) {
+          const ex = dr.extension[ei];
+          if (!isRecord(ex)) continue;
+          if (ex.url === EXT_DISEASE_STATUS_EV) {
+            if (evidenceTypes.length >= MAX_DISEASE_EVIDENCE) {
+              clinicalUnmapped.push({
+                entryIndex: chosen.entryIndex,
+                resourceType: "Observation",
+                path: `extension[${ei}]`,
+                reason: `Exceeded maximum of ${MAX_DISEASE_EVIDENCE} CancerDiseaseStatus evidenceType extensions`,
+              });
+              continue;
+            }
+            const evCc = cleanOncCodeableConcept(ex.valueCodeableConcept);
+            if (evCc) {
+              evidenceTypes.push(evCc);
+              checkExtraKeys(
+                ex,
+                new Set(["url", "valueCodeableConcept"]),
+                "Observation",
+                chosen.entryIndex,
+                `extension[${ei}]`,
+                clinicalUnmapped,
+                structuralIgnored,
+                strict,
+              );
+            } else {
+              clinicalUnmapped.push({
+                entryIndex: chosen.entryIndex,
+                resourceType: "Observation",
+                path: `extension[${ei}]`,
+                reason: "evidenceType extension missing valid valueCodeableConcept",
+              });
+            }
+          } else {
+            clinicalUnmapped.push({
+              entryIndex: chosen.entryIndex,
+              resourceType: "Observation",
+              path: `extension[${ei}]`,
+              reason: `Unsupported CancerDiseaseStatus extension "${String(ex.url ?? "missing")}"`,
+            });
+          }
+        }
+      }
+      const dsd = extractOncologyDate(dr.effectiveDateTime, strict);
+      if (dsd.timeTruncated) {
+        clinicalUnmapped.push({
+          entryIndex: chosen.entryIndex,
+          resourceType: "Observation",
+          path: "effectiveDateTime",
+          reason: `CancerDiseaseStatus effectiveDateTime time truncated to "${dsd.date}"`,
+        });
+      }
+      extractedDiseaseStatus = {
+        valueCc: valCc,
+        ...(dsd.date ? { date: dsd.date } : {}),
+        evidenceTypes,
+      };
+    }
   }
 
   // ── 6. Performance Status: ECOG (0..1) & Karnofsky (0..1) ──
@@ -2230,7 +2630,9 @@ export function fromBundle(
         kind: "marker";
         date?: string;
         codeCc: Shc2OncologyMcodeCodeableConcept;
-        valueCc: Shc2OncologyMcodeCodeableConcept;
+        valueCc?: Shc2OncologyMcodeCodeableConcept;
+        valueQty?: Shc2OncologyMcodeQuantity;
+        interpretationCc?: Shc2OncologyMcodeCodeableConcept;
         note?: string;
       };
 
@@ -2401,6 +2803,7 @@ export function fromBundle(
       }
 
       let valueCc = cleanOncCodeableConcept(br.valueCodeableConcept);
+      let valueQty = br.valueQuantity !== undefined ? cleanOncQuantity(br.valueQuantity, strict) : undefined;
       let note: string | undefined;
       if (Array.isArray(br.note) && br.note.length > 0) {
         if (br.note.length > 1) {
@@ -2417,25 +2820,41 @@ export function fromBundle(
         }
       }
 
-      if (!valueCc && !strict) {
-        if (isRecord(br.valueQuantity) && typeof br.valueQuantity.value === "number") {
-          const unitRaw = typeof br.valueQuantity.unit === "string"
-            ? br.valueQuantity.unit.trim()
-            : typeof br.valueQuantity.code === "string"
-              ? br.valueQuantity.code.trim()
-              : "";
-          const prettyUnit = unitRaw === "1/1000000{Base}" ? "mut/Mb" : unitRaw;
-          const formatted = prettyUnit ? `${br.valueQuantity.value} ${prettyUnit}` : String(br.valueQuantity.value);
-          valueCc = { text: truncateUtf8(formatted, MAX_CC_TEXT_LEN) };
-          if (!note) note = truncateUtf8(formatted, MAX_VARIANT_NOTE_LEN);
+      let interpretationCc: Shc2OncologyMcodeCodeableConcept | undefined;
+      if (Array.isArray(br.interpretation) && br.interpretation.length > 0) {
+        if (br.interpretation.length > 1) {
           clinicalUnmapped.push({
             entryIndex: entry.entryIndex,
             resourceType: "Observation",
-            path: "valueQuantity",
-            reason: `Quantitative TumorMarkerTest valueQuantity (${formatted}) flattened to text/note (closed profile supports valueCodeableConcept only)`,
-            summary: formatted,
+            path: "interpretation",
+            reason: `TumorMarkerTest has ${br.interpretation.length} interpretations; oncology-mcode carries only 1`,
           });
-        } else if (typeof br.valueString === "string" && br.valueString.trim()) {
+        }
+        const icc = cleanOncCodeableConcept(br.interpretation[0]);
+        if (icc) {
+          interpretationCc = icc;
+        } else {
+          clinicalUnmapped.push({
+            entryIndex: entry.entryIndex,
+            resourceType: "Observation",
+            path: "interpretation[0]",
+            reason: "TumorMarkerTest interpretation is not a valid CodeableConcept",
+          });
+        }
+      }
+
+      if (valueCc && valueQty) {
+        clinicalUnmapped.push({
+          entryIndex: entry.entryIndex,
+          resourceType: "Observation",
+          path: "valueQuantity",
+          reason: "TumorMarkerTest cannot carry both valueCodeableConcept and valueQuantity",
+        });
+        valueQty = undefined;
+      }
+
+      if (!valueCc && !valueQty && !strict) {
+        if (typeof br.valueString === "string" && br.valueString.trim()) {
           const vs = sanitizeText(br.valueString, { maxBytes: MAX_CC_TEXT_LEN, stripControlChars: true });
           if (vs) {
             valueCc = { text: vs };
@@ -2450,12 +2869,12 @@ export function fromBundle(
         }
       }
 
-      if (!valueCc) {
+      if (!valueCc && !valueQty) {
         clinicalUnmapped.push({
           entryIndex: entry.entryIndex,
           resourceType: "Observation",
-          path: "valueCodeableConcept",
-          reason: "TumorMarkerTest missing representable valueCodeableConcept",
+          path: br.valueQuantity !== undefined ? "valueQuantity" : "valueCodeableConcept",
+          reason: "TumorMarkerTest missing representable valueCodeableConcept or valueQuantity",
           summary: summarizeResource(br),
         });
         continue;
@@ -2466,6 +2885,18 @@ export function fromBundle(
       recordStructuralMeta(br, entry.entryIndex, structuralIgnored);
       if (typeof br.id === "string") {
         structuralIgnored.push({ entryIndex: entry.entryIndex, resourceType: "Observation", path: "id", reason: "Observation.id ignored" });
+      }
+      if (valueQty && isRecord(br.valueQuantity)) {
+        checkExtraKeys(
+          br.valueQuantity,
+          new Set(["value", "comparator", "unit", "system", "code"]),
+          "Observation",
+          entry.entryIndex,
+          "valueQuantity",
+          clinicalUnmapped,
+          structuralIgnored,
+          strict,
+        );
       }
       checkExtraKeys(
         br,
@@ -2483,6 +2914,7 @@ export function fromBundle(
           "valueCodeableConcept",
           "valueQuantity",
           "valueString",
+          "interpretation",
           "note",
         ]),
         "Observation",
@@ -2493,12 +2925,12 @@ export function fromBundle(
         strict,
         new Set(["language"]),
       );
-      if (strict && (br.valueQuantity !== undefined || br.valueString !== undefined)) {
+      if (strict && br.valueString !== undefined) {
         clinicalUnmapped.push({
           entryIndex: entry.entryIndex,
           resourceType: "Observation",
-          path: br.valueQuantity !== undefined ? "valueQuantity" : "valueString",
-          reason: "TumorMarkerTest requires valueCodeableConcept in closed profile",
+          path: "valueString",
+          reason: "TumorMarkerTest requires valueCodeableConcept or valueQuantity in closed profile",
         });
       }
 
@@ -2516,7 +2948,9 @@ export function fromBundle(
         kind: "marker",
         ...(bd.date ? { date: bd.date } : {}),
         codeCc,
-        valueCc,
+        ...(valueCc ? { valueCc } : {}),
+        ...(valueQty ? { valueQty } : {}),
+        ...(interpretationCc ? { interpretationCc } : {}),
         ...(note ? { note } : {}),
       });
     }
@@ -3503,7 +3937,7 @@ export function fromBundle(
 
   // 4. Primary Cancer Condition
   const primaryIdx = nextIdx;
-  const tnmGroupIdx = extractedTnm ? primaryIdx + 1 : undefined;
+  const stageObsIdx = extractedTnm || extractedCancerStage ? primaryIdx + 1 : undefined;
 
   const tnmSuffixParts = extractedTnm
     ? [
@@ -3525,6 +3959,9 @@ export function fromBundle(
     resourceType: "Condition",
     id: String(nextIdx),
     meta: { profile: [P_PRIMARY] },
+    ...(primaryHistologyMorph
+      ? { extension: [{ url: EXT_HISTOLOGY_MORPH, valueCodeableConcept: primaryHistologyMorph }] }
+      : {}),
     clinicalStatus: {
       coding: [{ system: COND_CLIN, code: clinStatus, display: CLIN_STATUS_DISPLAY[clinStatus] }],
     },
@@ -3537,7 +3974,7 @@ export function fromBundle(
     subject: { reference: "resource:0" },
     onsetDateTime: diagnosisDate,
     ...(pracIdx !== undefined ? { recorder: { reference: `resource:${pracIdx}` } } : {}),
-    ...(extractedTnm && tnmGroupIdx !== undefined
+    ...(extractedTnm && stageObsIdx !== undefined
       ? {
           stage: [
             {
@@ -3545,16 +3982,41 @@ export function fromBundle(
                 ...(extractedTnm.valueCc.coding ? { coding: extractedTnm.valueCc.coding } : {}),
                 ...(tnmSummaryText ? { text: tnmSummaryText } : {}),
               },
-              assessment: [{ reference: `resource:${tnmGroupIdx}` }],
+              assessment: [{ reference: `resource:${stageObsIdx}` }],
             },
           ],
         }
-      : {}),
+      : extractedCancerStage && stageObsIdx !== undefined
+        ? {
+            stage: [
+              {
+                summary: extractedCancerStage.valueCc,
+                assessment: [{ reference: `resource:${stageObsIdx}` }],
+              },
+            ],
+          }
+        : {}),
   };
   entries.push({ fullUrl: `resource:${nextIdx++}`, resource: closedPrimary });
 
-  // 5. Optional TNM Stage Group + hasMember[] T/N/M Category Observations
-  if (extractedTnm) {
+  // 5. Optional Staging Observation (TNM Stage Group + hasMember[] T/N/M, OR non-TNM CancerStage)
+  if (extractedCancerStage && !extractedTnm) {
+    const csIdx = nextIdx++;
+    const closedCs: Shc2OncologyMcodeCancerStage = {
+      resourceType: "Observation",
+      id: String(csIdx),
+      meta: { profile: [P_CANCER_STAGE] },
+      status: "final",
+      category: [{ coding: [{ system: OBS_CAT, code: "exam", display: "Exam" }] }],
+      code: extractedCancerStage.codeCc,
+      subject: { reference: "resource:0" },
+      focus: [{ reference: `resource:${primaryIdx}` }],
+      ...(extractedCancerStage.date ? { effectiveDateTime: extractedCancerStage.date } : {}),
+      valueCodeableConcept: extractedCancerStage.valueCc,
+      ...(extractedCancerStage.methodCc ? { method: extractedCancerStage.methodCc } : {}),
+    };
+    entries.push({ fullUrl: `resource:${csIdx}`, resource: closedCs });
+  } else if (extractedTnm) {
     const sgIdx = nextIdx++;
     const isPath = extractedTnm.isPath;
     let memberCursor = nextIdx;
@@ -3634,7 +4096,15 @@ export function fromBundle(
       id: String(nextIdx),
       meta: { profile: [P_SECONDARY] },
       extension: [{ url: EXT_COND_RELATED, valueReference: { reference: `resource:${primaryIdx}` } }],
-      clinicalStatus: { coding: [{ system: COND_CLIN, code: "active", display: "Active" }] },
+      clinicalStatus: {
+        coding: [
+          {
+            system: COND_CLIN,
+            code: ms.clinicalStatus,
+            display: CLIN_STATUS_DISPLAY[ms.clinicalStatus],
+          },
+        ],
+      },
       verificationStatus: { coding: [{ system: COND_VER, code: "confirmed", display: "Confirmed" }] },
       category: [{ coding: [{ system: COND_CAT, code: "problem-list-item", display: "Problem List Item" }] }],
       code: { coding: codings, text: `Metastatic neoplasm of ${label}` },
@@ -3649,6 +4119,30 @@ export function fromBundle(
       subject: { reference: "resource:0" },
     };
     entries.push({ fullUrl: `resource:${nextIdx++}`, resource: closedSec });
+  }
+
+  // 6b. Cancer Disease Status Observation (mcode-cancer-disease-status)
+  if (extractedDiseaseStatus) {
+    const closedDs: Shc2OncologyMcodeCancerDiseaseStatus = {
+      resourceType: "Observation",
+      id: String(nextIdx),
+      meta: { profile: [P_DISEASE_STATUS] },
+      ...(extractedDiseaseStatus.evidenceTypes.length > 0
+        ? {
+            extension: extractedDiseaseStatus.evidenceTypes.map((ev) => ({
+              url: EXT_DISEASE_STATUS_EV,
+              valueCodeableConcept: ev,
+            })),
+          }
+        : {}),
+      status: "final",
+      code: { coding: [{ system: LOINC, code: "97509-4", display: "Cancer Disease Progression" }] },
+      subject: { reference: "resource:0" },
+      focus: [{ reference: `resource:${primaryIdx}` }],
+      ...(extractedDiseaseStatus.date ? { effectiveDateTime: extractedDiseaseStatus.date } : {}),
+      valueCodeableConcept: extractedDiseaseStatus.valueCc,
+    };
+    entries.push({ fullUrl: `resource:${nextIdx++}`, resource: closedDs });
   }
 
   // 7. Performance Status Observations (ECOG & Karnofsky)
@@ -3725,7 +4219,9 @@ export function fromBundle(
         subject: { reference: "resource:0" },
         focus: [{ reference: `resource:${primaryIdx}` }],
         ...(bio.date ? { effectiveDateTime: bio.date } : {}),
-        valueCodeableConcept: bio.valueCc,
+        ...(bio.valueCc ? { valueCodeableConcept: bio.valueCc } : {}),
+        ...(bio.valueQty ? { valueQuantity: bio.valueQty } : {}),
+        ...(bio.interpretationCc ? { interpretation: [bio.interpretationCc] } : {}),
         ...(bio.note ? { note: [{ text: bio.note }] } : {}),
       };
       entries.push({ fullUrl: `resource:${nextIdx++}`, resource: closedTm });

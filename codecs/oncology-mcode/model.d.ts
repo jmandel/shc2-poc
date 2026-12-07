@@ -75,8 +75,10 @@ export interface Shc2OncologyMcodeCardContents {
  * - `Organization` (`Shc2OncologyMcodeOrganization`): `0..1`
  * - `Condition` primary cancer (`Shc2OncologyMcodePrimaryCancerCondition`): exactly `1`
  * - `Condition` secondary/metastatic (`Shc2OncologyMcodeSecondaryCancerCondition`): `0..8`
- * - `Observation` TNM stage group (`Shc2OncologyMcodeTnmStageGroup`): `0..1`
+ * - `Observation` TNM stage group (`Shc2OncologyMcodeTnmStageGroup`): `0..1` (mutually exclusive with non-TNM `Shc2OncologyMcodeCancerStage`)
  * - `Observation` TNM T / N / M category (`Shc2OncologyMcodeTnm*`): `0..1` each (referenced via `hasMember[]`)
+ * - `Observation` non-TNM cancer stage (`Shc2OncologyMcodeCancerStage`): `0..1` (mutually exclusive with TNM staging)
+ * - `Observation` cancer disease status (`Shc2OncologyMcodeCancerDiseaseStatus`, `LOINC#97509-4`): `0..1`
  * - `Observation` ECOG / Karnofsky (`Shc2OncologyMcodeEcogPerformanceStatus` / `KarnofskyPerformanceStatus`): `0..1` each
  * - `Observation` tumor marker / genomic variant (`Shc2OncologyMcodeTumorMarkerTest` / `GenomicVariant`): `0..24` combined
  * - `MedicationStatement` systemic regimen (`Shc2OncologyMcodeMedicationStatement`): `0..12`
@@ -116,7 +118,7 @@ export interface Shc2OncologyMcodeBundleEntry {
    * @example "resource:0"
    */
   fullUrl: string;
-  /** Closed FHIR R4 resource conforming to one of the 18 `Shc2OncologyMcode*` entry profiles. */
+  /** Closed FHIR R4 resource conforming to one of the 20 `Shc2OncologyMcode*` entry profiles. */
   resource: Shc2OncologyMcodeBundleResource;
 }
 
@@ -129,6 +131,8 @@ export type Shc2OncologyMcodeBundleResource =
   | Shc2OncologyMcodeSecondaryCancerCondition
   | Shc2OncologyMcodeTnmStageGroup
   | Shc2OncologyMcodeTnmCategoryObservation
+  | Shc2OncologyMcodeCancerStage
+  | Shc2OncologyMcodeCancerDiseaseStatus
   | Shc2OncologyMcodeEcogPerformanceStatus
   | Shc2OncologyMcodeKarnofskyPerformanceStatus
   | Shc2OncologyMcodeTumorMarkerTest
@@ -247,7 +251,13 @@ export interface Shc2OncologyMcodePrimaryCancerCondition {
   id?: FhirId;
   /** Optional closed metadata (`profile` only). */
   meta?: Shc2OncologyMcodeResourceMeta;
-  /** Primary cancer clinical status (`condition-clinical` ValueSet). */
+  /**
+   * Optional `mcode-histology-morphology-behavior` extension (`1` entry when present).
+   * @minItems 1
+   * @maxItems 1
+   */
+  extension?: [Shc2OncologyMcodeHistologyMorphExtension];
+  /** Primary cancer clinical status (`condition-clinical` ValueSet: `active | recurrence | relapse | inactive | remission | resolved`). */
   clinicalStatus: Shc2OncologyMcodeCodeableConcept;
   /** Verification status (`condition-ver-status#confirmed`). */
   verificationStatus: Shc2OncologyMcodeCodeableConcept;
@@ -272,11 +282,19 @@ export interface Shc2OncologyMcodePrimaryCancerCondition {
   /** Optional reference to the oncologist `Practitioner` entry. */
   recorder?: Shc2OncologyMcodeReference;
   /**
-   * Optional stage summary linking to the `Shc2OncologyMcodeTnmStageGroup` Observation.
+   * Optional stage summary linking to the `Shc2OncologyMcodeTnmStageGroup` or `Shc2OncologyMcodeCancerStage` Observation.
    * @minItems 1
    * @maxItems 1
    */
   stage?: [Shc2OncologyMcodeConditionStage];
+}
+
+/** Closed `mcode-histology-morphology-behavior` extension on `Shc2OncologyMcodePrimaryCancerCondition`. */
+export interface Shc2OncologyMcodeHistologyMorphExtension {
+  /** Always `"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-histology-morphology-behavior"`. */
+  url: "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-histology-morphology-behavior";
+  /** SNOMED CT or ICD-O-3 morphology/histology `CodeableConcept`. */
+  valueCodeableConcept: Shc2OncologyMcodeCodeableConcept;
 }
 
 /** Closed `Condition.bodySite` entry with optional `mcode-laterality-qualifier` extension. */
@@ -334,7 +352,7 @@ export interface Shc2OncologyMcodeSecondaryCancerCondition {
    * @maxItems 1
    */
   extension: [Shc2OncologyMcodeRelatedConditionExtension];
-  /** Clinical status (`condition-clinical#active`). */
+  /** Clinical status (`condition-clinical` ValueSet: `active | recurrence | relapse | inactive | remission | resolved`). */
   clinicalStatus: Shc2OncologyMcodeCodeableConcept;
   /** Verification status (`condition-ver-status#confirmed`). */
   verificationStatus: Shc2OncologyMcodeCodeableConcept;
@@ -441,6 +459,80 @@ export interface Shc2OncologyMcodeTnmCategoryObservation {
   method: Shc2OncologyMcodeCodeableConcept;
 }
 
+/** Closed FHIR R4 `Observation` (`shc2-oncology-mcode-cancer-stage`, derived from `mcode-cancer-stage` for non-TNM staging systems such as FIGO, Ann Arbor, Rai, Binet, ISS, or Gleason). */
+export interface Shc2OncologyMcodeCancerStage {
+  /** Always `"Observation"`. */
+  resourceType: "Observation";
+  /** Optional FHIR logical ID. */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2OncologyMcodeResourceMeta;
+  /** Always `"final"`. */
+  status: "final";
+  /**
+   * Category (`observation-category#exam`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  category: [Shc2OncologyMcodeCodeableConcept];
+  /** Non-TNM cancer staging observation code (MUST NOT use TNM/ECOG/KPS/GenomicVariant/DiseaseStatus codes). */
+  code: Shc2OncologyMcodeCodeableConcept;
+  /** Reference to the `Patient` entry. */
+  subject: Shc2OncologyMcodeReference;
+  /**
+   * Reference to `Shc2OncologyMcodePrimaryCancerCondition` (`1` entry).
+   * @minItems 1
+   * @maxItems 1
+   */
+  focus: [Shc2OncologyMcodeReference];
+  /** Optional staging determination date (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`). */
+  effectiveDateTime?: OncologyDate;
+  /** Non-TNM stage value `CodeableConcept`. */
+  valueCodeableConcept: Shc2OncologyMcodeCodeableConcept;
+  /** Optional staging system/method `CodeableConcept`. */
+  method?: Shc2OncologyMcodeCodeableConcept;
+}
+
+/** Closed `mcode-cancer-disease-status-evidence-type` extension on `Shc2OncologyMcodeCancerDiseaseStatus`. */
+export interface Shc2OncologyMcodeDiseaseStatusEvidenceExtension {
+  /** Always `"http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-disease-status-evidence-type"`. */
+  url: "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-disease-status-evidence-type";
+  /** Evidence type `CodeableConcept` (e.g., `SNOMED#363679005` Imaging, `SNOMED#252416005` Histopathology). */
+  valueCodeableConcept: Shc2OncologyMcodeCodeableConcept;
+}
+
+/** Closed FHIR R4 `Observation` (`shc2-oncology-mcode-cancer-disease-status`, derived from `mcode-cancer-disease-status`, `LOINC#97509-4`). */
+export interface Shc2OncologyMcodeCancerDiseaseStatus {
+  /** Always `"Observation"`. */
+  resourceType: "Observation";
+  /** Optional FHIR logical ID. */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2OncologyMcodeResourceMeta;
+  /**
+   * Optional `mcode-cancer-disease-status-evidence-type` extensions (`1..=4` entries when present).
+   * @minItems 1
+   * @maxItems 4
+   */
+  extension?: Shc2OncologyMcodeDiseaseStatusEvidenceExtension[];
+  /** Always `"final"`. */
+  status: "final";
+  /** Always `LOINC#97509-4` (*Cancer Disease Progression*). */
+  code: Shc2OncologyMcodeCodeableConcept;
+  /** Reference to the `Patient` entry. */
+  subject: Shc2OncologyMcodeReference;
+  /**
+   * Optional reference to `Shc2OncologyMcodePrimaryCancerCondition` (`1` entry).
+   * @minItems 1
+   * @maxItems 1
+   */
+  focus?: [Shc2OncologyMcodeReference];
+  /** Optional disease status assessment date (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`). */
+  effectiveDateTime?: OncologyDate;
+  /** Disease status trend `CodeableConcept` (`mcode-condition-status-trend-vs`: improved/stable/worsened/undetermined or escape). */
+  valueCodeableConcept: Shc2OncologyMcodeCodeableConcept;
+}
+
 /** Closed FHIR R4 `Observation` (`shc2-oncology-mcode-ecog-performance-status`, derived from `mcode-ecog-performance-status`). */
 export interface Shc2OncologyMcodeEcogPerformanceStatus {
   /** Always `"Observation"`. */
@@ -535,8 +627,16 @@ export interface Shc2OncologyMcodeTumorMarkerTest {
   focus?: [Shc2OncologyMcodeReference];
   /** Optional assay date. */
   effectiveDateTime?: OncologyDate;
-  /** Qualitative/interpretive result `CodeableConcept`. */
-  valueCodeableConcept: Shc2OncologyMcodeCodeableConcept;
+  /** Qualitative/interpretive result `CodeableConcept` (mutually exclusive with `valueQuantity`). */
+  valueCodeableConcept?: Shc2OncologyMcodeCodeableConcept;
+  /** Exact-decimal quantitative result `Quantity` (mutually exclusive with `valueCodeableConcept`, e.g. Oncotype DX, TMB, PSA). */
+  valueQuantity?: Shc2OncologyMcodeQuantity;
+  /**
+   * Optional clinical interpretation (`1` entry, e.g. `v3-ObservationInterpretation#H` High).
+   * @minItems 1
+   * @maxItems 1
+   */
+  interpretation?: [Shc2OncologyMcodeCodeableConcept];
   /**
    * Optional semi-quantitative or quantitative assay readout note (`1` entry, e.g. `"TPS 70%"`, `"4.2 mut/Mb"`).
    * @minItems 1
@@ -976,6 +1076,29 @@ export interface Shc2OncologyMcodeAnnotation {
   text: string;
 }
 
+/** Closed FHIR `Quantity` (`shc2-oncology-mcode-quantity`, exact zero-float decimal). */
+export interface Shc2OncologyMcodeQuantity {
+  /** Exact finite decimal value (`<= 9` fractional digits, mantissa `<= 9007199254740991`). */
+  value: number;
+  /** Optional FHIR quantity comparator (`<`, `<=`, `>=`, `>`). */
+  comparator?: QuantityComparator;
+  /**
+   * Optional human-readable unit label, `1..=64` UTF-8 bytes.
+   * @maxLength 64
+   */
+  unit?: string;
+  /**
+   * Optional unit code system URI (e.g., `"http://unitsofmeasure.org"`), `1..=128` UTF-8 bytes. Required when `code` is present.
+   * @maxLength 128
+   */
+  system?: string;
+  /**
+   * Optional coded unit symbol (e.g., `"1"`, `"ng/mL"`, `"1/1000000{Base}"`), `1..=64` UTF-8 bytes.
+   * @maxLength 64
+   */
+  code?: string;
+}
+
 /** Closed phone `ContactPoint` (`system: "phone"`, `value`). */
 export interface Shc2OncologyMcodePhoneContactPoint {
   /** Always `"phone"`. */
@@ -1031,6 +1154,17 @@ export type FhirInstant = string;
 
 /** Calendar date (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`) in `1900..=2155`. @pattern ^\d{4}(-\d{2}(-\d{2})?)?$ */
 export type OncologyDate = string;
+
+/** FHIR R4 Quantity comparator (`http://hl7.org/fhir/quantity-comparator`). */
+export type QuantityComparator =
+  /** Less than. @code http://hl7.org/fhir/quantity-comparator|< */
+  | "<"
+  /** Less than or equal to. @code http://hl7.org/fhir/quantity-comparator|<= */
+  | "<="
+  /** Greater than or equal to. @code http://hl7.org/fhir/quantity-comparator|>= */
+  | ">="
+  /** Greater than. @code http://hl7.org/fhir/quantity-comparator|> */
+  | ">";
 
 /** Patient administrative gender (`http://hl7.org/fhir/administrative-gender`). */
 export type AdministrativeGender =

@@ -317,6 +317,65 @@ async function main(): Promise<void> {
   const posMedicare = buildInsuranceCardContents(posMedicareSpec).bundle;
   writeJson(join(POS_DIR, "pos-medicare-pcp-cents.json"), posMedicare);
 
+  // 4b. Positive Fixture 4: Optional rxgroup (rxbin + rxpcn only), pharmacy deductibles/OOP-max
+  // (FamRxInDed, FamRxOutMax, rx via custom escape), and free-text C4DIC-BeneficiaryCostString-extension
+  const posRxTextSpec: CardSpec = {
+    ...SHOWCASE_SPECS["minimal-pharmacy-card"]!,
+    pharmacy: {
+      rxBin: "100045",
+      rxPcn: "1234000",
+    },
+    costSharing: [
+      { benefit: "pcp", network: "in-network", kind: "text", value: 0, note: "N/A" },
+      { benefit: "deductible-fam", network: "in-network", kind: "amount", value: 8000 },
+      {
+        benefit: {
+          coding: [
+            {
+              system: "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+              code: "FamRxInDed",
+              display: "Family Pharmacy In Network Deductible",
+            },
+          ],
+        },
+        network: "in-network",
+        kind: "amount",
+        value: 1500,
+      },
+      {
+        benefit: {
+          coding: [
+            {
+              system: "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+              code: "FamRxOutMax",
+              display: "Family Pharmacy Out of Network Out of Pocket Maximum",
+            },
+          ],
+        },
+        network: "out-of-network",
+        kind: "amount",
+        value: 3000,
+      },
+      {
+        benefit: {
+          coding: [
+            {
+              system: "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+              code: "rx",
+              display: "Prescription",
+            },
+          ],
+        },
+        network: "in-network",
+        kind: "text",
+        value: 0,
+        note: "DED THEN $10/$40/$70/25%",
+      },
+    ],
+  };
+  const posRxText = buildInsuranceCardContents(posRxTextSpec).bundle;
+  writeJson(join(POS_DIR, "pos-rx-no-group-and-text-cost.json"), posRxText);
+
   // 5. Negative Fixtures (10 targeted mutations)
   const negBase = clone(posComprehensive);
 

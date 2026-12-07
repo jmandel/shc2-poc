@@ -388,7 +388,16 @@
         "id": "InsurancePlan.plan.specificCost.benefit.cost",
         "path": "InsurancePlan.plan.specificCost.benefit.cost",
         "min": 1,
-        "max": "3"
+        "max": "3",
+        "constraint": [
+          {
+            "key": "shc2-ins-cost-value-or-text",
+            "severity": "error",
+            "human": "Text cost kind requires qualifiers and omits value; structured cost kinds require value",
+            "expression": "(type.coding.where(code = 'text').exists() and qualifiers.exists() and value.empty()) or (type.coding.where(code != 'text').exists() and value.exists())",
+            "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-plan"
+          }
+        ]
       },
       {
         "id": "InsurancePlan.plan.specificCost.benefit.cost.extension",
@@ -452,11 +461,6 @@
         "path": "InsurancePlan.plan.specificCost.benefit.cost.qualifiers.text",
         "min": 1,
         "maxLength": 96
-      },
-      {
-        "id": "InsurancePlan.plan.specificCost.benefit.cost.value",
-        "path": "InsurancePlan.plan.specificCost.benefit.cost.value",
-        "min": 1
       },
       {
         "id": "InsurancePlan.plan.specificCost.benefit.cost.value.extension",

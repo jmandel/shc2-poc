@@ -1,18 +1,21 @@
 //! Pure-integer data model & validation limits for `oncology-mcode`.
 
 use crate::tables::BUILTIN_SYSTEMS;
-use shc2_codec_kit::{days_in_month, is_valid_utf8, limit, malformed, Buf, Pod, ShlInput, StrRef, R};
+use shc2_codec_kit::{days_in_month, is_valid_utf8, limit, malformed, Buf, Decimal, Pod, ShlInput, StrRef, R};
 
 pub const MAX_CARD_BYTES: usize = 4096;
 pub const MAX_STR_POOL_BYTES: usize = 4096;
 
 pub const MAX_GIVEN: usize = 6;
 pub const MAX_METASTATIC_SITES: usize = 8;
+pub const MAX_DISEASE_EVIDENCE: usize = 4;
 pub const MAX_BIOMARKERS: usize = 24;
 pub const MAX_REGIMENS: usize = 12;
 pub const MAX_RADIATION: usize = 6;
 pub const MAX_SURGERIES: usize = 6;
 pub const MAX_CC_CODINGS: usize = 4;
+pub const MAX_DECIMAL_SCALE: u8 = 9;
+pub const MAX_DECIMAL_MANTISSA: u64 = 9_007_199_254_740_991; // 2^53 - 1 (JS MAX_SAFE_INTEGER)
 
 pub const MAX_ID_SYSTEM_LEN: usize = 128;
 pub const MAX_ID_VALUE_LEN: usize = 128;
@@ -34,6 +37,7 @@ pub const MAX_CODING_SYSTEM_LEN: usize = 128;
 pub const MAX_CODING_CODE_LEN: usize = 64;
 pub const MAX_CODING_DISPLAY_LEN: usize = 160;
 pub const MAX_CC_TEXT_LEN: usize = 256;
+pub const MAX_UNIT_LEN: usize = 64;
 
 pub const MAX_DOSE_CGY: u32 = 50_000;
 pub const MAX_FRACTIONS: u8 = 100;
@@ -235,11 +239,37 @@ pub struct OrganizationInfo {
     pub phone: StrRef,
 }
 
+pub const QTY_COMP_NONE: u8 = 0;
+pub const QTY_COMP_LT: u8 = 1;
+pub const QTY_COMP_LE: u8 = 2;
+pub const QTY_COMP_GE: u8 = 3;
+pub const QTY_COMP_GT: u8 = 4;
+
+pub const QTY_SYS_NONE: u8 = 0;
+pub const QTY_SYS_UCUM: u8 = 1;
+pub const QTY_SYS_CUSTOM: u8 = 2;
+
+/// Exact zero-float FHIR `Quantity` for quantitative `TumorMarkerTest` values (e.g. Oncotype DX, TMB, PSA).
+#[derive(Clone, Copy, Default)]
+pub struct OncQuantity {
+    pub value: Decimal,
+    /// 0 = none, 1 = `<`, 2 = `<=`, 3 = `>=`, 4 = `>`
+    pub comparator: u8,
+    pub unit: StrRef,
+    /// 0 = none, 1 = UCUM (`http://unitsofmeasure.org`), 2 = custom URI in `system`
+    pub system_kind: u8,
+    pub system: StrRef,
+    pub code: StrRef,
+}
+impl Pod for OncQuantity {}
+
 #[derive(Clone, Copy, Default)]
 pub struct Staging {
     pub present: bool,
     pub stage_group: u8, // 0..=14 built-in AJCC SNOMED, 15 = stage_group_cc
     pub stage_group_cc: CodeableConcept,
+    /// Non-TNM `mcode-cancer-stage.code` (used only when `staging_kind == STAGING_KIND_NON_TNM`).
+    pub stage_code_cc: CodeableConcept,
     pub has_custom_method: bool,
     pub method_cc: CodeableConcept,
     pub has_t: bool,
@@ -248,7 +278,8 @@ pub struct Staging {
     pub n_cc: CodeableConcept,
     pub has_m: bool,
     pub m_cc: CodeableConcept,
-    pub staging_kind: u8, // 0 = clinical, 1 = pathologic
+    /// 0 = clinical TNM, 1 = pathologic TNM, 2 = non-TNM (`mcode-cancer-stage`)
+    pub staging_kind: u8,
     pub staging_date: OncDate,
 }
 
@@ -256,6 +287,7 @@ pub struct Staging {
 pub struct MetastaticSite {
     pub code: u8, // 0..=8 built-in, 9 = custom
     pub custom: StrRef,
+    pub clinical_status: u8, // 0..=5 (`CLINICAL_STATUSES`)
 }
 impl Pod for MetastaticSite {}
 
@@ -268,6 +300,8 @@ pub struct PrimaryCancer {
     pub icd10: StrRef,
     pub snomed: StrRef,
     pub histology: StrRef,
+    pub has_histology_morph: bool,
+    pub histology_morph_cc: CodeableConcept,
     pub laterality: u8, // 0 = none, 1..=4 = left|right|bilateral|midline
     pub diagnosis_date: OncDate,
     pub clinical_status: u8, // 0..=5
@@ -277,6 +311,18 @@ pub struct PrimaryCancer {
 }
 
 #[derive(Clone, Copy, Default)]
+pub struct DiseaseStatus {
+    pub present: bool,
+    /// 0..=3 built-in `DISEASE_STATUSES` (`mcode-condition-status-trend-vs`), 7 = `status_cc`
+    pub status: u8,
+    pub status_cc: CodeableConcept,
+    pub date: OncDate,
+    pub evidence_types: [CodeableConcept; MAX_DISEASE_EVIDENCE],
+    pub evidence_types_len: u8,
+}
+impl Pod for DiseaseStatus {}
+
+#[derive(Clone, Copy, Default)]
 pub struct Biomarker {
     /// `false` -> `mcode-tumor-marker-test`; `true` -> `mcode-genomic-variant`.
     pub is_variant: bool,
@@ -284,9 +330,14 @@ pub struct Biomarker {
     pub marker_code: u8,
     /// For custom tumor marker: `Observation.code`; for custom genomic variant: `component[gene-studied].valueCodeableConcept`.
     pub custom_cc: CodeableConcept,
-    /// Variant: `0..=3` (`LL1971-2`); Tumor marker: `0..=8` (`TUMOR_MARKER_STATUSES`) or `15` (`status_cc`).
+    /// Variant: `0..=3` (`LL1971-2`); Tumor marker: `0..=8` (`TUMOR_MARKER_STATUSES`), `14` (`val_qty`), or `15` (`status_cc`).
     pub status: u8,
     pub status_cc: CodeableConcept,
+    /// Quantitative tumor marker result (`status == BIOMARKER_STATUS_QTY_CODE`).
+    pub val_qty: OncQuantity,
+    /// Optional `Observation.interpretation[0]` on `TumorMarkerTest`.
+    pub has_interpretation: bool,
+    pub interpretation_cc: CodeableConcept,
     /// Optional human-readable clinical status label on genomic variant `valueCodeableConcept.text` (e.g. `"mutated"`, `"not-detected"`).
     pub status_text: StrRef,
     /// Optional `Observation.note[0].text` readout (e.g., `"p.L858R (exon 21)"`, `"TPS 70%"`, `"4.2 mut/Mb"`).
@@ -348,6 +399,7 @@ pub struct OncologySummary {
     pub practitioner: PractitionerInfo,
     pub organization: OrganizationInfo,
     pub primary_cancer: PrimaryCancer,
+    pub disease_status: DiseaseStatus,
     pub has_ecog: bool,
     pub ecog: u8, // 0..=4
     pub ecog_date: OncDate,

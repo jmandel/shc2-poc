@@ -6,7 +6,7 @@
   "name": "Shc2OncologyMcodePrimaryCancerCondition",
   "title": "SHC2 Oncology mCODE Closed Primary Cancer Condition",
   "status": "draft",
-  "description": "Closed derivative of mcode-primary-cancer-condition carrying primary malignancy code, clinicalStatus, optional bodySite with laterality, onsetDateTime, optional recorder, and optional stage assessment.",
+  "description": "Closed derivative of mcode-primary-cancer-condition carrying primary malignancy code, clinicalStatus, optional histologyMorphologyBehavior extension, optional bodySite with laterality, onsetDateTime, optional recorder, and optional stage assessment.",
   "fhirVersion": "4.0.1",
   "kind": "resource",
   "abstract": false,
@@ -63,7 +63,16 @@
       {
         "id": "Condition.extension",
         "path": "Condition.extension",
-        "max": "0"
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "url"
+            }
+          ],
+          "ordered": false,
+          "rules": "closed"
+        }
       },
       {
         "id": "Condition.extension:assertedDate",
@@ -74,8 +83,19 @@
       {
         "id": "Condition.extension:histologyMorphologyBehavior",
         "path": "Condition.extension",
-        "sliceName": "histologyMorphologyBehavior",
-        "max": "0"
+        "sliceName": "histologyMorphologyBehavior"
+      },
+      {
+        "id": "Condition.extension:histologyMorphologyBehavior.value[x]",
+        "path": "Condition.extension.value[x]",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-codeable-concept"
+            ]
+          }
+        ]
       },
       {
         "id": "Condition.modifierExtension",
@@ -98,7 +118,11 @@
               "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-codeable-concept"
             ]
           }
-        ]
+        ],
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-oncology-mcode-condition-clinical-status"
+        }
       },
       {
         "id": "Condition.verificationStatus",
@@ -355,7 +379,8 @@
           {
             "code": "Reference",
             "targetProfile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-stage-group"
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-tnm-stage-group",
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-cancer-stage"
             ]
           }
         ]

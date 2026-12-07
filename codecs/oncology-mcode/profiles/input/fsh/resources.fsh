@@ -108,13 +108,16 @@ Profile: Shc2OncologyMcodePrimaryCancerCondition
 Parent: $MCODE-PrimaryCancer
 Id: shc2-oncology-mcode-primary-cancer-condition
 Title: "SHC2 Oncology mCODE Closed Primary Cancer Condition"
-Description: "Closed derivative of mcode-primary-cancer-condition carrying primary malignancy code, clinicalStatus, optional bodySite with laterality, onsetDateTime, optional recorder, and optional stage assessment."
+Description: "Closed derivative of mcode-primary-cancer-condition carrying primary malignancy code, clinicalStatus, optional histologyMorphologyBehavior extension, optional bodySite with laterality, onsetDateTime, optional recorder, and optional stage assessment."
+* insert CloseOncDomainResourceWithExt
+* extension ^slicing.rules = #closed
 * extension[assertedDate] 0..0
-* extension[histologyMorphologyBehavior] 0..0
-* insert CloseOncDomainResource
+* extension[histologyMorphologyBehavior] 0..1
+* extension[histologyMorphologyBehavior].valueCodeableConcept only Shc2OncologyMcodeCodeableConcept
 * identifier 0..0
 * clinicalStatus 1..1
 * clinicalStatus only Shc2OncologyMcodeCodeableConcept
+* clinicalStatus from Shc2OncologyMcodeConditionClinicalStatusVS (required)
 * verificationStatus 1..1
 * verificationStatus only Shc2OncologyMcodeCodeableConcept
 * verificationStatus = $COND-VER#confirmed
@@ -158,7 +161,7 @@ Description: "Closed derivative of mcode-primary-cancer-condition carrying prima
 * stage.summary 1..1
 * stage.summary only Shc2OncologyMcodeCodeableConcept
 * stage.assessment 1..1
-* stage.assessment only Reference(Shc2OncologyMcodeTnmStageGroup)
+* stage.assessment only Reference(Shc2OncologyMcodeTnmStageGroup or Shc2OncologyMcodeCancerStage)
 * stage.assessment.reference 1..1
 * stage.assessment.type 0..0
 * stage.assessment.identifier 0..0
@@ -188,7 +191,7 @@ Description: "Closed derivative of mcode-secondary-cancer-condition linked to th
 * identifier 0..0
 * clinicalStatus 1..1
 * clinicalStatus only Shc2OncologyMcodeCodeableConcept
-* clinicalStatus = $COND-CLIN#active
+* clinicalStatus from Shc2OncologyMcodeConditionClinicalStatusVS (required)
 * verificationStatus 1..1
 * verificationStatus only Shc2OncologyMcodeCodeableConcept
 * verificationStatus = $COND-VER#confirmed
@@ -371,6 +374,114 @@ Description: "Closed derivative of mcode-tnm-distant-metastases-category."
 * insert CloseTnmCategoryCommon
 
 // ---------------------------------------------------------------------------
+// 6b. Non-TNM Cancer Stage Observation (derived from mcode-cancer-stage)
+// ---------------------------------------------------------------------------
+Invariant: shc2-onc-non-tnm-stage-code
+Description: "Non-TNM CancerStage Observation must not use TNM group/category, ECOG, Karnofsky, disease status, or genomic variant codes"
+Severity: #error
+Expression: "code.coding.where((system = 'http://snomed.info/sct' and (code = '399537006' or code = '399588009' or code = '399504009' or code = '384625004' or code = '399534004' or code = '371494008' or code = '399387003' or code = '371497001')) or (system = 'http://loinc.org' and (code = '21908-9' or code = '21902-2' or code = '21905-5' or code = '21899-0' or code = '21906-3' or code = '21900-6' or code = '21907-1' or code = '21901-4' or code = '89247-1' or code = '89243-0' or code = '97509-4' or code = '69548-6'))).empty()"
+
+Profile: Shc2OncologyMcodeCancerStage
+Parent: $MCODE-CancerStage
+Id: shc2-oncology-mcode-cancer-stage
+Title: "SHC2 Oncology mCODE Closed Non-TNM Cancer Stage"
+Description: "Closed derivative of mcode-cancer-stage for non-TNM staging systems (FIGO, Ann Arbor, Lugano, Rai, Binet, ISS, Gleason, etc.)."
+* obeys shc2-onc-non-tnm-stage-code
+* insert CloseOncDomainResource
+* identifier 0..0
+* basedOn 0..0
+* partOf 0..0
+* status = #final (exactly)
+* category ^slicing.rules = #closed
+* category[us-core] 1..1
+* category[us-core] = $OBS-CAT#exam
+* category[us-core] only Shc2OncologyMcodeCodeableConcept
+* category 1..1
+* code 1..1
+* code only Shc2OncologyMcodeCodeableConcept
+* subject 1..1
+* subject only Reference(Shc2OncologyMcodePatient)
+* subject.reference 1..1
+* subject.type 0..0
+* subject.identifier 0..0
+* subject.display 0..0
+* focus 1..1
+* focus only Reference(Shc2OncologyMcodePrimaryCancerCondition)
+* focus.reference 1..1
+* focus.type 0..0
+* focus.identifier 0..0
+* focus.display 0..0
+* encounter 0..0
+* effective[x] 0..1
+* effective[x] only dateTime
+* issued 0..0
+* performer 0..0
+* value[x] 1..1
+* value[x] only Shc2OncologyMcodeCodeableConcept
+* dataAbsentReason 0..0
+* interpretation 0..0
+* note 0..0
+* bodySite 0..0
+* method 0..1
+* method only Shc2OncologyMcodeCodeableConcept
+* specimen 0..0
+* device 0..0
+* referenceRange 0..0
+* hasMember 0..0
+* derivedFrom 0..0
+* component 0..0
+
+// ---------------------------------------------------------------------------
+// 6c. Cancer Disease Status Observation (derived from mcode-cancer-disease-status)
+// ---------------------------------------------------------------------------
+Profile: Shc2OncologyMcodeCancerDiseaseStatus
+Parent: $MCODE-DiseaseStatus
+Id: shc2-oncology-mcode-cancer-disease-status
+Title: "SHC2 Oncology mCODE Closed Cancer Disease Status"
+Description: "Closed derivative of mcode-cancer-disease-status (LOINC 97509-4) carrying disease status trend and optional evidenceType extensions."
+* insert CloseOncDomainResourceWithExt
+* extension ^slicing.rules = #closed
+* extension[evidenceType] 0..4
+* extension[evidenceType].valueCodeableConcept only Shc2OncologyMcodeCodeableConcept
+* identifier 0..0
+* basedOn 0..0
+* partOf 0..0
+* status = #final (exactly)
+* category 0..0
+* code 1..1
+* code only Shc2OncologyMcodeCodeableConcept
+* subject 1..1
+* subject only Reference(Shc2OncologyMcodePatient)
+* subject.reference 1..1
+* subject.type 0..0
+* subject.identifier 0..0
+* subject.display 0..0
+* focus 0..1
+* focus only Reference(Shc2OncologyMcodePrimaryCancerCondition)
+* focus.reference 1..1
+* focus.type 0..0
+* focus.identifier 0..0
+* focus.display 0..0
+* encounter 0..0
+* effective[x] 0..1
+* effective[x] only dateTime
+* issued 0..0
+* performer 0..0
+* value[x] 1..1
+* value[x] only Shc2OncologyMcodeCodeableConcept
+* dataAbsentReason 0..0
+* interpretation 0..0
+* note 0..0
+* bodySite 0..0
+* method 0..0
+* specimen 0..0
+* device 0..0
+* referenceRange 0..0
+* hasMember 0..0
+* derivedFrom 0..0
+* component 0..0
+
+// ---------------------------------------------------------------------------
 // 7. Performance Status Observations (ECOG & Karnofsky)
 // ---------------------------------------------------------------------------
 Invariant: shc2-onc-ecog-bounds
@@ -513,9 +624,10 @@ Description: "Closed derivative of mcode-tumor-marker-test for ER, PR, HER2, PD-
 * issued 0..0
 * performer 0..0
 * value[x] 1..1
-* value[x] only Shc2OncologyMcodeCodeableConcept
+* value[x] only Shc2OncologyMcodeCodeableConcept or Shc2OncologyMcodeQuantity
 * dataAbsentReason 0..0
-* interpretation 0..0
+* interpretation 0..1
+* interpretation only Shc2OncologyMcodeCodeableConcept
 * note 0..1
 * note only Shc2OncologyMcodeAnnotation
 * bodySite 0..0

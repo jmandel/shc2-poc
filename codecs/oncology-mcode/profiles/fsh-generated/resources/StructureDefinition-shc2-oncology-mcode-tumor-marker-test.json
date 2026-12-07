@@ -252,6 +252,22 @@
         "path": "Observation.value[x]",
         "type": [
           {
+            "code": "Quantity",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-quantity"
+            ],
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/elementdefinition-type-must-support",
+                "valueBoolean": true
+              },
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/elementdefinition-type-must-support",
+                "valueBoolean": true
+              }
+            ]
+          },
+          {
             "code": "CodeableConcept",
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-codeable-concept"
@@ -277,7 +293,15 @@
       {
         "id": "Observation.interpretation",
         "path": "Observation.interpretation",
-        "max": "0"
+        "max": "1",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-oncology-mcode-codeable-concept"
+            ]
+          }
+        ]
       },
       {
         "id": "Observation.note",

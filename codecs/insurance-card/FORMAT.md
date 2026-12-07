@@ -19,7 +19,7 @@ The structured bitstream is packed MSB-first into bytes and zero-padded to the f
 | Bits | Mask | Field | Meaning |
 |---|---|---|---|
 | `7..4` | `0xF0` | `version` | Must be `1`. `0` returns `MALFORMED`; `2..=15` return `UNSUPPORTED`. |
-| `3` | `0x08` | `has_pharmacy` | `1` iff pharmacy routing slices (`rxbin`, `rxpcn`, `rxgroup`, optional `rxid`, optional PBM name) are present. |
+| `3` | `0x08` | `has_pharmacy` | `1` iff pharmacy routing slices (`rxbin`, `rxpcn`, optional `rxgroup`, optional `rxid`, optional PBM name) are present. |
 | `2` | `0x04` | `has_contacts` | `1` iff `Organization.contact[]` is present (and non-empty). |
 | `1` | `0x02` | `has_cost_sharing` | `1` iff cost-sharing entries (`1..=16`) are present. |
 | `0` | `0x01` | `has_shlink` | `1` iff an embedded SMART Health Link (`shlink`) is present. |
@@ -31,7 +31,7 @@ Immediately after Byte 0 is a byte-aligned `shc2-codec-kit::strpool` section usi
 - `0x00`: empty pool (`0` strings; never valid for `insurance-card` since required text fields always exist).
 - Non-empty lead byte `(mode << 6) | low6`: `mode = 0` (raw `\0`-terminated UTF-8), `mode = 1` (static order-0 canonical Huffman, 257 symbols, MSB-first), `mode = 2` (RFC 1951 raw DEFLATE + 8 KiB clinical dict), `mode = 3` (`UNSUPPORTED`). `low6 == 0` with `mode != 0` returns `MALFORMED`; `low6 == 63` is followed by canonical ULEB128 `extra` (`len = 63 + extra`).
 
-Every pooled string MUST be non-empty valid UTF-8 with no ASCII control bytes (`< 0x20` or `0x7F`). Strings are pushed and pulled sequentially in exact canonical order:
+Every pooled string MUST be valid UTF-8 with no ASCII control bytes (`< 0x20` or `0x7F`); all strings except optional `rxgroup` (`0..=32` B, where empty string omits `Coverage.class[rxgroup]`) MUST be non-empty. Strings are pushed and pulled sequentially in exact canonical order:
 
 1. Optional Bundle & C4DIC envelope strings: `Bundle.identifier.system` (`1..=160` B, when `has_bundle_identifier == 1 && has_ident_sys == 1`), `Bundle.identifier.value` (`1..=128` B, when `has_bundle_identifier == 1`), `Bundle.timestamp` (`1..=48` B FHIR `instant`, when `has_bundle_timestamp == 1`), custom `meta.lastUpdated` (`1..=48` B FHIR `instant` != `<effectiveStart>T00:00:00Z`, when `has_custom_last_updated == 1`), custom `memberId` system URI (`1..=160` B != `"https://lab.smarthealth.cards/sid/member-id"`, when `has_member_id_system == 1`)
 2. `Patient.name[0].family` (`1..=64` B)
@@ -48,7 +48,7 @@ Every pooled string MUST be non-empty valid UTF-8 with no ASCII control bytes (`
 13. `Practitioner.telecom[0].value` (PCP phone) — only when `has_pcp_phone == 1` (`1..=32` B)
 14. `C4DIC-AdditionalCardInformation-extension.valueAnnotation.text` (card note) — only when `has_card_note == 1` (`1..=200` B)
 15. `Coverage.type` custom `CodeableConcept` strings — only when `plan_type == 15` (see §4.8)
-16. If `has_pharmacy`: `rxpcn` (`1..=32` B), `rxgroup` (`1..=32` B), optional `rxid` (`1..=48` B), optional `rxbin.name` PBM name (`1..=64` B)
+16. If `has_pharmacy`: `rxpcn` (`1..=32` B), `rxgroup` (`0..=32` B; empty string omits `Coverage.class[rxgroup]`), optional `rxid` (`1..=48` B), optional `rxbin.name` PBM name (`1..=64` B)
 17. If `has_contacts`: present fields in `contact_mask` bit order `0..=6` (`PATINF` phone `1..=32` B, `provider` phone `1..=32` B, `pharma` phone `1..=32` B, `behavioral-health` phone `1..=32` B, `virtual` phone `1..=32` B, `PAYOR` claims address `1..=160` B, `PATINF` portal URL `1..=160` B)
 18. If `has_cost_sharing`: for each entry `0..ncost-1` in ascending `(benefit, benefit_cc, network)` order, optional qualifier note (`1..=96` B) when `has_note == 1`, followed by custom `CodeableConcept` strings when `benefit == 15` (see §4.8)
 19. If `has_shlink`: pooled fields pushed by `shc2_codec_kit::encode_shlink_pooled` (`url` body without `https://` when `is_https == 1`, custom `flag` when `flag_kind == 3`, optional `label`)
@@ -117,9 +117,9 @@ First write/read `ncost - 1` (`4` bits → `1..=16` entries). Entries MUST appea
 |---|---:|---|
 | `benefit` | `4` | `0=pcp, 1=specialist, 2=urgent-care, 3=er, 4=inpatient, 5=generic-rx, 6=preferred-rx, 7=specialty-rx, 8=preventive, 9=mental-health, 10=deductible-ind, 11=deductible-fam, 12=oop-max-ind, 13=oop-max-fam`; `14` `MALFORMED`; `15` = custom `CodeableConcept` escape |
 | `network` | `2` | `0` = `"in-network"`, `1` = `"out-of-network"`, `2` = `"other"`; `3` `MALFORMED` |
-| `kind` | `3` | `0=copay, 1=coinsurance, 2=amount, 3=no-charge, 4=deductible-then-coinsurance`; `5..=7` `MALFORMED` |
-| `has_note` | `1` | Pulls qualifier note from pool if `1` |
-| `value` | variable | `kind == 3`: `0` bits (implicit `$0`); `kind == 1 \| 4`: `7` bits (`0..=100` `%`); `kind == 0 \| 2`: `1`-bit `has_cents` + canonical ULEB128 whole USD dollars (`0..=100_000` for `copay`, `0..=1_000_000` for `amount`) + optional `7`-bit `cents` (`1..=99` when `has_cents == 1`; `0` or `>= 100` `MALFORMED`) |
+| `kind` | `3` | `0=copay, 1=coinsurance, 2=amount, 3=no-charge, 4=deductible-then-coinsurance, 5=text`; `6..=7` `MALFORMED` |
+| `has_note` | `1` | Pulls qualifier note (or verbatim cost string when `kind == 5`) from pool if `1`; MUST be `1` when `kind == 5` |
+| `value` | variable | `kind == 3 \| 5`: `0` bits (implicit `$0` for `no-charge`, verbatim text string in `note` for `text`); `kind == 1 \| 4`: `7` bits (`0..=100` `%`); `kind == 0 \| 2`: `1`-bit `has_cents` + canonical ULEB128 whole USD dollars (`0..=100_000` for `copay`, `0..=1_000_000` for `amount`) + optional `7`-bit `cents` (`1..=99` when `has_cents == 1`; `0` or `>= 100` `MALFORMED`) |
 | `benefit_cc` *(if `benefit == 15`)* | variable | Custom `CodeableConcept` escape (see §4.8) |
 
 ### 4.7 Embedded SMART Health Link Block *(if `has_shlink == 1`)*

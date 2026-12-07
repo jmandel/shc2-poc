@@ -1,0 +1,564 @@
+{
+  "resourceType": "Bundle",
+  "meta": {
+    "profile": [
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-bundle"
+    ]
+  },
+  "type": "collection",
+  "entry": [
+    {
+      "fullUrl": "resource:0",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "0",
+        "meta": {
+          "lastUpdated": "2026-01-01T00:00:00Z",
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-patient",
+            "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient"
+          ]
+        },
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                  "code": "MB",
+                  "display": "Member Number"
+                }
+              ]
+            },
+            "system": "https://lab.smarthealth.cards/sid/member-id",
+            "value": "PRN-772104"
+          }
+        ],
+        "name": [
+          {
+            "family": "Tanaka",
+            "given": [
+              "Kenji"
+            ]
+          }
+        ],
+        "birthDate": "1995-05-15"
+      }
+    },
+    {
+      "fullUrl": "resource:1",
+      "resource": {
+        "resourceType": "Organization",
+        "id": "1",
+        "meta": {
+          "lastUpdated": "2026-01-01T00:00:00Z",
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-organization",
+            "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization"
+          ]
+        },
+        "active": true,
+        "type": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/organization-type",
+                "code": "pay",
+                "display": "Payer"
+              }
+            ]
+          }
+        ],
+        "name": "Pacific Rim Health"
+      }
+    },
+    {
+      "fullUrl": "resource:2",
+      "resource": {
+        "resourceType": "Coverage",
+        "id": "2",
+        "meta": {
+          "lastUpdated": "2026-01-01T00:00:00Z",
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-coverage",
+            "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage"
+          ]
+        },
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                  "code": "MB",
+                  "display": "Member Number"
+                }
+              ]
+            },
+            "system": "https://lab.smarthealth.cards/sid/member-id",
+            "value": "PRN-772104",
+            "assigner": {
+              "reference": "resource:1"
+            }
+          }
+        ],
+        "status": "active",
+        "type": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+              "code": "EHCPOL",
+              "display": "extended healthcare"
+            },
+            {
+              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
+              "code": "epo",
+              "display": "EPO"
+            }
+          ],
+          "text": "EPO"
+        },
+        "subscriber": {
+          "reference": "resource:0"
+        },
+        "subscriberId": "PRN-772104",
+        "beneficiary": {
+          "reference": "resource:0"
+        },
+        "relationship": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/subscriber-relationship",
+              "code": "self",
+              "display": "Self"
+            }
+          ]
+        },
+        "period": {
+          "start": "2026-01-01"
+        },
+        "payor": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "class": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                  "code": "group",
+                  "display": "Group"
+                }
+              ]
+            },
+            "value": "G-10492"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                  "code": "plan",
+                  "display": "Plan"
+                }
+              ]
+            },
+            "value": "Pacific EPO Basic"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                  "code": "rxbin",
+                  "display": "RX BIN"
+                }
+              ]
+            },
+            "value": "100045"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                  "code": "rxpcn",
+                  "display": "RX PCN"
+                }
+              ]
+            },
+            "value": "1234000"
+          }
+        ],
+        "costToBeneficiary": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                  "code": "gpvisit",
+                  "display": "GP Office Visit"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                  "code": "pcp",
+                  "display": "Primary Care Visit"
+                }
+              ],
+              "text": "Primary Care Visit"
+            },
+            "valueMoney": {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension",
+                  "valueString": "N/A"
+                }
+              ]
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "FamInDed",
+                  "display": "Family In Network Deductible"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                  "code": "deductible-fam",
+                  "display": "Family Deductible"
+                }
+              ],
+              "text": "Family Deductible (In Network)"
+            },
+            "valueMoney": {
+              "value": 8000,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "FamRxInDed",
+                  "display": "Family Pharmacy In Network Deductible"
+                }
+              ]
+            },
+            "valueMoney": {
+              "value": 1500,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "FamRxOutMax",
+                  "display": "Family Pharmacy Out of Network Out of Pocket Maximum"
+                }
+              ]
+            },
+            "valueMoney": {
+              "value": 3000,
+              "currency": "USD"
+            }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                  "code": "rx",
+                  "display": "Prescription"
+                }
+              ]
+            },
+            "valueMoney": {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-BeneficiaryCostString-extension",
+                  "valueString": "DED THEN $10/$40/$70/25%"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:3",
+      "resource": {
+        "resourceType": "InsurancePlan",
+        "id": "3",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-insurance-card-plan"
+          ]
+        },
+        "status": "active",
+        "type": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+                "code": "EHCPOL",
+                "display": "extended healthcare"
+              },
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
+                "code": "epo",
+                "display": "EPO"
+              }
+            ],
+            "text": "EPO"
+          }
+        ],
+        "name": "Pacific EPO Basic",
+        "period": {
+          "start": "2026-01-01"
+        },
+        "ownedBy": {
+          "reference": "resource:1"
+        },
+        "plan": [
+          {
+            "identifier": [
+              {
+                "value": "G-10492"
+              }
+            ],
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+                  "code": "EHCPOL",
+                  "display": "extended healthcare"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-plan-type",
+                  "code": "epo",
+                  "display": "EPO"
+                }
+              ],
+              "text": "EPO"
+            },
+            "generalCost": [
+              {
+                "type": {
+                  "coding": [
+                    {
+                      "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                      "code": "FamInDed",
+                      "display": "Family In Network Deductible"
+                    },
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                      "code": "deductible-fam",
+                      "display": "Family Deductible"
+                    }
+                  ],
+                  "text": "Family Deductible (In Network)"
+                },
+                "cost": {
+                  "value": 8000,
+                  "currency": "USD"
+                },
+                "comment": "In Network"
+              }
+            ],
+            "specificCost": [
+              {
+                "category": {
+                  "coding": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-category",
+                      "code": "medical",
+                      "display": "Medical"
+                    }
+                  ],
+                  "text": "Medical"
+                },
+                "benefit": [
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-type",
+                          "code": "pcp",
+                          "display": "Primary Care Visit"
+                        }
+                      ]
+                    },
+                    "cost": [
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "text",
+                              "display": "Text"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "in-network",
+                              "display": "In Network"
+                            }
+                          ]
+                        },
+                        "qualifiers": [
+                          {
+                            "text": "N/A"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "category": {
+                  "coding": [
+                    {
+                      "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-benefit-category",
+                      "code": "other",
+                      "display": "Other"
+                    }
+                  ],
+                  "text": "Other"
+                },
+                "benefit": [
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                          "code": "FamRxInDed",
+                          "display": "Family Pharmacy In Network Deductible"
+                        }
+                      ]
+                    },
+                    "cost": [
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "amount",
+                              "display": "Amount"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "in-network",
+                              "display": "In Network"
+                            }
+                          ]
+                        },
+                        "value": {
+                          "value": 1500,
+                          "unit": "USD",
+                          "system": "urn:iso:std:iso:4217",
+                          "code": "USD"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                          "code": "FamRxOutMax",
+                          "display": "Family Pharmacy Out of Network Out of Pocket Maximum"
+                        }
+                      ]
+                    },
+                    "cost": [
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "amount",
+                              "display": "Amount"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "out-of-network",
+                              "display": "Out of Network"
+                            }
+                          ]
+                        },
+                        "value": {
+                          "value": 3000,
+                          "unit": "USD",
+                          "system": "urn:iso:std:iso:4217",
+                          "code": "USD"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": {
+                      "coding": [
+                        {
+                          "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICExtendedCopayTypeCS",
+                          "code": "rx",
+                          "display": "Prescription"
+                        }
+                      ]
+                    },
+                    "cost": [
+                      {
+                        "type": {
+                          "coding": [
+                            {
+                              "system": "https://lab.smarthealth.cards/CodeSystem/shc2-insurance-cost-kind",
+                              "code": "text",
+                              "display": "Text"
+                            }
+                          ]
+                        },
+                        "applicability": {
+                          "coding": [
+                            {
+                              "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                              "code": "in-network",
+                              "display": "In Network"
+                            }
+                          ]
+                        },
+                        "qualifiers": [
+                          {
+                            "text": "DED THEN $10/$40/$70/25%"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

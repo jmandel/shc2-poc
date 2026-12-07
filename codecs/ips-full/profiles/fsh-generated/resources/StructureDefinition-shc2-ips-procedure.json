@@ -6,7 +6,7 @@
   "name": "Shc2IpsProcedure",
   "title": "SHC2 IPS Closed Procedure",
   "status": "draft",
-  "description": "Closed derivative of Procedure-uv-ips.",
+  "description": "Closed derivative of Procedure-uv-ips supporting performedDateTime or _performedDateTime (data-absent-reason: unknown).",
   "fhirVersion": "4.0.1",
   "kind": "resource",
   "abstract": false,

@@ -1523,7 +1523,7 @@ pub fn encode_model<M: Mem>(m: &mut M, tp: &TermPack, model: &Model) -> R<&'stat
             for i in 0..model.procedures.n {
                 let pr = model.procedures.get(i);
                 write_cc(&mut w, tp, model, pr.code, scratch, &mut str_pool)?;
-                write_compact_date(&mut w, &model.pool, pr.performed_date_time, &mut str_pool)?;
+                write_opt_date(&mut w, &model.pool, pr.performed_date_time, &mut str_pool)?;
                 w.write_bits(pr.status as u64, 3)?;
                 write_opt_note(&mut w, &model.pool, pr.has_note, pr.note, &mut str_pool)?;
             }
@@ -1660,7 +1660,10 @@ pub fn encode_model<M: Mem>(m: &mut M, tp: &TermPack, model: &Model) -> R<&'stat
                 }
                 w.write_bit(ad.has_provision)?;
                 if ad.has_provision {
-                    w.write_bit(ad.provision_type == 1)?;
+                    w.write_bit(ad.has_provision_type)?;
+                    if ad.has_provision_type {
+                        w.write_bit(ad.provision_type == 1)?;
+                    }
                     w.write_bits(ad.provision_action_len as u64, 4)?;
                     for j in 0..(ad.provision_action_len as usize) {
                         let act = model
@@ -1690,6 +1693,13 @@ pub fn encode_model<M: Mem>(m: &mut M, tp: &TermPack, model: &Model) -> R<&'stat
                             w.write_bit(true)?;
                             write_single_coding(&mut w, tp, &model.pool, purp, scratch, &mut str_pool)?;
                         }
+                    }
+                    w.write_bits(ad.provision_code_len as u64, 4)?;
+                    for j in 0..(ad.provision_code_len as usize) {
+                        let code_cc = model
+                            .provision_codes
+                            .get(ad.provision_code_start as usize + j);
+                        write_cc(&mut w, tp, model, code_cc, scratch, &mut str_pool)?;
                     }
                 }
             }
@@ -1756,6 +1766,7 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
     let mut components = Av::empty();
     let mut provision_actions = Av::empty();
     let mut provision_purposes = Av::empty();
+    let mut provision_codes = Av::empty();
     let mut problems = Av::empty();
     let mut allergies = Av::empty();
     let mut medications: Av<Medication> = Av::empty();
@@ -2080,7 +2091,7 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
             }
             for _ in 0..n {
                 let code = read_cc(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?;
-                let performed_date_time = read_compact_date(&mut r, m, &mut pool, &mut str_pool)?;
+                let performed_date_time = read_opt_date(&mut r, m, &mut pool, &mut str_pool)?;
                 let status = r.read_bits(3)? as u8;
                 if status > 6 {
                     return Err(malformed("invalid Procedure.status"));
@@ -2285,13 +2296,19 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                     CodeableConcept::default()
                 };
                 let has_provision = r.read_bit()?;
+                let mut has_provision_type = false;
                 let mut provision_type = 0u8;
                 let provision_action_start = provision_actions.n as u32;
                 let mut provision_action_len = 0u8;
                 let provision_purpose_start = provision_purposes.n as u32;
                 let mut provision_purpose_len = 0u8;
+                let provision_code_start = provision_codes.n as u32;
+                let mut provision_code_len = 0u8;
                 if has_provision {
-                    provision_type = if r.read_bit()? { 1 } else { 0 };
+                    has_provision_type = r.read_bit()?;
+                    if has_provision_type {
+                        provision_type = if r.read_bit()? { 1 } else { 0 };
+                    }
                     let alen = r.read_bits(4)? as usize;
                     if alen > MAX_PROVISION_ACTIONS {
                         return Err(limit("too many Consent.provision.action entries"));
@@ -2335,6 +2352,21 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                         provision_purposes.push(m, purp)?;
                     }
                     provision_purpose_len = plen as u8;
+
+                    let clen = r.read_bits(4)? as usize;
+                    if clen > MAX_PROVISION_CODES {
+                        return Err(limit("too many Consent.provision.code entries"));
+                    }
+                    for _ in 0..clen {
+                        let code_cc =
+                            read_cc(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?;
+                        provision_codes.push(m, code_cc)?;
+                    }
+                    provision_code_len = clen as u8;
+
+                    if !has_provision_type && alen == 0 && plen == 0 && clen == 0 {
+                        return Err(malformed("empty Consent.provision"));
+                    }
                 }
                 advance_directives.push(
                     m,
@@ -2347,11 +2379,14 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                         has_policy_rule,
                         policy_rule,
                         has_provision,
+                        has_provision_type,
                         provision_type,
                         provision_action_start,
                         provision_action_len,
                         provision_purpose_start,
                         provision_purpose_len,
+                        provision_code_start,
+                        provision_code_len,
                     },
                 )?;
             }
@@ -2389,6 +2424,7 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
         components,
         provision_actions,
         provision_purposes,
+        provision_codes,
         has_clinical,
         subsetted,
         has_bundle_identifier,

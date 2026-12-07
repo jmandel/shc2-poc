@@ -9,6 +9,7 @@ import {
   checkPatientSafetyFields,
   checkResourceNarrative,
   checkResourceSubject,
+  checkSafetyExtensions,
   codeableConceptLabel,
   extractHumanName,
   firstCoding,
@@ -197,7 +198,7 @@ interface Immunization {
 
 interface Procedure {
   code: CodeableConcept;
-  performedDateTime: string;
+  performedDateTime?: string;
   status?: ProcedureStatus;
   note?: Annotation[];
 }
@@ -557,6 +558,7 @@ const CAPS = {
   alerts: 32,
   provisionActions: 8,
   provisionPurposes: 24,
+  provisionCodes: 8,
   noteMaxBytes: 1024,
 } as const;
 
@@ -791,6 +793,7 @@ const STRICT_ALLOWED_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
     "code",
     "subject",
     "performedDateTime",
+    "_performedDateTime",
     "note",
   ]),
   Observation: new Set([
@@ -1175,6 +1178,26 @@ function extractAuthorOrg(
         }
       }
     }
+    const droppedFields: string[] = [];
+    if (Array.isArray(res.identifier) && res.identifier.length > 0) droppedFields.push("identifier");
+    if (Array.isArray(res.telecom) && res.telecom.length > 0) droppedFields.push("telecom");
+    if (Array.isArray(res.qualification) && res.qualification.length > 0) droppedFields.push("qualification");
+    if (
+      Array.isArray(res.name) &&
+      res.name.some((n) => isRecord(n) && ((Array.isArray(n.prefix) && n.prefix.length > 0) || (Array.isArray(n.suffix) && n.suffix.length > 0)))
+    ) {
+      droppedFields.push("name.prefix/suffix");
+    }
+    clinicalUnmapped.push({
+      ...(entry.entryIndex >= 0 ? { entryIndex: entry.entryIndex } : {}),
+      resourceType: "Practitioner",
+      path: "author",
+      reason:
+        droppedFields.length > 0
+          ? `Practitioner author flattened to Organization.name (dropped ${droppedFields.join(", ")})`
+          : "Practitioner author flattened to Organization.name (closed IPS profile uses Organization)",
+      summary: name,
+    });
     return country ? { name, address: [{ country }] } : { name };
   }
 
@@ -2032,6 +2055,30 @@ function projectAllergies(ctx: IpsProjectionContext): AllergyIntolerance[] {
       });
     }
 
+    if (Array.isArray(res.extension)) {
+      for (let extIdx = 0; extIdx < res.extension.length; extIdx++) {
+        const ext = res.extension[extIdx];
+        if (!isRecord(ext)) continue;
+        const url = typeof ext.url === "string" ? ext.url : "";
+        if (url === DAR_EXT_URL) continue;
+        const shortName = url.split("/").pop() || `extension[${extIdx}]`;
+        const valSummary =
+          (typeof ext.valueDateTime === "string" && ext.valueDateTime) ||
+          (typeof ext.valueString === "string" && ext.valueString) ||
+          (typeof ext.valueCode === "string" && ext.valueCode) ||
+          (isRecord(ext.valueCodeableConcept) ? codeableConceptLabel(ext.valueCodeableConcept) : undefined) ||
+          (isRecord(ext.valueQuantity) ? formatQuantityText(ext.valueQuantity) : undefined) ||
+          url;
+        ctx.clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: e.resourceType,
+          path: `extension[${shortName}]`,
+          reason: `AllergyIntolerance extension "${url || shortName}" not carried by ips-full AllergyIntolerance model`,
+          ...(valSummary ? { summary: truncateUtf8(valSummary, 140) } : {}),
+        });
+      }
+    }
+
     const note = extractResourceNote(res, e.entryIndex, "AllergyIntolerance", ctx.strict, ctx.clinicalUnmapped);
     if (note) item.note = note;
     allergies.push(item);
@@ -2222,6 +2269,59 @@ function projectProblems(ctx: IpsProjectionContext): Condition[] {
   return problems;
 }
 
+function formatTimingRepeat(repeat: Record<string, unknown>): string | undefined {
+  const parts: string[] = [];
+  const freq = typeof repeat.frequency === "number" && Number.isFinite(repeat.frequency) ? repeat.frequency : undefined;
+  const freqMax =
+    typeof repeat.frequencyMax === "number" && Number.isFinite(repeat.frequencyMax) ? repeat.frequencyMax : undefined;
+  const count = typeof repeat.count === "number" && Number.isFinite(repeat.count) ? repeat.count : undefined;
+  const period = typeof repeat.period === "number" && Number.isFinite(repeat.period) ? repeat.period : undefined;
+  const periodMax =
+    typeof repeat.periodMax === "number" && Number.isFinite(repeat.periodMax) ? repeat.periodMax : undefined;
+  const periodUnit = typeof repeat.periodUnit === "string" && repeat.periodUnit.trim() ? repeat.periodUnit.trim() : undefined;
+
+  if (freq !== undefined || period !== undefined || periodUnit !== undefined) {
+    const fStr =
+      freq !== undefined ? (freqMax !== undefined ? `${freq}-${freqMax}x` : `${freq}x`) : count !== undefined ? `${count}x` : "";
+    const pStr =
+      period !== undefined
+        ? `${periodMax !== undefined ? `${period}-${periodMax}` : period}${periodUnit ? ` ${periodUnit}` : ""}`
+        : periodUnit ?? "";
+    if (fStr && pStr) parts.push(`${fStr} per ${pStr}`);
+    else if (fStr) parts.push(fStr);
+    else if (pStr) parts.push(`every ${pStr}`);
+  } else if (count !== undefined) {
+    parts.push(`${count}x`);
+  }
+
+  if (Array.isArray(repeat.when) && repeat.when.length > 0) {
+    const w = repeat.when.filter((x): x is string => typeof x === "string" && x.trim().length > 0).join(", ");
+    if (w) parts.push(w);
+  }
+  if (Array.isArray(repeat.dayOfWeek) && repeat.dayOfWeek.length > 0) {
+    const d = repeat.dayOfWeek.filter((x): x is string => typeof x === "string" && x.trim().length > 0).join(", ");
+    if (d) parts.push(d);
+  }
+  if (Array.isArray(repeat.timeOfDay) && repeat.timeOfDay.length > 0) {
+    const t = repeat.timeOfDay.filter((x): x is string => typeof x === "string" && x.trim().length > 0).join(", ");
+    if (t) parts.push(`at ${t}`);
+  }
+  if (typeof repeat.duration === "number" && Number.isFinite(repeat.duration)) {
+    const du = typeof repeat.durationUnit === "string" && repeat.durationUnit.trim() ? ` ${repeat.durationUnit.trim()}` : "";
+    parts.push(`for ${repeat.duration}${du}`);
+  }
+  if (isRecord(repeat.boundsDuration)) {
+    const bd = formatQuantityText(repeat.boundsDuration);
+    if (bd) parts.push(`duration ${bd}`);
+  } else if (isRecord(repeat.boundsPeriod)) {
+    const bp = [repeat.boundsPeriod.start, repeat.boundsPeriod.end]
+      .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+      .join(" – ");
+    if (bp) parts.push(bp);
+  }
+  return parts.length > 0 ? parts.join("; ") : undefined;
+}
+
 function extractDosageEntry(
   res: FhirResource,
   entryIndex: number,
@@ -2267,6 +2367,47 @@ function extractDosageEntry(
     if (txt) {
       dosage.text = txt;
       hasAny = true;
+    }
+  }
+
+  if (isRecord(d0.timing)) {
+    if (isRecord(d0.timing.repeat)) {
+      const repeatText = formatTimingRepeat(d0.timing.repeat);
+      if (!dosage.text && repeatText) {
+        const txt = sanitizeLoggedText(
+          repeatText,
+          512,
+          { entryIndex, resourceType, path: `${dosageField}[0].timing.repeat` },
+          clinicalUnmapped,
+        );
+        if (txt) {
+          dosage.text = txt;
+          hasAny = true;
+        }
+        clinicalUnmapped.push({
+          entryIndex,
+          resourceType,
+          path: `${dosageField}[0].timing.repeat`,
+          reason: `${resourceType} structured timing.repeat projected to ${dosageField}[0].text (closed ips-full Dosage omits structured timing)`,
+          summary: repeatText,
+        });
+      } else {
+        clinicalUnmapped.push({
+          entryIndex,
+          resourceType,
+          path: `${dosageField}[0].timing.repeat`,
+          reason: `${resourceType} structured timing.repeat not carried separately from ${dosageField}[0].text`,
+          ...(repeatText ? { summary: repeatText } : {}),
+        });
+      }
+    }
+    if (Array.isArray(d0.timing.event) && d0.timing.event.length > 0) {
+      clinicalUnmapped.push({
+        entryIndex,
+        resourceType,
+        path: `${dosageField}[0].timing.event`,
+        reason: `${resourceType} timing.event not carried by ips-full Dosage model`,
+      });
     }
   }
 
@@ -2810,31 +2951,72 @@ function projectProcedures(ctx: IpsProjectionContext): Procedure[] {
       { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "code" },
       ctx.clinicalUnmapped,
     );
+    if (!code) {
+      ctx.skippedEntries.add(e.entryIndex);
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "code",
+        reason: "Procedure missing code; skipped",
+        summary: summarizeResource(res),
+      });
+      continue;
+    }
+
     const performedDateTime = normalizeFhirDate(
       res.performedDateTime ??
         (isRecord(res.performedPeriod) ? res.performedPeriod.start ?? res.performedPeriod.end : undefined) ??
         res.performedString,
       { stripMidnightUtc: true },
     );
-    if (!code || !performedDateTime) {
-      ctx.skippedEntries.add(e.entryIndex);
-      const datePath = isRecord(res.performedAge)
-        ? "performedAge"
-        : isRecord(res.performedRange)
-          ? "performedRange"
-          : typeof res.performedString === "string"
-            ? "performedString"
-            : isRecord(res.performedPeriod)
-              ? "performedPeriod"
-              : "performedDateTime";
-      ctx.clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        path: !code ? "code" : datePath,
-        reason: !code ? "Procedure missing code; skipped" : `Procedure missing valid performed date (${datePath}); skipped`,
-        summary: summarizeResource(res),
-      });
-      continue;
+
+    if (!performedDateTime) {
+      if (res._performedDateTime !== undefined && isUnknownDarPrimitive(res._performedDateTime)) {
+        // Native data-absent-reason: unknown — zero clinicalUnmapped!
+      } else if (res._performedDateTime !== undefined) {
+        ctx.clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Procedure",
+          path: "_performedDateTime",
+          reason: "Unsupported primitive extension on Procedure._performedDateTime (projected as data-absent-reason: unknown)",
+          summary: summarizeResource(res),
+        });
+        if (ctx.strict) {
+          ctx.skippedEntries.add(e.entryIndex);
+          continue;
+        }
+      } else if (ctx.strict) {
+        ctx.skippedEntries.add(e.entryIndex);
+        ctx.clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: e.resourceType,
+          path: "performedDateTime",
+          reason: "Procedure requires performedDateTime or _performedDateTime (data-absent-reason: unknown) in closed SHC2 IPS profile",
+          summary: summarizeResource(res),
+        });
+        continue;
+      } else {
+        // Non-strict rescue: encode Procedure with _performedDateTime data-absent-reason: unknown while logging unrepresented timing
+        const datePath = isRecord(res.performedAge)
+          ? "performedAge"
+          : isRecord(res.performedRange)
+            ? "performedRange"
+            : typeof res.performedString === "string"
+              ? "performedString"
+              : isRecord(res.performedPeriod)
+                ? "performedPeriod"
+                : "performedDateTime";
+        ctx.clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: e.resourceType,
+          path: datePath,
+          reason:
+            datePath === "performedDateTime"
+              ? "Procedure missing performed[x]; encoded with data-absent-reason: unknown"
+              : `Procedure.${datePath} cannot be represented as a FHIR dateTime; encoded with data-absent-reason: unknown`,
+          summary: summarizeResource(res),
+        });
+      }
     }
 
     ctx.mappedEntries.add(e.entryIndex);
@@ -2843,7 +3025,12 @@ function projectProcedures(ctx: IpsProjectionContext): Procedure[] {
     markSupportingRefs(res, ctx.refMap, ctx.mappedEntries, ctx.clinicalUnmapped, ctx.structuralIgnored);
 
     const note = extractResourceNote(res, e.entryIndex, "Procedure", ctx.strict, ctx.clinicalUnmapped);
-    procedures.push({ code, performedDateTime, status, ...(note ? { note } : {}) });
+    procedures.push({
+      code,
+      ...(performedDateTime ? { performedDateTime } : {}),
+      status,
+      ...(note ? { note } : {}),
+    });
   }
   return procedures;
 }
@@ -4015,61 +4202,96 @@ function projectAdvanceDirectives(ctx: IpsProjectionContext): AdvanceDirective[]
       policyRule = undefined;
     }
 
-    // Project Consent.provision (type: permit|deny, action: 0..8, purpose: 0..24)
+    // Project Consent.provision (optional type: permit|deny, action: 0..8, purpose: 0..24, code: 0..8)
     let provision: ConsentProvision | undefined;
     if (isRecord(res.provision)) {
-      const rawType = typeof res.provision.type === "string" ? res.provision.type.trim().toLowerCase() : "";
-      if (rawType === "permit" || rawType === "deny") {
-        const provOut: ConsentProvision = { type: rawType as ConsentProvisionType };
-        if (Array.isArray(res.provision.action) && res.provision.action.length > 0) {
-          const actions: CodeableConcept[] = [];
-          for (let ai = 0; ai < res.provision.action.length; ai++) {
-            if (actions.length >= CAPS.provisionActions) {
-              ctx.clinicalUnmapped.push({
-                entryIndex: e.entryIndex,
-                resourceType: e.resourceType,
-                path: "provision.action",
-                reason: `Consent.provision.action had ${res.provision.action.length} entries; kept first ${CAPS.provisionActions}`,
-              });
-              break;
-            }
-            const cc = extractIpsConcept(
-              res.provision.action[ai],
-              { entryIndex: e.entryIndex, resourceType: e.resourceType, path: `provision.action[${ai}]` },
-              ctx.clinicalUnmapped,
-            );
-            if (cc) actions.push(cc);
-          }
-          if (actions.length > 0) provOut.action = actions;
+      const provOut: ConsentProvision = {};
+      if (res.provision.type !== undefined) {
+        const rawType = typeof res.provision.type === "string" ? res.provision.type.trim().toLowerCase() : "";
+        if (rawType === "permit" || rawType === "deny") {
+          provOut.type = rawType as ConsentProvisionType;
+        } else {
+          ctx.clinicalUnmapped.push({
+            entryIndex: e.entryIndex,
+            resourceType: e.resourceType,
+            path: "provision.type",
+            reason: `Consent.provision.type "${rawType || String(res.provision.type)}" is invalid (must be "permit" or "deny")`,
+            summary: summarizeResource(res),
+          });
         }
-        if (Array.isArray(res.provision.purpose) && res.provision.purpose.length > 0) {
-          const purposes: Coding[] = [];
-          for (let pi = 0; pi < res.provision.purpose.length; pi++) {
-            if (purposes.length >= CAPS.provisionPurposes) {
-              ctx.clinicalUnmapped.push({
-                entryIndex: e.entryIndex,
-                resourceType: e.resourceType,
-                path: "provision.purpose",
-                reason: `Consent.provision.purpose had ${res.provision.purpose.length} entries; kept first ${CAPS.provisionPurposes}`,
-              });
-              break;
-            }
-            const c = extractIpsCoding(
-              res.provision.purpose[pi],
-              { entryIndex: e.entryIndex, resourceType: e.resourceType, path: `provision.purpose[${pi}]` },
-              ctx.clinicalUnmapped,
-            );
-            if (c) purposes.push(c);
+      }
+      if (Array.isArray(res.provision.action) && res.provision.action.length > 0) {
+        const actions: CodeableConcept[] = [];
+        for (let ai = 0; ai < res.provision.action.length; ai++) {
+          if (actions.length >= CAPS.provisionActions) {
+            ctx.clinicalUnmapped.push({
+              entryIndex: e.entryIndex,
+              resourceType: e.resourceType,
+              path: "provision.action",
+              reason: `Consent.provision.action had ${res.provision.action.length} entries; kept first ${CAPS.provisionActions}`,
+            });
+            break;
           }
-          if (purposes.length > 0) provOut.purpose = purposes;
+          const cc = extractIpsConcept(
+            res.provision.action[ai],
+            { entryIndex: e.entryIndex, resourceType: e.resourceType, path: `provision.action[${ai}]` },
+            ctx.clinicalUnmapped,
+          );
+          if (cc) actions.push(cc);
         }
+        if (actions.length > 0) provOut.action = actions;
+      }
+      if (Array.isArray(res.provision.purpose) && res.provision.purpose.length > 0) {
+        const purposes: Coding[] = [];
+        for (let pi = 0; pi < res.provision.purpose.length; pi++) {
+          if (purposes.length >= CAPS.provisionPurposes) {
+            ctx.clinicalUnmapped.push({
+              entryIndex: e.entryIndex,
+              resourceType: e.resourceType,
+              path: "provision.purpose",
+              reason: `Consent.provision.purpose had ${res.provision.purpose.length} entries; kept first ${CAPS.provisionPurposes}`,
+            });
+            break;
+          }
+          const c = extractIpsCoding(
+            res.provision.purpose[pi],
+            { entryIndex: e.entryIndex, resourceType: e.resourceType, path: `provision.purpose[${pi}]` },
+            ctx.clinicalUnmapped,
+          );
+          if (c) purposes.push(c);
+        }
+        if (purposes.length > 0) provOut.purpose = purposes;
+      }
+      if (Array.isArray(res.provision.code) && res.provision.code.length > 0) {
+        const codes: CodeableConcept[] = [];
+        for (let ci = 0; ci < res.provision.code.length; ci++) {
+          if (codes.length >= CAPS.provisionCodes) {
+            ctx.clinicalUnmapped.push({
+              entryIndex: e.entryIndex,
+              resourceType: e.resourceType,
+              path: "provision.code",
+              reason: `Consent.provision.code had ${res.provision.code.length} entries; kept first ${CAPS.provisionCodes}`,
+            });
+            break;
+          }
+          const cc = extractIpsConcept(
+            res.provision.code[ci],
+            { entryIndex: e.entryIndex, resourceType: e.resourceType, path: `provision.code[${ci}]` },
+            ctx.clinicalUnmapped,
+          );
+          if (cc) codes.push(cc);
+        }
+        if (codes.length > 0) provOut.code = codes;
+      }
+
+      if (provOut.type || provOut.action || provOut.purpose || provOut.code) {
         provision = provOut;
-      } else {
+      } else if (ctx.strict) {
         ctx.clinicalUnmapped.push({
           entryIndex: e.entryIndex,
           resourceType: e.resourceType,
-          path: "provision.type",
-          reason: `Consent.provision.type is ${rawType ? `"${rawType}"` : "missing"} (must be "permit" or "deny")`,
+          path: "provision",
+          reason: "Consent.provision must carry at least one of type, action, purpose, or code",
           summary: summarizeResource(res),
         });
       }
@@ -4080,7 +4302,6 @@ function projectAdvanceDirectives(ctx: IpsProjectionContext): AdvanceDirective[]
         "actor",
         "securityLabel",
         "class",
-        "code",
         "dataPeriod",
         "data",
         "provision",
@@ -4157,6 +4378,38 @@ function projectAlerts(ctx: IpsProjectionContext): Alert[] {
     checkResourceNarrative(res, e.entryIndex, ctx.clinicalUnmapped, ctx.structuralIgnored);
     recordStructuralMeta(res, e.entryIndex, ctx.structuralIgnored);
     markSupportingRefs(res, ctx.refMap, ctx.mappedEntries, ctx.clinicalUnmapped, ctx.structuralIgnored);
+
+    if (Array.isArray(res.extension)) {
+      for (let extIdx = 0; extIdx < res.extension.length; extIdx++) {
+        const ext = res.extension[extIdx];
+        if (!isRecord(ext)) continue;
+        const url = typeof ext.url === "string" ? ext.url : "";
+        if (url === DAR_EXT_URL) continue;
+        const shortName = url.split("/").pop() || `extension[${extIdx}]`;
+        const valSummary =
+          (isRecord(ext.valueCodeableConcept) ? codeableConceptLabel(ext.valueCodeableConcept) : undefined) ||
+          (typeof ext.valueCode === "string" && ext.valueCode) ||
+          (typeof ext.valueString === "string" && ext.valueString) ||
+          url;
+        ctx.clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: e.resourceType,
+          path: `extension[${shortName}]`,
+          reason: `Flag extension "${url || shortName}" not carried by ips-full Alert model`,
+          ...(valSummary ? { summary: truncateUtf8(valSummary, 140) } : {}),
+        });
+      }
+    }
+    if (Array.isArray(res.category) && res.category.length > 0) {
+      const catLabels = res.category.map((c) => codeableConceptLabel(c)).filter(Boolean).join(", ");
+      ctx.clinicalUnmapped.push({
+        entryIndex: e.entryIndex,
+        resourceType: e.resourceType,
+        path: "category",
+        reason: "Flag.category not carried by ips-full Alert model",
+        ...(catLabels ? { summary: truncateUtf8(catLabels, 140) } : {}),
+      });
+    }
 
     const period = extractPeriod(res.period);
     alerts.push({ code, ...(period ? { period } : {}) });
@@ -4268,6 +4521,9 @@ function auditStrictClosedProfile(bundle: FhirResource, ctx: IpsProjectionContex
           (resourceType === "MedicationStatement" &&
             childPath === "_effectiveDateTime.extension" &&
             isUnknownDataAbsentReasonExt(v)) ||
+          (resourceType === "Procedure" &&
+            childPath === "_performedDateTime.extension" &&
+            isUnknownDataAbsentReasonExt(v)) ||
           (resourceType === "DeviceUseStatement" &&
             childPath === "_timingDateTime.extension" &&
             isUnknownDataAbsentReasonExt(v)) ||
@@ -4288,6 +4544,9 @@ function auditStrictClosedProfile(bundle: FhirResource, ctx: IpsProjectionContex
         const isAllowedShadow =
           (resourceType === "MedicationStatement" &&
             childPath === "_effectiveDateTime" &&
+            isUnknownDarPrimitive(v)) ||
+          (resourceType === "Procedure" &&
+            childPath === "_performedDateTime" &&
             isUnknownDarPrimitive(v)) ||
           (resourceType === "DeviceUseStatement" &&
             childPath === "_timingDateTime" &&
@@ -4425,6 +4684,11 @@ export function fromBundle(
   if (!isFhirBundle(bundle)) {
     throw new Error("Input is not a FHIR Bundle");
   }
+
+  checkSafetyExtensions(bundle, {
+    codecName: "ips-full",
+    supportedExtensionUrls: [DAR_EXT_URL],
+  });
 
   const strict = opts?.strict === true || declaresClosedIpsProfile(bundle);
   const refMap = buildBundleRefMap(bundle);
@@ -5176,7 +5440,9 @@ function buildClosedIpsBundle(clinical: IpsClinicalModel): Shc2IpsBundle {
       status: pr.status ?? "completed",
       code: pr.code,
       subject: { reference: "resource:1" },
-      performedDateTime: pr.performedDateTime,
+      ...(pr.performedDateTime
+        ? { performedDateTime: pr.performedDateTime }
+        : { _performedDateTime: { extension: [{ url: DAR_EXT_URL, valueCode: "unknown" }] } }),
       ...(pr.note && pr.note.length > 0 ? { note: pr.note } : {}),
     };
     entries.push({ fullUrl: `resource:${id}`, resource: res });
