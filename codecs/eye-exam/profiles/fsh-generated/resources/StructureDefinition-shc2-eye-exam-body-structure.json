@@ -1,0 +1,223 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "shc2-eye-exam-body-structure",
+  "url": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-body-structure",
+  "version": "0.1.0",
+  "name": "Shc2EyeExamBodyStructure",
+  "title": "SHC2 Eye Exam Closed Eye BodyStructure",
+  "status": "draft",
+  "description": "Closed Eyes on FHIR BodyStructure profile (OD/OS eye stub emitted deterministically at 0 wire bytes whenever lateralized eye Observations are present).",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "BodyStructure",
+  "baseDefinition": "http://hl7.org/fhir/uv/eyecare/StructureDefinition/body-structure-eye",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "BodyStructure.meta.extension",
+        "path": "BodyStructure.meta.extension",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.meta.versionId",
+        "path": "BodyStructure.meta.versionId",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.meta.lastUpdated",
+        "path": "BodyStructure.meta.lastUpdated",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.meta.source",
+        "path": "BodyStructure.meta.source",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.meta.security",
+        "path": "BodyStructure.meta.security",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.meta.tag",
+        "path": "BodyStructure.meta.tag",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.implicitRules",
+        "path": "BodyStructure.implicitRules",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.language",
+        "path": "BodyStructure.language",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.text",
+        "path": "BodyStructure.text",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.contained",
+        "path": "BodyStructure.contained",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.extension",
+        "path": "BodyStructure.extension",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.modifierExtension",
+        "path": "BodyStructure.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.identifier",
+        "path": "BodyStructure.identifier",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.active",
+        "path": "BodyStructure.active",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.morphology",
+        "path": "BodyStructure.morphology",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.location",
+        "path": "BodyStructure.location",
+        "min": 1,
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "BodyStructure.location.coding",
+        "path": "BodyStructure.location.coding",
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "BodyStructure.location.coding.system",
+        "path": "BodyStructure.location.coding.system",
+        "min": 1,
+        "fixedUri": "http://snomed.info/sct"
+      },
+      {
+        "id": "BodyStructure.location.coding.code",
+        "path": "BodyStructure.location.coding.code",
+        "min": 1,
+        "fixedCode": "244486005"
+      },
+      {
+        "id": "BodyStructure.location.text",
+        "path": "BodyStructure.location.text",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.locationQualifier",
+        "path": "BodyStructure.locationQualifier",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "BodyStructure.locationQualifier.coding",
+        "path": "BodyStructure.locationQualifier.coding",
+        "min": 1,
+        "max": "1",
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-eye-exam-body-struct-qual"
+        }
+      },
+      {
+        "id": "BodyStructure.locationQualifier.coding.system",
+        "path": "BodyStructure.locationQualifier.coding.system",
+        "min": 1,
+        "fixedUri": "http://snomed.info/sct"
+      },
+      {
+        "id": "BodyStructure.locationQualifier.coding.code",
+        "path": "BodyStructure.locationQualifier.coding.code",
+        "min": 1
+      },
+      {
+        "id": "BodyStructure.locationQualifier.text",
+        "path": "BodyStructure.locationQualifier.text",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.description",
+        "path": "BodyStructure.description",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.image",
+        "path": "BodyStructure.image",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.patient",
+        "path": "BodyStructure.patient",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "BodyStructure.patient.id",
+        "path": "BodyStructure.patient.id",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.patient.extension",
+        "path": "BodyStructure.patient.extension",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.patient.reference",
+        "path": "BodyStructure.patient.reference",
+        "min": 1
+      },
+      {
+        "id": "BodyStructure.patient.type",
+        "path": "BodyStructure.patient.type",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.patient.identifier",
+        "path": "BodyStructure.patient.identifier",
+        "max": "0"
+      },
+      {
+        "id": "BodyStructure.patient.display",
+        "path": "BodyStructure.patient.display",
+        "max": "0"
+      }
+    ]
+  }
+}

@@ -18,6 +18,8 @@ pub const PROF_PRACTITIONER: &[u8] =
     b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-practitioner";
 pub const PROF_ORGANIZATION: &[u8] =
     b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-organization";
+pub const PROF_BODY_STRUCTURE: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-body-structure";
 pub const PROF_CONDITION: &[u8] =
     b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-condition";
 pub const PROF_MED_STMT: &[u8] =
@@ -36,16 +38,17 @@ pub const PROF_VF: &[u8] =
     b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vf-obs";
 pub const PROF_RNFL: &[u8] =
     b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rnfl-obs";
+pub const PROF_REFRACTION: &[u8] =
+    b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-refraction-obs";
 pub const PROF_VISION_RX: &[u8] =
     b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vision-prescription";
 pub const PROF_PD: &[u8] =
     b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-pd-obs";
 pub const EXT_RX_EXPIRATION: &[u8] =
     b"https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration";
+pub const EXT_BODY_SITE: &[u8] = b"http://hl7.org/fhir/StructureDefinition/bodySite";
 
 const OBS_EXAM_CAT: &[u8] = b",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"exam\",\"display\":\"Exam\"}]}]";
-const BODY_SITE_OD: &[u8] = b",\"bodySite\":{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"1290032005\",\"display\":\"Structure of right eye proper\"}]}";
-const BODY_SITE_OS: &[u8] = b",\"bodySite\":{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"1290031003\",\"display\":\"Structure of left eye proper\"}]}";
 const DAR_UNKNOWN_PRESCRIBER: &[u8] = b"{\"extension\":[{\"url\":\"http://hl7.org/fhir/StructureDefinition/data-absent-reason\",\"valueCode\":\"unknown\"}]}";
 
 /// `round(1000 * 10^(r/100))` for `r = 0..99` (exact pure-integer Snellen conversion).
@@ -261,31 +264,64 @@ fn emit_tonometry_method<M: Mem>(
             m,
             b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"389151001\",\"display\":\"Perkins applanation tonometry\"}]}",
         ),
-        TONO_OTHER => b.s(m, b"{\"text\":\"Other tonometry method\"}"),
+        TONO_OTHER => b.s(
+            m,
+            b"{\"coding\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/eye-exam\",\"code\":\"other-tonometry\",\"display\":\"Other tonometry method\"}],\"text\":\"Other tonometry method\"}",
+        ),
         _ => {
-            b.byte(m, b'{')?;
-            let has_coding = !eye.method_system.is_empty();
-            if has_coding {
-                b.s(m, b"\"coding\":[{\"system\":")?;
-                b.jstr(m, text.slice_ref(eye.method_system))?;
-                b.s(m, b",\"code\":")?;
-                b.jstr(m, text.slice_ref(eye.method_code))?;
-                if !eye.method_display.is_empty() {
-                    b.s(m, b",\"display\":")?;
-                    b.jstr(m, text.slice_ref(eye.method_display))?;
-                }
-                b.s(m, b"}]")?;
+            b.s(m, b"{\"coding\":[{\"system\":")?;
+            b.jstr(m, text.slice_ref(eye.method_system))?;
+            b.s(m, b",\"code\":")?;
+            b.jstr(m, text.slice_ref(eye.method_code))?;
+            if !eye.method_display.is_empty() {
+                b.s(m, b",\"display\":")?;
+                b.jstr(m, text.slice_ref(eye.method_display))?;
             }
+            b.s(m, b"}]")?;
             if !eye.method_text.is_empty() {
-                if has_coding {
-                    b.byte(m, b',')?;
-                }
-                b.s(m, b"\"text\":")?;
+                b.s(m, b",\"text\":")?;
                 b.jstr(m, text.slice_ref(eye.method_text))?;
             }
             b.byte(m, b'}')
         }
     }
+}
+
+fn emit_eye_body_site<M: Mem>(m: &mut M, b: &mut Buf, is_od: bool, bs_idx: usize) -> R<()> {
+    b.s(m, b",\"bodySite\":{\"extension\":[{\"url\":\"")?;
+    b.s(m, EXT_BODY_SITE)?;
+    b.s(m, b"\",\"valueReference\":{\"reference\":\"resource:")?;
+    b.u(m, bs_idx as u64)?;
+    b.s(m, b"\"}}],\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"")?;
+    if is_od {
+        b.s(m, b"1290032005\",\"display\":\"Structure of right eye proper\"}]}")
+    } else {
+        b.s(m, b"1290031003\",\"display\":\"Structure of left eye proper\"}]}")
+    }
+}
+
+fn emit_body_structure<M: Mem>(
+    m: &mut M,
+    b: &mut Buf,
+    entry_idx: &mut usize,
+    is_od: bool,
+) -> R<usize> {
+    let idx = *entry_idx;
+    b.s(m, b",{\"fullUrl\":\"resource:")?;
+    b.u(m, idx as u64)?;
+    b.s(m, b"\",\"resource\":{\"resourceType\":\"BodyStructure\",\"id\":\"")?;
+    b.u(m, idx as u64)?;
+    b.byte(m, b'"')?;
+    emit_meta_profile(m, b, PROF_BODY_STRUCTURE)?;
+    b.s(m, b",\"location\":{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"244486005\",\"display\":\"Entire eye\"}]},\"locationQualifier\":[{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"")?;
+    if is_od {
+        b.s(m, b"24028007\",\"display\":\"Right")?;
+    } else {
+        b.s(m, b"7771000\",\"display\":\"Left")?;
+    }
+    b.s(m, b"\"}]}],\"patient\":{\"reference\":\"resource:0\"}}}")?;
+    *entry_idx += 1;
+    Ok(idx)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -297,7 +333,7 @@ fn emit_obs_start<M: Mem>(
     code_json: &[u8],
     perf_idx: Option<usize>,
     eff: Option<(u32, bool, u16, i8)>,
-    body_site: &[u8],
+    body_site: Option<(bool, usize)>,
 ) -> R<()> {
     b.s(m, b",{\"fullUrl\":\"resource:")?;
     b.u(m, *entry_idx as u64)?;
@@ -320,7 +356,9 @@ fn emit_obs_start<M: Mem>(
         b.u(m, pidx as u64)?;
         b.s(m, b"\"}]")?;
     }
-    b.s(m, body_site)?;
+    if let Some((is_od, bs_idx)) = body_site {
+        emit_eye_body_site(m, b, is_od, bs_idx)?;
+    }
     *entry_idx += 1;
     Ok(())
 }
@@ -347,11 +385,12 @@ fn emit_eye_observations<M: Mem>(
     perf_idx: Option<usize>,
     eff: (u32, bool, u16, i8),
     is_od: bool,
+    bs_idx: usize,
     eye: &EyeMeasurement,
     text: &Buf,
     note_pending: &mut Option<StrRef>,
 ) -> R<()> {
-    let body_site = if is_od { BODY_SITE_OD } else { BODY_SITE_OS };
+    let body_site = Some((is_od, bs_idx));
 
     // 1. Intraocular Pressure (IOP)
     if (eye.mask & EYE_HAS_IOP) != 0 {
@@ -386,6 +425,19 @@ fn emit_eye_observations<M: Mem>(
         maybe_emit_visit_note(m, b, text, note_pending)?;
         b.s(m, b",\"component\":[{\"code\":{\"text\":\"Snellen equivalent (derived)\"},\"valueString\":\"")?;
         write_snellen(m, b, eye.va_uncorr)?;
+        b.s(m, b"\"}]}}")?;
+    }
+
+    // 2b. Visual Acuity — Habitual / Corrected (Eyes on FHIR SNOMED 397536007)
+    if (eye.mask & EYE_HAS_VA_HABITUAL) != 0 {
+        let code = b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"397536007\",\"display\":\"Corrected visual acuity\"}],\"text\":\"Visual acuity habitual corrected (LogMAR)\"}";
+        emit_obs_start(m, b, entry_idx, PROF_VA, code, perf_idx, Some(eff), body_site)?;
+        b.s(m, b",\"valueQuantity\":{\"value\":")?;
+        write_hundredths(m, b, eye.va_habitual as i32)?;
+        b.s(m, b",\"unit\":\"LogMAR\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"{LogMAR}\"}")?;
+        maybe_emit_visit_note(m, b, text, note_pending)?;
+        b.s(m, b",\"component\":[{\"code\":{\"text\":\"Snellen equivalent (derived)\"},\"valueString\":\"")?;
+        write_snellen(m, b, eye.va_habitual)?;
         b.s(m, b"\"}]}}")?;
     }
 
@@ -452,6 +504,39 @@ fn emit_eye_observations<M: Mem>(
         b.s(m, b",\"unit\":\"um\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"um\"}")?;
         maybe_emit_visit_note(m, b, text, note_pending)?;
         b.s(m, b"}}")?;
+    }
+
+    // 8. Clinical Refraction (Eyes on FHIR SNOMED 251794006: sphere / cylinder / axis)
+    if (eye.mask & EYE_HAS_REFRACTION) != 0 {
+        let code = b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"251794006\",\"display\":\"Clinical refraction\"}]}";
+        emit_obs_start(m, b, entry_idx, PROF_REFRACTION, code, perf_idx, Some(eff), body_site)?;
+        maybe_emit_visit_note(m, b, text, note_pending)?;
+        b.s(m, b",\"component\":[")?;
+        let mut cfirst = true;
+        if (eye.ref_mask & REF_HAS_SPHERE) != 0 {
+            b.s(m, b"{\"code\":{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"251795007\",\"display\":\"Spherical lens power\"}]},\"valueQuantity\":{\"value\":")?;
+            write_quarter(m, b, eye.ref_sphere_q as i32)?;
+            b.s(m, b",\"unit\":\"D\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"[diop]\"}}")?;
+            cfirst = false;
+        }
+        if (eye.ref_mask & REF_HAS_CYL) != 0 {
+            if !cfirst {
+                b.byte(m, b',')?;
+            }
+            b.s(m, b"{\"code\":{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"251797004\",\"display\":\"Cylindrical lens power\"}]},\"valueQuantity\":{\"value\":")?;
+            write_quarter(m, b, eye.ref_cyl_q as i32)?;
+            b.s(m, b",\"unit\":\"D\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"[diop]\"}}")?;
+            cfirst = false;
+        }
+        if (eye.ref_mask & REF_HAS_AXIS) != 0 {
+            if !cfirst {
+                b.byte(m, b',')?;
+            }
+            b.s(m, b"{\"code\":{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"251799001\",\"display\":\"Axis of cylinder\"}]},\"valueQuantity\":{\"value\":")?;
+            b.u(m, eye.ref_axis as u64)?;
+            b.s(m, b",\"unit\":\"deg\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"deg\"}}")?;
+        }
+        b.s(m, b"]}}")?;
     }
 
     Ok(())
@@ -645,7 +730,7 @@ fn emit_prescription<M: Mem>(
             code,
             pd_perf,
             Some((rx.date_written_days, false, 0, 0)),
-            b"",
+            None,
         )?;
         if rx.has_pd {
             b.s(m, b",\"valueQuantity\":")?;
@@ -792,8 +877,31 @@ pub fn render_output<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'
         _ => None,
     };
 
-    // 4. Optional Condition (glaucomaDiagnosis)
+    // 3b. Deterministic Eyes on FHIR BodyStructure OD/OS stubs (0 wire bytes)
     let bl = &rec.baseline;
+    let mut need_bs_od = bl.has_pachy_od;
+    let mut need_bs_os = bl.has_pachy_os;
+    for i in 0..rec.visits.n {
+        let v = rec.visits.get(i);
+        if v.has_od {
+            need_bs_od = true;
+        }
+        if v.has_os {
+            need_bs_os = true;
+        }
+    }
+    let bs_od_idx = if need_bs_od {
+        Some(emit_body_structure(m, &mut b, &mut entry_idx, true)?)
+    } else {
+        None
+    };
+    let bs_os_idx = if need_bs_os {
+        Some(emit_body_structure(m, &mut b, &mut entry_idx, false)?)
+    } else {
+        None
+    };
+
+    // 4. Optional Condition (glaucomaDiagnosis)
     if bl.has_dx {
         b.s(m, b",{\"fullUrl\":\"resource:")?;
         b.u(m, entry_idx as u64)?;
@@ -805,6 +913,8 @@ pub fn render_output<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'
             b.s(m, b",\"verificationStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-ver-status\",\"code\":\"refuted\",\"display\":\"Refuted\"}]}")?;
         } else if bl.dx == DX_SUSPECT {
             b.s(m, b",\"clinicalStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-clinical\",\"code\":\"active\",\"display\":\"Active\"}]},\"verificationStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-ver-status\",\"code\":\"provisional\",\"display\":\"Provisional\"}]}")?;
+        } else if bl.dx_unconfirmed {
+            b.s(m, b",\"clinicalStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-clinical\",\"code\":\"active\",\"display\":\"Active\"}]},\"verificationStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-ver-status\",\"code\":\"unconfirmed\",\"display\":\"Unconfirmed\"}]}")?;
         } else {
             b.s(m, b",\"clinicalStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-clinical\",\"code\":\"active\",\"display\":\"Active\"}]},\"verificationStatus\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/condition-ver-status\",\"code\":\"confirmed\",\"display\":\"Confirmed\"}]}")?;
         }
@@ -852,14 +962,14 @@ pub fn render_output<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'
     // 7. Optional Pachymetry / Central Corneal Thickness Observation(s) (OD then OS)
     if bl.has_pachy_od {
         let code = b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"79825-6\",\"display\":\"Right cornea Central corneal thickness Pachymetry\"}]}";
-        emit_obs_start(m, &mut b, &mut entry_idx, PROF_PACHY, code, exam_perf_idx, None, BODY_SITE_OD)?;
+        emit_obs_start(m, &mut b, &mut entry_idx, PROF_PACHY, code, exam_perf_idx, None, bs_od_idx.map(|id| (true, id)))?;
         b.s(m, b",\"valueQuantity\":{\"value\":")?;
         b.u(m, bl.pachy_od as u64)?;
         b.s(m, b",\"unit\":\"um\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"um\"}}}")?;
     }
     if bl.has_pachy_os {
         let code = b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"79826-4\",\"display\":\"Left cornea Central corneal thickness Pachymetry\"}]}";
-        emit_obs_start(m, &mut b, &mut entry_idx, PROF_PACHY, code, exam_perf_idx, None, BODY_SITE_OS)?;
+        emit_obs_start(m, &mut b, &mut entry_idx, PROF_PACHY, code, exam_perf_idx, None, bs_os_idx.map(|id| (false, id)))?;
         b.s(m, b",\"valueQuantity\":{\"value\":")?;
         b.u(m, bl.pachy_os as u64)?;
         b.s(m, b",\"unit\":\"um\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"um\"}}}")?;
@@ -871,30 +981,36 @@ pub fn render_output<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'
         let eff = (v.date_days, v.has_time, v.time_min, v.tz_q15);
         let mut note_pending = if !v.note.is_empty() { Some(v.note) } else { None };
         if v.has_od {
-            emit_eye_observations(
-                m,
-                &mut b,
-                &mut entry_idx,
-                exam_perf_idx,
-                eff,
-                true,
-                &v.od,
-                text,
-                &mut note_pending,
-            )?;
+            if let Some(bs_id) = bs_od_idx {
+                emit_eye_observations(
+                    m,
+                    &mut b,
+                    &mut entry_idx,
+                    exam_perf_idx,
+                    eff,
+                    true,
+                    bs_id,
+                    &v.od,
+                    text,
+                    &mut note_pending,
+                )?;
+            }
         }
         if v.has_os {
-            emit_eye_observations(
-                m,
-                &mut b,
-                &mut entry_idx,
-                exam_perf_idx,
-                eff,
-                false,
-                &v.os,
-                text,
-                &mut note_pending,
-            )?;
+            if let Some(bs_id) = bs_os_idx {
+                emit_eye_observations(
+                    m,
+                    &mut b,
+                    &mut entry_idx,
+                    exam_perf_idx,
+                    eff,
+                    false,
+                    bs_id,
+                    &v.os,
+                    text,
+                    &mut note_pending,
+                )?;
+            }
         }
     }
 

@@ -6,7 +6,7 @@
   "name": "Shc2AdiPolstIdentifier",
   "title": "SHC2 ADI/POLST Closed Identifier",
   "status": "draft",
-  "description": "Closed Identifier carrying required system and value (for Bundle.identifier bdl-9 and Practitioner US NPI).",
+  "description": "Closed Identifier carrying required system and value (for Bundle.identifier bdl-9, US Core Patient.identifier, and Practitioner US NPI).",
   "fhirVersion": "4.0.1",
   "kind": "complex-type",
   "abstract": false,

@@ -1,7 +1,7 @@
 {
   "codec": "adi-polst",
   "fhirVersion": "4.0.1",
-  "baseIg": "hl7.fhir.us.pacio-adi#1.0.0",
+  "baseIg": "hl7.fhir.us.pacio-adi#2.0.0-ballot",
   "baseBundleProfile": "http://hl7.org/fhir/StructureDefinition/Bundle",
   "closedBundleProfile": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle",
   "expectedBundleType": "document",

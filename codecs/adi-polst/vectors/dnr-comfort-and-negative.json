@@ -15,7 +15,7 @@
           },
           "identifier": {
             "system": "urn:ietf:rfc:3986",
-            "value": "urn:uuid:00787f13-227f-5eed-a486-d4036ef97bf3"
+            "value": "urn:uuid:c905b878-5f60-5578-9a09-f99ebbd0b8de"
           },
           "type": "document",
           "timestamp": "2026-03-18T00:00:00Z",
@@ -217,6 +217,12 @@
                     "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
                   ]
                 },
+                "identifier": [
+                  {
+                    "system": "urn:ietf:rfc:3986",
+                    "value": "urn:uuid:b0cb5f60-48a1-55e7-91e3-ad1b94f7ad95"
+                  }
+                ],
                 "name": [
                   {
                     "family": "Kowalski",
@@ -244,6 +250,10 @@
                   "profile": [
                     "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
                   ]
+                },
+                "text": {
+                  "status": "generated",
+                  "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Priority 1: Margaret Kowalski</div>"
                 },
                 "active": true,
                 "patient": {
@@ -304,6 +314,10 @@
                   "profile": [
                     "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
                   ]
+                },
+                "text": {
+                  "status": "generated",
+                  "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Priority 2: Daniel Kowalski</div>"
                 },
                 "active": true,
                 "patient": {
@@ -798,10 +812,19 @@
                     "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
                   ]
                 },
+                "text": {
+                  "status": "generated",
+                  "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Organ donation preference</div>"
+                },
                 "status": "final",
                 "category": [
                   {
                     "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIPreferenceCategoryCS",
+                        "code": "care-experience-preference",
+                        "display": "Care experience preference"
+                      },
                       {
                         "system": "http://loinc.org",
                         "code": "81337-8",
@@ -845,10 +868,19 @@
                     "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
                   ]
                 },
+                "text": {
+                  "status": "generated",
+                  "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Autopsy preference</div>"
+                },
                 "status": "final",
                 "category": [
                   {
                     "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIPreferenceCategoryCS",
+                        "code": "care-experience-preference",
+                        "display": "Care experience preference"
+                      },
                       {
                         "system": "http://loinc.org",
                         "code": "81337-8",
@@ -883,10 +915,19 @@
                     "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
                   ]
                 },
+                "text": {
+                  "status": "generated",
+                  "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Preferred place of care</div>"
+                },
                 "status": "final",
                 "category": [
                   {
                     "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIPreferenceCategoryCS",
+                        "code": "care-experience-preference",
+                        "display": "Care experience preference"
+                      },
                       {
                         "system": "http://loinc.org",
                         "code": "81337-8",
@@ -921,10 +962,19 @@
                     "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
                   ]
                 },
+                "text": {
+                  "status": "generated",
+                  "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Religious or cultural beliefs</div>"
+                },
                 "status": "final",
                 "category": [
                   {
                     "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIPreferenceCategoryCS",
+                        "code": "care-experience-preference",
+                        "display": "Care experience preference"
+                      },
                       {
                         "system": "http://loinc.org",
                         "code": "81337-8",
@@ -959,6 +1009,10 @@
                   "profile": [
                     "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-goal"
                   ]
+                },
+                "text": {
+                  "status": "generated",
+                  "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Staying peaceful and pain-free at home with Margaret and my grandchildren rather than returning to an ICU.</div>"
                 },
                 "lifecycleStatus": "active",
                 "category": [
@@ -1150,9 +1204,8 @@
           "label": "Wet-Signed MA MOLST & Health Care Proxy PDF"
         }
       },
-      "inputHex": "1fbfaa02755a5d4f833014ed4fe9932f5a36ccd099bd38b79918451771f1b983220df261010dffde735b58b644df20e9057ab85fe79eee22112ed963f5835c9a6b6264596740d41b5567200cc5dee8e4435d702cda940306b07443452a08b1f2d0b79412092ce91bbc593a9246cfb7ce0fb7b42a51aedb057042133ad87114c9bd4a69f0bc092334a2b26c521a4785488780afe587cf3af7c5957f2d822010537f76797a3f9fb3c2cb87a5b7c30c9bea395bc367d5e73f8fb999b1e44fabd78aa4e095e5c43a5ef0da453278a24e6934e5a15ded48e2311a49b4369af04cadea46f30d2bf03bc21de938f758349c11a8f10f550acb111f772002dcc3a269c13a6c9dd6143d1a525cc4d47c236d92f0968dc9178b3ae7d4f6c0067f58ed3c4bdfe181bde4cf529bd3fdfa5312174a9951a0245fdf44df23545d007467aa2a6f1822c63b0262822a3e41366a5a41d12846b0d8bb6a05c5345c215cf2f0e5297ae367fc5838d952d2e4dbf53dfb0525a08d6afd4c76fecda4a80c45cbcf8b411162bfa3ed68239389d0f2f476c4fee62fdc01ded17ac87d630b974dd2c03c794e202b6a55eb30f017bd9b80c0",
-      "cardHex": "00cbbfd9137f2d7bd2e9d64d7fc2aacc7a67be82e4ea38fb828a64c6794439f4651fbfaa02755a5d4f833014ed4fe9932f5a36ccd099bd38b79918451771f1b983220df261010dffde735b58b644df20e9057ab85fe79eee22112ed963f5835c9a6b6264596740d41b5567200cc5dee8e4435d702cda940306b07443452a08b1f2d0b79412092ce91bbc593a9246cfb7ce0fb7b42a51aedb057042133ad87114c9bd4a69f0bc092334a2b26c521a4785488780afe587cf3af7c5957f2d822010537f76797a3f9fb3c2cb87a5b7c30c9bea395bc367d5e73f8fb999b1e44fabd78aa4e095e5c43a5ef0da453278a24e6934e5a15ded48e2311a49b4369af04cadea46f30d2bf03bc21de938f758349c11a8f10f550acb111f772002dcc3a269c13a6c9dd6143d1a525cc4d47c236d92f0968dc9178b3ae7d4f6c0067f58ed3c4bdfe181bde4cf529bd3fdfa5312174a9951a0245fdf44df23545d007467aa2a6f1822c63b0262822a3e41366a5a41d12846b0d8bb6a05c5345c215cf2f0e5297ae367fc5838d952d2e4dbf53dfb0525a08d6afd4c76fecda4a80c45cbcf8b411162bfa3ed68239389d0f2f476c4fee62fdc01ded17ac87d630b974dd2c03c794e202b6a55eb30f017bd9b80c0b33c",
-      "qrText": "shc2:/002240248411256773485332390002681848075572139426532659277974283481023413348788608198347853449091305347135338083626237912539300120492370451678250255479281522170529775864330394050558042744619385630857722552269947925735713746118997606823383527694882864813083240387603713144086425036328303682000851779864708394024474562555791540258265449472645841173204555665335507120261222250081859849192322375353280589469190435148155859941525193751591871931328758330156025347885366270014648131773440990230693773546645419515308601258290736184195995224186001015906339024831280563258267234680652740182207072409520484520514898845479990436113585394337150370748549196132116034556907622824678523273149852473353071889440010554388908684088381074089077872056673084233447714229539189789147578374358450979843522253651906242416533171488403800541849229755512012976310994438260119338611944098475162370277276656623427622540511448365077652752393660816417261628143081540832926937844228577864418141043361061451914869294015985788341189304622339196564689757165293125141572451723343064631449088162717770109641483425882890469686540905493496274558406682400042038076",
+      "inputHex": "1fbfaa02755a5d4f833014ed4fe9932f5a36ccd099bd38b79918451771f1b983220df261010dffde735b58b644df20e9057ab85fe79eee22112ed963f5835c9a6b6264596740d41b5567200cc5dee8e4435d702cda940306b07443452a08b1f2d0b79412092ce91bbc593a9246cfb7ce0fb7b42a51aedb057042133ad87114c9bd4a69f0bc092334a2b26c521a4785488780afe587cf3af7c5957f2d822010537f76797a3f9fb3c2cb87a5b7c30c9bea395bc367d5e73f8fb999b1e44fabd78aa4e095e5c43a5ef0da453278a24e6934e5a15ded48e2311a49b4369af04cadea46f30d2bf03bc21de938f758349c11a8f10f550acb111f772002dcc3a269c13a6c9dd6143d1a525cc4d47c236d92f0968dc9178b3ae7d4f6c0067f58ed3c4bdfe181bde4cf529bd3fdfa5312174a9951a0245fdf44df23545d007467aa2a6f1822c63b0262822a3e41366a5a41d12846b0d8bb6a05c5345c215cf2f0e5297ae367fc5838d952d2e4dbf53dfb050968235abf498edfe6acc88880e25689833e2d04458afe8fb5a08e4e2743cbd1db13fb98bf70077b45eb21f58c2e5d374b00f1e53880ada957acc3c05ef66e0300",
+      "cardHex": "005c8d535f9d84ef074287e1e441d92b1f437f1a13291dae8be101ae4b019b4b2a1fbfaa02755a5d4f833014ed4fe9932f5a36ccd099bd38b79918451771f1b983220df261010dffde735b58b644df20e9057ab85fe79eee22112ed963f5835c9a6b6264596740d41b5567200cc5dee8e4435d702cda940306b07443452a08b1f2d0b79412092ce91bbc593a9246cfb7ce0fb7b42a51aedb057042133ad87114c9bd4a69f0bc092334a2b26c521a4785488780afe587cf3af7c5957f2d822010537f76797a3f9fb3c2cb87a5b7c30c9bea395bc367d5e73f8fb999b1e44fabd78aa4e095e5c43a5ef0da453278a24e6934e5a15ded48e2311a49b4369af04cadea46f30d2bf03bc21de938f758349c11a8f10f550acb111f772002dcc3a269c13a6c9dd6143d1a525cc4d47c236d92f0968dc9178b3ae7d4f6c0067f58ed3c4bdfe181bde4cf529bd3fdfa5312174a9951a0245fdf44df23545d007467aa2a6f1822c63b0262822a3e41366a5a41d12846b0d8bb6a05c5345c215cf2f0e5297ae367fc5838d952d2e4dbf53dfb050968235abf498edfe6acc88880e25689833e2d04458afe8fb5a08e4e2743cbd1db13fb98bf70077b45eb21f58c2e5d374b00f1e53880ada957acc3c05ef66e03003bfd",
       "expectedAuthKind": "none",
       "expectedStatus": "OK",
       "expectedEntries": 19,
@@ -1165,7 +1218,7 @@
         },
         "identifier": {
           "system": "urn:ietf:rfc:3986",
-          "value": "urn:uuid:00787f13-227f-5eed-a486-d4036ef97bf3"
+          "value": "urn:uuid:c905b878-5f60-5578-9a09-f99ebbd0b8de"
         },
         "type": "document",
         "timestamp": "2026-03-18T00:00:00Z",
@@ -1367,6 +1420,12 @@
                   "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
                 ]
               },
+              "identifier": [
+                {
+                  "system": "urn:ietf:rfc:3986",
+                  "value": "urn:uuid:b0cb5f60-48a1-55e7-91e3-ad1b94f7ad95"
+                }
+              ],
               "name": [
                 {
                   "family": "Kowalski",
@@ -1394,6 +1453,10 @@
                 "profile": [
                   "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
                 ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Priority 1: Margaret Kowalski</div>"
               },
               "active": true,
               "patient": {
@@ -1454,6 +1517,10 @@
                 "profile": [
                   "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
                 ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Priority 2: Daniel Kowalski</div>"
               },
               "active": true,
               "patient": {
@@ -1948,10 +2015,19 @@
                   "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
                 ]
               },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Organ donation preference</div>"
+              },
               "status": "final",
               "category": [
                 {
                   "coding": [
+                    {
+                      "system": "http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIPreferenceCategoryCS",
+                      "code": "care-experience-preference",
+                      "display": "Care experience preference"
+                    },
                     {
                       "system": "http://loinc.org",
                       "code": "81337-8",
@@ -1995,10 +2071,19 @@
                   "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
                 ]
               },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Autopsy preference</div>"
+              },
               "status": "final",
               "category": [
                 {
                   "coding": [
+                    {
+                      "system": "http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIPreferenceCategoryCS",
+                      "code": "care-experience-preference",
+                      "display": "Care experience preference"
+                    },
                     {
                       "system": "http://loinc.org",
                       "code": "81337-8",
@@ -2033,10 +2118,19 @@
                   "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
                 ]
               },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Preferred place of care</div>"
+              },
               "status": "final",
               "category": [
                 {
                   "coding": [
+                    {
+                      "system": "http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIPreferenceCategoryCS",
+                      "code": "care-experience-preference",
+                      "display": "Care experience preference"
+                    },
                     {
                       "system": "http://loinc.org",
                       "code": "81337-8",
@@ -2071,10 +2165,19 @@
                   "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
                 ]
               },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Religious or cultural beliefs</div>"
+              },
               "status": "final",
               "category": [
                 {
                   "coding": [
+                    {
+                      "system": "http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIPreferenceCategoryCS",
+                      "code": "care-experience-preference",
+                      "display": "Care experience preference"
+                    },
                     {
                       "system": "http://loinc.org",
                       "code": "81337-8",
@@ -2109,6 +2212,10 @@
                 "profile": [
                   "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-goal"
                 ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Staying peaceful and pain-free at home with Margaret and my grandchildren rather than returning to an ICU.</div>"
               },
               "lifecycleStatus": "active",
               "category": [
@@ -2298,7 +2405,8 @@
         "exp": 1805328000,
         "flag": "L",
         "label": "Wet-Signed MA MOLST & Health Care Proxy PDF"
-      }
+      },
+      "qrText": "shc2:/00101762058919300672805017628109456112748322259611511573109553430958211123897459096954785344909130534713533808362623791253930012049237045167825025547928152217052977586433039405055804274461938563085772255226994792573571374611899760682338352769488286481308324038760371314408642503632830368200085177986470839402447456255579154025826544947264584117320455566533550712026122225008185984919232237535328058946919043514815585994152519375159187193132875833015602534788536627001464813177344099023069377354664541951530860125829073618419599522418600101590633902483128056325826723468065274018220707240952048452051489884547999043611358539433715037074854919613211603455690762282467852327314985247335307188944001055438890868408838107408907787205667308423344771422953918978914757837435845097984352225365190624241653317148840380054184922975551201297631099443826011933861194409847516237027727665662342762254051144836507765275239366081641726162814308154083292693784422857786441814104336103329312270241205983649292219270354783870637487582554671652654330039847190829256237372405388489798699702569115500054399744680875002270621034862892698857830700015357"
     },
     {
       "name": "version-zero-malformed",
@@ -2318,7 +2426,7 @@
       "name": "trailing-byte",
       "description": "Extra trailing byte after the structured bitstream must be rejected as MALFORMED.",
       "codec": "adi-polst",
-      "inputHex": "10a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d180015a0f801c46c800000",
+      "inputHex": "1fbfaa02755a5d4f833014ed4fe9932f5a36ccd099bd38b79918451771f1b983220df261010dffde735b58b644df20e9057ab85fe79eee22112ed963f5835c9a6b6264596740d41b5567200cc5dee8e4435d702cda940306b07443452a08b1f2d0b79412092ce91bbc593a9246cfb7ce0fb7b42a51aedb057042133ad87114c9bd4a69f0bc092334a2b26c521a4785488780afe587cf3af7c5957f2d822010537f76797a3f9fb3c2cb87a5b7c30c9bea395bc367d5e73f8fb999b1e44fabd78aa4e095e5c43a5ef0da453278a24e6934e5a15ded48e2311a49b4369af04cadea46f30d2bf03bc21de938f758349c11a8f10f550acb111f772002dcc3a269c13a6c9dd6143d1a525cc4d47c236d92f0968dc9178b3ae7d4f6c0067f58ed3c4bdfe181bde4cf529bd3fdfa5312174a9951a0245fdf44df23545d007467aa2a6f1822c63b0262822a3e41366a5a41d12846b0d8bb6a05c5345c215cf2f0e5297ae367fc5838d952d2e4dbf53dfb050968235abf498edfe6acc88880e25689833e2d04458afe8fb5a08e4e2743cbd1db13fb98bf70077b45eb21f58c2e5d374b00f1e53880ada957acc3c05ef66e030000",
       "expectedStatus": "MALFORMED"
     },
     {

@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/eye-exam/eye-exam.wasm",
-  "sha256": "eab357a5e5380f01acdc4ba916225c9b537a21b02ad53a8872780ff2e11f44c5",
-  "wasmBytes": 155845,
-  "brotliBytes": 57651,
+  "sha256": "4db8a980234ea30b23e4b7caec2b2cd140f39d5d708c451dfc7135656e7a8fa6",
+  "wasmBytes": 166218,
+  "brotliBytes": 60005,
   "exports": [
     "memory",
     "shc_alloc",

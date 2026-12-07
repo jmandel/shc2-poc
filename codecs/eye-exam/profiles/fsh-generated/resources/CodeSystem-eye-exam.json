@@ -5,7 +5,7 @@
   "name": "Shc2EyeExamCS",
   "id": "eye-exam",
   "title": "SHC2 Eye Exam Supplemental Codes",
-  "description": "Supplemental ophthalmic codes emitted by eye-exam for automated perimetry visual field indices (Mean Deviation, Pattern Standard Deviation) and OCT peripapillary RNFL average thickness.",
+  "description": "Supplemental ophthalmic codes emitted by eye-exam for automated perimetry visual field indices (Mean Deviation, Pattern Standard Deviation), OCT peripapillary RNFL average thickness, and generic tonometry method.",
   "version": "0.1.0",
   "url": "https://lab.smarthealth.cards/CodeSystem/eye-exam",
   "concept": [
@@ -20,9 +20,13 @@
     {
       "code": "oct-rnfl-avg-thickness",
       "display": "Peripapillary retinal nerve fiber layer average thickness by OCT"
+    },
+    {
+      "code": "other-tonometry",
+      "display": "Other tonometry method"
     }
   ],
   "caseSensitive": true,
   "experimental": false,
-  "count": 3
+  "count": 4
 }

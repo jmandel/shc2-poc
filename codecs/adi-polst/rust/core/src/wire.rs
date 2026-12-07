@@ -171,6 +171,7 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &AdiPolstModel) -> R<&'static [u8]>
     if model.has_bundle_timestamp {
         str_pool.push(model.pool.slice_ref(model.bundle_timestamp))?;
     }
+    w.write_bits(model.revoke_status as u64, 2)?;
 
     write_enum_cc(
         &mut w,
@@ -192,10 +193,15 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &AdiPolstModel) -> R<&'static [u8]>
         str_pool.push(model.pool.slice_ref(model.jurisdiction))?;
     }
 
-    // 2. Patient
+    // 2. Patient (US Core 8.0.0 Patient: optional explicit identifier; deterministic UUID v5 when absent)
     let p = &model.patient;
     if p.ngiven < 1 || p.ngiven as usize > MAX_GIVEN {
         return Err(malformed("invalid patient.given count"));
+    }
+    w.write_bit(p.has_identifier)?;
+    if p.has_identifier {
+        str_pool.push(model.pool.slice_ref(p.identifier_system))?;
+        str_pool.push(model.pool.slice_ref(p.identifier_value))?;
     }
     w.write_bits((p.ngiven - 1) as u64, 2)?;
     w.write_bits(p.gender as u64, 3)?;
@@ -211,20 +217,47 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &AdiPolstModel) -> R<&'static [u8]>
         str_pool.push(model.pool.slice_ref(p.address_city_state))?;
     }
 
-    // 3. Portable Medical Orders
+    // 3. Portable Medical Orders (1..=7 independent slots, each with order|directive intent)
     if model.orders.present {
         let o = &model.orders;
-        write_enum_cc(&mut w, &mut str_pool, &model.pool, &model.codings, 2, o.cpr, CPR_CUSTOM, o.cpr_cc)?;
-        write_enum_cc(
-            &mut w,
-            &mut str_pool,
-            &model.pool,
-            &model.codings,
-            2,
-            o.medical_interventions,
-            INTERV_CUSTOM,
-            o.medical_interventions_cc,
-        )?;
+        if o.is_empty_slots() {
+            return Err(malformed("empty orders block is non-canonical"));
+        }
+        w.write_bit(o.has_cpr)?;
+        if o.has_cpr {
+            w.write_bit(o.cpr_directive)?;
+            write_enum_cc(
+                &mut w,
+                &mut str_pool,
+                &model.pool,
+                &model.codings,
+                2,
+                o.cpr,
+                CPR_CUSTOM,
+                o.cpr_cc,
+            )?;
+            if o.cpr == CPR_CUSTOM {
+                w.write_bits(o.cpr_dnp as u64, 2)?;
+            }
+        }
+        w.write_bit(o.has_medical_interventions)?;
+        if o.has_medical_interventions {
+            w.write_bit(o.interv_directive)?;
+            write_enum_cc(
+                &mut w,
+                &mut str_pool,
+                &model.pool,
+                &model.codings,
+                2,
+                o.medical_interventions,
+                INTERV_CUSTOM,
+                o.medical_interventions_cc,
+            )?;
+            w.write_bit(o.has_additional_text)?;
+            if o.has_additional_text {
+                str_pool.push(model.pool.slice_ref(o.additional_text))?;
+            }
+        }
         write_enum_cc(
             &mut w,
             &mut str_pool,
@@ -235,6 +268,9 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &AdiPolstModel) -> R<&'static [u8]>
             INTUB_CUSTOM,
             o.intubation_cc,
         )?;
+        if o.intubation != INTUB_NONE {
+            w.write_bit(o.intub_directive)?;
+        }
         write_enum_cc(
             &mut w,
             &mut str_pool,
@@ -245,6 +281,9 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &AdiPolstModel) -> R<&'static [u8]>
             NUTR_CUSTOM,
             o.artificial_nutrition_cc,
         )?;
+        if o.artificial_nutrition != NUTR_UNSET {
+            w.write_bit(o.nutr_directive)?;
+        }
         write_enum_cc(
             &mut w,
             &mut str_pool,
@@ -255,6 +294,9 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &AdiPolstModel) -> R<&'static [u8]>
             IV_CUSTOM,
             o.iv_fluids_cc,
         )?;
+        if o.iv_fluids != IV_UNSET {
+            w.write_bit(o.iv_directive)?;
+        }
         write_enum_cc(
             &mut w,
             &mut str_pool,
@@ -265,6 +307,9 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &AdiPolstModel) -> R<&'static [u8]>
             ABX_CUSTOM,
             o.antibiotics_cc,
         )?;
+        if o.antibiotics != ABX_UNSET {
+            w.write_bit(o.abx_directive)?;
+        }
         write_enum_cc(
             &mut w,
             &mut str_pool,
@@ -275,19 +320,24 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &AdiPolstModel) -> R<&'static [u8]>
             XFER_CUSTOM,
             o.hospital_transfer_cc,
         )?;
-        w.write_bit(o.has_additional_text)?;
-        if o.has_additional_text {
-            str_pool.push(model.pool.slice_ref(o.additional_text))?;
+        if o.hospital_transfer != XFER_UNSET {
+            w.write_bit(o.xfer_directive)?;
         }
     }
 
-    // 4. Healthcare Agents / Proxies
+    // 4. Healthcare Agents / Proxies (Rule A: phone optional when email present)
     if model.nproxies as usize > MAX_PROXIES {
         return Err(limit("proxies exceeds 4 entries"));
     }
     w.write_bits(model.nproxies as u64, 3)?;
     for i in 0..model.nproxies as usize {
         if let Some(pr) = model.proxies.get(i) {
+            if !pr.has_phone && !pr.has_email {
+                return Err(malformed("proxy requires at least one phone or email"));
+            }
+            if pr.has_alt_phone && !pr.has_phone {
+                return Err(malformed("alt_phone requires primary phone"));
+            }
             write_enum_cc(
                 &mut w,
                 &mut str_pool,
@@ -308,12 +358,17 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &AdiPolstModel) -> R<&'static [u8]>
                 SCOPE_CUSTOM,
                 pr.scope_cc,
             )?;
-            w.write_bit(pr.has_alt_phone)?;
+            w.write_bit(pr.has_phone)?;
+            if pr.has_phone {
+                w.write_bit(pr.has_alt_phone)?;
+            }
             w.write_bit(pr.has_email)?;
             str_pool.push(model.pool.slice_ref(pr.name))?;
-            str_pool.push(model.pool.slice_ref(pr.phone))?;
-            if pr.has_alt_phone {
-                str_pool.push(model.pool.slice_ref(pr.alt_phone))?;
+            if pr.has_phone {
+                str_pool.push(model.pool.slice_ref(pr.phone))?;
+                if pr.has_alt_phone {
+                    str_pool.push(model.pool.slice_ref(pr.alt_phone))?;
+                }
             }
             if pr.has_email {
                 str_pool.push(model.pool.slice_ref(pr.email))?;
@@ -321,7 +376,7 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &AdiPolstModel) -> R<&'static [u8]>
         }
     }
 
-    // 5. Care Experience & Personal Goals
+    // 5. Care Experience & Personal Goals (with optional PACIO adi-enclosedPrecondition-extension & Rule B Goal.lifecycleStatus)
     if model.preferences.present {
         let pref = &model.preferences;
         write_enum_cc(
@@ -334,6 +389,12 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &AdiPolstModel) -> R<&'static [u8]>
             ORGAN_CUSTOM,
             pref.organ_donation_cc,
         )?;
+        if pref.organ_donation != ORGAN_UNSPECIFIED {
+            w.write_bit(pref.has_organ_precond)?;
+            if pref.has_organ_precond {
+                write_cc(&mut w, &mut str_pool, &model.pool, &model.codings, pref.organ_precond_cc)?;
+            }
+        }
         write_enum_cc(
             &mut w,
             &mut str_pool,
@@ -344,6 +405,12 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &AdiPolstModel) -> R<&'static [u8]>
             AUTOPSY_CUSTOM,
             pref.autopsy_cc,
         )?;
+        if pref.autopsy != AUTOPSY_UNSPECIFIED {
+            w.write_bit(pref.has_autopsy_precond)?;
+            if pref.has_autopsy_precond {
+                write_cc(&mut w, &mut str_pool, &model.pool, &model.codings, pref.autopsy_precond_cc)?;
+            }
+        }
         write_enum_cc(
             &mut w,
             &mut str_pool,
@@ -354,13 +421,28 @@ pub fn encode_wire<M: Mem>(m: &mut M, model: &AdiPolstModel) -> R<&'static [u8]>
             PLACE_CUSTOM,
             pref.preferred_place_cc,
         )?;
+        if pref.preferred_place != PLACE_NO_PREF {
+            w.write_bit(pref.has_place_precond)?;
+            if pref.has_place_precond {
+                write_cc(&mut w, &mut str_pool, &model.pool, &model.codings, pref.place_precond_cc)?;
+            }
+        }
         w.write_bit(pref.has_religious_note)?;
         w.write_bit(pref.has_what_matters)?;
         if pref.has_religious_note {
             str_pool.push(model.pool.slice_ref(pref.religious_note))?;
+            w.write_bit(pref.has_religious_precond)?;
+            if pref.has_religious_precond {
+                write_cc(&mut w, &mut str_pool, &model.pool, &model.codings, pref.religious_precond_cc)?;
+            }
         }
         if pref.has_what_matters {
+            w.write_bits(pref.goal_lifecycle_status as u64, 3)?;
             str_pool.push(model.pool.slice_ref(pref.what_matters))?;
+            w.write_bit(pref.has_goal_precond)?;
+            if pref.has_goal_precond {
+                write_cc(&mut w, &mut str_pool, &model.pool, &model.codings, pref.goal_precond_cc)?;
+            }
         }
     }
 
@@ -475,6 +557,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
         model.bundle_timestamp = pull_text(&mut str_pool, m, &mut model.pool, MAX_BUNDLE_TS_LEN)?;
         let _ = parse_fhir_instant_days(model.pool.slice_ref(model.bundle_timestamp))?;
     }
+    model.revoke_status = r.read_bits(2)? as u8;
 
     let (doc_type, doc_type_cc) = read_enum_cc(
         &mut r,
@@ -517,6 +600,13 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
     }
 
     // 2. Patient
+    model.patient.has_identifier = r.read_bit()?;
+    if model.patient.has_identifier {
+        model.patient.identifier_system =
+            pull_text(&mut str_pool, m, &mut model.pool, MAX_BUNDLE_IDENT_LEN)?;
+        model.patient.identifier_value =
+            pull_text(&mut str_pool, m, &mut model.pool, MAX_BUNDLE_IDENT_LEN)?;
+    }
     let ngiven = (r.read_bits(2)? as u8) + 1;
     let gender = r.read_bits(3)? as u8;
     if gender > GENDER_UNKNOWN {
@@ -541,37 +631,69 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
     if has_address {
         model.patient.address_city_state = pull_text(&mut str_pool, m, &mut model.pool, MAX_ADDR_LEN)?;
     }
+    // Canonical check: explicit Patient.identifier must not duplicate deterministic UUID v5
+    if model.patient.has_identifier
+        && model.pool.slice_ref(model.patient.identifier_system) == b"urn:ietf:rfc:3986"
+    {
+        let val = model.pool.slice_ref(model.patient.identifier_value);
+        if val.len() == 45 && val.starts_with(b"urn:uuid:") {
+            let def_uuid = patient_default_uuid(m, &model.pool, &model.patient)?;
+            if val.get(9..45) == Some(def_uuid.as_slice()) {
+                return Err(malformed("explicit Patient.identifier matching default UUID v5 is non-canonical"));
+            }
+        }
+    }
 
     // 3. Portable Medical Orders
     if has_orders {
         model.orders.present = true;
-        let (cpr, cpr_cc) = read_enum_cc(
-            &mut r,
-            &mut str_pool,
-            m,
-            &mut model.pool,
-            &mut model.codings,
-            2,
-            CPR_DNR,
-            CPR_CUSTOM,
-            "invalid cpr code",
-        )?;
-        model.orders.cpr = cpr;
-        model.orders.cpr_cc = cpr_cc;
+        model.orders.has_cpr = r.read_bit()?;
+        if model.orders.has_cpr {
+            model.orders.cpr_directive = r.read_bit()?;
+            let (cpr, cpr_cc) = read_enum_cc(
+                &mut r,
+                &mut str_pool,
+                m,
+                &mut model.pool,
+                &mut model.codings,
+                2,
+                CPR_DNR,
+                CPR_CUSTOM,
+                "invalid cpr code",
+            )?;
+            model.orders.cpr = cpr;
+            model.orders.cpr_cc = cpr_cc;
+            if cpr == CPR_CUSTOM {
+                let dnp = r.read_bits(2)? as u8;
+                if dnp > DNP_TRUE {
+                    return Err(malformed("invalid custom CPR doNotPerform code"));
+                }
+                model.orders.cpr_dnp = dnp;
+            }
+        }
 
-        let (interv, interv_cc) = read_enum_cc(
-            &mut r,
-            &mut str_pool,
-            m,
-            &mut model.pool,
-            &mut model.codings,
-            2,
-            INTERV_COMFORT,
-            INTERV_CUSTOM,
-            "invalid medicalInterventions code",
-        )?;
-        model.orders.medical_interventions = interv;
-        model.orders.medical_interventions_cc = interv_cc;
+        model.orders.has_medical_interventions = r.read_bit()?;
+        if model.orders.has_medical_interventions {
+            model.orders.interv_directive = r.read_bit()?;
+            let (interv, interv_cc) = read_enum_cc(
+                &mut r,
+                &mut str_pool,
+                m,
+                &mut model.pool,
+                &mut model.codings,
+                2,
+                INTERV_COMFORT,
+                INTERV_CUSTOM,
+                "invalid medicalInterventions code",
+            )?;
+            model.orders.medical_interventions = interv;
+            model.orders.medical_interventions_cc = interv_cc;
+            model.orders.has_additional_text = r.read_bit()?;
+            if model.orders.has_additional_text {
+                model.orders.additional_text =
+                    pull_text(&mut str_pool, m, &mut model.pool, MAX_ORDER_TEXT_LEN)?;
+            }
+        }
 
         let (intub, intub_cc) = read_enum_cc(
             &mut r,
@@ -586,6 +708,9 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
         )?;
         model.orders.intubation = intub;
         model.orders.intubation_cc = intub_cc;
+        if intub != INTUB_NONE {
+            model.orders.intub_directive = r.read_bit()?;
+        }
 
         let (nutr, nutr_cc) = read_enum_cc(
             &mut r,
@@ -600,6 +725,9 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
         )?;
         model.orders.artificial_nutrition = nutr;
         model.orders.artificial_nutrition_cc = nutr_cc;
+        if nutr != NUTR_UNSET {
+            model.orders.nutr_directive = r.read_bit()?;
+        }
 
         let (iv, iv_cc) = read_enum_cc(
             &mut r,
@@ -614,6 +742,9 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
         )?;
         model.orders.iv_fluids = iv;
         model.orders.iv_fluids_cc = iv_cc;
+        if iv != IV_UNSET {
+            model.orders.iv_directive = r.read_bit()?;
+        }
 
         let (abx, abx_cc) = read_enum_cc(
             &mut r,
@@ -628,6 +759,9 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
         )?;
         model.orders.antibiotics = abx;
         model.orders.antibiotics_cc = abx_cc;
+        if abx != ABX_UNSET {
+            model.orders.abx_directive = r.read_bit()?;
+        }
 
         let (xfer, xfer_cc) = read_enum_cc(
             &mut r,
@@ -642,11 +776,12 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
         )?;
         model.orders.hospital_transfer = xfer;
         model.orders.hospital_transfer_cc = xfer_cc;
+        if xfer != XFER_UNSET {
+            model.orders.xfer_directive = r.read_bit()?;
+        }
 
-        model.orders.has_additional_text = r.read_bit()?;
-        if model.orders.has_additional_text {
-            model.orders.additional_text =
-                pull_text(&mut str_pool, m, &mut model.pool, MAX_ORDER_TEXT_LEN)?;
+        if model.orders.is_empty_slots() {
+            return Err(malformed("empty orders block is non-canonical"));
         }
     }
 
@@ -682,10 +817,18 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
             SCOPE_CUSTOM,
             "invalid proxy scope code",
         )?;
-        let has_alt_phone = r.read_bit()?;
+        let has_phone = r.read_bit()?;
+        let has_alt_phone = if has_phone { r.read_bit()? } else { false };
         let has_email = r.read_bit()?;
+        if !has_phone && !has_email {
+            return Err(malformed("proxy requires at least one phone or email"));
+        }
         let name = pull_text(&mut str_pool, m, &mut model.pool, MAX_FULL_NAME_LEN)?;
-        let phone = pull_text(&mut str_pool, m, &mut model.pool, MAX_PHONE_LEN)?;
+        let phone = if has_phone {
+            pull_text(&mut str_pool, m, &mut model.pool, MAX_PHONE_LEN)?
+        } else {
+            StrRef::EMPTY
+        };
         let alt_phone = if has_alt_phone {
             pull_text(&mut str_pool, m, &mut model.pool, MAX_PHONE_LEN)?
         } else {
@@ -701,6 +844,7 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                 name,
                 relationship: rel,
                 relationship_cc: rel_cc,
+                has_phone,
                 phone,
                 has_alt_phone,
                 alt_phone,
@@ -728,6 +872,13 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
         )?;
         model.preferences.organ_donation = organ;
         model.preferences.organ_donation_cc = organ_cc;
+        if organ != ORGAN_UNSPECIFIED {
+            model.preferences.has_organ_precond = r.read_bit()?;
+            if model.preferences.has_organ_precond {
+                model.preferences.organ_precond_cc =
+                    read_cc(&mut r, &mut str_pool, m, &mut model.pool, &mut model.codings)?;
+            }
+        }
 
         let (autopsy, autopsy_cc) = read_enum_cc(
             &mut r,
@@ -742,6 +893,13 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
         )?;
         model.preferences.autopsy = autopsy;
         model.preferences.autopsy_cc = autopsy_cc;
+        if autopsy != AUTOPSY_UNSPECIFIED {
+            model.preferences.has_autopsy_precond = r.read_bit()?;
+            if model.preferences.has_autopsy_precond {
+                model.preferences.autopsy_precond_cc =
+                    read_cc(&mut r, &mut str_pool, m, &mut model.pool, &mut model.codings)?;
+            }
+        }
 
         let (place, place_cc) = read_enum_cc(
             &mut r,
@@ -756,6 +914,13 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
         )?;
         model.preferences.preferred_place = place;
         model.preferences.preferred_place_cc = place_cc;
+        if place != PLACE_NO_PREF {
+            model.preferences.has_place_precond = r.read_bit()?;
+            if model.preferences.has_place_precond {
+                model.preferences.place_precond_cc =
+                    read_cc(&mut r, &mut str_pool, m, &mut model.pool, &mut model.codings)?;
+            }
+        }
 
         model.preferences.has_religious_note = r.read_bit()?;
         model.preferences.has_what_matters = r.read_bit()?;
@@ -765,10 +930,21 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
         if model.preferences.has_religious_note {
             model.preferences.religious_note =
                 pull_text(&mut str_pool, m, &mut model.pool, MAX_RELIGIOUS_NOTE_LEN)?;
+            model.preferences.has_religious_precond = r.read_bit()?;
+            if model.preferences.has_religious_precond {
+                model.preferences.religious_precond_cc =
+                    read_cc(&mut r, &mut str_pool, m, &mut model.pool, &mut model.codings)?;
+            }
         }
         if model.preferences.has_what_matters {
+            model.preferences.goal_lifecycle_status = r.read_bits(3)? as u8;
             model.preferences.what_matters =
                 pull_text(&mut str_pool, m, &mut model.pool, MAX_WHAT_MATTERS_LEN)?;
+            model.preferences.has_goal_precond = r.read_bit()?;
+            if model.preferences.has_goal_precond {
+                model.preferences.goal_precond_cc =
+                    read_cc(&mut r, &mut str_pool, m, &mut model.pool, &mut model.codings)?;
+            }
         }
     }
 
@@ -829,16 +1005,27 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                 pull_text(&mut str_pool, m, &mut model.pool, MAX_PHONE_LEN)?;
         }
         for i in 0..nwit as usize {
-            let wit = pull_text(&mut str_pool, m, &mut model.pool, MAX_FULL_NAME_LEN)?;
+            let wref = pull_text(&mut str_pool, m, &mut model.pool, MAX_FULL_NAME_LEN)?;
             if let Some(slot) = model.attestation.witnesses.get_mut(i) {
-                *slot = wit;
+                *slot = wref;
             }
         }
     }
 
     // 7. Embedded SMART Health Link
     if has_shlink {
-        model.shlink = decode_shlink_pooled(&mut r, m, &mut model.pool, &mut str_pool)?;
+        let shl = decode_shlink_pooled(&mut r, m, &mut model.pool, &mut str_pool)?;
+        validate_text(model.pool.slice_ref(shl.url), shc2_codec_kit::shlink::MAX_SHL_URL_LEN)?;
+        if shl.has_flag {
+            validate_text(model.pool.slice_ref(shl.flag), shc2_codec_kit::shlink::MAX_SHL_FLAG_LEN)?;
+        }
+        if shl.has_label {
+            validate_text(
+                model.pool.slice_ref(shl.label),
+                shc2_codec_kit::shlink::MAX_SHL_LABEL_LEN,
+            )?;
+        }
+        model.shlink = shl;
     }
 
     r.finish()?;

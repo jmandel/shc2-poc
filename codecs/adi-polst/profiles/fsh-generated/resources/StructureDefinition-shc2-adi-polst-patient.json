@@ -6,12 +6,12 @@
   "name": "Shc2AdiPolstPatient",
   "title": "SHC2 ADI/POLST Closed Patient",
   "status": "draft",
-  "description": "Closed FHIR R4 Patient profile carrying family/given name, birthDate, optional gender, and optional city/state address text.",
+  "description": "Closed derivative of US Core 8.0.0 Patient carrying required identifier, family/given name, birthDate, optional gender, and optional city/state address text.",
   "fhirVersion": "4.0.1",
   "kind": "resource",
   "abstract": false,
   "type": "Patient",
-  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Patient",
+  "baseDefinition": "http://hl7.org/fhir/us/core/StructureDefinition/us-core-patient",
   "derivation": "constraint",
   "differential": {
     "element": [
@@ -66,6 +66,36 @@
         "max": "0"
       },
       {
+        "id": "Patient.extension:race",
+        "path": "Patient.extension",
+        "sliceName": "race",
+        "max": "0"
+      },
+      {
+        "id": "Patient.extension:ethnicity",
+        "path": "Patient.extension",
+        "sliceName": "ethnicity",
+        "max": "0"
+      },
+      {
+        "id": "Patient.extension:tribalAffiliation",
+        "path": "Patient.extension",
+        "sliceName": "tribalAffiliation",
+        "max": "0"
+      },
+      {
+        "id": "Patient.extension:sex",
+        "path": "Patient.extension",
+        "sliceName": "sex",
+        "max": "0"
+      },
+      {
+        "id": "Patient.extension:interpreterRequired",
+        "path": "Patient.extension",
+        "sliceName": "interpreterRequired",
+        "max": "0"
+      },
+      {
         "id": "Patient.modifierExtension",
         "path": "Patient.modifierExtension",
         "max": "0"
@@ -73,7 +103,15 @@
       {
         "id": "Patient.identifier",
         "path": "Patient.identifier",
-        "max": "0"
+        "max": "1",
+        "type": [
+          {
+            "code": "Identifier",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-identifier"
+            ]
+          }
+        ]
       },
       {
         "id": "Patient.active",
@@ -83,7 +121,6 @@
       {
         "id": "Patient.name",
         "path": "Patient.name",
-        "min": 1,
         "max": "1"
       },
       {

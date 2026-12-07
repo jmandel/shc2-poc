@@ -60,8 +60,9 @@ function compareEffectiveChronologically(a: string, b: string): number {
 }
 
 /**
- * Drop any `Practitioner` entries no longer referenced by any remaining `Observation.performer`
- * or `VisionPrescription.prescriber` so pruned Bundles remain strictly valid under `eye-exam.wasm`.
+ * Drop any `Practitioner` or `BodyStructure` entries no longer referenced by any remaining
+ * `Observation.performer`, `Observation.bodySite.extension`, or `VisionPrescription.prescriber`
+ * so pruned Bundles remain strictly valid under `eye-exam.wasm`.
  */
 function pruneUnreferencedPractitioners(
   entries: Shc2EyeExamBundleEntry[],
@@ -69,9 +70,18 @@ function pruneUnreferencedPractitioners(
   const referenced = new Set<string>();
   for (const e of entries) {
     const r = e.resource;
-    if (r.resourceType === "Observation" && Array.isArray(r.performer)) {
-      for (const p of r.performer) {
-        if (typeof p.reference === "string") referenced.add(p.reference);
+    if (r.resourceType === "Observation") {
+      if (Array.isArray(r.performer)) {
+        for (const p of r.performer) {
+          if (typeof p.reference === "string") referenced.add(p.reference);
+        }
+      }
+      if (r.bodySite && Array.isArray(r.bodySite.extension)) {
+        for (const ext of r.bodySite.extension) {
+          if (typeof ext.valueReference?.reference === "string") {
+            referenced.add(ext.valueReference.reference);
+          }
+        }
       }
     } else if (r.resourceType === "VisionPrescription" && "reference" in r.prescriber) {
       referenced.add(r.prescriber.reference);
@@ -79,9 +89,9 @@ function pruneUnreferencedPractitioners(
   }
   return entries.filter((e) => {
     const r = e.resource;
-    if (r.resourceType !== "Practitioner") return true;
+    if (r.resourceType !== "Practitioner" && r.resourceType !== "BodyStructure") return true;
     if (referenced.has(e.fullUrl)) return true;
-    if (typeof r.id === "string" && referenced.has(`Practitioner/${r.id}`)) return true;
+    if (typeof r.id === "string" && referenced.has(`${r.resourceType}/${r.id}`)) return true;
     return false;
   });
 }

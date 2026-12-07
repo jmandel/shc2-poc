@@ -36,8 +36,8 @@
           {
             "key": "shc2-eye-bdl-no-ext",
             "severity": "error",
-            "human": "No modifierExtensions anywhere; only shc2-eye-exam-rx-expiration on VisionPrescription and data-absent-reason on VisionPrescription.prescriber are permitted",
-            "expression": "descendants().modifierExtension.empty() and entry.resource.where(($this is VisionPrescription).not()).descendants().extension.empty() and entry.resource.ofType(VisionPrescription).extension.where(url != 'https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration').empty() and entry.resource.ofType(VisionPrescription).prescriber.extension.where(url != 'http://hl7.org/fhir/StructureDefinition/data-absent-reason').empty() and entry.resource.ofType(VisionPrescription).lensSpecification.descendants().extension.empty()",
+            "human": "No modifierExtensions anywhere; only shc2-eye-exam-rx-expiration on VisionPrescription, data-absent-reason on VisionPrescription.prescriber, and bodySite on Observation.bodySite are permitted",
+            "expression": "descendants().modifierExtension.empty() and entry.resource.where(($this is VisionPrescription or $this is Observation).not()).descendants().extension.empty() and entry.resource.ofType(VisionPrescription).extension.where(url != 'https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration').empty() and entry.resource.ofType(VisionPrescription).prescriber.extension.where(url != 'http://hl7.org/fhir/StructureDefinition/data-absent-reason').empty() and entry.resource.ofType(VisionPrescription).lensSpecification.descendants().extension.empty() and entry.resource.ofType(Observation).extension.empty() and entry.resource.ofType(Observation).bodySite.extension.where(url != 'http://hl7.org/fhir/StructureDefinition/bodySite').empty() and entry.resource.ofType(Observation).component.descendants().extension.empty()",
             "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-bundle"
           },
           {
@@ -234,6 +234,25 @@
         ]
       },
       {
+        "id": "Bundle.entry:bodyStructure",
+        "path": "Bundle.entry",
+        "sliceName": "bodyStructure",
+        "min": 0,
+        "max": "2"
+      },
+      {
+        "id": "Bundle.entry:bodyStructure.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "BodyStructure",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-body-structure"
+            ]
+          }
+        ]
+      },
+      {
         "id": "Bundle.entry:condition",
         "path": "Bundle.entry",
         "sliceName": "condition",
@@ -333,7 +352,7 @@
         "path": "Bundle.entry",
         "sliceName": "vaObs",
         "min": 0,
-        "max": "256"
+        "max": "384"
       },
       {
         "id": "Bundle.entry:vaObs.resource",
@@ -400,6 +419,25 @@
             "code": "Observation",
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rnfl-obs"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Bundle.entry:refractionObs",
+        "path": "Bundle.entry",
+        "sliceName": "refractionObs",
+        "min": 0,
+        "max": "128"
+      },
+      {
+        "id": "Bundle.entry:refractionObs.resource",
+        "path": "Bundle.entry.resource",
+        "type": [
+          {
+            "code": "Observation",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-refraction-obs"
             ]
           }
         ]

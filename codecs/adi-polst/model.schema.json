@@ -6,6 +6,16 @@
   "description": "Canonical CODEC-ABI v0.2 card-contents envelope accepted by `shc_encode` and emitted by `shc_decode` for `adi-polst`.\n\nStrictly requires `bundle` (`Shc2AdiPolstBundle`) and accepts an optional embedded SMART Health Link (`shlink`) pointing to a wet-signed PDF scan. Bare `{ \"resourceType\": \"Bundle\", ... }`, empty `{}`, link-only `{ \"shlink\": ... }`, and unknown keys are rejected.",
   "$ref": "#/$defs/Shc2AdiPolstCardContents",
   "$defs": {
+    "AdiRevokeStatus": {
+      "title": "PACIO ADI 2.0 `ADIRevokeStatusCS` codes (`http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIRevokeStatusCS`)",
+      "description": "PACIO ADI 2.0 `ADIRevokeStatusCS` codes (`http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIRevokeStatusCS`).",
+      "type": "string",
+      "enum": [
+        "cancelled",
+        "entered-in-error",
+        "deprecated"
+      ]
+    },
     "AdministrativeGender": {
       "title": "FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`)",
       "description": "FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`).",
@@ -38,11 +48,35 @@
       "type": "string",
       "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T([01]\\d|2[0-3]):[0-5]\\d:([0-5]\\d|60)(\\.\\d+)?(Z|[+-]((0\\d|1[0-3]):[0-5]\\d|14:00))$"
     },
+    "GoalLifecycleStatus": {
+      "title": "Closed `Goal.lifecycleStatus` (`http://hl7.org/fhir/goal-status`, excluding `entered-in-error`)",
+      "description": "Closed `Goal.lifecycleStatus` (`http://hl7.org/fhir/goal-status`, excluding `entered-in-error`).",
+      "type": "string",
+      "enum": [
+        "proposed",
+        "planned",
+        "accepted",
+        "active",
+        "on-hold",
+        "completed",
+        "cancelled",
+        "rejected"
+      ]
+    },
     "IsoDate": {
       "title": "Strict Gregorian calendar date `YYYY-MM-DD` in `1900-01-01..=2155-12-31`",
       "description": "Strict Gregorian calendar date `YYYY-MM-DD` in `1900-01-01..=2155-12-31`.",
       "type": "string",
       "pattern": "^(19[0-9]{2}|20[0-9]{2}|21[0-4][0-9]|215[0-5])-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+    },
+    "OrderIntent": {
+      "title": "Closed `ServiceRequest.intent` (`http://hl7.org/fhir/request-intent`)",
+      "description": "Closed `ServiceRequest.intent` (`http://hl7.org/fhir/request-intent`).",
+      "type": "string",
+      "enum": [
+        "order",
+        "directive"
+      ]
     },
     "ProxyTelecomSystem": {
       "title": "Closed `RelatedPerson.telecom.system` (`http://hl7.org/fhir/contact-point-system`)",
@@ -116,7 +150,7 @@
     },
     "Shc2AdiPolstBundle": {
       "title": "Closed FHIR R4 `document` `Bundle` profile (`shc2-adi-polst-bundle`)",
-      "description": "Closed FHIR R4 `document` `Bundle` profile (`shc2-adi-polst-bundle`).\n\nEntry cardinalities enforced by `adi-polst.wasm` and `Shc2AdiPolstBundle`: - `Composition` (`Shc2AdiPolstComposition`): exactly `1` (must be `entry[0]`) - `Patient` (`Shc2AdiPolstPatient`): exactly `1` - `RelatedPerson` healthcare proxy (`Shc2AdiPolstProxy`): `0..4` - `Consent` legal authority (`Shc2AdiPolstConsent`): exactly `1` (always carries `policyRule` for `ppc-1`) - `ServiceRequest` POLST medical order (`Shc2AdiPolstOrder`): `0..7` (`0` or `2..7`) - `Observation` care preference (`Shc2AdiPolstPreferenceObservation`): `0..4` - `Goal` personal \"What Matters Most\" (`Shc2AdiPolstGoal`): `0..1` - `Practitioner` signing clinician (`Shc2AdiPolstPractitioner`): `0..1` (requires `Provenance`) - `Provenance` attestation (`Shc2AdiPolstProvenance`): `0..1`",
+      "description": "Closed FHIR R4 `document` `Bundle` profile (`shc2-adi-polst-bundle`).\n\nEntry cardinalities enforced by `adi-polst.wasm` and `Shc2AdiPolstBundle`: - `Composition` (`Shc2AdiPolstComposition`): exactly `1` (must be `entry[0]`) - `Patient` (`Shc2AdiPolstPatient`): exactly `1` - `RelatedPerson` healthcare proxy (`Shc2AdiPolstProxy`): `0..4` - `Consent` legal authority (`Shc2AdiPolstConsent`): exactly `1` (always carries `policyRule` for `ppc-1`) - `ServiceRequest` POLST medical order (`Shc2AdiPolstOrder`): `0..7` (`0` or `1..7`) - `Observation` care preference (`Shc2AdiPolstPreferenceObservation`): `0..4` - `Goal` personal \"What Matters Most\" (`Shc2AdiPolstGoal`): `0..1` - `Practitioner` signing clinician (`Shc2AdiPolstPractitioner`): `0..1` (requires `Provenance`) - `Provenance` attestation (`Shc2AdiPolstProvenance`): `0..1`",
       "type": "object",
       "properties": {
         "resourceType": {
@@ -316,6 +350,19 @@
           "title": "Optional closed metadata (`profile` only)",
           "description": "Optional closed metadata (`profile` only).",
           "$ref": "#/$defs/Shc2AdiPolstResourceMeta"
+        },
+        "extension": {
+          "title": "Optional PACIO ADI 2.0 `adi-document-revoke-status` extension (`cancelled | entered-in-error | deprecated`)",
+          "description": "Optional PACIO ADI 2.0 `adi-document-revoke-status` extension (`cancelled | entered-in-error | deprecated`).",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2AdiPolstDocumentRevokeStatusExtension"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
         },
         "status": {
           "title": "Always `\"final\"` (`entered-in-error` excluded)",
@@ -590,9 +637,53 @@
       ],
       "additionalProperties": false
     },
+    "Shc2AdiPolstDocumentRevokeStatusExtension": {
+      "title": "PACIO ADI 2.0 `adi-document-revoke-status` extension on `Composition`",
+      "description": "PACIO ADI 2.0 `adi-document-revoke-status` extension on `Composition`.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Always `\"http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-document-revoke-status\"`",
+          "description": "Always `\"http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-document-revoke-status\"`.",
+          "const": "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-document-revoke-status"
+        },
+        "valueCode": {
+          "title": "Revoke status code from `ADIRevokeStatusCS`",
+          "description": "Revoke status code from `ADIRevokeStatusCS`.",
+          "$ref": "#/$defs/AdiRevokeStatus"
+        }
+      },
+      "required": [
+        "url",
+        "valueCode"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2AdiPolstEnclosedPreconditionExtension": {
+      "title": "PACIO ADI 2.0 `adi-enclosedPrecondition-extension` on `Observation` or `Goal.description`",
+      "description": "PACIO ADI 2.0 `adi-enclosedPrecondition-extension` on `Observation` or `Goal.description`.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Always `\"http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-enclosedPrecondition-extension\"`",
+          "description": "Always `\"http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-enclosedPrecondition-extension\"`.",
+          "const": "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-enclosedPrecondition-extension"
+        },
+        "valueCodeableConcept": {
+          "title": "Precondition statement/coding describing when the directive applies",
+          "description": "Precondition statement/coding describing when the directive applies.",
+          "$ref": "#/$defs/Shc2AdiPolstCodeableConcept"
+        }
+      },
+      "required": [
+        "url",
+        "valueCodeableConcept"
+      ],
+      "additionalProperties": false
+    },
     "Shc2AdiPolstGoal": {
-      "title": "Closed FHIR R4 `Goal` (`shc2-adi-polst-goal`, patient-expressed \"What Matters Most\")",
-      "description": "Closed FHIR R4 `Goal` (`shc2-adi-polst-goal`, patient-expressed \"What Matters Most\").",
+      "title": "Closed FHIR R4 `Goal` (`shc2-adi-polst-goal`, derived from PACIO `ADI-PersonalGoal`)",
+      "description": "Closed FHIR R4 `Goal` (`shc2-adi-polst-goal`, derived from PACIO `ADI-PersonalGoal`).",
       "type": "object",
       "properties": {
         "resourceType": {
@@ -610,10 +701,15 @@
           "description": "Optional closed metadata (`profile` only).",
           "$ref": "#/$defs/Shc2AdiPolstResourceMeta"
         },
+        "text": {
+          "title": "Generated XHTML narrative (required by PACIO `ADI-PersonalGoal`; always emitted on decode)",
+          "description": "Generated XHTML narrative (required by PACIO `ADI-PersonalGoal`; always emitted on decode).",
+          "$ref": "#/$defs/Shc2AdiPolstNarrative"
+        },
         "lifecycleStatus": {
-          "title": "Always `\"active\"` (`entered-in-error` excluded)",
-          "description": "Always `\"active\"` (`entered-in-error` excluded).",
-          "const": "active"
+          "title": "Real FHIR R4 `goal-status` lifecycleStatus enum (Rule B: supports `proposed`, `planned`, `accepted`, `active`, `on-hold`, `completed`, `cancelled`, `rejected`; excludes `entered-in-error`)",
+          "description": "Real FHIR R4 `goal-status` lifecycleStatus enum (Rule B: supports `proposed`, `planned`, `accepted`, `active`, `on-hold`, `completed`, `cancelled`, `rejected`; excludes `entered-in-error`).",
+          "$ref": "#/$defs/GoalLifecycleStatus"
         },
         "category": {
           "title": "Goal category (`1` entry carrying `LOINC#87528-6` *Personal health goal*)",
@@ -629,8 +725,8 @@
           "maxItems": 1
         },
         "description": {
-          "title": "Patient-expressed personal goal description (`text` only, `1..=280` B)",
-          "description": "Patient-expressed personal goal description (`text` only, `1..=280` B).",
+          "title": "Patient-expressed personal goal description (`text` plus optional `adi-enclosedPrecondition-extension`)",
+          "description": "Patient-expressed personal goal description (`text` plus optional `adi-enclosedPrecondition-extension`).",
           "$ref": "#/$defs/Shc2AdiPolstGoalDescription"
         },
         "subject": {
@@ -655,10 +751,23 @@
       "additionalProperties": false
     },
     "Shc2AdiPolstGoalDescription": {
-      "title": "Closed text-only `Goal.description`",
-      "description": "Closed text-only `Goal.description`.",
+      "title": "Closed `Goal.description` carrying text (`1..=280` B) and optional `adi-enclosedPrecondition-extension`",
+      "description": "Closed `Goal.description` carrying text (`1..=280` B) and optional `adi-enclosedPrecondition-extension`.",
       "type": "object",
       "properties": {
+        "extension": {
+          "title": "Optional PACIO `adi-enclosedPrecondition-extension` qualifying when this goal applies",
+          "description": "Optional PACIO `adi-enclosedPrecondition-extension` qualifying when this goal applies.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2AdiPolstEnclosedPreconditionExtension"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
         "text": {
           "title": "Patient-expressed values / \"What Matters Most\" statement, `1..=280` UTF-8 bytes",
           "description": "Patient-expressed values / \"What Matters Most\" statement, `1..=280` UTF-8 bytes.",
@@ -743,9 +852,9 @@
           "const": "active"
         },
         "intent": {
-          "title": "Always `\"order\"`",
-          "description": "Always `\"order\"`.",
-          "const": "order"
+          "title": "Order intent (`\"order\"` for National POLST orders, `\"directive\"` for PACIO ADI 2.0 PMO directives)",
+          "description": "Order intent (`\"order\"` for National POLST orders, `\"directive\"` for PACIO ADI 2.0 PMO directives).",
+          "$ref": "#/$defs/OrderIntent"
         },
         "category": {
           "title": "Order category (`1` entry carrying `LOINC#93037-0` plus optional POLST section code `100822-6` CPR, `100823-4` Initial treatment, or `100825-9` Nutrition)",
@@ -842,6 +951,19 @@
           "title": "Optional closed metadata (`profile` only)",
           "description": "Optional closed metadata (`profile` only).",
           "$ref": "#/$defs/Shc2AdiPolstResourceMeta"
+        },
+        "identifier": {
+          "title": "US Core 8.0.0 Patient identifier (`1` entry carrying `system` + `value`)",
+          "description": "US Core 8.0.0 Patient identifier (`1` entry carrying `system` + `value`). Optional on `shc_encode` input (deterministically derived as RFC 4122 UUID v5 when omitted, and folded back to 0 extra wire bytes on re-encode); always emitted on `shc_decode`.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2AdiPolstIdentifier"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
         },
         "name": {
           "title": "Patient legal name (`1` entry carrying `family` and `1..=4` `given` names)",
@@ -1055,8 +1177,8 @@
       "additionalProperties": false
     },
     "Shc2AdiPolstPreferenceObservation": {
-      "title": "Closed FHIR R4 `Observation` (`shc2-adi-polst-preference-observation`, patient care experience preference)",
-      "description": "Closed FHIR R4 `Observation` (`shc2-adi-polst-preference-observation`, patient care experience preference).",
+      "title": "Closed FHIR R4 `Observation` (`shc2-adi-polst-preference-observation`, derived from PACIO `ADI-CareExperiencePreference`)",
+      "description": "Closed FHIR R4 `Observation` (`shc2-adi-polst-preference-observation`, derived from PACIO `ADI-CareExperiencePreference`).",
       "type": "object",
       "properties": {
         "resourceType": {
@@ -1074,14 +1196,32 @@
           "description": "Optional closed metadata (`profile` only).",
           "$ref": "#/$defs/Shc2AdiPolstResourceMeta"
         },
+        "text": {
+          "title": "Generated XHTML narrative (required by PACIO `ADI-CareExperiencePreference`; always emitted on decode)",
+          "description": "Generated XHTML narrative (required by PACIO `ADI-CareExperiencePreference`; always emitted on decode).",
+          "$ref": "#/$defs/Shc2AdiPolstNarrative"
+        },
+        "extension": {
+          "title": "Optional PACIO `adi-enclosedPrecondition-extension` qualifying when this care preference applies",
+          "description": "Optional PACIO `adi-enclosedPrecondition-extension` qualifying when this care preference applies.",
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Shc2AdiPolstEnclosedPreconditionExtension"
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
         "status": {
           "title": "Always `\"final\"` (`entered-in-error` excluded)",
           "description": "Always `\"final\"` (`entered-in-error` excluded).",
           "const": "final"
         },
         "category": {
-          "title": "Preference category (`1` entry carrying `LOINC#81337-8`)",
-          "description": "Preference category (`1` entry carrying `LOINC#81337-8`).",
+          "title": "Preference category (`1` entry carrying `ADIPreferenceCategoryCS#care-experience-preference` and `LOINC#81337-8`)",
+          "description": "Preference category (`1` entry carrying `ADIPreferenceCategoryCS#care-experience-preference` and `LOINC#81337-8`).",
           "type": "array",
           "prefixItems": [
             {
@@ -1225,8 +1365,8 @@
       "additionalProperties": false
     },
     "Shc2AdiPolstProxy": {
-      "title": "Closed FHIR R4 `RelatedPerson` (`shc2-adi-polst-proxy`, prioritized healthcare agent)",
-      "description": "Closed FHIR R4 `RelatedPerson` (`shc2-adi-polst-proxy`, prioritized healthcare agent).",
+      "title": "Closed FHIR R4 `RelatedPerson` (`shc2-adi-polst-proxy`, derived from PACIO `ADI-HealthcareAgentParticipant`)",
+      "description": "Closed FHIR R4 `RelatedPerson` (`shc2-adi-polst-proxy`, derived from PACIO `ADI-HealthcareAgentParticipant`).",
       "type": "object",
       "properties": {
         "resourceType": {
@@ -1243,6 +1383,11 @@
           "title": "Optional closed metadata (`profile` only)",
           "description": "Optional closed metadata (`profile` only).",
           "$ref": "#/$defs/Shc2AdiPolstResourceMeta"
+        },
+        "text": {
+          "title": "Generated XHTML narrative (required by PACIO `ADI-HealthcareAgentParticipant`; always emitted on decode)",
+          "description": "Generated XHTML narrative (required by PACIO `ADI-HealthcareAgentParticipant`; always emitted on decode).",
+          "$ref": "#/$defs/Shc2AdiPolstNarrative"
         },
         "active": {
           "title": "Always `true`",
@@ -1284,8 +1429,8 @@
           "maxItems": 1
         },
         "telecom": {
-          "title": "Proxy contact points (`1..=3`: primary phone, optional alternate phone, optional email)",
-          "description": "Proxy contact points (`1..=3`: primary phone, optional alternate phone, optional email).",
+          "title": "Proxy contact points (`1..=3`: optional primary phone, optional alternate phone, optional email; at least one `phone` or `email` required — Rule A supports email-only PACIO healthcare agents)",
+          "description": "Proxy contact points (`1..=3`: optional primary phone, optional alternate phone, optional email; at least one `phone` or `email` required — Rule A supports email-only PACIO healthcare agents).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Shc2AdiPolstProxyTelecom"

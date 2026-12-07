@@ -8,7 +8,7 @@
     },
     "identifier": {
       "system": "urn:ietf:rfc:3986",
-      "value": "urn:uuid:5b420723-08ab-5f0f-8447-d8d3a461f021"
+      "value": "urn:uuid:39e4499f-447d-5b43-ab17-423ce78ff9df"
     },
     "type": "document",
     "timestamp": "2026-04-02T00:00:00Z",
@@ -168,6 +168,12 @@
               "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
             ]
           },
+          "identifier": [
+            {
+              "system": "urn:ietf:rfc:3986",
+              "value": "urn:uuid:a11a4224-f528-540a-a8a2-7d72e19eac70"
+            }
+          ],
           "name": [
             {
               "family": "Alvarez",
@@ -195,6 +201,10 @@
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
             ]
+          },
+          "text": {
+            "status": "generated",
+            "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Priority 1: Mateo Alvarez</div>"
           },
           "active": true,
           "patient": {

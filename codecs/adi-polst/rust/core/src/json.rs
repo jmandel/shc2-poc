@@ -1,11 +1,8 @@
-//! Strict Full FHIR Lockdown closed FHIR R4 `Bundle` parser for `adi-polst`.
+//! Strict Full FHIR Lockdown closed FHIR R4 `Bundle` parser for `adi-polst`
+//! (derived from HL7 PACIO ADI 2.0.0-ballot, US Core 8.0.0, & National POLST).
 //!
 //! Accepts ONLY the canonical CODEC-ABI v0.2 card contents envelope:
 //! `{ "bundle": Shc2AdiPolstBundle, "shlink"?: ShlInput }`.
-//! Enforces closed keys, forbids `contained`, `implicitRules`, `language`, `extension`,
-//! `modifierExtension`, primitive extensions (`_*`), `entered-in-error` statuses, dangling
-//! references, missing `Consent.policyRule` (`ppc-1`), invalid `Provenance.activity`, and
-//! any unsupported resource or field.
 
 use crate::model::*;
 use shc2_codec_kit::fhir_bundle::{
@@ -98,6 +95,34 @@ fn store_custom_cc<M: Mem>(
         (false, StrRef::EMPTY)
     };
     Ok(CustomCc { coding_start, coding_len: n as u8, has_text, text })
+}
+
+fn parse_enclosed_precondition_ext<M: Mem>(
+    doc: &JsonDoc,
+    m: &mut M,
+    model: &mut AdiPolstModel,
+    parent_node: NodeId,
+) -> R<(bool, CustomCc)> {
+    let Some(ext_node) = doc.get(parent_node, "extension") else {
+        return Ok((false, CustomCc::default()));
+    };
+    let exts = doc
+        .as_array(ext_node)
+        .ok_or(malformed("extension must be an array"))?;
+    if exts.len() != 1 {
+        return Err(malformed("expected at most one adi-enclosedPrecondition-extension"));
+    }
+    let e0 = *exts.first().ok_or(malformed("missing extension[0]"))?;
+    check_keys(doc, e0, &["url", "valueCodeableConcept"])?;
+    if doc.get_str(e0, "url") != Some(PACIO_ENCLOSED_PRECONDITION_EXT) {
+        return Err(malformed("unexpected extension URL (only adi-enclosedPrecondition-extension allowed)"));
+    }
+    let vcc_n = doc
+        .get(e0, "valueCodeableConcept")
+        .ok_or(malformed("adi-enclosedPrecondition-extension requires valueCodeableConcept"))?;
+    let vcc = parse_codeable_concept(doc, vcc_n, MAX_CC_CODINGS, MAX_CC_TEXT_LEN)?;
+    let stored = store_custom_cc(doc, m, model, &vcc)?;
+    Ok((true, stored))
 }
 
 fn resolve_ref_exact(doc: &JsonDoc, bdl: &ParsedBundle, ref_node: NodeId, expected_idx: usize) -> R<()> {
@@ -397,9 +422,14 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
     let consent_node = bdl.entry(consent_i).ok_or(malformed("missing Consent"))?.resource;
 
     // -----------------------------------------------------------------------
-    // 1. Parse Patient
+    // 1. Parse Patient (US Core 8.0.0 Patient)
     // -----------------------------------------------------------------------
-    check_domain_resource_closed(&doc, pat_node, &["name", "gender", "birthDate", "address"], false)?;
+    check_domain_resource_closed(
+        &doc,
+        pat_node,
+        &["identifier", "name", "gender", "birthDate", "address"],
+        false,
+    )?;
     let name_arr = doc.get_array(pat_node, "name").ok_or(malformed("Patient.name is required"))?;
     if name_arr.len() != 1 {
         return Err(malformed("Patient.name must have length 1"));
@@ -437,6 +467,27 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
     }
     let bd_str = doc.req_str(pat_node, "birthDate", 16)?;
     model.patient.birth_days = parse_iso_date(bd_str.as_bytes())?;
+    if let Some(id_node) = doc.get(pat_node, "identifier") {
+        let arr = doc.as_array(id_node).ok_or(malformed("Patient.identifier must be an array"))?;
+        if arr.len() != 1 {
+            return Err(malformed("Patient.identifier must have length 1"));
+        }
+        let (sys_opt, val) = parse_identifier(&doc, *arr.first().ok_or(malformed("missing Patient.identifier[0]"))?, MAX_BUNDLE_IDENT_LEN)?;
+        let sys = sys_opt.ok_or(malformed("Patient.identifier.system is required"))?;
+        // Fold deterministic UUID v5 identifier to 0 extra wire bytes
+        let mut is_default_uuid = false;
+        if sys == "urn:ietf:rfc:3986" && val.len() == 45 && val.starts_with("urn:uuid:") {
+            let def_uuid = patient_default_uuid(m, &model.pool, &model.patient)?;
+            if val.as_bytes().get(9..45) == Some(def_uuid.as_slice()) {
+                is_default_uuid = true;
+            }
+        }
+        if !is_default_uuid {
+            model.patient.has_identifier = true;
+            model.patient.identifier_system = push_validated(m, &mut model.pool, sys, MAX_BUNDLE_IDENT_LEN)?;
+            model.patient.identifier_value = push_validated(m, &mut model.pool, val, MAX_BUNDLE_IDENT_LEN)?;
+        }
+    }
     if let Some(addr_arr) = doc.get(pat_node, "address") {
         let arr = doc.as_array(addr_arr).ok_or(malformed("Patient.address must be an array"))?;
         if arr.len() != 1 {
@@ -586,7 +637,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
     }
 
     // -----------------------------------------------------------------------
-    // 3. Parse Healthcare Proxies (RelatedPerson) in priority order
+    // 3. Parse Healthcare Proxies (RelatedPerson — PACIO ADI-HealthcareAgentParticipant, Rule A)
     // -----------------------------------------------------------------------
     model.nproxies = n_rp as u8;
     for i in 0..n_rp {
@@ -596,7 +647,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
             &doc,
             rp_node,
             &["active", "patient", "relationship", "name", "telecom"],
-            false,
+            true,
         )?;
         if doc.get_bool(rp_node, "active") != Some(true) {
             return Err(malformed("RelatedPerson.active must be true"));
@@ -696,8 +747,17 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                 _ => return Err(malformed("proxy telecom.system must be phone or email")),
             }
         }
-        let primary_phone = phone1.ok_or(malformed("proxy requires at least one phone number"))?;
-        let phone_ref = push_validated(m, &mut model.pool, primary_phone, MAX_PHONE_LEN)?;
+        if phone1.is_none() && phone2.is_some() {
+            return Err(malformed("rank 2 phone requires rank 1 primary phone"));
+        }
+        if phone1.is_none() && email_val.is_none() {
+            return Err(malformed("proxy requires at least one phone or email"));
+        }
+        let (has_phone, phone_ref) = if let Some(p1) = phone1 {
+            (true, push_validated(m, &mut model.pool, p1, MAX_PHONE_LEN)?)
+        } else {
+            (false, StrRef::EMPTY)
+        };
         let (has_alt_phone, alt_phone) = if let Some(ap) = phone2 {
             (true, push_validated(m, &mut model.pool, ap, MAX_PHONE_LEN)?)
         } else {
@@ -713,6 +773,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                 name: name_ref,
                 relationship: rel_code,
                 relationship_cc: rel_cc,
+                has_phone,
                 phone: phone_ref,
                 has_alt_phone,
                 alt_phone,
@@ -725,7 +786,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
     }
 
     // -----------------------------------------------------------------------
-    // 4. Parse Portable Medical Orders (ServiceRequest)
+    // 4. Parse Portable Medical Orders (ServiceRequest — 1..=7 independent slots, order|directive)
     // -----------------------------------------------------------------------
     if n_sr > 0 {
         model.orders.present = true;
@@ -760,9 +821,11 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
             if doc.get_str(sr_node, "status") != Some("active") {
                 return Err(malformed("ServiceRequest.status must be \"active\""));
             }
-            if doc.get_str(sr_node, "intent") != Some("order") {
-                return Err(malformed("ServiceRequest.intent must be \"order\""));
-            }
+            let is_directive = match doc.get_str(sr_node, "intent") {
+                Some("order") => false,
+                Some("directive") => true,
+                _ => return Err(malformed("ServiceRequest.intent must be \"order\" or \"directive\"")),
+            };
             let sub_n = doc.get(sr_node, "subject").ok_or(malformed("ServiceRequest.subject is required"))?;
             resolve_ref_exact(&doc, &bdl, sub_n, pat_i)?;
             let auth_on = parse_iso_date(doc.req_str(sr_node, "authoredOn", 16)?.as_bytes())?;
@@ -803,22 +866,33 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                     return Err(malformed("invalid or duplicate CPR ServiceRequest"));
                 }
                 has_cpr = true;
+                model.orders.has_cpr = true;
+                model.orders.cpr_directive = is_directive;
+                let mut matched_builtin = false;
                 if let Some(dnp) = dnp_opt {
                     if dnp
                         && code_cc.coding_len() == 1
                         && cc_has_coding(&doc, &code_cc, SCT, "304253006")
+                        && (code_cc.text.is_none() || code_cc.text == Some("Do Not Attempt Resuscitation (DNR)"))
                     {
                         model.orders.cpr = CPR_DNR;
+                        matched_builtin = true;
                     } else if !dnp
                         && code_cc.coding_len() == 1
                         && cc_has_coding(&doc, &code_cc, SCT, "304252001")
+                        && (code_cc.text.is_none() || code_cc.text == Some("Attempt Resuscitation / CPR (Full Code)"))
                     {
                         model.orders.cpr = CPR_ATTEMPT;
-                    } else {
-                        return Err(malformed("CPR doNotPerform does not match SNOMED code"));
+                        matched_builtin = true;
                     }
-                } else {
+                }
+                if !matched_builtin {
                     model.orders.cpr = CPR_CUSTOM;
+                    model.orders.cpr_dnp = match dnp_opt {
+                        None => DNP_OMITTED,
+                        Some(false) => DNP_FALSE,
+                        Some(true) => DNP_TRUE,
+                    };
                     model.orders.cpr_cc = store_custom_cc(&doc, m, &mut model, &code_cc)?;
                 }
             } else if cc_has_coding(&doc, &cat_cc, LOINC, "100823-4") {
@@ -827,6 +901,8 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                     return Err(malformed("invalid or duplicate Medical Interventions ServiceRequest"));
                 }
                 has_interv = true;
+                model.orders.has_medical_interventions = true;
+                model.orders.interv_directive = is_directive;
                 if code_cc.coding_len() == 2
                     && cc_has_coding(&doc, &code_cc, LOINC, "LA33473-2")
                     && cc_has_coding(&doc, &code_cc, SCT, "304252001")
@@ -866,6 +942,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                     return Err(malformed("invalid or duplicate Intubation ServiceRequest"));
                 }
                 has_intub = true;
+                model.orders.intub_directive = is_directive;
                 let (v, cc) = parse_detail_order(
                     &doc,
                     m,
@@ -886,6 +963,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                     return Err(malformed("invalid or duplicate Nutrition ServiceRequest"));
                 }
                 has_nutr = true;
+                model.orders.nutr_directive = is_directive;
                 let (v, cc) = parse_detail_order(
                     &doc,
                     m,
@@ -904,6 +982,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                     return Err(malformed("invalid or duplicate IV Fluids ServiceRequest"));
                 }
                 has_iv = true;
+                model.orders.iv_directive = is_directive;
                 let (v, cc) = parse_detail_order(
                     &doc,
                     m,
@@ -922,6 +1001,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                     return Err(malformed("invalid or duplicate Antibiotics ServiceRequest"));
                 }
                 has_abx = true;
+                model.orders.abx_directive = is_directive;
                 let (v, cc) = parse_detail_order(
                     &doc,
                     m,
@@ -940,6 +1020,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                     return Err(malformed("invalid or duplicate Hospital Transfer ServiceRequest"));
                 }
                 has_xfer = true;
+                model.orders.xfer_directive = is_directive;
                 let (v, cc) = parse_detail_order(
                     &doc,
                     m,
@@ -956,10 +1037,6 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
             } else {
                 return Err(malformed("unsupported ServiceRequest code/category"));
             }
-        }
-
-        if !has_cpr || !has_interv {
-            return Err(malformed("POLST orders require both CPR and Medical Interventions ServiceRequests"));
         }
     }
 
@@ -980,6 +1057,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                 &doc,
                 obs_node,
                 &[
+                    "extension",
                     "status",
                     "category",
                     "code",
@@ -988,8 +1066,10 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                     "valueCodeableConcept",
                     "valueString",
                 ],
-                false,
+                true,
             )?;
+            let (has_precond, precond_cc) =
+                parse_enclosed_precondition_ext(&doc, m, &mut model, obs_node)?;
             if doc.get_str(obs_node, "status") != Some("final") {
                 return Err(malformed("Observation.status must be \"final\""));
             }
@@ -1026,6 +1106,8 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                     return Err(malformed("duplicate organ donation Observation"));
                 }
                 seen_organ = true;
+                model.preferences.has_organ_precond = has_precond;
+                model.preferences.organ_precond_cc = precond_cc;
                 let vn = vcc_node.ok_or(malformed("organ donation Observation requires valueCodeableConcept"))?;
                 let vcc = parse_codeable_concept(&doc, vn, MAX_CC_CODINGS, MAX_CC_TEXT_LEN)?;
                 if vcc.coding_len() == 1
@@ -1052,6 +1134,8 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                     return Err(malformed("duplicate autopsy Observation"));
                 }
                 seen_autopsy = true;
+                model.preferences.has_autopsy_precond = has_precond;
+                model.preferences.autopsy_precond_cc = precond_cc;
                 if let Some(vs) = vstr_opt {
                     match vs {
                         "Allowed" => model.preferences.autopsy = AUTOPSY_ALLOWED,
@@ -1068,6 +1152,8 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                     return Err(malformed("duplicate preferred location Observation"));
                 }
                 seen_place = true;
+                model.preferences.has_place_precond = has_precond;
+                model.preferences.place_precond_cc = precond_cc;
                 if let Some(vs) = vstr_opt {
                     match vs {
                         "Home" => model.preferences.preferred_place = PLACE_HOME,
@@ -1085,6 +1171,8 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                     return Err(malformed("duplicate religious/cultural beliefs Observation"));
                 }
                 seen_relig = true;
+                model.preferences.has_religious_precond = has_precond;
+                model.preferences.religious_precond_cc = precond_cc;
                 let vs = vstr_opt.ok_or(malformed("religious/cultural Observation requires valueString"))?;
                 model.preferences.has_religious_note = true;
                 model.preferences.religious_note =
@@ -1100,11 +1188,12 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                 &doc,
                 goal_node,
                 &["lifecycleStatus", "category", "description", "subject", "expressedBy"],
-                false,
+                true,
             )?;
-            if doc.get_str(goal_node, "lifecycleStatus") != Some("active") {
-                return Err(malformed("Goal.lifecycleStatus must be \"active\""));
-            }
+            let ls_str = doc
+                .get_str(goal_node, "lifecycleStatus")
+                .ok_or(malformed("Goal.lifecycleStatus is required"))?;
+            model.preferences.goal_lifecycle_status = parse_goal_lifecycle(ls_str)?;
             let cats = doc.get_array(goal_node, "category").ok_or(malformed("Goal.category is required"))?;
             if cats.len() != 1 {
                 return Err(malformed("Goal.category must have length 1"));
@@ -1119,7 +1208,8 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
                 return Err(malformed("Goal.category must include LOINC#87528-6"));
             }
             let desc_n = doc.get_object(goal_node, "description").ok_or(malformed("Goal.description is required"))?;
-            check_keys(&doc, desc_n, &["text"])?;
+            check_keys(&doc, desc_n, &["extension", "text"])?;
+            let (has_gp, gp_cc) = parse_enclosed_precondition_ext(&doc, m, &mut model, desc_n)?;
             let wm = doc.req_str(desc_n, "text", MAX_WHAT_MATTERS_LEN)?;
             let sub_n = doc.get(goal_node, "subject").ok_or(malformed("Goal.subject is required"))?;
             resolve_ref_exact(&doc, &bdl, sub_n, pat_i)?;
@@ -1128,6 +1218,8 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
             model.preferences.has_what_matters = true;
             model.preferences.what_matters =
                 push_validated(m, &mut model.pool, wm, MAX_WHAT_MATTERS_LEN)?;
+            model.preferences.has_goal_precond = has_gp;
+            model.preferences.goal_precond_cc = gp_cc;
         }
     }
 
@@ -1364,9 +1456,33 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<AdiPolstModel> {
     check_domain_resource_closed(
         &doc,
         comp_node,
-        &["status", "type", "category", "subject", "date", "author", "title", "attester", "section"],
+        &[
+            "extension",
+            "status",
+            "type",
+            "category",
+            "subject",
+            "date",
+            "author",
+            "title",
+            "attester",
+            "section",
+        ],
         false,
     )?;
+    if let Some(ext_node) = doc.get(comp_node, "extension") {
+        let exts = doc.as_array(ext_node).ok_or(malformed("Composition.extension must be an array"))?;
+        if exts.len() != 1 {
+            return Err(malformed("Composition allows at most one adi-document-revoke-status extension"));
+        }
+        let e0 = *exts.first().ok_or(malformed("missing Composition.extension[0]"))?;
+        check_keys(&doc, e0, &["url", "valueCode"])?;
+        if doc.get_str(e0, "url") != Some(PACIO_REVOKE_STATUS_EXT) {
+            return Err(malformed("unexpected Composition extension URL"));
+        }
+        let vc = doc.req_str(e0, "valueCode", 32)?;
+        model.revoke_status = parse_revoke_status(vc)?;
+    }
     if doc.get_str(comp_node, "status") != Some("final") {
         return Err(malformed("Composition.status must be \"final\""));
     }

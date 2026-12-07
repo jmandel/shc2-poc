@@ -29,6 +29,8 @@ struct EyePred {
     va_uncorr: i32,
     has_va_corr: bool,
     va_corr: i32,
+    has_va_habitual: bool,
+    va_habitual: i32,
     has_cd: bool,
     cd: u8,
     has_vf_md: bool,
@@ -231,20 +233,17 @@ fn encode_method(
     if emit_full {
         w.write_bits(eye.method as u64, 3)?;
         if eye.method == TONO_CUSTOM {
-            let has_coding = !eye.method_system.is_empty();
+            if eye.method_system.is_empty() || eye.method_code.is_empty() {
+                return Err(malformed("custom tonometryMethod requires system and code"));
+            }
             let has_display = !eye.method_display.is_empty();
             let has_text = !eye.method_text.is_empty();
-            w.write_bit(has_coding)?;
-            if has_coding {
-                w.write_bit(has_display)?;
-            }
+            w.write_bit(has_display)?;
             w.write_bit(has_text)?;
-            if has_coding {
-                str_pool.push(text.slice_ref(eye.method_system))?;
-                str_pool.push(text.slice_ref(eye.method_code))?;
-                if has_display {
-                    str_pool.push(text.slice_ref(eye.method_display))?;
-                }
+            str_pool.push(text.slice_ref(eye.method_system))?;
+            str_pool.push(text.slice_ref(eye.method_code))?;
+            if has_display {
+                str_pool.push(text.slice_ref(eye.method_display))?;
             }
             if has_text {
                 str_pool.push(text.slice_ref(eye.method_text))?;
@@ -287,30 +286,21 @@ fn decode_method<M: Mem>(
         }
         eye.method = v;
         if v == TONO_CUSTOM {
-            let has_coding = r.read_bit()?;
-            let has_display = if has_coding { r.read_bit()? } else { false };
+            let has_display = r.read_bit()?;
             let has_text = r.read_bit()?;
-            if !has_coding && !has_text {
-                return Err(malformed("empty custom tonometryMethod"));
+            eye.method_system = pull_text(str_pool, m, text, MAX_METHOD_SYSTEM_LEN)?;
+            eye.method_code = pull_text(str_pool, m, text, MAX_METHOD_CODE_LEN)?;
+            if has_display {
+                eye.method_display = pull_text(str_pool, m, text, MAX_METHOD_DISPLAY_LEN)?;
             }
-            if has_coding {
-                eye.method_system = pull_text(str_pool, m, text, MAX_METHOD_SYSTEM_LEN)?;
-                eye.method_code = pull_text(str_pool, m, text, MAX_METHOD_CODE_LEN)?;
-                if has_display {
-                    eye.method_display = pull_text(str_pool, m, text, MAX_METHOD_DISPLAY_LEN)?;
-                }
-                if is_builtin_tonometry_coding(
-                    text.slice_ref(eye.method_system),
-                    text.slice_ref(eye.method_code),
-                ) {
-                    return Err(malformed("non-canonical custom tonometryMethod coding"));
-                }
+            if is_builtin_tonometry_coding(
+                text.slice_ref(eye.method_system),
+                text.slice_ref(eye.method_code),
+            ) {
+                return Err(malformed("non-canonical custom tonometryMethod coding"));
             }
             if has_text {
                 eye.method_text = pull_text(str_pool, m, text, MAX_METHOD_TEXT_LEN)?;
-                if !has_coding && text.slice_ref(eye.method_text) == OTHER_TONOMETRY_TEXT {
-                    return Err(malformed("non-canonical custom tonometryMethod text"));
-                }
             }
         }
         if pred.has_method && same_method(eye, pred, text) {
@@ -333,7 +323,7 @@ fn encode_eye(
     eye: &EyeMeasurement,
     pred: &mut EyePred,
 ) -> R<()> {
-    w.write_bits(eye.mask as u64, 8)?;
+    w.write_bits(eye.mask as u64, 10)?;
     if (eye.mask & EYE_HAS_IOP) != 0 {
         write_delta(
             w,
@@ -400,6 +390,31 @@ fn encode_eye(
             7,
         )?;
     }
+    if (eye.mask & EYE_HAS_VA_HABITUAL) != 0 {
+        write_delta(
+            w,
+            eye.va_habitual as i32,
+            &mut pred.has_va_habitual,
+            &mut pred.va_habitual,
+            VA_LOGMAR_MIN as i32,
+            9,
+        )?;
+    }
+    if (eye.mask & EYE_HAS_REFRACTION) != 0 {
+        if eye.ref_mask == 0 || eye.ref_mask > 0x07 {
+            return Err(malformed("empty or invalid refraction component mask"));
+        }
+        w.write_bits(eye.ref_mask as u64, 3)?;
+        if (eye.ref_mask & REF_HAS_SPHERE) != 0 {
+            w.write_bits((eye.ref_sphere_q - SPHERE_Q_MIN) as u64, 8)?;
+        }
+        if (eye.ref_mask & REF_HAS_CYL) != 0 {
+            w.write_bits((eye.ref_cyl_q - CYL_Q_MIN) as u64, 7)?;
+        }
+        if (eye.ref_mask & REF_HAS_AXIS) != 0 {
+            w.write_bits((eye.ref_axis - AXIS_MIN) as u64, 8)?;
+        }
+    }
     Ok(())
 }
 
@@ -410,7 +425,7 @@ fn decode_eye<M: Mem>(
     text: &mut Buf,
     pred: &mut EyePred,
 ) -> R<EyeMeasurement> {
-    let mask = r.read_bits(8)? as u8;
+    let mask = r.read_bits(10)? as u16;
     if mask == 0 {
         return Err(malformed("empty eye measurement mask"));
     }
@@ -484,6 +499,44 @@ fn decode_eye<M: Mem>(
             RNFL_MAX as i32,
             7,
         )? as u16;
+    }
+    if (mask & EYE_HAS_VA_HABITUAL) != 0 {
+        eye.va_habitual = read_delta(
+            r,
+            &mut pred.has_va_habitual,
+            &mut pred.va_habitual,
+            VA_LOGMAR_MIN as i32,
+            VA_LOGMAR_MAX as i32,
+            9,
+        )? as i16;
+    }
+    if (mask & EYE_HAS_REFRACTION) != 0 {
+        let rm = r.read_bits(3)? as u8;
+        if rm == 0 {
+            return Err(malformed("empty refraction component mask"));
+        }
+        eye.ref_mask = rm;
+        if (rm & REF_HAS_SPHERE) != 0 {
+            let v = r.read_bits(8)? as i16;
+            if v > SPHERE_Q_MAX - SPHERE_Q_MIN {
+                return Err(malformed("refraction sphere out of range"));
+            }
+            eye.ref_sphere_q = SPHERE_Q_MIN + v;
+        }
+        if (rm & REF_HAS_CYL) != 0 {
+            let v = r.read_bits(7)? as i16;
+            if v > CYL_Q_MAX - CYL_Q_MIN {
+                return Err(malformed("refraction cylinder out of range"));
+            }
+            eye.ref_cyl_q = CYL_Q_MIN + v;
+        }
+        if (rm & REF_HAS_AXIS) != 0 {
+            let v = r.read_bits(8)? as u8;
+            if v > AXIS_MAX - AXIS_MIN {
+                return Err(malformed("refraction axis out of range"));
+            }
+            eye.ref_axis = AXIS_MIN + v;
+        }
     }
     Ok(eye)
 }
@@ -1030,6 +1083,9 @@ pub fn encode_wire<M: Mem>(m: &mut M, rec: &EyeExamRecord, text: &Buf) -> R<&'st
         }
         if b.has_dx {
             w.write_bits(b.dx as u64, 3)?;
+            if b.dx != DX_NONE && b.dx != DX_SUSPECT {
+                w.write_bit(b.dx_unconfirmed)?;
+            }
             if b.dx == DX_CUSTOM {
                 encode_codeable_concept(&mut w, &mut str_pool, text, &b.dx_cc)?;
             }
@@ -1288,6 +1344,9 @@ pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8], text: &mut Buf) -> R<EyeExam
             }
             rec.baseline.has_dx = true;
             rec.baseline.dx = v;
+            if v != DX_NONE && v != DX_SUSPECT {
+                rec.baseline.dx_unconfirmed = r.read_bit()?;
+            }
             if v == DX_CUSTOM {
                 let cc = decode_codeable_concept(&mut r, &mut str_pool, m, text)?;
                 if is_canonical_builtin_confirmed_dx_cc(&cc, text) {

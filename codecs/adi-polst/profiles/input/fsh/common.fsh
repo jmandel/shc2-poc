@@ -12,15 +12,22 @@ Alias: $V2-0360            = http://terminology.hl7.org/CodeSystem/v2-0360
 Alias: $ASTM-SIG           = urn:iso-astm:E1762-95:2013
 Alias: $US-NPI             = http://hl7.org/fhir/sid/us-npi
 
+// Upstream PACIO ADI 2.0.0-ballot & US Core 8.0.0 StructureDefinitions & CodeSystems
+Alias: $USCORE-Patient                   = http://hl7.org/fhir/us/core/StructureDefinition/us-core-patient
+Alias: $PACIO-HealthcareAgentParticipant = http://hl7.org/fhir/us/pacio-adi/StructureDefinition/ADI-HealthcareAgentParticipant
+Alias: $PACIO-CareExperiencePreference   = http://hl7.org/fhir/us/pacio-adi/StructureDefinition/ADI-CareExperiencePreference
+Alias: $PACIO-PersonalGoal               = http://hl7.org/fhir/us/pacio-adi/StructureDefinition/ADI-PersonalGoal
+Alias: $PACIO-DocumentRevokeStatus       = http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-document-revoke-status
+Alias: $PACIO-EnclosedPrecondition       = http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-enclosedPrecondition-extension
+Alias: $PACIO-PREF-CAT                   = http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIPreferenceCategoryCS
+
 // ---------------------------------------------------------------------------
-// RuleSet: close standard Resource + DomainResource envelope fields
+// RuleSets: close standard Resource + DomainResource envelope fields
 // ---------------------------------------------------------------------------
-RuleSet: CloseDomainResource
+RuleSet: CloseMetaAndCore
 * implicitRules 0..0
 * language 0..0
-* text 0..0
 * contained 0..0
-* extension 0..0
 * modifierExtension 0..0
 * meta 0..1
 * meta.versionId 0..0
@@ -28,6 +35,26 @@ RuleSet: CloseDomainResource
 * meta.source 0..0
 * meta.security 0..0
 * meta.tag 0..0
+
+RuleSet: CloseDomainResource
+* insert CloseMetaAndCore
+* text 0..0
+* extension 0..0
+
+RuleSet: CloseDomainResourceAllowExt
+* insert CloseMetaAndCore
+* text 0..0
+
+RuleSet: CloseDomainResourceGeneratedText
+* insert CloseMetaAndCore
+* text 1..1
+* text.status = #generated (exactly)
+* extension 0..0
+
+RuleSet: CloseDomainResourceGeneratedTextAllowExt
+* insert CloseMetaAndCore
+* text 1..1
+* text.status = #generated (exactly)
 
 RuleSet: CloseReferenceOnly(el)
 * {el}.extension 0..0
@@ -81,7 +108,7 @@ Profile: Shc2AdiPolstIdentifier
 Parent: Identifier
 Id: shc2-adi-polst-identifier
 Title: "SHC2 ADI/POLST Closed Identifier"
-Description: "Closed Identifier carrying required system and value (for Bundle.identifier bdl-9 and Practitioner US NPI)."
+Description: "Closed Identifier carrying required system and value (for Bundle.identifier bdl-9, US Core Patient.identifier, and Practitioner US NPI)."
 * extension 0..0
 * use 0..0
 * type 0..0
@@ -121,6 +148,26 @@ Title: "SHC2 ADI/POLST Composition Attester Mode"
 Description: "Attester modes representable in adi-polst (personal patient signature and professional clinician signature)."
 * http://hl7.org/fhir/composition-attestation-mode#personal "Personal"
 * http://hl7.org/fhir/composition-attestation-mode#professional "Professional"
+
+ValueSet: Shc2AdiPolstOrderIntentVS
+Id: shc2-adi-polst-order-intent
+Title: "SHC2 ADI/POLST Portable Medical Order Intent"
+Description: "FHIR R4 request-intent codes supported for National POLST orders (order) and PACIO ADI 2.0 PMO orders (directive)."
+* http://hl7.org/fhir/request-intent#order "Order"
+* http://hl7.org/fhir/request-intent#directive "Directive"
+
+ValueSet: Shc2AdiPolstGoalLifecycleStatusVS
+Id: shc2-adi-polst-goal-lifecycle-status
+Title: "SHC2 ADI/POLST Personal Goal Lifecycle Status"
+Description: "FHIR R4 goal-status codes representable on PACIO ADI personal goals (excludes entered-in-error)."
+* http://hl7.org/fhir/goal-status#proposed "Proposed"
+* http://hl7.org/fhir/goal-status#planned "Planned"
+* http://hl7.org/fhir/goal-status#accepted "Accepted"
+* http://hl7.org/fhir/goal-status#active "Active"
+* http://hl7.org/fhir/goal-status#on-hold "On Hold"
+* http://hl7.org/fhir/goal-status#completed "Completed"
+* http://hl7.org/fhir/goal-status#cancelled "Cancelled"
+* http://hl7.org/fhir/goal-status#rejected "Rejected"
 
 ValueSet: Shc2AdiPolstPrefObsCodeVS
 Id: shc2-adi-polst-pref-obs-code

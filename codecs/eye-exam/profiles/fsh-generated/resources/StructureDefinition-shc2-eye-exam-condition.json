@@ -6,12 +6,12 @@
   "name": "Shc2EyeExamCondition",
   "title": "SHC2 Eye Exam Closed Ophthalmic Condition",
   "status": "draft",
-  "description": "Closed FHIR R4 Condition profile for glaucoma or ophthalmic diagnosis (excludes entered-in-error).",
+  "description": "Closed Eyes on FHIR condition-base profile for glaucoma or ophthalmic diagnosis (supports confirmed, provisional, unconfirmed, and refuted; excludes entered-in-error).",
   "fhirVersion": "4.0.1",
   "kind": "resource",
   "abstract": false,
   "type": "Condition",
-  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Condition",
+  "baseDefinition": "http://hl7.org/fhir/uv/eyecare/StructureDefinition/condition-base",
   "derivation": "constraint",
   "differential": {
     "element": [
@@ -22,7 +22,7 @@
           {
             "key": "shc2-eye-cond-status",
             "severity": "error",
-            "human": "Refuted diagnosis omits clinicalStatus (con-3); confirmed or provisional diagnosis requires clinicalStatus = active",
+            "human": "Refuted diagnosis omits clinicalStatus (con-3); confirmed, provisional, or unconfirmed diagnosis requires clinicalStatus = active",
             "expression": "(verificationStatus.coding.code = 'refuted' and clinicalStatus.empty()) or (verificationStatus.coding.code != 'refuted' and clinicalStatus.exists())",
             "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-condition"
           }
@@ -212,7 +212,6 @@
       {
         "id": "Condition.code",
         "path": "Condition.code",
-        "min": 1,
         "type": [
           {
             "code": "CodeableConcept",

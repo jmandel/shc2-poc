@@ -21,6 +21,7 @@ export const EYE_EXAM_PROFILES = {
   patient: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-patient",
   practitioner: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-practitioner",
   organization: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-organization",
+  bodyStructure: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-body-structure",
   condition: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-condition",
   medicationStatement:
     "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-medication-statement",
@@ -31,6 +32,7 @@ export const EYE_EXAM_PROFILES = {
   cupDiscObs: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-cup-disc-obs",
   vfObs: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vf-obs",
   rnflObs: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rnfl-obs",
+  refractionObs: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-refraction-obs",
   visionPrescription:
     "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vision-prescription",
   pdObs: "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-pd-obs",
@@ -139,10 +141,16 @@ export interface TestEyeSpec {
   tonometryMethod?: BuiltInTonometryMethod | Shc2EyeExamCodeableConcept;
   vaUncorrectedLogMar?: number;
   vaCorrectedLogMar?: number;
+  vaHabitualLogMar?: number;
   cupToDisc?: number;
   vfMdDb?: number;
   vfPsdDb?: number;
   rnflAvgUm?: number;
+  refraction?: {
+    sphere?: number;
+    cylinder?: number;
+    axis?: number;
+  };
 }
 
 export interface TestVisitSpec {
@@ -197,6 +205,7 @@ export interface TestEyeExamSpec {
   pachymetryOdUm?: number;
   pachymetryOsUm?: number;
   glaucomaDiagnosis?: BuiltInGlaucomaDx | Shc2EyeExamCodeableConcept;
+  dxUnconfirmed?: boolean;
   dropRegimen?: string;
   visits?: TestVisitSpec[];
   prescriptions?: TestPrescriptionSpec[];
@@ -293,6 +302,13 @@ const TONO_TO_FHIR: Record<BuiltInTonometryMethod, Record<string, unknown>> = {
     ],
   },
   other: {
+    coding: [
+      {
+        system: "https://lab.smarthealth.cards/CodeSystem/eye-exam",
+        code: "other-tonometry",
+        display: "Other tonometry method",
+      },
+    ],
     text: OTHER_TONOMETRY_TEXT,
   },
 };
@@ -445,9 +461,59 @@ export function buildEyeExamBundle(spec: TestEyeExamSpec): Shc2EyeExamBundle {
         ? orgEntryIdx
         : undefined;
 
+  // 3b. Deterministic BodyStructure stubs (OD, OS) matching Eyes on FHIR body-structure-eye
+  const eyeHasAny = (eye?: TestEyeSpec): boolean =>
+    Boolean(
+      eye &&
+        (eye.iopMmHg !== undefined ||
+          eye.vaUncorrectedLogMar !== undefined ||
+          eye.vaCorrectedLogMar !== undefined ||
+          eye.vaHabitualLogMar !== undefined ||
+          eye.cupToDisc !== undefined ||
+          eye.vfMdDb !== undefined ||
+          eye.vfPsdDb !== undefined ||
+          eye.rnflAvgUm !== undefined ||
+          eye.refraction !== undefined),
+    );
+  const needsOdBs =
+    spec.pachymetryOdUm !== undefined || (spec.visits ?? []).some((v) => eyeHasAny(v.od));
+  const needsOsBs =
+    spec.pachymetryOsUm !== undefined || (spec.visits ?? []).some((v) => eyeHasAny(v.os));
+
+  let bsOdIdx: number | undefined;
+  let bsOsIdx: number | undefined;
+  if (needsOdBs) {
+    bsOdIdx = push({
+      resourceType: "BodyStructure",
+      id: String(entry.length),
+      meta: { profile: [EYE_EXAM_PROFILES.bodyStructure] },
+      location: {
+        coding: [{ system: "http://snomed.info/sct", code: "244486005", display: "Entire eye" }],
+      },
+      locationQualifier: [
+        { coding: [{ system: "http://snomed.info/sct", code: "24028007", display: "Right" }] },
+      ],
+      patient: { reference: "resource:0" },
+    });
+  }
+  if (needsOsBs) {
+    bsOsIdx = push({
+      resourceType: "BodyStructure",
+      id: String(entry.length),
+      meta: { profile: [EYE_EXAM_PROFILES.bodyStructure] },
+      location: {
+        coding: [{ system: "http://snomed.info/sct", code: "244486005", display: "Entire eye" }],
+      },
+      locationQualifier: [
+        { coding: [{ system: "http://snomed.info/sct", code: "7771000", display: "Left" }] },
+      ],
+      patient: { reference: "resource:0" },
+    });
+  }
+
   // 4. Condition
   if (spec.glaucomaDiagnosis) {
-    const d =
+    const base =
       typeof spec.glaucomaDiagnosis !== "string"
         ? {
             clinical: true,
@@ -456,6 +522,10 @@ export function buildEyeExamBundle(spec: TestEyeExamSpec): Shc2EyeExamBundle {
             code: spec.glaucomaDiagnosis,
           }
         : DX_TO_FHIR[spec.glaucomaDiagnosis];
+    const d =
+      spec.dxUnconfirmed && base.clinical && base.verCode === "confirmed"
+        ? { ...base, verCode: "unconfirmed", verDisplay: "Unconfirmed" }
+        : base;
     const cond: Record<string, any> = {
       resourceType: "Condition",
       id: String(entry.length),
@@ -578,7 +648,22 @@ export function buildEyeExamBundle(spec: TestEyeExamSpec): Shc2EyeExamBundle {
     };
     if (eff) o.effectiveDateTime = eff;
     if (perfIdx !== undefined) o.performer = [{ reference: `resource:${perfIdx}` }];
-    if (isOd !== null) o.bodySite = isOd ? BODY_SITE_OD : BODY_SITE_OS;
+    if (isOd !== null) {
+      const bsIdx = isOd ? bsOdIdx : bsOsIdx;
+      const baseSite = isOd ? BODY_SITE_OD : BODY_SITE_OS;
+      o.bodySite =
+        bsIdx !== undefined
+          ? {
+              extension: [
+                {
+                  url: "http://hl7.org/fhir/StructureDefinition/bodySite",
+                  valueReference: { reference: `resource:${bsIdx}` },
+                },
+              ],
+              coding: baseSite.coding,
+            }
+          : baseSite;
+    }
     return o;
   };
 
@@ -742,6 +827,38 @@ export function buildEyeExamBundle(spec: TestEyeExamSpec): Shc2EyeExamBundle {
         ];
         push(o);
       }
+      if (eye.vaHabitualLogMar !== undefined) {
+        const h = Math.round(eye.vaHabitualLogMar * 100);
+        const o = makeObs(
+          EYE_EXAM_PROFILES.vaObs,
+          {
+            coding: [
+              {
+                system: "http://snomed.info/sct",
+                code: "397536007",
+                display: "Corrected visual acuity",
+              },
+            ],
+            text: "Visual acuity habitual corrected (LogMAR)",
+          },
+          isOd,
+          v.effectiveDateTime,
+        );
+        o.valueQuantity = {
+          value: normDec(eye.vaHabitualLogMar, 2),
+          unit: "LogMAR",
+          system: "http://unitsofmeasure.org",
+          code: "{LogMAR}",
+        };
+        attachNote(o);
+        o.component = [
+          {
+            code: { text: "Snellen equivalent (derived)" },
+            valueString: snellenFromLogMarHundredths(h),
+          },
+        ];
+        push(o);
+      }
       if (eye.cupToDisc !== undefined) {
         const o = makeObs(
           EYE_EXAM_PROFILES.cupDiscObs,
@@ -838,6 +955,83 @@ export function buildEyeExamBundle(spec: TestEyeExamSpec): Shc2EyeExamBundle {
           code: "um",
         };
         attachNote(o);
+        push(o);
+      }
+      if (eye.refraction !== undefined) {
+        const o = makeObs(
+          EYE_EXAM_PROFILES.refractionObs,
+          {
+            coding: [
+              {
+                system: "http://snomed.info/sct",
+                code: "251794006",
+                display: "Clinical refraction",
+              },
+            ],
+          },
+          isOd,
+          v.effectiveDateTime,
+        );
+        attachNote(o);
+        const comps: Record<string, any>[] = [];
+        if (eye.refraction.sphere !== undefined) {
+          comps.push({
+            code: {
+              coding: [
+                {
+                  system: "http://snomed.info/sct",
+                  code: "251795007",
+                  display: "Spherical lens power",
+                },
+              ],
+            },
+            valueQuantity: {
+              value: normDec(eye.refraction.sphere, 2),
+              unit: "D",
+              system: "http://unitsofmeasure.org",
+              code: "[diop]",
+            },
+          });
+        }
+        if (eye.refraction.cylinder !== undefined) {
+          comps.push({
+            code: {
+              coding: [
+                {
+                  system: "http://snomed.info/sct",
+                  code: "251797004",
+                  display: "Cylindrical lens power",
+                },
+              ],
+            },
+            valueQuantity: {
+              value: normDec(eye.refraction.cylinder, 2),
+              unit: "D",
+              system: "http://unitsofmeasure.org",
+              code: "[diop]",
+            },
+          });
+        }
+        if (eye.refraction.axis !== undefined) {
+          comps.push({
+            code: {
+              coding: [
+                {
+                  system: "http://snomed.info/sct",
+                  code: "251799001",
+                  display: "Axis of cylinder",
+                },
+              ],
+            },
+            valueQuantity: {
+              value: eye.refraction.axis,
+              unit: "deg",
+              system: "http://unitsofmeasure.org",
+              code: "deg",
+            },
+          });
+        }
+        o.component = comps;
         push(o);
       }
     };

@@ -1,7 +1,8 @@
-// Closed FHIR R4 resource profiles for `adi-polst` (aligned with PACIO ADI 1.0.0 & National POLST).
+// Closed FHIR R4 resource profiles for `adi-polst` derived directly from
+// HL7 PACIO ADI 2.0.0-ballot (`hl7.fhir.us.pacio-adi#2.0.0-ballot`) & US Core 8.0.0.
 
 // ---------------------------------------------------------------------------
-// Composition
+// Composition (with native PACIO 2.0 adi-document-revoke-status extension)
 // ---------------------------------------------------------------------------
 RuleSet: CloseAdiSection(secSlice)
 * section[{secSlice}].extension 0..0
@@ -22,8 +23,12 @@ Profile: Shc2AdiPolstComposition
 Parent: Composition
 Id: shc2-adi-polst-composition
 Title: "SHC2 ADI/POLST Closed Composition"
-Description: "Closed FHIR R4 Composition profile for Advance Directives & Portable Medical Orders (POLST)."
-* insert CloseDomainResource
+Description: "Closed FHIR R4 Composition profile for PACIO ADI 2.0 PACP & Portable Medical Orders (POLST/PMO), including native adi-document-revoke-status safety extension."
+* insert CloseDomainResourceAllowExt
+* extension ^slicing.discriminator.type = #value
+* extension ^slicing.discriminator.path = "url"
+* extension ^slicing.rules = #closed
+* extension contains $PACIO-DocumentRevokeStatus named documentRevokeStatus 0..1
 * identifier 0..0
 * status = #final (exactly)
 * type 1..1
@@ -68,7 +73,7 @@ Description: "Closed FHIR R4 Composition profile for Advance Directives & Portab
 
 * insert CloseAdiSection(orders)
 * section[orders].code = $LOINC#93037-0
-* section[orders].entry 2..7
+* section[orders].entry 1..7
 * section[orders].entry only Reference(Shc2AdiPolstOrder)
 * insert CloseReferenceOnly(section[orders].entry)
 
@@ -91,15 +96,21 @@ Description: "Closed FHIR R4 Composition profile for Advance Directives & Portab
 * insert CloseReferenceOnly(section[authority].entry)
 
 // ---------------------------------------------------------------------------
-// Patient
+// Patient (derived from US Core 8.0.0 Patient)
 // ---------------------------------------------------------------------------
 Profile: Shc2AdiPolstPatient
-Parent: Patient
+Parent: $USCORE-Patient
 Id: shc2-adi-polst-patient
 Title: "SHC2 ADI/POLST Closed Patient"
-Description: "Closed FHIR R4 Patient profile carrying family/given name, birthDate, optional gender, and optional city/state address text."
+Description: "Closed derivative of US Core 8.0.0 Patient carrying required identifier, family/given name, birthDate, optional gender, and optional city/state address text."
+* extension[race] 0..0
+* extension[ethnicity] 0..0
+* extension[tribalAffiliation] 0..0
+* extension[sex] 0..0
+* extension[interpreterRequired] 0..0
 * insert CloseDomainResource
-* identifier 0..0
+* identifier 1..1
+* identifier only Shc2AdiPolstIdentifier
 * active 0..0
 * name 1..1
 * name.extension 0..0
@@ -139,26 +150,26 @@ Description: "Closed FHIR R4 Patient profile carrying family/given name, birthDa
 * link 0..0
 
 // ---------------------------------------------------------------------------
-// RelatedPerson (Healthcare Proxy / Agent)
+// RelatedPerson (Healthcare Proxy / Agent — derived from PACIO ADI-HealthcareAgentParticipant)
 // ---------------------------------------------------------------------------
 Invariant: shc2-adi-proxy-hpowatt
 Description: "Healthcare proxy RelatedPerson.relationship[0] must include v3-RoleCode#HPOWATT and priority/scope text"
 Severity: #error
 Expression: "relationship.first().coding.where(system = 'http://terminology.hl7.org/CodeSystem/v3-RoleCode' and code = 'HPOWATT').exists() and relationship.first().text.exists()"
 
-Invariant: shc2-adi-proxy-phone
-Description: "Healthcare proxy must include at least one phone telecom entry"
+Invariant: shc2-adi-proxy-contact
+Description: "Healthcare proxy must include at least one phone or email telecom entry"
 Severity: #error
-Expression: "telecom.where(system = 'phone').exists()"
+Expression: "telecom.where(system = 'phone' or system = 'email').exists()"
 
 Profile: Shc2AdiPolstProxy
-Parent: RelatedPerson
+Parent: $PACIO-HealthcareAgentParticipant
 Id: shc2-adi-polst-proxy
 Title: "SHC2 ADI/POLST Closed Healthcare Proxy"
-Description: "Closed FHIR R4 RelatedPerson profile for prioritized healthcare agents (v3-RoleCode#HPOWATT)."
-* insert CloseDomainResource
+Description: "Closed derivative of PACIO ADI-HealthcareAgentParticipant supporting prioritized healthcare agents (v3-RoleCode#HPOWATT) with phone and/or email contact (Rule A)."
+* insert CloseDomainResourceGeneratedText
 * obeys shc2-adi-proxy-hpowatt
-* obeys shc2-adi-proxy-phone
+* obeys shc2-adi-proxy-contact
 * identifier 0..0
 * active 1..1
 * active = true (exactly)
@@ -256,7 +267,7 @@ Description: "Closed FHIR R4 Consent profile for Advance Directives & POLST lega
 * provision.provision 0..0
 
 // ---------------------------------------------------------------------------
-// ServiceRequest (Portable Medical Orders / POLST)
+// ServiceRequest (Portable Medical Orders / POLST — derived from US Core 8.0.0 ServiceRequest)
 // ---------------------------------------------------------------------------
 Invariant: shc2-adi-order-polst-cat
 Description: "POLST ServiceRequest.category[0] must include LOINC#93037-0"
@@ -267,7 +278,7 @@ Profile: Shc2AdiPolstOrder
 Parent: ServiceRequest
 Id: shc2-adi-polst-order
 Title: "SHC2 ADI/POLST Closed Portable Medical Order"
-Description: "Closed FHIR R4 ServiceRequest profile for National POLST portable medical orders (CPR, initial treatment, intubation, nutrition, IV fluids, antibiotics, hospital transfer)."
+Description: "Closed FHIR R4 ServiceRequest profile aligned with PACIO ADI 2.0 PMO & National POLST orders (CPR, initial treatment, intubation, nutrition, IV fluids, antibiotics, hospital transfer)."
 * insert CloseDomainResource
 * obeys shc2-adi-order-polst-cat
 * identifier 0..0
@@ -277,7 +288,7 @@ Description: "Closed FHIR R4 ServiceRequest profile for National POLST portable 
 * replaces 0..0
 * requisition 0..0
 * status = #active (exactly)
-* intent = #order (exactly)
+* intent from Shc2AdiPolstOrderIntentVS (required)
 * category 1..1
 * category only Shc2AdiPolstCodeableConcept
 * priority 0..0
@@ -313,21 +324,30 @@ Description: "Closed FHIR R4 ServiceRequest profile for National POLST portable 
 * relevantHistory 0..0
 
 // ---------------------------------------------------------------------------
-// Observation (Care Experience Preferences)
+// Observation (Care Experience Preferences — derived from PACIO ADI-CareExperiencePreference)
 // ---------------------------------------------------------------------------
+Invariant: shc2-adi-pref-cat-loinc
+Description: "Care preference Observation.category must include LOINC#81337-8"
+Severity: #error
+Expression: "category.coding.where(system = 'http://loinc.org' and code = '81337-8').exists()"
+
 Profile: Shc2AdiPolstPreferenceObservation
-Parent: Observation
+Parent: $PACIO-CareExperiencePreference
 Id: shc2-adi-polst-preference-observation
 Title: "SHC2 ADI/POLST Closed Care Preference Observation"
-Description: "Closed FHIR R4 Observation profile for organ donation (75781-5), autopsy (75782-3), preferred location (75780-7), and religious/cultural beliefs (81364-2)."
-* insert CloseDomainResource
+Description: "Closed derivative of PACIO ADI-CareExperiencePreference for organ donation (75781-5), autopsy (75782-3), preferred location (75780-7), and religious/cultural beliefs (81364-2), with native adi-enclosedPrecondition-extension."
+* insert CloseDomainResourceGeneratedTextAllowExt
+* obeys shc2-adi-pref-cat-loinc
+* extension ^slicing.rules = #closed
+* extension[EnclosedPreconditionExtension] 0..1
+* extension[EnclosedPreconditionExtension].value[x] only Shc2AdiPolstCodeableConcept
 * identifier 0..0
 * basedOn 0..0
 * partOf 0..0
 * status = #final (exactly)
 * category 1..1
-* category only Shc2AdiPolstCodeableConcept
-* category = $LOINC#81337-8
+* category[type] 1..1
+* category[type] only Shc2AdiPolstCodeableConcept
 * code 1..1
 * code only Shc2AdiPolstCodeableConcept
 * code from Shc2AdiPolstPrefObsCodeVS (required)
@@ -357,23 +377,26 @@ Description: "Closed FHIR R4 Observation profile for organ donation (75781-5), a
 * component 0..0
 
 // ---------------------------------------------------------------------------
-// Goal (Patient-Expressed "What Matters Most")
+// Goal (Patient-Expressed "What Matters Most" — derived from PACIO ADI-PersonalGoal)
 // ---------------------------------------------------------------------------
 Profile: Shc2AdiPolstGoal
-Parent: Goal
+Parent: $PACIO-PersonalGoal
 Id: shc2-adi-polst-goal
 Title: "SHC2 ADI/POLST Closed Personal Goal"
-Description: "Closed FHIR R4 Goal profile for patient-expressed values and 'What Matters Most' statements (LOINC#87528-6)."
-* insert CloseDomainResource
+Description: "Closed derivative of PACIO ADI-PersonalGoal for patient-expressed values and 'What Matters Most' statements (LOINC#87528-6), supporting full non-error Goal.lifecycleStatus enum (Rule B) and optional adi-enclosedPrecondition-extension."
+* insert CloseDomainResourceGeneratedText
 * identifier 0..0
-* lifecycleStatus = #active (exactly)
+* lifecycleStatus from Shc2AdiPolstGoalLifecycleStatusVS (required)
 * achievementStatus 0..0
 * category 1..1
-* category only Shc2AdiPolstCodeableConcept
-* category = $LOINC#87528-6
+* category[type] 1..1
+* category[type] only Shc2AdiPolstCodeableConcept
+* category[type] = $LOINC#87528-6
 * priority 0..0
 * description 1..1
-* description only Shc2AdiPolstCodeableConcept
+* description.extension ^slicing.rules = #closed
+* description.extension[EnclosedPreconditionExtension] 0..1
+* description.extension[EnclosedPreconditionExtension].value[x] only Shc2AdiPolstCodeableConcept
 * description.coding 0..0
 * description.text 1..1
 * description.text ^maxLength = 280

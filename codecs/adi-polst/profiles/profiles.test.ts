@@ -18,7 +18,7 @@ const wasmBytes = new Uint8Array(readFileSync(join(CODEC_DIR, "adi-polst.wasm"))
 const wasmMod = await WebAssembly.compile(wasmBytes);
 
 describe("codecs/adi-polst/profiles fast CI conformance suite (no Java/SUSHI required)", () => {
-  test("profiles.json manifest and all 22 compiled StructureDefinition/ValueSet artifacts are valid with matching canonical URLs", () => {
+  test("profiles.json manifest and all 24 compiled StructureDefinition/ValueSet artifacts are valid with matching canonical URLs", () => {
     const manifestPath = join(HERE, "profiles.json");
     expect(existsSync(manifestPath)).toBe(true);
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
@@ -37,7 +37,7 @@ describe("codecs/adi-polst/profiles fast CI conformance suite (no Java/SUSHI req
 
     expect(manifest.codec).toBe("adi-polst");
     expect(manifest.fhirVersion).toBe("4.0.1");
-    expect(manifest.baseIg).toBe("hl7.fhir.us.pacio-adi#1.0.0");
+    expect(manifest.baseIg).toBe("hl7.fhir.us.pacio-adi#2.0.0-ballot");
     expect(manifest.closedBundleProfile).toBe(SHC2_ADI_POLST_BUNDLE_PROFILE);
     expect(manifest.expectedBundleType).toBe("document");
     expect(manifest.directFhirInput).toBe(true);
@@ -45,7 +45,7 @@ describe("codecs/adi-polst/profiles fast CI conformance suite (no Java/SUSHI req
     const files = readdirSync(RESOURCES_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
-    expect(files.length).toBe(22);
+    expect(files.length).toBe(24);
 
     let sdCount = 0;
     let vsCount = 0;
@@ -73,7 +73,7 @@ describe("codecs/adi-polst/profiles fast CI conformance suite (no Java/SUSHI req
     }
 
     expect(sdCount).toBe(15);
-    expect(vsCount).toBe(7);
+    expect(vsCount).toBe(9);
     expect(foundClosedBundleProfile).toBe(true);
   });
 
@@ -81,7 +81,7 @@ describe("codecs/adi-polst/profiles fast CI conformance suite (no Java/SUSHI req
     const posFiles = readdirSync(POS_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
-    expect(posFiles.length).toBe(3);
+    expect(posFiles.length).toBe(4);
 
     for (const file of posFiles) {
       const bundle = JSON.parse(readFileSync(join(POS_DIR, file), "utf8"));

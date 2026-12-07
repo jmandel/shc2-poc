@@ -6,7 +6,7 @@
   "name": "Shc2AdiPolstComposition",
   "title": "SHC2 ADI/POLST Closed Composition",
   "status": "draft",
-  "description": "Closed FHIR R4 Composition profile for Advance Directives & Portable Medical Orders (POLST).",
+  "description": "Closed FHIR R4 Composition profile for PACIO ADI 2.0 PACP & Portable Medical Orders (POLST/PMO), including native adi-document-revoke-status safety extension.",
   "fhirVersion": "4.0.1",
   "kind": "resource",
   "abstract": false,
@@ -63,7 +63,30 @@
       {
         "id": "Composition.extension",
         "path": "Composition.extension",
-        "max": "0"
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "url"
+            }
+          ],
+          "rules": "closed"
+        }
+      },
+      {
+        "id": "Composition.extension:documentRevokeStatus",
+        "path": "Composition.extension",
+        "sliceName": "documentRevokeStatus",
+        "min": 0,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-document-revoke-status"
+            ]
+          }
+        ]
       },
       {
         "id": "Composition.modifierExtension",
@@ -375,7 +398,7 @@
       {
         "id": "Composition.section:orders.entry",
         "path": "Composition.section.entry",
-        "min": 2,
+        "min": 1,
         "max": "7",
         "type": [
           {

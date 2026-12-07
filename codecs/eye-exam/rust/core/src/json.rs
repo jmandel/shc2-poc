@@ -29,6 +29,7 @@ const US_NPI: &str = "http://hl7.org/fhir/sid/us-npi";
 const EYE_CS: &str = "https://lab.smarthealth.cards/CodeSystem/eye-exam";
 const EXT_RX_EXPIRATION_STR: &str =
     "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration";
+const EXT_BODY_SITE_STR: &str = "http://hl7.org/fhir/StructureDefinition/bodySite";
 const PRODUCT_SYSTEM_STR: &str =
     "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct";
 
@@ -319,22 +320,91 @@ fn check_ref_to_patient(
     Ok(())
 }
 
-fn parse_eye_body_site(doc: &JsonDoc, node: NodeId) -> R<bool> {
-    let cc = validate_closed_cc(doc, node)?;
-    if cc.text.is_some() || cc.coding_len() != 1 {
+fn parse_body_structure(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    node: NodeId,
+    pat_entry_idx: usize,
+) -> R<bool> {
+    check_domain_resource_closed(
+        doc,
+        node,
+        &["location", "locationQualifier", "patient"],
+        false,
+    )?;
+    check_meta_no_tag(doc, node)?;
+    let loc = doc.get(node, "location").ok_or(malformed("BodyStructure.location is required"))?;
+    check_single_coding_cc(doc, loc, SNOMED, "244486005")?;
+
+    let quals = doc
+        .get_array(node, "locationQualifier")
+        .ok_or(malformed("BodyStructure.locationQualifier is required"))?;
+    if quals.len() != 1 {
+        return Err(malformed("BodyStructure.locationQualifier must have 1 entry"));
+    }
+    let qcc = validate_closed_cc(doc, at(quals, 0))?;
+    if qcc.text.is_some() || qcc.coding_len() != 1 {
+        return Err(malformed("BodyStructure.locationQualifier must have 1 coding without text"));
+    }
+    let qc0 = qcc.coding(doc, 0).ok_or(malformed("missing locationQualifier coding"))?;
+    if qc0.system != Some(SNOMED) {
+        return Err(malformed("BodyStructure.locationQualifier must use SNOMED CT"));
+    }
+    let is_od = match qc0.code {
+        Some("24028007") => true,  // Right (OD)
+        Some("7771000") => false,  // Left (OS)
+        _ => return Err(malformed("BodyStructure.locationQualifier must be SNOMED 24028007 (Right) or 7771000 (Left)")),
+    };
+
+    let pat = doc.get(node, "patient").ok_or(malformed("BodyStructure.patient is required"))?;
+    check_ref_to_patient(doc, bundle, pat, pat_entry_idx)?;
+    Ok(is_od)
+}
+
+fn parse_eye_body_site(
+    doc: &JsonDoc,
+    bundle: &ParsedBundle,
+    node: NodeId,
+    bs_od_entry_idx: Option<usize>,
+    bs_os_entry_idx: Option<usize>,
+) -> R<bool> {
+    check_keys(doc, node, &["extension", "coding"])?;
+    let codings = doc.get_array(node, "coding").ok_or(malformed("bodySite.coding is required"))?;
+    if codings.len() != 1 {
         return Err(malformed("bodySite must carry exactly one SNOMED eye coding"));
     }
-    let Some(c0) = cc.coding(doc, 0) else {
-        return Err(malformed("missing bodySite coding"));
-    };
-    if c0.system != Some(SNOMED) {
+    let c0_node = at(codings, 0);
+    check_keys(doc, c0_node, &["system", "code", "display"])?;
+    let sys = doc.get_str(c0_node, "system");
+    let code = doc.get_str(c0_node, "code");
+    if sys != Some(SNOMED) {
         return Err(malformed("bodySite.system must be SNOMED CT"));
     }
-    match c0.code {
-        Some("1290032005") => Ok(true),  // OD
-        Some("1290031003") => Ok(false), // OS
-        _ => Err(malformed("bodySite must be SNOMED 1290032005 (OD) or 1290031003 (OS)")),
+    let is_od = match code {
+        Some("1290032005") => true,  // OD
+        Some("1290031003") => false, // OS
+        _ => return Err(malformed("bodySite must be SNOMED 1290032005 (OD) or 1290031003 (OS)")),
+    };
+
+    let expected_bs = if is_od { bs_od_entry_idx } else { bs_os_entry_idx };
+    if let Some(ext_node) = doc.get(node, "extension") {
+        let exts = doc.as_array(ext_node).ok_or(malformed("bodySite.extension must be array"))?;
+        if exts.len() != 1 {
+            return Err(malformed("bodySite.extension must have 1 entry"));
+        }
+        let e0 = at(exts, 0);
+        check_keys(doc, e0, &["url", "valueReference"])?;
+        if doc.get_str(e0, "url") != Some(EXT_BODY_SITE_STR) {
+            return Err(malformed("unexpected extension URL on bodySite"));
+        }
+        let vref = doc.get(e0, "valueReference").ok_or(malformed("bodySite extension missing valueReference"))?;
+        let r = parse_reference(doc, vref)?;
+        let resolved = bundle.resolve_ref(doc, r).ok_or(malformed("dangling bodySite BodyStructure reference"))?;
+        if expected_bs != Some(resolved) {
+            return Err(malformed("bodySite BodyStructure reference does not match eye laterality"));
+        }
     }
+    Ok(is_od)
 }
 
 fn parse_patient<M: Mem>(doc: &JsonDoc, node: NodeId, m: &mut M, text: &mut Buf) -> R<Patient> {
@@ -514,7 +584,7 @@ fn parse_condition<M: Mem>(
                 return Err(malformed("refuted Condition must omit clinicalStatus (con-3)"));
             }
         }
-        "provisional" | "confirmed" => {
+        "provisional" | "confirmed" | "unconfirmed" => {
             let cn = clin_node.ok_or(malformed("Condition.clinicalStatus is required"))?;
             check_single_coding_cc(doc, cn, COND_CLIN, "active")?;
         }
@@ -525,6 +595,7 @@ fn parse_condition<M: Mem>(
     let code_cc = validate_closed_cc(doc, code_node)?;
 
     baseline.has_dx = true;
+    baseline.dx_unconfirmed = ver_code == "unconfirmed";
     match ver_code {
         "refuted" => {
             if code_cc.coding_len() != 1 {
@@ -763,87 +834,85 @@ fn parse_tonometry_method<M: Mem>(
     eye: &mut EyeMeasurement,
 ) -> R<()> {
     let cc = validate_closed_cc(doc, node)?;
-    if cc.coding_len() > 1 {
-        return Err(malformed("IOP Observation.method supports at most 1 coding"));
+    if cc.coding_len() != 1 {
+        return Err(malformed("IOP Observation.method requires exactly 1 coding (Eyes on FHIR observation-iop)"));
     }
-    if cc.coding_len() == 1 {
-        let c0 = cc.coding(doc, 0).ok_or(malformed("missing coding"))?;
-        if c0.system == Some(SNOMED) {
-            let builtin = match c0.code {
-                Some("389152008")
-                    if cc.text.is_none()
-                        && (c0.display.is_none()
-                            || c0.display == Some("Goldmann applanation tonometry")) =>
-                {
-                    Some(TONO_GOLDMANN)
-                }
-                Some("1286870002")
-                    if (cc.text.is_none() || cc.text == Some("iCare rebound tonometry"))
-                        && (c0.display.is_none() || c0.display == Some("Rebound tonometry")) =>
-                {
-                    Some(TONO_ICARE_REBOUND)
-                }
-                Some("252803002")
-                    if (cc.text.is_none() || cc.text == Some("Tono-Pen applanation tonometry"))
-                        && (c0.display.is_none() || c0.display == Some("Applanation tonometry")) =>
-                {
-                    Some(TONO_TONOPEN)
-                }
-                Some("389150000")
-                    if cc.text.is_none()
-                        && (c0.display.is_none()
-                            || c0.display == Some("Non-contact tonometry")) =>
-                {
-                    Some(TONO_NON_CONTACT_AIR)
-                }
-                Some("252804008")
-                    if cc.text.is_none()
-                        && (c0.display.is_none()
-                            || c0.display == Some("Pneumatic tonometry")) =>
-                {
-                    Some(TONO_PNEUMATONOMETRY)
-                }
-                Some("389151001")
-                    if cc.text.is_none()
-                        && (c0.display.is_none()
-                            || c0.display == Some("Perkins applanation tonometry")) =>
-                {
-                    Some(TONO_PERKINS)
-                }
-                _ => None,
-            };
-            if let Some(mcode) = builtin {
-                eye.method = mcode;
-                return Ok(());
-            }
-            if let Some(code_str) = c0.code {
-                if is_builtin_tonometry_coding(SNOMED.as_bytes(), code_str.as_bytes()) {
-                    return Err(malformed(
-                        "non-canonical display or text on built-in SNOMED tonometry method",
-                    ));
-                }
-            }
+    let c0 = cc.coding(doc, 0).ok_or(malformed("missing coding"))?;
+    if c0.system == Some(EYE_CS) && c0.code == Some("other-tonometry") {
+        if (c0.display.is_none() || c0.display == Some("Other tonometry method"))
+            && (cc.text.is_none() || cc.text == Some("Other tonometry method"))
+        {
+            eye.method = TONO_OTHER;
+            return Ok(());
         }
-        // Custom coded escape: requires both system and code
-        let sys = c0.system.ok_or(malformed("custom tonometry method coding requires system"))?;
-        let code = c0.code.ok_or(malformed("custom tonometry method coding requires code"))?;
-        eye.method = TONO_CUSTOM;
-        eye.method_system = push_checked_text(m, text, sys, MAX_METHOD_SYSTEM_LEN)?;
-        eye.method_code = push_checked_text(m, text, code, MAX_METHOD_CODE_LEN)?;
-        if let Some(disp) = c0.display {
-            eye.method_display = push_checked_text(m, text, disp, MAX_METHOD_DISPLAY_LEN)?;
-        }
-        if let Some(t) = cc.text {
-            eye.method_text = push_checked_text(m, text, t, MAX_METHOD_TEXT_LEN)?;
-        }
-        return Ok(());
+        return Err(malformed("non-canonical display or text on built-in other-tonometry method"));
     }
-    // Text-only method
-    let t = cc.text.ok_or(malformed("empty Observation.method"))?;
-    if t.as_bytes() == OTHER_TONOMETRY_TEXT {
-        eye.method = TONO_OTHER;
-    } else {
-        eye.method = TONO_CUSTOM;
+    if c0.system == Some(SNOMED) {
+        let builtin = match c0.code {
+            Some("389152008")
+                if cc.text.is_none()
+                    && (c0.display.is_none()
+                        || c0.display == Some("Goldmann applanation tonometry")) =>
+            {
+                Some(TONO_GOLDMANN)
+            }
+            Some("1286870002")
+                if (cc.text.is_none() || cc.text == Some("iCare rebound tonometry"))
+                    && (c0.display.is_none() || c0.display == Some("Rebound tonometry")) =>
+            {
+                Some(TONO_ICARE_REBOUND)
+            }
+            Some("252803002")
+                if (cc.text.is_none() || cc.text == Some("Tono-Pen applanation tonometry"))
+                    && (c0.display.is_none() || c0.display == Some("Applanation tonometry")) =>
+            {
+                Some(TONO_TONOPEN)
+            }
+            Some("389150000")
+                if cc.text.is_none()
+                    && (c0.display.is_none()
+                        || c0.display == Some("Non-contact tonometry")) =>
+            {
+                Some(TONO_NON_CONTACT_AIR)
+            }
+            Some("252804008")
+                if cc.text.is_none()
+                    && (c0.display.is_none()
+                        || c0.display == Some("Pneumatic tonometry")) =>
+            {
+                Some(TONO_PNEUMATONOMETRY)
+            }
+            Some("389151001")
+                if cc.text.is_none()
+                    && (c0.display.is_none()
+                        || c0.display == Some("Perkins applanation tonometry")) =>
+            {
+                Some(TONO_PERKINS)
+            }
+            _ => None,
+        };
+        if let Some(mcode) = builtin {
+            eye.method = mcode;
+            return Ok(());
+        }
+        if let Some(code_str) = c0.code {
+            if is_builtin_tonometry_coding(SNOMED.as_bytes(), code_str.as_bytes()) {
+                return Err(malformed(
+                    "non-canonical display or text on built-in SNOMED tonometry method",
+                ));
+            }
+        }
+    }
+    // Custom coded escape: requires both system and code
+    let sys = c0.system.ok_or(malformed("custom tonometry method coding requires system"))?;
+    let code = c0.code.ok_or(malformed("custom tonometry method coding requires code"))?;
+    eye.method = TONO_CUSTOM;
+    eye.method_system = push_checked_text(m, text, sys, MAX_METHOD_SYSTEM_LEN)?;
+    eye.method_code = push_checked_text(m, text, code, MAX_METHOD_CODE_LEN)?;
+    if let Some(disp) = c0.display {
+        eye.method_display = push_checked_text(m, text, disp, MAX_METHOD_DISPLAY_LEN)?;
+    }
+    if let Some(t) = cc.text {
         eye.method_text = push_checked_text(m, text, t, MAX_METHOD_TEXT_LEN)?;
     }
     Ok(())
@@ -942,6 +1011,8 @@ fn parse_observation<M: Mem>(
     pat_entry_idx: usize,
     raw_prac_entries: &[usize],
     org_entry_idx: Option<usize>,
+    bs_od_entry_idx: Option<usize>,
+    bs_os_entry_idx: Option<usize>,
     prev_vp_idx: u8,
     m: &mut M,
     text: &mut Buf,
@@ -1086,7 +1157,7 @@ fn parse_observation<M: Mem>(
 
     // All remaining Observations are lateralized exam Observations requiring bodySite
     let bs_node = doc.get(node, "bodySite").ok_or(malformed("exam Observation requires bodySite"))?;
-    let is_od = parse_eye_body_site(doc, bs_node)?;
+    let is_od = parse_eye_body_site(doc, bundle, bs_node, bs_od_entry_idx, bs_os_entry_idx)?;
     record_exam_perf(has_exam_obs, exam_perf, perf)?;
 
     // 2. Pachymetry (LOINC 79825-6 OD / 79826-4 OS)
@@ -1154,6 +1225,106 @@ fn parse_observation<M: Mem>(
         visit.has_os = true;
         &mut visit.os
     };
+
+    // 2b. Clinical Refraction Observation (Eyes on FHIR SNOMED 251794006; component-only, no valueQuantity)
+    if code_cc.coding_len() == 1 && c0.system == Some(SNOMED) && c0.code == Some("251794006") {
+        if code_cc.text.is_some()
+            || doc.get(node, "valueQuantity").is_some()
+            || doc.get(node, "method").is_some()
+        {
+            return Err(malformed("unexpected field on Clinical Refraction Observation"));
+        }
+        if (eye.mask & EYE_HAS_REFRACTION) != 0 {
+            return Err(malformed("duplicate Clinical Refraction for eye in same visit"));
+        }
+        let comp_node = doc
+            .get(node, "component")
+            .ok_or(malformed("Clinical Refraction Observation requires component[]"))?;
+        let comps = doc.as_array(comp_node).ok_or(malformed("refraction component must be array"))?;
+        if comps.is_empty() || comps.len() > 3 {
+            return Err(malformed("refraction component must have 1..=3 entries"));
+        }
+        let mut rmask: u8 = 0;
+        let mut sph_q: i16 = 0;
+        let mut cyl_q: i16 = 0;
+        let mut ax: u8 = 0;
+        for &cn in comps {
+            check_keys(doc, cn, &["code", "valueQuantity"])?;
+            let c_code_node = doc.get(cn, "code").ok_or(malformed("refraction component.code required"))?;
+            let ccc = validate_closed_cc(doc, c_code_node)?;
+            if ccc.text.is_some() || ccc.coding_len() != 1 {
+                return Err(malformed("refraction component.code must have 1 SNOMED coding"));
+            }
+            let cc0 = ccc.coding(doc, 0).ok_or(malformed("missing refraction component coding"))?;
+            if cc0.system != Some(SNOMED) {
+                return Err(malformed("refraction component.code must use SNOMED CT"));
+            }
+            let cvq = doc
+                .get(cn, "valueQuantity")
+                .ok_or(malformed("refraction component.valueQuantity required"))?;
+            match cc0.code {
+                Some("251795007") => {
+                    if (rmask & REF_HAS_SPHERE) != 0 {
+                        return Err(malformed("duplicate refraction sphere component"));
+                    }
+                    sph_q = parse_closed_ucum_qty(
+                        doc,
+                        cvq,
+                        "[diop]",
+                        &["D", "diopter", "diopters"],
+                        2,
+                        100,
+                        25,
+                        SPHERE_Q_MIN as i64,
+                        SPHERE_Q_MAX as i64,
+                    )? as i16;
+                    rmask |= REF_HAS_SPHERE;
+                }
+                Some("251797004") => {
+                    if (rmask & REF_HAS_CYL) != 0 {
+                        return Err(malformed("duplicate refraction cylinder component"));
+                    }
+                    cyl_q = parse_closed_ucum_qty(
+                        doc,
+                        cvq,
+                        "[diop]",
+                        &["D", "diopter", "diopters"],
+                        2,
+                        100,
+                        25,
+                        CYL_Q_MIN as i64,
+                        CYL_Q_MAX as i64,
+                    )? as i16;
+                    rmask |= REF_HAS_CYL;
+                }
+                Some("251799001") => {
+                    if (rmask & REF_HAS_AXIS) != 0 {
+                        return Err(malformed("duplicate refraction axis component"));
+                    }
+                    ax = parse_closed_ucum_qty(
+                        doc,
+                        cvq,
+                        "deg",
+                        &["degree", "degrees", "°"],
+                        0,
+                        1,
+                        1,
+                        AXIS_MIN as i64,
+                        AXIS_MAX as i64,
+                    )? as u8;
+                    rmask |= REF_HAS_AXIS;
+                }
+                _ => return Err(malformed("unsupported refraction component SNOMED code")),
+            }
+        }
+        eye.mask |= EYE_HAS_REFRACTION;
+        eye.ref_mask = rmask;
+        eye.ref_sphere_q = sph_q;
+        eye.ref_cyl_q = cyl_q;
+        eye.ref_axis = ax;
+        put(visits.b, v_idx, visit);
+        return Ok(());
+    }
 
     let vq = doc.get(node, "valueQuantity").ok_or(malformed("visit Observation requires valueQuantity"))?;
 
@@ -1239,6 +1410,31 @@ fn parse_observation<M: Mem>(
             check_snellen_component(doc, node, h, m)?;
             eye.mask |= EYE_HAS_VA_UNCORR;
             eye.va_uncorr = h;
+        }
+        // 4b. Habitual / Corrected Visual Acuity (Eyes on FHIR SNOMED 397536007)
+        (Some(SNOMED), Some("397536007")) => {
+            if let Some(t) = code_cc.text {
+                if t != "Visual acuity habitual corrected (LogMAR)" {
+                    return Err(malformed("unexpected habitual corrected VA code.text"));
+                }
+            }
+            if (eye.mask & EYE_HAS_VA_HABITUAL) != 0 {
+                return Err(malformed("duplicate habitual corrected VA for eye in same visit"));
+            }
+            let h = parse_closed_ucum_qty(
+                doc,
+                vq,
+                "{LogMAR}",
+                &["LogMAR"],
+                2,
+                100,
+                1,
+                VA_LOGMAR_MIN as i64,
+                VA_LOGMAR_MAX as i64,
+            )? as i16;
+            check_snellen_component(doc, node, h, m)?;
+            eye.mask |= EYE_HAS_VA_HABITUAL;
+            eye.va_habitual = h;
         }
         // 5. Best-Corrected Visual Acuity
         (Some(LOINC), Some("79880-1") | Some("79881-9")) => {
@@ -1696,12 +1892,14 @@ pub fn parse_model_json<M: Mem>(m: &mut M, input: &[u8], text: &mut Buf) -> R<Ey
 
     let bundle = parse_bundle_envelope(&doc, m, bundle_node, "collection", false, false)?;
 
-    // Pass 1: Locate Patient, Practitioners, Organization
+    // Pass 1: Locate Patient, Practitioners, Organization, BodyStructures
     let mut pat_entry_idx: Option<usize> = None;
     let mut n_raw_pracs: usize = 0;
     let mut raw_prac_entries = [0usize; MAX_PRACTITIONERS];
     let mut raw_pracs = [Practitioner::default(); MAX_PRACTITIONERS];
     let mut org_entry_idx: Option<usize> = None;
+    let mut bs_od_entry_idx: Option<usize> = None;
+    let mut bs_os_entry_idx: Option<usize> = None;
 
     for e in bundle.entries() {
         let rt = doc.str_from_ref(e.resource_type);
@@ -1729,13 +1927,35 @@ pub fn parse_model_json<M: Mem>(m: &mut M, input: &[u8], text: &mut Buf) -> R<Ey
                 org_entry_idx = Some(e.index as usize);
                 rec.organization = parse_organization(&doc, e.resource, m, text)?;
             }
-            "Condition" | "MedicationStatement" | "Goal" | "Observation" | "VisionPrescription" => {
-            }
+            "BodyStructure"
+            | "Condition"
+            | "MedicationStatement"
+            | "Goal"
+            | "Observation"
+            | "VisionPrescription" => {}
             _ => return Err(malformed("unsupported resourceType in eye-exam Bundle")),
         }
     }
 
     let pat_idx = pat_entry_idx.ok_or(malformed("eye-exam Bundle requires a Patient"))?;
+
+    // Pass 1b: Validate optional Eyes on FHIR BodyStructure OD/OS stubs
+    for e in bundle.entries() {
+        if doc.str_from_ref(e.resource_type) == "BodyStructure" {
+            let is_od = parse_body_structure(&doc, &bundle, e.resource, pat_idx)?;
+            if is_od {
+                if bs_od_entry_idx.is_some() {
+                    return Err(malformed("duplicate right-eye BodyStructure in eye-exam Bundle"));
+                }
+                bs_od_entry_idx = Some(e.index as usize);
+            } else {
+                if bs_os_entry_idx.is_some() {
+                    return Err(malformed("duplicate left-eye BodyStructure in eye-exam Bundle"));
+                }
+                bs_os_entry_idx = Some(e.index as usize);
+            }
+        }
+    }
 
     // Pass 2: Parse clinical resources & collect Observations / VisionPrescriptions / PDs
     let mut visits: Av<Visit> = Av::with_cap(m, 16)?;
@@ -1754,7 +1974,7 @@ pub fn parse_model_json<M: Mem>(m: &mut M, input: &[u8], text: &mut Buf) -> R<Ey
         last_vp_idx = 0xFF;
 
         match rt {
-            "Patient" | "Practitioner" | "Organization" => {}
+            "Patient" | "Practitioner" | "Organization" | "BodyStructure" => {}
             "Condition" => {
                 parse_condition(&doc, &bundle, e.resource, pat_idx, m, text, &mut rec.baseline)?;
             }
@@ -1780,6 +2000,8 @@ pub fn parse_model_json<M: Mem>(m: &mut M, input: &[u8], text: &mut Buf) -> R<Ey
                     pat_idx,
                     prac_entry_slice,
                     org_entry_idx,
+                    bs_od_entry_idx,
+                    bs_os_entry_idx,
                     prev_vp,
                     m,
                     text,
@@ -1857,6 +2079,22 @@ pub fn parse_model_json<M: Mem>(m: &mut M, input: &[u8], text: &mut Buf) -> R<Ey
     // Reject unreferenced / orphan Practitioner entries so nothing is silently dropped
     if rec.npractitioners as usize != n_raw_pracs {
         return Err(malformed("unreferenced Practitioner resource in eye-exam Bundle"));
+    }
+
+    // Reject unreferenced / orphan BodyStructure entries
+    let mut used_od = rec.baseline.has_pachy_od;
+    let mut used_os = rec.baseline.has_pachy_os;
+    for i in 0..visits.n {
+        let v = visits.get(i);
+        if v.has_od {
+            used_od = true;
+        }
+        if v.has_os {
+            used_os = true;
+        }
+    }
+    if (bs_od_entry_idx.is_some() && !used_od) || (bs_os_entry_idx.is_some() && !used_os) {
+        return Err(malformed("unreferenced BodyStructure resource in eye-exam Bundle"));
     }
 
     // Pair Pupillary Distance Observations with VisionPrescriptions:

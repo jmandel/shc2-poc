@@ -14,9 +14,9 @@ Severity: #error
 Expression: "entry.resource.contained.empty()"
 
 Invariant: shc2-eye-bdl-no-ext
-Description: "No modifierExtensions anywhere; only shc2-eye-exam-rx-expiration on VisionPrescription and data-absent-reason on VisionPrescription.prescriber are permitted"
+Description: "No modifierExtensions anywhere; only shc2-eye-exam-rx-expiration on VisionPrescription, data-absent-reason on VisionPrescription.prescriber, and bodySite on Observation.bodySite are permitted"
 Severity: #error
-Expression: "descendants().modifierExtension.empty() and entry.resource.where(($this is VisionPrescription).not()).descendants().extension.empty() and entry.resource.ofType(VisionPrescription).extension.where(url != 'https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration').empty() and entry.resource.ofType(VisionPrescription).prescriber.extension.where(url != 'http://hl7.org/fhir/StructureDefinition/data-absent-reason').empty() and entry.resource.ofType(VisionPrescription).lensSpecification.descendants().extension.empty()"
+Expression: "descendants().modifierExtension.empty() and entry.resource.where(($this is VisionPrescription or $this is Observation).not()).descendants().extension.empty() and entry.resource.ofType(VisionPrescription).extension.where(url != 'https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rx-expiration').empty() and entry.resource.ofType(VisionPrescription).prescriber.extension.where(url != 'http://hl7.org/fhir/StructureDefinition/data-absent-reason').empty() and entry.resource.ofType(VisionPrescription).lensSpecification.descendants().extension.empty() and entry.resource.ofType(Observation).extension.empty() and entry.resource.ofType(Observation).bodySite.extension.where(url != 'http://hl7.org/fhir/StructureDefinition/bodySite').empty() and entry.resource.ofType(Observation).component.descendants().extension.empty()"
 
 Invariant: shc2-eye-bdl-refs-resolve
 Description: "Every internal Reference.reference must resolve to an entry in this Bundle (fullUrl or Type/id)"
@@ -75,20 +75,23 @@ Description: "Strictly closed base FHIR R4 collection Bundle profile for longitu
     patient 1..1 and
     practitioner 0..5 and
     organization 0..1 and
+    bodyStructure 0..2 and
     condition 0..1 and
     medicationStatement 0..1 and
     targetIopGoal 0..2 and
     pachymetryObs 0..2 and
     iopObs 0..128 and
-    vaObs 0..256 and
+    vaObs 0..384 and
     cupDiscObs 0..128 and
     vfObs 0..256 and
     rnflObs 0..128 and
+    refractionObs 0..128 and
     visionPrescription 0..4 and
     pdObs 0..4
 * entry[patient].resource only Shc2EyeExamPatient
 * entry[practitioner].resource only Shc2EyeExamPractitioner
 * entry[organization].resource only Shc2EyeExamOrganization
+* entry[bodyStructure].resource only Shc2EyeExamBodyStructure
 * entry[condition].resource only Shc2EyeExamCondition
 * entry[medicationStatement].resource only Shc2EyeExamMedicationStatement
 * entry[targetIopGoal].resource only Shc2EyeExamTargetIopGoal
@@ -98,5 +101,6 @@ Description: "Strictly closed base FHIR R4 collection Bundle profile for longitu
 * entry[cupDiscObs].resource only Shc2EyeExamCupDiscObs
 * entry[vfObs].resource only Shc2EyeExamVfObs
 * entry[rnflObs].resource only Shc2EyeExamRnflObs
+* entry[refractionObs].resource only Shc2EyeExamRefractionObs
 * entry[visionPrescription].resource only Shc2EyeExamVisionPrescription
 * entry[pdObs].resource only Shc2EyeExamPdObs

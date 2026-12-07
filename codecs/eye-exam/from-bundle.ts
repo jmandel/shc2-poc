@@ -8,6 +8,7 @@ import {
   checkPatientSafetyFields,
   checkResourceNarrative,
   checkResourceSubject,
+  checkSafetyExtensions,
   codeableConceptLabel,
   extractCodeableConcept,
   extractHumanName,
@@ -36,6 +37,8 @@ import {
 } from "../../src/from-bundle.ts";
 import type {
   AdministrativeGender,
+  Shc2EyeExamBodySite,
+  Shc2EyeExamBodyStructure,
   Shc2EyeExamBundle,
   Shc2EyeExamBundleEntry,
   Shc2EyeExamCardContents,
@@ -52,6 +55,7 @@ import type {
   Shc2EyeExamPractitioner,
   Shc2EyeExamPrism,
   Shc2EyeExamPrismBase,
+  Shc2EyeExamRefractionComponent,
   Shc2EyeExamTargetIopGoal,
   Shc2EyeExamVisionPrescription,
 } from "./model.d.ts";
@@ -62,6 +66,7 @@ export const SHC2_EYE_EXAM_BUNDLE_PROFILE =
 const PROF_PATIENT = "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-patient";
 const PROF_PRACTITIONER = "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-practitioner";
 const PROF_ORGANIZATION = "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-organization";
+const PROF_BODY_STRUCTURE = "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-body-structure";
 const PROF_CONDITION = "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-condition";
 const PROF_MED_STMT = "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-medication-statement";
 const PROF_GOAL = "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-target-iop-goal";
@@ -71,6 +76,7 @@ const PROF_VA = "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam
 const PROF_CD = "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-cup-disc-obs";
 const PROF_VF = "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vf-obs";
 const PROF_RNFL = "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-rnfl-obs";
+const PROF_REFRACTION = "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-refraction-obs";
 const PROF_VISION_RX = "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vision-prescription";
 const PROF_PD = "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-pd-obs";
 
@@ -136,11 +142,18 @@ const PACHY_CODES = new Set([PACHY_LOINC_OD, PACHY_LOINC_OS, "422162007"]);
 
 const VA_UNCORR_LOINC_OD = "79882-7";
 const VA_UNCORR_LOINC_OS = "79883-5";
-const VA_UNCORR_SNOMED = new Set(["386708005", "422673001"]);
+const VA_UNCORR_SNOMED = new Set(["386708005", "422673001", "251739003"]);
+
+const VA_HABITUAL_SNOMED = "397536007";
 
 const VA_CORR_LOINC_OD = "79880-1";
 const VA_CORR_LOINC_OS = "79881-9";
 const VA_CORR_SNOMED = new Set(["419775003"]);
+
+const REFRACTION_SNOMED = "251794006";
+const REFRACTION_SPHERE_SNOMED = "251795007";
+const REFRACTION_CYL_SNOMED = "251797004";
+const REFRACTION_AXIS_SNOMED = "251799001";
 
 const CD_LOINC_OD = "71485-7";
 const CD_LOINC_OS = "71484-0";
@@ -532,8 +545,31 @@ function extractEyeLaterality(
 ): { side?: EyeSide; fromBodySite: boolean; bodyStructureEntry?: IndexedBundleEntry; error?: string } {
   const bs = res.bodySite;
   if (isRecord(bs)) {
-    // 1. Direct bodySite.coding
+    // 1. Direct bodySite.coding (plus optional Eyes on FHIR BodyStructure extension)
     if (Array.isArray(bs.coding)) {
+      let extSide: EyeSide | undefined;
+      let bsEntry: IndexedBundleEntry | undefined;
+      if (Array.isArray(bs.extension)) {
+        for (const ext of bs.extension) {
+          if (!isRecord(ext) || ext.url !== EXT_BODY_SITE) continue;
+          const target = refMap.resolve(ext.valueReference, res);
+          if (target && target.resourceType === "BodyStructure") {
+            const bsr = target.resource;
+            if (Array.isArray(bsr.locationQualifier)) {
+              for (const lq of bsr.locationQualifier) {
+                if (hasCoding(lq, OD_SNOMED_CODES)) {
+                  extSide = "OD";
+                  bsEntry = target;
+                } else if (hasCoding(lq, OS_SNOMED_CODES)) {
+                  extSide = "OS";
+                  bsEntry = target;
+                }
+              }
+            }
+            if (target.entryIndex >= 0) usedBodyStructures?.add(target.entryIndex);
+          }
+        }
+      }
       if (strict) {
         if (bs.coding.length !== 1 || bs.text !== undefined) {
           return { fromBodySite: true, error: "bodySite must carry exactly one SNOMED eye coding without text" };
@@ -542,17 +578,23 @@ function extractEyeLaterality(
         if (!isRecord(c0) || c0.system !== SNOMED) {
           return { fromBodySite: true, error: "bodySite.system must be SNOMED CT" };
         }
-        if (c0.code === "1290032005") return { side: "OD", fromBodySite: true };
-        if (c0.code === "1290031003") return { side: "OS", fromBodySite: true };
-        return {
-          fromBodySite: true,
-          error: "bodySite must be SNOMED 1290032005 (OD) or 1290031003 (OS) in closed eye-exam profile",
-        };
+        const codingSide: EyeSide | undefined =
+          c0.code === "1290032005" ? "OD" : c0.code === "1290031003" ? "OS" : undefined;
+        if (!codingSide) {
+          return {
+            fromBodySite: true,
+            error: "bodySite must be SNOMED 1290032005 (OD) or 1290031003 (OS) in closed eye-exam profile",
+          };
+        }
+        if (extSide && extSide !== codingSide) {
+          return { fromBodySite: true, error: "bodySite BodyStructure extension disagrees with bodySite coding" };
+        }
+        return { side: codingSide, fromBodySite: true, bodyStructureEntry: bsEntry };
       }
       for (const c of bs.coding) {
         if (!isRecord(c) || typeof c.code !== "string") continue;
-        if (OD_SNOMED_CODES.has(c.code)) return { side: "OD", fromBodySite: true };
-        if (OS_SNOMED_CODES.has(c.code)) return { side: "OS", fromBodySite: true };
+        if (OD_SNOMED_CODES.has(c.code)) return { side: "OD", fromBodySite: true, bodyStructureEntry: bsEntry };
+        if (OS_SNOMED_CODES.has(c.code)) return { side: "OS", fromBodySite: true, bodyStructureEntry: bsEntry };
       }
     }
 
@@ -604,7 +646,18 @@ function extractEyeLaterality(
   return { fromBodySite: false };
 }
 
-type EyeMetricKind = "pd" | "pachy" | "iop" | "va-uncorr" | "va-corr" | "cd" | "vf-md" | "vf-psd" | "rnfl";
+type EyeMetricKind =
+  | "pd"
+  | "pachy"
+  | "iop"
+  | "va-uncorr"
+  | "va-habitual"
+  | "va-corr"
+  | "cd"
+  | "vf-md"
+  | "vf-psd"
+  | "rnfl"
+  | "refraction";
 
 function classifyObservation(
   res: FhirResource,
@@ -678,6 +731,18 @@ function classifyObservation(
     return { kind: "va-uncorr" };
   }
 
+  // 4b. Visual Acuity — Habitual / Corrected (Eyes on FHIR SNOMED 397536007)
+  if (hasCoding(res.code, [VA_HABITUAL_SNOMED], SNOMED)) {
+    if (
+      strict &&
+      (codings.length !== 1 ||
+        (res.code.text !== undefined && res.code.text !== "Visual acuity habitual corrected (LogMAR)"))
+    ) {
+      return { kind: "va-habitual", error: "Unexpected coding count or text on habitual corrected VA" };
+    }
+    return { kind: "va-habitual" };
+  }
+
   // 5. Visual Acuity — Best Corrected
   if (hasCoding(res.code, [VA_CORR_LOINC_OD], LOINC)) {
     if (strict && (codings.length !== 1 || (res.code.text !== undefined && res.code.text !== "Visual acuity best corrected (LogMAR)"))) {
@@ -740,6 +805,14 @@ function classifyObservation(
       return { kind: "rnfl", error: "OCT RNFL Observation.code must carry single eye-exam coding without text" };
     }
     return { kind: "rnfl" };
+  }
+
+  // 10. Clinical Refraction (Eyes on FHIR SNOMED 251794006)
+  if (hasCoding(res.code, [REFRACTION_SNOMED], SNOMED)) {
+    if (strict && (codings.length !== 1 || res.code.text !== undefined)) {
+      return { kind: "refraction", error: "Clinical Refraction Observation.code must carry single SNOMED 251794006 coding without text" };
+    }
+    return { kind: "refraction" };
   }
 
   return {};
@@ -1141,6 +1214,23 @@ function normalizeTonometryMethod(
   }
   if (cc.coding && cc.coding.length === 1) {
     const c0 = cc.coding[0]!;
+    if (c0.system === EYE_CS && c0.code === "other-tonometry") {
+      const dispOk = !c0.display || c0.display === "Other tonometry method";
+      const textOk = !cc.text || cc.text === "Other tonometry method";
+      if (strict && (!dispOk || !textOk)) {
+        return {
+          ok: false,
+          reason: "Non-canonical display/text on built-in other-tonometry method",
+        };
+      }
+      return {
+        ok: true,
+        method: {
+          coding: [{ system: EYE_CS, code: "other-tonometry", display: "Other tonometry method" }],
+          text: "Other tonometry method",
+        },
+      };
+    }
     if (c0.system === SNOMED && c0.code && c0.code in BUILTIN_TONOMETRY) {
       const bi = BUILTIN_TONOMETRY[c0.code]!;
       const dispOk = !c0.display || c0.display === bi.display;
@@ -1176,10 +1266,16 @@ function normalizeTonometryMethod(
       },
     };
   }
-  if (cc.text) {
-    return { ok: true, method: { text: cc.text } };
+  if (!strict && cc.text) {
+    return {
+      ok: true,
+      method: {
+        coding: [{ system: EYE_CS, code: "other-tonometry", display: "Other tonometry method" }],
+        text: "Other tonometry method",
+      },
+    };
   }
-  return { ok: false, reason: "IOP Observation.method has neither coding nor text" };
+  return { ok: false, reason: "IOP Observation.method requires 1 coding (Eyes on FHIR observation-iop)" };
 }
 
 function normalizeDurationUnit(
@@ -1205,6 +1301,7 @@ const STRICT_ALLOWED_KEYS: Record<string, ReadonlySet<string>> = {
   Patient: new Set(["resourceType", "id", "meta", "name", "gender", "birthDate"]),
   Practitioner: new Set(["resourceType", "id", "meta", "identifier", "name", "telecom"]),
   Organization: new Set(["resourceType", "id", "meta", "name", "telecom"]),
+  BodyStructure: new Set(["resourceType", "id", "meta", "location", "locationQualifier", "patient"]),
   Condition: new Set([
     "resourceType",
     "id",
@@ -1283,6 +1380,23 @@ function isAllowedDarUnknownExt(val: unknown): boolean {
     e0.valueCode === "unknown" &&
     Object.keys(e0).every((k) => k === "url" || k === "valueCode")
   );
+}
+
+function isAllowedBodySiteExt(val: unknown, refMap: BundleRefMap): boolean {
+  if (!Array.isArray(val) || val.length !== 1) return false;
+  const e0 = val[0];
+  if (
+    !isRecord(e0) ||
+    e0.url !== EXT_BODY_SITE ||
+    !isRecord(e0.valueReference) ||
+    typeof e0.valueReference.reference !== "string" ||
+    !Object.keys(e0).every((k) => k === "url" || k === "valueReference") ||
+    !Object.keys(e0.valueReference).every((k) => k === "reference")
+  ) {
+    return false;
+  }
+  const target = refMap.resolve(e0.valueReference);
+  return Boolean(target && target.resourceType === "BodyStructure" && target.entryIndex >= 0);
 }
 
 function auditStrictClosedProfile(
@@ -1406,7 +1520,11 @@ function auditStrictClosedProfile(
           resourceType === "VisionPrescription" &&
           childPath === "prescriber.extension" &&
           isAllowedDarUnknownExt(v);
-        if (!isRxExp && !isDar) {
+        const isBodySite =
+          resourceType === "Observation" &&
+          childPath === "bodySite.extension" &&
+          isAllowedBodySiteExt(v, refMap);
+        if (!isRxExp && !isDar && !isBodySite) {
           clinicalUnmapped.push({
             entryIndex,
             resourceType,
@@ -1580,15 +1698,23 @@ export function canProject(bundle: unknown): number {
   return eyeSignals >= otherClinical ? 80 : 65;
 }
 
+interface EyeRefractionData {
+  sphereQ?: number;
+  cylQ?: number;
+  axis?: number;
+}
+
 interface EyeData {
   iopTenths?: number;
   iopMethod?: Shc2EyeExamCodeableConcept;
   vaUncorrH?: number;
+  vaHabitualH?: number;
   vaCorrH?: number;
   cdTenths?: number;
   vfMdTenths?: number;
   vfPsdTenths?: number;
   rnflUm?: number;
+  refraction?: EyeRefractionData;
 }
 
 interface VisitBucket {
@@ -1625,6 +1751,9 @@ export function fromBundle(
   if (!isFhirBundle(bundle)) {
     throw new Error("Input is not a FHIR Bundle");
   }
+
+  // Stage 1 fail-closed safety gate: reject any unrepresented modifierExtension or safety-critical extension.
+  checkSafetyExtensions(bundle, { codecName: "eye-exam" });
 
   const strict = opts?.strict === true || (opts?.strict !== false && declaresClosedEyeProfile(bundle));
   const refMap = buildBundleRefMap(bundle);
@@ -1851,13 +1980,18 @@ export function fromBundle(
         : undefined;
     const verCode = typeof verCoding?.code === "string" ? verCoding.code : undefined;
 
-    if (verCode !== "confirmed" && verCode !== "provisional" && verCode !== "refuted") {
+    if (
+      verCode !== "confirmed" &&
+      verCode !== "provisional" &&
+      verCode !== "unconfirmed" &&
+      verCode !== "refuted"
+    ) {
       skippedEntries.add(e.entryIndex);
       clinicalUnmapped.push({
         entryIndex: e.entryIndex,
         resourceType: "Condition",
         path: "verificationStatus",
-        reason: `Condition.verificationStatus is "${verCode ?? "missing"}" (eye-exam only supports confirmed, provisional, or refuted without altering clinical certainty); excluded`,
+        reason: `Condition.verificationStatus is "${verCode ?? "missing"}" (eye-exam only supports confirmed, provisional, unconfirmed, or refuted without altering clinical certainty); excluded`,
         summary: summarizeResource(res),
       });
       continue;
@@ -1950,14 +2084,14 @@ export function fromBundle(
         code: { coding: [{ system: SNOMED, code: "833278008", display: "Glaucoma suspect" }] },
       };
     } else {
-      // confirmed
+      // confirmed or unconfirmed (Rule B: preserves real unconfirmed status without altering clinical certainty)
       if (clinCode !== "active") {
         skippedEntries.add(e.entryIndex);
         clinicalUnmapped.push({
           entryIndex: e.entryIndex,
           resourceType: "Condition",
           path: "clinicalStatus",
-          reason: `Confirmed Condition has clinicalStatus "${clinCode ?? "missing"}" (eye-exam requires active); excluded`,
+          reason: `${verCode === "unconfirmed" ? "Unconfirmed" : "Confirmed"} Condition has clinicalStatus "${clinCode ?? "missing"}" (eye-exam requires active); excluded`,
           summary: summarizeResource(res),
         });
         continue;
@@ -1986,7 +2120,15 @@ export function fromBundle(
       }
       conditionOut = {
         clinicalStatus: { coding: [{ system: COND_CLIN, code: "active", display: "Active" }] },
-        verificationStatus: { coding: [{ system: COND_VER, code: "confirmed", display: "Confirmed" }] },
+        verificationStatus: {
+          coding: [
+            {
+              system: COND_VER,
+              code: verCode,
+              display: verCode === "unconfirmed" ? "Unconfirmed" : "Confirmed",
+            },
+          ],
+        },
         code: canonicalCode,
       };
     }
@@ -3376,14 +3518,19 @@ export function fromBundle(
       }
       eyeData.iopTenths = q.steps;
       mappedThisObs = true;
-    } else if (cls.kind === "va-uncorr" || cls.kind === "va-corr") {
+    } else if (cls.kind === "va-uncorr" || cls.kind === "va-habitual" || cls.kind === "va-corr") {
       const isUncorr = cls.kind === "va-uncorr";
-      if ((isUncorr && eyeData.vaUncorrH !== undefined) || (!isUncorr && eyeData.vaCorrH !== undefined)) {
+      const isHabitual = cls.kind === "va-habitual";
+      if (
+        (isUncorr && eyeData.vaUncorrH !== undefined) ||
+        (isHabitual && eyeData.vaHabitualH !== undefined) ||
+        (!isUncorr && !isHabitual && eyeData.vaCorrH !== undefined)
+      ) {
         skippedEntries.add(e.entryIndex);
         clinicalUnmapped.push({
           entryIndex: e.entryIndex,
           resourceType: "Observation",
-          reason: `Duplicate ${side} ${isUncorr ? "uncorrected" : "best-corrected"} VA at visit ${vKey}; excluded`,
+          reason: `Duplicate ${side} ${isUncorr ? "uncorrected" : isHabitual ? "habitual corrected" : "best-corrected"} VA at visit ${vKey}; excluded`,
           summary: summarizeResource(res),
         });
         continue;
@@ -3447,6 +3594,7 @@ export function fromBundle(
         }
       }
       if (isUncorr) eyeData.vaUncorrH = q.steps;
+      else if (isHabitual) eyeData.vaHabitualH = q.steps;
       else eyeData.vaCorrH = q.steps;
       mappedThisObs = true;
     } else if (cls.kind === "cd") {
@@ -3576,6 +3724,173 @@ export function fromBundle(
         });
       }
       eyeData.rnflUm = q.steps;
+      mappedThisObs = true;
+    } else if (cls.kind === "refraction") {
+      if (eyeData.refraction !== undefined) {
+        skippedEntries.add(e.entryIndex);
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Observation",
+          reason: `Duplicate ${side} Clinical Refraction at visit ${vKey}; excluded`,
+          summary: summarizeResource(res),
+        });
+        continue;
+      }
+      if (strict && res.valueQuantity !== undefined) {
+        skippedEntries.add(e.entryIndex);
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Observation",
+          path: "valueQuantity",
+          reason: "Clinical Refraction Observation must use component[] without valueQuantity",
+        });
+        continue;
+      }
+      const comps = Array.isArray(res.component) ? res.component.filter(isRecord) : [];
+      if (comps.length === 0 || (strict && comps.length > 3)) {
+        skippedEntries.add(e.entryIndex);
+        clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: "Observation",
+          path: "component",
+          reason: "Clinical Refraction Observation requires 1..=3 sphere/cylinder/axis components; excluded",
+          summary: summarizeResource(res),
+        });
+        continue;
+      }
+      const refData: EyeRefractionData = {};
+      let refFatal = false;
+      for (let ci = 0; ci < comps.length; ci++) {
+        const comp = comps[ci]!;
+        if (hasCoding(comp.code, [REFRACTION_SPHERE_SNOMED], SNOMED)) {
+          if (refData.sphereQ !== undefined) {
+            refFatal = true;
+            clinicalUnmapped.push({
+              entryIndex: e.entryIndex,
+              resourceType: "Observation",
+              path: `component[${ci}]`,
+              reason: "Duplicate refraction sphere component",
+            });
+            continue;
+          }
+          const q = parseQuantityNumber(comp.valueQuantity, {
+            label: "Refraction sphere",
+            expectedUcum: "[diop]",
+            allowedUnits: new Set(["[diop]", "d", "diopter", "diopters"]),
+            scale: 100,
+            stepUnits: 25,
+            minSteps: -100,
+            maxSteps: 100,
+            strict,
+          });
+          if (!q.ok) {
+            refFatal = true;
+            clinicalUnmapped.push({
+              entryIndex: e.entryIndex,
+              resourceType: "Observation",
+              path: `component[${ci}].valueQuantity`,
+              reason: q.reason,
+            });
+            continue;
+          }
+          if (q.rounded) {
+            clinicalUnmapped.push({
+              entryIndex: e.entryIndex,
+              resourceType: "Observation",
+              path: `component[${ci}].valueQuantity`,
+              reason: "Refraction sphere rounded to nearest 0.25 D step",
+            });
+          }
+          refData.sphereQ = q.steps;
+        } else if (hasCoding(comp.code, [REFRACTION_CYL_SNOMED], SNOMED)) {
+          if (refData.cylQ !== undefined) {
+            refFatal = true;
+            clinicalUnmapped.push({
+              entryIndex: e.entryIndex,
+              resourceType: "Observation",
+              path: `component[${ci}]`,
+              reason: "Duplicate refraction cylinder component",
+            });
+            continue;
+          }
+          const q = parseQuantityNumber(comp.valueQuantity, {
+            label: "Refraction cylinder",
+            expectedUcum: "[diop]",
+            allowedUnits: new Set(["[diop]", "d", "diopter", "diopters"]),
+            scale: 100,
+            stepUnits: 25,
+            minSteps: -48,
+            maxSteps: 48,
+            strict,
+          });
+          if (!q.ok) {
+            refFatal = true;
+            clinicalUnmapped.push({
+              entryIndex: e.entryIndex,
+              resourceType: "Observation",
+              path: `component[${ci}].valueQuantity`,
+              reason: q.reason,
+            });
+            continue;
+          }
+          if (q.rounded) {
+            clinicalUnmapped.push({
+              entryIndex: e.entryIndex,
+              resourceType: "Observation",
+              path: `component[${ci}].valueQuantity`,
+              reason: "Refraction cylinder rounded to nearest 0.25 D step",
+            });
+          }
+          refData.cylQ = q.steps;
+        } else if (hasCoding(comp.code, [REFRACTION_AXIS_SNOMED], SNOMED)) {
+          if (refData.axis !== undefined) {
+            refFatal = true;
+            clinicalUnmapped.push({
+              entryIndex: e.entryIndex,
+              resourceType: "Observation",
+              path: `component[${ci}]`,
+              reason: "Duplicate refraction axis component",
+            });
+            continue;
+          }
+          const q = parseQuantityNumber(comp.valueQuantity, {
+            label: "Refraction axis",
+            expectedUcum: "deg",
+            allowedUnits: new Set(["deg", "degree", "degrees", "°"]),
+            scale: 1,
+            stepUnits: 1,
+            minSteps: 1,
+            maxSteps: 180,
+            strict,
+          });
+          if (!q.ok) {
+            refFatal = true;
+            clinicalUnmapped.push({
+              entryIndex: e.entryIndex,
+              resourceType: "Observation",
+              path: `component[${ci}].valueQuantity`,
+              reason: q.reason,
+            });
+            continue;
+          }
+          refData.axis = q.steps;
+        } else {
+          if (strict) refFatal = true;
+          clinicalUnmapped.push({
+            entryIndex: e.entryIndex,
+            resourceType: "Observation",
+            path: `component[${ci}]`,
+            reason: `Unsupported refraction component (${codeableConceptLabel(comp.code) ?? "unknown"})`,
+          });
+        }
+      }
+      const hasAnyComp =
+        refData.sphereQ !== undefined || refData.cylQ !== undefined || refData.axis !== undefined;
+      if (!hasAnyComp || (strict && refFatal)) {
+        skippedEntries.add(e.entryIndex);
+        continue;
+      }
+      eyeData.refraction = refData;
       mappedThisObs = true;
     }
 
@@ -3885,6 +4200,49 @@ export function fromBundle(
         ? [{ reference: `resource:${orgResourceIdx}` }]
         : undefined;
 
+  // 3b. Deterministic Eyes on FHIR BodyStructure OD/OS stubs (0 wire bytes)
+  const hasAnyEyeField = (eye: EyeData): boolean =>
+    eye.iopTenths !== undefined ||
+    eye.vaUncorrH !== undefined ||
+    eye.vaHabitualH !== undefined ||
+    eye.vaCorrH !== undefined ||
+    eye.cdTenths !== undefined ||
+    eye.vfMdTenths !== undefined ||
+    eye.vfPsdTenths !== undefined ||
+    eye.rnflUm !== undefined ||
+    eye.refraction !== undefined;
+
+  const needBsOd = pachyOd !== undefined || sortedVisits.some((v) => hasAnyEyeField(v.od));
+  const needBsOs = pachyOs !== undefined || sortedVisits.some((v) => hasAnyEyeField(v.os));
+
+  let bsOdResourceIdx: number | undefined;
+  let bsOsResourceIdx: number | undefined;
+  const pushBodyStructure = (isOd: boolean): number => {
+    const idNum = nextIdx;
+    const bsRes: Shc2EyeExamBodyStructure = {
+      resourceType: "BodyStructure",
+      id: String(idNum),
+      meta: { profile: [PROF_BODY_STRUCTURE] },
+      location: { coding: [{ system: SNOMED, code: "244486005", display: "Entire eye" }] },
+      locationQualifier: [
+        {
+          coding: [
+            {
+              system: SNOMED,
+              code: isOd ? "24028007" : "7771000",
+              display: isOd ? "Right" : "Left",
+            },
+          ],
+        },
+      ],
+      patient: { reference: "resource:0" },
+    };
+    entries.push({ fullUrl: `resource:${nextIdx++}`, resource: bsRes });
+    return idNum;
+  };
+  if (needBsOd) bsOdResourceIdx = pushBodyStructure(true);
+  if (needBsOs) bsOsResourceIdx = pushBodyStructure(false);
+
   // 4. Condition (0..1)
   if (conditionOut) {
     const condRes: Shc2EyeExamCondition = {
@@ -3946,10 +4304,16 @@ export function fromBundle(
   if (targetIopOs) pushGoal(false, targetIopOs);
 
   const examCat = [{ coding: [{ system: OBS_CAT, code: "exam", display: "Exam" }] }];
-  const bodySiteOd: Shc2EyeExamCodeableConcept = {
+  const bodySiteOd: Shc2EyeExamBodySite = {
+    ...(bsOdResourceIdx !== undefined
+      ? { extension: [{ url: EXT_BODY_SITE, valueReference: { reference: `resource:${bsOdResourceIdx}` } }] }
+      : {}),
     coding: [{ system: SNOMED, code: "1290032005", display: "Structure of right eye proper" }],
   };
-  const bodySiteOs: Shc2EyeExamCodeableConcept = {
+  const bodySiteOs: Shc2EyeExamBodySite = {
+    ...(bsOsResourceIdx !== undefined
+      ? { extension: [{ url: EXT_BODY_SITE, valueReference: { reference: `resource:${bsOsResourceIdx}` } }] }
+      : {}),
     coding: [{ system: SNOMED, code: "1290031003", display: "Structure of left eye proper" }],
   };
 
@@ -4050,6 +4414,30 @@ export function fromBundle(
           bodySite: bs,
           component: [
             { code: { text: "Snellen equivalent (derived)" }, valueString: computeSnellen(eye.vaUncorrH) },
+          ],
+        };
+        entries.push({ fullUrl: `resource:${nextIdx++}`, resource: obs });
+      }
+      if (eye.vaHabitualH !== undefined) {
+        const note = takeNote();
+        const obs: Shc2EyeExamObservation = {
+          resourceType: "Observation",
+          id: String(nextIdx),
+          meta: { profile: [PROF_VA] },
+          status: "final",
+          category: examCat,
+          code: {
+            coding: [{ system: SNOMED, code: VA_HABITUAL_SNOMED, display: "Corrected visual acuity" }],
+            text: "Visual acuity habitual corrected (LogMAR)",
+          },
+          subject: { reference: "resource:0" },
+          effectiveDateTime: v.time.canonical,
+          ...(examPerfRef ? { performer: examPerfRef } : {}),
+          valueQuantity: { value: formatScaled(eye.vaHabitualH, 100), unit: "LogMAR", system: UCUM, code: "{LogMAR}" },
+          ...(note ? { note } : {}),
+          bodySite: bs,
+          component: [
+            { code: { text: "Snellen equivalent (derived)" }, valueString: computeSnellen(eye.vaHabitualH) },
           ],
         };
         entries.push({ fullUrl: `resource:${nextIdx++}`, resource: obs });
@@ -4179,6 +4567,58 @@ export function fromBundle(
           valueQuantity: { value: eye.rnflUm, unit: "um", system: UCUM, code: "um" },
           ...(note ? { note } : {}),
           bodySite: bs,
+        };
+        entries.push({ fullUrl: `resource:${nextIdx++}`, resource: obs });
+      }
+      if (eye.refraction !== undefined) {
+        const note = takeNote();
+        const refComps: Shc2EyeExamRefractionComponent[] = [];
+        if (eye.refraction.sphereQ !== undefined) {
+          refComps.push({
+            code: { coding: [{ system: SNOMED, code: REFRACTION_SPHERE_SNOMED, display: "Spherical lens power" }] },
+            valueQuantity: {
+              value: formatScaled(eye.refraction.sphereQ * 25, 100),
+              unit: "D",
+              system: UCUM,
+              code: "[diop]",
+            },
+          });
+        }
+        if (eye.refraction.cylQ !== undefined) {
+          refComps.push({
+            code: { coding: [{ system: SNOMED, code: REFRACTION_CYL_SNOMED, display: "Cylindrical lens power" }] },
+            valueQuantity: {
+              value: formatScaled(eye.refraction.cylQ * 25, 100),
+              unit: "D",
+              system: UCUM,
+              code: "[diop]",
+            },
+          });
+        }
+        if (eye.refraction.axis !== undefined) {
+          refComps.push({
+            code: { coding: [{ system: SNOMED, code: REFRACTION_AXIS_SNOMED, display: "Axis of cylinder" }] },
+            valueQuantity: {
+              value: eye.refraction.axis,
+              unit: "deg",
+              system: UCUM,
+              code: "deg",
+            },
+          });
+        }
+        const obs: Shc2EyeExamObservation = {
+          resourceType: "Observation",
+          id: String(nextIdx),
+          meta: { profile: [PROF_REFRACTION] },
+          status: "final",
+          category: examCat,
+          code: { coding: [{ system: SNOMED, code: REFRACTION_SNOMED, display: "Clinical refraction" }] },
+          subject: { reference: "resource:0" },
+          effectiveDateTime: v.time.canonical,
+          ...(examPerfRef ? { performer: examPerfRef } : {}),
+          ...(note ? { note } : {}),
+          bodySite: bs,
+          component: refComps,
         };
         entries.push({ fullUrl: `resource:${nextIdx++}`, resource: obs });
       }

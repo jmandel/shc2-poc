@@ -6,12 +6,12 @@
   "name": "Shc2AdiPolstProxy",
   "title": "SHC2 ADI/POLST Closed Healthcare Proxy",
   "status": "draft",
-  "description": "Closed FHIR R4 RelatedPerson profile for prioritized healthcare agents (v3-RoleCode#HPOWATT).",
+  "description": "Closed derivative of PACIO ADI-HealthcareAgentParticipant supporting prioritized healthcare agents (v3-RoleCode#HPOWATT) with phone and/or email contact (Rule A).",
   "fhirVersion": "4.0.1",
   "kind": "resource",
   "abstract": false,
   "type": "RelatedPerson",
-  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/RelatedPerson",
+  "baseDefinition": "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/ADI-HealthcareAgentParticipant",
   "derivation": "constraint",
   "differential": {
     "element": [
@@ -27,10 +27,10 @@
             "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
           },
           {
-            "key": "shc2-adi-proxy-phone",
+            "key": "shc2-adi-proxy-contact",
             "severity": "error",
-            "human": "Healthcare proxy must include at least one phone telecom entry",
-            "expression": "telecom.where(system = 'phone').exists()",
+            "human": "Healthcare proxy must include at least one phone or email telecom entry",
+            "expression": "telecom.where(system = 'phone' or system = 'email').exists()",
             "source": "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
           }
         ]
@@ -71,9 +71,9 @@
         "max": "0"
       },
       {
-        "id": "RelatedPerson.text",
-        "path": "RelatedPerson.text",
-        "max": "0"
+        "id": "RelatedPerson.text.status",
+        "path": "RelatedPerson.text.status",
+        "fixedCode": "generated"
       },
       {
         "id": "RelatedPerson.contained",
@@ -153,12 +153,6 @@
         ]
       },
       {
-        "id": "RelatedPerson.name",
-        "path": "RelatedPerson.name",
-        "min": 1,
-        "max": "1"
-      },
-      {
         "id": "RelatedPerson.name.extension",
         "path": "RelatedPerson.name.extension",
         "max": "0"
@@ -202,7 +196,6 @@
       {
         "id": "RelatedPerson.telecom",
         "path": "RelatedPerson.telecom",
-        "min": 1,
         "max": "3"
       },
       {

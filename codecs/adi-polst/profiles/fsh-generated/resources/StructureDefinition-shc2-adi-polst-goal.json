@@ -6,12 +6,12 @@
   "name": "Shc2AdiPolstGoal",
   "title": "SHC2 ADI/POLST Closed Personal Goal",
   "status": "draft",
-  "description": "Closed FHIR R4 Goal profile for patient-expressed values and 'What Matters Most' statements (LOINC#87528-6).",
+  "description": "Closed derivative of PACIO ADI-PersonalGoal for patient-expressed values and 'What Matters Most' statements (LOINC#87528-6), supporting full non-error Goal.lifecycleStatus enum (Rule B) and optional adi-enclosedPrecondition-extension.",
   "fhirVersion": "4.0.1",
   "kind": "resource",
   "abstract": false,
   "type": "Goal",
-  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Goal",
+  "baseDefinition": "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/ADI-PersonalGoal",
   "derivation": "constraint",
   "differential": {
     "element": [
@@ -51,9 +51,9 @@
         "max": "0"
       },
       {
-        "id": "Goal.text",
-        "path": "Goal.text",
-        "max": "0"
+        "id": "Goal.text.status",
+        "path": "Goal.text.status",
+        "fixedCode": "generated"
       },
       {
         "id": "Goal.contained",
@@ -78,7 +78,10 @@
       {
         "id": "Goal.lifecycleStatus",
         "path": "Goal.lifecycleStatus",
-        "fixedCode": "active"
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-adi-polst-goal-lifecycle-status"
+        }
       },
       {
         "id": "Goal.achievementStatus",
@@ -88,8 +91,12 @@
       {
         "id": "Goal.category",
         "path": "Goal.category",
-        "min": 1,
-        "max": "1",
+        "max": "1"
+      },
+      {
+        "id": "Goal.category:type",
+        "path": "Goal.category",
+        "sliceName": "type",
         "type": [
           {
             "code": "CodeableConcept",
@@ -113,8 +120,27 @@
         "max": "0"
       },
       {
-        "id": "Goal.description",
-        "path": "Goal.description",
+        "id": "Goal.description.extension",
+        "path": "Goal.description.extension",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "url"
+            }
+          ],
+          "description": "Extensions are always sliced by (at least) url",
+          "rules": "closed"
+        }
+      },
+      {
+        "id": "Goal.description.extension:EnclosedPreconditionExtension",
+        "path": "Goal.description.extension",
+        "sliceName": "EnclosedPreconditionExtension"
+      },
+      {
+        "id": "Goal.description.extension:EnclosedPreconditionExtension.value[x]",
+        "path": "Goal.description.extension.value[x]",
         "type": [
           {
             "code": "CodeableConcept",
@@ -195,7 +221,6 @@
       {
         "id": "Goal.expressedBy",
         "path": "Goal.expressedBy",
-        "min": 1,
         "type": [
           {
             "code": "Reference",

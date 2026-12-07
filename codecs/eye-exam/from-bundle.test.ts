@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { FromBundleSafetyError } from "../../src/from-bundle.ts";
 import { callCodecExport } from "../../src/host.ts";
 import {
   EYE_EXAM_FROM_BUNDLE,
@@ -263,14 +264,37 @@ describe("eye-exam/from-bundle", () => {
           },
         },
         {
+          fullUrl: "http://example.org/Observation/va-hab-re",
+          resource: {
+            resourceType: "Observation",
+            id: "va-hab-re",
+            status: "final",
+            code: { coding: [{ system: "http://snomed.info/sct", code: "397536007", display: "Corrected visual acuity" }] },
+            subject: { reference: "Patient/p0" },
+            effectiveDateTime: "2013-06-27T17:04:20+04:00",
+            valueQuantity: { value: 0.2, unit: "logmar" },
+            bodySite: {
+              extension: [{ url: "http://hl7.org/fhir/StructureDefinition/bodySite", valueReference: { reference: "BodyStructure/right-eye" } }],
+            },
+          },
+        },
+        {
           fullUrl: "http://example.org/Observation/refraction-re",
           resource: {
             resourceType: "Observation",
             id: "refraction-re",
             status: "final",
-            code: { coding: [{ system: "http://snomed.info/sct", code: "251794006" }] },
+            code: { coding: [{ system: "http://snomed.info/sct", code: "251794006", display: "Clinical refraction" }] },
             subject: { reference: "Patient/p0" },
             effectiveDateTime: "2013-06-27T17:04:20+04:00",
+            bodySite: {
+              extension: [{ url: "http://hl7.org/fhir/StructureDefinition/bodySite", valueReference: { reference: "BodyStructure/right-eye" } }],
+            },
+            component: [
+              { code: { coding: [{ system: "http://snomed.info/sct", code: "251795007" }] }, valueQuantity: { value: -1.25, unit: "diopter" } },
+              { code: { coding: [{ system: "http://snomed.info/sct", code: "251797004" }] }, valueQuantity: { value: -0.5, unit: "diopter" } },
+              { code: { coding: [{ system: "http://snomed.info/sct", code: "251799001" }] }, valueQuantity: { value: 110, unit: "degree" } },
+            ],
           },
         },
       ],
@@ -282,15 +306,49 @@ describe("eye-exam/from-bundle", () => {
 
     const res = fromBundle(upstream);
     expect(JSON.stringify(upstream)).toBe(snapshot);
-    // Unmapped items honestly reported: Patient.identifier, Patient.address, seconds truncation, VA method, VF MD rounding, unconfirmed Condition, refraction Obs
-    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Condition" && u.path === "verificationStatus")).toBe(true);
-    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Observation" && u.entryIndex === 6 && u.summary?.includes("251794006"))).toBe(true);
+    // Rules B & C rescue unconfirmed glaucoma, habitual VA (397536007), and clinical refraction (251794006)!
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Condition" && u.path === "verificationStatus")).toBe(false);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Observation" && u.summary?.includes("251794006"))).toBe(false);
+    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Observation" && u.summary?.includes("397536007"))).toBe(false);
+    // Remaining unmapped items honestly reported: Patient.identifier, Patient.address, seconds truncation, VA method, VF MD rounding
     expect(res.clinicalUnmapped.some((u) => u.path === "effectiveDateTime" && u.reason.includes("Sub-minute"))).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.path === "valueQuantity" && u.reason.includes("rounded"))).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.path === "method" && u.reason.includes("va-corr"))).toBe(true);
 
     const rt = await roundTripWasm(res.model);
     expect(rt.wireBytes).toBeGreaterThan(0);
+    const decodedEntries = (rt.decoded.bundle as { entry: Array<{ resource: Record<string, any> }> }).entry;
+    // Verify BodyStructure, unconfirmed Condition, habitual VA, and clinical refraction survived WASM round-trip
+    expect(decodedEntries.some((e) => e.resource.resourceType === "BodyStructure")).toBe(true);
+    const cond = decodedEntries.find((e) => e.resource.resourceType === "Condition")?.resource;
+    expect(cond?.verificationStatus?.coding?.[0]?.code).toBe("unconfirmed");
+    expect(decodedEntries.some((e) => e.resource.code?.coding?.[0]?.code === "397536007")).toBe(true);
+    expect(decodedEntries.some((e) => e.resource.code?.coding?.[0]?.code === "251794006")).toBe(true);
+  });
+
+  test("fails closed with FromBundleSafetyError on unrepresented modifierExtension", () => {
+    const unsafeBundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        { fullUrl: "urn:uuid:p1", resource: { resourceType: "Patient", id: "p1" } },
+        {
+          fullUrl: "urn:uuid:c1",
+          resource: {
+            resourceType: "Condition",
+            id: "c1",
+            modifierExtension: [
+              { url: "http://example.org/fhir/StructureDefinition/negated", valueBoolean: true },
+            ],
+            clinicalStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "active" }] },
+            verificationStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-ver-status", code: "confirmed" }] },
+            code: { coding: [{ system: "http://snomed.info/sct", code: "77075001" }] },
+            subject: { reference: "Patient/p1" },
+          },
+        },
+      ],
+    };
+    expect(() => fromBundle(unsafeBundle)).toThrow(FromBundleSafetyError);
   });
 
   test("normalizes R4 VisionPrescription contact lens duration 'month' -> 'mo' and external prescriber -> DAR unknown", async () => {

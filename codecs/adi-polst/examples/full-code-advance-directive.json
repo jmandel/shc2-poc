@@ -8,7 +8,7 @@
     },
     "identifier": {
       "system": "urn:ietf:rfc:3986",
-      "value": "urn:uuid:f1244c22-e07e-5c64-b41c-b72d21734985"
+      "value": "urn:uuid:8db4b4f4-2927-5d1a-8438-ab81d6960e3a"
     },
     "type": "document",
     "timestamp": "2026-02-14T00:00:00Z",
@@ -194,6 +194,12 @@
               "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
             ]
           },
+          "identifier": [
+            {
+              "system": "urn:ietf:rfc:3986",
+              "value": "urn:uuid:95805428-e8ce-5922-9b52-81fd3af73d56"
+            }
+          ],
           "name": [
             {
               "family": "Okafor",
@@ -220,6 +226,10 @@
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
             ]
+          },
+          "text": {
+            "status": "generated",
+            "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Priority 1: Chidi Okafor</div>"
           },
           "active": true,
           "patient": {
@@ -274,6 +284,10 @@
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
             ]
+          },
+          "text": {
+            "status": "generated",
+            "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Priority 2: Amara Mensah</div>"
           },
           "active": true,
           "patient": {
@@ -732,10 +746,19 @@
               "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
             ]
           },
+          "text": {
+            "status": "generated",
+            "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Organ donation preference</div>"
+          },
           "status": "final",
           "category": [
             {
               "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIPreferenceCategoryCS",
+                  "code": "care-experience-preference",
+                  "display": "Care experience preference"
+                },
                 {
                   "system": "http://loinc.org",
                   "code": "81337-8",
@@ -779,10 +802,19 @@
               "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
             ]
           },
+          "text": {
+            "status": "generated",
+            "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Autopsy preference</div>"
+          },
           "status": "final",
           "category": [
             {
               "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIPreferenceCategoryCS",
+                  "code": "care-experience-preference",
+                  "display": "Care experience preference"
+                },
                 {
                   "system": "http://loinc.org",
                   "code": "81337-8",
@@ -817,10 +849,19 @@
               "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
             ]
           },
+          "text": {
+            "status": "generated",
+            "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Preferred place of care</div>"
+          },
           "status": "final",
           "category": [
             {
               "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIPreferenceCategoryCS",
+                  "code": "care-experience-preference",
+                  "display": "Care experience preference"
+                },
                 {
                   "system": "http://loinc.org",
                   "code": "81337-8",
@@ -854,6 +895,10 @@
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-goal"
             ]
+          },
+          "text": {
+            "status": "generated",
+            "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Pursue full recovery if meaningful neurological function is likely; if permanently unconscious with no hope of recovery, transition to comfort care.</div>"
           },
           "lifecycleStatus": "active",
           "category": [

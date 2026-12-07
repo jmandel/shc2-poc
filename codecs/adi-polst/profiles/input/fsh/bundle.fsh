@@ -19,9 +19,9 @@ Severity: #error
 Expression: "entry.resource.contained.empty()"
 
 Invariant: shc2-adi-bdl-no-ext
-Description: "No extensions or modifierExtensions are permitted anywhere in an adi-polst Bundle"
+Description: "No modifierExtensions anywhere; only PACIO adi-document-revoke-status (on Composition) and adi-enclosedPrecondition-extension (on Observation or Goal.description) are permitted"
 Severity: #error
-Expression: "descendants().modifierExtension.empty() and descendants().extension.empty()"
+Expression: "descendants().modifierExtension.empty() and entry.resource.where(($this is Composition or $this is Observation or $this is Goal).not()).descendants().extension.empty() and entry.resource.ofType(Composition).extension.where(url != 'http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-document-revoke-status').empty() and entry.resource.ofType(Composition).section.descendants().extension.empty() and entry.resource.ofType(Observation).extension.where(url != 'http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-enclosedPrecondition-extension').empty() and entry.resource.ofType(Goal).extension.empty() and entry.resource.ofType(Goal).description.extension.where(url != 'http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-enclosedPrecondition-extension').empty()"
 
 Invariant: shc2-adi-bdl-refs-resolve
 Description: "Every internal Reference.reference must resolve to an entry in this Bundle (fullUrl or Type/id)"
@@ -45,7 +45,7 @@ Profile: Shc2AdiPolstBundle
 Parent: Bundle
 Id: shc2-adi-polst-bundle
 Title: "SHC2 ADI/POLST Closed Document Bundle"
-Description: "Strictly closed FHIR R4 document Bundle profile aligned with PACIO ADI 1.0.0 and National POLST for adi-polst Full FHIR Lockdown."
+Description: "Strictly closed FHIR R4 document Bundle profile derived from HL7 PACIO ADI 2.0.0-ballot, US Core 8.0.0, and National POLST for adi-polst Full FHIR Lockdown."
 * obeys shc2-adi-bdl-first-comp
 * obeys shc2-adi-bdl-unique-fullurl
 * obeys shc2-adi-bdl-no-contained

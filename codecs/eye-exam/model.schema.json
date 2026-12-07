@@ -68,6 +68,108 @@
       ],
       "additionalProperties": false
     },
+    "Shc2EyeExamBodySite": {
+      "title": "Closed `Observation.bodySite` carrying SNOMED OD/OS coding and optional Eyes on FHIR `BodyStructure` extension",
+      "description": "Closed `Observation.bodySite` carrying SNOMED OD/OS coding and optional Eyes on FHIR `BodyStructure` extension.",
+      "type": "object",
+      "properties": {
+        "extension": {
+          "title": "Eyes on FHIR `bodySite` extension referencing the matching OD/OS `BodyStructure` entry",
+          "description": "Eyes on FHIR `bodySite` extension referencing the matching OD/OS `BodyStructure` entry.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2EyeExamBodySiteExt"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "coding": {
+          "title": "Single SNOMED CT eye coding (`1290032005` OD or `1290031003` OS)",
+          "description": "Single SNOMED CT eye coding (`1290032005` OD or `1290031003` OS).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2EyeExamCoding"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": [
+        "coding"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamBodySiteExt": {
+      "title": "Authorized FHIR R4 `bodySite` extension referencing a bundled `Shc2EyeExamBodyStructure`",
+      "description": "Authorized FHIR R4 `bodySite` extension referencing a bundled `Shc2EyeExamBodyStructure`.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Always `\"http://hl7.org/fhir/StructureDefinition/bodySite\"`",
+          "description": "Always `\"http://hl7.org/fhir/StructureDefinition/bodySite\"`.",
+          "const": "http://hl7.org/fhir/StructureDefinition/bodySite"
+        },
+        "valueReference": {
+          "title": "Reference resolving to the matching OD or OS `BodyStructure` entry",
+          "description": "Reference resolving to the matching OD or OS `BodyStructure` entry.",
+          "$ref": "#/$defs/Shc2EyeExamReference"
+        }
+      },
+      "required": [
+        "url",
+        "valueReference"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamBodyStructure": {
+      "title": "Closed Eyes on FHIR `BodyStructure` (`shc2-eye-exam-body-structure`, deterministic OD/OS stub at 0 wire bytes)",
+      "description": "Closed Eyes on FHIR `BodyStructure` (`shc2-eye-exam-body-structure`, deterministic OD/OS stub at 0 wire bytes).",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Always `\"BodyStructure\"`",
+          "description": "Always `\"BodyStructure\"`.",
+          "const": "BodyStructure"
+        },
+        "id": {
+          "title": "Optional FHIR logical ID",
+          "description": "Optional FHIR logical ID.",
+          "$ref": "#/$defs/FhirId"
+        },
+        "meta": {
+          "title": "Optional closed metadata (`profile` only)",
+          "description": "Optional closed metadata (`profile` only).",
+          "$ref": "#/$defs/Shc2EyeExamResourceMeta"
+        },
+        "location": {
+          "title": "Anatomical eye location (`SNOMED#244486005` *Entire eye*)",
+          "description": "Anatomical eye location (`SNOMED#244486005` *Entire eye*).",
+          "$ref": "#/$defs/Shc2EyeExamCodeableConcept"
+        },
+        "locationQualifier": {
+          "title": "Laterality qualifier (`SNOMED#24028007` *Right* or `SNOMED#7771000` *Left*, `1` entry)",
+          "description": "Laterality qualifier (`SNOMED#24028007` *Right* or `SNOMED#7771000` *Left*, `1` entry).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2EyeExamCodeableConcept"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "patient": {
+          "title": "Reference resolving to the Bundle's `Patient`",
+          "description": "Reference resolving to the Bundle's `Patient`.",
+          "$ref": "#/$defs/Shc2EyeExamReference"
+        }
+      },
+      "required": [
+        "resourceType",
+        "location",
+        "locationQualifier",
+        "patient"
+      ],
+      "additionalProperties": false
+    },
     "Shc2EyeExamBundle": {
       "title": "Closed FHIR R4 `collection` `Bundle` profile (`shc2-eye-exam-bundle`)",
       "description": "Closed FHIR R4 `collection` `Bundle` profile (`shc2-eye-exam-bundle`).\n\nEntry cardinalities enforced by `eye-exam.wasm` and `Shc2EyeExamBundle`: - `Patient` (`Shc2EyeExamPatient`): exactly `1` - `Practitioner` (`Shc2EyeExamPractitioner`): `0..=5` (every entry must be referenced) - `Organization` (`Shc2EyeExamOrganization`): `0..1` - `Condition` (`Shc2EyeExamCondition`): `0..1` - `MedicationStatement` (`Shc2EyeExamMedicationStatement`): `0..1` - Target IOP `Goal` (`Shc2EyeExamTargetIopGoal`): `0..2` (at most one OD and one OS) - Pachymetry `Observation` (`Shc2EyeExamPachymetryObs`): `0..2` (at most one OD and one OS) - Lateralized visit `Observation`s (IOP, VA, C/D, VF MD/PSD, OCT RNFL): across `0..=64` visits - `VisionPrescription` (`Shc2EyeExamVisionPrescription`): `0..4` - Pupillary Distance `Observation` (`Shc2EyeExamPdObs`): `0..4` (paired 1:1 with prescriptions)\n\nCross-field rule: at least one lateralized visit `Observation` OR one `VisionPrescription` MUST be present.",
@@ -148,6 +250,9 @@
         },
         {
           "$ref": "#/$defs/Shc2EyeExamOrganization"
+        },
+        {
+          "$ref": "#/$defs/Shc2EyeExamBodyStructure"
         },
         {
           "$ref": "#/$defs/Shc2EyeExamCondition"
@@ -238,8 +343,8 @@
       "additionalProperties": false
     },
     "Shc2EyeExamCondition": {
-      "title": "Closed FHIR R4 `Condition` (`shc2-eye-exam-condition`) for ophthalmic / glaucoma diagnosis",
-      "description": "Closed FHIR R4 `Condition` (`shc2-eye-exam-condition`) for ophthalmic / glaucoma diagnosis.",
+      "title": "Closed Eyes on FHIR `Condition` (`shc2-eye-exam-condition`) for ophthalmic / glaucoma diagnosis",
+      "description": "Closed Eyes on FHIR `Condition` (`shc2-eye-exam-condition`) for ophthalmic / glaucoma diagnosis.",
       "type": "object",
       "properties": {
         "resourceType": {
@@ -259,12 +364,12 @@
         },
         "clinicalStatus": {
           "title": "Clinical status (`active`)",
-          "description": "Clinical status (`active`). Required when `verificationStatus` is `confirmed` or `provisional`; MUST be omitted when `verificationStatus` is `refuted` (FHIR R4 `con-3`).",
+          "description": "Clinical status (`active`). Required when `verificationStatus` is `confirmed`, `provisional`, or `unconfirmed`; MUST be omitted when `verificationStatus` is `refuted` (FHIR R4 `con-3`).",
           "$ref": "#/$defs/Shc2EyeExamCodeableConcept"
         },
         "verificationStatus": {
-          "title": "Verification status (`confirmed`, `provisional`, or `refuted`; excludes `entered-in-error`)",
-          "description": "Verification status (`confirmed`, `provisional`, or `refuted`; excludes `entered-in-error`).",
+          "title": "Verification status (`confirmed`, `provisional`, `unconfirmed`, or `refuted`; excludes `entered-in-error`)",
+          "description": "Verification status (`confirmed`, `provisional`, `unconfirmed`, or `refuted`; excludes `entered-in-error`).",
           "$ref": "#/$defs/Shc2EyeExamCodeableConcept"
         },
         "category": {
@@ -612,6 +717,9 @@
         },
         {
           "$ref": "#/$defs/Shc2EyeExamPdComponent"
+        },
+        {
+          "$ref": "#/$defs/Shc2EyeExamRefractionComponent"
         }
       ]
     },
@@ -691,24 +799,24 @@
           "maxItems": 1
         },
         "bodySite": {
-          "title": "Lateralized anatomical eye structure (`SNOMED#1290032005` OD or `SNOMED#1290031003` OS)",
-          "description": "Lateralized anatomical eye structure (`SNOMED#1290032005` OD or `SNOMED#1290031003` OS). Required on all exam Observations; forbidden on Pupillary Distance Observations.",
-          "$ref": "#/$defs/Shc2EyeExamCodeableConcept"
+          "title": "Lateralized anatomical eye structure (`SNOMED#1290032005` OD or `SNOMED#1290031003` OS) with Eyes on FHIR `bodySite` `BodyStructure` extension reference",
+          "description": "Lateralized anatomical eye structure (`SNOMED#1290032005` OD or `SNOMED#1290031003` OS) with Eyes on FHIR `bodySite` `BodyStructure` extension reference. Required on all exam Observations; forbidden on Pupillary Distance Observations.",
+          "$ref": "#/$defs/Shc2EyeExamBodySite"
         },
         "method": {
-          "title": "Optional tonometry technique (`Observation.method`, IOP Observations only; built-in SNOMED CT codes, `\"Other tonometry method\"`, or custom `CodeableConcept` escape)",
-          "description": "Optional tonometry technique (`Observation.method`, IOP Observations only; built-in SNOMED CT codes, `\"Other tonometry method\"`, or custom `CodeableConcept` escape).",
+          "title": "Optional coded tonometry technique (`Observation.method`, IOP Observations only; built-in SNOMED CT codes, `eye-exam#other-tonometry`, or coded custom `CodeableConcept` escape)",
+          "description": "Optional coded tonometry technique (`Observation.method`, IOP Observations only; built-in SNOMED CT codes, `eye-exam#other-tonometry`, or coded custom `CodeableConcept` escape).",
           "$ref": "#/$defs/Shc2EyeExamCodeableConcept"
         },
         "component": {
-          "title": "Optional derived Snellen equivalent (`valueString` on Visual Acuity) or monocular pupillary distance (`valueQuantity` on Pupillary Distance)",
-          "description": "Optional derived Snellen equivalent (`valueString` on Visual Acuity) or monocular pupillary distance (`valueQuantity` on Pupillary Distance).",
+          "title": "Optional derived Snellen equivalent (`valueString` on Visual Acuity), clinical refraction sphere/cylinder/axis components (`SNOMED#251795007/#251797004/#251799001`), or monocular pupillary distance (`valueQuantity` on Pupillary Distance)",
+          "description": "Optional derived Snellen equivalent (`valueString` on Visual Acuity), clinical refraction sphere/cylinder/axis components (`SNOMED#251795007/#251797004/#251799001`), or monocular pupillary distance (`valueQuantity` on Pupillary Distance).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Shc2EyeExamObsComponent"
           },
           "minItems": 1,
-          "maxItems": 2
+          "maxItems": 3
         }
       },
       "required": [
@@ -1044,6 +1152,28 @@
       },
       "required": [
         "reference"
+      ],
+      "additionalProperties": false
+    },
+    "Shc2EyeExamRefractionComponent": {
+      "title": "Closed `Observation.component` carrying a clinical refraction sphere, cylinder, or axis `valueQuantity`",
+      "description": "Closed `Observation.component` carrying a clinical refraction sphere, cylinder, or axis `valueQuantity`.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "SNOMED CT refraction component code (`251795007` sphere, `251797004` cylinder, `251799001` axis)",
+          "description": "SNOMED CT refraction component code (`251795007` sphere, `251797004` cylinder, `251799001` axis).",
+          "$ref": "#/$defs/Shc2EyeExamCodeableConcept"
+        },
+        "valueQuantity": {
+          "title": "UCUM Quantity in `[diop]` (`-25.00..=+25.00` sphere / `-12.00..=+12.00` cylinder) or `deg` (`1..=180` axis)",
+          "description": "UCUM Quantity in `[diop]` (`-25.00..=+25.00` sphere / `-12.00..=+12.00` cylinder) or `deg` (`1..=180` axis).",
+          "$ref": "#/$defs/Shc2EyeExamQuantity"
+        }
+      },
+      "required": [
+        "code",
+        "valueQuantity"
       ],
       "additionalProperties": false
     },

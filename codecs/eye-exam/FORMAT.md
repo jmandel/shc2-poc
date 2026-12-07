@@ -85,7 +85,7 @@ Practitioners are stored in strict canonical first-use order (exam performer `Pr
 | Target IOP OS *(if set)* | `6` | `0..=35` | `v + 5` (`5..=40` mmHg) |
 | Pachymetry OD *(if set)* | `9` | `0..=400` | `v + 350` (`350..=750` um) |
 | Pachymetry OS *(if set)* | `9` | `0..=400` | `v + 350` (`350..=750` um) |
-| Diagnosis *(if set)* | `3` | `0..=7` | `0=refuted glaucoma, 1=suspect, 2=poag, 3=pacg, 4=ntg, 5=secondary, 6=ocular-hypertension, 7=CodeableConcept escape` |
+| Diagnosis *(if set)* | `3` (+ optional `1`) | `0..=7` | `0=refuted glaucoma, 1=suspect, 2=poag, 3=pacg, 4=ntg, 5=secondary, 6=ocular-hypertension, 7=CodeableConcept escape`; when `dx >= 2`, followed by 1-bit `dx_unconfirmed` (`0=confirmed`, `1=unconfirmed`) |
 
 When `dx == 7` (or `lensSpecification.product == 3`), a pooled `CodeableConcept` payload follows: `ncodings` (`3` bits, `0..=4`), `has_text` (`1` bit; `ncodings == 0 && has_text == 0` invalid), then per coding `has_system`, `has_code`, `has_display` (at least one `1`), pulling strings from `strpool`. Canonical duplicates of built-in codes return `MALFORMED`.
 
@@ -113,19 +113,23 @@ For each visit `i = 0..nvisits-1`:
    - `tz_q15` (small-enum predictor, `7` bits raw `0..=104` representing `-48..=+56` 15-minute increments, i.e., `-12:00..=+14:00`; `0` bit when unchanged from the previous timed visit, else `1` + `7` bits).
    - Visits MUST be strictly chronologically ordered by `(date_days, has_time, time_min, tz_q15)`.
 4. **Eye measurements (`od` if `has_od`, then `os` if `has_os`):**
-   - **8-bit presence mask (MSB -> LSB):** `has_iop`, `has_method`, `has_va_uncorr`, `has_va_corr`, `has_cd`, `has_vf_md`, `has_vf_psd`, `has_rnfl`. Mask `0x00` or `has_method == 1` with `has_iop == 0` returns `MALFORMED`.
+   - **10-bit presence mask (MSB -> LSB):** `has_refraction`, `has_va_habitual`, `has_iop`, `has_method`, `has_va_uncorr`, `has_va_corr`, `has_cd`, `has_vf_md`, `has_vf_psd`, `has_rnfl`. Mask `0x000` or `has_method == 1` with `has_iop == 0` returns `MALFORMED`.
    - **3-tier canonical signed delta coder** (`0` if unchanged; `10` + 5-bit `zigzag(d) - 1` if `1 <= |d| <= 16`; `11` + raw `full_bits` if `|d| > 16`):
 
    | Measurement | Exact Range (scaled integer) | `full_bits` | Coder |
    |---|---|---:|---|
    | IOP (`0.1` mmHg) | `30..=800` (`3.0..=80.0` mmHg) | `10` | 3-tier delta |
-   | Tonometry method | `0..=7` (`0..=6` built-in/other, `7` escape) | `3` | Method predictor |
+   | Tonometry method | `0..=7` (`0..=6` built-in/other, `7` coded escape) | `3` | Method predictor |
    | Uncorrected VA (`0.01` LogMAR) | `-30..=300` (`-0.30..=3.00` LogMAR) | `9` | 3-tier delta |
    | Best-corrected VA (`0.01` LogMAR) | `-30..=300` (`-0.30..=3.00` LogMAR) | `9` | 3-tier delta |
+   | Habitual/corrected VA (`0.01` LogMAR, `SNOMED#397536007`) | `-30..=300` (`-0.30..=3.00` LogMAR) | `9` | 3-tier delta |
    | Vertical C/D ratio (`0.1`) | `1..=10` (`0.1..=1.0`, offset `val - 1`) | `4` | Small enum predictor |
    | VF Mean Deviation (`0.1` dB) | `-350..=100` (`-35.0..=+10.0` dB) | `9` | 3-tier delta |
    | VF Pattern Std Dev (`0.1` dB) | `0..=200` (`0.0..=20.0` dB) | `8` | 3-tier delta |
    | OCT RNFL thickness (`1` um) | `30..=150` um | `7` | 3-tier delta |
+   | Clinical refraction (`SNOMED#251794006`) | 3-bit `ref_mask` (`has_sphere`, `has_cyl`, `has_axis`; `1..=7`), sphere (`8`b `-30.00..=+30.00` D in `0.25` D), cylinder (`7`b `-15.00..=+15.00` D in `0.25` D), axis (`8`b `1..=180` deg) | `3..=26` | Fixed-point |
+
+Deterministic Eyes on FHIR `BodyStructure` stubs (OD and/or OS) require **0 wire bytes**: they are synthesized automatically on decode whenever any OD or OS observation is present and referenced from every lateralized `Observation.bodySite.extension[bodySite]`.
 
 ### 4.5 Optical Prescriptions (`0..=4`)
 

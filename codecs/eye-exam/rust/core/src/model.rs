@@ -157,17 +157,25 @@ pub const DUR_WEEK: u8 = 1;
 pub const DUR_MONTH: u8 = 2;
 pub const DUR_YEAR: u8 = 3;
 
-// Per-eye presence bitmask (MSB to LSB)
-pub const EYE_HAS_IOP: u8 = 0x80;
-pub const EYE_HAS_METHOD: u8 = 0x40;
-pub const EYE_HAS_VA_UNCORR: u8 = 0x20;
-pub const EYE_HAS_VA_CORR: u8 = 0x10;
-pub const EYE_HAS_CD: u8 = 0x08;
-pub const EYE_HAS_VF_MD: u8 = 0x04;
-pub const EYE_HAS_VF_PSD: u8 = 0x02;
-pub const EYE_HAS_RNFL: u8 = 0x01;
+// Per-eye presence bitmask (10 bits, MSB to LSB)
+pub const EYE_HAS_IOP: u16 = 0x0080;
+pub const EYE_HAS_METHOD: u16 = 0x0040;
+pub const EYE_HAS_VA_UNCORR: u16 = 0x0020;
+pub const EYE_HAS_VA_CORR: u16 = 0x0010;
+pub const EYE_HAS_CD: u16 = 0x0008;
+pub const EYE_HAS_VF_MD: u16 = 0x0004;
+pub const EYE_HAS_VF_PSD: u16 = 0x0002;
+pub const EYE_HAS_RNFL: u16 = 0x0001;
+pub const EYE_HAS_VA_HABITUAL: u16 = 0x0100;
+pub const EYE_HAS_REFRACTION: u16 = 0x0200;
+
+// Clinical refraction component presence bitmask (3 bits)
+pub const REF_HAS_SPHERE: u8 = 0x01;
+pub const REF_HAS_CYL: u8 = 0x02;
+pub const REF_HAS_AXIS: u8 = 0x04;
 
 pub const OTHER_TONOMETRY_TEXT: &[u8] = b"Other tonometry method";
+pub const EYE_CS_BYTES: &[u8] = b"https://lab.smarthealth.cards/CodeSystem/eye-exam";
 
 pub const PRODUCT_SYSTEM: &[u8] =
     b"http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct";
@@ -222,9 +230,9 @@ pub fn is_canonical_builtin_product_cc(cc: &CodeableConcept, text: &Buf) -> bool
         || (code == b"contact" && (disp.is_empty() || disp == b"Contact Lens"))
 }
 
-/// Returns `true` if `(system, code)` matches one of the 6 built-in SNOMED CT tonometry methods.
+/// Returns `true` if `(system, code)` matches one of the built-in tonometry methods (6 SNOMED CT + other-tonometry).
 pub fn is_builtin_tonometry_coding(system: &[u8], code: &[u8]) -> bool {
-    system == b"http://snomed.info/sct"
+    (system == b"http://snomed.info/sct"
         && matches!(
             code,
             b"389152008"
@@ -233,7 +241,8 @@ pub fn is_builtin_tonometry_coding(system: &[u8], code: &[u8]) -> bool {
                 | b"389150000"
                 | b"252804008"
                 | b"389151001"
-        )
+        ))
+        || (system == EYE_CS_BYTES && code == b"other-tonometry")
 }
 
 #[derive(Clone, Copy, Default)]
@@ -285,6 +294,7 @@ pub struct Baseline {
     pub pachy_os: u16,
     pub has_dx: bool,
     pub dx: u8,
+    pub dx_unconfirmed: bool,
     pub dx_cc: CodeableConcept,
     pub drop_regimen: StrRef,
 }
@@ -302,7 +312,7 @@ impl Baseline {
 
 #[derive(Clone, Copy, Default)]
 pub struct EyeMeasurement {
-    pub mask: u8,
+    pub mask: u16,
     pub iop_tenths: u16,
     pub method: u8,
     pub method_system: StrRef,
@@ -311,10 +321,15 @@ pub struct EyeMeasurement {
     pub method_text: StrRef,
     pub va_uncorr: i16,
     pub va_corr: i16,
+    pub va_habitual: i16,
     pub cd_tenths: u8,
     pub vf_md_tenths: i16,
     pub vf_psd_tenths: u16,
     pub rnfl_um: u16,
+    pub ref_mask: u8,
+    pub ref_sphere_q: i16,
+    pub ref_cyl_q: i16,
+    pub ref_axis: u8,
 }
 
 impl Pod for EyeMeasurement {}

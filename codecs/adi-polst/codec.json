@@ -3,9 +3,9 @@
   "addressing": "hash-addressed",
   "id": null,
   "module": "codecs/adi-polst/adi-polst.wasm",
-  "sha256": "cbbfd9137f2d7bd2e9d64d7fc2aacc7a67be82e4ea38fb828a64c6794439f465",
-  "wasmBytes": 144947,
-  "brotliBytes": 52697,
+  "sha256": "5c8d535f9d84ef074287e1e441d92b1f437f1a13291dae8be101ae4b019b4b2a",
+  "wasmBytes": 155777,
+  "brotliBytes": 55774,
   "exports": [
     "memory",
     "shc_alloc",

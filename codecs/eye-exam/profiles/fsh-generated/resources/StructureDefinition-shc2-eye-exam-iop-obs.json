@@ -6,12 +6,12 @@
   "name": "Shc2EyeExamIopObs",
   "title": "SHC2 Eye Exam Closed Intraocular Pressure Observation",
   "status": "draft",
-  "description": "Closed FHIR R4 Observation for lateralized intraocular pressure (3.0..80.0 mmHg) with optional tonometry method.",
+  "description": "Closed Eyes on FHIR observation-iop profile for lateralized intraocular pressure (3.0..80.0 mmHg) with optional coded tonometry method.",
   "fhirVersion": "4.0.1",
   "kind": "resource",
   "abstract": false,
   "type": "Observation",
-  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Observation",
+  "baseDefinition": "http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-iop",
   "derivation": "constraint",
   "differential": {
     "element": [
@@ -99,7 +99,12 @@
         "id": "Observation.category",
         "path": "Observation.category",
         "min": 1,
-        "max": "1",
+        "max": "1"
+      },
+      {
+        "id": "Observation.category:ophthalCategory",
+        "path": "Observation.category",
+        "sliceName": "ophthalCategory",
         "type": [
           {
             "code": "CodeableConcept",
@@ -110,25 +115,7 @@
         ]
       },
       {
-        "id": "Observation.category.coding",
-        "path": "Observation.category.coding",
-        "min": 1,
-        "max": "1"
-      },
-      {
-        "id": "Observation.category.coding.system",
-        "path": "Observation.category.coding.system",
-        "min": 1,
-        "fixedUri": "http://terminology.hl7.org/CodeSystem/observation-category"
-      },
-      {
-        "id": "Observation.category.coding.code",
-        "path": "Observation.category.coding.code",
-        "min": 1,
-        "fixedCode": "exam"
-      },
-      {
-        "id": "Observation.category.text",
+        "id": "Observation.category:ophthalCategory.text",
         "path": "Observation.category.text",
         "max": "0"
       },
@@ -149,6 +136,10 @@
         "path": "Observation.code.coding",
         "slicing": {
           "discriminator": [
+            {
+              "type": "value",
+              "path": "code"
+            },
             {
               "type": "value",
               "path": "system"
@@ -182,25 +173,6 @@
         "min": 1
       },
       {
-        "id": "Observation.code.coding:snomed",
-        "path": "Observation.code.coding",
-        "sliceName": "snomed",
-        "min": 1,
-        "max": "1"
-      },
-      {
-        "id": "Observation.code.coding:snomed.system",
-        "path": "Observation.code.coding.system",
-        "min": 1,
-        "fixedUri": "http://snomed.info/sct"
-      },
-      {
-        "id": "Observation.code.coding:snomed.code",
-        "path": "Observation.code.coding.code",
-        "min": 1,
-        "fixedCode": "41633001"
-      },
-      {
         "id": "Observation.code.text",
         "path": "Observation.code.text",
         "max": "0"
@@ -208,7 +180,6 @@
       {
         "id": "Observation.subject",
         "path": "Observation.subject",
-        "min": 1,
         "type": [
           {
             "code": "Reference",
@@ -320,7 +291,6 @@
       {
         "id": "Observation.value[x]",
         "path": "Observation.value[x]",
-        "min": 1,
         "type": [
           {
             "code": "Quantity",
@@ -329,11 +299,6 @@
             ]
           }
         ]
-      },
-      {
-        "id": "Observation.value[x].code",
-        "path": "Observation.value[x].code",
-        "fixedCode": "mm[Hg]"
       },
       {
         "id": "Observation.dataAbsentReason",
@@ -361,21 +326,75 @@
       {
         "id": "Observation.bodySite",
         "path": "Observation.bodySite",
+        "min": 1
+      },
+      {
+        "id": "Observation.bodySite.extension",
+        "path": "Observation.bodySite.extension",
+        "min": 1
+      },
+      {
+        "id": "Observation.bodySite.extension:bodySiteEye",
+        "path": "Observation.bodySite.extension",
+        "sliceName": "bodySiteEye",
         "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Observation.bodySite.extension:bodySiteEye.value[x]",
+        "path": "Observation.bodySite.extension.value[x]",
         "type": [
           {
-            "code": "CodeableConcept",
-            "profile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-codeable-concept"
+            "code": "Reference",
+            "targetProfile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-body-structure"
             ]
           }
         ]
+      },
+      {
+        "id": "Observation.bodySite.extension:bodySiteEye.value[x].id",
+        "path": "Observation.bodySite.extension.value[x].id",
+        "max": "0"
+      },
+      {
+        "id": "Observation.bodySite.extension:bodySiteEye.value[x].extension",
+        "path": "Observation.bodySite.extension.value[x].extension",
+        "max": "0"
+      },
+      {
+        "id": "Observation.bodySite.extension:bodySiteEye.value[x].reference",
+        "path": "Observation.bodySite.extension.value[x].reference",
+        "min": 1
+      },
+      {
+        "id": "Observation.bodySite.extension:bodySiteEye.value[x].type",
+        "path": "Observation.bodySite.extension.value[x].type",
+        "max": "0"
+      },
+      {
+        "id": "Observation.bodySite.extension:bodySiteEye.value[x].identifier",
+        "path": "Observation.bodySite.extension.value[x].identifier",
+        "max": "0"
+      },
+      {
+        "id": "Observation.bodySite.extension:bodySiteEye.value[x].display",
+        "path": "Observation.bodySite.extension.value[x].display",
+        "max": "0"
       },
       {
         "id": "Observation.bodySite.coding",
         "path": "Observation.bodySite.coding",
         "min": 1,
         "max": "1",
+        "type": [
+          {
+            "code": "Coding",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-coding"
+            ]
+          }
+        ],
         "binding": {
           "strength": "required",
           "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-eye-exam-eye-body-site"
@@ -408,6 +427,11 @@
             ]
           }
         ]
+      },
+      {
+        "id": "Observation.method.coding",
+        "path": "Observation.method.coding",
+        "max": "1"
       },
       {
         "id": "Observation.specimen",

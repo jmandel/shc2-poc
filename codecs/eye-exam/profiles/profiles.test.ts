@@ -36,14 +36,14 @@ describe("codecs/eye-exam/profiles fast CI conformance suite (no Java/SUSHI requ
 
     expect(manifest.codec).toBe("eye-exam");
     expect(manifest.fhirVersion).toBe("4.0.1");
-    expect(manifest.baseIg).toBeNull();
+    expect(manifest.baseIg).toBe("hl7.fhir.uv.eyecare#0.1.0");
     expect(manifest.closedBundleProfile).toBe(SHC2_EYE_EXAM_BUNDLE_PROFILE);
     expect(manifest.directFhirInput).toBe(true);
 
     const files = readdirSync(RESOURCES_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
-    expect(files.length).toBe(29);
+    expect(files.length).toBe(33);
 
     let sdCount = 0;
     let csCount = 0;
@@ -80,9 +80,9 @@ describe("codecs/eye-exam/profiles fast CI conformance suite (no Java/SUSHI requ
       }
     }
 
-    expect(sdCount).toBe(20);
+    expect(sdCount).toBe(22);
     expect(csCount).toBe(1);
-    expect(vsCount).toBe(8);
+    expect(vsCount).toBe(10);
     expect(foundClosedBundleProfile).toBe(true);
     expect(foundRxExpirationExt).toBe(true);
   });
@@ -91,7 +91,7 @@ describe("codecs/eye-exam/profiles fast CI conformance suite (no Java/SUSHI requ
     const posFiles = readdirSync(POS_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
-    expect(posFiles.length).toBe(3);
+    expect(posFiles.length).toBe(4);
 
     for (const file of posFiles) {
       const bundle = JSON.parse(readFileSync(join(POS_DIR, file), "utf8"));

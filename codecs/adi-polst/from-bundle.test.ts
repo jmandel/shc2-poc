@@ -333,11 +333,11 @@ describe("adi-polst fromBundle — honest clinicalUnmapped accounting & strict r
     const res = fromBundle(pacioBundle);
     expect(JSON.stringify(pacioBundle)).toBe(snapshot);
 
-    // Every unrepresentable resource must be explicitly accounted for in clinicalUnmapped[]
+    // Rules A & B rescue email-only proxy & proposed Goal; remaining unrepresentable resources are accounted for
     const unmappedTypes = res.clinicalUnmapped.map((u) => u.resourceType);
-    expect(unmappedTypes).toContain("RelatedPerson"); // email-only proxy lacking phone
+    expect(unmappedTypes).not.toContain("RelatedPerson"); // Rule A: email-only proxy rescued!
+    expect(unmappedTypes).not.toContain("Goal"); // Rule B: proposed Goal rescued!
     expect(unmappedTypes).toContain("Observation"); // 81360-0 likes/joys
-    expect(unmappedTypes).toContain("Goal"); // proposed lifecycleStatus
     expect(unmappedTypes).toContain("DocumentReference"); // wet-signed PDF
     expect(unmappedTypes).toContain("CarePlan"); // PACIO CarePlan
 
@@ -350,6 +350,139 @@ describe("adi-polst fromBundle — honest clinicalUnmapped accounting & strict r
     expect(dec.bundle.resourceType).toBe("Bundle");
     const consent = dec.bundle.entry.find((e: any) => e.resource.resourceType === "Consent")?.resource;
     expect(consent?.policyRule?.text).toBe("US-MI");
+    const proxy = dec.bundle.entry.find((e: any) => e.resource.resourceType === "RelatedPerson")?.resource;
+    expect(proxy?.telecom).toEqual([{ system: "email", value: "nophone@example.org" }]);
+    const goal = dec.bundle.entry.find((e: any) => e.resource.resourceType === "Goal")?.resource;
+    expect(goal?.lifecycleStatus).toBe("proposed");
+    expect(goal?.description?.text).toBe("Stay comfortable at home");
+  });
+
+  test("PACIO ADI 2.0 PMO (Rule C): CPR-only directive ServiceRequest + deprecated revoke status + precondition round-trips via WASM", async () => {
+    const pmoBundle = {
+      resourceType: "Bundle",
+      type: "document",
+      timestamp: "2026-04-10T00:00:00Z",
+      entry: [
+        {
+          fullUrl: "urn:uuid:comp",
+          resource: {
+            resourceType: "Composition",
+            extension: [
+              {
+                url: "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-document-revoke-status",
+                valueCode: "deprecated",
+              },
+            ],
+            status: "final",
+            type: { coding: [{ system: "http://loinc.org", code: "93037-0" }] },
+            subject: { reference: "urn:uuid:pat" },
+            date: "2026-04-10T00:00:00Z",
+            author: [{ reference: "urn:uuid:pat" }],
+            title: "Portable Medical Order",
+          },
+        },
+        {
+          fullUrl: "urn:uuid:pat",
+          resource: {
+            resourceType: "Patient",
+            identifier: [{ system: "http://example.org/mrn", value: "1032702" }],
+            name: [{ family: "Smith-Johnson", given: ["Betsy"] }],
+            gender: "female",
+            birthDate: "1950-11-15",
+          },
+        },
+        {
+          fullUrl: "urn:uuid:sr-cpr",
+          resource: {
+            resourceType: "ServiceRequest",
+            status: "active",
+            intent: "directive",
+            category: [{ coding: [{ system: "http://loinc.org", code: "100822-6" }] }],
+            doNotPerform: true,
+            code: { coding: [{ system: "http://loinc.org", code: "LA33470-8" }] },
+            subject: { reference: "urn:uuid:pat" },
+          },
+        },
+        {
+          fullUrl: "urn:uuid:rp-email",
+          resource: {
+            resourceType: "RelatedPerson",
+            active: true,
+            patient: { reference: "urn:uuid:pat" },
+            relationship: [
+              { coding: [{ system: "http://loinc.org", code: "75783-1", display: "Primary healthcare agent [Reported]" }] },
+              { coding: [{ system: "http://terminology.hl7.org/CodeSystem/v3-RoleCode", code: "CHILD" }] },
+            ],
+            name: [{ family: "Johnson", given: ["Charles"] }],
+            telecom: [{ system: "email", value: "CharlesSJ@example.com" }],
+          },
+        },
+        {
+          fullUrl: "urn:uuid:obs-rel",
+          resource: {
+            resourceType: "Observation",
+            extension: [
+              {
+                url: "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-enclosedPrecondition-extension",
+                valueCodeableConcept: { text: "If I appear to be approaching the end of my life" },
+              },
+            ],
+            status: "final",
+            code: { coding: [{ system: "http://loinc.org", code: "81364-2" }] },
+            subject: { reference: "urn:uuid:pat" },
+            effectiveDateTime: "2026-04-10",
+            valueString: "Invite a chaplain to pray with my family.",
+          },
+        },
+      ],
+    };
+
+    const res = fromBundle(pmoBundle);
+    const enc = await encodeCodec(wasmMod, res.model);
+    const dec = await runCodec(wasmMod, enc.bytes);
+    const comp = dec.bundle.entry[0]!.resource as any;
+    expect(comp.extension).toEqual([
+      {
+        url: "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-document-revoke-status",
+        valueCode: "deprecated",
+      },
+    ]);
+    const sr = dec.bundle.entry.find((e: any) => e.resource.resourceType === "ServiceRequest")?.resource as any;
+    expect(sr?.intent).toBe("directive");
+    expect(sr?.doNotPerform).toBe(true);
+    expect(sr?.code?.coding?.[0]?.code).toBe("LA33470-8");
+    const obs = dec.bundle.entry.find((e: any) => e.resource.resourceType === "Observation")?.resource as any;
+    expect(obs?.extension?.[0]?.valueCodeableConcept?.text).toBe(
+      "If I appear to be approaching the end of my life",
+    );
+  });
+
+  test("Stage 1 safety gate: fails closed with FromBundleSafetyError on unrepresented modifierExtension or unsupported safety extension", () => {
+    const base = loadJson(join(POS_DIR, "02-minimal-proxy-urn-uuid.json"));
+    const withModExt = deepClone(base);
+    withModExt.entry[3].resource.modifierExtension = [
+      { url: "http://example.org/fhir/StructureDefinition/revoked-override", valueBoolean: true },
+    ];
+    expect(() => fromBundle(withModExt, { strict: false })).toThrow(/Safety-blocked/);
+
+    const withBadRevoke = deepClone(base);
+    withBadRevoke.entry[0].resource.extension = [
+      {
+        url: "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-document-revoke-status",
+        valueCode: "unknown-revoke-code",
+      },
+    ];
+    expect(() => fromBundle(withBadRevoke, { strict: false })).toThrow(/Safety-blocked/);
+
+    const withSrPrecond = deepClone(loadJson(join(POS_DIR, "04-pacio-2.0-pmo-and-email-proxy.json")));
+    const sr = withSrPrecond.entry.find((e: any) => e.resource.resourceType === "ServiceRequest")!.resource;
+    sr.extension = [
+      {
+        url: "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-enclosedPrecondition-extension",
+        valueCodeableConcept: { text: "Only after terminal diagnosis" },
+      },
+    ];
+    expect(() => fromBundle(withSrPrecond, { strict: false })).toThrow(/Safety-blocked/);
   });
 
   test("strict mode refuses closed fixture tampered with extension, additional narrative, or extra resource", () => {

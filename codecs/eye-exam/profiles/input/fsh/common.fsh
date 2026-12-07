@@ -11,7 +11,14 @@ Alias: $COND-CAT        = http://terminology.hl7.org/CodeSystem/condition-catego
 Alias: $VISION-PROD     = http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct
 Alias: $US-NPI          = http://hl7.org/fhir/sid/us-npi
 Alias: $DAR-EXT         = http://hl7.org/fhir/StructureDefinition/data-absent-reason
+Alias: $BODY-SITE-EXT   = http://hl7.org/fhir/StructureDefinition/bodySite
 Alias: $EYE-CS          = https://lab.smarthealth.cards/CodeSystem/eye-exam
+
+// Upstream HL7 Eyes on FHIR (hl7.fhir.uv.eyecare#0.1.0) profiles
+Alias: $EYECARE-BodyStructure = http://hl7.org/fhir/uv/eyecare/StructureDefinition/body-structure-eye
+Alias: $EYECARE-Condition     = http://hl7.org/fhir/uv/eyecare/StructureDefinition/condition-base
+Alias: $EYECARE-ObsBase       = http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-base
+Alias: $EYECARE-IopObs        = http://hl7.org/fhir/uv/eyecare/StructureDefinition/observation-iop
 
 // ---------------------------------------------------------------------------
 // Local CodeSystem for ophthalmic metrics lacking standard LOINC/SNOMED codes
@@ -19,7 +26,7 @@ Alias: $EYE-CS          = https://lab.smarthealth.cards/CodeSystem/eye-exam
 CodeSystem: Shc2EyeExamCS
 Id: eye-exam
 Title: "SHC2 Eye Exam Supplemental Codes"
-Description: "Supplemental ophthalmic codes emitted by eye-exam for automated perimetry visual field indices (Mean Deviation, Pattern Standard Deviation) and OCT peripapillary RNFL average thickness."
+Description: "Supplemental ophthalmic codes emitted by eye-exam for automated perimetry visual field indices (Mean Deviation, Pattern Standard Deviation), OCT peripapillary RNFL average thickness, and generic tonometry method."
 * ^url = $EYE-CS
 * ^content = #complete
 * ^caseSensitive = true
@@ -28,6 +35,7 @@ Description: "Supplemental ophthalmic codes emitted by eye-exam for automated pe
 * #vf-mean-deviation "Visual field mean deviation"
 * #vf-pattern-std-dev "Visual field pattern standard deviation"
 * #oct-rnfl-avg-thickness "Peripapillary retinal nerve fiber layer average thickness by OCT"
+* #other-tonometry "Other tonometry method"
 
 // ---------------------------------------------------------------------------
 // Authorized Extension: Optical Prescription Expiration Date
@@ -143,10 +151,18 @@ Description: "Closed Annotation carrying only note text (max 160 chars) without 
 ValueSet: Shc2EyeExamCondVerStatusVS
 Id: shc2-eye-exam-cond-ver-status
 Title: "SHC2 Eye Exam Condition Verification Status"
-Description: "Permitted Condition.verificationStatus codes (excludes entered-in-error)."
+Description: "Permitted Condition.verificationStatus codes (excludes entered-in-error; includes unconfirmed per Eyes on FHIR Rule B)."
 * $COND-VER#confirmed "Confirmed"
 * $COND-VER#provisional "Provisional"
+* $COND-VER#unconfirmed "Unconfirmed"
 * $COND-VER#refuted "Refuted"
+
+ValueSet: Shc2EyeExamBodyStructQualVS
+Id: shc2-eye-exam-body-struct-qual
+Title: "SHC2 Eye Exam BodyStructure Laterality Qualifiers"
+Description: "SNOMED CT right/left laterality qualifiers for Eyes on FHIR BodyStructure stubs."
+* $SNOMED#24028007 "Right"
+* $SNOMED#7771000 "Left"
 
 ValueSet: Shc2EyeExamEyeBodySiteVS
 Id: shc2-eye-exam-eye-body-site
@@ -171,12 +187,21 @@ Description: "Lateralized LOINC codes for central corneal thickness by pachymetr
 
 ValueSet: Shc2EyeExamVaCodeVS
 Id: shc2-eye-exam-va-code
-Title: "SHC2 Eye Exam Visual Acuity LOINC Codes"
-Description: "Lateralized LOINC codes for uncorrected and best-corrected distance visual acuity."
+Title: "SHC2 Eye Exam Visual Acuity Codes"
+Description: "LOINC and SNOMED CT codes for uncorrected, habitual/corrected (Eyes on FHIR SNOMED 397536007), and best-corrected visual acuity."
 * $LOINC#79882-7 "Visual acuity uncorrected Right eye by Snellen eye chart"
 * $LOINC#79883-5 "Visual acuity uncorrected Left eye by Snellen eye chart"
 * $LOINC#79880-1 "Visual acuity best corrected Right eye by Snellen eye chart"
 * $LOINC#79881-9 "Visual acuity best corrected Left eye by Snellen eye chart"
+* $SNOMED#397536007 "Corrected visual acuity"
+
+ValueSet: Shc2EyeExamRefractionCompCodeVS
+Id: shc2-eye-exam-refraction-comp-code
+Title: "SHC2 Eye Exam Clinical Refraction Component Codes"
+Description: "SNOMED CT component codes for Eyes on FHIR clinical refraction (sphere, cylinder, axis)."
+* $SNOMED#251795007 "Spherical lens power"
+* $SNOMED#251797004 "Cylindrical lens power"
+* $SNOMED#251799001 "Axis of cylinder"
 
 ValueSet: Shc2EyeExamCdCodeVS
 Id: shc2-eye-exam-cd-code

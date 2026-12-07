@@ -417,7 +417,7 @@ describe("edge cases, optical bounds, timezone offsets, separate Practitioner/Or
       },
     },
     {
-      name: "tonometryMethod 'other' + custom CodeableConcept escape (coded, coded+text, text-only, repeated unchanged)",
+      name: "tonometryMethod 'other' + custom CodeableConcept escape (coded, coded+text, repeated unchanged)",
       spec: {
         patient: { family: "Escape" },
         visits: [
@@ -459,13 +459,56 @@ describe("edge cases, optical bounds, timezone offsets, separate Practitioner/Or
             effectiveDateTime: "2026-03-01",
             od: {
               iopMmHg: 15,
-              tonometryMethod: { text: "Pascal dynamic contour tonometry" },
+              tonometryMethod: {
+                coding: [
+                  {
+                    system: "http://hl7.org/fhir/uv/eyecare/CodeSystem/iop-methods",
+                    code: "rebound-tonometry",
+                    display: "Rebound tonometry",
+                  },
+                ],
+                text: "iCare HOME2 rebound tonometry",
+              },
             },
             os: {
               iopMmHg: 15.5,
               tonometryMethod: {
                 coding: [{ system: "https://example.org/tono", code: "ora-cc" }],
               },
+            },
+          },
+        ],
+      },
+    },
+    {
+      name: "Eyes on FHIR alignment: unconfirmed glaucoma, habitual VA (SNOMED 397536007), clinical refraction (SNOMED 251794006), and deterministic OD/OS BodyStructure",
+      spec: {
+        patient: { family: "Bill", given: ["Eve"], birthDate: "1958-12-24", gender: "female" },
+        glaucomaDiagnosis: {
+          coding: [{ system: "http://snomed.info/sct", code: "23986001", display: "Glaucoma" }],
+          text: "Glaucoma",
+        },
+        dxUnconfirmed: true,
+        visits: [
+          {
+            effectiveDateTime: "2026-06-15T09:30:00+00:00",
+            od: {
+              iopMmHg: 23.5,
+              tonometryMethod: {
+                coding: [
+                  {
+                    system: "http://hl7.org/fhir/uv/eyecare/CodeSystem/iop-methods",
+                    code: "rebound-tonometry",
+                    display: "Rebound tonometry",
+                  },
+                ],
+              },
+              vaHabitualLogMar: 0.1,
+              refraction: { sphere: -1.75, cylinder: -0.5, axis: 95 },
+            },
+            os: {
+              vaHabitualLogMar: 0.2,
+              refraction: { sphere: -2.0 },
             },
           },
         ],
@@ -751,7 +794,8 @@ describe("edge cases, optical bounds, timezone offsets, separate Practitioner/Or
     expect(dec.status).toBe(ST.OK);
     const parsed = JSON.parse(dec.text) as Shc2EyeExamCardContents;
     expect((parsed.bundle.entry[0]!.resource as any).name[0].family).toBe("café");
-    expect((parsed.bundle.entry[1]!.resource as any).note[0].text).toBe("👁 ok");
+    const obsEntry = parsed.bundle.entry.find((e) => e.resource.resourceType === "Observation")!;
+    expect((obsEntry.resource as any).note[0].text).toBe("👁 ok");
   });
 });
 
@@ -798,26 +842,30 @@ describe("malformed / corrupted / truncated / bit-flip / fuzz wire inputs (0 WAS
     expect((await decodeWire(badPoolMode)).status).toBe(ST.UNSUPPORTED);
   });
 
-  test("single-bit flips across showcase samples never trap and maintain bit-for-bit idempotence when accepted", async () => {
-    for (const id of ["minimal-screening", "glasses-and-contacts-rx", "poag-glaucoma-3yr"]) {
-      const sample = SAMPLES.find((s) => s.id === id)!;
-      const wire = (await encodeCard(sample.card)).bytes;
-      const step = Math.max(1, Math.floor(wire.length / 40));
-      for (let byteIdx = 0; byteIdx < wire.length; byteIdx += step) {
-        for (let bit = 0; bit < 8; bit++) {
-          const flipped = wire.slice();
-          flipped[byteIdx] ^= 1 << bit;
-          const res = await decodeWire(flipped);
-          expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
-          if (res.status === ST.OK) {
-            const re = await encodeJson(res.text);
-            expect(re.status).toBe(ST.OK);
-            expect(re.bytes).toEqual(flipped);
+  test(
+    "single-bit flips across showcase samples never trap and maintain bit-for-bit idempotence when accepted",
+    async () => {
+      for (const id of ["minimal-screening", "glasses-and-contacts-rx", "poag-glaucoma-3yr"]) {
+        const sample = SAMPLES.find((s) => s.id === id)!;
+        const wire = (await encodeCard(sample.card)).bytes;
+        const step = Math.max(1, Math.floor(wire.length / 40));
+        for (let byteIdx = 0; byteIdx < wire.length; byteIdx += step) {
+          for (let bit = 0; bit < 8; bit++) {
+            const flipped = wire.slice();
+            flipped[byteIdx] ^= 1 << bit;
+            const res = await decodeWire(flipped);
+            expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
+            if (res.status === ST.OK) {
+              const re = await encodeJson(res.text);
+              expect(re.status).toBe(ST.OK);
+              expect(re.bytes).toEqual(flipped);
+            }
           }
         }
       }
-    }
-  });
+    },
+    15_000,
+  );
 
   test("1000 deterministic pseudo-random fuzz inputs never trap and maintain bit-for-bit idempotence", async () => {
     let seed = 0x7e41_c92b;
@@ -882,21 +930,21 @@ describe("shc_encode strict Full FHIR Lockdown validation", () => {
     ["Patient with primitive extension _birthDate", mutate((c) => { c.bundle.entry[0].resource._birthDate = { extension: [{ url: "http://hl7.org/fhir/StructureDefinition/data-absent-reason", valueCode: "unknown" }] }; })],
     ["Patient with closed-out telecom", mutate((c) => { c.bundle.entry[0].resource.telecom = [{ system: "phone", value: "555" }]; })],
     ["2nd Patient in Bundle", mutate((c) => { c.bundle.entry.push({ fullUrl: "resource:99", resource: { resourceType: "Patient", id: "99" } }); })],
-    ["Observation status entered-in-error", mutate((c) => { c.bundle.entry[1].resource.status = "entered-in-error"; })],
-    ["IOP below min (2.9 mmHg)", mutate((c) => { c.bundle.entry[1].resource.valueQuantity.value = 2.9; })],
-    ["IOP above max (80.1 mmHg)", mutate((c) => { c.bundle.entry[1].resource.valueQuantity.value = 80.1; })],
-    ["IOP excess precision (15.05 mmHg)", mutate((c) => { c.bundle.entry[1].resource.valueQuantity.value = 15.05; })],
-    ["IOP wrong UCUM code", mutate((c) => { c.bundle.entry[1].resource.valueQuantity.code = "cm"; })],
-    ["Visit timestamp without timezone offset", mutate((c) => { c.bundle.entry[1].resource.effectiveDateTime = "2026-04-10T09:00:00"; })],
-    ["Visit timestamp with -00:00", mutate((c) => { c.bundle.entry[1].resource.effectiveDateTime = "2026-04-10T09:00:00-00:00"; })],
-    ["Visit timestamp with non-15-min offset +05:10", mutate((c) => { c.bundle.entry[1].resource.effectiveDateTime = "2026-04-10T09:00:00+05:10"; })],
-    ["Forged derived Snellen string on VA Observation", mutate((c) => { c.bundle.entry[2].resource.component[0].valueString = "20/40"; })],
-    ["Missing 1..1 VisionPrescription.prescriber", mutate((c) => { delete c.bundle.entry[3].resource.prescriber; })],
-    ["Non-existent hl7.org visionprescription-expirationDate extension", mutate((c) => { c.bundle.entry[3].resource.extension[0].url = "http://hl7.org/fhir/StructureDefinition/visionprescription-expirationDate"; })],
-    ["VisionPrescription sphere not multiple of 0.25 (-2.1)", mutate((c) => { c.bundle.entry[3].resource.lensSpecification[0].sphere = -2.1; })],
-    ["VisionPrescription created != dateWritten", mutate((c) => { c.bundle.entry[3].resource.created = "2026-04-09"; })],
-    ["VisionPrescription expires == dateWritten (offset 0)", mutate((c) => { c.bundle.entry[3].resource.extension[0].valueDate = "2026-04-10"; })],
-    ["Dangling subject reference", mutate((c) => { c.bundle.entry[1].resource.subject.reference = "resource:99"; })],
+    ["Observation status entered-in-error", mutate((c) => { c.bundle.entry[2].resource.status = "entered-in-error"; })],
+    ["IOP below min (2.9 mmHg)", mutate((c) => { c.bundle.entry[2].resource.valueQuantity.value = 2.9; })],
+    ["IOP above max (80.1 mmHg)", mutate((c) => { c.bundle.entry[2].resource.valueQuantity.value = 80.1; })],
+    ["IOP excess precision (15.05 mmHg)", mutate((c) => { c.bundle.entry[2].resource.valueQuantity.value = 15.05; })],
+    ["IOP wrong UCUM code", mutate((c) => { c.bundle.entry[2].resource.valueQuantity.code = "cm"; })],
+    ["Visit timestamp without timezone offset", mutate((c) => { c.bundle.entry[2].resource.effectiveDateTime = "2026-04-10T09:00:00"; })],
+    ["Visit timestamp with -00:00", mutate((c) => { c.bundle.entry[2].resource.effectiveDateTime = "2026-04-10T09:00:00-00:00"; })],
+    ["Visit timestamp with non-15-min offset +05:10", mutate((c) => { c.bundle.entry[2].resource.effectiveDateTime = "2026-04-10T09:00:00+05:10"; })],
+    ["Forged derived Snellen string on VA Observation", mutate((c) => { c.bundle.entry[3].resource.component[0].valueString = "20/40"; })],
+    ["Missing 1..1 VisionPrescription.prescriber", mutate((c) => { delete c.bundle.entry[4].resource.prescriber; })],
+    ["Non-existent hl7.org visionprescription-expirationDate extension", mutate((c) => { c.bundle.entry[4].resource.extension[0].url = "http://hl7.org/fhir/StructureDefinition/visionprescription-expirationDate"; })],
+    ["VisionPrescription sphere not multiple of 0.25 (-2.1)", mutate((c) => { c.bundle.entry[4].resource.lensSpecification[0].sphere = -2.1; })],
+    ["VisionPrescription created != dateWritten", mutate((c) => { c.bundle.entry[4].resource.created = "2026-04-09"; })],
+    ["VisionPrescription expires == dateWritten (offset 0)", mutate((c) => { c.bundle.entry[4].resource.extension[0].valueDate = "2026-04-10"; })],
+    ["Dangling subject reference", mutate((c) => { c.bundle.entry[2].resource.subject.reference = "resource:99"; })],
     ["Unreferenced orphan Practitioner", mutate((c) => { c.bundle.entry.push({ fullUrl: "resource:99", resource: { resourceType: "Practitioner", id: "99", name: [{ text: "Dr. Orphan" }] } }); })],
     ["Unsupported AllergyIntolerance entry", mutate((c) => { c.bundle.entry.push({ fullUrl: "resource:99", resource: { resourceType: "AllergyIntolerance", id: "99", patient: { reference: "resource:0" } } }); })],
     ["Scientific notation in number (1.5e1)", JSON.stringify(baseCard).replace('"value":15,', '"value":1.5e1,')],

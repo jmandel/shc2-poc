@@ -1,0 +1,27 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2AdiPolstOrderIntentVS",
+  "id": "shc2-adi-polst-order-intent",
+  "title": "SHC2 ADI/POLST Portable Medical Order Intent",
+  "description": "FHIR R4 request-intent codes supported for National POLST orders (order) and PACIO ADI 2.0 PMO orders (directive).",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-adi-polst-order-intent",
+  "compose": {
+    "include": [
+      {
+        "system": "http://hl7.org/fhir/request-intent",
+        "concept": [
+          {
+            "code": "order",
+            "display": "Order"
+          },
+          {
+            "code": "directive",
+            "display": "Directive"
+          }
+        ]
+      }
+    ]
+  }
+}

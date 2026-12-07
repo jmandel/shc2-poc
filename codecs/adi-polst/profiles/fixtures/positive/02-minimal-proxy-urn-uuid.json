@@ -109,6 +109,12 @@
             "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
           ]
         },
+        "identifier": [
+          {
+            "system": "urn:ietf:rfc:3986",
+            "value": "urn:uuid:0a33963e-2aa9-52ef-a844-d733fda95625"
+          }
+        ],
         "name": [
           {
             "family": "Rivera",
@@ -129,6 +135,10 @@
           "profile": [
             "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
           ]
+        },
+        "text": {
+          "status": "generated",
+          "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Priority 1: Carlos Rivera</div>"
         },
         "active": true,
         "patient": {

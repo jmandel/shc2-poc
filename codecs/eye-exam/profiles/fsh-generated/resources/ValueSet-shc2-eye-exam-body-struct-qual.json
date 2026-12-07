@@ -1,0 +1,27 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2EyeExamBodyStructQualVS",
+  "id": "shc2-eye-exam-body-struct-qual",
+  "title": "SHC2 Eye Exam BodyStructure Laterality Qualifiers",
+  "description": "SNOMED CT right/left laterality qualifiers for Eyes on FHIR BodyStructure stubs.",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-eye-exam-body-struct-qual",
+  "compose": {
+    "include": [
+      {
+        "system": "http://snomed.info/sct",
+        "concept": [
+          {
+            "code": "24028007",
+            "display": "Right"
+          },
+          {
+            "code": "7771000",
+            "display": "Left"
+          }
+        ]
+      }
+    ]
+  }
+}

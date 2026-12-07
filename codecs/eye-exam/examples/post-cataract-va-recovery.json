@@ -69,8 +69,78 @@
       {
         "fullUrl": "resource:3",
         "resource": {
-          "resourceType": "Condition",
+          "resourceType": "BodyStructure",
           "id": "3",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-body-structure"
+            ]
+          },
+          "location": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "244486005",
+                "display": "Entire eye"
+              }
+            ]
+          },
+          "locationQualifier": [
+            {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "24028007",
+                  "display": "Right"
+                }
+              ]
+            }
+          ],
+          "patient": {
+            "reference": "resource:0"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:4",
+        "resource": {
+          "resourceType": "BodyStructure",
+          "id": "4",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-body-structure"
+            ]
+          },
+          "location": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "244486005",
+                "display": "Entire eye"
+              }
+            ]
+          },
+          "locationQualifier": [
+            {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "7771000",
+                  "display": "Left"
+                }
+              ]
+            }
+          ],
+          "patient": {
+            "reference": "resource:0"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:5",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "5",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-condition"
@@ -112,10 +182,10 @@
         }
       },
       {
-        "fullUrl": "resource:4",
+        "fullUrl": "resource:6",
         "resource": {
           "resourceType": "Observation",
-          "id": "4",
+          "id": "6",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs"
@@ -157,6 +227,14 @@
             }
           ],
           "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:3"
+                }
+              }
+            ],
             "coding": [
               {
                 "system": "http://snomed.info/sct",
@@ -188,10 +266,10 @@
         }
       },
       {
-        "fullUrl": "resource:5",
+        "fullUrl": "resource:7",
         "resource": {
           "resourceType": "Observation",
-          "id": "5",
+          "id": "7",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
@@ -229,6 +307,14 @@
             }
           ],
           "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:3"
+                }
+              }
+            ],
             "coding": [
               {
                 "system": "http://snomed.info/sct",
@@ -254,10 +340,10 @@
         }
       },
       {
-        "fullUrl": "resource:6",
+        "fullUrl": "resource:8",
         "resource": {
           "resourceType": "Observation",
-          "id": "6",
+          "id": "8",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
@@ -295,6 +381,14 @@
             }
           ],
           "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:3"
+                }
+              }
+            ],
             "coding": [
               {
                 "system": "http://snomed.info/sct",
@@ -320,10 +414,10 @@
         }
       },
       {
-        "fullUrl": "resource:7",
+        "fullUrl": "resource:9",
         "resource": {
           "resourceType": "Observation",
-          "id": "7",
+          "id": "9",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-cup-disc-obs"
@@ -360,6 +454,14 @@
             }
           ],
           "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:3"
+                }
+              }
+            ],
             "coding": [
               {
                 "system": "http://snomed.info/sct",
@@ -377,10 +479,10 @@
         }
       },
       {
-        "fullUrl": "resource:8",
+        "fullUrl": "resource:10",
         "resource": {
           "resourceType": "Observation",
-          "id": "8",
+          "id": "10",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs"
@@ -422,6 +524,14 @@
             }
           ],
           "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:4"
+                }
+              }
+            ],
             "coding": [
               {
                 "system": "http://snomed.info/sct",
@@ -448,10 +558,10 @@
         }
       },
       {
-        "fullUrl": "resource:9",
+        "fullUrl": "resource:11",
         "resource": {
           "resourceType": "Observation",
-          "id": "9",
+          "id": "11",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
@@ -489,6 +599,14 @@
             }
           ],
           "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:4"
+                }
+              }
+            ],
             "coding": [
               {
                 "system": "http://snomed.info/sct",
@@ -514,10 +632,10 @@
         }
       },
       {
-        "fullUrl": "resource:10",
+        "fullUrl": "resource:12",
         "resource": {
           "resourceType": "Observation",
-          "id": "10",
+          "id": "12",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
@@ -555,6 +673,14 @@
             }
           ],
           "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:4"
+                }
+              }
+            ],
             "coding": [
               {
                 "system": "http://snomed.info/sct",
@@ -580,10 +706,10 @@
         }
       },
       {
-        "fullUrl": "resource:11",
+        "fullUrl": "resource:13",
         "resource": {
           "resourceType": "Observation",
-          "id": "11",
+          "id": "13",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-cup-disc-obs"
@@ -620,6 +746,14 @@
             }
           ],
           "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:4"
+                }
+              }
+            ],
             "coding": [
               {
                 "system": "http://snomed.info/sct",
@@ -634,149 +768,6 @@
             "system": "http://unitsofmeasure.org",
             "code": "{ratio}"
           }
-        }
-      },
-      {
-        "fullUrl": "resource:12",
-        "resource": {
-          "resourceType": "Observation",
-          "id": "12",
-          "meta": {
-            "profile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs"
-            ]
-          },
-          "status": "final",
-          "category": [
-            {
-              "coding": [
-                {
-                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
-                  "code": "exam",
-                  "display": "Exam"
-                }
-              ]
-            }
-          ],
-          "code": {
-            "coding": [
-              {
-                "system": "http://loinc.org",
-                "code": "79892-6",
-                "display": "Right eye Intraocular pressure"
-              },
-              {
-                "system": "http://snomed.info/sct",
-                "code": "41633001",
-                "display": "Intraocular pressure"
-              }
-            ]
-          },
-          "subject": {
-            "reference": "resource:0"
-          },
-          "effectiveDateTime": "2025-10-21T09:30:00-05:00",
-          "performer": [
-            {
-              "reference": "resource:1"
-            }
-          ],
-          "bodySite": {
-            "coding": [
-              {
-                "system": "http://snomed.info/sct",
-                "code": "1290032005",
-                "display": "Structure of right eye proper"
-              }
-            ]
-          },
-          "valueQuantity": {
-            "value": 16.5,
-            "unit": "mmHg",
-            "system": "http://unitsofmeasure.org",
-            "code": "mm[Hg]"
-          },
-          "method": {
-            "coding": [
-              {
-                "system": "http://snomed.info/sct",
-                "code": "252803002",
-                "display": "Applanation tonometry"
-              }
-            ],
-            "text": "Tono-Pen applanation tonometry"
-          },
-          "note": [
-            {
-              "text": "POD1 phaco + monofocal IOL OD; clear cornea, centered IOL"
-            }
-          ]
-        }
-      },
-      {
-        "fullUrl": "resource:13",
-        "resource": {
-          "resourceType": "Observation",
-          "id": "13",
-          "meta": {
-            "profile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
-            ]
-          },
-          "status": "final",
-          "category": [
-            {
-              "coding": [
-                {
-                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
-                  "code": "exam",
-                  "display": "Exam"
-                }
-              ]
-            }
-          ],
-          "code": {
-            "coding": [
-              {
-                "system": "http://loinc.org",
-                "code": "79882-7",
-                "display": "Visual acuity uncorrected Right eye by Snellen eye chart"
-              }
-            ],
-            "text": "Visual acuity uncorrected (LogMAR)"
-          },
-          "subject": {
-            "reference": "resource:0"
-          },
-          "effectiveDateTime": "2025-10-21T09:30:00-05:00",
-          "performer": [
-            {
-              "reference": "resource:1"
-            }
-          ],
-          "bodySite": {
-            "coding": [
-              {
-                "system": "http://snomed.info/sct",
-                "code": "1290032005",
-                "display": "Structure of right eye proper"
-              }
-            ]
-          },
-          "valueQuantity": {
-            "value": 0.3,
-            "unit": "LogMAR",
-            "system": "http://unitsofmeasure.org",
-            "code": "{LogMAR}"
-          },
-          "component": [
-            {
-              "code": {
-                "text": "Snellen equivalent (derived)"
-              },
-              "valueString": "20/40"
-            }
-          ]
         }
       },
       {
@@ -818,13 +809,21 @@
           "subject": {
             "reference": "resource:0"
           },
-          "effectiveDateTime": "2025-11-04",
+          "effectiveDateTime": "2025-10-21T09:30:00-05:00",
           "performer": [
             {
               "reference": "resource:1"
             }
           ],
           "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:3"
+                }
+              }
+            ],
             "coding": [
               {
                 "system": "http://snomed.info/sct",
@@ -834,7 +833,7 @@
             ]
           },
           "valueQuantity": {
-            "value": 14,
+            "value": 16.5,
             "unit": "mmHg",
             "system": "http://unitsofmeasure.org",
             "code": "mm[Hg]"
@@ -843,14 +842,15 @@
             "coding": [
               {
                 "system": "http://snomed.info/sct",
-                "code": "389150000",
-                "display": "Non-contact tonometry"
+                "code": "252803002",
+                "display": "Applanation tonometry"
               }
-            ]
+            ],
+            "text": "Tono-Pen applanation tonometry"
           },
           "note": [
             {
-              "text": "POW2 OD: quiet AC, tapering prednisolone acetate"
+              "text": "POD1 phaco + monofocal IOL OD; clear cornea, centered IOL"
             }
           ]
         }
@@ -890,6 +890,84 @@
           "subject": {
             "reference": "resource:0"
           },
+          "effectiveDateTime": "2025-10-21T09:30:00-05:00",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:3"
+                }
+              }
+            ],
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290032005",
+                "display": "Structure of right eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 0.3,
+            "unit": "LogMAR",
+            "system": "http://unitsofmeasure.org",
+            "code": "{LogMAR}"
+          },
+          "component": [
+            {
+              "code": {
+                "text": "Snellen equivalent (derived)"
+              },
+              "valueString": "20/40"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:16",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "16",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79892-6",
+                "display": "Right eye Intraocular pressure"
+              },
+              {
+                "system": "http://snomed.info/sct",
+                "code": "41633001",
+                "display": "Intraocular pressure"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
           "effectiveDateTime": "2025-11-04",
           "performer": [
             {
@@ -897,6 +975,94 @@
             }
           ],
           "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:3"
+                }
+              }
+            ],
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290032005",
+                "display": "Structure of right eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 14,
+            "unit": "mmHg",
+            "system": "http://unitsofmeasure.org",
+            "code": "mm[Hg]"
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "389150000",
+                "display": "Non-contact tonometry"
+              }
+            ]
+          },
+          "note": [
+            {
+              "text": "POW2 OD: quiet AC, tapering prednisolone acetate"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:17",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "17",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79882-7",
+                "display": "Visual acuity uncorrected Right eye by Snellen eye chart"
+              }
+            ],
+            "text": "Visual acuity uncorrected (LogMAR)"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-11-04",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:3"
+                }
+              }
+            ],
             "coding": [
               {
                 "system": "http://snomed.info/sct",
@@ -922,10 +1088,10 @@
         }
       },
       {
-        "fullUrl": "resource:16",
+        "fullUrl": "resource:18",
         "resource": {
           "resourceType": "Observation",
-          "id": "16",
+          "id": "18",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
@@ -963,148 +1129,19 @@
             }
           ],
           "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:3"
+                }
+              }
+            ],
             "coding": [
               {
                 "system": "http://snomed.info/sct",
                 "code": "1290032005",
                 "display": "Structure of right eye proper"
-              }
-            ]
-          },
-          "valueQuantity": {
-            "value": 0.1,
-            "unit": "LogMAR",
-            "system": "http://unitsofmeasure.org",
-            "code": "{LogMAR}"
-          },
-          "component": [
-            {
-              "code": {
-                "text": "Snellen equivalent (derived)"
-              },
-              "valueString": "20/25"
-            }
-          ]
-        }
-      },
-      {
-        "fullUrl": "resource:17",
-        "resource": {
-          "resourceType": "Observation",
-          "id": "17",
-          "meta": {
-            "profile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs"
-            ]
-          },
-          "status": "final",
-          "category": [
-            {
-              "coding": [
-                {
-                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
-                  "code": "exam",
-                  "display": "Exam"
-                }
-              ]
-            }
-          ],
-          "code": {
-            "coding": [
-              {
-                "system": "http://loinc.org",
-                "code": "79893-4",
-                "display": "Left eye Intraocular pressure"
-              },
-              {
-                "system": "http://snomed.info/sct",
-                "code": "41633001",
-                "display": "Intraocular pressure"
-              }
-            ]
-          },
-          "subject": {
-            "reference": "resource:0"
-          },
-          "effectiveDateTime": "2025-11-04",
-          "performer": [
-            {
-              "reference": "resource:1"
-            }
-          ],
-          "bodySite": {
-            "coding": [
-              {
-                "system": "http://snomed.info/sct",
-                "code": "1290031003",
-                "display": "Structure of left eye proper"
-              }
-            ]
-          },
-          "valueQuantity": {
-            "value": 14.5,
-            "unit": "mmHg",
-            "system": "http://unitsofmeasure.org",
-            "code": "mm[Hg]"
-          },
-          "method": {
-            "coding": [
-              {
-                "system": "http://snomed.info/sct",
-                "code": "389150000",
-                "display": "Non-contact tonometry"
-              }
-            ]
-          }
-        }
-      },
-      {
-        "fullUrl": "resource:18",
-        "resource": {
-          "resourceType": "Observation",
-          "id": "18",
-          "meta": {
-            "profile": [
-              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
-            ]
-          },
-          "status": "final",
-          "category": [
-            {
-              "coding": [
-                {
-                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
-                  "code": "exam",
-                  "display": "Exam"
-                }
-              ]
-            }
-          ],
-          "code": {
-            "coding": [
-              {
-                "system": "http://loinc.org",
-                "code": "79881-9",
-                "display": "Visual acuity best corrected Left eye by Snellen eye chart"
-              }
-            ],
-            "text": "Visual acuity best corrected (LogMAR)"
-          },
-          "subject": {
-            "reference": "resource:0"
-          },
-          "effectiveDateTime": "2025-11-04",
-          "performer": [
-            {
-              "reference": "resource:1"
-            }
-          ],
-          "bodySite": {
-            "coding": [
-              {
-                "system": "http://snomed.info/sct",
-                "code": "1290031003",
-                "display": "Structure of left eye proper"
               }
             ]
           },
@@ -1150,6 +1187,159 @@
             "coding": [
               {
                 "system": "http://loinc.org",
+                "code": "79893-4",
+                "display": "Left eye Intraocular pressure"
+              },
+              {
+                "system": "http://snomed.info/sct",
+                "code": "41633001",
+                "display": "Intraocular pressure"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-11-04",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:4"
+                }
+              }
+            ],
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290031003",
+                "display": "Structure of left eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 14.5,
+            "unit": "mmHg",
+            "system": "http://unitsofmeasure.org",
+            "code": "mm[Hg]"
+          },
+          "method": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "389150000",
+                "display": "Non-contact tonometry"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:20",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "20",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79881-9",
+                "display": "Visual acuity best corrected Left eye by Snellen eye chart"
+              }
+            ],
+            "text": "Visual acuity best corrected (LogMAR)"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2025-11-04",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:4"
+                }
+              }
+            ],
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1290031003",
+                "display": "Structure of left eye proper"
+              }
+            ]
+          },
+          "valueQuantity": {
+            "value": 0.1,
+            "unit": "LogMAR",
+            "system": "http://unitsofmeasure.org",
+            "code": "{LogMAR}"
+          },
+          "component": [
+            {
+              "code": {
+                "text": "Snellen equivalent (derived)"
+              },
+              "valueString": "20/25"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:21",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "21",
+          "meta": {
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
                 "code": "79892-6",
                 "display": "Right eye Intraocular pressure"
               },
@@ -1170,6 +1360,14 @@
             }
           ],
           "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:3"
+                }
+              }
+            ],
             "coding": [
               {
                 "system": "http://snomed.info/sct",
@@ -1201,10 +1399,10 @@
         }
       },
       {
-        "fullUrl": "resource:20",
+        "fullUrl": "resource:22",
         "resource": {
           "resourceType": "Observation",
-          "id": "20",
+          "id": "22",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
@@ -1242,6 +1440,14 @@
             }
           ],
           "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:3"
+                }
+              }
+            ],
             "coding": [
               {
                 "system": "http://snomed.info/sct",
@@ -1267,10 +1473,10 @@
         }
       },
       {
-        "fullUrl": "resource:21",
+        "fullUrl": "resource:23",
         "resource": {
           "resourceType": "Observation",
-          "id": "21",
+          "id": "23",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
@@ -1308,6 +1514,14 @@
             }
           ],
           "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:3"
+                }
+              }
+            ],
             "coding": [
               {
                 "system": "http://snomed.info/sct",
@@ -1333,10 +1547,10 @@
         }
       },
       {
-        "fullUrl": "resource:22",
+        "fullUrl": "resource:24",
         "resource": {
           "resourceType": "Observation",
-          "id": "22",
+          "id": "24",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-cup-disc-obs"
@@ -1373,6 +1587,14 @@
             }
           ],
           "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:3"
+                }
+              }
+            ],
             "coding": [
               {
                 "system": "http://snomed.info/sct",
@@ -1390,10 +1612,10 @@
         }
       },
       {
-        "fullUrl": "resource:23",
+        "fullUrl": "resource:25",
         "resource": {
           "resourceType": "Observation",
-          "id": "23",
+          "id": "25",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs"
@@ -1435,6 +1657,14 @@
             }
           ],
           "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:4"
+                }
+              }
+            ],
             "coding": [
               {
                 "system": "http://snomed.info/sct",
@@ -1461,10 +1691,10 @@
         }
       },
       {
-        "fullUrl": "resource:24",
+        "fullUrl": "resource:26",
         "resource": {
           "resourceType": "Observation",
-          "id": "24",
+          "id": "26",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
@@ -1502,6 +1732,14 @@
             }
           ],
           "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:4"
+                }
+              }
+            ],
             "coding": [
               {
                 "system": "http://snomed.info/sct",
@@ -1527,10 +1765,10 @@
         }
       },
       {
-        "fullUrl": "resource:25",
+        "fullUrl": "resource:27",
         "resource": {
           "resourceType": "Observation",
-          "id": "25",
+          "id": "27",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-cup-disc-obs"
@@ -1567,6 +1805,14 @@
             }
           ],
           "bodySite": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+                "valueReference": {
+                  "reference": "resource:4"
+                }
+              }
+            ],
             "coding": [
               {
                 "system": "http://snomed.info/sct",
@@ -1584,10 +1830,10 @@
         }
       },
       {
-        "fullUrl": "resource:26",
+        "fullUrl": "resource:28",
         "resource": {
           "resourceType": "VisionPrescription",
-          "id": "26",
+          "id": "28",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-vision-prescription"
@@ -1653,10 +1899,10 @@
         }
       },
       {
-        "fullUrl": "resource:27",
+        "fullUrl": "resource:29",
         "resource": {
           "resourceType": "Observation",
-          "id": "27",
+          "id": "29",
           "meta": {
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-pd-obs"

@@ -1,0 +1,31 @@
+{
+  "resourceType": "ValueSet",
+  "status": "draft",
+  "name": "Shc2EyeExamRefractionCompCodeVS",
+  "id": "shc2-eye-exam-refraction-comp-code",
+  "title": "SHC2 Eye Exam Clinical Refraction Component Codes",
+  "description": "SNOMED CT component codes for Eyes on FHIR clinical refraction (sphere, cylinder, axis).",
+  "version": "0.1.0",
+  "url": "https://lab.smarthealth.cards/ValueSet/shc2-eye-exam-refraction-comp-code",
+  "compose": {
+    "include": [
+      {
+        "system": "http://snomed.info/sct",
+        "concept": [
+          {
+            "code": "251795007",
+            "display": "Spherical lens power"
+          },
+          {
+            "code": "251797004",
+            "display": "Cylindrical lens power"
+          },
+          {
+            "code": "251799001",
+            "display": "Axis of cylinder"
+          }
+        ]
+      }
+    ]
+  }
+}

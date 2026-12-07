@@ -1,7 +1,7 @@
 /**
  * adi-polst model: closed FHIR R4 card-contents contract for Advance Directives, Healthcare
- * Proxy designations, and Portable Medical Orders (POLST) aligned with HL7 PACIO ADI
- * (`hl7.fhir.us.pacio-adi#1.0.0`) and National POLST (`LOINC 100821-8`).
+ * Proxy designations, and Portable Medical Orders (POLST / PACIO 2.0 PMO) derived from HL7 PACIO
+ * ADI (`hl7.fhir.us.pacio-adi#2.0.0-ballot`), US Core 8.0.0, and National POLST (`LOINC 100821-8`).
  *
  * Normative TypeScript definition of the JSON card contents encoded by `shc_encode` and emitted
  * by `shc_decode` in `adi-polst.wasm`.
@@ -10,8 +10,8 @@
  * Codec metadata
  * - Addressing: hash-addressed (`0x00 || sha256(wasm)`)
  * - FHIR target: FHIR R4 (4.0.1), `Bundle.type = "document"`
- *   (`https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle`, aligned with
- *   `hl7.fhir.us.pacio-adi#1.0.0` and National POLST `LOINC 100821-8`)
+ *   (`https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-bundle`, derived from
+ *   `hl7.fhir.us.pacio-adi#2.0.0-ballot`, `hl7.fhir.us.core#8.0.0`, and National POLST `LOINC 100821-8`)
  * - Canonicality: canonical (`canonical: true`; one wire encoding per dataset;
  *   `shc_encode(shc_decode(wire)) === wire` bit-for-bit; non-canonical wire payloads rejected)
  * - Wire & precision: 1-byte version header (`0x01`), shared `shc2-codec-kit::strpool`
@@ -69,7 +69,7 @@ export interface Shc2AdiPolstCardContents {
  * - `Patient` (`Shc2AdiPolstPatient`): exactly `1`
  * - `RelatedPerson` healthcare proxy (`Shc2AdiPolstProxy`): `0..4`
  * - `Consent` legal authority (`Shc2AdiPolstConsent`): exactly `1` (always carries `policyRule` for `ppc-1`)
- * - `ServiceRequest` POLST medical order (`Shc2AdiPolstOrder`): `0..7` (`0` or `2..7`)
+ * - `ServiceRequest` POLST medical order (`Shc2AdiPolstOrder`): `0..7` (`0` or `1..7`)
  * - `Observation` care preference (`Shc2AdiPolstPreferenceObservation`): `0..4`
  * - `Goal` personal "What Matters Most" (`Shc2AdiPolstGoal`): `0..1`
  * - `Practitioner` signing clinician (`Shc2AdiPolstPractitioner`): `0..1` (requires `Provenance`)
@@ -142,6 +142,12 @@ export interface Shc2AdiPolstComposition {
   id?: FhirId;
   /** Optional closed metadata (`profile` only). */
   meta?: Shc2AdiPolstResourceMeta;
+  /**
+   * Optional PACIO ADI 2.0 `adi-document-revoke-status` extension (`cancelled | entered-in-error | deprecated`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  extension?: [Shc2AdiPolstDocumentRevokeStatusExtension];
   /** Always `"final"` (`entered-in-error` excluded). */
   status: "final";
   /** Document type `CodeableConcept` (National POLST `LOINC#100821-8`, Advance Directive `LOINC#42348-3`, combined, or custom escape). */
@@ -234,6 +240,14 @@ export interface Shc2AdiPolstPatient {
   /** Optional closed metadata (`profile` only). */
   meta?: Shc2AdiPolstResourceMeta;
   /**
+   * US Core 8.0.0 Patient identifier (`1` entry carrying `system` + `value`).
+   * Optional on `shc_encode` input (deterministically derived as RFC 4122 UUID v5 when omitted,
+   * and folded back to 0 extra wire bytes on re-encode); always emitted on `shc_decode`.
+   * @minItems 1
+   * @maxItems 1
+   */
+  identifier?: [Shc2AdiPolstIdentifier];
+  /**
    * Patient legal name (`1` entry carrying `family` and `1..=4` `given` names).
    * @minItems 1
    * @maxItems 1
@@ -275,7 +289,7 @@ export interface Shc2AdiPolstTextAddress {
   text: string;
 }
 
-/** Closed FHIR R4 `RelatedPerson` (`shc2-adi-polst-proxy`, prioritized healthcare agent). */
+/** Closed FHIR R4 `RelatedPerson` (`shc2-adi-polst-proxy`, derived from PACIO `ADI-HealthcareAgentParticipant`). */
 export interface Shc2AdiPolstProxy {
   /** Always `"RelatedPerson"`. */
   resourceType: "RelatedPerson";
@@ -283,6 +297,8 @@ export interface Shc2AdiPolstProxy {
   id?: FhirId;
   /** Optional closed metadata (`profile` only). */
   meta?: Shc2AdiPolstResourceMeta;
+  /** Generated XHTML narrative (required by PACIO `ADI-HealthcareAgentParticipant`; always emitted on decode). */
+  text?: Shc2AdiPolstNarrative;
   /** Always `true`. */
   active: true;
   /** Reference to the `Patient` entry. */
@@ -301,7 +317,8 @@ export interface Shc2AdiPolstProxy {
    */
   name: [Shc2AdiPolstTextHumanName];
   /**
-   * Proxy contact points (`1..=3`: primary phone, optional alternate phone, optional email).
+   * Proxy contact points (`1..=3`: optional primary phone, optional alternate phone, optional email;
+   * at least one `phone` or `email` required — Rule A supports email-only PACIO healthcare agents).
    * @minItems 1
    * @maxItems 3
    */
@@ -422,8 +439,11 @@ export interface Shc2AdiPolstOrder {
   meta?: Shc2AdiPolstResourceMeta;
   /** Always `"active"` (`entered-in-error` excluded). */
   status: "active";
-  /** Always `"order"`. */
-  intent: "order";
+  /**
+   * Order intent (`"order"` for National POLST orders, `"directive"` for PACIO ADI 2.0 PMO directives).
+   * @profile-fixed
+   */
+  intent: OrderIntent;
   /**
    * Order category (`1` entry carrying `LOINC#93037-0` plus optional POLST section code
    * `100822-6` CPR, `100823-4` Initial treatment, or `100825-9` Nutrition).
@@ -455,7 +475,7 @@ export interface Shc2AdiPolstOrder {
   note?: [Shc2AdiPolstAnnotation];
 }
 
-/** Closed FHIR R4 `Observation` (`shc2-adi-polst-preference-observation`, patient care experience preference). */
+/** Closed FHIR R4 `Observation` (`shc2-adi-polst-preference-observation`, derived from PACIO `ADI-CareExperiencePreference`). */
 export interface Shc2AdiPolstPreferenceObservation {
   /** Always `"Observation"`. */
   resourceType: "Observation";
@@ -463,10 +483,18 @@ export interface Shc2AdiPolstPreferenceObservation {
   id?: FhirId;
   /** Optional closed metadata (`profile` only). */
   meta?: Shc2AdiPolstResourceMeta;
+  /** Generated XHTML narrative (required by PACIO `ADI-CareExperiencePreference`; always emitted on decode). */
+  text?: Shc2AdiPolstNarrative;
+  /**
+   * Optional PACIO `adi-enclosedPrecondition-extension` qualifying when this care preference applies.
+   * @minItems 1
+   * @maxItems 1
+   */
+  extension?: [Shc2AdiPolstEnclosedPreconditionExtension];
   /** Always `"final"` (`entered-in-error` excluded). */
   status: "final";
   /**
-   * Preference category (`1` entry carrying `LOINC#81337-8`).
+   * Preference category (`1` entry carrying `ADIPreferenceCategoryCS#care-experience-preference` and `LOINC#81337-8`).
    * @minItems 1
    * @maxItems 1
    */
@@ -486,7 +514,7 @@ export interface Shc2AdiPolstPreferenceObservation {
   valueString?: string;
 }
 
-/** Closed FHIR R4 `Goal` (`shc2-adi-polst-goal`, patient-expressed "What Matters Most"). */
+/** Closed FHIR R4 `Goal` (`shc2-adi-polst-goal`, derived from PACIO `ADI-PersonalGoal`). */
 export interface Shc2AdiPolstGoal {
   /** Always `"Goal"`. */
   resourceType: "Goal";
@@ -494,15 +522,21 @@ export interface Shc2AdiPolstGoal {
   id?: FhirId;
   /** Optional closed metadata (`profile` only). */
   meta?: Shc2AdiPolstResourceMeta;
-  /** Always `"active"` (`entered-in-error` excluded). */
-  lifecycleStatus: "active";
+  /** Generated XHTML narrative (required by PACIO `ADI-PersonalGoal`; always emitted on decode). */
+  text?: Shc2AdiPolstNarrative;
+  /**
+   * Real FHIR R4 `goal-status` lifecycleStatus enum (Rule B: supports `proposed`, `planned`,
+   * `accepted`, `active`, `on-hold`, `completed`, `cancelled`, `rejected`; excludes `entered-in-error`).
+   * @profile-fixed
+   */
+  lifecycleStatus: GoalLifecycleStatus;
   /**
    * Goal category (`1` entry carrying `LOINC#87528-6` *Personal health goal*).
    * @minItems 1
    * @maxItems 1
    */
   category: [Shc2AdiPolstCodeableConcept];
-  /** Patient-expressed personal goal description (`text` only, `1..=280` B). */
+  /** Patient-expressed personal goal description (`text` plus optional `adi-enclosedPrecondition-extension`). */
   description: Shc2AdiPolstGoalDescription;
   /** Reference to the `Patient` entry. */
   subject: Shc2AdiPolstReference;
@@ -510,13 +544,38 @@ export interface Shc2AdiPolstGoal {
   expressedBy: Shc2AdiPolstReference;
 }
 
-/** Closed text-only `Goal.description`. */
+/** Closed `Goal.description` carrying text (`1..=280` B) and optional `adi-enclosedPrecondition-extension`. */
 export interface Shc2AdiPolstGoalDescription {
+  /**
+   * Optional PACIO `adi-enclosedPrecondition-extension` qualifying when this goal applies.
+   * @minItems 1
+   * @maxItems 1
+   */
+  extension?: [Shc2AdiPolstEnclosedPreconditionExtension];
   /**
    * Patient-expressed values / "What Matters Most" statement, `1..=280` UTF-8 bytes.
    * @maxLength 280
    */
   text: string;
+}
+
+/** PACIO ADI 2.0 `adi-document-revoke-status` extension on `Composition`. */
+export interface Shc2AdiPolstDocumentRevokeStatusExtension {
+  /** Always `"http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-document-revoke-status"`. */
+  url: "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-document-revoke-status";
+  /**
+   * Revoke status code from `ADIRevokeStatusCS`.
+   * @profile-fixed
+   */
+  valueCode: AdiRevokeStatus;
+}
+
+/** PACIO ADI 2.0 `adi-enclosedPrecondition-extension` on `Observation` or `Goal.description`. */
+export interface Shc2AdiPolstEnclosedPreconditionExtension {
+  /** Always `"http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-enclosedPrecondition-extension"`. */
+  url: "http://hl7.org/fhir/us/pacio-adi/StructureDefinition/adi-enclosedPrecondition-extension";
+  /** Precondition statement/coding describing when the directive applies. */
+  valueCodeableConcept: Shc2AdiPolstCodeableConcept;
 }
 
 /** Closed FHIR R4 `Practitioner` (`shc2-adi-polst-practitioner`, signing clinician identity). */
@@ -743,6 +802,32 @@ export type ProxyTelecomSystem = "phone" | "email";
  * @profile-fixed
  */
 export type ProxyTelecomUse = "mobile" | "home";
+
+/**
+ * Closed `ServiceRequest.intent` (`http://hl7.org/fhir/request-intent`).
+ * @profile-fixed
+ */
+export type OrderIntent = "order" | "directive";
+
+/**
+ * Closed `Goal.lifecycleStatus` (`http://hl7.org/fhir/goal-status`, excluding `entered-in-error`).
+ * @profile-fixed
+ */
+export type GoalLifecycleStatus =
+  | "proposed"
+  | "planned"
+  | "accepted"
+  | "active"
+  | "on-hold"
+  | "completed"
+  | "cancelled"
+  | "rejected";
+
+/**
+ * PACIO ADI 2.0 `ADIRevokeStatusCS` codes (`http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIRevokeStatusCS`).
+ * @profile-fixed
+ */
+export type AdiRevokeStatus = "cancelled" | "entered-in-error" | "deprecated";
 
 /**
  * FHIR R4 logical resource ID (`[A-Za-z0-9\-\.]{1,64}`).

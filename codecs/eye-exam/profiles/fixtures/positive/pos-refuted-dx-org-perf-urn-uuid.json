@@ -47,6 +47,40 @@
       }
     },
     {
+      "fullUrl": "urn:uuid:22222222-3333-4444-8555-666666666605",
+      "resource": {
+        "resourceType": "BodyStructure",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-body-structure"
+          ]
+        },
+        "location": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "244486005",
+              "display": "Entire eye"
+            }
+          ]
+        },
+        "locationQualifier": [
+          {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "24028007",
+                "display": "Right"
+              }
+            ]
+          }
+        ],
+        "patient": {
+          "reference": "urn:uuid:22222222-3333-4444-8555-666666666601"
+        }
+      }
+    },
+    {
       "fullUrl": "urn:uuid:22222222-3333-4444-8555-666666666603",
       "resource": {
         "resourceType": "Condition",
@@ -141,6 +175,14 @@
           "code": "mm[Hg]"
         },
         "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "urn:uuid:22222222-3333-4444-8555-666666666605"
+              }
+            }
+          ],
           "coding": [
             {
               "system": "http://snomed.info/sct",
@@ -150,7 +192,14 @@
           ]
         },
         "method": {
-          "text": "Pascal dynamic contour tonometry"
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/uv/eyecare/CodeSystem/iop-methods",
+              "code": "rebound-tonometry",
+              "display": "Rebound tonometry"
+            }
+          ],
+          "text": "iCare rebound tonometry"
         }
       }
     }

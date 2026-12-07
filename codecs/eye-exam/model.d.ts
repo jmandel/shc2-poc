@@ -128,6 +128,7 @@ export type Shc2EyeExamBundleResource =
   | Shc2EyeExamPatient
   | Shc2EyeExamPractitioner
   | Shc2EyeExamOrganization
+  | Shc2EyeExamBodyStructure
   | Shc2EyeExamCondition
   | Shc2EyeExamMedicationStatement
   | Shc2EyeExamTargetIopGoal
@@ -206,7 +207,27 @@ export interface Shc2EyeExamOrganization {
   telecom?: Shc2EyeExamPhone[];
 }
 
-/** Closed FHIR R4 `Condition` (`shc2-eye-exam-condition`) for ophthalmic / glaucoma diagnosis. */
+/** Closed Eyes on FHIR `BodyStructure` (`shc2-eye-exam-body-structure`, deterministic OD/OS stub at 0 wire bytes). */
+export interface Shc2EyeExamBodyStructure {
+  /** Always `"BodyStructure"`. */
+  resourceType: "BodyStructure";
+  /** Optional FHIR logical ID. */
+  id?: FhirId;
+  /** Optional closed metadata (`profile` only). */
+  meta?: Shc2EyeExamResourceMeta;
+  /** Anatomical eye location (`SNOMED#244486005` *Entire eye*). */
+  location: Shc2EyeExamCodeableConcept;
+  /**
+   * Laterality qualifier (`SNOMED#24028007` *Right* or `SNOMED#7771000` *Left*, `1` entry).
+   * @minItems 1
+   * @maxItems 1
+   */
+  locationQualifier: Shc2EyeExamCodeableConcept[];
+  /** Reference resolving to the Bundle's `Patient`. */
+  patient: Shc2EyeExamReference;
+}
+
+/** Closed Eyes on FHIR `Condition` (`shc2-eye-exam-condition`) for ophthalmic / glaucoma diagnosis. */
 export interface Shc2EyeExamCondition {
   /** Always `"Condition"`. */
   resourceType: "Condition";
@@ -215,12 +236,12 @@ export interface Shc2EyeExamCondition {
   /** Optional closed metadata (`profile` only). */
   meta?: Shc2EyeExamResourceMeta;
   /**
-   * Clinical status (`active`). Required when `verificationStatus` is `confirmed` or `provisional`;
-   * MUST be omitted when `verificationStatus` is `refuted` (FHIR R4 `con-3`).
+   * Clinical status (`active`). Required when `verificationStatus` is `confirmed`, `provisional`,
+   * or `unconfirmed`; MUST be omitted when `verificationStatus` is `refuted` (FHIR R4 `con-3`).
    */
   clinicalStatus?: Shc2EyeExamCodeableConcept;
   /**
-   * Verification status (`confirmed`, `provisional`, or `refuted`; excludes `entered-in-error`).
+   * Verification status (`confirmed`, `provisional`, `unconfirmed`, or `refuted`; excludes `entered-in-error`).
    */
   verificationStatus: Shc2EyeExamCodeableConcept;
   /**
@@ -325,20 +346,22 @@ export interface Shc2EyeExamObservation {
    */
   note?: Shc2EyeExamAnnotation[];
   /**
-   * Lateralized anatomical eye structure (`SNOMED#1290032005` OD or `SNOMED#1290031003` OS).
+   * Lateralized anatomical eye structure (`SNOMED#1290032005` OD or `SNOMED#1290031003` OS)
+   * with Eyes on FHIR `bodySite` `BodyStructure` extension reference.
    * Required on all exam Observations; forbidden on Pupillary Distance Observations.
    */
-  bodySite?: Shc2EyeExamCodeableConcept;
+  bodySite?: Shc2EyeExamBodySite;
   /**
-   * Optional tonometry technique (`Observation.method`, IOP Observations only; built-in SNOMED CT
-   * codes, `"Other tonometry method"`, or custom `CodeableConcept` escape).
+   * Optional coded tonometry technique (`Observation.method`, IOP Observations only; built-in
+   * SNOMED CT codes, `eye-exam#other-tonometry`, or coded custom `CodeableConcept` escape).
    */
   method?: Shc2EyeExamCodeableConcept;
   /**
-   * Optional derived Snellen equivalent (`valueString` on Visual Acuity) or monocular pupillary
-   * distance (`valueQuantity` on Pupillary Distance).
+   * Optional derived Snellen equivalent (`valueString` on Visual Acuity), clinical refraction
+   * sphere/cylinder/axis components (`SNOMED#251795007/#251797004/#251799001`), or monocular
+   * pupillary distance (`valueQuantity` on Pupillary Distance).
    * @minItems 1
-   * @maxItems 2
+   * @maxItems 3
    */
   component?: Shc2EyeExamObsComponent[];
 }
@@ -577,8 +600,43 @@ export interface Shc2EyeExamPdComponent {
   valueQuantity: Shc2EyeExamQuantity;
 }
 
+/** Authorized FHIR R4 `bodySite` extension referencing a bundled `Shc2EyeExamBodyStructure`. */
+export interface Shc2EyeExamBodySiteExt {
+  /** Always `"http://hl7.org/fhir/StructureDefinition/bodySite"`. */
+  url: "http://hl7.org/fhir/StructureDefinition/bodySite";
+  /** Reference resolving to the matching OD or OS `BodyStructure` entry. */
+  valueReference: Shc2EyeExamReference;
+}
+
+/** Closed `Observation.bodySite` carrying SNOMED OD/OS coding and optional Eyes on FHIR `BodyStructure` extension. */
+export interface Shc2EyeExamBodySite {
+  /**
+   * Eyes on FHIR `bodySite` extension referencing the matching OD/OS `BodyStructure` entry.
+   * @minItems 1
+   * @maxItems 1
+   */
+  extension?: Shc2EyeExamBodySiteExt[];
+  /**
+   * Single SNOMED CT eye coding (`1290032005` OD or `1290031003` OS).
+   * @minItems 1
+   * @maxItems 1
+   */
+  coding: Shc2EyeExamCoding[];
+}
+
+/** Closed `Observation.component` carrying a clinical refraction sphere, cylinder, or axis `valueQuantity`. */
+export interface Shc2EyeExamRefractionComponent {
+  /** SNOMED CT refraction component code (`251795007` sphere, `251797004` cylinder, `251799001` axis). */
+  code: Shc2EyeExamCodeableConcept;
+  /** UCUM Quantity in `[diop]` (`-25.00..=+25.00` sphere / `-12.00..=+12.00` cylinder) or `deg` (`1..=180` axis). */
+  valueQuantity: Shc2EyeExamQuantity;
+}
+
 /** Discriminated union of closed `Observation.component` shapes. */
-export type Shc2EyeExamObsComponent = Shc2EyeExamSnellenComponent | Shc2EyeExamPdComponent;
+export type Shc2EyeExamObsComponent =
+  | Shc2EyeExamSnellenComponent
+  | Shc2EyeExamPdComponent
+  | Shc2EyeExamRefractionComponent;
 
 /** Closed `VisionPrescription.lensSpecification` entry. */
 export interface Shc2EyeExamLensSpec {

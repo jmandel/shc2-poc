@@ -3,8 +3,8 @@
   "status": "draft",
   "name": "Shc2EyeExamVaCodeVS",
   "id": "shc2-eye-exam-va-code",
-  "title": "SHC2 Eye Exam Visual Acuity LOINC Codes",
-  "description": "Lateralized LOINC codes for uncorrected and best-corrected distance visual acuity.",
+  "title": "SHC2 Eye Exam Visual Acuity Codes",
+  "description": "LOINC and SNOMED CT codes for uncorrected, habitual/corrected (Eyes on FHIR SNOMED 397536007), and best-corrected visual acuity.",
   "version": "0.1.0",
   "url": "https://lab.smarthealth.cards/ValueSet/shc2-eye-exam-va-code",
   "compose": {
@@ -27,6 +27,15 @@
           {
             "code": "79881-9",
             "display": "Visual acuity best corrected Left eye by Snellen eye chart"
+          }
+        ]
+      },
+      {
+        "system": "http://snomed.info/sct",
+        "concept": [
+          {
+            "code": "397536007",
+            "display": "Corrected visual acuity"
           }
         ]
       }

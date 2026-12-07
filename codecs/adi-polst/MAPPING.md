@@ -6,23 +6,23 @@ This document specifies the deterministic HL7 FHIR R4 Document `Bundle` card-con
 
 ## 1. Input & Output Envelope Contract
 
-- `shc_encode` accepts ONLY the canonical CODEC-ABI v0.2 card contents object `{"bundle": <Shc2AdiPolstBundle>}` or `{"bundle": <Shc2AdiPolstBundle>, "shlink": <ShlInput>}`. Bare `Bundle` objects, empty `{}`, link-only `{"shlink": ...}`, unknown keys, duplicate keys, `contained` resources, extensions, primitive extensions (`_*`), `entered-in-error` statuses, and dangling references are strictly rejected.
+- `shc_encode` accepts ONLY the canonical CODEC-ABI v0.2 card contents object `{"bundle": <Shc2AdiPolstBundle>}` or `{"bundle": <Shc2AdiPolstBundle>, "shlink": <ShlInput>}`. Bare `Bundle` objects, empty `{}`, link-only `{"shlink": ...}`, unknown keys, duplicate keys, `contained` resources, `modifierExtension`s, unrepresented extensions, primitive extensions (`_*`), `entered-in-error` clinical statuses, and dangling references are strictly rejected. Only the two natively modeled PACIO ADI 2.0 extensions — `adi-document-revoke-status` (on `Composition`) and `adi-enclosedPrecondition-extension` (on preference `Observation` or `Goal.description`) — are permitted.
 - `shc_decode` ALWAYS emits a canonical minified UTF-8 JSON card contents object: `{"bundle":{...}}` when `shlink` is absent, or `{"bundle":{...},"shlink":{...}}` when `shlink` is present (via `shc2_codec_kit::fhir_bundle::emit_card_contents_with_shl`).
-- `Bundle` and every resource entry are tagged with their closed profile URL under `https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-*`.
+- `Bundle` and every resource entry are tagged with their closed profile URL under `https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-*` (deriving directly from `hl7.fhir.us.pacio-adi#2.0.0-ballot` and `hl7.fhir.us.core#8.0.0`).
 - Every decoded bundle entry uses sequential `fullUrl: "resource:N"` (`N = 0, 1, ...`) with matching `resource.id: "N"`. Every internal reference uses `"resource:N"`. On `shc_encode`, `resource:N`, `urn:uuid:...`, and relative `ResourceType/id` internal references are resolved interchangeably.
 
 ## 2. Sequential Bundle Entry Layout
 
-| Order | Resource | Closed Profile (`shc2-adi-polst-*`) | Presence |
-|---|---|---|---|
-| `resource:0` | `Composition` | `shc2-adi-polst-composition` | Always (`entry[0]`) |
-| `resource:1` | `Patient` | `shc2-adi-polst-patient` | Always |
-| next `0..=4` | `RelatedPerson` (Healthcare Agents, priority `1..=4`) | `shc2-adi-polst-proxy` | One per proxy |
-| next `1` | `Consent` (Advance Directive / POLST authority) | `shc2-adi-polst-consent` | Always |
-| next `0..=7` | `ServiceRequest` (Portable Medical Orders) | `shc2-adi-polst-order` | When orders present (`2..=7`) |
-| next `0..=5` | `Observation` / `Goal` (Care Preferences & Goals) | `shc2-adi-polst-preference-observation` / `shc2-adi-polst-goal` | When preferences/goal present (`1..=5`) |
-| next `0..=1` | `Practitioner` (Signing Clinician) | `shc2-adi-polst-practitioner` | When clinician identity present |
-| next `0..=1` | `Provenance` (Attestation, Witnesses & Notarization) | `shc2-adi-polst-provenance` | When attestation present |
+| Order | Resource | Closed Profile (`shc2-adi-polst-*`) | Upstream Parent | Presence |
+|---|---|---|---|---|
+| `resource:0` | `Composition` | `shc2-adi-polst-composition` | `Composition` | Always (`entry[0]`) |
+| `resource:1` | `Patient` | `shc2-adi-polst-patient` | `us-core-patient` (`8.0.0`) | Always |
+| next `0..=4` | `RelatedPerson` (Healthcare Agents, priority `1..=4`) | `shc2-adi-polst-proxy` | `ADI-HealthcareAgentParticipant` (`2.0.0-ballot`) | One per proxy |
+| next `1` | `Consent` (Advance Directive / POLST authority) | `shc2-adi-polst-consent` | `Consent` | Always |
+| next `0..=7` | `ServiceRequest` (Portable Medical Orders) | `shc2-adi-polst-order` | `ServiceRequest` | When orders present (`1..=7`) |
+| next `0..=5` | `Observation` / `Goal` (Care Preferences & Goals) | `shc2-adi-polst-preference-observation` / `shc2-adi-polst-goal` | `ADI-CareExperiencePreference` / `ADI-PersonalGoal` (`2.0.0-ballot`) | When preferences/goal present (`1..=5`) |
+| next `0..=1` | `Practitioner` (Signing Clinician) | `shc2-adi-polst-practitioner` | `Practitioner` | When clinician identity present |
+| next `0..=1` | `Provenance` (Attestation, Witnesses & Notarization) | `shc2-adi-polst-provenance` | `Provenance` | When attestation present |
 
 ## 3. Resource Mappings
 
@@ -51,6 +51,7 @@ This document specifies the deterministic HL7 FHIR R4 Document `Bundle` card-con
 
 ### 3.2 `Patient` (`resource:1`)
 
+- `identifier`: `[{"system": ..., "value": ...}]` (US Core 8.0.0 `1..1`; deterministically derived RFC 4122 UUID v5 under `urn:ietf:rfc:3986` when omitted, folded to 0 extra wire bytes)
 - `name`: `[{"family": ..., "given": [...]}]` (`1..=4` given names)
 - Optional `gender`: `"male" | "female" | "other" | "unknown"`
 - `birthDate`: `YYYY-MM-DD`
@@ -58,13 +59,14 @@ This document specifies the deterministic HL7 FHIR R4 Document `Bundle` card-con
 
 ### 3.3 `RelatedPerson` (Healthcare Proxies)
 
-Emitted in priority order (`1..=4`):
+Emitted in priority order (`1..=4`, derived from PACIO `ADI-HealthcareAgentParticipant`):
 
+- `text`: generated XHTML narrative (`status: "generated"`)
 - `active`: `true`, `patient`: `{"reference":"resource:1"}`
 - `relationship[0]`: `v3-RoleCode|HPOWATT` (*healthcare power of attorney*) with `text: "Priority <N>: <scope label or custom summary>"`
 - `relationship[1]`: family/legal relationship (`v3-RoleCode`: `SPS`, `CHILD`, `PRN`, `SIB`, `DOMPART`, `FRND`, `POWATT`, `GUARD`; `v3-NullFlavor|OTH` for other; or custom `CodeableConcept` emitted verbatim)
 - `name`: `[{"text": "..."}]`
-- `telecom`: primary `phone` (`use: "mobile"`, `rank: 1`), optional alternate `phone` (`use: "home"`, `rank: 2`), optional `email`
+- `telecom`: optional primary `phone` (`use: "mobile"`, `rank: 1`), optional alternate `phone` (`use: "home"`, `rank: 2`), optional `email` (at least one `phone` or `email` required — Rule A supports email-only proxies without fabricating phone numbers)
 
 ### 3.4 `Consent`
 
@@ -77,10 +79,10 @@ Emitted in priority order (`1..=4`):
 
 ### 3.5 Portable Medical Orders (`ServiceRequest`)
 
-All order `ServiceRequest` entries share `status: "active"`, `intent: "order"`, `category` including `LOINC 93037-0` (*Portable Medical Order Form*), `subject: resource:1`, `authoredOn: effectiveDate`, and optional `requester: resource:<practitionerId>`:
+All order `ServiceRequest` entries (`1..=7` independently optional slots — Rule C supports partial PACIO ADI 2.0 PMO order sets such as CPR-only) share `status: "active"`, `intent: "order" | "directive"`, `category` including `LOINC 93037-0` (*Portable Medical Order Form*), `subject: resource:1`, `authoredOn: effectiveDate`, and optional `requester: resource:<practitionerId>`:
 
-1. **CPR Order** (required when orders present): category `LOINC 100822-6` (*Cardiopulmonary resuscitation orders*); attempt CPR -> `SNOMED CT 304252001` (*For resuscitation*, `doNotPerform: false`); DNR -> `SNOMED CT 304253006` (*Not for resuscitation*, `doNotPerform: true`); or custom `CodeableConcept` verbatim (`doNotPerform` omitted).
-2. **Medical Interventions Order** (required when orders present): category `LOINC 100823-4` (*Initial portable medical treatment orders*); full treatment -> `LOINC LA33473-2` (*Full treatments*) + `SNOMED CT 304252001`; selective treatment -> `LOINC LA33474-0` (*Selective treatments*); comfort-focused -> `LOINC LA33475-7` (*Comfort-focused treatments*) + `SNOMED CT 133918004` (*Comfort measures*); or custom `CodeableConcept` verbatim. Carries optional `note: [{"text": "..."}]`.
+1. **CPR Order** (optional): category `LOINC 100822-6` (*Cardiopulmonary resuscitation orders*); attempt CPR -> `SNOMED CT 304252001` (*For resuscitation*, `doNotPerform: false`); DNR -> `SNOMED CT 304253006` (*Not for resuscitation*, `doNotPerform: true`); or custom `CodeableConcept` verbatim (e.g., PACIO ADI 2.0 PMO `LOINC LA33470-8`) with optional `doNotPerform: true | false`.
+2. **Medical Interventions Order** (optional): category `LOINC 100823-4` (*Initial portable medical treatment orders*); full treatment -> `LOINC LA33473-2` (*Full treatments*) + `SNOMED CT 304252001`; selective treatment -> `LOINC LA33474-0` (*Selective treatments*); comfort-focused -> `LOINC LA33475-7` (*Comfort-focused treatments*) + `SNOMED CT 133918004` (*Comfort measures*); or custom `CodeableConcept` verbatim. Carries optional `note: [{"text": "..."}]`.
 3. **Intubation** (optional): `SNOMED CT 112798008` (*Insertion of endotracheal tube*), `orderDetail[0]` (`"allowed"` / `"trial-only"` / `"do-not-intubate"` with `doNotPerform: true` iff `"do-not-intubate"`, or custom `CodeableConcept` verbatim with `doNotPerform` omitted).
 4. **Artificially Administered Nutrition** (optional): category `LOINC 100825-9` (*Medically assisted nutrition orders*), `SNOMED CT 229912004` (*Enteral feeding*), `orderDetail[0]` (`"long-term"` / `"trial-only"` / `"none"` with `doNotPerform: true` iff `"none"`, or custom `CodeableConcept` verbatim with `doNotPerform` omitted).
 5. **IV Fluids** (optional): `SNOMED CT 281800008` (*Intravenous fluid replacement*), `orderDetail[0]` (`"allowed"` / `"comfort-only"` / `"none"` with `doNotPerform: true` iff `"none"`, or custom `CodeableConcept` verbatim with `doNotPerform` omitted).
@@ -89,11 +91,13 @@ All order `ServiceRequest` entries share `status: "active"`, `intent: "order"`, 
 
 ### 3.6 Care Experience Preferences & Personal Goals (`Observation` & `Goal`)
 
-1. **Organ Donation** (`Observation`, category `LOINC 81337-8`): `LOINC 75781-5` (*Thoughts on organ and tissue donations Narrative - Reported*); `valueCodeableConcept` `SNOMED CT 105461009` (*Organ donor*) for yes-any / yes-specified, `SNOMED CT 161034004` (*Not willing to be a donor*) for no, or custom `CodeableConcept` verbatim.
-2. **Autopsy** (`Observation`, category `LOINC 81337-8`): `LOINC 75782-3` (*Thoughts regarding autopsy Narrative - Reported*); `valueString` `"Allowed"` / `"Not wanted"`, or `valueCodeableConcept` verbatim for custom escape.
-3. **Preferred Location of Care** (`Observation`, category `LOINC 81337-8`): `LOINC 75780-7` (*Preferred location to spend final days if possible to choose Narrative - Reported*); `valueString` `"Home"` / `"Hospice"` / `"Hospital"`, or `valueCodeableConcept` verbatim for custom escape.
-4. **Religious or Cultural Beliefs** (`Observation`, category `LOINC 81337-8`): `LOINC 81364-2` (*Religious or cultural beliefs Narrative - Reported*); `valueString`.
-5. **What Matters Most** (`Goal`): `lifecycleStatus: "active"`, `category: [LOINC 87528-6]` (*Personal health goal*), `description.text`, `subject: resource:1`, `expressedBy: resource:1`.
+All preference `Observation` entries derive from PACIO `ADI-CareExperiencePreference`, carry generated `text`, `category` codings `ADIPreferenceCategoryCS#care-experience-preference` + `LOINC 81337-8`, and optional `extension[adi-enclosedPrecondition-extension]`:
+
+1. **Organ Donation** (`Observation`): `LOINC 75781-5` (*Thoughts on organ and tissue donations Narrative - Reported*); `valueCodeableConcept` `SNOMED CT 105461009` (*Organ donor*) for yes-any / yes-specified, `SNOMED CT 161034004` (*Not willing to be a donor*) for no, or custom `CodeableConcept` verbatim.
+2. **Autopsy** (`Observation`): `LOINC 75782-3` (*Thoughts regarding autopsy Narrative - Reported*); `valueString` `"Allowed"` / `"Not wanted"`, or `valueCodeableConcept` verbatim for custom escape.
+3. **Preferred Location of Care** (`Observation`): `LOINC 75780-7` (*Preferred location to spend final days if possible to choose Narrative - Reported*); `valueString` `"Home"` / `"Hospice"` / `"Hospital"`, or `valueCodeableConcept` verbatim for custom escape.
+4. **Religious or Cultural Beliefs** (`Observation`): `LOINC 81364-2` (*Religious or cultural beliefs Narrative - Reported*); `valueString`.
+5. **What Matters Most** (`Goal`, derived from PACIO `ADI-PersonalGoal`): generated `text`, `lifecycleStatus` (`proposed | planned | accepted | active | on-hold | completed | cancelled | rejected`, Rule B), `category: [LOINC 87528-6]` (*Personal health goal*), `description.text` + optional `description.extension[adi-enclosedPrecondition-extension]`, `subject: resource:1`, `expressedBy: resource:1`.
 
 ### 3.7 `Practitioner` & `Provenance` (Attestation)
 

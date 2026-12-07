@@ -1,0 +1,519 @@
+{
+  "resourceType": "Bundle",
+  "meta": {
+    "profile": [
+      "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-bundle"
+    ]
+  },
+  "type": "collection",
+  "entry": [
+    {
+      "fullUrl": "resource:0",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "0",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-patient"
+          ]
+        },
+        "name": [
+          {
+            "family": "Bill",
+            "given": [
+              "Eve"
+            ]
+          }
+        ],
+        "gender": "female",
+        "birthDate": "1958-12-24"
+      }
+    },
+    {
+      "fullUrl": "resource:1",
+      "resource": {
+        "resourceType": "Organization",
+        "id": "1",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-organization"
+          ]
+        },
+        "name": "Eyes on FHIR Ophthalmology Clinic",
+        "telecom": [
+          {
+            "system": "phone",
+            "value": "+1-617-555-0142"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:2",
+      "resource": {
+        "resourceType": "BodyStructure",
+        "id": "2",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-body-structure"
+          ]
+        },
+        "location": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "244486005",
+              "display": "Entire eye"
+            }
+          ]
+        },
+        "locationQualifier": [
+          {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "24028007",
+                "display": "Right"
+              }
+            ]
+          }
+        ],
+        "patient": {
+          "reference": "resource:0"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:3",
+      "resource": {
+        "resourceType": "BodyStructure",
+        "id": "3",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-body-structure"
+          ]
+        },
+        "location": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "244486005",
+              "display": "Entire eye"
+            }
+          ]
+        },
+        "locationQualifier": [
+          {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "7771000",
+                "display": "Left"
+              }
+            ]
+          }
+        ],
+        "patient": {
+          "reference": "resource:0"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:4",
+      "resource": {
+        "resourceType": "Condition",
+        "id": "4",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-condition"
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active",
+              "display": "Active"
+            }
+          ]
+        },
+        "verificationStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+              "code": "unconfirmed",
+              "display": "Unconfirmed"
+            }
+          ]
+        },
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                "code": "problem-list-item",
+                "display": "Problem List Item"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "23986001",
+              "display": "Glaucoma"
+            }
+          ],
+          "text": "Glaucoma"
+        },
+        "subject": {
+          "reference": "resource:0"
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:5",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "5",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-iop-obs"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "79892-6",
+              "display": "Right eye Intraocular pressure"
+            },
+            {
+              "system": "http://snomed.info/sct",
+              "code": "41633001",
+              "display": "Intraocular pressure"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-06-15T09:30:00+00:00",
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "resource:2"
+              }
+            }
+          ],
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "1290032005",
+              "display": "Structure of right eye proper"
+            }
+          ]
+        },
+        "valueQuantity": {
+          "value": 23.5,
+          "unit": "mmHg",
+          "system": "http://unitsofmeasure.org",
+          "code": "mm[Hg]"
+        },
+        "method": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/uv/eyecare/CodeSystem/iop-methods",
+              "code": "rebound-tonometry",
+              "display": "Rebound tonometry"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fullUrl": "resource:6",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "6",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-va-obs"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "397536007",
+              "display": "Corrected visual acuity"
+            }
+          ],
+          "text": "Visual acuity habitual corrected (LogMAR)"
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-06-15T09:30:00+00:00",
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "resource:2"
+              }
+            }
+          ],
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "1290032005",
+              "display": "Structure of right eye proper"
+            }
+          ]
+        },
+        "valueQuantity": {
+          "value": 0.1,
+          "unit": "LogMAR",
+          "system": "http://unitsofmeasure.org",
+          "code": "{LogMAR}"
+        },
+        "component": [
+          {
+            "code": {
+              "text": "Snellen equivalent (derived)"
+            },
+            "valueString": "20/25"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:7",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "7",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-refraction-obs"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "251794006",
+              "display": "Clinical refraction"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-06-15T09:30:00+00:00",
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "resource:2"
+              }
+            }
+          ],
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "1290032005",
+              "display": "Structure of right eye proper"
+            }
+          ]
+        },
+        "component": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "251795007",
+                  "display": "Spherical lens power"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": -1.75,
+              "unit": "D",
+              "system": "http://unitsofmeasure.org",
+              "code": "[diop]"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "251797004",
+                  "display": "Cylindrical lens power"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": -0.5,
+              "unit": "D",
+              "system": "http://unitsofmeasure.org",
+              "code": "[diop]"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "251799001",
+                  "display": "Axis of cylinder"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 95,
+              "unit": "deg",
+              "system": "http://unitsofmeasure.org",
+              "code": "deg"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "resource:8",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "8",
+        "meta": {
+          "profile": [
+            "https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-refraction-obs"
+          ]
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam",
+                "display": "Exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "251794006",
+              "display": "Clinical refraction"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "resource:0"
+        },
+        "effectiveDateTime": "2026-06-15T09:30:00+00:00",
+        "performer": [
+          {
+            "reference": "resource:1"
+          }
+        ],
+        "bodySite": {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/bodySite",
+              "valueReference": {
+                "reference": "resource:3"
+              }
+            }
+          ],
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "1290031003",
+              "display": "Structure of left eye proper"
+            }
+          ]
+        },
+        "component": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "251795007",
+                  "display": "Spherical lens power"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": -2,
+              "unit": "D",
+              "system": "http://unitsofmeasure.org",
+              "code": "[diop]"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

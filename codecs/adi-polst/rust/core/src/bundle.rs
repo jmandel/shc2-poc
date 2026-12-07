@@ -1,5 +1,5 @@
-//! Deterministic HL7 FHIR R4 Document Bundle (SHC2 ADI/POLST Closed Profiles, aligned with
-//! PACIO ADI 1.0.0 & National POLST) JSON emitter.
+//! Deterministic HL7 FHIR R4 Document Bundle (SHC2 ADI/POLST Closed Profiles derived from
+//! HL7 PACIO ADI 2.0.0-ballot, US Core 8.0.0, & National POLST) JSON emitter.
 //!
 //! Canonical CODEC-ABI v0.2 card contents output shapes:
 //! - Without `shlink` -> `{"bundle":{...}}`
@@ -11,6 +11,7 @@ use shc2_codec_kit::fhir_bundle::emit_card_contents_with_shl;
 use shc2_codec_kit::{limit, Av, Buf, Mem, R};
 
 const SHC2_PROFILE_PREFIX: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/";
+const PREF_OBS_CATEGORY_JSON: &[u8] = b",\"category\":[{\"coding\":[{\"system\":\"http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIPreferenceCategoryCS\",\"code\":\"care-experience-preference\",\"display\":\"Care experience preference\"},{\"system\":\"http://loinc.org\",\"code\":\"81337-8\",\"display\":\"Patient Goals, preferences, and priorities upon death\"}]}]";
 
 fn write_jstr_inner<M: Mem>(m: &mut M, out: &mut Buf, xs: &[u8]) {
     for &c in xs {
@@ -101,6 +102,20 @@ fn write_custom_cc<M: Mem>(
         out.wjstr(m, pool.slice_ref(cc.text));
     }
     out.wb(m, b'}');
+}
+
+fn write_precondition_ext<M: Mem>(
+    m: &mut M,
+    out: &mut Buf,
+    pool: &Buf,
+    codings: &Av<Coding>,
+    cc: CustomCc,
+) {
+    out.ws(m, b",\"extension\":[{\"url\":\"");
+    out.ws(m, PACIO_ENCLOSED_PRECONDITION_EXT.as_bytes());
+    out.ws(m, b"\",\"valueCodeableConcept\":");
+    write_custom_cc(m, out, pool, codings, cc);
+    out.ws(m, b"}]");
 }
 
 fn write_entry_head<M: Mem>(m: &mut M, out: &mut Buf, rtype: &[u8], id: u32, profile_id: &[u8]) {
@@ -266,11 +281,16 @@ fn xfer_detail(v: u8) -> (&'static [u8], &'static [u8], bool) {
     }
 }
 
+fn intent_str(is_directive: bool) -> &'static [u8] {
+    if is_directive { b"directive" } else { b"order" }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn emit_order_sr<M: Mem>(
     m: &mut M,
     out: &mut Buf,
     id: u32,
+    is_directive: bool,
     extra_loinc: Option<(&[u8], &[u8])>,
     snomed_code: &[u8],
     snomed_disp: &[u8],
@@ -281,7 +301,9 @@ fn emit_order_sr<M: Mem>(
     practitioner_id: Option<u32>,
 ) {
     write_entry_head(m, out, b"ServiceRequest", id, b"shc2-adi-polst-order");
-    out.ws(m, b",\"status\":\"active\",\"intent\":\"order\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"93037-0\",\"display\":\"Portable Medical Order Form\"}");
+    out.ws(m, b",\"status\":\"active\",\"intent\":\"");
+    out.ws(m, intent_str(is_directive));
+    out.ws(m, b"\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"93037-0\",\"display\":\"Portable Medical Order Form\"}");
     if let Some((lc, ld)) = extra_loinc {
         out.ws(m, b",{\"system\":\"http://loinc.org\",\"code\":\"");
         out.ws(m, lc);
@@ -322,6 +344,7 @@ fn emit_custom_detail_order_sr<M: Mem>(
     out: &mut Buf,
     model: &AdiPolstModel,
     id: u32,
+    is_directive: bool,
     extra_loinc: Option<(&[u8], &[u8])>,
     snomed_code: &[u8],
     snomed_disp: &[u8],
@@ -330,7 +353,9 @@ fn emit_custom_detail_order_sr<M: Mem>(
     practitioner_id: Option<u32>,
 ) {
     write_entry_head(m, out, b"ServiceRequest", id, b"shc2-adi-polst-order");
-    out.ws(m, b",\"status\":\"active\",\"intent\":\"order\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"93037-0\",\"display\":\"Portable Medical Order Form\"}");
+    out.ws(m, b",\"status\":\"active\",\"intent\":\"");
+    out.ws(m, intent_str(is_directive));
+    out.ws(m, b"\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"93037-0\",\"display\":\"Portable Medical Order Form\"}");
     if let Some((lc, ld)) = extra_loinc {
         out.ws(m, b",{\"system\":\"http://loinc.org\",\"code\":\"");
         out.ws(m, lc);
@@ -357,16 +382,7 @@ fn emit_custom_detail_order_sr<M: Mem>(
     out.ws(m, b"}}");
 }
 
-fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_digest: &[u8; 32]) {
-    // Deterministic sequential resource ID layout:
-    //   resource:0          Composition
-    //   resource:1          Patient
-    //   resource:proxy..    RelatedPerson (0..=4)
-    //   resource:consent    Consent (always 1)
-    //   resource:orders..   ServiceRequest (0..=7)
-    //   resource:prefs..    Observation / Goal (0..=5)
-    //   resource:pract      Practitioner (optional, if clinician identity present)
-    //   resource:prov       Provenance (optional, if attestation present)
+fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_digest: &[u8; 32]) -> R<()> {
     let mut next_id: u32 = 2;
 
     let proxy_id0 = next_id;
@@ -385,10 +401,14 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
             }
             n_orders += 1;
         };
-        push_oid(next_id);
-        next_id += 1;
-        push_oid(next_id);
-        next_id += 1;
+        if model.orders.has_cpr {
+            push_oid(next_id);
+            next_id += 1;
+        }
+        if model.orders.has_medical_interventions {
+            push_oid(next_id);
+            next_id += 1;
+        }
         if model.orders.intubation != INTUB_NONE {
             push_oid(next_id);
             next_id += 1;
@@ -482,7 +502,15 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
     // Entry 0: Composition (resource:0)
     out.ws(m, b",\"entry\":[{\"fullUrl\":\"resource:0\",\"resource\":{\"resourceType\":\"Composition\",\"id\":\"0\",\"meta\":{\"profile\":[\"");
     out.ws(m, SHC2_PROFILE_PREFIX);
-    out.ws(m, b"shc2-adi-polst-composition\"]},\"status\":\"final\",\"type\":");
+    out.ws(m, b"shc2-adi-polst-composition\"]}");
+    if let Some(rev_code) = revoke_status_str(model.revoke_status) {
+        out.ws(m, b",\"extension\":[{\"url\":\"");
+        out.ws(m, PACIO_REVOKE_STATUS_EXT.as_bytes());
+        out.ws(m, b"\",\"valueCode\":\"");
+        out.ws(m, rev_code);
+        out.ws(m, b"\"}]");
+    }
+    out.ws(m, b",\"status\":\"final\",\"type\":");
     match model.document_type {
         DOC_POLST => {
             out.ws(m, b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"100821-8\",\"display\":\"National POLST form: portable medical order panel\"}]}");
@@ -553,24 +581,33 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
             b"93037-0",
             b"Portable Medical Order Form",
         );
-        out.ws(m, b",\"text\":{\"status\":\"generated\",\"div\":\"<div xmlns=\\\"http://www.w3.org/1999/xhtml\\\"><ul><li>CPR: ");
-        if model.orders.cpr == CPR_CUSTOM {
-            out.wjxml(m, cc_summary(&model.pool, &model.codings, model.orders.cpr_cc));
-        } else {
-            let (_, _, cpr_txt) = cpr_label(model.orders.cpr);
-            out.wjxml(m, cpr_txt);
+        out.ws(m, b",\"text\":{\"status\":\"generated\",\"div\":\"<div xmlns=\\\"http://www.w3.org/1999/xhtml\\\"><ul>");
+        if model.orders.has_cpr {
+            out.ws(m, b"<li>CPR: ");
+            if model.orders.cpr == CPR_CUSTOM {
+                if model.orders.cpr_dnp == DNP_TRUE {
+                    out.ws(m, b"Do Not Perform: ");
+                }
+                out.wjxml(m, cc_summary(&model.pool, &model.codings, model.orders.cpr_cc));
+            } else {
+                let (_, _, cpr_txt) = cpr_label(model.orders.cpr);
+                out.wjxml(m, cpr_txt);
+            }
+            out.ws(m, b"</li>");
         }
-        out.ws(m, b"</li><li>Medical interventions: ");
-        if model.orders.medical_interventions == INTERV_CUSTOM {
-            out.wjxml(
-                m,
-                cc_summary(&model.pool, &model.codings, model.orders.medical_interventions_cc),
-            );
-        } else {
-            let (_, _, _, int_txt) = interv_info(model.orders.medical_interventions);
-            out.wjxml(m, int_txt);
+        if model.orders.has_medical_interventions {
+            out.ws(m, b"<li>Medical interventions: ");
+            if model.orders.medical_interventions == INTERV_CUSTOM {
+                out.wjxml(
+                    m,
+                    cc_summary(&model.pool, &model.codings, model.orders.medical_interventions_cc),
+                );
+            } else {
+                let (_, _, _, int_txt) = interv_info(model.orders.medical_interventions);
+                out.wjxml(m, int_txt);
+            }
+            out.ws(m, b"</li>");
         }
-        out.ws(m, b"</li>");
         if model.orders.intubation != INTUB_NONE {
             out.ws(m, b"<li>");
             if model.orders.intubation == INTUB_CUSTOM {
@@ -658,7 +695,11 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
                     out.wjxml(m, rel_disp);
                 }
                 out.ws(m, b", ");
-                out.wjxml(m, model.pool.slice_ref(pr.phone));
+                if pr.has_phone {
+                    out.wjxml(m, model.pool.slice_ref(pr.phone));
+                } else {
+                    out.wjxml(m, model.pool.slice_ref(pr.email));
+                }
                 out.ws(m, b")</li>");
             }
             if let Some(slot) = pids.get_mut(i) {
@@ -767,9 +808,21 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
 
     out.ws(m, b"]}}");
 
-    // Entry 1: Patient (resource:1)
+    // Entry 1: Patient (resource:1 — US Core 8.0.0 Patient)
     write_entry_head(m, out, b"Patient", 1, b"shc2-adi-polst-patient");
-    out.ws(m, b",\"name\":[{\"family\":");
+    out.ws(m, b",\"identifier\":[{");
+    if model.patient.has_identifier {
+        out.ws(m, b"\"system\":");
+        out.wjstr(m, model.pool.slice_ref(model.patient.identifier_system));
+        out.ws(m, b",\"value\":");
+        out.wjstr(m, model.pool.slice_ref(model.patient.identifier_value));
+    } else {
+        let pat_uuid = patient_default_uuid(m, &model.pool, &model.patient)?;
+        out.ws(m, b"\"system\":\"urn:ietf:rfc:3986\",\"value\":\"urn:uuid:");
+        out.ws(m, &pat_uuid);
+        out.wb(m, b'"');
+    }
+    out.ws(m, b"}],\"name\":[{\"family\":");
     out.wjstr(m, model.pool.slice_ref(model.patient.family));
     out.ws(m, b",\"given\":[");
     for i in 0..model.patient.ngiven as usize {
@@ -800,12 +853,16 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
     }
     out.ws(m, b"}}");
 
-    // RelatedPerson entries (proxies)
+    // RelatedPerson entries (proxies — PACIO ADI-HealthcareAgentParticipant, Rule A optional phone)
     for i in 0..nproxies {
         if let Some(pr) = model.proxies.get(i) {
             let pid = proxy_id0 + i as u32;
             write_entry_head(m, out, b"RelatedPerson", pid, b"shc2-adi-polst-proxy");
-            out.ws(m, b",\"active\":true,\"patient\":{\"reference\":\"resource:1\"},\"relationship\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/v3-RoleCode\",\"code\":\"HPOWATT\",\"display\":\"healthcare power of attorney\"}],\"text\":\"Priority ");
+            out.ws(m, b",\"text\":{\"status\":\"generated\",\"div\":\"<div xmlns=\\\"http://www.w3.org/1999/xhtml\\\">Priority ");
+            out.wu(m, (i + 1) as u64);
+            out.ws(m, b": ");
+            out.wjxml(m, model.pool.slice_ref(pr.name));
+            out.ws(m, b"</div>\"},\"active\":true,\"patient\":{\"reference\":\"resource:1\"},\"relationship\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/v3-RoleCode\",\"code\":\"HPOWATT\",\"display\":\"healthcare power of attorney\"}],\"text\":\"Priority ");
             out.wu(m, (i + 1) as u64);
             out.ws(m, b": ");
             if pr.scope == SCOPE_CUSTOM {
@@ -828,16 +885,28 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
             }
             out.ws(m, b"],\"name\":[{\"text\":");
             out.wjstr(m, model.pool.slice_ref(pr.name));
-            out.ws(m, b"}],\"telecom\":[{\"system\":\"phone\",\"value\":");
-            out.wjstr(m, model.pool.slice_ref(pr.phone));
-            out.ws(m, b",\"use\":\"mobile\",\"rank\":1}");
+            out.ws(m, b"}],\"telecom\":[");
+            let mut t_comma = false;
+            if pr.has_phone {
+                out.ws(m, b"{\"system\":\"phone\",\"value\":");
+                out.wjstr(m, model.pool.slice_ref(pr.phone));
+                out.ws(m, b",\"use\":\"mobile\",\"rank\":1}");
+                t_comma = true;
+            }
             if pr.has_alt_phone {
-                out.ws(m, b",{\"system\":\"phone\",\"value\":");
+                if t_comma {
+                    out.wb(m, b',');
+                }
+                out.ws(m, b"{\"system\":\"phone\",\"value\":");
                 out.wjstr(m, model.pool.slice_ref(pr.alt_phone));
                 out.ws(m, b",\"use\":\"home\",\"rank\":2}");
+                t_comma = true;
             }
             if pr.has_email {
-                out.ws(m, b",{\"system\":\"email\",\"value\":");
+                if t_comma {
+                    out.wb(m, b',');
+                }
+                out.ws(m, b"{\"system\":\"email\",\"value\":");
                 out.wjstr(m, model.pool.slice_ref(pr.email));
                 out.wb(m, b'}');
             }
@@ -898,16 +967,86 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
     }
     out.ws(m, b"}}}");
 
-    // Portable Medical Orders (ServiceRequest entries)
+    // Portable Medical Orders (ServiceRequest entries, 1..=7 independent slots)
     if model.orders.present {
         let mut oi = 0usize;
-        // 1. CPR Order
-        let cpr_id = *order_ids.get(oi).unwrap_or(&0);
-        oi += 1;
-        if model.orders.cpr == CPR_CUSTOM {
-            write_entry_head(m, out, b"ServiceRequest", cpr_id, b"shc2-adi-polst-order");
-            out.ws(m, b",\"status\":\"active\",\"intent\":\"order\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"93037-0\",\"display\":\"Portable Medical Order Form\"},{\"system\":\"http://loinc.org\",\"code\":\"100822-6\",\"display\":\"Cardiopulmonary resuscitation orders\"}]}],\"code\":");
-            write_custom_cc(m, out, &model.pool, &model.codings, model.orders.cpr_cc);
+        // 1. CPR Order (optional)
+        if model.orders.has_cpr {
+            let cpr_id = *order_ids.get(oi).unwrap_or(&0);
+            oi += 1;
+            if model.orders.cpr == CPR_CUSTOM {
+                write_entry_head(m, out, b"ServiceRequest", cpr_id, b"shc2-adi-polst-order");
+                out.ws(m, b",\"status\":\"active\",\"intent\":\"");
+                out.ws(m, intent_str(model.orders.cpr_directive));
+                out.ws(m, b"\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"93037-0\",\"display\":\"Portable Medical Order Form\"},{\"system\":\"http://loinc.org\",\"code\":\"100822-6\",\"display\":\"Cardiopulmonary resuscitation orders\"}]}]");
+                if model.orders.cpr_dnp == DNP_TRUE {
+                    out.ws(m, b",\"doNotPerform\":true");
+                } else if model.orders.cpr_dnp == DNP_FALSE {
+                    out.ws(m, b",\"doNotPerform\":false");
+                }
+                out.ws(m, b",\"code\":");
+                write_custom_cc(m, out, &model.pool, &model.codings, model.orders.cpr_cc);
+                out.ws(m, b",\"subject\":{\"reference\":\"resource:1\"},\"authoredOn\":");
+                write_date_quoted(m, out, model.effective_days);
+                if let Some(pid) = practitioner_id {
+                    out.ws(m, b",\"requester\":{\"reference\":\"resource:");
+                    out.wu(m, pid as u64);
+                    out.ws(m, b"\"}");
+                }
+                out.ws(m, b"}}");
+            } else {
+                let (sc, sd, st) = cpr_label(model.orders.cpr);
+                emit_order_sr(
+                    m,
+                    out,
+                    cpr_id,
+                    model.orders.cpr_directive,
+                    Some((b"100822-6", b"Cardiopulmonary resuscitation orders")),
+                    sc,
+                    sd,
+                    st,
+                    None,
+                    model.orders.cpr == CPR_DNR,
+                    model.effective_days,
+                    practitioner_id,
+                );
+            }
+        }
+
+        // 2. Medical Interventions Order (optional)
+        if model.orders.has_medical_interventions {
+            let int_id = *order_ids.get(oi).unwrap_or(&0);
+            oi += 1;
+            write_entry_head(m, out, b"ServiceRequest", int_id, b"shc2-adi-polst-order");
+            out.ws(m, b",\"status\":\"active\",\"intent\":\"");
+            out.ws(m, intent_str(model.orders.interv_directive));
+            out.ws(m, b"\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"93037-0\",\"display\":\"Portable Medical Order Form\"},{\"system\":\"http://loinc.org\",\"code\":\"100823-4\",\"display\":\"Initial portable medical treatment orders\"}]}],\"code\":");
+            if model.orders.medical_interventions == INTERV_CUSTOM {
+                write_custom_cc(
+                    m,
+                    out,
+                    &model.pool,
+                    &model.codings,
+                    model.orders.medical_interventions_cc,
+                );
+            } else {
+                let (lc, ld, sct_opt, itxt) = interv_info(model.orders.medical_interventions);
+                out.ws(m, b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"");
+                out.ws(m, lc);
+                out.ws(m, b"\",\"display\":\"");
+                out.ws(m, ld);
+                out.wb(m, b'"');
+                if let Some((sct_c, sct_d)) = sct_opt {
+                    out.ws(m, b"},{\"system\":\"http://snomed.info/sct\",\"code\":\"");
+                    out.ws(m, sct_c);
+                    out.ws(m, b"\",\"display\":\"");
+                    out.ws(m, sct_d);
+                    out.wb(m, b'"');
+                }
+                out.ws(m, b"}],\"text\":");
+                out.wjstr(m, itxt);
+                out.wb(m, b'}');
+            }
             out.ws(m, b",\"subject\":{\"reference\":\"resource:1\"},\"authoredOn\":");
             write_date_quoted(m, out, model.effective_days);
             if let Some(pid) = practitioner_id {
@@ -915,68 +1054,13 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
                 out.wu(m, pid as u64);
                 out.ws(m, b"\"}");
             }
-            out.ws(m, b"}}");
-        } else {
-            let (sc, sd, st) = cpr_label(model.orders.cpr);
-            emit_order_sr(
-                m,
-                out,
-                cpr_id,
-                Some((b"100822-6", b"Cardiopulmonary resuscitation orders")),
-                sc,
-                sd,
-                st,
-                None,
-                model.orders.cpr == CPR_DNR,
-                model.effective_days,
-                practitioner_id,
-            );
-        }
-
-        // 2. Medical Interventions Order
-        let int_id = *order_ids.get(oi).unwrap_or(&0);
-        oi += 1;
-        write_entry_head(m, out, b"ServiceRequest", int_id, b"shc2-adi-polst-order");
-        out.ws(m, b",\"status\":\"active\",\"intent\":\"order\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"93037-0\",\"display\":\"Portable Medical Order Form\"},{\"system\":\"http://loinc.org\",\"code\":\"100823-4\",\"display\":\"Initial portable medical treatment orders\"}]}],\"code\":");
-        if model.orders.medical_interventions == INTERV_CUSTOM {
-            write_custom_cc(
-                m,
-                out,
-                &model.pool,
-                &model.codings,
-                model.orders.medical_interventions_cc,
-            );
-        } else {
-            let (lc, ld, sct_opt, itxt) = interv_info(model.orders.medical_interventions);
-            out.ws(m, b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"");
-            out.ws(m, lc);
-            out.ws(m, b"\",\"display\":\"");
-            out.ws(m, ld);
-            out.wb(m, b'"');
-            if let Some((sct_c, sct_d)) = sct_opt {
-                out.ws(m, b"},{\"system\":\"http://snomed.info/sct\",\"code\":\"");
-                out.ws(m, sct_c);
-                out.ws(m, b"\",\"display\":\"");
-                out.ws(m, sct_d);
-                out.wb(m, b'"');
+            if model.orders.has_additional_text {
+                out.ws(m, b",\"note\":[{\"text\":");
+                out.wjstr(m, model.pool.slice_ref(model.orders.additional_text));
+                out.ws(m, b"}]");
             }
-            out.ws(m, b"}],\"text\":");
-            out.wjstr(m, itxt);
-            out.wb(m, b'}');
+            out.ws(m, b"}}");
         }
-        out.ws(m, b",\"subject\":{\"reference\":\"resource:1\"},\"authoredOn\":");
-        write_date_quoted(m, out, model.effective_days);
-        if let Some(pid) = practitioner_id {
-            out.ws(m, b",\"requester\":{\"reference\":\"resource:");
-            out.wu(m, pid as u64);
-            out.ws(m, b"\"}");
-        }
-        if model.orders.has_additional_text {
-            out.ws(m, b",\"note\":[{\"text\":");
-            out.wjstr(m, model.pool.slice_ref(model.orders.additional_text));
-            out.ws(m, b"}]");
-        }
-        out.ws(m, b"}}");
 
         // 3. Intubation (optional)
         if model.orders.intubation != INTUB_NONE {
@@ -988,6 +1072,7 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
                     out,
                     model,
                     id,
+                    model.orders.intub_directive,
                     None,
                     b"112798008",
                     b"Insertion of endotracheal tube",
@@ -1001,6 +1086,7 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
                     m,
                     out,
                     id,
+                    model.orders.intub_directive,
                     None,
                     b"112798008",
                     b"Insertion of endotracheal tube",
@@ -1023,6 +1109,7 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
                     out,
                     model,
                     id,
+                    model.orders.nutr_directive,
                     Some((b"100825-9", b"Medically assisted nutrition orders")),
                     b"229912004",
                     b"Enteral feeding",
@@ -1036,6 +1123,7 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
                     m,
                     out,
                     id,
+                    model.orders.nutr_directive,
                     Some((b"100825-9", b"Medically assisted nutrition orders")),
                     b"229912004",
                     b"Enteral feeding",
@@ -1058,6 +1146,7 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
                     out,
                     model,
                     id,
+                    model.orders.iv_directive,
                     None,
                     b"281800008",
                     b"Intravenous fluid replacement",
@@ -1071,6 +1160,7 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
                     m,
                     out,
                     id,
+                    model.orders.iv_directive,
                     None,
                     b"281800008",
                     b"Intravenous fluid replacement",
@@ -1093,6 +1183,7 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
                     out,
                     model,
                     id,
+                    model.orders.abx_directive,
                     None,
                     b"281789004",
                     b"Antibiotic therapy",
@@ -1106,6 +1197,7 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
                     m,
                     out,
                     id,
+                    model.orders.abx_directive,
                     None,
                     b"281789004",
                     b"Antibiotic therapy",
@@ -1127,6 +1219,7 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
                     out,
                     model,
                     id,
+                    model.orders.xfer_directive,
                     None,
                     b"19712007",
                     b"Patient transfer, to another health care facility",
@@ -1140,6 +1233,7 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
                     m,
                     out,
                     id,
+                    model.orders.xfer_directive,
                     None,
                     b"19712007",
                     b"Patient transfer, to another health care facility",
@@ -1153,14 +1247,20 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
         }
     }
 
-    // Care Experience & Personal Goals (Observation / Goal entries)
+    // Care Experience & Personal Goals (PACIO ADI-CareExperiencePreference & ADI-PersonalGoal)
     if model.preferences.present {
         let mut pi = 0usize;
         if model.preferences.organ_donation != ORGAN_UNSPECIFIED {
             let id = *pref_ids.get(pi).unwrap_or(&0);
             pi += 1;
             write_entry_head(m, out, b"Observation", id, b"shc2-adi-polst-preference-observation");
-            out.ws(m, b",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"81337-8\",\"display\":\"Patient Goals, preferences, and priorities upon death\"}]}],\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"75781-5\",\"display\":\"Thoughts on organ and tissue donations Narrative - Reported\"}]},\"subject\":{\"reference\":\"resource:1\"},\"effectiveDateTime\":");
+            out.ws(m, b",\"text\":{\"status\":\"generated\",\"div\":\"<div xmlns=\\\"http://www.w3.org/1999/xhtml\\\">Organ donation preference</div>\"}");
+            if model.preferences.has_organ_precond {
+                write_precondition_ext(m, out, &model.pool, &model.codings, model.preferences.organ_precond_cc);
+            }
+            out.ws(m, b",\"status\":\"final\"");
+            out.ws(m, PREF_OBS_CATEGORY_JSON);
+            out.ws(m, b",\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"75781-5\",\"display\":\"Thoughts on organ and tissue donations Narrative - Reported\"}]},\"subject\":{\"reference\":\"resource:1\"},\"effectiveDateTime\":");
             write_date_quoted(m, out, model.effective_days);
             out.ws(m, b",\"valueCodeableConcept\":");
             match model.preferences.organ_donation {
@@ -1190,7 +1290,13 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
             let id = *pref_ids.get(pi).unwrap_or(&0);
             pi += 1;
             write_entry_head(m, out, b"Observation", id, b"shc2-adi-polst-preference-observation");
-            out.ws(m, b",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"81337-8\",\"display\":\"Patient Goals, preferences, and priorities upon death\"}]}],\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"75782-3\",\"display\":\"Thoughts regarding autopsy Narrative - Reported\"}]},\"subject\":{\"reference\":\"resource:1\"},\"effectiveDateTime\":");
+            out.ws(m, b",\"text\":{\"status\":\"generated\",\"div\":\"<div xmlns=\\\"http://www.w3.org/1999/xhtml\\\">Autopsy preference</div>\"}");
+            if model.preferences.has_autopsy_precond {
+                write_precondition_ext(m, out, &model.pool, &model.codings, model.preferences.autopsy_precond_cc);
+            }
+            out.ws(m, b",\"status\":\"final\"");
+            out.ws(m, PREF_OBS_CATEGORY_JSON);
+            out.ws(m, b",\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"75782-3\",\"display\":\"Thoughts regarding autopsy Narrative - Reported\"}]},\"subject\":{\"reference\":\"resource:1\"},\"effectiveDateTime\":");
             write_date_quoted(m, out, model.effective_days);
             if model.preferences.autopsy == AUTOPSY_CUSTOM {
                 out.ws(m, b",\"valueCodeableConcept\":");
@@ -1211,7 +1317,13 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
             let id = *pref_ids.get(pi).unwrap_or(&0);
             pi += 1;
             write_entry_head(m, out, b"Observation", id, b"shc2-adi-polst-preference-observation");
-            out.ws(m, b",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"81337-8\",\"display\":\"Patient Goals, preferences, and priorities upon death\"}]}],\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"75780-7\",\"display\":\"Preferred location to spend final days if possible to choose Narrative - Reported\"}]},\"subject\":{\"reference\":\"resource:1\"},\"effectiveDateTime\":");
+            out.ws(m, b",\"text\":{\"status\":\"generated\",\"div\":\"<div xmlns=\\\"http://www.w3.org/1999/xhtml\\\">Preferred place of care</div>\"}");
+            if model.preferences.has_place_precond {
+                write_precondition_ext(m, out, &model.pool, &model.codings, model.preferences.place_precond_cc);
+            }
+            out.ws(m, b",\"status\":\"final\"");
+            out.ws(m, PREF_OBS_CATEGORY_JSON);
+            out.ws(m, b",\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"75780-7\",\"display\":\"Preferred location to spend final days if possible to choose Narrative - Reported\"}]},\"subject\":{\"reference\":\"resource:1\"},\"effectiveDateTime\":");
             write_date_quoted(m, out, model.effective_days);
             if model.preferences.preferred_place == PLACE_CUSTOM {
                 out.ws(m, b",\"valueCodeableConcept\":");
@@ -1238,7 +1350,19 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
             let id = *pref_ids.get(pi).unwrap_or(&0);
             pi += 1;
             write_entry_head(m, out, b"Observation", id, b"shc2-adi-polst-preference-observation");
-            out.ws(m, b",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"81337-8\",\"display\":\"Patient Goals, preferences, and priorities upon death\"}]}],\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"81364-2\",\"display\":\"Religious or cultural beliefs Narrative - Reported\"}],\"text\":\"Religious or cultural preferences\"},\"subject\":{\"reference\":\"resource:1\"},\"effectiveDateTime\":");
+            out.ws(m, b",\"text\":{\"status\":\"generated\",\"div\":\"<div xmlns=\\\"http://www.w3.org/1999/xhtml\\\">Religious or cultural beliefs</div>\"}");
+            if model.preferences.has_religious_precond {
+                write_precondition_ext(
+                    m,
+                    out,
+                    &model.pool,
+                    &model.codings,
+                    model.preferences.religious_precond_cc,
+                );
+            }
+            out.ws(m, b",\"status\":\"final\"");
+            out.ws(m, PREF_OBS_CATEGORY_JSON);
+            out.ws(m, b",\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"81364-2\",\"display\":\"Religious or cultural beliefs Narrative - Reported\"}],\"text\":\"Religious or cultural preferences\"},\"subject\":{\"reference\":\"resource:1\"},\"effectiveDateTime\":");
             write_date_quoted(m, out, model.effective_days);
             out.ws(m, b",\"valueString\":");
             out.wjstr(m, model.pool.slice_ref(model.preferences.religious_note));
@@ -1248,7 +1372,19 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
         if model.preferences.has_what_matters {
             let id = *pref_ids.get(pi).unwrap_or(&0);
             write_entry_head(m, out, b"Goal", id, b"shc2-adi-polst-goal");
-            out.ws(m, b",\"lifecycleStatus\":\"active\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"87528-6\",\"display\":\"Personal health goal\"}]}],\"description\":{\"text\":");
+            out.ws(m, b",\"text\":{\"status\":\"generated\",\"div\":\"<div xmlns=\\\"http://www.w3.org/1999/xhtml\\\">");
+            out.wjxml(m, model.pool.slice_ref(model.preferences.what_matters));
+            out.ws(m, b"</div>\"},\"lifecycleStatus\":\"");
+            out.ws(m, goal_lifecycle_str(model.preferences.goal_lifecycle_status));
+            out.ws(m, b"\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"87528-6\",\"display\":\"Personal health goal\"}]}],\"description\":{");
+            if model.preferences.has_goal_precond {
+                out.ws(m, b"\"extension\":[{\"url\":\"");
+                out.ws(m, PACIO_ENCLOSED_PRECONDITION_EXT.as_bytes());
+                out.ws(m, b"\",\"valueCodeableConcept\":");
+                write_custom_cc(m, out, &model.pool, &model.codings, model.preferences.goal_precond_cc);
+                out.ws(m, b"}],");
+            }
+            out.ws(m, b"\"text\":");
             out.wjstr(m, model.pool.slice_ref(model.preferences.what_matters));
             out.ws(m, b"},\"subject\":{\"reference\":\"resource:1\"},\"expressedBy\":{\"reference\":\"resource:1\"}}}");
         }
@@ -1296,7 +1432,7 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
         out.ws(m, b"}}");
     }
 
-    // Optional Provenance entry (uses verified THO v3-DocumentCompletion#LA / v3-DataOperation#CREATE)
+    // Optional Provenance entry
     if let Some(prov_id) = provenance_id {
         let a = &model.attestation;
         write_entry_head(m, out, b"Provenance", prov_id, b"shc2-adi-polst-provenance");
@@ -1372,6 +1508,7 @@ fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel, payload_
     }
 
     out.ws(m, b"]}");
+    Ok(())
 }
 
 pub fn emit_output<M: Mem>(
@@ -1380,7 +1517,7 @@ pub fn emit_output<M: Mem>(
     payload_digest: &[u8; 32],
 ) -> R<&'static [u8]> {
     let mut bundle_buf = Buf::new(m, 4096)?;
-    emit_bundle(m, &mut bundle_buf, model, payload_digest);
+    emit_bundle(m, &mut bundle_buf, model, payload_digest)?;
     if bundle_buf.oom {
         return Err(limit("out of memory"));
     }

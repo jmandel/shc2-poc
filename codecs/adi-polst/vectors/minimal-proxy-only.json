@@ -12,7 +12,7 @@
       },
       "identifier": {
         "system": "urn:ietf:rfc:3986",
-        "value": "urn:uuid:c6747e99-d78c-50c1-837d-533cac067e64"
+        "value": "urn:uuid:4ff7135d-db7d-55cc-a224-fad5d75f3624"
       },
       "type": "document",
       "timestamp": "2026-04-01T00:00:00Z",
@@ -114,6 +114,12 @@
                 "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
               ]
             },
+            "identifier": [
+              {
+                "system": "urn:ietf:rfc:3986",
+                "value": "urn:uuid:0a33963e-2aa9-52ef-a844-d733fda95625"
+              }
+            ],
             "name": [
               {
                 "family": "Rivera",
@@ -134,6 +140,10 @@
               "profile": [
                 "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
               ]
+            },
+            "text": {
+              "status": "generated",
+              "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Priority 1: Carlos Rivera</div>"
             },
             "active": true,
             "patient": {
@@ -241,9 +251,8 @@
       ]
     }
   },
-  "inputHex": "10a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d180015a0f801c46c8000",
-  "cardHex": "00cbbfd9137f2d7bd2e9d64d7fc2aacc7a67be82e4ea38fb828a64c6794439f46510a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d180015a0f801c46c8000eb43",
-  "qrText": "shc2:/002240248411256773485332390002681848075572139426532659277974283481023413348788607811403099407361774619497914266465661160668917406613242903603603412307317036725644774605014530868274780569660227",
+  "inputHex": "10a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d180005683e00388d9020",
+  "cardHex": "005c8d535f9d84ef074287e1e441d92b1f437f1a13291dae8be101ae4b019b4b2a10a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d180005683e00388d90201fb8",
   "expectedAuthKind": "none",
   "expectedStatus": "OK",
   "expectedEntries": 4,
@@ -256,7 +265,7 @@
     },
     "identifier": {
       "system": "urn:ietf:rfc:3986",
-      "value": "urn:uuid:c6747e99-d78c-50c1-837d-533cac067e64"
+      "value": "urn:uuid:4ff7135d-db7d-55cc-a224-fad5d75f3624"
     },
     "type": "document",
     "timestamp": "2026-04-01T00:00:00Z",
@@ -358,6 +367,12 @@
               "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
             ]
           },
+          "identifier": [
+            {
+              "system": "urn:ietf:rfc:3986",
+              "value": "urn:uuid:0a33963e-2aa9-52ef-a844-d733fda95625"
+            }
+          ],
           "name": [
             {
               "family": "Rivera",
@@ -378,6 +393,10 @@
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
             ]
+          },
+          "text": {
+            "status": "generated",
+            "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Priority 1: Carlos Rivera</div>"
           },
           "active": true,
           "patient": {
@@ -483,5 +502,6 @@
         }
       }
     ]
-  }
+  },
+  "qrText": "shc2:/001017620589193006728050176281094561127483222596115115731095534309582111238974590582603099407361774619497914266465661160668917406613242903603603412307317036725644774604852934156824763190408120"
 }

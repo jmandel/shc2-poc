@@ -6,7 +6,7 @@
   "name": "Shc2AdiPolstOrder",
   "title": "SHC2 ADI/POLST Closed Portable Medical Order",
   "status": "draft",
-  "description": "Closed FHIR R4 ServiceRequest profile for National POLST portable medical orders (CPR, initial treatment, intubation, nutrition, IV fluids, antibiotics, hospital transfer).",
+  "description": "Closed FHIR R4 ServiceRequest profile aligned with PACIO ADI 2.0 PMO & National POLST orders (CPR, initial treatment, intubation, nutrition, IV fluids, antibiotics, hospital transfer).",
   "fhirVersion": "4.0.1",
   "kind": "resource",
   "abstract": false,
@@ -121,7 +121,10 @@
       {
         "id": "ServiceRequest.intent",
         "path": "ServiceRequest.intent",
-        "fixedCode": "order"
+        "binding": {
+          "strength": "required",
+          "valueSet": "https://lab.smarthealth.cards/ValueSet/shc2-adi-polst-order-intent"
+        }
       },
       {
         "id": "ServiceRequest.category",

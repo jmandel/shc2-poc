@@ -8,7 +8,7 @@
     },
     "identifier": {
       "system": "urn:ietf:rfc:3986",
-      "value": "urn:uuid:00787f13-227f-5eed-a486-d4036ef97bf3"
+      "value": "urn:uuid:c905b878-5f60-5578-9a09-f99ebbd0b8de"
     },
     "type": "document",
     "timestamp": "2026-03-18T00:00:00Z",
@@ -210,6 +210,12 @@
               "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-patient"
             ]
           },
+          "identifier": [
+            {
+              "system": "urn:ietf:rfc:3986",
+              "value": "urn:uuid:b0cb5f60-48a1-55e7-91e3-ad1b94f7ad95"
+            }
+          ],
           "name": [
             {
               "family": "Kowalski",
@@ -237,6 +243,10 @@
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
             ]
+          },
+          "text": {
+            "status": "generated",
+            "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Priority 1: Margaret Kowalski</div>"
           },
           "active": true,
           "patient": {
@@ -297,6 +307,10 @@
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-proxy"
             ]
+          },
+          "text": {
+            "status": "generated",
+            "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Priority 2: Daniel Kowalski</div>"
           },
           "active": true,
           "patient": {
@@ -791,10 +805,19 @@
               "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
             ]
           },
+          "text": {
+            "status": "generated",
+            "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Organ donation preference</div>"
+          },
           "status": "final",
           "category": [
             {
               "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIPreferenceCategoryCS",
+                  "code": "care-experience-preference",
+                  "display": "Care experience preference"
+                },
                 {
                   "system": "http://loinc.org",
                   "code": "81337-8",
@@ -838,10 +861,19 @@
               "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
             ]
           },
+          "text": {
+            "status": "generated",
+            "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Autopsy preference</div>"
+          },
           "status": "final",
           "category": [
             {
               "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIPreferenceCategoryCS",
+                  "code": "care-experience-preference",
+                  "display": "Care experience preference"
+                },
                 {
                   "system": "http://loinc.org",
                   "code": "81337-8",
@@ -876,10 +908,19 @@
               "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
             ]
           },
+          "text": {
+            "status": "generated",
+            "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Preferred place of care</div>"
+          },
           "status": "final",
           "category": [
             {
               "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIPreferenceCategoryCS",
+                  "code": "care-experience-preference",
+                  "display": "Care experience preference"
+                },
                 {
                   "system": "http://loinc.org",
                   "code": "81337-8",
@@ -914,10 +955,19 @@
               "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-preference-observation"
             ]
           },
+          "text": {
+            "status": "generated",
+            "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Religious or cultural beliefs</div>"
+          },
           "status": "final",
           "category": [
             {
               "coding": [
+                {
+                  "system": "http://hl7.org/fhir/us/pacio-adi/CodeSystem/ADIPreferenceCategoryCS",
+                  "code": "care-experience-preference",
+                  "display": "Care experience preference"
+                },
                 {
                   "system": "http://loinc.org",
                   "code": "81337-8",
@@ -952,6 +1002,10 @@
             "profile": [
               "https://lab.smarthealth.cards/StructureDefinition/shc2-adi-polst-goal"
             ]
+          },
+          "text": {
+            "status": "generated",
+            "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Staying peaceful and pain-free at home with Margaret and my grandchildren rather than returning to an ICU.</div>"
           },
           "lifecycleStatus": "active",
           "category": [

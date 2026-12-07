@@ -131,18 +131,52 @@ Description: "Closed FHIR R4 Organization profile representing the eye clinic or
 * endpoint 0..0
 
 // ---------------------------------------------------------------------------
-// 4. Condition (Ophthalmic / Glaucoma Diagnosis)
+// 3b. BodyStructure (Eyes on FHIR deterministic OD/OS stub, 0 wire bytes)
+// ---------------------------------------------------------------------------
+Profile: Shc2EyeExamBodyStructure
+Parent: $EYECARE-BodyStructure
+Id: shc2-eye-exam-body-structure
+Title: "SHC2 Eye Exam Closed Eye BodyStructure"
+Description: "Closed Eyes on FHIR BodyStructure profile (OD/OS eye stub emitted deterministically at 0 wire bytes whenever lateralized eye Observations are present)."
+* insert CloseDomainResource
+* identifier 0..0
+* active 0..0
+* morphology 0..0
+* location 1..1
+* location only Shc2EyeExamCodeableConcept
+* location.coding 1..1
+* location.coding.system 1..1
+* location.coding.system = $SNOMED (exactly)
+* location.coding.code 1..1
+* location.coding.code = #244486005 (exactly)
+* location.text 0..0
+* locationQualifier 1..1
+* locationQualifier only Shc2EyeExamCodeableConcept
+* locationQualifier.coding 1..1
+* locationQualifier.coding.system 1..1
+* locationQualifier.coding.system = $SNOMED (exactly)
+* locationQualifier.coding.code 1..1
+* locationQualifier.coding from Shc2EyeExamBodyStructQualVS (required)
+* locationQualifier.text 0..0
+* description 0..0
+* image 0..0
+* patient 1..1
+* patient only Reference(Shc2EyeExamPatient)
+* insert CloseReference(patient)
+
+// ---------------------------------------------------------------------------
+// 4. Condition (Ophthalmic / Glaucoma Diagnosis — Eyes on FHIR condition-base)
 // ---------------------------------------------------------------------------
 Invariant: shc2-eye-cond-status
-Description: "Refuted diagnosis omits clinicalStatus (con-3); confirmed or provisional diagnosis requires clinicalStatus = active"
+Description: "Refuted diagnosis omits clinicalStatus (con-3); confirmed, provisional, or unconfirmed diagnosis requires clinicalStatus = active"
 Severity: #error
 Expression: "(verificationStatus.coding.code = 'refuted' and clinicalStatus.empty()) or (verificationStatus.coding.code != 'refuted' and clinicalStatus.exists())"
 
 Profile: Shc2EyeExamCondition
-Parent: Condition
+Parent: $EYECARE-Condition
 Id: shc2-eye-exam-condition
 Title: "SHC2 Eye Exam Closed Ophthalmic Condition"
-Description: "Closed FHIR R4 Condition profile for glaucoma or ophthalmic diagnosis (excludes entered-in-error)."
+Description: "Closed Eyes on FHIR condition-base profile for glaucoma or ophthalmic diagnosis (supports confirmed, provisional, unconfirmed, and refuted; excludes entered-in-error)."
 * insert CloseDomainResource
 * obeys shc2-eye-cond-status
 * identifier 0..0
@@ -385,7 +419,7 @@ Description: "Closed FHIR R4 VisionPrescription profile with 1..1 prescriber (Pr
 * lensSpecification.note.text ^maxLength = 128
 
 // ---------------------------------------------------------------------------
-// Shared RuleSets for Closed Ophthalmic Observations
+// Shared RuleSets for Closed Ophthalmic Observations (Eyes on FHIR observation-base)
 // ---------------------------------------------------------------------------
 RuleSet: CloseEyeObsBase
 * insert CloseDomainResource
@@ -394,13 +428,12 @@ RuleSet: CloseEyeObsBase
 * partOf 0..0
 * status = #final (exactly)
 * category 1..1
-* category only Shc2EyeExamCodeableConcept
-* category.coding 1..1
-* category.coding.system 1..1
-* category.coding.system = $OBS-CAT (exactly)
-* category.coding.code 1..1
-* category.coding.code = #exam (exactly)
-* category.text 0..0
+* category[ophthalCategory] 1..1
+* category[ophthalCategory] only Shc2EyeExamCodeableConcept
+* category[ophthalCategory].text 0..0
+* category[ophthalCategory].coding 1..1
+* category[ophthalCategory].coding.system = $OBS-CAT (exactly)
+* category[ophthalCategory].coding.code = #exam (exactly)
 * subject 1..1
 * subject only Reference(Shc2EyeExamPatient)
 * insert CloseReference(subject)
@@ -420,8 +453,11 @@ RuleSet: CloseEyeObsBase
 
 RuleSet: CloseEyeBodySite
 * bodySite 1..1
-* bodySite only Shc2EyeExamCodeableConcept
+* bodySite.extension[bodySiteEye] 1..1
+* bodySite.extension[bodySiteEye].value[x] only Reference(Shc2EyeExamBodyStructure)
+* insert CloseReference(bodySite.extension[bodySiteEye].valueReference)
 * bodySite.coding 1..1
+* bodySite.coding only Shc2EyeExamCoding
 * bodySite.coding.system 1..1
 * bodySite.coding.system = $SNOMED (exactly)
 * bodySite.coding.code 1..1
@@ -432,10 +468,10 @@ RuleSet: CloseEyeBodySite
 // 8. Pachymetry (Central Corneal Thickness) Observation
 // ---------------------------------------------------------------------------
 Profile: Shc2EyeExamPachymetryObs
-Parent: Observation
+Parent: $EYECARE-ObsBase
 Id: shc2-eye-exam-pachymetry-obs
 Title: "SHC2 Eye Exam Closed Pachymetry Observation"
-Description: "Closed FHIR R4 Observation for baseline central corneal thickness (350..750 um)."
+Description: "Closed Eyes on FHIR observation-base profile for baseline central corneal thickness (350..750 um)."
 * insert CloseEyeObsBase
 * insert CloseEyeBodySite
 * code only Shc2EyeExamCodeableConcept
@@ -454,32 +490,28 @@ Description: "Closed FHIR R4 Observation for baseline central corneal thickness 
 * component 0..0
 
 // ---------------------------------------------------------------------------
-// 9. Intraocular Pressure (IOP) Observation
+// 9. Intraocular Pressure (IOP) Observation (Eyes on FHIR observation-iop)
 // ---------------------------------------------------------------------------
 Profile: Shc2EyeExamIopObs
-Parent: Observation
+Parent: $EYECARE-IopObs
 Id: shc2-eye-exam-iop-obs
 Title: "SHC2 Eye Exam Closed Intraocular Pressure Observation"
-Description: "Closed FHIR R4 Observation for lateralized intraocular pressure (3.0..80.0 mmHg) with optional tonometry method."
+Description: "Closed Eyes on FHIR observation-iop profile for lateralized intraocular pressure (3.0..80.0 mmHg) with optional coded tonometry method."
 * insert CloseEyeObsBase
 * insert CloseEyeBodySite
 * code only Shc2EyeExamCodeableConcept
 * code.text 0..0
 * code.coding 2..2
-* code.coding ^slicing.discriminator.type = #value
-* code.coding ^slicing.discriminator.path = "system"
 * code.coding ^slicing.rules = #closed
 * code.coding contains
-    loinc 1..1 and
-    snomed 1..1
+    loinc 1..1
 * code.coding[loinc].system 1..1
 * code.coding[loinc].system = $LOINC (exactly)
 * code.coding[loinc].code 1..1
 * code.coding[loinc] from Shc2EyeExamIopLoincVS (required)
-* code.coding[snomed].system 1..1
-* code.coding[snomed].system = $SNOMED (exactly)
-* code.coding[snomed].code 1..1
-* code.coding[snomed].code = #41633001 (exactly)
+* code.coding[IOPCode] 1..1
+* code.coding[IOPCode].system = $SNOMED (exactly)
+* code.coding[IOPCode].code = #41633001 (exactly)
 * effective[x] 1..1
 * effective[x] only dateTime
 * value[x] 1..1
@@ -489,22 +521,22 @@ Description: "Closed FHIR R4 Observation for lateralized intraocular pressure (3
 * note only Shc2EyeExamAnnotation
 * method 0..1
 * method only Shc2EyeExamCodeableConcept
+* method.coding 1..1
 * component 0..0
 
 // ---------------------------------------------------------------------------
 // 10. Visual Acuity (LogMAR + Derived Snellen) Observation
 // ---------------------------------------------------------------------------
 Profile: Shc2EyeExamVaObs
-Parent: Observation
+Parent: $EYECARE-ObsBase
 Id: shc2-eye-exam-va-obs
 Title: "SHC2 Eye Exam Closed Visual Acuity Observation"
-Description: "Closed FHIR R4 Observation for lateralized uncorrected or best-corrected visual acuity (-0.30..3.00 LogMAR) with optional derived Snellen equivalent component."
+Description: "Closed Eyes on FHIR observation-base profile for lateralized uncorrected, habitual/corrected (SNOMED 397536007), or best-corrected visual acuity (-0.30..3.00 LogMAR) with optional derived Snellen equivalent component."
 * insert CloseEyeObsBase
 * insert CloseEyeBodySite
 * code only Shc2EyeExamCodeableConcept
 * code.coding 1..1
 * code.coding.system 1..1
-* code.coding.system = $LOINC (exactly)
 * code.coding.code 1..1
 * code.coding from Shc2EyeExamVaCodeVS (required)
 * effective[x] 1..1
@@ -532,10 +564,10 @@ Description: "Closed FHIR R4 Observation for lateralized uncorrected or best-cor
 // 11. Vertical Cup-to-Disc Ratio Observation
 // ---------------------------------------------------------------------------
 Profile: Shc2EyeExamCupDiscObs
-Parent: Observation
+Parent: $EYECARE-ObsBase
 Id: shc2-eye-exam-cup-disc-obs
 Title: "SHC2 Eye Exam Closed Cup-to-Disc Ratio Observation"
-Description: "Closed FHIR R4 Observation for lateralized vertical optic disc cup-to-disc ratio (0.1..1.0)."
+Description: "Closed Eyes on FHIR observation-base profile for lateralized vertical optic disc cup-to-disc ratio (0.1..1.0)."
 * insert CloseEyeObsBase
 * insert CloseEyeBodySite
 * code only Shc2EyeExamCodeableConcept
@@ -559,10 +591,10 @@ Description: "Closed FHIR R4 Observation for lateralized vertical optic disc cup
 // 12. Visual Field (MD / PSD) Observation
 // ---------------------------------------------------------------------------
 Profile: Shc2EyeExamVfObs
-Parent: Observation
+Parent: $EYECARE-ObsBase
 Id: shc2-eye-exam-vf-obs
 Title: "SHC2 Eye Exam Closed Visual Field Observation"
-Description: "Closed FHIR R4 Observation for automated perimetry Visual Field Mean Deviation or Pattern Standard Deviation (dB)."
+Description: "Closed Eyes on FHIR observation-base profile for automated perimetry Visual Field Mean Deviation or Pattern Standard Deviation (dB)."
 * insert CloseEyeObsBase
 * insert CloseEyeBodySite
 * code only Shc2EyeExamCodeableConcept
@@ -586,10 +618,10 @@ Description: "Closed FHIR R4 Observation for automated perimetry Visual Field Me
 // 13. OCT RNFL Average Thickness Observation
 // ---------------------------------------------------------------------------
 Profile: Shc2EyeExamRnflObs
-Parent: Observation
+Parent: $EYECARE-ObsBase
 Id: shc2-eye-exam-rnfl-obs
 Title: "SHC2 Eye Exam Closed OCT RNFL Thickness Observation"
-Description: "Closed FHIR R4 Observation for OCT average peripapillary RNFL thickness (30..150 um)."
+Description: "Closed Eyes on FHIR observation-base profile for OCT average peripapillary RNFL thickness (30..150 um)."
 * insert CloseEyeObsBase
 * insert CloseEyeBodySite
 * code only Shc2EyeExamCodeableConcept
@@ -610,7 +642,46 @@ Description: "Closed FHIR R4 Observation for OCT average peripapillary RNFL thic
 * component 0..0
 
 // ---------------------------------------------------------------------------
-// 14. Pupillary Distance Observation (LOINC 8639-7)
+// 14. Clinical Refraction Observation (Eyes on FHIR SNOMED 251794006)
+// ---------------------------------------------------------------------------
+Profile: Shc2EyeExamRefractionObs
+Parent: $EYECARE-ObsBase
+Id: shc2-eye-exam-refraction-obs
+Title: "SHC2 Eye Exam Closed Clinical Refraction Observation"
+Description: "Closed Eyes on FHIR observation-base profile for lateralized clinical refraction (SNOMED 251794006) carrying sphere, cylinder, and/or axis components."
+* insert CloseEyeObsBase
+* insert CloseEyeBodySite
+* code only Shc2EyeExamCodeableConcept
+* code.coding 1..1
+* code.coding.system 1..1
+* code.coding.system = $SNOMED (exactly)
+* code.coding.code 1..1
+* code.coding.code = #251794006 (exactly)
+* code.text 0..0
+* effective[x] 1..1
+* effective[x] only dateTime
+* value[x] 0..0
+* note 0..1
+* note only Shc2EyeExamAnnotation
+* method 0..0
+* component 1..3
+* component.extension 0..0
+* component.modifierExtension 0..0
+* component.code only Shc2EyeExamCodeableConcept
+* component.code.coding 1..1
+* component.code.coding.system 1..1
+* component.code.coding.system = $SNOMED (exactly)
+* component.code.coding.code 1..1
+* component.code.coding from Shc2EyeExamRefractionCompCodeVS (required)
+* component.code.text 0..0
+* component.value[x] 1..1
+* component.value[x] only Shc2EyeExamQuantity
+* component.dataAbsentReason 0..0
+* component.interpretation 0..0
+* component.referenceRange 0..0
+
+// ---------------------------------------------------------------------------
+// 15. Pupillary Distance Observation (LOINC 8639-7)
 // ---------------------------------------------------------------------------
 Invariant: shc2-eye-pd-nonempty
 Description: "Pupillary distance Observation must carry binocular valueQuantity and/or monocular component(s)"
@@ -618,10 +689,10 @@ Severity: #error
 Expression: "value.exists() or component.exists()"
 
 Profile: Shc2EyeExamPdObs
-Parent: Observation
+Parent: $EYECARE-ObsBase
 Id: shc2-eye-exam-pd-obs
 Title: "SHC2 Eye Exam Closed Pupillary Distance Observation"
-Description: "Closed FHIR R4 Observation for binocular and/or monocular pupillary distance (LOINC 8639-7, mm)."
+Description: "Closed Eyes on FHIR observation-base profile for binocular and/or monocular pupillary distance (LOINC 8639-7, mm)."
 * insert CloseEyeObsBase
 * obeys shc2-eye-pd-nonempty
 * code only Shc2EyeExamCodeableConcept
