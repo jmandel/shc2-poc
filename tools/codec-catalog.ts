@@ -515,6 +515,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
     samples: [
       { name: "us-polypharmacy-ips", title: "Complex US polypharmacy IPS (RxNorm SCD, ICD-10-CM, rare SNOMED, LOINC 2.83)", file: "codecs/ips-full/examples/us-polypharmacy-ips.model.json" },
       { name: "epatient-dave", title: "Real-world IPS: ePatient Dave (37 conditions, 13 medications incl. on-hold, 54 FHIR entries — V23-L offline QR)", file: "codecs/ips-full/examples/epatient-dave.model.json" },
+      { name: "mikko-virtanen-eu-ips", title: "Real-world EU/UV IPS stress test: Mikko Virtanen (115 FHIR entries, 0 dropped, 5 consents incl. deny + bound SHLink to 786 KB original)", file: "codecs/ips-full/examples/mikko-virtanen-eu-ips.model.json" },
       { name: "ed-trauma-transfer", title: "ED trauma transfer IPS with blood gas, troponin, devices & allergies", file: "codecs/ips-full/examples/ed-trauma-transfer.model.json" },
       { name: "oncology-traveler", title: "Oncology traveler IPS with antineoplastics, pathology & EDQM IV routes", file: "codecs/ips-full/examples/oncology-traveler.model.json" },
       { name: "hybrid-ips-with-shlink", title: "Summary with link: offline IPS snapshot + embedded SMART Health Link to full EHR", file: "codecs/ips-full/examples/hybrid-ips-with-shlink.model.json" },

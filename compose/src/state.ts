@@ -442,6 +442,27 @@ export function revertProjectionToFhir(state: ComposerState): boolean {
   return true;
 }
 
+export function applyEmbeddedShlinkToState(
+  state: ComposerState,
+  shlink: { url?: string; label?: string } | null | undefined,
+): boolean {
+  const url = shlink?.url?.trim();
+  if (!url) return false;
+  const matched = SHL_TARGETS.find((t) => {
+    if (t.url === url) return true;
+    const slug = t.url.split("/demo-shl/")[1];
+    return Boolean(slug && url.endsWith(`/demo-shl/${slug}`));
+  });
+  if (!matched) return false;
+  state.linkMode = "summary-with-link";
+  state.shlTargetId = matched.id;
+  state.shlTargetCustomized = true;
+  state.shlLabel = shlink?.label?.trim() || matched.label;
+  state.shlLabelCustomized = Boolean(shlink?.label?.trim() && shlink.label.trim() !== matched.label);
+  state.bindLocalShl = true;
+  return true;
+}
+
 export function applyHandoffToState(
   state: ComposerState,
   opts: {
@@ -468,6 +489,7 @@ export function applyHandoffToState(
       state.originalJsonText = state.jsonText;
       state.jsonDirty = true;
       state.linkMode = "off";
+      applyEmbeddedShlinkToState(state, handoff.shlink);
       state.openJsonOnMount = true;
       state.handoffBanner = handoff.title
         ? `Loaded from Viewer: ${handoff.title} — ready to edit, attach a link, or sign.`
@@ -478,6 +500,7 @@ export function applyHandoffToState(
       const reqCodec = handoff.codec ?? codecParam;
       const reqSample = handoff.sample ?? sampleParam;
       if (selectCodecAndSample(state, reqCodec, reqSample)) {
+        applyEmbeddedShlinkToState(state, handoff.shlink);
         const dom = findDomainPreset(state.presetId);
         if (dom && reqSample && dom.sampleName !== reqSample) {
           state.pendingExternalSample = {

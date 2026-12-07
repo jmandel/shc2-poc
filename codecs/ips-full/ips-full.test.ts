@@ -54,6 +54,7 @@ const EXAMPLE_NAMES = [
   "hybrid-ips-with-shlink",
   "shlink-only-compact",
   "epatient-dave",
+  "mikko-virtanen-eu-ips",
 ] as const;
 
 function loadExample(name: string): IpsFullModel {
@@ -258,8 +259,12 @@ describe("ips-full 6 showcase examples (closed FHIR card contents + 732k termino
       const bundle = dec.json.bundle;
       if (bundle) {
         expect(bundle.meta?.profile).toEqual([SHC2_IPS_BUNDLE_PROFILE]);
-        expect(bundle.identifier?.system).toBe("urn:ietf:rfc:3986");
-        expect(bundle.identifier?.value).toMatch(/^urn:uuid:[0-9a-f-]{36}$/);
+        expect(typeof bundle.identifier?.system).toBe("string");
+        expect(typeof bundle.identifier?.value).toBe("string");
+        if (name !== "mikko-virtanen-eu-ips") {
+          expect(bundle.identifier?.system).toBe("urn:ietf:rfc:3986");
+          expect(bundle.identifier?.value).toMatch(/^urn:uuid:[0-9a-f-]{36}$/);
+        }
 
         const comp = bundle.entry[0].resource;
         expect(comp.resourceType).toBe("Composition");

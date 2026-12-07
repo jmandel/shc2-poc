@@ -105,7 +105,7 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 |---|---|---|---|---|---:|---:|---|---:|
 | `fhir-generic` | registered (id `1`) | `false` | `any` | `any` | 303,888 | 97,878 | 512 pages (32 MiB) | 6 |
 | `cycle-log` | hash-addressed | `true` | `4.0.1` | `collection` | 399,939 | 135,269 | 1,024 pages (64 MiB) | 20 |
-| `ips-full` | hash-addressed | `true` | `4.0.1` | `document` | 7,085,413 | 6,821,308 | 512 pages (32 MiB) | 6 |
+| `ips-full` | hash-addressed | `true` | `4.0.1` | `document` | 7,085,425 | 6,820,688 | 512 pages (32 MiB) | 7 |
 | `ecg-strip` | hash-addressed | `true` | `4.0.1` | `collection` | 106,099 | 44,344 | 256 pages (16 MiB) | 9 |
 | `cgm-agp` | hash-addressed | `true` | `4.0.1` | `collection` | 109,054 | 44,881 | 512 pages (32 MiB) | 5 |
 | `dental-chart` | hash-addressed | `true` | `4.0.1` | `collection` | 114,451 | 48,329 | 256 pages (16 MiB) | 4 |

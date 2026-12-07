@@ -286,6 +286,7 @@ export interface ComposeHandoffPayload {
   sample?: string;
   bundleJson?: string;
   title?: string;
+  shlink?: { url: string; label?: string };
 }
 
 /**

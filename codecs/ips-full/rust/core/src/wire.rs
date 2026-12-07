@@ -29,7 +29,7 @@ const CONSENT_ACTIONS: &[(&[u8], &[u8])] = &[
     (b"access", b"Access"),
     (b"use", b"Use"),
     (b"disclose", b"Disclose"),
-    (b"correct", b"Correct"),
+    (b"correct", b"Access and Correct"),
 ];
 
 const CONSENT_CAT_SYS: &[u8] = b"http://terminology.hl7.org/CodeSystem/consentcategorycodes";

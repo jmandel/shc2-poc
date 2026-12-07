@@ -370,6 +370,10 @@ export function buildComposeHandoff(
       ? activeText
       : undefined;
 
+  const handoffShlink = record.shlink?.url
+    ? { url: record.shlink.url, ...(record.shlink.label ? { label: record.shlink.label } : {}) }
+    : undefined;
+
   const handoff: ComposeHandoffPayload = codecName
     ? {
         kind: codecName === "fhir-generic" ? "fhir-bundle" : "codec-preset",
@@ -377,11 +381,13 @@ export function buildComposeHandoff(
         ...(activeSampleName ? { sample: activeSampleName } : {}),
         ...(bundleJson ? { bundleJson } : {}),
         ...(title ? { title } : {}),
+        ...(handoffShlink ? { shlink: handoffShlink } : {}),
       }
     : {
         kind: "fhir-bundle",
         ...(bundleJson ? { bundleJson } : {}),
         ...(title ? { title } : {}),
+        ...(handoffShlink ? { shlink: handoffShlink } : {}),
       };
 
   const targetUrl = codecName

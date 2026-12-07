@@ -27,9 +27,6 @@ import { encodeCodec, hex, sha256 } from "../src/host.ts";
 import { b64uEncode, encryptShlJwe } from "../src/shl.ts";
 import { bytesToDigits, qrVersionForBytes, toLinkText } from "../src/transport.ts";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
-import { IPS_FROM_BUNDLE } from "../codecs/ips-full/from-bundle.ts";
-import { BUDGET_STEPS as IPS_FULL_STEPS } from "../codecs/ips-full/budget.ts";
-import { fitToBudget } from "../src/budget.ts";
 import { buildFullLongitudinalIpsBundle } from "./demo-ips-full-bundle.ts";
 import { measureExtensions, type MeasuredExtensionCodec } from "./extensions.ts";
 
@@ -278,24 +275,8 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       const mikkoResources = Array.isArray(mikkoRawBundle.entry) ? mikkoRawBundle.entry.length : 0;
       const mikkoKb = Math.round(utf8.encode(mikkoRawText).length / 1024);
 
-      const projected = IPS_FROM_BUNDLE.fromBundle(mikkoRawBundle);
-      const encodeIpsCard = async (m: typeof projected.model): Promise<Uint8Array> => {
-        try {
-          const payload = (await encodeCodec(ipsFullMod, m)).bytes;
-          const body = packInnerBody({ codec: { sha256: ipsFull.sha256Bytes }, input: payload });
-          return new Uint8Array(body.length + 2);
-        } catch {
-          // Exceeds 4,096 B single-card WASM limit before within-resource narrowing
-          return new Uint8Array(4097);
-        }
-      };
-      const budgeted = await fitToBudget(projected.model, IPS_FULL_STEPS, encodeIpsCard, {
-        targetQrVersion: 25,
-        ecLevel: "L",
-        reserveShlinkBytes: 110,
-      });
       const mikkoLabel = "Full Verbatim EU/UV IPS · Portrait Photo, All 11 Notes, 8x Translations & Ref Ranges";
-      const baseModel = structuredClone(budgeted.model);
+      const baseModel = JSON.parse(readFileSync(join(repo, "codecs/ips-full/examples/mikko-virtanen-eu-ips.model.json"), "utf8"));
       baseModel.shlink = {
         url: shlUrl,
         key: b64uEncode(shlKey),

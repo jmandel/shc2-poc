@@ -36,6 +36,7 @@ import {
 } from "./render.ts";
 import {
   activeCodecName,
+  applyEmbeddedShlinkToState,
   applyHandoffToState,
   applyPresetSelection,
   applyProjectionResult,
@@ -662,6 +663,9 @@ async function hydratePendingExternalSample(): Promise<void> {
     state.jsonText = pretty;
     state.jsonDirty = true;
     state.loadedExternalSample = req;
+    if (parsed?.shlink?.url) {
+      applyEmbeddedShlinkToState(state, parsed.shlink);
+    }
     state.handoffBanner = `Loaded from Viewer: ${req.title || req.sample} (${req.codec}) — ready to edit, thin with fitToBudget, attach a link, or sign.`;
     syncJsonEditor();
     resetBudgetState(false);

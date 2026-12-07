@@ -12,14 +12,14 @@
 | Name | `ips-full` |
 | Addressing | hash-addressed (`0x00 || sha256`) |
 | Module | `codecs/ips-full/ips-full.wasm` |
-| SHA-256 | `076e7c2760eb041064e1a508104a14aa87970e23699774a0a6607cbf67e625ed` |
-| Module size | `7,085,413` B (`6,821,308` B brotli) |
+| SHA-256 | `d2de46cd647e48206565c505498d788ca6b450683fdca8c26df32e99c391375e` |
+| Module size | `7,085,425` B (`6,820,688` B brotli) |
 | Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
 | Declared max memory | `512` pages (`32` MiB) |
 | Canonical | `true` |
 | FHIR version / Bundle type | `4.0.1` / `document` |
 | ABI | `0.2` (codec version `1.0.0`) |
-| Samples | `6` |
+| Samples | `7` |
 <!-- /gen -->
 
 ## Scope & Design
@@ -54,6 +54,7 @@
 |---|---:|---:|---:|---|---:|---:|---:|---|
 | `us-polypharmacy-ips` | 39 | 29,899 | 4,056 | > Version 40 | 463 | 498 | 60.0× | Version 16-L / Version 18-M |
 | `epatient-dave` | 53 | 33,836 | 3,383 | > Version 40 | 954 | 989 | 34.2× | Version 23-L / Version 26-M |
+| `mikko-virtanen-eu-ips` | 115 | 92,906 | 8,075 | > Version 40 | 1,182 | 1,217 | 76.3× | Version 25-L / Version 30-M |
 | `ed-trauma-transfer` | 28 | 23,838 | 3,270 | > Version 40 | 331 | 366 | 65.1× | Version 13-L / Version 15-M |
 | `oncology-traveler` | 22 | 16,335 | 2,560 | Version 38-L | 257 | 292 | 55.9× | Version 12-L / Version 14-M |
 | `hybrid-ips-with-shlink` | 13 | 10,907 | 2,251 | Version 36-L | 270 | 305 | 35.8× | Version 12-L / Version 14-M |

@@ -149,11 +149,11 @@ describe("codecs/ips-full/profiles fast CI conformance suite (no Java/SUSHI requ
     expect((caught as FromBundleStrictError).clinicalUnmapped.some((u) => u.path === "telecom")).toBe(true);
   });
 
-  test("all 5 clinical showcase examples encode -> decode -> re-encode bit-for-bit and pass strict fromBundle + CODEC-ABI validateBundle", async () => {
+  test("all 6 clinical showcase examples encode -> decode -> re-encode bit-for-bit and pass strict fromBundle + CODEC-ABI validateBundle", async () => {
     const clinicalExamples = readdirSync(EXAMPLES_DIR)
       .filter((f) => f.endsWith(".model.json") && !f.includes("shlink-only"))
       .sort();
-    expect(clinicalExamples.length).toBe(5);
+    expect(clinicalExamples.length).toBe(6);
 
     for (const file of clinicalExamples) {
       const cardContents = JSON.parse(readFileSync(join(EXAMPLES_DIR, file), "utf8"));

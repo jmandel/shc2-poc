@@ -583,10 +583,12 @@ describe("Hash-addressed codecs (all 13 additional domains) and FHIR-native clin
           expect(matches[0]!.id).toBe(expectedPluginId);
           expect(matches[0]!.isGeneric).toBe(false);
 
-          // Zero cross-domain false positives (only unified eye-exam + VisionPrescription samples match both eye-exam and vision-rx)
+          // Zero cross-domain false positives (unified eye-exam + VisionPrescription matches both; Mikko's IPS includes 4 BP panels so bp-smbp also offers a secondary tab)
           const hasVisionRx = bundle.entry.some((e: any) => e?.resource?.resourceType === "VisionPrescription");
           if (ext.name === "eye-exam" && !isRxOnlyEyeExam && hasVisionRx) {
             expect(domainIds).toEqual(["eye-exam", "vision-rx"]);
+          } else if (ext.name === "ips-full" && sample.name === "mikko-virtanen-eu-ips") {
+            expect(domainIds).toEqual(["ips-summary", "bp-smbp"]);
           } else {
             expect(domainIds).toEqual([expectedPluginId]);
           }
