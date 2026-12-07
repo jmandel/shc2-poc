@@ -492,8 +492,8 @@ export function applyHandoffToState(
       applyEmbeddedShlinkToState(state, handoff.shlink);
       state.openJsonOnMount = true;
       state.handoffBanner = handoff.title
-        ? `Loaded from Viewer: ${handoff.title} — ready to edit, attach a link, or sign.`
-        : "Loaded FHIR Bundle from Viewer — ready to edit, attach a link, or sign.";
+        ? `Loaded from Viewer: ${handoff.title} — ready to edit, attach a linked record, or sign.`
+        : "Loaded FHIR Bundle from Viewer — ready to edit, attach a linked record, or sign.";
       return;
     }
     if (handoff.kind === "codec-preset" || handoff.codec || handoff.sample) {
@@ -526,10 +526,10 @@ export function applyHandoffToState(
           state.pendingExternalSample = { codec: dom.codecName, sample: sampleParam };
           state.handoffBanner = `Loading ${dom.codecName}/${sampleParam}…`;
         } else {
-          state.handoffBanner = `Loaded ${dom.codecName} preset (${dom.sampleName}) — edit model JSON, attach a linked record, or sign live in browser.`;
+          state.handoffBanner = `Loaded ${dom.codecName} (${dom.sampleName}) — edit the JSON, attach a linked record, or sign locally.`;
         }
       } else if (gen) {
-        state.handoffBanner = `Loaded fhir-generic preset (${gen.name}).`;
+        state.handoffBanner = `Loaded fhir-generic sample (${gen.name}).`;
       }
     }
   }

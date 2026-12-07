@@ -121,11 +121,11 @@ function showCodes() {
 <p class="lede">Find out which QR versions a phone's camera reads.</p>
 <p>Show a code on one screen and scan it with another phone's camera. If the phone opens the link, the page that appears says whether every digit arrived, and keeps the result on that phone. Try larger versions until it stops working, and try shrinking the code to the size of a phone screen. The scanning phone can then copy all its results as text.</p></div>
 <fieldset><legend>QR version</legend><div class="choices narrow">${VERSIONS.map((v) => `<label><input type="radio" name="v" value="${v}"${v === version ? " checked" : ""}> ${v}</label>`).join("")}</div></fieldset>
-<fieldset><legend>Error correction</legend><div class="choices wide"><label><input type="radio" name="l" value="L"${level === "L" ? " checked" : ""}> L (most data)</label><label><input type="radio" name="l" value="M"${level === "M" ? " checked" : ""}> M</label></div></fieldset>
+<fieldset><legend>Error correction</legend><div class="choices wide"><label><input type="radio" name="l" value="L"${level === "L" ? " checked" : ""}> L (most data)</label><label><input type="radio" name="l" value="M"${level === "M" ? " checked" : ""}> M (more resilient)</label></div></fieldset>
 <label class="size">Displayed size: <span id="pct">${scale}</span>% of the available width <input id="scale" type="range" min="30" max="100" step="5" value="${scale}"></label>
 <p class="caption" id="caption"></p>
 <div class="qr" style="width:${scale}%" role="img" aria-label="Test QR code, Version ${version}, level ${level}"></div>
-<p class="note">For a fair test turn the showing screen's brightness up. On a phone, 100% is as large as the code can be. The code records the size it is shown at, so the result says it too.</p>` + resultList();
+<p class="note">For a fair test, turn up the display screen's brightness. On a phone, 100% is as large as the code can be. Each QR code encodes its displayed size so the scan result reports it automatically.</p>` + resultList();
   drawCode();
   for (const input of app.querySelectorAll<HTMLInputElement>("input[name=v]")) input.addEventListener("change", () => { version = Number(input.value); showCodes(); });
   for (const input of app.querySelectorAll<HTMLInputElement>("input[name=l]")) input.addEventListener("change", () => { level = input.value as Level; showCodes(); });
@@ -145,7 +145,7 @@ function drawCode() {
   box.dataset.shownWidth = String(width);
   box.dataset.link = here + digits; // the code's text, for the site's checks
   const bytes = Math.floor((digits.length * 7) / 17);
-  document.getElementById("caption")!.innerHTML = `<b>Version ${version}, level ${level}</b>: ${qr.size} modules a side, ${count.format(digits.length)} digits, room for about ${count.format(bytes)} bytes of card after the link. Shown ${count.format(width)} CSS px wide, ${(width / (qr.size + 8)).toFixed(1)} px per module.`;
+  document.getElementById("caption")!.innerHTML = `<b>Version ${version}-${level}</b>: ${qr.size}×${qr.size} modules, ${count.format(digits.length)} digits (about ${count.format(bytes)} bytes of card data). Shown ${count.format(width)} px wide (${(width / (qr.size + 8)).toFixed(1)} px per module).`;
 }
 
 let resizeTimer = 0;

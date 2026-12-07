@@ -336,7 +336,7 @@ export function renderGenericBundle(ctx: RenderContext): RenderedView {
   }
   const typeCounts = [...byType.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
   const total = resources.length;
-  const heading = ctx.codecName ? `FHIR record (${ctx.codecName})` : "FHIR R4 Bundle";
+  const heading = ctx.codecName ? `FHIR record (${ctx.codecName})` : "FHIR Bundle";
   const tags = ctx.codecName
     ? [`${ctx.codecName}${ctx.codecId != null ? ` (id ${ctx.codecId})` : ""}`, "Universal FHIR view"]
     : ["Universal FHIR view"];
@@ -413,7 +413,7 @@ ${ctx.bundle?.timestamp ? `<div class="kpi-tile"><span class="k">Timestamp</span
   }).join("\n");
 
   const notice = ctx.codecName
-    ? `<div class="notice"><p>Decoded by the <code>${esc(ctx.codecName)}</code> WebAssembly codec. Showing the record in the universal FHIR Bundle inspector.</p></div>`
+    ? `<div class="notice"><p>Decoded locally using the <code>${esc(ctx.codecName)}</code> codec. Showing all FHIR resources below.</p></div>`
     : "";
 
   const html = `${renderRecordHeader({ tags, title: heading, meta: ctx.label })}

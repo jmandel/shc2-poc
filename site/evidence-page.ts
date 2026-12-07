@@ -327,12 +327,12 @@ function renderAuthBudgetSvg(data: AuthBudgetData, cap22: number, cap40: number)
 <rect x="${x0}" y="${row3Y}" width="${wHybrid.toFixed(1)}" height="${barH}" rx="3" fill="#0E6FB8"/>
 <text x="${(x0 + wHybrid + 8).toFixed(1)}" y="${row3Y + 15}" fill="#1F2933" font-size="10.5" font-weight="600" font-family="JetBrains Mono, monospace">${num.format(data.hybridQrBytes)} B (${data.hybridQrL ? qrVersionText(data.hybridQrL, "L") : "—"}) → ${fmtBytesCompact(data.hybridJweBytes)} ML-DSA-65 JWE</text>
 
-<!-- Row 4: Inline Signed QR (ES384 classical transitional) -->
+<!-- Row 4: Inline Signed QR (ES384 classical) -->
 <text x="6" y="${row4Y + 9}" fill="#1F2933" font-size="11.5" font-weight="700" font-family="Inter, system-ui, sans-serif">Inline QR (ES384)</text>
 <text x="6" y="${row4Y + 22}" fill="#6E4900" font-size="9.5" font-family="JetBrains Mono, monospace">alg_id = 4 (+${num.format(data.es384Overhead)} B · classical)</text>
 <rect x="${x0}" y="${row4Y}" width="${wEsInner.toFixed(1)}" height="${barH}" rx="2" fill="#0E6FB8"/>
 <rect x="${(x0 + wEsInner + 1).toFixed(1)}" y="${row4Y}" width="${wEsWrap.toFixed(1)}" height="${barH}" rx="2" fill="url(#ev-es384-hatch)" stroke="#B47B00" stroke-width="1.2"/>
-<text x="${(x0 + wEsInner + wEsWrap + 9).toFixed(1)}" y="${row4Y + 15}" fill="#1F2933" font-size="10.5" font-weight="600" font-family="JetBrains Mono, monospace">${num.format(data.es384TotalBytes)} B (${data.es384QrL ? qrVersionText(data.es384QrL, "L") : "—"} · classical transitional)</text>
+<text x="${(x0 + wEsInner + wEsWrap + 9).toFixed(1)}" y="${row4Y + 15}" fill="#1F2933" font-size="10.5" font-weight="600" font-family="JetBrains Mono, monospace">${num.format(data.es384TotalBytes)} B (${data.es384QrL ? qrVersionText(data.es384QrL, "L") : "—"} · classical)</text>
 
 <!-- Row 5: Inline Signed ML-DSA-65 (PQ) -->
 <text x="6" y="${row5Y + 9}" fill="#1F2933" font-size="11.5" font-weight="700" font-family="Inter, system-ui, sans-serif">Inline link (ML-DSA-65)</text>
@@ -345,7 +345,7 @@ function renderAuthBudgetSvg(data: AuthBudgetData, cap22: number, cap40: number)
 <line x1="${x0}" y1="${yBottom}" x2="${x1}" y2="${yBottom}" stroke="#CBD2D9" stroke-width="1"/>
 <text x="${x22.toFixed(1)}" y="${yBottom + 21}" text-anchor="middle" fill="#094D80" font-size="10" font-weight="700" font-family="Inter, system-ui, sans-serif">Version 22-L (${num.format(cap22)} B)</text>
 <text x="${x40.toFixed(1)}" y="${yBottom + 21}" text-anchor="middle" fill="#1F2933" font-size="10" font-weight="700" font-family="Inter, system-ui, sans-serif">Version 40-L (${num.format(cap40)} B)</text>
-<text x="${x1}" y="${yBottom + 38}" text-anchor="end" fill="#5B6675" font-size="9.5" font-family="Inter, system-ui, sans-serif">ES384 (alg_id = 4) fits offline in QR today (classical transitional); ML-DSA-65 (alg_id = 1) travels in shc2:/b/ links or linked records.</text>
+<text x="${x1}" y="${yBottom + 38}" text-anchor="end" fill="#5B6675" font-size="9.5" font-family="Inter, system-ui, sans-serif">ES384 (alg_id = 4) fits offline in QR today (classical, not quantum-safe); ML-DSA-65 (alg_id = 1) travels in shc2:/b/ links or linked records.</text>
 </svg>`;
 }
 
@@ -567,10 +567,10 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
 <td data-label="Sample"><code>${esc(r.sample)}</code><span class="note" style="display:block">${esc(r.label)}</span></td>
 <td class="n" data-label="FHIR JSON">${fmtBytesCompact(r.fhirBytes)}</td>
 <td class="n" data-label="Raw DEFLATE">${fmtBytesCompact(r.deflateBytes)}</td>
-<td class="n" data-label="fhir-generic (id: 1)">${fgCell}</td>
+<td class="n" data-label="fhir-generic">${fgCell}</td>
 <td class="n" data-label="SHC2 Card"><strong>${num.format(r.cardBytes)} B</strong><span class="note" style="display:block">${r.qrL ? esc(qrVersionText(r.qrL, "L")) : "—"}</span></td>
-<td class="n" data-label="Win vs. id: 1">${winVsFg === "—" ? "—" : `<strong>${winVsFg}</strong>`}</td>
-<td class="n" data-label="vs. FHIR"><strong>${num.format(r.ratio)}×</strong></td>
+<td class="n" data-label="vs. fhir-generic">${winVsFg === "—" ? "—" : `<strong>${winVsFg}</strong>`}</td>
+<td class="n" data-label="Compression"><strong>${num.format(r.ratio)}×</strong></td>
 <td class="n" data-label="Decode">${r.decodeMs.toFixed(1)} ms</td>
 <td class="n" data-label="Viewer"><a href="${r.viewerHref}">Open →</a></td>
 </tr>`;
@@ -665,7 +665,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
 <td class="n" data-label="Samples">${samples.length}</td>
 <td class="n" data-label="Card range">${num.format(minCard)}–${num.format(maxCard)} B</td>
 <td class="n" data-label="QR L range">${esc(qrRange)}</td>
-<td class="n" data-label="Peak FHIR ÷ card">${num.format(maxRatio)}×</td>
+<td class="n" data-label="Compression">${num.format(maxRatio)}×</td>
 <td class="n" data-label="Median decode">${medMs}</td>
 </tr>`;
     })
@@ -696,7 +696,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
                     ? `${fmtBytesCompact(fgBytes)}<span class="note" style="display:block">${fgQrL ? esc(qrVersionText(fgQrL, "L")) : "over Version 40-L"}</span>`
                     : "—";
                 const win = fmtWinRatio(fgBytes, s.cardBytes);
-                return `<td class="n" data-label="fhir-generic (id: 1)">${fgCell}</td><td class="n" data-label="Win vs. id: 1">${win === "—" ? "—" : `<strong>${win}</strong>`}</td>`;
+                return `<td class="n" data-label="fhir-generic">${fgCell}</td><td class="n" data-label="vs. fhir-generic">${win === "—" ? "—" : `<strong>${win}</strong>`}</td>`;
               })();
           return `<tr>
 <th scope="row"><a href="${viewerHrefFor(name, s.name)}"><code>${esc(s.name)}</code></a>${cleanTitle ? `<span class="note" style="display:block;font-weight:400">${esc(cleanTitle)}</span>` : ""}</th>
@@ -705,7 +705,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
 ${fgBaselineCells}
 <td class="n" data-label="FHIR JSON">${fmtBytesCompact(s.fhirBytes)}</td>
 <td class="n" data-label="Raw DEFLATE">${defBytes ? fmtBytesCompact(defBytes) : "—"}</td>
-<td class="n" data-label="FHIR ÷ card">${num.format(ratio)}×</td>
+<td class="n" data-label="Compression">${num.format(ratio)}×</td>
 <td class="n" data-label="Decode">${s.decodeMs.toFixed(1)} ms</td>
 </tr>`;
         })
@@ -716,7 +716,7 @@ ${fgBaselineCells}
 <p class="note" style="margin-bottom:var(--space-2)">Full wire format, FHIR mapping, and downloadable files: <a href="../codecs/${esc(name)}/"><code>/codecs/${esc(name)}/</code></a></p>
 <div class="tablewrap stacks" tabindex="0" role="region" aria-label="${esc(`${name} measured samples`)}">
 <table>
-<thead><tr><th>Sample</th><th class="n">Card</th><th class="n">QR L</th>${isGeneric ? "" : `<th class="n">fhir-generic (id: 1)</th><th class="n">Win vs. id: 1</th>`}<th class="n">FHIR JSON</th><th class="n">Raw DEFLATE</th><th class="n">FHIR ÷ card</th><th class="n">Decode</th></tr></thead>
+<thead><tr><th>Sample</th><th class="n">Card</th><th class="n">QR L</th>${isGeneric ? "" : `<th class="n"><code>fhir-generic</code></th><th class="n">vs. <code>fhir-generic</code></th>`}<th class="n">FHIR JSON</th><th class="n">Raw DEFLATE</th><th class="n">Compression</th><th class="n">Decode</th></tr></thead>
 <tbody>${rowsHtml}</tbody>
 </table>
 </div>
@@ -816,7 +816,7 @@ ${bullets}
   const body = `<div class="pagehead">
 <p class="eyebrow">SMART Health Cards Lab · Evidence &amp; Benchmarks</p>
 <h1>Evidence</h1>
-<p class="lede">Compression benchmarks across all ${allCodecNames.length} codecs, post-quantum authentication byte budgets, camera scan-density measurements, static WebAssembly sandbox audits, and conformance counts — every figure computed live from committed data.</p>
+<p class="lede">Measured results behind SMART Health Cards Lab: QR compression across all ${allCodecNames.length} codecs, signing overhead, camera scan limits, WebAssembly sandbox audits, and conformance test counts — all computed live from committed data.</p>
 <nav class="ev-jump" aria-label="Evidence sections">
 <a href="#compression">Compression</a>
 <a href="#auth-budget">Auth byte budget</a>
@@ -842,7 +842,7 @@ ${bullets}
 <div class="ev-kpi">
 <span class="ev-kpi-label">Pure WASM sandbox</span>
 <span class="ev-kpi-value">${allCodecNames.length} + 1</span>
-<span class="ev-kpi-sub">${allCodecNames.length} codecs + 1 verifier · ${totalImports} host imports · 0 floats · ${totalViolations} <code>auditWasm</code> violations</span>
+<span class="ev-kpi-sub">${allCodecNames.length} codecs + 1 verifier · ${totalImports} imports · 0 floats · ${totalViolations} audit violations</span>
 </div>
 <div class="ev-kpi">
 <span class="ev-kpi-label">Checked conformance</span>
@@ -852,8 +852,8 @@ ${bullets}
 </div>
 
 <section id="compression">
-<h2>Compression benchmark: FHIR JSON → Raw DEFLATE → <code>fhir-generic</code> (<code>id: 1</code>) → Domain Codec</h2>
-<p class="prose">Representative samples across all ${allCodecNames.length} codecs comparing minified FHIR JSON, raw DEFLATE level 9 (the baseline compression style used by SMART Health Cards 1.x), the universal <code>fhir-generic</code> (<code>id: 1</code>) baseline, and each hash-addressed domain codec (full framed SHC2 card including codec reference, payload, and ${CHECK_BYTES}-byte SHA-256 check). Every QR version shown uses the full viewer link at Error Correction Level L.</p>
+<h2>Compression across all ${allCodecNames.length} codecs</h2>
+<p class="prose">How much smaller are SMART Health Cards than plain FHIR JSON and standard DEFLATE compression? The chart and table below compare representative records from raw FHIR JSON through raw DEFLATE (SMART Health Cards 1.x style), the universal <code>fhir-generic</code> baseline, and each specialty domain codec. Every QR version shown assumes a full viewer link at Error Correction Level L.</p>
 
 <figure class="ev-chart">
 <figcaption>Byte sizes on a shared logarithmic scale (<code>100 B</code> to <code>1 MB</code>). The shaded bands mark single-QR viewer-link capacity at Error Correction Level L: Version 22-L (${num.format(cap22)} B) and Version 40-L (${num.format(cap40)} B).</figcaption>
@@ -870,7 +870,7 @@ ${renderCompressionSvg(flagshipRows, cap22, cap40, allCodecNames.length)}
 
 <div class="tablewrap stacks" tabindex="0" role="region" aria-label="Flagship cross-codec compression benchmark">
 <table>
-<thead><tr><th>Codec</th><th>Sample</th><th class="n">FHIR JSON</th><th class="n">Raw DEFLATE</th><th class="n"><code>fhir-generic</code> (<code>id: 1</code>)</th><th class="n">SHC2 Card</th><th class="n">Win vs. <code>id: 1</code></th><th class="n">vs. FHIR</th><th class="n">Decode</th><th class="n">Viewer</th></tr></thead>
+<thead><tr><th>Codec</th><th>Sample</th><th class="n">FHIR JSON</th><th class="n">Raw DEFLATE</th><th class="n"><code>fhir-generic</code></th><th class="n">SHC2 Card</th><th class="n">vs. <code>fhir-generic</code></th><th class="n">Compression</th><th class="n">Decode</th><th class="n">Viewer</th></tr></thead>
 <tbody>${flagshipTableRows}</tbody>
 </table>
 </div>
@@ -885,11 +885,11 @@ ${renderCompressionSvg(flagshipRows, cap22, cap40, allCodecNames.length)}
 </section>
 
 <section id="auth-budget">
-<h2>Post-quantum &amp; algorithm-agile auth byte budget</h2>
-<p class="prose">Authentication is an optional outer wrapper introduced by the 2-byte sentinel <code>0x80 0x00</code>. Because post-quantum signatures (FIPS 204 <code>ML-DSA-65</code>, ${num.format(authBudget.signedSigBytes)} B) exceed a single QR code, SHC2 supports post-quantum QR hash lists (<code>+${authBudget.hashListedOverhead} B</code>), preview-bound linked records, classical transitional inline <code>ES384</code> QR signatures (<code>alg_id = 4</code>, <code>+${num.format(authBudget.es384Overhead)} B</code>), and inline <code>ML-DSA-65</code> signatures on links and files.</p>
+<h2>Signing &amp; linked-record size budget</h2>
+<p class="prose">Adding an issuer signature increases card size. Because post-quantum <code>ML-DSA-65</code> signatures (${num.format(authBudget.signedSigBytes)} B) are larger than a single QR code, the platform pairs compact QR options — post-quantum hash lists (<code>+${authBudget.hashListedOverhead} B</code>), linked records, and classical <code>ES384</code> offline QR signatures (<code>+${num.format(authBudget.es384Overhead)} B</code>) — with full inline <code>ML-DSA-65</code> signatures for links and files.</p>
 
 <figure class="ev-chart">
-<figcaption>Measured wire bytes from the live demo issuer (<code>${esc(demo.issuer)}</code>) comparing unsigned, post-quantum hash-listed, summary-with-linked-record, classical transitional inline <code>ES384</code> QR, and post-quantum inline <code>ML-DSA-65</code> signed cards on one linear byte scale.</figcaption>
+<figcaption>Measured wire bytes from the live demo issuer (<code>${esc(demo.issuer)}</code>) comparing unsigned, post-quantum hash-listed, summary-with-linked-record, classical inline <code>ES384</code> QR, and post-quantum inline <code>ML-DSA-65</code> signed cards on one linear byte scale.</figcaption>
 ${renderAuthBudgetSvg(authBudget, cap22, cap40)}
 </figure>
 
@@ -900,7 +900,7 @@ ${renderAuthBudgetSvg(authBudget, cap22, cap40)}
 <tr>
 <th scope="row">Unsigned card</th>
 <td data-label="Wire wrapper"><code>+0 B</code> wrapper (<code>${CHECK_BYTES} B</code> SHA-256 check)</td>
-<td data-label="Measured demo card"><code>us-polypharmacy-ips</code> (<code>ips-full</code>)</td>
+<td data-label="Measured demo card"><code>epatient-dave</code> (<code>ips-full</code>)</td>
 <td class="n" data-label="Total bytes">${num.format(authBudget.unsignedBytes)} B</td>
 <td data-label="QR / carrier">${authBudget.unsignedQrL ? esc(qrVersionText(authBudget.unsignedQrL, "L")) : "—"}</td>
 <td data-label="Trust &amp; revocation">Self-curated or patient-held card; truncation/corruption check only.</td>
@@ -908,18 +908,18 @@ ${renderAuthBudgetSvg(authBudget, cap22, cap40)}
 <tr>
 <th scope="row">Hash-listed card (Post-quantum · <code>ML-DSA-65</code>)</th>
 <td data-label="Wire wrapper"><code>0x80 0x00 0x01</code> (<code>+${authBudget.hashListedOverhead} B</code> for <code>${esc(demo.issuer)}</code>)</td>
-<td data-label="Measured demo card"><code>us-polypharmacy-ips</code>${authBudget.secondHashCodec ? ` &amp; <code>${esc(authBudget.secondHashCodec)}</code>` : ""}</td>
+<td data-label="Measured demo card"><code>epatient-dave</code>${authBudget.secondHashCodec ? ` &amp; <code>${esc(authBudget.secondHashCodec)}</code>` : ""}</td>
 <td class="n" data-label="Total bytes">${num.format(authBudget.hashListedBytes)} B${authBudget.secondHashBytes != null ? ` / ${num.format(authBudget.secondHashBytes)} B` : ""}</td>
 <td data-label="QR / carrier">${authBudget.hashListedQrL ? esc(qrVersionText(authBudget.hashListedQrL, "L")) : "—"}${authBudget.secondHashBytes != null ? ` / ${authBudget.secondHashQrL ? esc(qrVersionText(authBudget.secondHashQrL, "L")) : "—"}` : ""} (<strong>+1 QR version</strong>)</td>
 <td data-label="Trust &amp; revocation">Post-quantum (<code>ML-DSA-65</code>) authenticity via signed 4-hex prefix bucket + immediate revocation by omission.</td>
 </tr>
 <tr>
-<th scope="row">Inline signed QR (<code>ES384</code> · classical transitional)</th>
+<th scope="row">Inline signed QR (<code>ES384</code> · classical, not quantum-safe)</th>
 <td data-label="Wire wrapper"><code>0x80 0x00 0x02</code>, <code>alg_id = 4</code> (<code>+${num.format(authBudget.es384Overhead)} B</code> incl. ${authBudget.es384SigBytes} B raw <code>r || s</code> sig)</td>
-<td data-label="Measured demo card"><code>childhood-immunizations-2020</code> (<code>fhir-generic</code>, ${num.format(authBudget.es384InnerBytes)} B inner — 42 doses)</td>
+<td data-label="Measured demo card"><code>us-polypharmacy-ips</code> (<code>ips-full</code>, ${num.format(authBudget.es384InnerBytes)} B inner)</td>
 <td class="n" data-label="Total bytes">${num.format(authBudget.es384TotalBytes)} B</td>
 <td data-label="QR / carrier">${authBudget.es384QrL ? esc(qrVersionText(authBudget.es384QrL, "L")) : "—"} (fits inline in QR today)</td>
-<td data-label="Trust &amp; revocation">Classical transitional · fits inline in QR today (native WebCrypto, air-gapped offline; not quantum-resistant; PQ-only readers reject via <code>allowedAlgs</code>).</td>
+<td data-label="Trust &amp; revocation">Classical (not quantum-safe) · fits inline in QR today (native WebCrypto, air-gapped offline; PQ-only readers reject via <code>allowedAlgs</code>).</td>
 </tr>
 <tr>
 <th scope="row">Inline signed link / file (Post-quantum · <code>ML-DSA-65</code>)</th>
@@ -977,12 +977,12 @@ ${renderAuthBudgetSvg(authBudget, cap22, cap40)}
 <div class="tablewrap stacks" tabindex="0" role="region" aria-label="Equal payload Level L versus Level M required camera pixels">
 <table>
 <caption>Equal-payload comparison: camera pixels across symbol required for ≥95% decode (ML Kit, from <code>scan-density.md</code> §4.6)</caption>
-<thead><tr><th class="n">Card payload</th><th>Level L version</th><th>Level M version</th><th class="n">Span needed, σ = 0.5 (L / M)</th><th class="n">Span needed, σ = 1.0 (L / M)</th></tr></thead>
+<thead><tr><th class="n">Card payload</th><th>Level L version</th><th>Level M version</th><th class="n">Pixels needed, slight blur (L / M)</th><th class="n">Pixels needed, moderate blur (L / M)</th></tr></thead>
 <tbody>
-<tr><td class="n" data-label="Card payload">300 B</td><td data-label="Level L version">Version 11</td><td data-label="Level M version">Version 13</td><td class="n" data-label="Span σ = 0.5">192–264 / 192–264 px</td><td class="n" data-label="Span σ = 1.0">192–336 / 264–336 px</td></tr>
-<tr><td class="n" data-label="Card payload">700 B</td><td data-label="Level L version">Version 18</td><td data-label="Level M version">Version 22</td><td class="n" data-label="Span σ = 0.5">264–396 / 396 px</td><td class="n" data-label="Span σ = 1.0">336–504 / 594 px</td></tr>
-<tr><td class="n" data-label="Card payload">1,100 B</td><td data-label="Level L version">Version 24</td><td data-label="Level M version">Version 27</td><td class="n" data-label="Span σ = 0.5">408–594 / 594 px</td><td class="n" data-label="Span σ = 1.0">594–756 / 756 px</td></tr>
-<tr><td class="n" data-label="Card payload">1,700 B</td><td data-label="Level L version">Version 30</td><td data-label="Level M version">Version 35</td><td class="n" data-label="Span σ = 0.5">594 / 756 px</td><td class="n" data-label="Span σ = 1.0">918 px / not reached by 918 px</td></tr>
+<tr><td class="n" data-label="Card payload">300 B</td><td data-label="Level L version">Version 11</td><td data-label="Level M version">Version 13</td><td class="n" data-label="Pixels, slight blur">192–264 / 192–264 px</td><td class="n" data-label="Pixels, moderate blur">192–336 / 264–336 px</td></tr>
+<tr><td class="n" data-label="Card payload">700 B</td><td data-label="Level L version">Version 18</td><td data-label="Level M version">Version 22</td><td class="n" data-label="Pixels, slight blur">264–396 / 396 px</td><td class="n" data-label="Pixels, moderate blur">336–504 / 594 px</td></tr>
+<tr><td class="n" data-label="Card payload">1,100 B</td><td data-label="Level L version">Version 24</td><td data-label="Level M version">Version 27</td><td class="n" data-label="Pixels, slight blur">408–594 / 594 px</td><td class="n" data-label="Pixels, moderate blur">594–756 / 756 px</td></tr>
+<tr><td class="n" data-label="Card payload">1,700 B</td><td data-label="Level L version">Version 30</td><td data-label="Level M version">Version 35</td><td class="n" data-label="Pixels, slight blur">594 / 756 px</td><td class="n" data-label="Pixels, moderate blur">918 px / not reached by 918 px</td></tr>
 </tbody>
 </table>
 </div>
@@ -991,8 +991,8 @@ ${renderAuthBudgetSvg(authBudget, cap22, cap40)}
 </section>
 
 <section id="sandbox">
-<h2>WASM sandbox, determinism &amp; wire footprint audit</h2>
-<p class="prose">Every codec and the policy-pinned <code>ML-DSA-65</code> verifier are audited statically by <code>auditWasm()</code> at build time and before execution. Zero host imports mean a module can never read the clock, network, storage, or DOM; forbidding floating-point opcodes, SIMD, threads, start sections, and <code>table.*</code> bulk operations eliminates cross-architecture nondeterminism; declared memory caps plus Web Worker isolation prevent an untrusted hash-addressed module from exhausting memory or blocking a clinical reader.</p>
+<h2>WebAssembly sandbox &amp; determinism audit</h2>
+<p class="prose">Every codec and the built-in <code>ML-DSA-65</code> verifier are statically audited by <code>auditWasm()</code> at build time and before execution. Modules have zero host imports (no network, clock, storage, or DOM access), disallow floating-point and nondeterministic instructions, and run inside bounded-memory Web Workers.</p>
 
 <div class="tablewrap stacks" tabindex="0" role="region" aria-label="Static WebAssembly sandbox and footprint audit">
 <table>
@@ -1009,7 +1009,7 @@ ${renderAuthBudgetSvg(authBudget, cap22, cap40)}
 <p class="prose">Summary across all committed codecs read from <code>codecs/*/codec.json</code> and <code>measurements/codecs.json</code>. Expand any codec below to inspect every individual sample and open it in the live Viewer.</p>
 <div class="tablewrap stacks" tabindex="0" role="region" aria-label="Cross-codec measurements summary">
 <table>
-<thead><tr><th>Codec</th><th class="n">WASM</th><th class="n">Brotli</th><th class="n">Samples</th><th class="n">Card range</th><th class="n">QR L range</th><th class="n">Peak FHIR ÷ card</th><th class="n">Median decode</th></tr></thead>
+<thead><tr><th>Codec</th><th class="n">WASM</th><th class="n">Brotli</th><th class="n">Samples</th><th class="n">Card range</th><th class="n">QR L range</th><th class="n">Compression</th><th class="n">Median decode</th></tr></thead>
 <tbody>${codecSummaryRows}</tbody>
 </table>
 </div>
@@ -1021,7 +1021,7 @@ ${perCodecDisclosures}
 
 <section id="research">
 <h2>Dated research notes</h2>
-<p class="prose">Empirical studies and literature audits committed under <code>research/</code>, with verified vs. unverified provenance tags.</p>
+<p class="prose">Empirical studies and prior-art reviews committed under <code>research/</code>, labeled with their verification status.</p>
 <div class="ev-research-grid">
 ${researchCards}
 </div>
@@ -1041,7 +1041,7 @@ ${researchCards}
 </section>
 
 <section id="fonts">
-<h2>Fonts &amp; licences</h2>
+<h2>Fonts &amp; licenses</h2>
 <p class="prose">These pages use Inter, Source Serif 4, and JetBrains Mono served directly from this site (${fontFiles} files, ${num.format(Math.round(fontBytes / 1024))} KB, Latin subsets from Fontsource) under the SIL Open Font License 1.1: <a href="../fonts/LICENSE-Inter.txt">Inter</a>, <a href="../fonts/LICENSE-SourceSerif4.txt">Source Serif 4</a>, <a href="../fonts/LICENSE-JetBrainsMono.txt">JetBrains Mono</a>. The look adapts the SMART Health IT design system as used on smart-health-checkin.org.</p>
 </section>`;
 

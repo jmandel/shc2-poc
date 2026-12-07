@@ -280,7 +280,7 @@ export function loadSignerAssets(baseHref?: string): Promise<SignerAssets> {
         fetch(keyUrl),
       ]);
       if (!keyRes.ok) {
-        throw new Error(`Could not fetch ../verify/demo-key.jwk.json (HTTP ${keyRes.status})`);
+        throw new Error(`Could not load demo signing key (HTTP ${keyRes.status}).`);
       }
       const keyFile = await keyRes.json();
       const jwk: AkpPrivateJwk = keyFile.privateJwk ?? keyFile;
@@ -341,13 +341,13 @@ export async function applyBudgetFit(params: ApplyBudgetFitParams): Promise<Budg
   try {
     originalModel = JSON.parse(state.originalJsonText);
   } catch (e) {
-    throw new Error(`Cannot evaluate QR budget — invalid JSON: ${(e as Error).message}`);
+    throw new Error(`Cannot check QR size budget — invalid JSON: ${(e as Error).message}`);
   }
 
   let baseModel: unknown = originalModel;
   if (dom) {
     if (!originalModel || typeof originalModel !== "object" || Array.isArray(originalModel)) {
-      throw new Error(`Expected a JSON object for the ${dom.codecName} model.`);
+      throw new Error(`Expected a JSON object for ${dom.codecName}.`);
     }
     if ("shlink" in (originalModel as Record<string, unknown>)) {
       const copy = { ...(originalModel as Record<string, unknown>) };
@@ -367,7 +367,7 @@ export async function applyBudgetFit(params: ApplyBudgetFitParams): Promise<Budg
   if (dom) {
     const codecRef: CodecRef = { sha256: hexToBytes(dom.wasmSha256) };
     if (!wasmCache.has(dom.wasmSha256)) {
-      onCodecBusy?.(`Loading ${dom.codecName}.wasm…`);
+      onCodecBusy?.(`Loading ${dom.codecName} codec…`);
     }
     let mod: WebAssembly.Module;
     try {
@@ -393,7 +393,7 @@ export async function applyBudgetFit(params: ApplyBudgetFitParams): Promise<Budg
   } else {
     const codecRef: CodecRef = { id: 1 };
     if (!wasmCache.has(FHIR_GENERIC_WASM_SHA256)) {
-      onCodecBusy?.("Loading fhir-generic.wasm…");
+      onCodecBusy?.("Loading fhir-generic codec…");
     }
     let mod: WebAssembly.Module;
     try {
@@ -571,7 +571,7 @@ async function buildInnerPayload(
       label,
     );
     if (!wasmCache.has(FHIR_GENERIC_WASM_SHA256)) {
-      onCodecBusy?.("Loading fhir-generic.wasm…");
+      onCodecBusy?.("Loading fhir-generic codec…");
     }
     let mod: WebAssembly.Module;
     try {
@@ -589,7 +589,7 @@ async function buildInnerPayload(
       shlinkBytes: Math.max(0, enc.bytes.length - 1),
       origFhirBytes: 0,
       entries: 0,
-      offlineSummary: "Link-only card (zero inline health data)",
+      offlineSummary: "Link-only card (no inline health data)",
       preparedJsonBytes: 0,
       prepareStats: zeroStats,
       compressionLabel: "link-only",
@@ -633,7 +633,7 @@ async function buildInnerPayload(
       throw new Error(`Invalid JSON: ${(e as Error).message}`);
     }
     if (!parsedModel || typeof parsedModel !== "object" || Array.isArray(parsedModel)) {
-      throw new Error(`Expected a JSON object for the ${dom.codecName} model.`);
+      throw new Error(`Expected a JSON object for ${dom.codecName}.`);
     }
     const cleanModel: Record<string, unknown> = { ...(parsedModel as Record<string, unknown>) };
     delete cleanModel.shlink;
@@ -650,7 +650,7 @@ async function buildInnerPayload(
     );
 
     if (!wasmCache.has(dom.wasmSha256)) {
-      onCodecBusy?.(`Loading ${dom.codecName}.wasm…`);
+      onCodecBusy?.(`Loading ${dom.codecName} codec…`);
     }
     let mod: WebAssembly.Module;
     try {
@@ -694,7 +694,7 @@ async function buildInnerPayload(
     const thinnedSteps = state.budgetResult?.appliedSteps.length ?? 0;
     const offlineSummary =
       thinnedSteps > 0
-        ? `Thinned ${dom.codecName} card (${countFmt.format(entries)} FHIR entries)`
+        ? `Trimmed ${dom.codecName} card (${countFmt.format(entries)} FHIR entries)`
         : state.loadedExternalSample
           ? `${state.loadedExternalSample.title || state.loadedExternalSample.sample} (${countFmt.format(entries)} FHIR entries)`
           : state.jsonDirty
@@ -745,7 +745,7 @@ async function buildInnerPayload(
   );
 
   if (!wasmCache.has(FHIR_GENERIC_WASM_SHA256)) {
-    onCodecBusy?.("Loading fhir-generic.wasm…");
+    onCodecBusy?.("Loading fhir-generic codec…");
   }
   let mod: WebAssembly.Module;
   try {

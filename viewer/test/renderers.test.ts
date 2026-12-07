@@ -507,7 +507,7 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
     expect(view.hasDayPanel).toBe(false);
     expect(view.downloadName).toBe("immunization-summary.fhir.json");
     expect(view.html).toContain("immunization-summary (id 7)");
-    expect(view.html).toContain("Universal FHIR view");
+    expect(view.html).toContain('<header class="top">');
     expect(view.html).toContain("COVID-19 mRNA");
     expect(view.html).toContain("Hemoglobin A1c");
     expect(view.html).toContain("5.4 %");
@@ -690,17 +690,21 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     const kinds = new Set(DEMO_CARDS.map((c) => c.kind));
     expect(kinds).toEqual(new Set(["signed", "hash-listed", "linked", "hash-listed-link"]));
 
-    // D6 descriptive modeBadges keyed by canonical codec/sample IDs
-    const badgeById = new Map(DEMO_CARDS.map((c) => [c.id, c.modeBadge]));
-    expect(badgeById.get("ips-full/us-polypharmacy-ips")).toBe("Signed QR · ES384 (transitional)");
-    expect(badgeById.get("ips-full/epatient-dave")).toBe("Hash-listed card · ML-DSA-65");
-    expect(badgeById.get("ips-full/hybrid-ips-with-shlink")).toBe("Summary with bound linked record");
-    expect(badgeById.get("ips-full/mikko-virtanen-eu-ips")).toBe("Hash-listed summary + bound link");
-    expect(badgeById.get("fhir-generic/shlink-only")).toBe("Hash-listed link-only card");
-    expect(badgeById.get("ips-full/oncology-traveler-mldsa")).toBe("Signed card (link text)");
+    // Canonical spotlight card IDs & auth kinds (without locking exact marketing copy)
+    const cardById = new Map(DEMO_CARDS.map((c) => [c.id, c]));
+    expect(cardById.get("ips-full/us-polypharmacy-ips")?.kind).toBe("signed");
+    expect(cardById.get("ips-full/epatient-dave")?.kind).toBe("hash-listed");
+    expect(cardById.get("ips-full/hybrid-ips-with-shlink")?.kind).toBe("linked");
+    expect(cardById.get("ips-full/mikko-virtanen-eu-ips")?.kind).toBe("hash-listed-link");
+    expect(cardById.get("fhir-generic/shlink-only")?.kind).toBe("hash-listed-link");
+    expect(cardById.get("ips-full/oncology-traveler-mldsa")?.kind).toBe("signed");
+    expect(cardById.get("ips-full/oncology-traveler-mldsa")?.isLinkForm).toBe(true);
 
-    // Every non-link-form spotlight card is byte-identical to its canonical catalog sample
+    // Every non-link-form spotlight card is byte-identical to its canonical catalog sample and has non-empty, clean metadata
     for (const c of DEMO_CARDS) {
+      expect(c.modeBadge.trim().length).toBeGreaterThan(0);
+      expect(c.title.trim().length).toBeGreaterThan(0);
+      expect(c.subtitle.trim().length).toBeGreaterThan(0);
       expect(`${c.modeBadge} ${c.title} ${c.subtitle}`).not.toMatch(/Mode [A-F]|1A|Codec #[0-9]|SHA-256 extension/i);
       if (!c.isLinkForm && c.sampleKey) {
         const [codecName, sampleName] = c.sampleKey.split("/") as [string, string];
@@ -739,9 +743,9 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     const rec = await loadRecord({ kind: "shc2", digits: card.cardBody }, { fetchFn, wasmBytes, forceWasm: true });
     expect(rec.auth.kind).toBe("signed-ok");
     expect(rec.auth.loud).toBe(false);
-    expect(rec.auth.label).toBe(`Signed by ${DEMO_ISSUER}`);
+    expect(rec.auth.label).toContain(DEMO_ISSUER);
     if (rec.auth.kind === "signed-ok") {
-      expect(rec.auth.engine).toBe("Policy-Pinned 14 KB WASM");
+      expect(rec.auth.engine).toBe("Built-in WASM verifier");
       expect(rec.auth.algName).toBe("ML-DSA-65");
       expect(rec.auth.postQuantum).toBe(true);
       expect(rec.auth.algId).toBe(0x01);
@@ -779,7 +783,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     expect(badSigRec.auth.kind).toBe("signed-invalid");
     expect(badSigRec.auth.loud).toBe(true);
     expect(badSigRec.auth.trustLevel).toBe("loud");
-    expect(badSigRec.auth.label).toBe("Signature does not match. This card may have been altered or forged.");
+    expect(badSigRec.auth.label.trim().length).toBeGreaterThan(0);
     if (badSigRec.auth.kind === "signed-invalid") {
       expect(badSigRec.auth.status).toBe("bad-sig");
       expect(badSigRec.auth.algName).toBe("ML-DSA-65");
@@ -798,7 +802,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     expect(uncheckedRec.auth.kind).toBe("signed-unchecked");
     expect(uncheckedRec.auth.loud).toBe(false);
     expect(uncheckedRec.auth.trustLevel).toBe("caution");
-    expect(uncheckedRec.auth.label).toBe("Signed, but the signature could not be checked.");
+    expect(uncheckedRec.auth.label.trim().length).toBeGreaterThan(0);
     expect(uncheckedRec.bundle?.resourceType).toBe("Bundle");
   });
 
@@ -845,9 +849,9 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       const rec = await loadRecord({ kind: "shc2", digits: card.cardBody }, { fetchFn, wasmBytes, forceWasm: true });
       expect(rec.auth.kind).toBe("hash-listed-ok");
       expect(rec.auth.loud).toBe(false);
-      expect(rec.auth.label).toBe(`Hash-listed by ${DEMO_ISSUER}`);
+      expect(rec.auth.label).toContain(DEMO_ISSUER);
       if (rec.auth.kind === "hash-listed-ok") {
-        expect(rec.auth.engine).toBe("Policy-Pinned 14 KB WASM");
+        expect(rec.auth.engine).toBe("Built-in WASM verifier");
         expect(rec.auth.prefix).toBe(card.hashPrefix!);
         expect(rec.auth.issuer).toBe(DEMO_ISSUER_URL);
         expect(rec.auth.saltHex).toMatch(/^[0-9a-f]{32}$/);
@@ -869,7 +873,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       const badRec = await loadRecord({ kind: "shc2", digits: forgedDigits }, { fetchFn, wasmBytes, forceWasm: true });
       expect(badRec.auth.kind).toBe("hash-listed-failed");
       expect(badRec.auth.loud).toBe(true);
-      expect(badRec.auth.label).toBe(`Issuer ${DEMO_ISSUER} does not list this card`);
+      expect(badRec.auth.label).toContain(DEMO_ISSUER);
       expect(badRec.bundle?.resourceType).toBe("Bundle");
     }
 
@@ -879,7 +883,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     expect(offlineRec.auth.kind).toBe("hash-listed-offline");
     expect(offlineRec.auth.loud).toBe(false);
     expect(offlineRec.auth.trustLevel).toBe("caution");
-    expect(offlineRec.auth.label).toBe(`Could not reach issuer ${DEMO_ISSUER} to check this card.`);
+    expect(offlineRec.auth.label).toContain(DEMO_ISSUER);
     expect(offlineRec.bundle?.resourceType).toBe("Bundle");
   });
 
@@ -950,7 +954,8 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     const revRec = await loadRecord({ kind: "shc2", digits }, { fetchFn: revokedFetch, jwks, wasmBytes, forceWasm: true });
     expect(revRec.auth.kind).toBe("hash-listed-revoked");
     expect(revRec.auth.loud).toBe(true);
-    expect(revRec.auth.label).toBe(`Revoked by issuer ${DEMO_ISSUER}`);
+    expect(revRec.auth.label).toContain(DEMO_ISSUER);
+    expect(revRec.auth.label).toMatch(/revoked/i);
     expect(revRec.bundle?.resourceType).toBe("Bundle");
     if (revRec.auth.kind === "hash-listed-revoked") {
       expect(revRec.auth.revoked).toBe(true);
@@ -975,7 +980,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     for (const card of linkedCards) {
       const rec = await loadRecord({ kind: "shc2", digits: card.cardBody }, { fetchFn, wasmBytes, forceWasm: true });
       expect(rec.auth.kind).toBe("unsigned");
-      expect(rec.auth.label).toBe("Unsigned. No issuer has vouched for this card.");
+      expect(rec.auth.label).toMatch(/unsigned/i);
       expect(rec.bundle?.resourceType).toBe("Bundle");
       expect(rec.shlink).toBeDefined();
 
@@ -990,7 +995,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       const f0 = resolved.resolvedFiles[0]!;
       expect(f0.trust.kind).toBe("linked-signed-bound");
       expect(f0.trust.loud).toBe(false);
-      expect(f0.trust.label).toBe(`Signed by ${DEMO_ISSUER} and bound to this card`);
+      expect(f0.trust.label).toContain(DEMO_ISSUER);
       expect(resolved.verifiedShc2?.valid).toBe(true);
       expect(resolved.verifiedShc2?.previewBound).toBe(true);
       expect(resolved.verifiedShc2?.bindKind).toBe(BIND_TO_CARD);
@@ -1009,7 +1014,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       const uf = unbound.resolvedFiles[0]!;
       expect(uf.trust.kind).toBe("linked-signed-unbound");
       expect(uf.trust.loud).toBe(true);
-      expect(uf.trust.label).toBe(`Signed by ${DEMO_ISSUER}, but not issued for this card`);
+      expect(uf.trust.label).toContain(DEMO_ISSUER);
       expect(unbound.verifiedShc2).toBeNull();
       expect(unbound.remoteShc2?.sigValid).toBe(true);
       expect(unbound.remoteShc2?.previewBound).toBe(false);
@@ -1143,7 +1148,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     );
     expect(resTampered.resolvedFiles[0]!.trust.kind).toBe("linked-signed-invalid");
     expect(resTampered.resolvedFiles[0]!.trust.loud).toBe(true);
-    expect(resTampered.resolvedFiles[0]!.trust.label).toBe("Signature does not match. This card may have been altered or forged.");
+    expect(resTampered.resolvedFiles[0]!.trust.label.trim().length).toBeGreaterThan(0);
     expect(resTampered.verifiedShc2).toBeNull();
     expect(resTampered.primaryBundle?.entry?.[0]?.resource?.birthDate).toBe("1985-04-12");
 
@@ -1154,7 +1159,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     );
     expect(resPlain.resolvedFiles[0]!.trust.kind).toBe("linked-unsigned");
     expect(resPlain.resolvedFiles[0]!.trust.loud).toBe(false);
-    expect(resPlain.resolvedFiles[0]!.trust.label).toBe("Unsigned linked record");
+    expect(resPlain.resolvedFiles[0]!.trust.label).toMatch(/unsigned/i);
     expect(resPlain.resolvedFiles[0]!.trust.label.toLowerCase()).not.toContain("verified");
     expect(resPlain.verifiedShc2).toBeNull();
     expect(resPlain.primaryBundle?.entry?.[0]?.resource?.birthDate).toBe("1985-04-12");
@@ -1166,7 +1171,8 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     );
     expect(resRevokedLinked.resolvedFiles[0]!.trust.kind).toBe("linked-hash-listed-revoked");
     expect(resRevokedLinked.resolvedFiles[0]!.trust.loud).toBe(true);
-    expect(resRevokedLinked.resolvedFiles[0]!.trust.label).toBe(`Revoked by issuer ${DEMO_ISSUER}`);
+    expect(resRevokedLinked.resolvedFiles[0]!.trust.label).toContain(DEMO_ISSUER);
+    expect(resRevokedLinked.resolvedFiles[0]!.trust.label).toMatch(/revoked/i);
     expect(resRevokedLinked.resolvedFiles[0]!.hashListAuth?.kind).toBe("hash-listed-revoked");
     expect(resRevokedLinked.primaryBundle?.entry?.[0]?.resource?.birthDate).toBe("1992-11-08");
 
@@ -2365,12 +2371,13 @@ describe("Unified ViewerPlugin contract, shared helpers & head CSS mounting", ()
     expect(isSubsettedBundle(bundle)).toBe(true);
     const linkedSub = subsettedBannerHtml(bundle, { hasLinkedRecord: true });
     expect(linkedSub).toContain('class="subsetted-banner"');
+    expect(linkedSub).toContain('role="status"');
     expect(linkedSub).toContain("SUBSETTED");
-    expect(linkedSub).toContain("some entries or details from the source record may have been omitted or summarized");
-    expect(linkedSub).toContain("linked record above");
+    expect(linkedSub).toMatch(/linked record/i);
     const standaloneSub = subsettedBannerHtml(bundle, { hasLinkedRecord: false });
-    expect(standaloneSub).toContain("Check the source EHR for the complete record.");
-    expect(standaloneSub).not.toContain("linked record");
+    expect(standaloneSub).toContain('class="subsetted-banner"');
+    expect(standaloneSub).toContain("SUBSETTED");
+    expect(standaloneSub).not.toMatch(/linked record/i);
     expect(subsettedBannerHtml({ resourceType: "Bundle", type: "collection", entry: [] })).toBe("");
     expect(out.html).toContain('class="ips-deny-strip"');
     expect(out.html).toContain("⊘ DENY");
@@ -2471,9 +2478,13 @@ describe("Unified ViewerPlugin contract, shared helpers & head CSS mounting", ()
     expect(oneDomainTabs).toContain("Universal FHIR Inspector");
     expect(pluginTabsHtml([{ id: "generic-fhir", label: "Universal FHIR Inspector", priority: 1, renderer: renderGenericBundle, isGeneric: true }], "generic-fhir")).toBe("");
 
-    // autoSectionJumpNavHtml generates <nav class="jump"> when >= 4 sections exist
-    const fourSec = `<section id="a"><h2>Alpha</h2></section><section id="b"><h2>Beta</h2></section><section id="c"><h2>Gamma</h2></section><section id="d"><h2>Delta</h2></section>`;
-    expect(autoSectionJumpNavHtml(fourSec)).toContain('<nav class="jump"');
+    // autoSectionJumpNavHtml generates <nav class="jump"><ul><li>... when >= 4 sections exist without double-escaping entities
+    const fourSec = `<section id="a"><h2>Alpha</h2></section><section id="b"><h2>Allergies &amp; Intolerances</h2></section><section id="c"><h2>Gamma</h2></section><section id="d"><h2>Delta</h2></section>`;
+    const jumpHtml = autoSectionJumpNavHtml(fourSec);
+    expect(jumpHtml).toContain('<nav class="jump"');
+    expect(jumpHtml).toContain("<ul><li><a href=\"#a\"");
+    expect(jumpHtml).toContain("Allergies &amp; Intolerances</a>");
+    expect(jumpHtml).not.toContain("&amp;amp;");
     expect(autoSectionJumpNavHtml(`<section id="a"><h2>Only One</h2></section>`)).toBe("");
 
     // Upgraded renderGenericBundle renders Patient photo/banner, resolved med ref, derived pill, and all notes

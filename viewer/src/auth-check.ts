@@ -47,19 +47,19 @@ export {
   BIND_TO_CARD,
 };
 
-export type VerifyEngine = "Native WebCrypto" | "Policy-Pinned 14 KB WASM";
+export type VerifyEngine = "Browser WebCrypto" | "Built-in WASM verifier";
 
 export type TrustLevel = "positive" | "neutral" | "caution" | "loud";
 
 export const ES384_VERIFIED_DETAIL =
-  "Verified offline with ECDSA P-384 / SHA-384 (alg_id = 4, 96 B signature). Classical transitional algorithm for offline QR cards — not quantum-resistant.";
+  "Verified offline with ECDSA P-384 (96-byte signature). Uses classical cryptography (not quantum-safe) so the signature fits in a single QR code.";
 
 export const ML_DSA_65_VERIFIED_DETAIL =
-  "Verified offline with FIPS 204 ML-DSA-65 (alg_id = 1, 3,309 B signature). Post-quantum signature algorithm.";
+  "Verified offline with ML-DSA-65 (FIPS 204 post-quantum signature).";
 
 /** The message for a card whose 2-byte check fails: cut short or changed on the way (D3 refusal). */
 export const CHECK_FAILED =
-  "This code or link is incomplete or was changed on the way, so it cannot be opened. Scan the code again, or copy the whole link again.";
+  "This code or link is incomplete or was changed in transit, so it can't be opened. Scan the code again or copy the full link.";
 
 /** Formats an issuer identifier cleanly for D2 UI labels (strips leading `https://` and trailing `/`; never strips `http://`). */
 export function displayIssuer(iss: string): string {
@@ -198,7 +198,7 @@ export const UNSIGNED_AUTH: AuthStatus = {
   kind: "unsigned",
   trustLevel: "neutral",
   loud: false,
-  label: "Unsigned. No issuer has vouched for this card.",
+  label: "Unsigned card — no issuer signature",
 };
 
 /** Inspection metadata for a linked `application/shc2` card carrying an inline signature. */
@@ -271,19 +271,19 @@ export function parseEnvelopeChecked(bytes: Uint8Array): ParsedEnvelope {
     const m = (e as Error).message;
     if (/card check failed|card is too short/.test(m)) throw new CardError(CHECK_FAILED, undefined, true);
     if (/truncated codec reference/.test(m)) {
-      throw new CardError("The card is empty: it does not even say which codec reads it.", undefined, true);
+      throw new CardError("This card is incomplete and doesn't specify how to decode it.", undefined, true);
     }
     if (/truncated codec hash/.test(m)) {
-      throw new CardError("The card names its codec by a hash, but the hash is cut off. The code is incomplete.", undefined, true);
+      throw new CardError("This card is incomplete — its codec identifier was cut off.", undefined, true);
     }
     if (
       /unsupported auth envelope|unsupported reserved key_ref|unsupported bind_kind|truncated .*auth|invalid auth|truncated key_ref|invalid key_ref|truncated bind_kind|truncated preview binding|truncated inline-sig|inline signature|truncated sig_len/.test(
         m,
       )
     ) {
-      throw new CardError(`The card's authentication wrapper is damaged or uses a reserved/unsupported format (${m}).`, undefined, true);
+      throw new CardError(`This card's security wrapper is damaged or uses an unsupported format (${m}).`, undefined, true);
     }
-    throw new CardError("The card's codec reference is malformed; the code is damaged.", undefined, true);
+    throw new CardError("This card's header is damaged and can't be decoded.", undefined, true);
   }
 }
 
@@ -345,10 +345,10 @@ export async function resolveVerifierConfig(opts?: {
 }): Promise<{ wasmBytes?: Uint8Array; engine: VerifyEngine }> {
   const nativeOk = !opts?.forceWasm && (await hasNativeMlDsa65());
   if (nativeOk) {
-    return { wasmBytes: opts?.wasmBytes, engine: "Native WebCrypto" };
+    return { wasmBytes: opts?.wasmBytes, engine: "Browser WebCrypto" };
   }
   const wasmBytes = opts?.wasmBytes ?? (await loadVerifierWasm(opts?.fetchFn));
-  return { wasmBytes, engine: "Policy-Pinned 14 KB WASM" };
+  return { wasmBytes, engine: "Built-in WASM verifier" };
 }
 
 /* ---------- Cryptographic Inspection & D1/D2 Check Helpers ---------- */
@@ -359,8 +359,8 @@ export function signedVerifiedDetail(algId: number, algName: string, postQuantum
   if (algId === AUTH_ALG.ES384) return ES384_VERIFIED_DETAIL;
   if (algId === AUTH_ALG.ML_DSA_65) return ML_DSA_65_VERIFIED_DETAIL;
   return postQuantum
-    ? `Verified offline with ${algName} (alg_id = ${algId}). Post-quantum signature algorithm.`
-    : `Verified offline with ${algName} (alg_id = ${algId}). Classical signature algorithm — not quantum-resistant.`;
+    ? `Verified offline with ${algName} (post-quantum signature).`
+    : `Verified offline with ${algName} (classical signature — not quantum-safe).`;
 }
 
 export function formatSignedOkLabel(opts: {
@@ -372,15 +372,15 @@ export function formatSignedOkLabel(opts: {
 }): string {
   if (opts.bound) {
     return opts.postQuantum
-      ? `Signed by ${opts.issLabel} and bound to this card`
-      : `Signed by ${opts.issLabel} and bound to this card (${opts.algName} · classical transitional)`;
+      ? `Signed by ${opts.issLabel} and tied to this card`
+      : `Signed by ${opts.issLabel} and tied to this card (${opts.algName} · classical, not quantum-safe)`;
   }
   if (opts.keyRefKind === "iss-kid") {
     return opts.postQuantum
       ? `Signed by ${opts.issLabel}`
-      : `Signed by ${opts.issLabel} (${opts.algName} · classical transitional)`;
+      : `Signed by ${opts.issLabel} (${opts.algName} · classical, not quantum-safe)`;
   }
-  return opts.postQuantum ? "Signed card" : `Signed card (${opts.algName} · classical transitional)`;
+  return opts.postQuantum ? "Signed card" : `Signed card (${opts.algName} · classical, not quantum-safe)`;
 }
 
 export function sigHexPreview(sig: Uint8Array, previewBytes = 24): string {
@@ -483,7 +483,7 @@ export async function checkInlineSignedEnvelope(
   if (!isSupportedAndAllowed) {
     verCfg = {};
   } else if (inlineAuth.algId === AUTH_ALG.ES384) {
-    verCfg = { engine: "Native WebCrypto" };
+    verCfg = { engine: "Browser WebCrypto" };
   } else {
     try {
       verCfg = await resolveVerifierConfig({
@@ -501,7 +501,7 @@ export async function checkInlineSignedEnvelope(
       kind: "signed-unchecked",
       trustLevel: "caution",
       loud: false,
-      label: "Signed, but the signature could not be checked.",
+      label: "Signed, but the signature couldn't be verified.",
       status: "unreachable",
       ...inlineBase,
       reason: initErr ?? "Signature verifier could not initialize",
@@ -567,7 +567,7 @@ export async function checkInlineSignedEnvelope(
       kind: "signed-invalid",
       trustLevel: "loud",
       loud: true,
-      label: "Signature does not match. This card may have been altered or forged.",
+      label: "Signature invalid — this card may have been altered or forged.",
       status: "bad-sig",
       ...inlineBase,
       alg: resolvedAlgName,
@@ -592,7 +592,7 @@ export async function checkInlineSignedEnvelope(
     kind: "signed-unchecked",
     trustLevel: "caution",
     loud: false,
-    label: "Signed, but the signature could not be checked.",
+    label: "Signed, but the signature couldn't be verified.",
     status: uncheckedStatus,
     ...inlineBase,
     alg: resolvedAlgName,
@@ -675,8 +675,8 @@ export async function checkLinkedInlineEnvelope(
     verCfg = {};
     engine = null;
   } else if (inlineAuth.algId === AUTH_ALG.ES384) {
-    verCfg = { engine: "Native WebCrypto" };
-    engine = "Native WebCrypto";
+    verCfg = { engine: "Browser WebCrypto" };
+    engine = "Browser WebCrypto";
   } else {
     try {
       const resolvedCfg = await resolveVerifierConfig({
@@ -705,7 +705,7 @@ export async function checkLinkedInlineEnvelope(
       kind: "linked-signed-unchecked",
       trustLevel: "caution",
       loud: false,
-      label: "Signed, but the signature could not be checked.",
+      label: "Signed, but the signature couldn't be verified.",
       algName,
       postQuantum,
       issuer: defaultIssuer,
@@ -798,13 +798,13 @@ export async function checkLinkedInlineEnvelope(
         kind: "linked-signed-unbound",
         trustLevel: "loud",
         loud: true,
-        label: `Signed by ${issLabel}, but not issued for this card`,
+        label: `Signed by ${issLabel}, but not tied to this card`,
         algName: resolvedAlgName,
         postQuantum: resolvedPq,
         issuer: resolvedIss,
         reason:
           verRes.reason ??
-          "Linked card signature is valid, but it is not bound to this card",
+          "The linked record's signature is valid, but it wasn't issued for this QR card",
       },
     };
   }
@@ -818,7 +818,7 @@ export async function checkLinkedInlineEnvelope(
         kind: "linked-signed-invalid",
         trustLevel: "loud",
         loud: true,
-        label: "Signature does not match. This card may have been altered or forged.",
+        label: "Signature invalid — this card may have been altered or forged.",
         algName: resolvedAlgName,
         postQuantum: resolvedPq,
         issuer: resolvedIss,
@@ -835,7 +835,7 @@ export async function checkLinkedInlineEnvelope(
       kind: "linked-signed-unchecked",
       trustLevel: "caution",
       loud: false,
-      label: "Signed, but the signature could not be checked.",
+      label: "Signed, but the signature couldn't be verified.",
       algName: resolvedAlgName,
       postQuantum: resolvedPq,
       issuer: resolvedIss,
@@ -916,7 +916,7 @@ export async function checkHashListedEnvelope(
         kind: "hash-listed-offline",
         trustLevel: "caution",
         loud: false,
-        label: `Could not reach issuer ${issLabel} to check this card.`,
+        label: `Couldn't reach ${issLabel} to verify this card.`,
         status: "unreachable",
         envelopeTag: ENVELOPE_HASH_LISTED,
         iss,
@@ -966,7 +966,7 @@ export async function checkHashListedEnvelope(
       kind: "hash-listed-offline",
       trustLevel: "caution",
       loud: false,
-      label: `Could not reach issuer ${issLabel} to check this card.`,
+      label: `Couldn't reach ${issLabel} to verify this card.`,
       status: "unreachable",
       envelopeTag: ENVELOPE_HASH_LISTED,
       iss,
@@ -1013,7 +1013,7 @@ export async function checkHashListedEnvelope(
       kind: "hash-listed-ok",
       trustLevel: "positive",
       loud: false,
-      label: `Hash-listed by ${finalIssLabel}`,
+      label: `Verified on ${finalIssLabel}'s issuer list`,
       status: "ok",
       engine: verCfg.engine!,
       ...baseMeta,
@@ -1025,9 +1025,9 @@ export async function checkHashListedEnvelope(
       kind: "hash-listed-offline",
       trustLevel: "caution",
       loud: false,
-      label: `Could not reach issuer ${finalIssLabel} to check this card.`,
+      label: `Couldn't reach ${finalIssLabel} to verify this card.`,
       status: "unreachable",
-      reason: res.reason ?? `Could not reach issuer ${finalIssLabel}`,
+      reason: res.reason ?? `Couldn't reach ${finalIssLabel}`,
       ...baseMeta,
     };
   }
@@ -1037,10 +1037,10 @@ export async function checkHashListedEnvelope(
       kind: "hash-listed-unchecked",
       trustLevel: "caution",
       loud: false,
-      label: `Hash-listed by ${finalIssLabel}, but the bucket signature algorithm is not supported by this reader.`,
+      label: `Issuer ${finalIssLabel}'s verification list uses a signature algorithm this viewer doesn't support.`,
       status: "unsupported-alg",
       ...(verCfg.engine ? { engine: verCfg.engine } : {}),
-      reason: res.reason ?? "Bucket signature algorithm is not supported by this reader",
+      reason: res.reason ?? "Unsupported signature algorithm on the issuer's hash list",
       ...baseMeta,
     };
   }
@@ -1050,11 +1050,11 @@ export async function checkHashListedEnvelope(
       kind: "hash-listed-revoked",
       trustLevel: "loud",
       loud: true,
-      label: `Revoked by issuer ${finalIssLabel}`,
+      label: `Revoked by ${finalIssLabel}`,
       status: "revoked",
       revoked: true,
       ...(verCfg.engine ? { engine: verCfg.engine } : {}),
-      reason: res.reason ?? "Card hash has been revoked by issuer",
+      reason: res.reason ?? "Card has been revoked by its issuer",
       ...baseMeta,
     };
   }
@@ -1063,7 +1063,7 @@ export async function checkHashListedEnvelope(
     kind: "hash-listed-failed",
     trustLevel: "loud",
     loud: true,
-    label: `Issuer ${finalIssLabel} does not list this card`,
+    label: `${finalIssLabel} does not recognize this card`,
     status: res.status === "bad-list-sig" ? "bad-list-sig" : "not-listed",
     expired: res.expired,
     ...(verCfg.engine ? { engine: verCfg.engine } : {}),

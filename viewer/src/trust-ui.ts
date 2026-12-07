@@ -61,11 +61,11 @@ export function isSubsettedBundle(bundle: any): boolean {
 export function subsettedBannerHtml(bundle: any, opts: { hasLinkedRecord?: boolean } = {}): string {
   if (!isSubsettedBundle(bundle)) return "";
   const followUp = opts.hasLinkedRecord
-    ? " Use the linked record above or the source EHR for the complete record."
+    ? " Open the linked record above or check the source EHR for the complete record."
     : " Check the source EHR for the complete record.";
   return `<div class="subsetted-banner" role="status">
-  <span class="tag subsetted-pill">SUBSETTED</span>
-  <span>This Bundle is marked <code>SUBSETTED</code>: some entries or details from the source record may have been omitted or summarized.${followUp}</span>
+  <span class="tag subsetted-pill">PARTIAL SUMMARY</span>
+  <span>Some entries or details from the original record may be omitted or summarized (<code>SUBSETTED</code>).${followUp}</span>
 </div>`;
 }
 
@@ -123,9 +123,9 @@ export function bundleSafetyBannersHtml(
         const cat = Array.isArray(c.category) && c.category.length ? ccLabel(c.category[0]) : "Consent restriction";
         return purposes.length ? purposes.join(", ") : actions.length ? actions.join(", ") : cat;
       });
-      const link = opts.directivesHref ? ` — <a href="${esc(opts.directivesHref)}">see directives</a>` : "";
+      const link = opts.directivesHref ? ` — <a href="${esc(opts.directivesHref)}">view directives</a>` : "";
       parts.push(`<div class="safety-deny-banner" role="note">
-  <span class="tag safety-deny-pill">⊘ RESTRICTIONS / DENY (${denyConsents.length})</span>
+  <span class="tag safety-deny-pill">⊘ ACCESS / CARE RESTRICTIONS (${denyConsents.length})</span>
   <span>${labels.map(esc).join(" · ")}${link}</span>
 </div>`);
     }
@@ -138,19 +138,28 @@ export function bundleSafetyBannersHtml(
  * Automatically builds a `<nav class="jump">` bar when a rendered view contains `>= 4`
  * top-level `<section id="..."><h2>...</h2>` blocks and does not already render its own jump nav.
  */
+function decodeBasicEntities(s: string): string {
+  return s
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
 export function autoSectionJumpNavHtml(html: string): string {
   if (html.includes('<nav class="jump"') || html.includes("class=\"jump ")) return "";
   const re = /<section\b[^>]*\bid="([^"]+)"[^>]*>\s*<h2[^>]*>([\s\S]*?)<\/h2>/gi;
   const items: { id: string; label: string }[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(html)) !== null) {
-    const id = m[1]!;
-    const label = m[2]!.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    const id = decodeBasicEntities(m[1]!);
+    const label = decodeBasicEntities(m[2]!.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim());
     if (id && label) items.push({ id, label });
   }
   if (items.length < 4) return "";
-  const links = items.map((it) => `<a href="#${esc(it.id)}" data-jump>${esc(it.label)}</a>`).join("");
-  return `<nav class="jump" aria-label="Jump to section">${links}</nav>`;
+  const links = items.map((it) => `<li><a href="#${esc(it.id)}" data-jump>${esc(it.label)}</a></li>`).join("");
+  return `<nav class="jump" aria-label="Jump to section"><ul>${links}</ul></nav>`;
 }
 
 export function isViewingLoud(state: ActiveRecordState): boolean {
@@ -225,11 +234,11 @@ function stripPostureSuffix(label: string, algName?: string): string {
 function algPostureBadgeHtml(algName: string, postQuantum: boolean): string {
   return postQuantum
     ? `<span class="crypto-badge crypto-badge-pq">${esc(algName)} · post-quantum</span>`
-    : `<span class="crypto-badge crypto-badge-transitional">${esc(algName)} · classical transitional</span>`;
+    : `<span class="crypto-badge crypto-badge-transitional">${esc(algName)} · classical (not quantum-safe)</span>`;
 }
 
 export function signedCardInspectHtml(auth: SignedAuthStatus): string {
-  const posture = auth.postQuantum ? "post-quantum" : "classical transitional";
+  const posture = auth.postQuantum ? "post-quantum" : "classical (not quantum-safe)";
   const keyRefDesc =
     auth.keyRefKind === "iss-kid"
       ? `<code>iss-kid</code> (<code>0x00</code>) · issuer <code>${esc(auth.issuer)}</code> · 8-byte kidPrefix <code>0x${esc(auth.kidPrefixHex)}</code>`
@@ -246,7 +255,7 @@ export function signedCardInspectHtml(auth: SignedAuthStatus): string {
         : `<span class="crypto-badge crypto-badge-warn">! ${esc(auth.reason)}</span>`;
 
   return `<details class="crypto-inspect">
-<summary>Inspect authentication wrapper</summary>
+<summary>Technical verification details</summary>
 <div class="crypto-inspect-body">
   <dl class="crypto-dl">
     <div><dt>Authentication wrapper</dt><dd><code>0x80 0x00 0x02</code> · Signed card (checked before codec decode) ${statusBadge}</dd></div>
@@ -335,7 +344,7 @@ export function hashListInspectBodyHtml(auth: HashListedAuthStatus, suppressPosi
 
 export function hashListInspectHtml(auth: HashListedAuthStatus, suppressPositive = false): string {
   return `<details class="crypto-inspect">
-<summary>Inspect authentication wrapper</summary>
+<summary>Technical verification details</summary>
 <div class="crypto-inspect-body">${hashListInspectBodyHtml(auth, suppressPositive)}</div>
 </details>`;
 }
@@ -367,7 +376,7 @@ export function linkedFileInspectHtml(
     : "";
 
   const algStr = shc2
-    ? `${shc2.algName} (alg_id ${shc2.algId} · ${shc2.postQuantum ? "post-quantum" : "classical transitional"} · ${count.format(shc2.sigBytes)} B)`
+    ? `${shc2.algName} (alg_id ${shc2.algId} · ${shc2.postQuantum ? "post-quantum" : "classical (not quantum-safe)"} · ${count.format(shc2.sigBytes)} B)`
     : "";
   const engine = file.engine ?? shc2?.engine ?? null;
   const iss = shc2?.issuer;
@@ -478,7 +487,7 @@ export function linkedFileInspectHtml(
     .join(" · ");
 
   return `<details class="crypto-inspect">
-<summary>Inspect linked record &amp; wrapper</summary>
+<summary>Technical verification &amp; link details</summary>
 <div class="crypto-inspect-body">
   ${downloadRow}
   <dl class="crypto-dl">
@@ -505,14 +514,11 @@ export function cardAuthBannerHtml(
 ): string {
   // Signed card: valid
   if (auth.kind === "signed-ok") {
-    const posture = auth.postQuantum ? "post-quantum" : "classical transitional";
     const postureBadge = algPostureBadgeHtml(auth.algName, auth.postQuantum);
     const cleanTitle = stripPostureSuffix(auth.label, auth.algName);
     const bits = [
-      `Algorithm: <code>${esc(auth.algName)}</code> (<code>alg_id ${auth.algId}</code> · ${posture} · ${count.format(auth.sigBytes)} B)`,
-      ...(auth.kid ? [`kid <code>${esc(auth.kid.slice(0, 16))}…</code>`] : []),
-      `Engine: <strong>${esc(auth.engine)}</strong>`,
-      `Verified before codec decode`,
+      `Verified locally via <strong>${esc(auth.engine)}</strong>`,
+      `Checked before decoding`,
     ];
     return `<div class="trust-banner trust-verified" role="status" id="trust-banner">
 <div class="trust-main">
@@ -534,9 +540,7 @@ ${signedCardInspectHtml(auth)}
   if (auth.kind === "signed-invalid") {
     const bits = [
       `Claimed issuer: <code>${esc(displayIssuer(auth.issuer))}</code>`,
-      ...(auth.engine ? [`Engine: <strong>${esc(auth.engine)}</strong>`] : []),
       esc(auth.reason),
-      `Checked before codec decode`,
     ];
     return `<div class="trust-banner trust-failed trust-loud" role="alert" id="trust-banner">
 <div class="trust-main">
@@ -544,7 +548,7 @@ ${signedCardInspectHtml(auth)}
   <div class="trust-text">
     <p class="trust-title">${esc(auth.label)}</p>
     <p class="trust-meta">${bits.join(" · ")}</p>
-    <p class="trust-note">The decoded contents are shown below as untrusted for inspection only.</p>
+    <p class="trust-note">Do not rely on this record. Its contents are shown below for inspection only.</p>
   </div>
   <div class="trust-actions">
     <button type="button" class="small" data-history-back>← Back to previous card</button>
@@ -574,10 +578,8 @@ ${signedCardInspectHtml(auth)}
     const isLinkOnly = Boolean(shlink && !offlineBundle);
     const postureBadge = algPostureBadgeHtml(auth.algName, auth.postQuantum);
     const bits = [
-      `4-hex prefix <code>0x${esc(auth.prefix)}</code>`,
-      ...(auth.kid ? [`kid <code>${esc(auth.kid.slice(0, 12))}…</code>`] : []),
-      `Engine: <strong>${esc(auth.engine)}</strong>`,
-      ...(auth.localDemoBucket ? [`local browser demo bucket`] : []),
+      `Verified via <strong>${esc(auth.engine)}</strong>`,
+      ...(auth.localDemoBucket ? [`local browser demo list`] : []),
     ];
     return `<div class="trust-banner trust-verified" role="status" id="trust-banner">
 <div class="trust-main">
@@ -585,7 +587,7 @@ ${signedCardInspectHtml(auth)}
   <div class="trust-text">
     <p class="trust-title">${esc(auth.label)} ${postureBadge}</p>
     <p class="trust-meta">${bits.join(" · ")}</p>
-    ${isLinkOnly ? `<p class="trust-note">The embedded link URL, key, and label are listed in the issuer's signed hash list.</p>` : ""}
+    ${isLinkOnly ? `<p class="trust-note">The embedded link address and decryption key were verified on the issuer's signed list before fetching.</p>` : ""}
   </div>
   <div class="trust-actions">
     <button type="button" class="small tamper-btn" data-tamper-card>Tamper 1 bit</button>
@@ -602,7 +604,7 @@ ${hashListInspectHtml(auth)}
   <span class="trust-icon" aria-hidden="true">!</span>
   <div class="trust-text">
     <p class="trust-title">${esc(auth.label)}</p>
-    <p class="trust-meta">Issuer: <code>${esc(displayIssuer(auth.issuer))}</code> · prefix <code>0x${esc(auth.prefix)}</code> · ${esc(auth.reason)}</p>
+    <p class="trust-meta">Issuer: <code>${esc(displayIssuer(auth.issuer))}</code> · ${esc(auth.reason)}</p>
   </div>
 </div>
 ${hashListInspectHtml(auth)}
@@ -613,14 +615,13 @@ ${hashListInspectHtml(auth)}
   if (auth.kind === "hash-listed-revoked" || auth.kind === "hash-listed-failed") {
     const bits = [
       `Issuer: <code>${esc(displayIssuer(auth.issuer))}</code>`,
-      `prefix <code>0x${esc(auth.prefix)}</code>`,
       esc(auth.reason),
-      ...(auth.localDemoBucket ? [`local browser demo bucket`] : []),
+      ...(auth.localDemoBucket ? [`local browser demo list`] : []),
     ];
     const note =
       auth.kind === "hash-listed-revoked"
-        ? "This card has been revoked by the issuer. The contents below are shown as untrusted for inspection only."
-        : "The issuer's hash list does not vouch for this card. The contents below are shown as untrusted for inspection only.";
+        ? "This card has been revoked by its issuer. Do not rely on this record. Its contents are shown below for inspection only."
+        : "The issuer does not vouch for this card. Do not rely on this record. Its contents are shown below for inspection only.";
     return `<div class="trust-banner trust-failed trust-loud" role="alert" id="trust-banner">
 <div class="trust-main">
   <span class="trust-icon" aria-hidden="true">✕</span>
@@ -636,7 +637,7 @@ ${hashListInspectHtml(auth, true)}
 
   // Unsigned card (neutral)
   if (sourceKind === "shc2") {
-    const extra = shlink ? ` Follow the embedded link below to check the linked record.` : "";
+    const extra = shlink ? " Open the linked record below to check if the full record is signed." : "";
     return `<div class="trust-pill" id="trust-banner"><span class="trust-dot" aria-hidden="true"></span><span>${esc(auth.label)}${extra}</span></div>`;
   }
 
@@ -664,16 +665,8 @@ export function linkedFileBannerHtml(
   const bits: string[] = [];
   if (file.remoteShc2?.issuer) bits.push(`Issuer: <code>${esc(displayIssuer(file.remoteShc2.issuer))}</code>`);
   else if (file.hashListAuth?.issuer) bits.push(`Issuer: <code>${esc(displayIssuer(file.hashListAuth.issuer))}</code>`);
-  if (file.remoteShc2?.kid) bits.push(`kid <code>${esc(file.remoteShc2.kid.slice(0, 12))}…</code>`);
-  if (file.engine) bits.push(`Engine: <strong>${esc(file.engine)}</strong>`);
-  if (file.remoteCodecName) {
-    const codecLabel =
-      file.remoteCodecId != null ? `${file.remoteCodecName} (id ${file.remoteCodecId})` : file.remoteCodecName;
-    bits.push(`Codec: <code>${esc(codecLabel)}</code>`);
-  }
-  if (file.remoteShc2?.previewBound && file.remoteShc2.bindsSha256Hex && !overallLoud) {
-    bits.push(`Bound to this card: <code>binds_sha256=${esc(file.remoteShc2.bindsSha256Hex.slice(0, 14))}…</code>`);
-  }
+  if (file.engine) bits.push(`Verified via <strong>${esc(file.engine)}</strong>`);
+  if (file.remoteCodecName) bits.push(`Codec: <code>${esc(file.remoteCodecName)}</code>`);
   if (resolved.localDemoShl) {
     bits.push(`local browser demo link`);
   }
@@ -690,8 +683,8 @@ export function linkedFileBannerHtml(
   <span class="trust-icon" aria-hidden="true">✕</span>
   <div class="trust-text">
     <p class="trust-title">${esc(auth.label)}</p>
-    <p class="trust-meta">The scanned card that carried this link failed its issuer check. Linked record status: ${esc(file.trust.label)}${bits.length ? ` · ${bits.join(" · ")}` : ""}</p>
-    <p class="trust-note">Because the scanned card check failed, this record is displayed as untrusted for inspection only.</p>
+    <p class="trust-meta">The scanned QR card that carried this link failed verification. Linked record: ${esc(file.trust.label)}${bits.length ? ` · ${bits.join(" · ")}` : ""}</p>
+    <p class="trust-note">Do not rely on this record. Its contents are shown below for inspection only.</p>
   </div>
 </div>
 ${inspectHtml}
@@ -705,7 +698,7 @@ ${inspectHtml}
   <div class="trust-text">
     <p class="trust-title">${esc(file.trust.label)}</p>
     ${bits.length ? `<p class="trust-meta">${bits.join(" · ")}</p>` : ""}
-    <p class="trust-note">The linked record below is shown as untrusted for inspection only.</p>
+    <p class="trust-note">Do not rely on this record. Its contents are shown below for inspection only.</p>
   </div>
 </div>
 ${inspectHtml}
@@ -719,7 +712,7 @@ ${inspectHtml}
         : "";
     const boundNote =
       file.trust.kind === "linked-signed-bound"
-        ? `<p class="trust-note">The linked <code>application/shc2</code> card's signature commits to this card's exact bytes via <code>binds_sha256</code>.${file.trust.detail && file.trust.postQuantum === false ? ` ${esc(file.trust.detail)}` : ""}</p>`
+        ? `<p class="trust-note">The linked record's signature cryptographically ties it to this exact QR card, confirming both came from the same issuer.${file.trust.detail && file.trust.postQuantum === false ? ` ${esc(file.trust.detail)}` : ""}</p>`
         : "";
     const cleanTitle = stripPostureSuffix(file.trust.label, file.trust.algName);
     return `<div class="trust-banner trust-verified" role="status" id="trust-banner">
@@ -791,11 +784,11 @@ export function shlinkPanelHtml(state: ActiveRecordState): string {
       if (overallLoud) {
         viewingLabel = "Viewing: Untrusted linked record";
       } else if (file.trust.kind === "linked-signed-bound" || file.trust.kind === "linked-hash-listed-ok") {
-        viewingLabel = `Viewing: Linked record (${file.trust.label})`;
+        viewingLabel = "Viewing: Linked record";
       } else if (file.trust.kind === "linked-unsigned") {
         viewingLabel = "Viewing: Unsigned linked record";
       } else {
-        viewingLabel = "Viewing: Linked record (unchecked)";
+        viewingLabel = "Viewing: Linked record (unverified)";
       }
     } else {
       viewingLabel = auth.loud ? "Viewing: Untrusted offline summary" : "Viewing: Offline summary";
@@ -804,8 +797,8 @@ export function shlinkPanelHtml(state: ActiveRecordState): string {
     const badgeClass = overallLoud ? "tag shl-badge shl-badge-untrusted" : "tag shl-badge";
     const toggleBtn = offlineBundle
       ? isRemote
-        ? `<button type="button" class="small" data-shl-mode="offline">Switch to Offline Summary</button>`
-        : `<button type="button" class="small${overallLoud ? "" : " primary"}" data-shl-mode="remote">Switch to Linked Record</button>`
+        ? `<button type="button" class="small" data-shl-mode="offline">Show offline summary</button>`
+        : `<button type="button" class="small${overallLoud ? "" : " primary"}" data-shl-mode="remote">Show linked record</button>`
       : "";
     const shc2DownloadBtn = file.shc2RawBytes
       ? `<a class="button small crypto-download-btn" data-shc2-download href="#" download="${esc(shc2DownloadFilename(shlink, card, file.index, resolvedShlink.resolvedFiles.length))}">Download .shc2</a>`
@@ -815,7 +808,7 @@ export function shlinkPanelHtml(state: ActiveRecordState): string {
     const switcherHtml =
       resolvedShlink.resolvedFiles.length > 1
         ? `<div class="shl-file-switcher" role="tablist" aria-label="Linked records in manifest">
-  <span class="shl-switcher-label">Manifest records (${resolvedShlink.resolvedFiles.length}):</span>
+  <span class="shl-switcher-label">Linked records (${resolvedShlink.resolvedFiles.length}):</span>
   ${resolvedShlink.resolvedFiles
     .map((f, i) => {
       const active = i === resolvedShlink.activeIndex && isRemote;
@@ -844,7 +837,7 @@ ${switcherHtml}
 
   const flags = shlink.flag ?? "";
   const needsPasscode = flags.includes("P");
-  const modeLabel = flags.includes("U") ? "Direct GET (flag U)" : "Manifest POST";
+  const modeLabel = flags.includes("U") ? "Direct link" : "Multi-file link";
   const expStr = fmtExpDate(shlink.exp);
   const cardFailed = auth.loud;
   const isSyntheticLink = isSyntheticPlaceholderShlink(shlink.url);
@@ -853,44 +846,44 @@ ${switcherHtml}
     return `<section class="shl-panel shl-panel-synthetic" id="shl-panel" aria-labelledby="shl-panel-h">
 <div class="shl-panel-head">
   <div>
-    <p class="shl-kicker">Embedded SMART Health Link</p>
+    <p class="shl-kicker">Linked Record (SMART Health Link)</p>
     <h2 id="shl-panel-h">${esc(shlink.label ?? "Linked Full Health Record")}</h2>
   </div>
   <div class="shl-badges">
-    <span class="tag shl-enc-tag">AES-256-GCM</span>
+    <span class="tag shl-enc-tag">Encrypted (AES-256)</span>
     <span class="tag">${esc(modeLabel)}</span>
     ${expStr ? `<span class="tag">Expires ${esc(expStr)}</span>` : ""}
-    <span class="tag">Synthetic placeholder URL</span>
+    <span class="tag">Example URL (not live)</span>
   </div>
 </div>
 <p class="shl-url"><code>${esc(shlink.url)}</code></p>
-<p class="shl-desc">This sample carries a synthetic placeholder URL to demonstrate embedded <code>shlink</code> wire framing alongside the offline record below. To test live AES-256-GCM fetch, decryption, and <code>binds_sha256</code> verification, try the <a href="#pq-demos" data-clear-hash>Authentication &amp; Embedded Link Demos</a> or attach a live demo link in Card Composer.</p>
+<p class="shl-desc">This sample uses an example placeholder URL to show how a card can link to a full online record alongside the offline summary below. To try live encrypted fetching and verification, open the <a href="#pq-demos" data-clear-hash>Featured Trust &amp; Link Demos</a> or attach a live link in the Card Composer.</p>
 <div class="shl-actions">
-  <button type="button" class="small" data-pivot-compose>Attach a live link in Compose →</button>
+  <button type="button" class="small" data-pivot-compose>Attach a live link in Composer →</button>
 </div>
 </section>`;
   }
 
   const fetchButtonLabel = shlLoading
-    ? "Fetching & decrypting AES-256-GCM JWE…"
+    ? "Fetching & decrypting…"
     : cardFailed
       ? auth.kind === "hash-listed-revoked"
-        ? "Fetch linked record anyway — card was revoked"
-        : "Fetch linked record anyway — card check failed"
-      : "Fetch & decrypt linked record";
+        ? "Fetch anyway (card revoked)"
+        : "Fetch anyway (card unverified)"
+      : "Fetch full linked record";
 
   const warnedNotice = cardFailed
-    ? `<div class="shl-warn-gate" role="alert"><p><strong>Warning: ${esc(auth.label)}</strong></p><p>This link will not be followed automatically because the scanned card failed its issuer check. You may still fetch the linked record manually below.</p></div>`
+    ? `<div class="shl-warn-gate" role="alert"><p><strong>Warning: ${esc(auth.label)}</strong></p><p>This link was not opened automatically because the scanned card failed verification. You can still fetch the linked record manually to inspect it.</p></div>`
     : "";
 
   return `<section class="shl-panel${cardFailed ? " shl-panel-warned" : ""}" id="shl-panel" aria-labelledby="shl-panel-h">
 <div class="shl-panel-head">
   <div>
-    <p class="shl-kicker">Embedded SMART Health Link</p>
+    <p class="shl-kicker">Linked Record (SMART Health Link)</p>
     <h2 id="shl-panel-h">${esc(shlink.label ?? "Linked Full Health Record")}</h2>
   </div>
   <div class="shl-badges">
-    <span class="tag shl-enc-tag">AES-256-GCM</span>
+    <span class="tag shl-enc-tag">Encrypted (AES-256)</span>
     <span class="tag">${esc(modeLabel)}</span>
     ${expStr ? `<span class="tag">Expires ${esc(expStr)}</span>` : ""}
   </div>
@@ -899,14 +892,14 @@ ${switcherHtml}
 ${warnedNotice}
 ${
   offlineBundle
-    ? `<p class="shl-desc">This summary with link already opened its offline summary below. Fetch the embedded SMART Health Link to decrypt the linked record, check its signature and binding (if signed) or hash list (if hash-listed), and view the full FHIR record.</p>`
-    : `<p class="shl-desc">This link-only card carries no inline health data. Click below to fetch the encrypted JWE, decrypt the linked record locally with the embedded 256-bit key, and check any issuer signature or hash list.</p>`
+    ? `<p class="shl-desc">The offline summary from this QR card is shown below. Fetch the encrypted linked record to decrypt and verify the complete health record in your browser.</p>`
+    : `<p class="shl-desc">This QR card contains no health data itself — only an encrypted pointer. Fetch the linked record to decrypt and verify it locally in your browser.</p>`
 }
 ${needsPasscode ? `<p class="shl-passcode"><label for="shl-passcode">Passcode: </label><input id="shl-passcode" type="password" autocomplete="off" placeholder="Enter passcode"></p>` : ""}
 <div class="shl-actions">
   <button type="button" class="${cardFailed ? "btn-warn-fetch" : "primary"}" id="shl-fetch"${shlLoading ? " disabled" : ""}>${esc(fetchButtonLabel)}</button>
 </div>
-${shlError ? `<div class="shl-error" role="alert"><p><strong>Could not resolve SMART Health Link:</strong> ${esc(shlError)}</p></div>` : ""}
+${shlError ? `<div class="shl-error" role="alert"><p><strong>Could not fetch linked record:</strong> ${esc(shlError)}</p></div>` : ""}
 </section>`;
 }
 
@@ -915,12 +908,11 @@ ${shlError ? `<div class="shl-error" role="alert"><p><strong>Could not resolve S
 export function pluginTabsHtml(matches: ResolvedPlugin[], activeId: string): string {
   if (matches.length <= 1) return "";
   const domainMatches = matches.filter((m) => !m.isGeneric);
-  const labelText = domainMatches.length > 1 ? "Multi-domain FHIR Bundle:" : "View:";
+  const labelText = domainMatches.length > 1 ? "Views:" : "View:";
   const buttons = matches
     .map((m) => {
       const active = m.id === activeId;
-      const scoreTitle = !m.isGeneric ? ` title="FHIR plugin match priority: ${m.priority}"` : "";
-      return `<button type="button" role="tab" aria-selected="${active ? "true" : "false"}" class="plugin-tab${active ? " is-active" : ""}" data-plugin-tab="${esc(m.id)}"${scoreTitle}>${esc(m.label)}</button>`;
+      return `<button type="button" role="tab" aria-selected="${active ? "true" : "false"}" class="plugin-tab${active ? " is-active" : ""}" data-plugin-tab="${esc(m.id)}">${esc(m.label)}</button>`;
     })
     .join("");
   return `<div class="plugin-tabs" role="tablist" aria-label="Available views for this FHIR Bundle"><span class="plugin-tabs-label">${labelText}</span>${buttons}</div>`;

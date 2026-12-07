@@ -22,7 +22,7 @@ import type { MeasuredExtensionCodec } from "./extensions.ts";
 import type { PersonaRow } from "./home.ts";
 import { esc, num, page } from "./layout.ts";
 import { capacity } from "./shared/qrfit.ts";
-import { PAGE_NAMES, qrVersionText } from "./shared/terms.ts";
+import { qrVersionText } from "./shared/terms.ts";
 
 const utf8 = new TextEncoder();
 
@@ -148,11 +148,11 @@ function architectureDiagramSections(wasmBytes: number, rows: PersonaRow[]): str
 <div class="arch-glossary">
   <div class="arch-term">
     <h3>1. Closed FHIR card contents</h3>
-    <p>Every codec speaks one JSON envelope — <code>{ "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }</code> — defined 1:1 by closed FHIR R4 <a href="../../codecs/cycle-log/profiles/">FSH profiles</a> and <a href="../../codecs/cycle-log/model.d.ts.txt"><code>model.d.ts</code></a>.</p>
+    <p>Every codec exchanges one JSON envelope — a FHIR Bundle, an optional linked record (<code>shlink</code>), or both — defined 1:1 by closed FHIR R4 <a href="../../codecs/cycle-log/profiles/">FSH profiles</a> and <a href="../../codecs/cycle-log/model.d.ts.txt"><code>model.d.ts</code></a>.</p>
   </div>
   <div class="arch-term purple">
     <h3>2. Codec (FHIR Bundle &harr; bytes)</h3>
-    <p>Compresses the closed FHIR R4 Bundle into a minimal canonical binary stream in a zero-import, integer-only, zero-panic ${esc(String(wasmKB))} KB Rust WebAssembly module (<a href="../../codecs/cycle-log/format/"><code>cycle-log.wasm</code></a>), and reconstructs the identical closed FHIR R4 Bundle on the receiver.</p>
+    <p>Packs the FHIR R4 Bundle into compact binary bytes using a sandboxed, ${esc(String(wasmKB))} KB Rust WebAssembly module (<a href="../../codecs/cycle-log/format/"><code>cycle-log.wasm</code></a>) with no network or file access, and unpacks the identical Bundle on the receiver.</p>
   </div>
   <div class="arch-term green">
     <h3>3. Transport (bytes &harr; QR)</h3>
@@ -167,7 +167,7 @@ function architectureDiagramSections(wasmBytes: number, rows: PersonaRow[]): str
 
 <section id="end-to-end">
 <h2>Diagram 1: End-to-end architecture &amp; data flow</h2>
-<p class="prose">A sending app constructs (or projects) a closed FHIR R4 <code>Bundle</code> inside <code>{ "bundle": ... }</code> and passes it to <code>shc_encode()</code>. On the receiving phone, no server is contacted — the same WebAssembly codec deterministically reconstructs the identical closed FHIR R4 <code>Bundle</code> locally.</p>
+<p class="prose">A sending app builds a closed FHIR R4 <code>Bundle</code> and passes it to <code>shc_encode()</code> to produce QR bytes. On the receiving phone, the same WebAssembly codec rebuilds the exact FHIR <code>Bundle</code> locally without contacting a server.</p>
 <div class="arch-panel">
   <svg viewBox="0 0 1060 360" width="1060" height="360" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, -apple-system, sans-serif">
     <defs>
@@ -252,7 +252,7 @@ function architectureDiagramSections(wasmBytes: number, rows: PersonaRow[]): str
 
 <section id="stages">
 <h2>Diagram 2: Closed FHIR R4 profiles &amp; canonical normalization</h2>
-<p class="prose">Closed FHIR R4 profiles define the exact clinical surface a domain codec represents losslessly, so the same clinical facts always encode to identical bytes.</p>
+<p class="prose">Closed FHIR R4 profiles define the exact clinical fields a domain codec supports without loss, guaranteeing that identical clinical facts always produce identical QR bytes.</p>
 <div class="arch-panel">
   <svg viewBox="0 0 1060 220" width="1060" height="220" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, -apple-system, sans-serif">
     <rect x="12" y="12" width="328" height="196" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8"/>
@@ -261,7 +261,7 @@ function architectureDiagramSections(wasmBytes: number, rows: PersonaRow[]): str
     <text x="176" y="35" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">1. Closed Profiles &amp; Honest Absence</text>
     <text x="28" y="76" font-size="11" fill="#334155">&bull; Omitted element = &quot;Not recorded&quot; (never &quot;no&quot;)</text>
     <text x="28" y="98" font-size="11" fill="#334155">&bull; Explicit negatives encoded verbatim</text>
-    <text x="28" y="120" font-size="11" fill="#334155">&bull; Closed slices; unwhitelisted extensions refused</text>
+    <text x="28" y="120" font-size="11" fill="#334155">&bull; Closed slices; unsupported extensions refused</text>
     <text x="28" y="142" font-size="11" fill="#334155">&bull; Universal { bundle?, shlink? } envelope</text>
     <text x="28" y="168" font-size="10.5" fill="#475569">Matches upstream HL7 IGs where mature IGs exist.</text>
 
@@ -290,7 +290,7 @@ function architectureDiagramSections(wasmBytes: number, rows: PersonaRow[]): str
 
 <section id="inside-codec">
 <h2>Diagram 3: Inside <code>cycle-log</code> — outlier-resilient integer coding</h2>
-<p class="prose">To pack a full year of daily health tracking into a single QR code without brittleness on unusual timestamps or values, <code>cycle-log</code> uses three small integer primitives (2-level KT probability chains, Elias-style signed/unsigned integer coding, and script-neutral LZ77 UTF-8 text coding) plus four structural guards against single-entry outlier cliffs.</p>
+<p class="prose">To fit a full year of daily health logs into one QR code — even when a record has unusual timestamps or outlier readings — <code>cycle-log</code> combines compact integer coding with four structural guards that prevent a single unusual entry from blowing up the card size.</p>
 <div class="arch-panel">
   <svg viewBox="0 0 1060 320" width="1060" height="320" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, -apple-system, sans-serif">
     <rect x="14" y="14" width="506" height="138" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
@@ -367,7 +367,7 @@ export async function learnPages(opts: {
   const indexBody = `<div class="pagehead">
 <p class="eyebrow">SMART Health Cards Lab · Learn</p>
 <h1>Learn</h1>
-<p class="lede">Five illustrated walkthroughs and explanations covering how a QR code carries a full clinical record offline, how readers check issuer trust, how codecs achieve 10×–1,000× compression, and why the protocol is shaped this way.</p>
+<p class="lede">Five illustrated guides explaining how a single QR code carries a full clinical record offline, how readers verify issuer trust, how specialized codecs achieve 10×–1,000×+ compression, and why the system is designed this way.</p>
 </div>
 
 <section id="walkthroughs">
@@ -375,17 +375,17 @@ export async function learnPages(opts: {
 <div class="card-grid">
 <article class="card-tile">
 <h3><a href="anatomy/">Card anatomy</a></h3>
-<p>Follow one real record from camera scan to FHIR Bundle: QR text, binary card framing, 2-byte integrity check, zero-import WebAssembly execution, and four architecture diagrams.</p>
+<p>Follow one real record from camera scan to FHIR Bundle: QR text, binary framing, 2-byte integrity check, sandboxed WebAssembly decoding, and four architecture diagrams.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="anatomy/">Read walkthrough</a> <a class="button small" href="../codecs/cycle-log/explain/">Bit-level explainer</a></p>
 </article>
 <article class="card-tile">
 <h3><a href="trust/">Trust &amp; verification</a></h3>
-<p>Unsigned, hash-listed, signed, and card-bound linked records: the complete 11-state reader trust table with live clickable cards — including deliberately tampered and unlisted cards.</p>
+<p>Unsigned, hash-listed, signed, and linked records: the complete 11-state reader trust table with live clickable cards — including deliberately tampered and unlisted cards.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="trust/">Explore trust states</a> <a class="button small" href="../view/">Open Viewer</a></p>
 </article>
 <article class="card-tile">
 <h3><a href="codecs/">How codecs work</a></h3>
-<p>Universal baseline (<code>fhir-generic</code>) versus canonical domain codecs, closed FHIR R4 profiles with compact domain wire encodings, and the shared <code>shc2-codec-kit</code> string pool.</p>
+<p>How the universal codec (<code>fhir-generic</code>) compares to specialized domain codecs, why closed FHIR profiles unlock extreme compression, and how the shared string pool works.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="codecs/">Read explainer</a> <a class="button small" href="../codecs/">Codec directory</a></p>
 </article>
 </div>
@@ -394,7 +394,7 @@ export async function learnPages(opts: {
 <section id="explanations">
 <h2>Design explanations</h2>
 <dl class="facts">
-<div><dt><a href="security/">Security &amp; privacy model</a></dt><dd>Threat model, why the WebAssembly sandbox (not the signature) guards against hostile bytes, honest hash-list anonymity sets, link privacy, and revocation limits.</dd></div>
+<div><dt><a href="security/">Security &amp; privacy model</a></dt><dd>Threat model, why the WebAssembly sandbox — not the signature — protects against hostile inputs, hash-list privacy guarantees, link privacy, and revocation limits.</dd></div>
 <div><dt><a href="decisions/">Design decisions &amp; open questions</a></dt><dd>Goals, non-goals, settled architectural trade-offs across transport, sandboxing, closed FHIR profiles, and post-quantum auth, plus open questions under investigation.</dd></div>
 </dl>
 </section>
@@ -422,7 +422,7 @@ export async function learnPages(opts: {
 <div class="pagehead">
 <p class="eyebrow">Walkthrough</p>
 <h1>Card anatomy: QR text to FHIR Bundle</h1>
-<p class="lede">How one scannable QR code carries a year of clinical data offline: QR text becomes raw bytes, the card names a codec (registered <code>fhir-generic</code> id 1, or a hash-addressed domain codec <code>0x00 || sha256</code>) and verifies a 2-byte check, and a zero-import WebAssembly program expands the payload into standard FHIR JSON on the reading device.</p>
+<p class="lede">Follow one scannable QR code carrying a full year of clinical data offline. The reader turns the QR text into bytes, checks a 2-byte integrity tag, loads the codec named in the header, and runs a sandboxed WebAssembly decoder to expand standard FHIR JSON — all on the device.</p>
 </div>
 
 <section id="walkthrough">
@@ -440,12 +440,12 @@ export async function learnPages(opts: {
 </ol>
 <p class="actions">
 <a class="button primary" href="../../view/${toLinkText(hero.firstBytes, "#")}">Open in Viewer</a>
-<a class="button" href="../../codecs/cycle-log/explain/">Inspect every bit (${PAGE_NAMES.explain})</a>
+<a class="button" href="../../codecs/cycle-log/explain/">See how every bit is packed</a>
 </p>
 </div>
 </div>
 <p class="prose">For pasted or messaged links (never QR codes), the same card bytes can also be written as compact base64url link text: <code>${SCHEME}b/&lt;base64url&gt;</code>. Either way, the card sits after the URL fragment <code>#</code> so the browser never sends patient data to a server.</p>
-<p class="prose">Normative specifications: <a href="../../spec/transport/">Transport</a> · <a href="../../spec/card/">Card framing</a> · <a href="../../spec/codec-abi/">Codec interface</a>.</p>
+<p class="prose">Normative specifications: <a href="../../spec/transport/">Transport</a> · <a href="../../spec/card/">Card framing</a> · <a href="../../spec/codec-abi/">Codec ABI</a>.</p>
 </section>
 
 ${archSections}`;
@@ -490,12 +490,12 @@ ${archSections}`;
   const trustBody = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">Learn</a></li><li aria-current="page">Trust &amp; verification</li></ol></nav>
 <div class="pagehead">
 <p class="eyebrow">Walkthrough</p>
-<h1>Trust, post-quantum auth &amp; algorithm agility</h1>
-<p class="lede">Cards are unsigned by default for patient-shared records. When an issuer vouches for a card, the algorithm-agile authentication wrapper supports post-quantum <code>ML-DSA-65</code> (hash-listed QR cards and inline links/files) alongside classical transitional <code>ES384</code> (<code>alg_id = 4</code>) for offline-verifiable QR codes today. Readers always verify authentication <em>before</em> running any codec, never hide a failure, and refuse outright only damaged, reserved, or unsafe bytes.</p>
+<h1>Trust, signatures &amp; post-quantum verification</h1>
+<p class="lede">Cards are unsigned by default for patient-shared records, and issuers can add post-quantum <code>ML-DSA-65</code> or classical <code>ES384</code> signatures whenever clinical provenance matters. Readers always check signatures before running any codec, surface any failure in a loud alert, and refuse damaged or unsafe cards outright.</p>
 </div>
 
 <section id="auth-patterns">
-<h2>Authentication patterns &amp; algorithm agility</h2>
+<h2>Four authentication patterns</h2>
 <p class="prose">A FIPS 204 <code>ML-DSA-65</code> signature is 3,309 bytes — larger than the 2,879-byte maximum of a single Version 40-L QR code. Rather than forcing one trade-off on every transport, the signed-card envelope (<code>0x80 0x00 0x02</code>) carries a <code>1-byte alg_id</code> and <code>sig_len</code>:</p>
 <div class="tablewrap stacks" tabindex="0" role="region" aria-label="Trust and signature algorithm patterns">
 <table>
@@ -503,19 +503,19 @@ ${archSections}`;
 <tbody>
 <tr><th scope="row">Unsigned</th><td data-label="Wrapper">None (<code>2 B</code> SHA-256 check)</td><td data-label="Overhead"><code>+0 B</code></td><td data-label="Quantum status">No issuer signature</td><td data-label="Transport">Any QR or link; patient-held default.</td></tr>
 <tr><th scope="row">Hash-listed (<code>ML-DSA-65</code>)</th><td data-label="Wrapper"><code>0x80 0x00 0x01</code></td><td data-label="Overhead"><code>~+41 B</code></td><td data-label="Quantum status"><span class="treat treat-pos">Post-quantum</span></td><td data-label="Transport">Fits in QR (+1 version); k-anonymous 4-hex bucket lookup + instant revocation.</td></tr>
-<tr><th scope="row">Inline signed QR (<code>ES384</code>)</th><td data-label="Wrapper"><code>0x80 0x00 0x02</code>, <code>alg_id = 4</code></td><td data-label="Overhead"><code>~+134 B</code> (96 B <code>r || s</code>)</td><td data-label="Quantum status"><span class="treat treat-caut">Classical transitional</span></td><td data-label="Transport">Fits inline in QR today; air-gapped offline verify via native WebCrypto; not revocable.</td></tr>
-<tr><th scope="row">Inline signed link / file (<code>ML-DSA-65</code>)</th><td data-label="Wrapper"><code>0x80 0x00 0x02</code>, <code>alg_id = 1</code></td><td data-label="Overhead"><code>~+3,347 B</code> (3,309 B sig)</td><td data-label="Quantum status"><span class="treat treat-pos">Post-quantum</span></td><td data-label="Transport">Air-gapped offline PQ verify for <code>shc2:/b/</code> links, <code>.shc2</code> files, and bound linked records.</td></tr>
+<tr><th scope="row">Inline signed QR (<code>ES384</code>)</th><td data-label="Wrapper"><code>0x80 0x00 0x02</code>, <code>alg_id = 4</code></td><td data-label="Overhead"><code>~+134 B</code> (96 B <code>r || s</code>)</td><td data-label="Quantum status"><span class="treat treat-caut">Classical (not quantum-safe)</span></td><td data-label="Transport">Fits inline in QR today; air-gapped offline verify via native WebCrypto; not revocable.</td></tr>
+<tr><th scope="row">Inline signed link / file (<code>ML-DSA-65</code>)</th><td data-label="Wrapper"><code>0x80 0x00 0x02</code>, <code>alg_id = 1</code></td><td data-label="Overhead"><code>~+3,347 B</code> (3,309 B sig)</td><td data-label="Quantum status"><span class="treat treat-pos">Post-quantum</span></td><td data-label="Transport">Air-gapped offline PQ verify for <code>shc2:/b/</code> links, <code>.shc2</code> files, and linked records.</td></tr>
 </tbody>
 </table>
 </div>
-<aside class="notice" aria-label="Why ES384 is labeled classical transitional">
-<p><b>Why <code>ES384</code> is explicitly labeled classical transitional:</b> ECDSA P-384 / SHA-384 (<code>alg_id = 4</code>) provides offline QR issuer signatures today with native WebCrypto and zero extra WASM verifier, while proving live <code>alg_id</code> agility until compact NIST post-quantum signatures (<code>alg_id 5+</code>) can slot into the exact same QR envelope. Because <code>ES384</code> is <em>not</em> quantum-resistant, readers surface it as classical transitional — and post-quantum-only readers can restrict <code>allowedAlgs</code> (e.g., <code>[AUTH_ALG.ML_DSA_65]</code>) so classical signatures fall into caution state #7 (<em>"Signed, but the signature could not be checked."</em>).</p>
+<aside class="notice" aria-label="Why ES384 is labeled classical (not quantum-safe)">
+<p><b>Why <code>ES384</code> is labeled classical (not quantum-safe):</b> ECDSA P-384 (<code>alg_id = 4</code>) gives issuers offline QR signatures today using built-in browser WebCrypto with no extra WASM verifier. It also proves algorithm agility in practice until compact post-quantum signatures can slot into the same QR envelope. Because <code>ES384</code> is not quantum-resistant, readers flag it clearly — and post-quantum-only readers can restrict <code>allowedAlgs</code> so classical signatures fall into caution state #7 (<em>"Signed, but the signature could not be checked."</em>).</p>
 </aside>
 </section>
 
 <section id="live-demos">
 <h2>Try live trust states in the Viewer</h2>
-<p class="prose">Every card below is built with this site's demonstration mixed JWKS (<a href="../../.well-known/jwks.json"><code>.well-known/jwks.json</code></a>) publishing both a FIPS 204 <code>ML-DSA-65</code> key (<code>kty: "AKP"</code>) and an <code>ES384</code> P-384 key (<code>kty: "EC"</code>), verified in your browser via native WebCrypto or the pinned 14 KB <a href="../../verify/ml-dsa-65.wasm"><code>ml-dsa-65.wasm</code></a> verifier. Click both valid cards and deliberately broken cards to see check-then-show, loud failures, and outright refusals live.</p>
+<p class="prose">Every card below uses this site’s demonstration issuer keys (<a href="../../.well-known/jwks.json"><code>.well-known/jwks.json</code></a>) — both an <code>ML-DSA-65</code> post-quantum key and an <code>ES384</code> key — verified locally in your browser via WebCrypto or the built-in <a href="../../verify/ml-dsa-65.wasm"><code>ml-dsa-65.wasm</code></a> verifier. Open both valid and deliberately broken cards to see how the Viewer handles verified records, loud warnings, and outright refusals.</p>
 
 <h3>Valid &amp; unsigned cards</h3>
 <div class="card-grid">
@@ -530,14 +530,14 @@ ${hashListedCard ? `<article class="card-tile card-pos">
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../../view/${hashListedCard.viewerHash}">Open hash-listed card</a></p>
 </article>` : ""}
 ${es384QrCard ? `<article class="card-tile card-pos">
-<h3>Inline signed QR (<code>ES384</code>) <span class="treat treat-caut">Offline QR · Classical transitional</span></h3>
+<h3>Inline signed QR (<code>ES384</code>) <span class="treat treat-caut">Offline QR · Classical</span></h3>
 <p>${esc(es384QrCard.title)} (${num.format(es384QrCard.cardBytes)} B${es384QrCard.qrL != null ? `, Version ${es384QrCard.qrL}-L` : ""}). Carries an inline 96-byte <code>ES384</code> (<code>alg_id = 4</code>) signature directly inside one scannable QR code — verified offline via WebCrypto before decode.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../../view/${es384QrCard.viewerHash}">Open ES384 signed QR card</a></p>
 </article>` : ""}
 ${boundLinkedCard ? `<article class="card-tile card-pos">
-<h3>Summary with bound linked record <span class="treat treat-pos">Positive · PQ</span></h3>
-<p>Elena Martinez IPS offline summary (${num.format(boundLinkedCard.cardBytes)} B) whose embedded link decrypts a signed <code>application/shc2</code> longitudinal record bound via <code>binds_sha256</code>.</p>
-<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../../view/${boundLinkedCard.viewerHash}">Open bound linked card</a></p>
+<h3>Summary with linked record <span class="treat treat-pos">Positive · PQ</span></h3>
+<p>Elena Martinez’s offline emergency summary (${num.format(boundLinkedCard.cardBytes)} B) with a linked record that decrypts her full signed chart and proves it matches this QR card.</p>
+<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../../view/${boundLinkedCard.viewerHash}">Open linked card</a></p>
 </article>` : ""}
 ${signedCard ? `<article class="card-tile card-pos">
 <h3>Signed card (link text) <span class="treat treat-pos">Positive · PQ</span></h3>
@@ -546,7 +546,7 @@ ${signedCard ? `<article class="card-tile card-pos">
 </article>` : ""}
 ${hashListedLinkCard ? `<article class="card-tile card-pos">
 <h3>Hash-listed link-only card <span class="treat treat-pos">Positive · PQ</span></h3>
-<p>Zero inline PHI (${num.format(hashListedLinkCard.cardBytes)} B). Issuer's signed hash list vouches for the embedded link URL and key <em>before</em> any HTTP fetch occurs.</p>
+<p>Contains no clinical data in the QR itself (${num.format(hashListedLinkCard.cardBytes)} B). The issuer’s signed hash list vouches for the linked record URL and decryption key <em>before</em> your browser makes any network request.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../../view/${hashListedLinkCard.viewerHash}">Open link-only card</a></p>
 </article>` : ""}
 </div>
@@ -559,13 +559,13 @@ ${tamperedSignedHash ? `<article class="card-tile card-loud">
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small" href="../../view/${tamperedSignedHash}">Test tampered signature</a></p>
 </article>` : ""}
 <article class="card-tile card-loud">
-<h3>Unlisted hash-listed card <span class="treat treat-loud">Loud failure</span></h3>
+<h3>Card missing from issuer’s hash list <span class="treat treat-loud">Loud failure</span></h3>
 <p>Wraps a real <code>${esc(unlistedExt.name)}</code> card (${num.format(unlistedHashCard.cardBytes)} B) naming <code>${DEMO_ISSUER}</code> with a salt never published in its hash lists. Triggers the non-dismissible banner: <em>"Issuer ${DEMO_ISSUER} does not list this card"</em>.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small" href="../../view/${unlistedHashCard.viewerHash}">Test unlisted card</a></p>
 </article>
 <article class="card-tile card-loud">
 <h3>Truncated card (bad 2-byte check) <span class="treat treat-loud">Outright refusal</span></h3>
-<p>Drops the last 3 digits from a valid QR card. Fails the 2-byte SHA-256 check in Step 2: the reader refuses outright and decodes nothing.</p>
+<p>Drops the last 3 digits from a valid QR card. Fails the 2-byte integrity check: the reader refuses outright and decodes nothing.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small" href="../../view/${truncatedDigitsHash}">Test outright refusal</a></p>
 </article>
 </div>
@@ -573,7 +573,7 @@ ${tamperedSignedHash ? `<article class="card-tile card-loud">
 
 <section id="trust-states">
 <h2>Complete reader trust states</h2>
-<p class="prose">Per <a href="../../spec/reader/"><code>spec/reader.md</code></a>, the word <b>"verified"</b> appears in the UI only in positive states where every cryptographic and binding check passed. Whenever a card is in a <b>Loud</b> state, the reader MUST show a non-dismissible alert banner, style the record as untrusted, suppress all positive trust wording, and require an explicit warned click before fetching any embedded link.</p>
+<p class="prose">Per <a href="../../spec/reader/"><code>spec/reader.md</code></a>, every structurally valid card is still shown to the user — even when signature checks fail — so clinicians are never locked out of urgent data, while broken or corrupted bytes are refused outright before this table applies. The word <b>"verified"</b> appears in the UI only in positive states where every cryptographic and binding check passed; whenever a card is in a <b>Loud</b> state, the reader MUST show a non-dismissible alert banner, style the record as untrusted, suppress all positive trust wording, and require an explicit warned click before fetching any linked record.</p>
 <div class="tablewrap stacks" tabindex="0" role="region" aria-label="Complete reader trust states table">
 <table>
 <thead><tr><th class="n">#</th><th>Situation</th><th>Shown?</th><th>Treatment</th><th>Required label wording</th></tr></thead>
@@ -595,17 +595,17 @@ ${d2Rows.map(([n, sit, shown, cls, treat, label]) => `<tr>
 <ol class="dense prose">
 <li><b>Transport decode:</b> convert QR digits or <code>shc2:/b/</code> base64url into raw card bytes. Malformed text is refused outright.</li>
 <li><b>Integrity check &amp; wrapper framing:</b> verify the trailing 2-byte SHA-256 check, dispatch any <code>0x80 0x00</code> authentication wrapper, and parse the inner card body. Bad checks or reserved tags are refused outright.</li>
-<li><b>Cryptographic &amp; online authentication (before any codec runs):</b> verify hash-list buckets, inline signatures (<code>ML-DSA-65</code> post-quantum or <code>ES384</code> classical transitional, subject to the reader's <code>allowedAlgs</code> policy), and linked-record <code>binds_sha256</code> commitments. Failures record a loud untrusted state without hiding what the card claims.</li>
+<li><b>Cryptographic &amp; online authentication (before any codec runs):</b> verify hash-list buckets, inline signatures (<code>ML-DSA-65</code> post-quantum or <code>ES384</code> classical (not quantum-safe), subject to the reader's <code>allowedAlgs</code> policy), and linked-record <code>binds_sha256</code> commitments. Failures record a loud untrusted state without hiding what the card claims.</li>
 <li><b>Codec resolution, pin check &amp; static audit:</b> verify mandatory <code>registry.json</code> or 32-byte hash pin, and run <code>auditWasm</code>. Any violation is refused outright.</li>
 <li><b>Sandboxed Web Worker execution:</b> run the zero-import codec under host memory, output, and timeout limits.</li>
-<li><b>Display with exact trust label:</b> show the decoded FHIR record strictly under the state determined in Step 3, with any derived clinical guidance clearly labelled as derived.</li>
+<li><b>Display with exact trust label:</b> show the decoded FHIR record strictly under the state determined in Step 3, with any derived clinical guidance clearly labeled as derived.</li>
 </ol>
 <p class="prose">Read more: <a href="../../spec/reader/">Reader behavior spec</a> · <a href="../../spec/auth/">Issuer auth spec</a> · <a href="../../spec/linked-records/">Linked records spec</a> · <a href="../security/">Security &amp; privacy model</a> · <a href="../../build/issue/">Issuer guide</a>.</p>
 </section>`;
 
   const trust = page({
     title: "Trust & verification: SMART Health Cards Lab",
-    description: "Post-quantum ML-DSA-65 and classical transitional ES384 authentication, linked-record binding, the complete 11-state reader trust table, and live working and broken demo cards.",
+    description: "Post-quantum ML-DSA-65 and classical ES384 authentication, linked-record verification, the complete 11-state reader trust table, and live working and broken demo cards.",
     current: "learn",
     root: "../../",
     body: trustBody,
@@ -644,7 +644,7 @@ ${d2Rows.map(([n, sit, shown, cls, treat, label]) => `<tr>
 <div class="pagehead">
 <p class="eyebrow">Walkthrough</p>
 <h1>How codecs work</h1>
-<p class="lede">A codec is a tiny, zero-import WebAssembly program that turns compact binary bytes into a standard FHIR Bundle — and back. Two kinds coexist on the same platform: a universal FHIR baseline and canonical domain codecs built around closed FHIR R4 profiles.</p>
+<p class="lede">A codec is a tiny, sandboxed WebAssembly program that packs a FHIR Bundle into compact bytes for a QR code — and unpacks it back into standard FHIR on the reader. The platform supports two kinds: one universal codec for any FHIR Bundle, and specialized domain codecs tuned for specific clinical records.</p>
 </div>
 
 <section id="two-classes">
@@ -652,26 +652,26 @@ ${d2Rows.map(([n, sit, shown, cls, treat, label]) => `<tr>
 <div class="door-grid">
 <article class="door-card">
 <h3>Registered universal baseline (<code>fhir-generic</code>, id 1)</h3>
-<p>The sole registered codec in <code>registry.json</code> (1-byte reference <code>0x01</code>). Compresses <em>any</em> open FHIR Bundle (R4, R4B, R5, or R6) and/or an embedded SMART Health Link using Zstd with a trained 112 KiB multi-version FHIR dictionary and deep <code>resource:N</code> reference rewriting — typical 6×–12× compression.</p>
+<p>The only centrally registered codec (1-byte reference <code>0x01</code>). Compresses <em>any</em> FHIR Bundle (R4, R4B, R5, or R6) and optional linked record using Zstd with a trained FHIR dictionary — typically 6× to 12× smaller than plain JSON.</p>
 <p class="actions"><a class="button small" href="../../codecs/fhir-generic/">Explore fhir-generic</a> <a class="button small" href="../../compose/">Try in Compose</a></p>
 </article>
 <article class="door-card">
 <h3>Hash-addressed canonical domain codecs (${domainCount} domains)</h3>
-<p>All ${domainCount} domain codecs — <code>cycle-log</code> plus ${extraDomainCount} clinical domains — deploy without central registration via <code>0x00 || sha256(wasm)</code>. Each enforces closed FHIR R4 profiles (<a href="../../profiles/"><code>/profiles/</code></a>, mirrored 1:1 in <code>model.d.ts</code>) and packs clinical facts into a deterministic wire format (range coding, LPC+Golomb-Rice, spatial prediction, or embedded terminology packs) — achieving 40×–1,000× compression over raw FHIR JSON.</p>
+<p>All ${domainCount} domain codecs — <code>cycle-log</code> plus ${extraDomainCount} clinical specialties — deploy permissionlessly by SHA-256 hash. Each maps to closed FHIR R4 profiles (<a href="../../profiles/"><code>/profiles/</code></a>) and uses clinical-domain compression (range coding, waveform prediction, spatial tooth-arch coding, or built-in terminology tables) — shrinking records 40× to 1,000×+ compared to plain FHIR JSON.</p>
 <p class="actions"><a class="button small" href="../../codecs/">Browse all ${totalCodecs} codecs</a> <a class="button small" href="../../build/codec/">Write a codec</a></p>
 </article>
 </div>
 </section>
 
 <section id="why-closed-profiles">
-<h2>Why closed FHIR R4 profiles + compact domain encodings beat generic JSON compression</h2>
+<h2>Why specialized clinical codecs beat generic compression</h2>
 <div class="prose">
 <p>Standard FHIR JSON repeats resource scaffolding, system URIs, reference boilerplate, and code displays on every entry. General-purpose compression (DEFLATE or Zstd) can remove repeated syntax, but it still pays for every field and cannot exploit clinical domain structure — such as daily menstrual cycle patterns, 360 Hz ECG waveform autocorrelation, or 32-tooth dental arch symmetry.</p>
 <p>Canonical domain codecs keep closed FHIR R4 on both sides of the WASM boundary (<code>shc_encode</code> takes <code>{ bundle }</code> and <code>shc_decode</code> emits the identical <code>{ bundle }</code>) while following one wire rule: <b>make expected clinical content cheap, and keep everything else possible.</b></p>
 <ul class="dense">
 <li><b>Expected content uses tight domain tables &amp; models:</b> built-in SNOMED CT / LOINC vocabularies, embedded terminology packs (like 732,411 active concepts in <code>ips-full</code>), and integer-only statistical or differential coders shrink routine facts to a few bits.</li>
 <li><b>Unexpected content uses open FHIR escapes:</b> free-text notes, non-built-in <code>CodeableConcept</code> codings, and custom series remain expressible without dropping facts or inventing synthetic URIs.</li>
-<li><b>Shared <code>shc2-codec-kit::strpool</code>:</b> all ${domainCount} domain codecs share one byte-aligned <code>\\0</code>-delimited string pool supporting raw UTF-8, static canonical Huffman, and deterministic preset-dictionary RFC 1951 raw DEFLATE (<a href="../../spec/codec-kit/"><code>spec/codec-kit.md</code></a>), compressing names, displays, and embedded link URLs/labels in one pass while keeping high-entropy 32-byte link keys out of the pool.</li>
+<li><b>Shared string pool (<code>strpool</code>):</b> all ${domainCount} domain codecs share one string pool (<a href="../../spec/codec-kit/"><code>spec/codec-kit.md</code></a>) that compresses patient names, code displays, and linked-record labels together in one pass — automatically choosing raw UTF-8, Huffman, or DEFLATE while leaving random 32-byte decryption keys uncompressed.</li>
 </ul>
 </div>
 </section>

@@ -1,5 +1,5 @@
 {
-  "note": "Experimental codec registry. fhir-generic (id 1) is the sole registered codec: the universal multi-FHIR-version Zstd+dictionary baseline with embedded link support. All domain codecs (including cycle-log) are hash-addressed directly by 0x00 || sha256(wasm). Nothing here has been shared for production use; ids may still change.",
+  "note": "Experimental codec registry. fhir-generic (ID 1) is the sole registered baseline codec for any FHIR Bundle. All 14 specialty domain codecs (including cycle-log) are hash-addressed by their module SHA-256; IDs are experimental and may still change.",
   "codecs": [
     {
       "id": 1,
@@ -7,7 +7,7 @@
       "module": "codecs/fhir-generic/fhir-generic.wasm",
       "format": "codecs/fhir-generic/FORMAT.md",
       "canonical": false,
-      "summary": "Universal FHIR-version-agnostic (R4/R4B/R5/R6) baseline codec using Zstd with a trained 112 KiB multi-version FHIR dictionary, default deep resource:N reference rewriting (with preserveIds opt-out), and native embedded SMART Health Link support.",
+      "summary": "Universal codec for any FHIR R4, R4B, R5, or R6 Bundle. Packs bundles using Zstd with a trained FHIR dictionary, shortens internal references, and supports embedded SMART Health Links.",
       "sha256": "960c3fa2bb55bc3aed5c823a82d8c5dc2608bf87fe6769b1a90a709535cb321c"
     }
   ]

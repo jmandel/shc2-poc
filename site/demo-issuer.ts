@@ -331,7 +331,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       shlTargets.push({
         id: "ips-polypharmacy-full",
         title: `Full Longitudinal EHR IPS — Elena Martinez (${elenaFullResources} resources, ${elenaFullKb} KB FHIR)`,
-        subtitle: "AES-256-GCM encrypted ML-DSA-65 signed card (application/shc2, fhir-generic Zstd-19) · 3-year labs, Echo/ECG/CXR reports, full med & vaccine history, blood group & CarePlan",
+        subtitle: "Encrypted, ML-DSA-65 signed linked record — 3-year labs, Echo/ECG/CXR reports, full medication & vaccine history, blood group, and CarePlan.",
         url: shlUrl,
         key: b64uEncode(shlKey),
         flag: "U",
@@ -366,12 +366,12 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       shlTargets.push({
         id: "ips-mikko-eu-full",
         title: `Full Verbatim EU/UV IPS — Mikko Virtanen (${mikkoResources} resources, ${mikkoKb} KB FHIR)`,
-        subtitle: "AES-256-GCM encrypted ML-DSA-65 signed card (application/shc2, fhir-generic Zstd-19) · 100% verbatim original Bundle/4 including 195 KB portrait photo, 309 KB narratives, all 11 clinical notes, numeric lab reference ranges & all coding translations",
+        subtitle: "Encrypted, ML-DSA-65 signed linked record — verbatim original EU Patient Summary with portrait photo, clinical narratives, all 11 notes, lab reference ranges, and coding translations.",
         url: shlUrl,
         key: b64uEncode(shlKey),
         flag: "U",
         exp: 1924905600,
-        label: "Full Verbatim EU/UV IPS · Portrait Photo, All 11 Notes, 8x Translations & Ref Ranges",
+        label: "Complete EU Patient Summary (with photo, clinical notes & lab ranges)",
         remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
         remoteCodecName: "fhir-generic",
       });
@@ -394,7 +394,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       shlTargets.push({
         id: "cgm-14d-libre",
         title: "Full 14-Day FreeStyle Libre CGM (2.32 MB, 4,019 readings)",
-        subtitle: "AES-256-GCM encrypted ML-DSA-65 signed card (application/shc2, cgm-agp codec)",
+        subtitle: "Encrypted, ML-DSA-65 signed linked record (cgm-agp codec).",
         url: shlUrl,
         key: b64uEncode(shlKey),
         flag: "U",
@@ -422,7 +422,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       shlTargets.push({
         id: "pgx-full-report",
         title: "14-Gene High-Risk PGx Full Report (16 CPIC Alerts)",
-        subtitle: "AES-256-GCM encrypted ML-DSA-65 signed card (application/shc2, pgx-cpic codec)",
+        subtitle: "Encrypted, ML-DSA-65 signed linked record (pgx-cpic codec).",
         url: shlUrl,
         key: b64uEncode(shlKey),
         flag: "U",
@@ -450,7 +450,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       shlTargets.push({
         id: "ips-ed-trauma",
         title: "ED Trauma Transfer IPS (21.3 KB FHIR)",
-        subtitle: "AES-256-GCM encrypted ML-DSA-65 signed card (application/shc2, ips-full codec)",
+        subtitle: "Encrypted, ML-DSA-65 signed linked record (ips-full codec).",
         url: shlUrl,
         key: b64uEncode(shlKey),
         flag: "U",
@@ -494,34 +494,34 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       });
     };
 
-    // 3a. Signed QR · ES384 (offline classical transitional)
+    // 3a. Signed QR · ES384 (offline classical, not quantum-safe)
     pushCanonicalSpotlight({
       sampleKey: "ips-full/us-polypharmacy-ips",
       kind: "signed",
-      modeBadge: "Signed QR · ES384 (transitional)",
-      title: "US Polypharmacy IPS — Signed Offline QR (ES384)",
-      subtitle: (s) =>
-        `Elena Martinez's complex IPS snapshot in ${s.cardBytes} B${s.qrL != null ? ` (Version ${s.qrL}-L)` : ""} with an inline 96 B ECDSA P-384 / SHA-384 signature (alg_id = 4). Verifies offline in one QR code today; classical transitional (not quantum-resistant).`,
+      modeBadge: "Signed QR · ES384",
+      title: "US Polypharmacy IPS — Offline Signed QR",
+      subtitle: () =>
+        "Elena Martinez's patient summary with an inline ECDSA P-384 signature that verifies completely offline in one QR code. Uses classical cryptography (not quantum-safe).",
     });
 
     // 3b. Hash-listed QR · ML-DSA-65 (post-quantum, no SHL)
     pushCanonicalSpotlight({
       sampleKey: "ips-full/epatient-dave",
       kind: "hash-listed",
-      modeBadge: "Hash-listed card · ML-DSA-65",
-      title: "ePatient Dave Real-World IPS (Hash-Listed)",
-      subtitle: (s) =>
-        `37 conditions, 13 medications, and 54 FHIR entries in ${s.cardBytes} B${s.qrL != null ? ` (Version ${s.qrL}-L)` : ""}, verified against the issuer's ML-DSA-65-signed 4-hex prefix hash list (.well-known/shc2-hashes/) with built-in revocation and no link server.`,
+      modeBadge: "Hash-listed QR · ML-DSA-65",
+      title: "ePatient Dave Real-World IPS",
+      subtitle: () =>
+        "37 conditions, 13 medications, and 54 FHIR entries checked against the issuer's post-quantum signed hash list. Supports instant revocation without needing a separate link server.",
     });
 
     // 3c. Unsigned offline summary + bound ML-DSA-65 SHL
     pushCanonicalSpotlight({
       sampleKey: "ips-full/hybrid-ips-with-shlink",
       kind: "linked",
-      modeBadge: "Summary with bound linked record",
-      title: "IPS Offline Summary → Full Longitudinal EHR Record",
-      subtitle: (s) =>
-        `Opens Elena Martinez's clinical IPS snapshot offline in ${s.cardBytes} B${s.qrL != null ? ` (Version ${s.qrL}-L)` : ""} with zero QR auth overhead; its embedded link fetches the full ${elenaFullResources}-resource (${elenaFullKb} KB) longitudinal EHR record as an ML-DSA-65 signed card bound to this card's exact bytes.`,
+      modeBadge: "Summary + bound linked record",
+      title: "IPS Offline Summary → Full Longitudinal EHR",
+      subtitle: () =>
+        `Opens Elena Martinez's clinical summary offline with zero QR signature overhead. Its embedded link fetches the full ${elenaFullResources}-resource (${elenaFullKb} KB) longitudinal chart as an ML-DSA-65 signed record tied to this exact card.`,
       shlPath: "demo-shl/ips-polypharmacy-full.jwe",
     });
 
@@ -530,9 +530,9 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       sampleKey: "ips-full/mikko-virtanen-eu-ips",
       kind: "hash-listed-link",
       modeBadge: "Hash-listed summary + bound link",
-      title: "EU/UV IPS Stress Test (Mikko Virtanen) → Full 786 KB Original",
-      subtitle: (s) =>
-        `Zero clinical entries dropped: all 10 conditions, 4 allergies, 3 active meds + 4 orders, 5 diabetes devices, 5 consents (including 2 deny provisions), 4 BPs, 20 immunizations, and 42 labs fit offline in ${s.cardBytes} B${s.qrL != null ? ` (Version ${s.qrL}-L)` : ""} — ML-DSA-65 hash-listed on the offline card and bound to the 100% verbatim ${mikkoResources}-resource (${mikkoKb} KB) original.`,
+      title: "EU Patient Summary (Mikko Virtanen) → Full 786 KB Original",
+      subtitle: () =>
+        `Carries all 10 conditions, 4 allergies, 7 medications, 5 devices, 5 consents (including 2 care restrictions), 20 immunizations, and 42 labs offline. Hash-listed on the card and tied to the verbatim ${mikkoResources}-resource (${mikkoKb} KB) original.`,
       shlPath: "demo-shl/ips-mikko-eu-full.jwe",
     });
 
@@ -540,10 +540,10 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
     pushCanonicalSpotlight({
       sampleKey: "fhir-generic/shlink-only",
       kind: "hash-listed-link",
-      modeBadge: "Hash-listed link-only card",
-      title: "Hash-Listed Link-Only Card → ED Trauma Transfer IPS",
-      subtitle: (s) =>
-        `Zero inline PHI in ${s.cardBytes} B${s.qrL != null ? ` (Version ${s.qrL}-L)` : ""}, decoded by fhir-generic. The issuer's ML-DSA-65-signed hash list vouches for the link URL and key before any fetch; the link delivers a signed application/shc2 card bound to this card.`,
+      modeBadge: "Hash-listed link-only QR",
+      title: "Link-Only Card → ED Trauma Transfer IPS",
+      subtitle: () =>
+        "Carries no health data inside the QR code itself. The issuer's post-quantum hash list vouches for the link before any fetch, which then opens a signed, card-bound trauma transfer summary.",
       shlPath: "demo-shl/ips-ed-trauma.jwe",
     });
 
@@ -561,9 +561,9 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         id: "ips-full/oncology-traveler-mldsa",
         sampleKey: "ips-full/oncology-traveler",
         kind: "signed",
-        modeBadge: "Signed card (link text)",
-        title: "Oncology Traveler IPS — Offline Inline ML-DSA-65 Signature",
-        subtitle: "3,309 B FIPS 204 ML-DSA-65 signature carried directly inside shc2:/b/ link text. Checked offline via WebCrypto or the 14 KB ml-dsa-65.wasm verifier before codec decode.",
+        modeBadge: "Signed link · ML-DSA-65",
+        title: "Oncology Traveler IPS — Inline Post-Quantum Signature",
+        subtitle: "Carries a full 3,309-byte ML-DSA-65 post-quantum signature directly in a shareable link (too large for a QR code). Verifies completely offline in your browser before the record is decoded.",
         codecName: "ips-full",
         cardBytes: signedBytes.length,
         qrL: null,

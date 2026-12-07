@@ -276,9 +276,9 @@ function renderDynamicRegions(): void {
   const jsonSummary = document.getElementById("json-summary")!;
   const jsonEditor = document.getElementById("json-editor") as HTMLTextAreaElement;
   jsonSummary.textContent = dom
-    ? `Inspect or edit ${dom.codecName} model JSON (live WASM shc_encode)`
+    ? `Inspect or edit ${dom.codecName} JSON`
     : "Inspect or edit FHIR Bundle JSON";
-  jsonEditor.setAttribute("aria-label", dom ? `${dom.codecName} model JSON` : "FHIR Bundle JSON");
+  jsonEditor.setAttribute("aria-label", dom ? `${dom.codecName} JSON` : "FHIR Bundle JSON");
 
   const jsonErrEl = document.getElementById("json-error")!;
   jsonErrEl.textContent = state.jsonError ?? "";
@@ -300,7 +300,7 @@ function renderDynamicRegions(): void {
   });
 
   document.getElementById("shl-mode-tag")!.textContent =
-    linkMode === "off" ? "All 15 Codecs" : state.bindLocalShl ? "Bound in Browser" : "Static Demo Link";
+    linkMode === "off" ? "Optional" : state.bindLocalShl ? "Bound in browser" : "Static demo link";
   document.getElementById("shl-fields")!.hidden = linkMode === "off";
   document.getElementById("shl-off-note")!.hidden = linkMode !== "off";
 
@@ -504,7 +504,7 @@ function bindEvents(): void {
           if (!state.shlLabelCustomized) shlLabelInput.value = state.shlLabel;
           void recompute();
         } catch (err) {
-          state.jsonError = `fromBundle projection failed: ${(err as Error).message}`;
+          state.jsonError = `Could not convert FHIR Bundle: ${(err as Error).message}`;
           renderDynamicRegions();
         }
       }
@@ -589,7 +589,7 @@ function bindEvents(): void {
       if (state.output?.bucket) state.output.bucket.publishedLocal = false;
       if (state.output?.linkedRecord) state.output.linkedRecord.publishedLocal = false;
       state.clearMessage =
-        cleared > 0 ? `Cleared ${cleared} local demo ${cleared === 1 ? "entry" : "entries"}.` : "Already empty.";
+        cleared > 0 ? `Cleared ${cleared} ${cleared === 1 ? "entry" : "entries"}.` : "Already empty.";
       renderDynamicRegions();
       return;
     }
@@ -611,9 +611,9 @@ function bindEvents(): void {
     if (el.closest("#copy-link-btn") && state.output) {
       try {
         await navigator.clipboard.writeText(state.output.linkText);
-        flashCopyFeedback("Copied shc2:/b/ link to clipboard!");
+        flashCopyFeedback("Copied shareable link to clipboard.");
       } catch {
-        flashCopyFeedback("Clipboard unavailable — copy the Viewer button link.");
+        flashCopyFeedback("Clipboard unavailable — copy the Open in Viewer link instead.");
       }
       return;
     }
@@ -621,7 +621,7 @@ function bindEvents(): void {
     if (el.closest("#copy-digits-btn") && state.output && !state.output.isLinkOnly) {
       try {
         await navigator.clipboard.writeText(`${SCHEME}${state.output.digits}`);
-        flashCopyFeedback("Copied shc2:/ digits to clipboard!");
+        flashCopyFeedback("Copied QR payload to clipboard.");
       } catch {
         flashCopyFeedback("Clipboard unavailable.");
       }
@@ -666,13 +666,13 @@ async function hydratePendingExternalSample(): Promise<void> {
     if (parsed?.shlink?.url) {
       applyEmbeddedShlinkToState(state, parsed.shlink);
     }
-    state.handoffBanner = `Loaded from Viewer: ${req.title || req.sample} (${req.codec}) — ready to edit, thin with fitToBudget, attach a link, or sign.`;
+    state.handoffBanner = `Loaded from Viewer: ${req.title || req.sample} (${req.codec}) — ready to edit, trim to fit a QR code, link a record, or sign.`;
     syncJsonEditor();
     resetBudgetState(false);
     await recompute();
   } catch {
     if (findDomainPreset(state.presetId)?.codecName !== req.codec) return;
-    state.handoffBanner = `Opened ${dom.codecName} preset (${dom.sampleName}) from Viewer — edit model JSON, attach a linked record, or sign live in browser.`;
+    state.handoffBanner = `Opened ${dom.codecName} (${dom.sampleName}) from Viewer — edit the JSON, attach a linked record, or sign locally.`;
     renderDynamicRegions();
   }
 }

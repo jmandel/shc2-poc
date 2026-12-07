@@ -9,7 +9,6 @@ import {
   GENERIC_PRESETS,
   SHL_TARGETS,
 } from "./generated/presets.ts";
-import { BIND_TO_CARD, ENVELOPE_HASH_LISTED, ENVELOPE_SIGNED } from "../../src/card.ts";
 import { qrToSvg } from "../../src/qr.ts";
 import { qrVersionForBytes } from "../../src/transport.ts";
 import { esc } from "../../site/shared/html.ts";
@@ -46,7 +45,7 @@ export function fmtHexByte(b: number): string {
 }
 
 export function fmtQrVer(v: number | null): string {
-  return v !== null ? `V${v}-L` : ">V40";
+  return v !== null ? `Version ${v}-L` : ">Version 40";
 }
 
 /* ---------- Static Shell & Select Options ---------- */
@@ -56,7 +55,7 @@ export function renderPresetOptionsHtml(selectedPresetId: string): string {
     (p) =>
       `<option value="${esc(p.id)}"${selectedPresetId === p.id ? " selected" : ""}>${esc(p.name)} — ${esc(p.title)}</option>`,
   ).join("");
-  const customOpt = `<option value="${CUSTOM_ID}"${selectedPresetId === CUSTOM_ID ? " selected" : ""}>Custom FHIR R4–R6 JSON (paste any Bundle)</option>`;
+  const customOpt = `<option value="${CUSTOM_ID}"${selectedPresetId === CUSTOM_ID ? " selected" : ""}>Custom FHIR Bundle (paste R4–R6 JSON)</option>`;
 
   const hashAddressedOpts = DOMAIN_PRESETS.map(
     (d) =>
@@ -64,8 +63,8 @@ export function renderPresetOptionsHtml(selectedPresetId: string): string {
   ).join("");
 
   return (
-    `<optgroup label="Baseline codec (fhir-generic — R4–R6)">${genericOpts}${customOpt}</optgroup>` +
-    `<optgroup label="Hash-addressed codecs">${hashAddressedOpts}</optgroup>`
+    `<optgroup label="General FHIR (fhir-generic · R4–R6)">${genericOpts}${customOpt}</optgroup>` +
+    `<optgroup label="Specialty codecs (hash-addressed)">${hashAddressedOpts}</optgroup>`
   );
 }
 
@@ -78,28 +77,25 @@ export function renderShlTargetOptionsHtml(selectedTargetId: string): string {
 
 export function renderShellHtml(state: ComposerState): string {
   const { hashListBytes, signedEs384Bytes, signedBytes } = computeWrapperOverheads();
-  const hashTagHex = fmtHexByte(ENVELOPE_HASH_LISTED);
-  const signedTagHex = fmtHexByte(ENVELOPE_SIGNED);
-  const bindTagHex = fmtHexByte(BIND_TO_CARD);
 
   return `<div class="pagehead">
   <h1 tabindex="-1">Card Composer</h1>
-  <p class="lede">Zero-server interactive SMART Health Cards Lab composer. Pick any of the 15 codecs (<code>fhir-generic</code> or all ${DOMAIN_CODEC_COUNT} hash-addressed domain codecs)—or paste your own FHIR R4–R6 Bundle—edit JSON live in your browser, fit over-budget cards to a target QR version with <code>fitToBudget</code>, attach an embedded SMART Health Link to a card-bound full record, and sign with FIPS 204 <code>ML-DSA-65</code> or transitional <code>ES384</code>.</p>
+  <p class="lede">Build, trim, link, and sign a SMART Health Card right in your browser — nothing leaves your device. Start with a sample record or paste any FHIR R4–R6 Bundle, fit it to a target QR size, optionally link a full online record, and sign with <code>ML-DSA-65</code> or <code>ES384</code>.</p>
 </div>
 
 <div class="compose-grid">
   <div class="compose-controls">
-    <!-- Card 1: Payload & Codec -->
+    <!-- Card 1: Record & Codec -->
     <section class="control-card" aria-labelledby="step1-h">
       <div class="control-card-head">
-        <h2 id="step1-h"><span class="step-num">1</span>Payload &amp; Codec</h2>
+        <h2 id="step1-h"><span class="step-num">1</span>Record &amp; Codec</h2>
         <span id="compression-tag"></span>
       </div>
       <div id="handoff-banner" class="handoff-banner" hidden></div>
-      <label class="field-label" for="preset-select">Preset or custom FHIR Bundle</label>
+      <label class="field-label" for="preset-select">Sample record or custom FHIR Bundle</label>
       <select id="preset-select">${renderPresetOptionsHtml(state.presetId)}</select>
       <p class="preset-desc" id="preset-desc"></p>
-      <p class="preset-help-note">Includes the registered baseline <code>fhir-generic</code> codec and all ${DOMAIN_CODEC_COUNT} hash-addressed domain codecs (15 codecs total, including <code>cycle-log</code>) — all supporting live in-browser encoding and embedded links.</p>
+      <p class="preset-help-note">Includes universal <code>fhir-generic</code> plus ${DOMAIN_CODEC_COUNT} specialty clinical codecs — all encode locally and support linked records.</p>
 
       <div id="from-bundle-suggest" class="from-bundle-suggest" hidden></div>
       <div id="from-bundle-receipt" class="from-bundle-receipt" hidden></div>
@@ -108,8 +104,8 @@ export function renderShellHtml(state: ComposerState): string {
         <label class="check-row" id="rewrite-toggle-wrap">
           <input type="checkbox" id="rewrite-toggle" checked>
           <span class="check-row-text">
-            <strong>Rewrite internal URLs &amp; IDs to <code>resource:#</code> (default ON)</strong>
-            <small>Unchecking sets <code>preserveIds: true</code> to keep original <code>fullUrl</code>, <code>resource.id</code>, and references.</small>
+            <strong>Shorten internal URLs and IDs (<code>resource:#</code>)</strong>
+            <small>Shrinks Bundle size without changing clinical data. Uncheck to keep original <code>fullUrl</code>, <code>resource.id</code>, and references.</small>
           </span>
         </label>
         <div class="metrics-pills" id="prepare-metrics"></div>
@@ -118,8 +114,8 @@ export function renderShellHtml(state: ComposerState): string {
       <div id="editor-controls">
         <div class="codec-busy-note" id="codec-busy-note" role="status" hidden></div>
         <div class="mode-strip" id="reset-preset-wrap" hidden>
-          <span class="note" id="reset-preset-note">Edited locally — encoding live in browser via <code>fhir-generic.wasm</code> (<code>shc_encode</code>).</span>
-          <button type="button" class="small" id="reset-preset-btn">Reset to preset</button>
+          <span class="note" id="reset-preset-note">Edited locally — encoding live with <code>fhir-generic</code>.</span>
+          <button type="button" class="small" id="reset-preset-btn">Reset to sample</button>
         </div>
         <details class="json-details" id="json-details">
           <summary id="json-summary">Inspect or edit FHIR Bundle JSON</summary>
@@ -131,61 +127,61 @@ export function renderShellHtml(state: ComposerState): string {
       </div>
     </section>
 
-    <!-- Card 1b: QR Budget (fitToBudget) -->
+    <!-- Card 1b: QR Size Budget -->
     <section class="control-card budget-panel" id="budget-panel" aria-labelledby="budget-h"></section>
 
-    <!-- Card 2: Embedded Link -->
+    <!-- Card 2: Linked Record -->
     <section class="control-card" aria-labelledby="step2-h">
       <div class="control-card-head">
-        <h2 id="step2-h"><span class="step-num">2</span>Embedded Link</h2>
-        <span class="tag" id="shl-mode-tag">SMART Health Link</span>
+        <h2 id="step2-h"><span class="step-num">2</span>Linked Record</h2>
+        <span class="tag" id="shl-mode-tag">Optional</span>
       </div>
       <div id="shl-generic-wrap">
-        <div class="seg-group" role="radiogroup" aria-label="Embedded link mode">
+        <div class="seg-group" role="radiogroup" aria-label="Linked record mode">
           <button type="button" class="seg-btn" data-link-mode="off">No link</button>
           <button type="button" class="seg-btn" data-link-mode="summary-with-link">Summary with link</button>
           <button type="button" class="seg-btn" data-link-mode="link-only">Link-only card</button>
         </div>
         <div class="shl-fields" id="shl-fields" hidden>
           <div>
-            <label class="field-label" for="shl-target-select">Linked record target (<code>application/shc2</code>)</label>
+            <label class="field-label" for="shl-target-select">Linked record</label>
             <select id="shl-target-select">${renderShlTargetOptionsHtml(state.shlTargetId)}</select>
           </div>
           <div>
-            <label class="field-label" for="shl-label-input">Link label (plain-English clinical title, max 128 bytes)</label>
+            <label class="field-label" for="shl-label-input">Link label (shown to recipients, max 128 bytes)</label>
             <input type="text" id="shl-label-input" maxlength="128" placeholder="Full Historical Health Summary">
           </div>
           <div class="shl-compare" id="shl-compare" hidden></div>
           <label class="check-row shl-bind-row" id="bind-local-shl-wrap">
             <input type="checkbox" id="bind-local-shl-toggle" checked>
             <span class="check-row-text">
-              <strong>Sign &amp; bind linked record to this card in browser (demo key)</strong>
-              <small>Signs the linked <code>application/shc2</code> card with <code>bind_kind=${bindTagHex}</code> (<code>binds_sha256</code>) over this card's exact body, encrypts it with <code>AES-256-GCM</code>, and saves it locally so the Viewer verifies binding.</small>
+              <strong>Sign &amp; bind linked record to this card (demo key)</strong>
+              <small>Cryptographically ties the encrypted full record to this card's exact contents and saves it in your browser so the Viewer can verify they match.</small>
             </span>
           </label>
           <div class="shl-status-row" id="shl-status-row"></div>
           <p class="shl-wire-note" id="shl-wire-note"></p>
         </div>
-        <p class="note" id="shl-off-note" style="margin:0;">Works across all 15 codecs: attach an encrypted <code>AES-256-GCM</code> embedded link (carrying a signed <code>application/shc2</code> full record) alongside any offline card via live WASM <code>shc_encode</code> (<strong>Summary with link</strong>), or emit a compact link-only card with zero inline health data (<strong>Link-only card</strong>).</p>
+        <p class="note" id="shl-off-note" style="margin:0;">Optional SMART Health Link (works with all 15 codecs): pair an encrypted full online record with this offline QR summary (<strong>Summary with link</strong>), or create a compact card with no inline health data (<strong>Link-only card</strong>).</p>
       </div>
     </section>
 
-    <!-- Card 3: Authentication Wrapper -->
+    <!-- Card 3: Signing & Trust -->
     <section class="control-card" aria-labelledby="step3-h">
       <div class="control-card-head">
-        <h2 id="step3-h"><span class="step-num">3</span>Authentication Wrapper</h2>
-        <span class="tag">Live Browser ML-DSA-65 &amp; ES384</span>
+        <h2 id="step3-h"><span class="step-num">3</span>Signing &amp; Trust</h2>
+        <span class="tag">Signed locally in browser</span>
       </div>
 
-      <div class="auth-radios" role="radiogroup" aria-label="Card authentication type">
+      <div class="auth-radios" role="radiogroup" aria-label="Signing option">
         <label class="auth-card" data-auth-card="unsigned">
           <input type="radio" name="auth-type" value="unsigned" checked>
           <span class="auth-card-body">
             <span class="auth-card-top">
               <span class="auth-card-title">Unsigned card</span>
-              <span class="auth-card-cost">+0 B wrapper · 2 B check</span>
+              <span class="auth-card-cost">+0 B · fits in QR</span>
             </span>
-            <p class="auth-card-desc">No issuer assertion. Carries the standard 2-byte SHA-256 truncation check.</p>
+            <p class="auth-card-desc">No issuer signature. Keeps the QR code as small as possible with a 2-byte integrity check.</p>
           </span>
         </label>
 
@@ -193,10 +189,10 @@ export function renderShellHtml(state: ComposerState): string {
           <input type="radio" name="auth-type" value="hash-listed">
           <span class="auth-card-body">
             <span class="auth-card-top">
-              <span class="auth-card-title">Hash-listed card</span>
-              <span class="auth-card-cost">+${countFmt.format(hashListBytes)} B wrapper</span>
+              <span class="auth-card-title">Hash-listed card (post-quantum)</span>
+              <span class="auth-card-cost">+${countFmt.format(hashListBytes)} B · fits in QR</span>
             </span>
-            <p class="auth-card-desc">Authentication wrapper <code>0x80 0x00 ${hashTagHex}</code>: salted card hash published in a signed <code>.well-known/shc2-hashes/&lt;4-hex&gt;.json</code> list — fits in QR with instant revocation.</p>
+            <p class="auth-card-desc">Fits in a QR code and supports instant revocation. Verifies online against the issuer's post-quantum signed hash list.</p>
           </span>
         </label>
 
@@ -204,10 +200,10 @@ export function renderShellHtml(state: ComposerState): string {
           <input type="radio" name="auth-type" value="signed-es384">
           <span class="auth-card-body">
             <span class="auth-card-top">
-              <span class="auth-card-title">Signed QR card (ES384 · transitional)</span>
-              <span class="auth-card-cost">+${countFmt.format(signedEs384Bytes)} B wrapper · fits in QR</span>
+              <span class="auth-card-title">Signed QR card (ES384)</span>
+              <span class="auth-card-cost">+${countFmt.format(signedEs384Bytes)} B · fits in QR</span>
             </span>
-            <p class="auth-card-desc">Authentication wrapper <code>0x80 0x00 ${signedTagHex}</code> (<code>alg_id 4</code>): 96-byte ECDSA P-384 signature inside the QR card. Verifies offline today; classical transitional (not quantum-resistant).</p>
+            <p class="auth-card-desc">Verifies completely offline from a scanned QR code using a 96-byte classical (not quantum-safe) signature.</p>
           </span>
         </label>
 
@@ -215,10 +211,10 @@ export function renderShellHtml(state: ComposerState): string {
           <input type="radio" name="auth-type" value="signed">
           <span class="auth-card-body">
             <span class="auth-card-top">
-              <span class="auth-card-title">Signed card (ML-DSA-65 link text)</span>
-              <span class="auth-card-cost">+${countFmt.format(signedBytes)} B wrapper</span>
+              <span class="auth-card-title">Signed card (ML-DSA-65)</span>
+              <span class="auth-card-cost">+${countFmt.format(signedBytes)} B · link / NFC only</span>
             </span>
-            <p class="auth-card-desc">Authentication wrapper <code>0x80 0x00 ${signedTagHex}</code> (<code>alg_id 1</code>): air-gapped 3,309-byte FIPS 204 <code>ML-DSA-65</code> post-quantum signature inside the card. Exceeds Version 40 QR — uses <code>shc2:/b/</code> link text and verifies offline before codec decode.</p>
+            <p class="auth-card-desc">Verifies completely offline with a 3,309-byte post-quantum signature. Too large for a QR code — share as a link or via NFC.</p>
           </span>
         </label>
       </div>
@@ -229,13 +225,13 @@ export function renderShellHtml(state: ComposerState): string {
         <label class="check-row revoke-row" id="revoke-row">
           <input type="checkbox" id="revoke-toggle">
           <span class="check-row-text">
-            <strong>Revoke this card on the hash list</strong>
-            <small>Moves the salted hash from <code>hashes[]</code> → <code>revoked[]</code> and re-signs the list <strong>without changing a single byte of the QR code</strong>.</small>
+            <strong>Revoke this card on the issuer's hash list</strong>
+            <small>Marks the card revoked and re-signs the list <strong>without changing the QR code</strong>.</small>
           </span>
         </label>
         <div class="bucket-actions" id="bucket-actions"></div>
         <details id="bucket-details">
-          <summary id="bucket-summary">Inspect signed static CDN list file</summary>
+          <summary id="bucket-summary">Inspect signed hash-list file</summary>
           <div id="bucket-content"></div>
         </details>
       </div>
@@ -261,12 +257,12 @@ export function renderDemoStorageBarHtml(
 ): string {
   const detail =
     counts.total === 0
-      ? "No local demo data stored in this browser (2 h TTL · max 8 per kind)."
-      : `Local browser demo data: ${counts.total} ${counts.total === 1 ? "entry" : "entries"} (${counts.buckets} hash ${counts.buckets === 1 ? "list" : "lists"}, ${counts.shls} linked ${counts.shls === 1 ? "record" : "records"} · 2 h TTL).`;
+      ? "No local demo data stored in this browser (clears after 2 hours)."
+      : `Saved in this browser for Viewer testing: ${counts.total} ${counts.total === 1 ? "entry" : "entries"} (${counts.buckets} hash ${counts.buckets === 1 ? "list" : "lists"}, ${counts.shls} linked ${counts.shls === 1 ? "record" : "records"} · 2 h expiry).`;
   const feedback = clearMessage ? ` ${clearMessage}` : "";
   return (
     `<span class="demo-storage-meta">${esc(detail + feedback)}</span>` +
-    `<button type="button" class="small" id="clear-demo-storage-btn"${counts.total === 0 ? " disabled" : ""}>Clear local demo data (${counts.total})</button>`
+    `<button type="button" class="small" id="clear-demo-storage-btn"${counts.total === 0 ? " disabled" : ""}>Clear demo data (${counts.total})</button>`
   );
 }
 
@@ -281,20 +277,20 @@ export function renderBudgetPanelHtml(state: ComposerState): { compact: boolean;
       compact: true,
       html:
         `<div class="budget-note-only">` +
-          `<h2 id="budget-h" class="budget-inline-h"><span class="step-num">1b</span>QR Budget (<code>fitToBudget</code>)</h2>` +
-          `<p class="budget-note-text">Link-only cards carry zero inline health data — no QR budget thinning needed.</p>` +
+          `<h2 id="budget-h" class="budget-inline-h"><span class="step-num">1b</span>QR Size Budget</h2>` +
+          `<p class="budget-note-text">Link-only cards carry no inline health data — no trimming needed.</p>` +
         `</div>`,
     };
   }
 
   if (!steps || steps.length === 0) {
-    const qrBit = out?.qrL != null ? ` (currently ${countFmt.format(out.cardBytes.length)} B · V${out.qrL}-L)` : "";
+    const qrBit = out?.qrL != null ? ` (currently ${countFmt.format(out.cardBytes.length)} B · Version ${out.qrL}-L)` : "";
     return {
       compact: true,
       html:
         `<div class="budget-note-only">` +
-          `<h2 id="budget-h" class="budget-inline-h"><span class="step-num">1b</span>QR Budget (<code>fitToBudget</code>)</h2>` +
-          `<p class="budget-note-text"><code>${esc(codecName)}</code> already fits in a compact QR${esc(qrBit)} and defines no lossy thinning steps.</p>` +
+          `<h2 id="budget-h" class="budget-inline-h"><span class="step-num">1b</span>QR Size Budget</h2>` +
+          `<p class="budget-note-text"><code>${esc(codecName)}</code> already fits in a compact QR code${esc(qrBit)} and has no trimming steps.</p>` +
         `</div>`,
     };
   }
@@ -306,16 +302,16 @@ export function renderBudgetPanelHtml(state: ComposerState): { compact: boolean;
   const displayActiveQr = hasRealShlink && out ? out.qrL : analysis?.active.qrVersion ?? null;
   let tagHtml = `<span class="tag">${steps.length} ${steps.length === 1 ? "step" : "steps"}</span>`;
   if (state.budgetBusy) {
-    tagHtml = `<span class="tag tag-raw">Evaluating…</span>`;
+    tagHtml = `<span class="tag tag-raw">Checking…</span>`;
   } else if (analysis) {
     if (analysis.appliedSteps.length > 0 && analysis.active.fits) {
-      tagHtml = `<span class="tag tag-zstd">Thinned → ${esc(fmtQrVer(displayActiveQr))}</span>`;
+      tagHtml = `<span class="tag tag-zstd">Trimmed → ${esc(fmtQrVer(displayActiveQr))}</span>`;
     } else if (analysis.appliedSteps.length > 0 && !analysis.active.fits) {
       tagHtml = `<span class="tag tag-raw">Best ${esc(fmtQrVer(displayActiveQr))}</span>`;
     } else if (analysis.targetQrVersion !== null && analysis.active.fits) {
-      tagHtml = `<span class="tag tag-zstd">Fits V${analysis.targetQrVersion}-L</span>`;
+      tagHtml = `<span class="tag tag-zstd">Fits Version ${analysis.targetQrVersion}-L</span>`;
     } else if (analysis.targetQrVersion !== null && !analysis.active.fits) {
-      tagHtml = `<span class="tag tag-raw">Exceeds V${analysis.targetQrVersion}-L</span>`;
+      tagHtml = `<span class="tag tag-raw">Exceeds Version ${analysis.targetQrVersion}-L</span>`;
     }
   } else if (out?.qrL != null && out.qrL > 25) {
     tagHtml = `<span class="tag tag-raw">Full ${esc(fmtQrVer(out.qrL))}</span>`;
@@ -341,12 +337,12 @@ export function renderBudgetPanelHtml(state: ComposerState): { compact: boolean;
   let summaryHtml = "";
   const shlinkReserveNote =
     analysis && analysis.reserveShlinkBytes > 0 && !hasRealShlink
-      ? ` · +${countFmt.format(analysis.reserveShlinkBytes)} B reserved for shlink`
+      ? ` · +${countFmt.format(analysis.reserveShlinkBytes)} B reserved for linked record`
       : "";
 
   if (state.budgetBusy) {
     summaryClass += " is-busy";
-    summaryHtml = `<p class="budget-summary-line">Running <code>fitToBudget</code> for <code>${esc(codecName)}</code>…</p>`;
+    summaryHtml = `<p class="budget-summary-line">Calculating trim steps for <code>${esc(codecName)}</code>…</p>`;
   } else if (analysis) {
     const origLabel = hasRealShlink
       ? `${countFmt.format(analysis.original.cardBytes)} B`
@@ -373,7 +369,7 @@ export function renderBudgetPanelHtml(state: ComposerState): { compact: boolean;
     if (analysis.appliedSteps.length === 0 && analysis.targetQrVersion !== null && analysis.active.fits) {
       summaryClass += " is-fits";
       summaryHtml =
-        `<p class="budget-summary-line">Already fits <strong>V${analysis.targetQrVersion}-L</strong> (${esc(activeLabel)}${esc(shlinkReserveNote)}) — no thinning needed.</p>` +
+        `<p class="budget-summary-line">Already fits <strong>Version ${analysis.targetQrVersion}-L</strong> (${esc(activeLabel)}${esc(shlinkReserveNote)}) — no trimming needed.</p>` +
         footerHtml;
     } else if (analysis.appliedSteps.length > 0 && (analysis.targetQrVersion === null || analysis.active.fits)) {
       summaryClass += " is-thinned";
@@ -382,44 +378,44 @@ export function renderBudgetPanelHtml(state: ComposerState): { compact: boolean;
           ? ` · Saved <strong>${countFmt.format(analysis.savedBytes)} B</strong>`
           : "";
       summaryHtml =
-        `<p class="budget-summary-line">Thinned <strong>${esc(origLabel)}</strong> → <strong>${esc(activeLabel)}</strong>${savedBit} (${esc(stepCountLabel + modeNote + shlinkReserveNote)})</p>` +
+        `<p class="budget-summary-line">Trimmed <strong>${esc(origLabel)}</strong> → <strong>${esc(activeLabel)}</strong>${savedBit} (${esc(stepCountLabel + modeNote + shlinkReserveNote)})</p>` +
         footerHtml;
     } else if (analysis.targetQrVersion !== null && !analysis.active.fits) {
       summaryClass += " is-exceeds";
       const headline =
         analysis.appliedSteps.length > 0
-          ? `Best achieved <strong>${esc(activeLabel)}</strong> after ${esc(stepCountLabel)} (down from ${esc(origLabel)}${esc(shlinkReserveNote)}) — still exceeds <strong>V${analysis.targetQrVersion}-L</strong>.`
-          : `Still exceeds <strong>V${analysis.targetQrVersion}-L</strong> (${esc(origLabel)}${esc(shlinkReserveNote)}) — no thinning step reduced this record further.`;
+          ? `Best size <strong>${esc(activeLabel)}</strong> after ${esc(stepCountLabel)} (down from ${esc(origLabel)}${esc(shlinkReserveNote)}) — still exceeds <strong>Version ${analysis.targetQrVersion}-L</strong>.`
+          : `Still exceeds <strong>Version ${analysis.targetQrVersion}-L</strong> (${esc(origLabel)}${esc(shlinkReserveNote)}) — no trim step reduced this record further.`;
       summaryHtml =
         `<p class="budget-summary-line">${headline}</p>` +
         footerHtml +
         `<div class="budget-exceeds-advice">` +
-          `<span>Recommend pairing with an <strong>Embedded SMART Health Link</strong> (<em>Summary with link</em> or <em>Link-only card</em>) or selecting a larger QR target.</span>` +
+          `<span>Pair with a <strong>Linked Record</strong> (<em>Summary with link</em> or <em>Link-only card</em>), or choose a larger QR size.</span>` +
           `<button type="button" class="small" id="budget-link-only-btn">Use Link-only card</button>` +
         `</div>`;
     } else {
       summaryHtml =
-        `<p class="budget-summary-line">Full record: <strong>${esc(origLabel)}</strong> — toggle any step below or pick a QR target above.</p>` +
+        `<p class="budget-summary-line">Full record: <strong>${esc(origLabel)}</strong> — pick a QR size above or toggle individual trim steps below.</p>` +
         footerHtml;
     }
   } else if (out) {
     const curLabel = `${countFmt.format(out.cardBytes.length)} B · ${fmtQrVer(out.qrL)}`;
     if (out.qrL === null || out.qrL > 25) {
       summaryClass += " is-hint";
-      summaryHtml = `<p class="budget-summary-line">Full record: <strong>${esc(curLabel)}</strong> (exceeds V25-L screen-scan target) — click <strong>V25-L</strong> above to run <code>fitToBudget</code> live, or toggle individual steps below.</p>`;
+      summaryHtml = `<p class="budget-summary-line">Full record: <strong>${esc(curLabel)}</strong> (exceeds Version 25-L phone-screen target) — pick <strong>Version 25-L</strong> above to trim automatically, or toggle individual steps below.</p>`;
     } else {
-      summaryHtml = `<p class="budget-summary-line">Full record: <strong>${esc(curLabel)}</strong> — pick a QR target above or toggle individual thinning steps below to test live.</p>`;
+      summaryHtml = `<p class="budget-summary-line">Full record: <strong>${esc(curLabel)}</strong> — pick a QR size above or toggle individual trim steps below.</p>`;
     }
   } else {
-    summaryHtml = `<p class="budget-summary-line">Pick a QR target above or toggle individual thinning steps below to evaluate <code>fitToBudget</code> live.</p>`;
+    summaryHtml = `<p class="budget-summary-line">Pick a QR size above or toggle individual trim steps below to test trimming live.</p>`;
   }
 
-  // Automatic shlink recommendation CTA when clinical data was subsetted and linkMode === "off"
+  // Automatic linked-record recommendation CTA when clinical data was trimmed and linkMode === "off"
   const shlinkCtaHtml =
     analysis?.shlinkRecommended && linkMode === "off"
-      ? `<div class="budget-shlink-cta" role="region" aria-label="Recommended SMART Health Link">` +
-          `<p class="budget-shlink-cta-text">Clinical data was subsetted to fit this QR target. Attach the full record via an embedded SMART Health Link so receivers can fetch the complete data in 1 tap.</p>` +
-          `<button type="button" class="small primary" id="budget-attach-shlink-btn">Attach full record via SMART Health Link →</button>` +
+      ? `<div class="budget-shlink-cta" role="region" aria-label="Recommended linked record">` +
+          `<p class="budget-shlink-cta-text">This card was trimmed to fit the QR code (marked <code>SUBSETTED</code>). Attach the full record as a linked record so recipients can open everything in one tap.</p>` +
+          `<button type="button" class="small primary" id="budget-attach-shlink-btn">Attach full linked record →</button>` +
         `</div>`
       : "";
 
@@ -465,15 +461,15 @@ export function renderBudgetPanelHtml(state: ComposerState): { compact: boolean;
     compact: false,
     html:
       `<div class="control-card-head">` +
-        `<h2 id="budget-h"><span class="step-num">1b</span>QR Budget (<code>fitToBudget</code>)</h2>` +
+        `<h2 id="budget-h"><span class="step-num">1b</span>QR Size Budget</h2>` +
         tagHtml +
       `</div>` +
-      `<div class="budget-targets" role="radiogroup" aria-label="Target QR version">${targetsHtml}</div>` +
+      `<div class="budget-targets" role="radiogroup" aria-label="Target QR size">${targetsHtml}</div>` +
       (state.budgetError ? `<div class="inline-error" role="alert">${esc(state.budgetError)}</div>` : "") +
       `<div class="${summaryClass}">${summaryHtml}</div>` +
       shlinkCtaHtml +
       `<details class="budget-steps-details" id="budget-steps-details"${state.budgetStepsOpen ? " open" : ""}>` +
-        `<summary>Thinning steps for <code>${esc(codecName)}</code> (${steps.length} ${steps.length === 1 ? "step" : "steps"}${esc(appliedBadgeText)})</summary>` +
+        `<summary>Trim steps for <code>${esc(codecName)}</code> (${steps.length} ${steps.length === 1 ? "step" : "steps"}${esc(appliedBadgeText)})</summary>` +
         `<div class="budget-steps">${stepRowsHtml}</div>` +
       `</details>`,
   };
@@ -492,18 +488,18 @@ export function renderCompressionTagHtml(state: ComposerState): string {
   const linkMode = effectiveLinkMode(state);
 
   if (linkMode === "link-only") {
-    return `<span class="tag tag-zstd">fhir-generic · Link-only card</span>`;
+    return `<span class="tag tag-zstd">fhir-generic · Link-only</span>`;
   }
   if (dom) {
     const liveBit =
       out?.compressionLabel === "domain-wasm"
-        ? ` · Live WASM${out.wasmEncodeMs != null ? ` (${out.wasmEncodeMs} ms)` : ""}`
+        ? ` · WASM${out.wasmEncodeMs != null ? ` (${out.wasmEncodeMs} ms)` : ""}`
         : "";
-    return `<span class="tag tag-domain">${esc(dom.codecLabel + liveBit)}</span>`;
+    return `<span class="tag tag-domain">${esc(dom.codecName + liveBit)}</span>`;
   }
   const msBit =
     out?.compressionLabel === "zstd-wasm" && out.wasmEncodeMs != null ? ` (${out.wasmEncodeMs} ms)` : "";
-  return `<span class="tag tag-zstd">fhir-generic · Live WASM Zstd-19 + 112K Dict${esc(msBit)}</span>`;
+  return `<span class="tag tag-zstd">fhir-generic · Zstd${esc(msBit)}</span>`;
 }
 
 export function renderPresetDescriptionText(state: ComposerState): string {
@@ -514,11 +510,11 @@ export function renderPresetDescriptionText(state: ComposerState): string {
 
   if (dom) {
     return state.jsonDirty || linkMode === "summary-with-link"
-      ? `Live in-browser ${dom.codecName}.wasm shc_encode (${fmtBytes(out?.origFhirBytes ?? dom.fhirBytes)} FHIR Bundle).`
+      ? `Encoding live in your browser with ${dom.codecName} (${fmtBytes(out?.origFhirBytes ?? dom.fhirBytes)} FHIR Bundle).`
       : `${dom.subtitle} (${fmtBytes(dom.fhirBytes)} FHIR Bundle · ${countFmt.format(dom.entries)} entries).`;
   }
   if (gen) return gen.subtitle;
-  return "Paste or edit any FHIR R4, R4B, R5, or R6 Bundle JSON below. Deep resource:# rewriting and live Zstd-19 + 112 KiB FHIR dictionary encoding run locally via fhir-generic.wasm (shc_encode).";
+  return "Paste or edit any FHIR R4, R4B, R5, or R6 Bundle JSON below. Internal reference shortening and Zstd compression run locally in your browser.";
 }
 
 export function renderFromBundleSuggestHtml(
@@ -530,10 +526,10 @@ export function renderFromBundleSuggestHtml(
       blocked: false,
       html:
         `<div class="from-bundle-suggest-copy">` +
-          `<p class="from-bundle-suggest-title">Detected <strong>${esc(detection.processor.igLabel)}</strong> — project to <code>${esc(detection.processor.codecName)}</code>?</p>` +
-          `<p class="from-bundle-suggest-desc">Runs <code>codecs/${esc(detection.processor.codecName)}/from-bundle.ts</code> locally to build a compact domain model and explicitly report any unmapped clinical items.</p>` +
+          `<p class="from-bundle-suggest-title">Detected <strong>${esc(detection.processor.igLabel)}</strong> — switch to the <code>${esc(detection.processor.codecName)}</code> codec?</p>` +
+          `<p class="from-bundle-suggest-desc">Converts this FHIR Bundle into a much smaller card locally and flags any clinical items that couldn't be mapped.</p>` +
         `</div>` +
-        `<button type="button" class="small primary" id="run-from-bundle-btn" data-project-codec="${esc(detection.processor.codecName)}">Project to ${esc(detection.processor.codecName)} →</button>`,
+        `<button type="button" class="small primary" id="run-from-bundle-btn" data-project-codec="${esc(detection.processor.codecName)}">Convert to ${esc(detection.processor.codecName)} →</button>`,
     };
   }
   if (detection?.kind === "blocked") {
@@ -542,8 +538,8 @@ export function renderFromBundleSuggestHtml(
       blocked: true,
       html:
         `<div class="from-bundle-suggest-copy">` +
-          `<p class="from-bundle-suggest-title">Domain projection blocked — keeping <code>fhir-generic</code></p>` +
-          `<p class="from-bundle-suggest-desc">Domain projection blocked: ${esc(detection.reason)}. Keeping <code>fhir-generic</code>, which preserves all Patient entries and subject references verbatim.</p>` +
+          `<p class="from-bundle-suggest-title">Keeping <code>fhir-generic</code></p>` +
+          `<p class="from-bundle-suggest-desc">Cannot convert to a single-patient specialty codec: ${esc(detection.reason)}. Keeping <code>fhir-generic</code>, which preserves all Patient entries and references as-is.</p>` +
         `</div>`,
     };
   }
@@ -575,20 +571,20 @@ export function renderFromBundleReceiptHtml(state: ComposerState): { hidden: boo
       : "";
   const ignoredHtml =
     ignoredCount > 0
-      ? `<details class="from-bundle-ignored"><summary>${countFmt.format(ignoredCount)} structural FHIR ${ignoredCount === 1 ? "item" : "items"} ignored (generated narratives, server meta, re-derived summaries)</summary><ul>${pr.structuralIgnored
+      ? `<details class="from-bundle-ignored"><summary>${countFmt.format(ignoredCount)} structural FHIR ${ignoredCount === 1 ? "item" : "items"} skipped (generated narratives, server metadata, derived summaries)</summary><ul>${pr.structuralIgnored
           .slice(0, 15)
           .map((ig) => `<li><code>${esc(ig.resourceType)}${ig.path ? `.${esc(ig.path)}` : ""}</code> — ${esc(ig.reason)}</li>`)
           .join("")}${ignoredCount > 15 ? `<li class="note">…and ${countFmt.format(ignoredCount - 15)} more structural items.</li>` : ""}</ul></details>`
       : "";
   const backBtn = state.projectedFromFhirJson
-    ? `<button type="button" class="small" id="back-to-fhir-btn">Back to Custom FHIR JSON</button>`
+    ? `<button type="button" class="small" id="back-to-fhir-btn">Back to custom FHIR JSON</button>`
     : "";
 
   return {
     hidden: false,
     html:
       `<div class="from-bundle-receipt-head">` +
-        `<div><strong>Projected via <code>${esc(pr.codecName)}/from-bundle.ts</code></strong> <span class="note">(${countFmt.format(pr.mappedEntries)}/${countFmt.format(pr.sourceEntries)} entries mapped)</span></div>` +
+        `<div><strong>Converted for <code>${esc(pr.codecName)}</code></strong> <span class="note">(${countFmt.format(pr.mappedEntries)}/${countFmt.format(pr.sourceEntries)} entries mapped)</span></div>` +
         backBtn +
       `</div>` +
       `<div class="from-bundle-receipt-badges">${statusPill}</div>` +
@@ -602,14 +598,14 @@ export function renderResetPresetNoteHtml(state: ComposerState): { noteHtml: str
   if (dom) {
     return {
       noteHtml: state.loadedExternalSample
-        ? `Loaded <code>${esc(state.loadedExternalSample.sample)}</code> from Viewer — encoding live in browser via <code>${esc(dom.codecName)}.wasm</code> (<code>shc_encode</code>).`
-        : `Edited locally — encoding live in browser via <code>${esc(dom.codecName)}.wasm</code> (<code>shc_encode</code>).`,
-      btnText: state.loadedExternalSample ? `Switch to ${dom.sampleName} preset` : "Reset to preset",
+        ? `Loaded <code>${esc(state.loadedExternalSample.sample)}</code> from Viewer — encoding live with <code>${esc(dom.codecName)}</code>.`
+        : `Edited locally — encoding live with <code>${esc(dom.codecName)}</code>.`,
+      btnText: state.loadedExternalSample ? `Switch to ${dom.sampleName} sample` : "Reset to sample",
     };
   }
   return {
-    noteHtml: `Edited locally — encoding live in browser via <code>fhir-generic.wasm</code> (<code>shc_encode</code> · Zstd-19 + 112K dict).`,
-    btnText: "Reset to preset",
+    noteHtml: `Edited locally — encoding live with <code>fhir-generic</code>.`,
+    btnText: "Reset to sample",
   };
 }
 
@@ -636,10 +632,10 @@ export function renderShlCompareHtml(state: ComposerState): { hidden: boolean; h
   if (linkMode === "off" || !out) return { hidden: true, html: "" };
 
   const target = findShlTarget(state.shlTargetId);
-  const qrLabel = out.qrL !== null ? `Version ${out.qrL}-L QR` : `>V40 link text`;
+  const qrLabel = out.qrL !== null ? `Version ${out.qrL}-L QR` : `>Version 40 link`;
   const offlineTitle =
     linkMode === "link-only"
-      ? `Zero inline health data + ${countFmt.format(out.shlinkBytes)} B link`
+      ? `No inline health data + ${countFmt.format(out.shlinkBytes)} B link`
       : `${out.offlineSummary} + ${countFmt.format(out.shlinkBytes)} B link`;
   const offlineMeta =
     linkMode === "link-only"
@@ -648,8 +644,8 @@ export function renderShlCompareHtml(state: ComposerState): { hidden: boolean; h
 
   const targetDisplayLabel = state.shlLabel.trim() || target.title;
   const onlineBindNote = state.bindLocalShl
-    ? `1-tap online fetch bound to this QR via <code>binds_sha256</code>`
-    : `Static pre-signed demo link (not bound to this custom QR)`;
+    ? `1-tap online fetch cryptographically bound to this card`
+    : `Static demo link (not bound to this custom card)`;
 
   return {
     hidden: false,
@@ -676,17 +672,17 @@ export function renderShlStatusHtml(state: ComposerState): { statusHtml: string;
   const lr = out.linkedRecord;
   if (lr.mode === "bound-local") {
     const chipText = lr.publishedLocal
-      ? `Signed & bound to this card · stored locally (shc2-demo-shl:${lr.slug})`
-      : `Signed & bound to this card (localStorage unavailable — open Viewer won't find ${lr.slug})`;
+      ? "Signed & bound to this card · saved in this browser for Viewer testing"
+      : "Signed & bound to this card (browser storage unavailable — Viewer won't find this local demo record)";
     const sizeBit = lr.remoteCardBytes !== null ? ` · ${countFmt.format(lr.remoteCardBytes)} B signed ${lr.remoteCodecName}` : "";
     return {
       statusHtml: `<span class="shl-status-chip${lr.publishedLocal ? "" : " is-static"}">${esc(chipText)}</span>`,
-      wireNoteText: `Packed embedded link: ${countFmt.format(out.shlinkBytes)} B · AES-256-GCM · flag "${lr.flag}"${sizeBit} · ${lr.url.replace(/^https:\/\//, "")}`,
+      wireNoteText: `Linked record overhead: ${countFmt.format(out.shlinkBytes)} B · Encrypted (AES-256)${sizeBit}`,
     };
   }
   return {
-    statusHtml: `<span class="shl-status-chip is-static">Static demo link (bound to its own demo card, not this composed card)</span>`,
-    wireNoteText: `Packed embedded link: ${countFmt.format(out.shlinkBytes)} B · AES-256-GCM · flag "${lr.flag}" · ${lr.url.replace(/^https:\/\//, "")}`,
+    statusHtml: `<span class="shl-status-chip is-static">Static demo link (bound to its own sample card, not this card)</span>`,
+    wireNoteText: `Linked record overhead: ${countFmt.format(out.shlinkBytes)} B · Encrypted (AES-256)`,
   };
 }
 
@@ -698,22 +694,22 @@ export function renderBucketSectionHtml(
 
   const statusText = state.hashListRevoked
     ? b.publishedLocal
-      ? `Revoked in localStorage (shc2-demo-bucket:${b.prefix})`
-      : `Revoked bucket signed (not stored locally)`
+      ? "Revoked · saved in this browser for Viewer testing"
+      : "Revoked hash list signed (browser storage unavailable)"
     : b.publishedLocal
-      ? `Published to localStorage (shc2-demo-bucket:${b.prefix})`
-      : `Signed hash list ready (.well-known/shc2-hashes/${b.prefix}.json)`;
+      ? "Signed hash list · saved in this browser for Viewer testing"
+      : `Signed hash list ready (${b.prefix}.json)`;
 
   return {
     actionsHtml:
       `<span class="bucket-status-chip${state.hashListRevoked ? " is-revoked" : ""}">${esc(statusText)}</span>` +
       `<button type="button" class="small" id="download-bucket-btn">Download ${esc(b.prefix)}.json</button>` +
-      `<button type="button" class="small" id="new-salt-btn">New 16 B salt</button>`,
-    summaryText: `Inspect static CDN file: .well-known/shc2-hashes/${b.prefix}.json (${countFmt.format(b.bucketJson.length)} B signed JWS)`,
+      `<button type="button" class="small" id="new-salt-btn">Rotate salt</button>`,
+    summaryText: `Inspect signed hash-list file: ${b.prefix}.json (${countFmt.format(b.bucketJson.length)} B)`,
     contentHtml:
-      `<p class="note" style="margin:0 0 0.4rem;">Decoded hash-list payload (<code>${b.payload.hashes.length}</code> active hashes${b.payload.revoked?.length ? `, <code>${b.payload.revoked.length}</code> revoked` : ""}, signed by <code>kid=${esc(DEMO_ISSUER_KID.slice(0, 14))}…</code>):</p>` +
+      `<p class="note" style="margin:0 0 0.4rem;">Hash-list payload (<code>${b.payload.hashes.length}</code> active${b.payload.revoked?.length ? `, <code>${b.payload.revoked.length}</code> revoked` : ""}, key <code>${esc(DEMO_ISSUER_KID.slice(0, 14))}…</code>):</p>` +
       `<pre class="bucket-pre"><code>${esc(JSON.stringify(b.payload, null, 2))}</code></pre>` +
-      `<p class="note" style="margin:0.5rem 0 0.4rem;">Exact static CDN JSON file (<code>.well-known/shc2-hashes/${esc(b.prefix)}.json</code>):</p>` +
+      `<p class="note" style="margin:0.5rem 0 0.4rem;">Signed hash-list file (<code>.well-known/shc2-hashes/${esc(b.prefix)}.json</code>):</p>` +
       `<pre class="bucket-pre"><code>${esc(b.bucketJson)}</code></pre>`,
   };
 }
@@ -728,17 +724,17 @@ export function renderPqBudgetHtml(state: ComposerState, qrPrefix: string): stri
     const v = qrVersionForBytes(totalBytes, { prefix: qrPrefix, ecLevel: "L" });
     return v !== null
       ? `${countFmt.format(totalBytes)} B · Version ${v}-L`
-      : `${countFmt.format(totalBytes)} B · >Version 40 (Link)`;
+      : `${countFmt.format(totalBytes)} B · Link / NFC only`;
   };
 
   const rows = [
     { key: "unsigned", name: "Unsigned card", val: fmtBudget(innerLen + 2) },
-    { key: "hash-listed", name: `Hash-listed card (+${hashListBytes} B)`, val: fmtBudget(innerLen + hashListBytes + 2) },
+    { key: "hash-listed", name: `Hash-listed (+${hashListBytes} B)`, val: fmtBudget(innerLen + hashListBytes + 2) },
     { key: "signed-es384", name: `Signed QR · ES384 (+${signedEs384Bytes} B)`, val: fmtBudget(innerLen + signedEs384Bytes + 2) },
     { key: "signed", name: `Signed · ML-DSA-65 (+${countFmt.format(signedBytes)} B)`, val: fmtBudget(innerLen + signedBytes + 2) },
   ];
   return (
-    `<p class="pq-budget-title">Authentication Size Comparison (this card's ${countFmt.format(innerLen)} B card body)</p>` +
+    `<p class="pq-budget-title">Size by signing option (${countFmt.format(innerLen)} B card body)</p>` +
     `<div class="pq-budget-grid">${rows
       .map(
         (r) =>
@@ -753,14 +749,14 @@ export function renderPreviewPanelHtml(state: ComposerState): string {
 
   if (!out) {
     if (state.codecBusy) {
-      return `<div class="preview-head"><h2>Live Card &amp; QR Output</h2><span class="sign-badge is-busy" role="status">${esc(state.codecBusy)}</span></div><p class="note">Downloading and verifying the WebAssembly codec module…</p>`;
+      return `<div class="preview-head"><h2>Live Card &amp; QR Output</h2><span class="sign-badge is-busy" role="status">${esc(state.codecBusy)}</span></div><p class="note">Loading and verifying the WebAssembly codec…</p>`;
     }
-    return `<div class="preview-head"><h2>Live Card &amp; QR Output</h2></div><p class="note">Fix any JSON syntax or codec validation error on the left to compose a live card.</p>`;
+    return `<div class="preview-head"><h2>Live Card &amp; QR Output</h2></div><p class="note">Fix the JSON or codec error on the left to preview the card.</p>`;
   }
 
   // Signing / codec status badge
   let badgeClass = "";
-  let badgeText = "Unsigned card · no issuer assertion";
+  let badgeText = "Unsigned";
   const hasBoundLink = out.linkedRecord?.mode === "bound-local";
   if (state.codecBusy) {
     badgeClass = " is-busy";
@@ -769,70 +765,70 @@ export function renderPreviewPanelHtml(state: ComposerState): string {
     badgeClass = " is-busy";
     badgeText =
       state.authType === "signed-es384" && !hasBoundLink
-        ? "Signing with WebCrypto ES384…"
-        : "Signing with ml-dsa-65-demo-signer.wasm…";
+        ? "Signing with ES384…"
+        : "Signing with ML-DSA-65…";
   } else if (state.authType === "hash-listed") {
     badgeClass = state.hashListRevoked ? " is-revoked" : " is-signed";
-    const msPart = out.signMs !== null ? ` in ${out.signMs} ms` : "";
+    const msPart = out.signMs !== null ? ` (${out.signMs} ms)` : "";
     badgeText = state.hashListRevoked
-      ? `Revoked hash list signed${msPart}`
+      ? `Revoked · Hash list${msPart}`
       : hasBoundLink
-        ? `Hash list + bound link signed${msPart}`
-        : `Hash list signed with ML-DSA-65${msPart}`;
+        ? `Signed · Hash list + link${msPart}`
+        : `Signed · Hash list${msPart}`;
   } else if (state.authType === "signed-es384") {
     badgeClass = " is-signed";
-    const msPart = out.signMs !== null ? ` in ${out.signMs} ms` : "";
+    const msPart = out.signMs !== null ? ` (${out.signMs} ms)` : "";
     badgeText = hasBoundLink
-      ? `ES384 QR + bound link signed${msPart}`
-      : `Signed with ES384 (transitional)${msPart}`;
+      ? `Signed · ES384 + link${msPart}`
+      : `Signed · ES384${msPart}`;
   } else if (state.authType === "signed") {
     badgeClass = " is-signed";
-    const msPart = out.signMs !== null ? ` in ${out.signMs} ms` : "";
+    const msPart = out.signMs !== null ? ` (${out.signMs} ms)` : "";
     badgeText = hasBoundLink
-      ? `Card + bound link signed${msPart}`
-      : `Signed with ML-DSA-65 WASM${msPart}`;
+      ? `Signed · ML-DSA-65 + link${msPart}`
+      : `Signed · ML-DSA-65${msPart}`;
   } else if (hasBoundLink) {
     badgeClass = " is-signed";
-    const msPart = out.linkedRecord?.signMs != null ? ` in ${out.linkedRecord.signMs} ms` : "";
-    badgeText = `Unsigned card · bound linked record signed${msPart}`;
+    const msPart = out.linkedRecord?.signMs != null ? ` (${out.linkedRecord.signMs} ms)` : "";
+    badgeText = `Unsigned · Link signed${msPart}`;
   }
 
   // QR or >Version 40 Link Text Box
   const linkOnlyBadge =
     state.authType === "signed"
-      ? "Signed card · Inline ML-DSA-65 (3,309 B sig)"
+      ? "Signed · ML-DSA-65 (3,309 B signature)"
       : state.authType === "signed-es384"
-        ? "Signed card · Inline ES384 (96 B sig · transitional)"
-        : "Exceeds QR Capacity";
+        ? "Signed · ES384 (96 B signature)"
+        : "Exceeds QR limit";
   const linkOnlyAlgNote =
     state.authType === "signed-es384"
-      ? "the Viewer verifies <code>ES384</code> offline via WebCrypto before running the codec."
+      ? "the Viewer verifies <code>ES384</code> offline before decoding the card."
       : state.authType === "signed"
-        ? "the Viewer verifies <code>ML-DSA-65</code> offline before running the codec."
+        ? "the Viewer verifies <code>ML-DSA-65</code> offline before decoding the card."
         : state.authType === "hash-listed"
-          ? "the Viewer checks the issuer's signed hash list before running the codec."
+          ? "the Viewer checks the issuer's signed hash list before decoding the card."
           : "the Viewer decodes it locally in your browser.";
   const qrHtml = out.qr
     ? `<div class="qr-stage">
-        <div class="qr" role="img" aria-label="QR code version ${out.qr.version} holding ${countFmt.format(out.cardBytes.length)} bytes">${qrToSvg(out.qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div>
+        <div class="qr" role="img" aria-label="QR code Version ${out.qr.version}-L holding ${countFmt.format(out.cardBytes.length)} bytes">${qrToSvg(out.qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div>
         <p class="qr-caption">Version ${out.qr.version}-L · ${out.qr.size}×${out.qr.size} modules · ${countFmt.format(out.digits.length)} digits</p>
       </div>`
     : `<div class="qr-stage">
         <div class="qr-link-only">
           <span class="qr-link-only-badge">${linkOnlyBadge}</span>
-          <h3>Exceeds Version 40 QR — uses <code>shc2:/b/</code> link text</h3>
-          <p>This card is <strong>${countFmt.format(out.cardBytes.length)} bytes</strong> (${countFmt.format(out.linkText.length)} link chars), above the ~2,910-byte Version 40-L QR limit with a viewer URL prefix. Share via <code>shc2:/b/</code> link text, NFC tap, or messaging—${linkOnlyAlgNote}</p>
+          <h3>Too large for a QR code — share as a link</h3>
+          <p>This card is <strong>${countFmt.format(out.cardBytes.length)} bytes</strong> (${countFmt.format(out.linkText.length)} link chars), above the ~2,910-byte Version 40-L QR limit. Share it as a link, via NFC, or in a message — ${linkOnlyAlgNote}</p>
         </div>
       </div>`;
 
   // KPI Tiles
-  const qrVal = out.qrL !== null ? `V${out.qrL}-L` : "Link Text";
+  const qrVal = out.qrL !== null ? `Version ${out.qrL}-L` : "Link only";
   const qrSub =
     out.qrL !== null
       ? out.qrM !== null
-        ? `V${out.qrM}-M · fits QR`
-        : `>V40 at EC-M`
-      : `shc2:/b/ (${countFmt.format(out.linkText.length)} ch)`;
+        ? `Version ${out.qrM}-M · fits QR`
+        : `>Version 40 at EC-M`
+      : `${countFmt.format(out.linkText.length)} link chars`;
 
   let ratioVal = "Link only";
   let ratioSub = "No inline health data";
@@ -845,10 +841,10 @@ export function renderPreviewPanelHtml(state: ComposerState): string {
   // Stacked Horizontal Byte Breakdown Bar
   const total = out.cardBytes.length;
   const segments = [
-    { key: "auth", cls: "seg-auth", label: "Auth Wrapper", bytes: out.authBytes },
+    { key: "auth", cls: "seg-auth", label: "Signature / Trust", bytes: out.authBytes },
     { key: "codec", cls: "seg-codec", label: "Codec Ref", bytes: out.codecRefBytes },
-    { key: "shlink", cls: "seg-shlink", label: "Embedded Link", bytes: out.shlinkBytes },
-    { key: "payload", cls: "seg-payload", label: "Codec Input", bytes: out.payloadBytes },
+    { key: "shlink", cls: "seg-shlink", label: "Linked Record", bytes: out.shlinkBytes },
+    { key: "payload", cls: "seg-payload", label: "Card Payload", bytes: out.payloadBytes },
     { key: "check", cls: "seg-check", label: "2 B Check", bytes: out.checkBytes },
   ].filter((s) => s.bytes > 0);
 
@@ -875,7 +871,7 @@ ${qrHtml}
   <div class="kpi-tile">
     <span class="k">Total Card</span>
     <span class="v">${countFmt.format(out.cardBytes.length)}&nbsp;B</span>
-    <span class="d">${out.isLinkOnly ? "shc2:/b/ link" : `${countFmt.format(out.digits.length)} digits`}</span>
+    <span class="d">${out.isLinkOnly ? "Shareable link" : `${countFmt.format(out.digits.length)} QR digits`}</span>
   </div>
   <div class="kpi-tile">
     <span class="k">QR Version</span>
@@ -890,16 +886,16 @@ ${qrHtml}
 </div>
 
 <div class="breakdown-wrap">
-  <p class="breakdown-title">Wire Byte Breakdown (${countFmt.format(total)} B total)</p>
+  <p class="breakdown-title">Card Byte Breakdown (${countFmt.format(total)} B total)</p>
   <div class="stacked-bar" role="img" aria-label="${esc(segments.map((s) => `${s.label} ${s.bytes} bytes`).join(", "))}">${barHtml}</div>
   <ul class="breakdown-legend">${legendHtml}</ul>
 </div>
 
 <div class="preview-actions">
-  <a class="button primary" id="open-viewer-btn" href="${esc(out.viewerHref)}">Open this card in Viewer →</a>
+  <a class="button primary" id="open-viewer-btn" href="${esc(out.viewerHref)}">Open in Viewer →</a>
   <div class="preview-secondary-actions">
-    <button type="button" class="small" id="copy-link-btn">Copy shc2:/b/ link</button>
-    <button type="button" class="small" id="copy-digits-btn"${out.isLinkOnly ? " disabled" : ""}>Copy shc2:/ digits</button>
+    <button type="button" class="small" id="copy-link-btn">Copy shareable link</button>
+    <button type="button" class="small" id="copy-digits-btn"${out.isLinkOnly ? " disabled" : ""}>Copy QR payload</button>
   </div>
   <p class="copy-feedback" id="copy-feedback" role="status" aria-live="polite"></p>
 </div>`;

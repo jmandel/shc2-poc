@@ -229,8 +229,8 @@ function signedSampleBadge(signed?: SignedSampleCard): string {
   const qr = signed.qrL != null ? ` · ${qrVersionText(signed.qrL, "L")}` : "";
   const label =
     signed.authMode === "es384"
-      ? `Demo card: Signed · ES384 (${num.format(signed.cardBytes)} B${qr})`
-      : `Demo card: Hash-listed · ML-DSA-65 (${num.format(signed.cardBytes)} B${qr})`;
+      ? `Signed demo: ES384 · ${num.format(signed.cardBytes)} B${qr}`
+      : `Signed demo: ML-DSA-65 hash-list · ${num.format(signed.cardBytes)} B${qr}`;
   return `<span class="note" style="display:block;font-weight:400">${esc(label)}</span>`;
 }
 
@@ -274,10 +274,10 @@ export function codecsDirectoryPage(opts: {
 <div class="tile-meta">
 <span title="${num.format(item.wasmBytes)} B"><b>WASM:</b> ${formatWasmSize(item.wasmBytes)}</span>
 <span><b>Card:</b> ${item.minCard != null && item.maxCard != null ? `${num.format(item.minCard)}–${num.format(item.maxCard)} B` : "—"}</span>
-<span><b>Max FHIR ÷ card:</b> ${item.maxRatio != null ? `${num.format(item.maxRatio)}×` : "—"}</span>
+<span><b>Compression:</b> ${item.maxRatio != null ? `up to ${num.format(item.maxRatio)}×` : "—"}</span>
 <span><b>SHA-256:</b> <code>${item.sha256.slice(0, 12)}…</code></span>
 </div>
-<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="${esc(item.viewerHref)}">Try in Viewer</a> <a class="button small" href="${esc(item.name)}/">Codec hub</a> <a class="button small" href="${esc(item.name)}/format/">Format</a> <a class="button small" href="${esc(item.wasmHref)}" download="${esc(item.name)}.wasm">WASM</a></p>
+<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="${esc(item.viewerHref)}">Try in Viewer</a> <a class="button small" href="${esc(item.name)}/">Overview</a> <a class="button small" href="${esc(item.name)}/format/">Format</a> <a class="button small" href="${esc(item.wasmHref)}" download="${esc(item.name)}.wasm">Download WASM</a></p>
 </article>`;
 
   const renderCodecRow = (item: UnifiedCodecItem): string => {
@@ -293,7 +293,7 @@ export function codecsDirectoryPage(opts: {
 <td class="n" data-label="Samples">${item.sampleCount}</td>
 <td class="n" data-label="Card bytes">${item.minCard != null && item.maxCard != null ? `${num.format(item.minCard)}–${num.format(item.maxCard)} B` : "—"}</td>
 <td class="n" data-label="QR L range">${esc(item.qrRange)}</td>
-<td class="n" data-label="Max FHIR ÷ card">${item.maxRatio != null ? `${num.format(item.maxRatio)}×` : "—"}</td>
+<td class="n" data-label="Compression">${item.maxRatio != null ? `${num.format(item.maxRatio)}×` : "—"}</td>
 <td data-label="Docs"><a href="${esc(item.name)}/format/">Format</a> · <a href="${esc(item.name)}/mapping/">Mapping</a>${profilesLink}</td>
 <td data-label="SHA-256"><a href="${esc(item.wasmHref)}" download="${esc(item.name)}.wasm"><code>${item.sha256.slice(0, 16)}…</code></a></td>
 </tr>`;
@@ -315,7 +315,7 @@ export function codecsDirectoryPage(opts: {
       title: c.name === "fhir-generic" ? "Universal FHIR Bundle" : c.name,
       addressBadgeHtml: `<span class="tag">Registry ID ${c.id} · <code>${idHex}</code></span>`,
       addressCellHtml: `ID ${c.id} (<code>${idHex}</code>)`,
-      paradigm: c.name === "fhir-generic" ? "Zstd + 112 KiB FHIR dictionary" : "Registered baseline",
+      paradigm: c.name === "fhir-generic" ? "Zstd + FHIR dictionary" : "Registered baseline",
       fhirVersion: manifest?.fhirVersion ?? "4.0.1",
       summary: c.summary,
       wasmBytes: c.bytes,
@@ -398,7 +398,7 @@ export function codecsDirectoryPage(opts: {
   const extensionSection = `<section id="hash-addressed">
 <h2>Hash-addressed domain codecs (${domainCount})</h2>
 <div class="prose">
-<p>All ${domainCount} domain codecs — including <code>cycle-log</code> and ${extensions.length} clinical domains — deploy without central registry approval using hash-addressed framing: a leading <code>0x00</code> byte followed by the 32-byte <code>sha256(wasm)</code> digest. When a card opens, any reader fetches the module by hash and verifies its exact bytes before running it inside the zero-import WebAssembly sandbox.</p>
+<p>These ${domainCount} domain codecs — including <code>cycle-log</code> and ${extensions.length} clinical specialties — deploy without central registry approval. Each card references its codec by SHA-256 hash (<code>0x00 || sha256</code>), so readers verify the exact WebAssembly bytes before running the decoder in an isolated sandbox.</p>
 </div>
 <div class="card-grid">${extCards}</div>
 </section>
@@ -407,7 +407,7 @@ export function codecsDirectoryPage(opts: {
 <h2>All ${allItems.length} codecs compared</h2>
 <div class="tablewrap stacks" tabindex="0" role="region" aria-label="All codecs comparison table">
 <table>
-<thead><tr><th>Codec</th><th>Addressing</th><th>FHIR</th><th class="n">WASM size</th><th class="n">Samples</th><th class="n">Card bytes</th><th class="n">QR L range</th><th class="n">Max FHIR ÷ card</th><th>Docs</th><th>SHA-256</th></tr></thead>
+<thead><tr><th>Codec</th><th>Addressing</th><th>FHIR</th><th class="n">WASM size</th><th class="n">Samples</th><th class="n">Card bytes</th><th class="n">QR L range</th><th class="n">Compression</th><th>Docs</th><th>SHA-256</th></tr></thead>
 <tbody>${allRows}</tbody>
 </table>
 </div>
@@ -416,8 +416,8 @@ export function codecsDirectoryPage(opts: {
   const body = `<div class="pagehead">
 <p class="eyebrow">SMART Health Cards Lab · Codec Directory</p>
 <h1>${PAGE_NAMES.codecs}</h1>
-<p class="lede">Portable, zero-import WebAssembly codecs that expand dense QR cards into standard FHIR Bundles: one registered universal R4–R6 baseline (<code>fhir-generic</code>, id 1) plus ${domainCount} hash-addressed canonical domain codecs. Every codec hub shares the same layout: Overview, Model, Format, FHIR Mapping, and Examples.</p>
-<p class="prose">${esc(note)} The machine-readable registry is published at <a href="../registry.json"><code>registry.json</code></a> with mandatory <code>sha256</code> pins (<a href="../spec/registry/">registry specification</a>). All domain codecs are named directly in a card by <code>0x00 || sha256(wasm)</code>.</p>
+<p class="lede">Sandboxed WebAssembly codecs that pack clinical records into scannable QR cards and expand them back into standard FHIR Bundles. Start with <code>fhir-generic</code> (registry ID 1) for any FHIR R4–R6 Bundle, or pick one of the ${domainCount} domain codecs below when you need maximum QR compression.</p>
+<p class="prose">${esc(note)} The machine-readable registry lives at <a href="../registry.json"><code>registry.json</code></a> with mandatory SHA-256 pins (<a href="../spec/registry/">registry specification</a>). Specialty domain codecs are referenced directly by their module SHA-256 hash.</p>
 </div>
 
 <section id="directory">
@@ -430,7 +430,7 @@ ${extensionSection}
 <section id="authoring">
 <h2>Writing or adding a codec</h2>
 <div class="prose">
-<p>Every codec implements the <a href="../spec/codec-abi/">Codec ABI</a> (zero host imports, zero floats, bounded memory, deterministic output, and <code>shc_info()</code>) and ships with its own closed FHIR R4 profiles, <code>model.d.ts</code>, <code>FORMAT.md</code>, <code>MAPPING.md</code>, and checked test vectors. Start with the <a href="../build/codec/making-a-codec/">Making a new codec playbook</a> (benchmark against <code>fhir-generic</code> first), the <a href="../build/codec/schema-guide/">TypeScript <code>model.d.ts</code> guide</a>, and the <a href="../build/codec/visualization-guide/">FHIR-native visualization guide</a>.</p>
+<p>Every codec runs in a sandboxed, deterministic WebAssembly environment with zero host imports and ships with closed FHIR R4 profiles, TypeScript types (<code>model.d.ts</code>), wire documentation, and checked test vectors. Benchmark your records against <code>fhir-generic</code> first, then follow the <a href="../build/codec/making-a-codec/">Making a new codec playbook</a>, <a href="../build/codec/schema-guide/">schema guide</a>, and <a href="../build/codec/visualization-guide/">visualization guide</a>.</p>
 <p class="actions"><a class="button primary" href="../build/codec/">Write a codec</a> <a class="button" href="../profiles/">Closed FHIR profiles</a> <a class="button" href="../build/codec/making-a-codec/">Making a new codec</a> <a class="button" href="../spec/codec-abi/">Read Codec ABI</a> <a class="button" href="../learn/codecs/">How codecs work</a></p>
 </div>
 </section>`;
@@ -479,8 +479,8 @@ export async function loadCodecBudgetSteps(name: string): Promise<readonly Budge
 function lossKindPillLabel(step: BudgetStep<unknown>): string {
   if (step.lossKind === "lossless-semantic") return "Lossless";
   if (step.lossKind === "omission-only") return step.id.includes("note") ? "Drop notes" : "Filter / trim";
-  if (step.lossKind === "coarsening") return "Coarsen";
-  return "Hybrid offload";
+  if (step.lossKind === "coarsening") return "Reduce detail";
+  return "Link offload";
 }
 
 function codecBudgetDetailsHtml(name: string, steps: readonly BudgetStep<unknown>[] | null): string {
@@ -498,12 +498,12 @@ function codecBudgetDetailsHtml(name: string, steps: readonly BudgetStep<unknown
     )
     .join("\n");
   return `\n<details class="codec-budget-details">
-<summary>QR budget thinning (<code>fitToBudget</code>) — ${steps.length} ordered ${steps.length === 1 ? "step" : "steps"} (${esc(distinctLossKinds)})</summary>
+<summary>QR size trimming (<code>fitToBudget</code>) — ${steps.length} ordered ${steps.length === 1 ? "step" : "steps"} (${esc(distinctLossKinds)})</summary>
 <div class="codec-budget-body">
 <p class="note"><a href="../../compose/?codec=${esc(name)}">Try interactively in Card Composer →</a> · Source: <a href="budget.ts.txt"><code>budget.ts</code></a></p>
-<div class="tablewrap" tabindex="0" role="region" aria-label="${esc(`${name} QR budget thinning steps`)}">
+<div class="tablewrap" tabindex="0" role="region" aria-label="${esc(`${name} QR size trimming steps`)}">
 <table class="codec-budget-table">
-<thead><tr><th>Step</th><th>Loss kind</th><th>What it does</th></tr></thead>
+<thead><tr><th>Step</th><th>Effect</th><th>What it does</th></tr></thead>
 <tbody>${rows}</tbody>
 </table>
 </div>
@@ -543,7 +543,7 @@ export async function extensionCodecHubPage(opts: {
 <td class="n">${num.format(s.bundleBytes)} B<span class="note" style="display:block">${entriesLabel}</span></td>
 <td class="n">${num.format(s.deflateBytes)} B<span class="note" style="display:block">${esc(deflateQrCell)}</span></td>
 <td class="n"><b>${num.format(ratio)}×</b></td>
-<td><a href="examples/${esc(s.name)}.card.json">card.json</a> · <a href="examples/${esc(s.name)}.card.txt">card.txt</a></td>
+<td><a href="examples/${esc(s.name)}.card.json">FHIR JSON</a> · <a href="examples/${esc(s.name)}.card.txt">QR text</a></td>
 </tr>`;
   }).join("\n");
 
@@ -573,7 +573,7 @@ ${codecTabs({ name: ext.name, active: "overview", base: "" })}
 <div class="kpi-strip">
 <div class="kpi-tile"><span class="k">WASM module</span><span class="v" title="${num.format(ext.wasmBytes)} bytes">${formatWasmSize(ext.wasmBytes)}</span><span class="d">${manifest ? `${formatWasmSize(manifest.brotliBytes)} brotli · ` : ""}<a href="${esc(wasmHref)}" download="${esc(ext.name)}.wasm">${esc(ext.name)}.wasm</a></span></div>
 <div class="kpi-tile"><span class="k">Card sizes</span><span class="v">${num.format(minCard)}–${num.format(maxCard)} B</span><span class="d">across ${ext.samples.length} ${TERMS.samples}</span></div>
-<div class="kpi-tile"><span class="k">Max FHIR ÷ card</span><span class="v">${num.format(maxRatio)}×</span><span class="d">median decode ${medianMs(ext.name)}</span></div>
+<div class="kpi-tile"><span class="k">Peak compression</span><span class="v">${num.format(maxRatio)}×</span><span class="d">median decode ${medianMs(ext.name)}</span></div>
 <div class="kpi-tile"><span class="k">Best QR version</span><span class="v">${bestQrL != null ? esc(qrVersionText(bestQrL, "L")) : "—"}</span><span class="d">${worstQrL != null && worstQrL !== bestQrL ? `up to ${esc(qrVersionText(worstQrL, "L"))}` : "error correction level L"}</span></div>
 </div>
 <p class="actions">
@@ -585,7 +585,7 @@ ${codecTabs({ name: ext.name, active: "overview", base: "" })}
 <p class="note">Quick launch any ${TERMS.sample} in the viewer:</p>
 <p class="actions" style="margin-top:var(--space-2)">${quickLaunch}</p>
 <dl class="facts">
-<div><dt>Card reference</dt><dd><code>0x00</code> followed by the 32-byte SHA-256 digest of the WebAssembly module (35 bytes total card framing including the 2-byte SHA-256 check)</dd></div>
+<div><dt>Card reference</dt><dd>Hash-addressed (<code>0x00</code> + 32-byte module SHA-256; 35 B total framing including 2-byte integrity check)</dd></div>
 <div><dt>SHA-256</dt><dd><code>${ext.sha256}</code> (<a href="${esc(wasmHref)}" download="${esc(ext.name)}.wasm">download by hash</a>)</dd></div>
 <div><dt>WASM size &amp; memory</dt><dd>${formatWasmSize(ext.wasmBytes)} (${num.format(ext.wasmBytes)} bytes${manifest ? `, ${formatWasmSize(manifest.brotliBytes)} brotli` : ""}) · max memory ${esc(memLabel)}</dd></div>
 <div><dt>WASM exports</dt><dd>${ext.exports.map((e) => `<code>${esc(e)}</code>`).join(", ")} (${ext.imports} host imports)</dd></div>
@@ -595,10 +595,10 @@ ${codecTabs({ name: ext.name, active: "overview", base: "" })}
 
 <section id="samples">
 <h2>Sample records &amp; benchmarks (${ext.samples.length})</h2>
-<p class="prose">Each ${TERMS.sample} below was encoded at build time by <code>${esc(ext.name)}.wasm</code>, wrapped in a hash-addressed card (<code>0x00 || sha256</code>), and decoded back into a FHIR R4 Bundle (or card contents with an optional embedded link). Benchmark columns report raw unsigned codec bytes; clickable Viewer links and <code>card.txt</code> downloads are signed by the Demo Issuer (inline <code>ES384</code> for compact clinical cards &le; 700 B, or <code>ML-DSA-65</code> hash-listed for dense/hybrid cards).</p>
+<p class="prose">Each ${TERMS.sample} below was encoded at build time with <code>${esc(ext.name)}.wasm</code> and decoded back into a standard FHIR R4 Bundle. The table reports raw unsigned card bytes; Viewer links and QR text downloads include a Demo Issuer signature (inline <code>ES384</code> for cards &le; 700 B, or <code>ML-DSA-65</code> hash-list for larger cards).</p>
 <div class="tablewrap" tabindex="0" role="region" aria-label="${esc(`${ext.name} sample records and benchmarks`)}">
 <table class="samplefiles">
-<thead><tr><th>Record</th><th class="n">Card &amp; QR (L / M)</th><th class="n">FHIR JSON</th><th class="n">DEFLATE (L9)</th><th class="n">FHIR ÷ card</th><th>Downloads</th></tr></thead>
+<thead><tr><th>Record</th><th class="n">Card &amp; QR (L / M)</th><th class="n">FHIR JSON</th><th class="n">DEFLATE (L9)</th><th class="n">Compression</th><th>Downloads</th></tr></thead>
 <tbody>${sampleRows}</tbody>
 </table>
 </div>
@@ -666,7 +666,7 @@ export async function fhirGenericHubPage(opts: {
 <td class="n">${savingsCell}</td>
 <td class="n">${num.format(s.deflateOrigBytes)} B<span class="note" style="display:block">${esc(deflateQrNote)}</span></td>
 <td class="n"><b>${esc(qrCell)}</b><span class="note" style="display:block">${esc(qrMNote)}</span></td>
-<td><a href="examples/${esc(s.name)}.card.json">card.json</a> · <a href="examples/${esc(s.name)}.card.txt">card.txt</a></td>
+<td><a href="examples/${esc(s.name)}.card.json">FHIR JSON</a> · <a href="examples/${esc(s.name)}.card.txt">QR text</a></td>
 </tr>`;
   }).join("\n");
 
@@ -685,7 +685,7 @@ ${codecTabs({ name: "fhir-generic", active: "overview", base: "" })}
 <span class="tag">Zstd + ${dictKiB} KiB FHIR dict</span>
 <span class="tag">Native embedded link</span>
 </div>
-<h1>fhir-generic codec</h1>
+<h1>Universal FHIR Bundle (fhir-generic)</h1>
 <p class="lede">${esc(codec.summary)}</p>
 <div class="kpi-strip">
 <div class="kpi-tile"><span class="k">WASM size</span><span class="v" title="${num.format(codec.bytes)} bytes">${wasmKiB} KiB</span><span class="d">${brotliKiB} KiB brotli · <a href="../${codec.id}.wasm" download="fhir-generic.wasm">codecs/${codec.id}.wasm</a></span></div>
@@ -711,10 +711,10 @@ ${codecTabs({ name: "fhir-generic", active: "overview", base: "" })}
 
 <section id="benchmarks">
 <h2>Showcase benchmarks &amp; sample records (${samples.length})</h2>
-<p class="prose">Each ${TERMS.sample} below was encoded at build time with <code>shc_encode</code> in <code>fhir-generic.wasm</code> (Zstd with the embedded ${dictKiB} KiB multi-version FHIR dictionary) in both modes — default deep <code>resource:N</code> reference rewriting via <code>prepareBundle()</code> (<code>preserveIds: false</code>) and verbatim ID preservation (<code>preserveIds: true</code>) — verified through <code>codecs/${codec.id}.wasm</code>, and compared against raw DEFLATE (level 9) of the original minified JSON. Benchmark columns report unsigned codec bytes (including the 1-byte registry reference <code>${idHex}</code> and 2-byte SHA-256 check); clickable Viewer links and <code>card.txt</code> downloads are signed by the Demo Issuer (inline <code>ES384</code> for compact clinical cards &le; 700 B, or <code>ML-DSA-65</code> hash-listed for dense cards).</p>
+<p class="prose">Each ${TERMS.sample} below was encoded at build time with <code>fhir-generic.wasm</code> (Zstd with a ${dictKiB} KiB FHIR dictionary) in both modes — shortening internal references to <code>resource:N</code> (default) and keeping original IDs verbatim (<code>preserveIds: true</code>) — and compared against raw DEFLATE. Table columns show unsigned card bytes; Viewer links and QR text downloads include a Demo Issuer signature.</p>
 <div class="tablewrap" tabindex="0" role="region" aria-label="fhir-generic showcase benchmarks">
 <table class="samplefiles">
-<thead><tr><th>Record</th><th class="n">Original JSON</th><th class="n">Zstd (<code>resource:N</code> default)</th><th class="n">Zstd (<code>preserveIds: true</code>)</th><th class="n">Savings</th><th class="n">Raw DEFLATE</th><th class="n">QR Version-L</th><th>Files</th></tr></thead>
+<thead><tr><th>Record</th><th class="n">Original JSON</th><th class="n">Zstd (<code>resource:N</code> default)</th><th class="n">Zstd (<code>preserveIds: true</code>)</th><th class="n">Savings</th><th class="n">Raw DEFLATE</th><th class="n">QR Version-L</th><th>Downloads</th></tr></thead>
 <tbody>${sampleRows}</tbody>
 </table>
 </div>
@@ -757,7 +757,7 @@ export async function cycleLogHubPage(opts: {
     {
       title: "Open in Viewer",
       href: "../../view/#sample=copper-iud",
-      desc: "Inspect synthetic cycle-log cards with the specialized clinical view: KPI snapshot, calendar, cycles, BBT, symptoms, medications, and scannable QR.",
+      desc: "Inspect sample cycle-log cards with the specialized clinical view: KPI snapshot, calendar, cycles, BBT, symptoms, medications, and scannable QR.",
       meta: "cycle-log viewer plugin",
     },
     {
@@ -796,8 +796,8 @@ export async function cycleLogHubPage(opts: {
 
   const sampleRows = rows.map((r) => `<tr>
 <th scope="row"><a href="../../view/#sample=${r.name}">${esc(r.name)}</a></th>
-<td><a href="examples/${r.name}.card.json">${esc(r.name)}.card.json</a> <span class="note">${num.format(r.bundleBytes)} B closed FHIR <code>{ bundle }</code></span></td>
-<td><a href="examples/${r.name}.card.txt">digits</a> · <a href="../../${toLinkText(r.firstBytes, "#").replace(/^#/, "#")}">link</a> <span class="note">${num.format(r.cardBytes)} B</span></td>
+<td><a href="examples/${r.name}.card.json">FHIR JSON</a> <span class="note">${num.format(r.bundleBytes)} B closed FHIR <code>{ bundle }</code></span></td>
+<td><a href="examples/${r.name}.card.txt">QR text</a> · <a href="../../${toLinkText(r.firstBytes, "#").replace(/^#/, "#")}">Viewer link</a> <span class="note">${num.format(r.cardBytes)} B</span></td>
 </tr>`).join("\n");
 
   const concepts = codeSystem.concept.map((c) => `<tr><td><code>${esc(c.code)}</code></td><td>${esc(c.display)}</td><td>${esc(c.definition ?? "")}</td></tr>`).join("\n");
@@ -814,7 +814,7 @@ ${codecTabs({ name: "cycle-log", active: "overview", base: "" })}
 <span class="tag">FHIR ${esc(manifest?.fhirVersion ?? "4.0.1")} · ${esc(manifest?.bundleType ?? "collection")}</span>
 <span class="tag">0 WASM imports · 0 floats</span>
 </div>
-<h1>cycle-log codec</h1>
+<h1>Menstrual Cycle &amp; Health Log (cycle-log)</h1>
 <p class="lede">${esc(codec.summary)}</p>
 <div class="kpi-strip">
 <div class="kpi-tile"><span class="k">WASM module</span><span class="v" title="${num.format(codec.bytes)} bytes">${formatWasmSize(codec.bytes)}</span><span class="d">${manifest ? `${formatWasmSize(manifest.brotliBytes)} brotli · ` : ""}<a href="${esc(wasmHref)}" download="cycle-log.wasm">cycle-log.wasm</a></span></div>
@@ -829,7 +829,7 @@ ${codecTabs({ name: "cycle-log", active: "overview", base: "" })}
 <a class="button" href="mapping/">FHIR mapping</a>
 </p>
 <dl class="facts">
-<div><dt>Card reference</dt><dd><code>0x00</code> followed by the 32-byte SHA-256 digest of the WebAssembly module (35 bytes total card framing including the 2-byte SHA-256 check)</dd></div>
+<div><dt>Card reference</dt><dd>Hash-addressed (<code>0x00</code> + 32-byte module SHA-256; 35 B total framing including 2-byte integrity check)</dd></div>
 <div><dt>SHA-256</dt><dd><code>${codec.sha256}</code> (<a href="${esc(wasmHref)}" download="cycle-log.wasm">download by hash</a>)</dd></div>
 <div><dt>WASM exports</dt><dd>${(manifest?.exports ?? ["memory", "shc_alloc", "shc_decode", "shc_encode", "shc_info"]).map((e) => `<code>${esc(e)}</code>`).join(", ")}${manifest?.declaredMaxMemoryPages ? ` · max ${manifest.declaredMaxMemoryPages} pages` : ""}</dd></div>
 <div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a>${optionalMachineLinks("cycle-log")} · <a href="../../CodeSystem/cycle-log.json"><code>CodeSystem/cycle-log.json</code></a> · <a href="examples/minimal-teaching.card.json"><code>minimal-teaching.card.json</code></a> · <a href="${esc(wasmHref)}" download="cycle-log.wasm"><code>cycle-log.wasm</code></a></dd></div>${fromBundleFactRow("cycle-log")}

@@ -332,8 +332,8 @@ export function fshProfilesPage(discovered: DiscoveredFshProfileCodec): {
 
   const ledeHtml =
     baseIgs.length > 0
-      ? `Strictly closed derivative FHIR R4 profiles built directly on top of ${baseIgs.map((ig) => `<code>${esc(ig)}</code>`).join(" and ")}, defining the exact FHIR ${esc(bundleKindLabel(bundleType))} surface represented losslessly by <code>${esc(codec)}.wasm</code>.`
-      : `Strictly closed FHIR R4 profiles built directly on base FHIR ${esc(manifest.fhirVersion)}, defining the exact FHIR ${esc(bundleKindLabel(bundleType))} surface represented losslessly by <code>${esc(codec)}.wasm</code>.`;
+      ? `Closed FHIR R4 profiles derived from ${baseIgs.map((ig) => `<code>${esc(ig)}</code>`).join(" and ")}. They specify the exact ${esc(bundleKindLabel(bundleType))} fields preserved losslessly by <code>${esc(codec)}.wasm</code>.`
+      : `Closed FHIR R4 profiles built on base FHIR ${esc(manifest.fhirVersion)}. They specify the exact ${esc(bundleKindLabel(bundleType))} fields preserved losslessly by <code>${esc(codec)}.wasm</code>.`;
 
   const upstreamContractItem = manifest.baseBundleProfile
     ? `<li>Conform simultaneously to upstream <code>${esc(manifest.baseBundleProfile)}</code>${baseIgs.length ? ` (${baseIgs.map((ig) => `<code>${esc(ig)}</code>`).join(", ")})` : ""}.</li>`
@@ -366,7 +366,7 @@ export function fshProfilesPage(discovered: DiscoveredFshProfileCodec): {
   const valueSetsSection = vss.length
     ? `\n<section id="valuesets">
 <h2>Closed ValueSets (${vss.length})</h2>
-<p class="prose">Closed ValueSets constrain coded bindings to the exact concepts supported by <code>${esc(codec)}.wasm</code> and exclude retracted statuses such as <code>entered-in-error</code>:</p>
+<p class="prose">Allowed code sets supported by <code>${esc(codec)}.wasm</code>, excluding retracted statuses such as <code>entered-in-error</code>:</p>
 <div class="tablewrap stacks" tabindex="0" role="region" aria-label="${esc(`${codec} closed ValueSets`)}">
 <table>
 <thead><tr><th>ValueSet ID</th><th class="n">Concepts</th><th>Scope</th><th>Canonical JSON</th></tr></thead>
@@ -398,7 +398,7 @@ ${codecTabs({ name: codec, active: "profiles", base: "../" })}
 ${parentTags}
 <span class="tag">${sds.length} StructureDefinitions</span>${vss.length ? `\n<span class="tag">${vss.length} ValueSets</span>` : ""}
 </div>
-<h1><code>${esc(codec)}</code>: Closed ${baseIgs.length > 0 ? "Derivative " : ""}FHIR Profiles</h1>
+<h1><code>${esc(codec)}</code> FHIR Profiles</h1>
 <p class="lede">${ledeHtml}</p>
 <dl class="facts">
 <div><dt>Closed Bundle Profile</dt><dd><a href="../../../StructureDefinition/${esc(closedBundleId)}.json"><code>${esc(manifest.closedBundleProfile)}</code></a></dd></div>
@@ -432,7 +432,7 @@ FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts ${code
 
 <section id="profiles">
 <h2>StructureDefinitions (${sds.length})</h2>
-<p class="prose">Every differential JSON is published both under <code>${esc(manifest.resourcesDir)}/</code> and at its canonical <code>https://lab.smarthealth.cards/StructureDefinition/&lt;id&gt;</code> (and <code>.json</code>) URL:</p>
+<p class="prose">Each profile JSON is published under <code>${esc(manifest.resourcesDir)}/</code> and at its canonical <code>StructureDefinition/&lt;id&gt;.json</code> URL:</p>
 <div class="tablewrap stacks" tabindex="0" role="region" aria-label="${esc(`${codec} closed StructureDefinitions`)}">
 <table class="profiles">
 <thead><tr><th>Profile ID</th><th>Upstream base</th><th>Scope</th><th>Canonical JSON</th></tr></thead>
@@ -510,7 +510,7 @@ export function profilesHubPage(opts: {
   const body = `<div class="pagehead">
 <p class="eyebrow">SMART Health Cards Lab · Closed FHIR Profiles</p>
 <h1>Closed FHIR R4 Profiles</h1>
-<p class="lede">Machine-checkable closed FHIR R4 profile suites that define the exact FHIR Bundle surface represented losslessly by domain codecs — proving conformance to upstream HL7 Implementation Guides and guaranteeing zero silent clinical data loss.</p>
+<p class="lede">Strict FHIR R4 profiles that specify the exact clinical fields each domain codec preserves losslessly. Every profile is a valid subset of its upstream HL7 Implementation Guide and is tested to prevent silent data loss.</p>
 <div class="kpi-strip">
 <div class="kpi-tile"><span class="k">Suites</span><span class="v">${totalSuites}</span><span class="d">${kpiMethodDetail}</span></div>
 <div class="kpi-tile"><span class="k">Profiles</span><span class="v">${totalProfiles}</span><span class="d">FSH-compiled JSON</span></div>
@@ -532,13 +532,13 @@ ${fshTiles.join("\n")}
 </section>
 
 <section id="methodology">
-<h2>How closed derivative profiles work</h2>
+<h2>Why closed profiles matter</h2>
 <div class="prose">
-<p>Closed derivative profiles bridge upstream HL7 FHIR Implementation Guides and compact offline QR codecs without sacrificing interoperability:</p>
+<p>Domain codecs achieve high QR compression by knowing the exact shape of a clinical record. Closed profiles turn that contract into machine-checkable FHIR rules:</p>
 <ul class="dense">
-<li><b>Strict subset of upstream IGs:</b> Every profile derives via <code>Parent: &lt;UpstreamProfile&gt;</code>, closes open slices (<code>^slicing.rules = #closed</code>), locks unsupported elements to <code>0..0</code>, and seals primitive extensions with a root Bundle FHIRPath invariant — so any conformant Bundle automatically conforms to the upstream HL7 IG too.</li>
-<li><b>Hybrid <code>Bundle.meta.profile</code> opt-in:</b> Standard upstream FHIR Bundles continue projecting best-effort with honest <code>clinicalUnmapped[]</code> receipts; declaring the closed Bundle profile URL in <code>Bundle.meta.profile</code> (or passing <code>{ strict: true }</code>) enforces zero dropped clinical fields.</li>
-<li><b>Automated 5-stage design-time testing:</b> Every codec declaring <code>codecs/&lt;name&gt;/profiles/profiles.json</code> is verified end-to-end by <code>bun run profiles:check</code> (SUSHI compile → HL7 Validator 7.0+ IG definitions → positive &amp; negative fixtures → strict <code>fromBundle</code> → WASM encode/decode round-trip).</li>
+<li><b>Compatible with upstream HL7 IGs:</b> Each profile derives from its upstream Implementation Guide (<code>Parent: &lt;UpstreamProfile&gt;</code>) and closes unused fields to <code>0..0</code>, so any card bundle validates cleanly against both the codec profile and the standard HL7 IG.</li>
+<li><b>No silent data drops:</b> Standard FHIR Bundles still project best-effort with an explicit <code>clinicalUnmapped[]</code> report. Declaring the closed profile URL in <code>Bundle.meta.profile</code> (or passing <code>{ strict: true }</code>) enforces zero unmapped clinical fields.</li>
+<li><b>Verified end-to-end before release:</b> Running <code>bun run profiles:check</code> compiles the FSH sources with SUSHI, checks positive and negative fixtures in the HL7 FHIR Validator, and verifies round-trip encode/decode through the codec WASM.</li>
 </ul>
 <p class="actions"><a class="button primary" href="../build/codec/#closed-profiles">Read the closed-profile methodology</a> <a class="button" href="../codecs/">Browse all codecs</a></p>
 </div>

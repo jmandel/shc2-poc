@@ -175,7 +175,7 @@ async function show(source: Source, focusResult = false): Promise<void> {
     } else if (e instanceof UnknownLink) {
       showError(
         e.message,
-        "This link was not recognised.",
+        "This link wasn't recognized.",
         "Check that the whole link was copied, or ask the person to send it again.",
       );
     } else if (e instanceof CardError) {
@@ -221,7 +221,7 @@ function renderActive(focusResult: boolean, restoreY: number | null): void {
   try {
     current = null;
     const { source, record, resolvedShlink, viewMode } = state;
-    const { card, shlink, auth } = record;
+    const { card, shlink } = record;
     const file = activeLinkedFile(resolvedShlink);
     const isRemote = viewMode === "remote" && Boolean(file);
     const activeBundle = isRemote ? file!.bundle : record.bundle;
@@ -262,13 +262,13 @@ function renderActive(focusResult: boolean, restoreY: number | null): void {
         isRemote && file?.decodeError
           ? `Linked record could not be decoded: ${file.decodeError}`
           : card
-            ? `Link-only card of ${count.format(card.cardBytes)} bytes, decoded on this device by ${card.codecName} (${card.codecSha256.slice(0, 12)}…) in ${Math.max(1, Math.round(card.milliseconds))} ms`
-            : "Embedded SMART Health Link";
+            ? `Link-only card (${count.format(card.cardBytes)} B), decoded locally by ${card.codecName} in ${Math.max(1, Math.round(card.milliseconds))} ms`
+            : "Linked record";
       const json = fhirJsonActions("fhir-json", 0, bundleBytes);
       const qrButton = shownQr
         ? `<p class="qr-open"><button type="button" class="small" data-qr-open aria-haspopup="dialog" aria-label="Show QR code">Show QR</button></p>`
         : "";
-      const composeButton = `<button type="button" class="button small" id="pivot-compose" aria-label="Open in Compose (sign or link)">Compose →</button>`;
+      const composeButton = `<button type="button" class="button small" id="pivot-compose" aria-label="Edit this record in Card Composer">Edit in Composer →</button>`;
       const headerHtml = `<header class="top">
 <p class="codec-head-tags"><span class="tag">${isRemote ? "Linked Record" : "Link-Only Card"}</span>${codecName ? `<span class="tag">${esc(codecName)}</span>` : ""}</p>
 <h1 tabindex="-1">${esc(shlink.label ?? "Embedded SMART Health Link")}</h1>
@@ -301,25 +301,14 @@ function renderActive(focusResult: boolean, restoreY: number | null): void {
     const title = source.kind === "sample" ? sampleTitle(source.name) : "";
     let label: string;
     if (isRemote && file) {
-      const codecPart = file.remoteCodecName
-        ? ` via ${file.remoteCodecId != null ? `${file.remoteCodecName} (id ${file.remoteCodecId})` : file.remoteCodecName}`
-        : "";
-      const trustPart =
-        file.trust.trustLevel === "positive" && !auth.loud
-          ? ` · ${file.trust.label}`
-          : file.trust.loud || auth.loud
-            ? ` · untrusted (${file.trust.loud ? file.trust.label : auth.label})`
-            : ` · ${file.trust.label}`;
-      label = `Linked FHIR Bundle (${count.format(bundleBytes)} bytes) decrypted from embedded SMART Health Link${codecPart}${trustPart}`;
+      const codecPart = file.remoteCodecName ? ` via ${file.remoteCodecName}` : "";
+      label = `Decrypted linked record (${count.format(bundleBytes)} B FHIR${codecPart})`;
     } else if (source.kind === "sample") {
-      label = `synthetic sample "${source.name}"${title ? `: ${title}` : ""}`;
+      label = `Sample record "${source.name}"${title ? `: ${title}` : ""}`;
     } else if (source.kind === "shc2" && card) {
-      label =
-        card.codecId != null
-          ? `Card of ${count.format(card.cardBytes)} bytes, decoded on this device by registered codec ${card.codecName} (id ${card.codecId}) in ${Math.max(1, Math.round(card.milliseconds))} ms`
-          : `Card of ${count.format(card.cardBytes)} bytes, decoded on this device by hash-addressed codec ${card.codecName} (${card.codecSha256.slice(0, 12)}…) in ${Math.max(1, Math.round(card.milliseconds))} ms`;
+      label = `Decoded locally from ${count.format(card.cardBytes)} B card (${card.codecName}, ${Math.max(1, Math.round(card.milliseconds))} ms)`;
     } else {
-      label = "pasted or dropped FHIR Bundle, dispatched locally by FHIR-native plugin inspection";
+      label = "Opened from pasted or dropped FHIR JSON in this browser";
     }
 
     const matches = resolvePlugins(activeBundle, isRemote ? undefined : codecName);
@@ -357,7 +346,7 @@ function renderActive(focusResult: boolean, restoreY: number | null): void {
     const qrButton = shownQr
       ? `<p class="qr-open"><button type="button" class="small" data-qr-open aria-haspopup="dialog" aria-label="Show QR code">Show QR</button></p>`
       : "";
-    const composeButton = `<button type="button" class="button small" id="pivot-compose" aria-label="Open in Compose (sign or link)">Compose →</button>`;
+    const composeButton = `<button type="button" class="button small" id="pivot-compose" aria-label="Edit this record in Card Composer">Edit in Composer →</button>`;
     const tabsHtml = pluginTabsHtml(matches, chosen.id);
     const subsettedHtml = view.html.includes('id="reduced-note"')
       ? ""
@@ -430,7 +419,7 @@ async function handleFetchShlink(): Promise<void> {
       passcode,
     });
     if (res.resolvedFiles.length === 0) {
-      state.shlError = "The SMART Health Link decrypted cleanly, but contained no readable FHIR Bundle or SHC2 card.";
+      state.shlError = "The linked record decrypted, but didn't contain a readable FHIR Bundle or health card.";
       state.shlLoading = false;
       renderActive(false, null);
       return;

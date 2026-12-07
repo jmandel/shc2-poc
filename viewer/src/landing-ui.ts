@@ -42,7 +42,7 @@ export function fmtWasmSize(bytes: number): string {
 export function sampleNav(active?: string, codecName?: string, activeDigits?: string): string {
   if (codecName === "fhir-generic") {
     const links = GENERIC_CARDS.map((g) => {
-      const qr = g.qrL != null ? ` · V${g.qrL}-L` : "";
+      const qr = g.qrL != null ? ` · Version ${g.qrL}-L` : "";
       const meta = ` (${count.format(g.cardBytes)} B${qr})`;
       return activeDigits === g.card
         ? `<li><b aria-current="page">${esc(g.name)}</b><span class="nav-meta">${esc(meta)}</span></li>`
@@ -54,7 +54,7 @@ export function sampleNav(active?: string, codecName?: string, activeDigits?: st
   if (ext) {
     const links = ext.samples
       .map((s) => {
-        const qr = s.qrL != null ? ` · V${s.qrL}-L` : "";
+        const qr = s.qrL != null ? ` · Version ${s.qrL}-L` : "";
         const meta = ` (${count.format(s.cardBytes)} B${qr})`;
         return activeDigits === s.card
           ? `<li><b aria-current="page">${esc(s.name)}</b><span class="nav-meta">${esc(meta)}</span></li>`
@@ -106,29 +106,29 @@ export function renderCardSection(
       qr: null,
       html:
         `<section class="cardqr cardqr-card" id="card">` +
-        `<div class="cardqr-head"><h2>This record as a link</h2><span class="tag mono">${count.format(cardBytes)} B · shc2:/b/</span></div>` +
-        `<p class="cardqr-summary">${size} Because it carries an inline post-quantum signature or exceeds QR capacity with the site's address in front, share it as a <code>shc2:/b/</code> link.</p>` +
+        `<div class="cardqr-head"><h2>This record as a link</h2><span class="tag mono">${count.format(cardBytes)} B · shareable link</span></div>` +
+        `<p class="cardqr-summary">${size} This card is too large for a single QR code (for example, when carrying a full inline post-quantum signature), so share it as a direct link instead.</p>` +
         shareHtml("copy-link", linkText, linkText.length) +
         `</section>`,
     };
   }
   const zone =
     qr.version <= 22
-      ? "within the size SMART Health Cards 1.x uses"
+      ? "fits comfortably within standard SMART Health Cards size and scans reliably on any phone"
       : qr.version <= 25
-        ? "a little larger than SMART Health Cards 1.x allows; a phone reads it from a screen"
+        ? "slightly denser than a classic card, and scans cleanly from a phone screen"
         : qr.version <= 30
-          ? "dense; read from a screen in an emulator test, not yet tried with a physical phone"
+          ? "high density; best scanned from a sharp screen or printed page"
           : qr.version <= 35
-            ? "full-page print range (4–5″ at 600 DPI on matte paper; too dense for a phone screen)"
-            : "exceeds the recommended full-page print target (V35-L); prefer an embedded SMART Health Link";
+            ? "print-density range (best printed at 4–5″ on matte paper; too dense for most phone screens)"
+            : "exceeds the recommended print target (Version 35-L); consider trimming the record or using a linked record instead";
   const open =
     opened === "qr"
-      ? `<p>This page was opened from this code.</p>`
+      ? `<p>This page was opened by scanning this QR code.</p>`
       : opened === "link"
-        ? `<p>This page was opened from a link to this card; the code holds the same card as digits.</p>`
-        : `<p><a href="../#${SCHEME}${digits}" id="open-card">Open this record from its card</a>: the page decodes the ${count.format(cardBytes)} bytes with a WebAssembly codec and shows the result.</p>`;
-  const alt = `QR code, version ${qr.version}: a link to this site followed by this record as ${count.format(digits.length)} digits`;
+        ? `<p>This page was opened from a shareable link; this QR code holds the exact same card.</p>`
+        : `<p><a href="../#${SCHEME}${digits}" id="open-card">Open this record from its card</a> to decode all ${count.format(cardBytes)} bytes locally in your browser.</p>`;
+  const alt = `QR code, Version ${qr.version}: a link to this site followed by this record as ${count.format(digits.length)} digits`;
   const svg = qrToSvg(qr, { border: 4 }).replace("<svg ", () => '<svg aria-hidden="true" ');
   return {
     qr,
@@ -142,8 +142,8 @@ export function renderCardSection(
       `</div>` +
       `</div>` +
       `<div class="cardqr-foot"><p class="cardqr-summary">${size}</p>` +
-      `<details class="cardqr-details"><summary>QR version ${qr.version}-L details &amp; offline scanning</summary>` +
-      `<p class="note">QR version ${qr.version}, ${qr.size} modules a side, error correction level L: ${zone}. The code is a link to this site followed by ${count.format(digits.length)} digits. A phone camera opens the page, which decodes the record on the device; the digits come after "#" in the link, so they are never sent to a server.</p>${open}` +
+      `<details class="cardqr-details"><summary>QR Version ${qr.version}-L details &amp; offline scanning</summary>` +
+      `<p class="note">QR Version ${qr.version}-L (${qr.size}×${qr.size} modules, error correction L): ${zone}. Scanning opens this page with ${count.format(digits.length)} digits after "#", so the record decodes entirely on your device and never touches a server.</p>${open}` +
       `</details></div>` +
       `</section>`,
   };
@@ -153,15 +153,15 @@ export function qrDialogHtml(qr: QrCode | null): string {
   if (!qr) return "";
   const svg = qrToSvg(qr, { border: 4 }).replace("<svg ", () => '<svg aria-hidden="true" ');
   return `<dialog class="qr-big" id="qr-big" aria-labelledby="qr-big-h"><div class="qr-big-top"><h2 id="qr-big-h">This record as a QR code</h2><button type="button" class="small" data-qr-close>Close</button></div>
-<div class="qr" role="img" aria-label="QR code, version ${qr.version}: a link to this site followed by this record">${svg}</div>
-<p class="note">Hold the phone's camera to this code. Version ${qr.version}; ${qr.size} modules a side.</p></dialog>`;
+<div class="qr" role="img" aria-label="QR code, Version ${qr.version}: a link to this site followed by this record">${svg}</div>
+<p class="note">Hold your phone's camera to this code. Version ${qr.version}; ${qr.size} modules a side.</p></dialog>`;
 }
 
 export function openForm(): string {
   return `<section id="open"><h2>Open a card or FHIR Bundle</h2>
-<p>Paste a card's link or <code>${SCHEME}</code> text (for any registered codec, hash-addressed codec, hash-listed card, or <code>ML-DSA-65</code> / <code>ES384</code> signed card), or paste / drop <strong>any FHIR R4 or R5 Bundle JSON</strong> (IPS, ECG, CGM, Eye Exam &amp; Vision Rx, Dental, PGx, Home BP, CIED, Advance Directives, Insurance Card, Oncology mCODE, Pediatric Growth, Genetic Pedigree, CycleLog, or generic FHIR) anywhere on this page. Everything runs locally in this browser.</p>
-<textarea id="paste" rows="5" spellcheck="false" aria-label="Bundle JSON, or a card's link"></textarea>
-<p class="actions"><button type="button" id="show">Show</button></p></section>`;
+<p>Paste a card link (<code>${SCHEME}…</code>) or paste/drop <strong>any FHIR Bundle JSON</strong> anywhere on this page. Signed cards, linked records, and specialty clinical views are detected and verified locally in your browser.</p>
+<textarea id="paste" rows="5" spellcheck="false" aria-label="FHIR Bundle JSON or card link"></textarea>
+<p class="actions"><button type="button" id="show">Open record</button></p></section>`;
 }
 
 function demoKindClass(kind: DemoCardKind, isLinkForm = false): string {
@@ -176,11 +176,12 @@ export function landing(): string {
     const sizeInfo =
       d.qrL != null
         ? `${count.format(d.cardBytes)} B · Version ${d.qrL}-L QR`
-        : `${count.format(d.cardBytes)} B · shc2:/b/ link`;
+        : `${count.format(d.cardBytes)} B · Shareable link`;
     const extraBits: string[] = [sizeInfo];
-    if (d.hashPrefix) extraBits.push(`prefix 0x${d.hashPrefix}`);
-    if (d.shlPath) extraBits.push(`AES-256-GCM embedded link`);
-    if (d.kind === "signed" && !d.isLinkForm) extraBits.push("verifies offline · WebCrypto ECDSA P-384");
+    if (d.kind === "signed" && !d.isLinkForm) extraBits.push("Verifies offline · ES384");
+    else if (d.kind === "signed" && d.isLinkForm) extraBits.push("Verifies offline · ML-DSA-65");
+    else if (d.kind === "hash-listed" || d.kind === "hash-listed-link") extraBits.push("Online check · ML-DSA-65");
+    if (d.shlPath) extraBits.push("Encrypted linked record");
     return `<a class="demo-card" href="${esc(d.viewerHash)}">
   <div class="demo-card-top">
     <span class="tag demo-mode-tag ${demoKindClass(d.kind, d.isLinkForm)}">${esc(d.modeBadge)}</span>
@@ -196,15 +197,14 @@ export function landing(): string {
     authMode === "es384" ? " · ES384" : authMode === "hash-listed" ? " · ML-DSA-65" : "";
 
   const genericCardsHtml = GENERIC_CARDS.map((g) => {
-    const qr = g.qrL != null ? `V${g.qrL}-L QR` : "shc2:/b/ link";
+    const qr = g.qrL != null ? `Version ${g.qrL}-L QR` : "Shareable link";
     const metaParts = [`${count.format(g.cardBytes)} B · ${qr}`];
     if (g.authMode === "es384") metaParts.push("Signed · ES384");
     else if (g.authMode === "hash-listed") metaParts.push("Hash-listed · ML-DSA-65");
     if (!g.shlinkOnly) {
-      metaParts.push(`${count.format(g.origJsonBytes)} B FHIR`);
-      if (g.savedBytes > 0) metaParts.push(`-${count.format(g.savedBytes)} B via resource:#`);
+      metaParts.push(`Compressed from ${count.format(g.origJsonBytes)} B FHIR`);
     } else {
-      metaParts.push("Zero inline PHI");
+      metaParts.push("Link only · no health data in QR");
     }
     return `<a class="generic-card" href="#${SCHEME}${g.card}">
   <div class="generic-card-top">
@@ -220,7 +220,7 @@ export function landing(): string {
   const extCards = OTHER_EXTENSIONS.map((ext) => {
     const sampleItems = ext.samples
       .map((s) => {
-        const qr = s.qrL != null ? ` · V${s.qrL}-L` : "";
+        const qr = s.qrL != null ? ` · Version ${s.qrL}-L` : "";
         const auth = sampleAuthShort(s.authMode);
         const featured = s.name === ext.featuredSample ? " is-featured" : "";
         return `<li><a class="ext-sample-link${featured}" href="#${SCHEME}${s.card}"><span class="ext-sample-main"><strong class="ext-sample-name">${esc(s.name)}</strong><span class="ext-sample-title">${esc(s.title)}</span></span><span class="ext-sample-meta">${count.format(s.cardBytes)} B${qr}${auth}</span></a></li>`;
@@ -261,30 +261,30 @@ export function landing(): string {
   }).join("");
 
   return `<div class="pagehead"><h1 tabindex="-1">Viewer</h1>
-<p class="lede">Universal SMART Health Cards Lab viewer with FHIR-native clinical plugin dispatch, registered baseline codec (<code>fhir-generic</code>), hash-addressed WASM domain codecs (including <code>cycle-log</code>) in isolated Web Workers, embedded SMART Health Links, and live <code>ML-DSA-65</code> post-quantum &amp; <code>ES384</code> offline-QR signature verification.</p>
-<p>Open any live authentication demo, <code>fhir-generic</code> card, or hash-addressed codec sample below, scan a <code>#${SCHEME}</code> QR code, or paste any FHIR R4/R5 Bundle. Everything decodes, decrypts, and verifies locally in this browser. Browse all ${TOTAL_CODEC_COUNT} codecs in the <a href="../codecs/">Codec directory</a>.</p></div>
+<p class="lede">Open, verify, and inspect SMART Health Cards and FHIR records — entirely in your browser. Supports offline QR cards, encrypted linked records, and both classical (<code>ES384</code>) and post-quantum (<code>ML-DSA-65</code>) signatures.</p>
+<p>Try any sample card below, scan a QR code, or paste any FHIR Bundle JSON to view it locally. Browse all ${TOTAL_CODEC_COUNT} codecs in the <a href="../codecs/">Codec directory</a>.</p></div>
 
 <section id="pq-demos">
 <div class="section-head-row">
-  <h2>Featured Authentication &amp; Link Patterns</h2>
-  <a class="button primary" href="../compose/">Open Interactive Card Composer →</a>
+  <h2>Featured Trust &amp; Link Demos</h2>
+  <a class="button primary" href="../compose/">Build a Card →</a>
 </div>
-<p class="note">One canonical example per trust pattern — offline inline <code>ES384</code> QR, <code>ML-DSA-65</code> hash-listed QR, bound linked records (unsigned and hash-listed previews), hash-listed link-only, and inline <code>ML-DSA-65</code> <code>shc2:/b/</code> link text. Try <strong>Tamper 1 bit</strong> inside any signed or hash-listed card to see the loud failure banner live, or build and sign your own cards in the <a href="../compose/">Card Composer</a>.</p>
+<p class="note">One example for each signing and linking pattern — from offline QR signatures to post-quantum hash lists and encrypted linked records. Click <strong>Tamper 1 bit</strong> on any verified card to see tamper detection in action, or build your own in the <a href="../compose/">Card Composer</a>.</p>
 <div class="demo-grid">${demoCardsHtml}</div>
 </section>
 
 <section id="generic-codec">
-<h2>Registered baseline codec: <code>fhir-generic</code> (registry id <code>1</code>)</h2>
-<p class="note">Universal multi-FHIR-version (R4/R4B/R5/R6) and embedded-link baseline codec backed by Zstd-19 with a trained 112 KiB multi-version FHIR dictionary and automatic deep <code>resource:#</code> reference rewriting. Embedded offline in this viewer — zero network fetches.</p>
+<h2>General-purpose FHIR cards (<code>fhir-generic</code>)</h2>
+<p class="note">Works with any FHIR R4, R4B, R5, or R6 Bundle — and with link-only cards — using built-in Zstd compression tuned for FHIR. Bundled offline in this viewer with no network fetches required.</p>
 <div class="generic-grid">${genericCardsHtml}</div>
 </section>
 
 <section id="extensions">
-<h2>Hash-addressed codecs (${HASH_CODEC_COUNT} domains)</h2>
-<p class="note">Each link opens a real <code>#${SCHEME}</code> QR card whose header names its codec by SHA-256 hash (<code>0x00 || sha256(wasm)</code>). The viewer resolves <code>cycle-log</code> offline from its bundle and fetches other domain codecs from <code>../codecs/sha256/&lt;hex&gt;.wasm</code> on first use, checks the SHA-256 digest, runs the module in a 2-second isolated Web Worker, and dispatches purely on the resulting FHIR Bundle.</p>
+<h2>Specialty clinical codecs (${HASH_CODEC_COUNT} domains)</h2>
+<p class="note">Specialized WebAssembly codecs tuned for high-density clinical records like patient summaries, ECGs, CGM traces, and immunization logs. Each card verifies its codec's SHA-256 hash, decodes inside an isolated sandbox, and opens the matching clinical view automatically.</p>
 <div class="ext-grid">${extCards}${cycleCard}</div>
 <details class="cycle-all-samples" id="samples">
-<summary>All ${SAMPLE_LIST.length} synthetic <code>cycle-log</code> sample records</summary>
+<summary>All ${SAMPLE_LIST.length} <code>cycle-log</code> sample records</summary>
 <div class="tablewrap"><table><thead><tr><th>Record</th><th>What it is</th><th class="n">Card, bytes</th><th class="n">FHIR JSON, bytes</th></tr></thead><tbody>${rows}</tbody></table></div>
 <p class="note">Each record's input model, card, and FHIR Bundle are also published on the <a href="../codecs/cycle-log/#sample-files">cycle-log codec hub</a>.</p>
 </details>

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="text-scale" content="scale">
 <title>Card Composer: SMART Health Cards Lab</title>
-<meta name="description" content="Zero-server interactive SMART Health Cards Lab composer: live in-browser encoding and embedded SMART Health Links across all 15 codecs (fhir-generic + 14 hash-addressed domain codecs) with live browser FIPS 204 ML-DSA-65 and ES384 signing.">
+<meta name="description" content="Build, trim, link, and sign SMART Health Cards directly in your browser across all 15 codecs, with optional linked records and ML-DSA-65 or ES384 signatures.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="../common.css">
 <link rel="stylesheet" href="style.css">
@@ -14,11 +14,11 @@
 <!--site-header-->
 <main id="main" class="compose-page">
   <div id="app">
-    <p class="loading-msg" role="status">Loading interactive Card Composer…</p>
+    <p class="loading-msg" role="status">Loading Card Composer…</p>
     <noscript>
       <div class="error">
         <p><b>The Card Composer needs JavaScript.</b></p>
-        <p>Everything encodes, hashes, and signs with FIPS 204 ML-DSA-65 locally in this browser with zero server calls.</p>
+        <p>Card encoding, trimming, linking, and signing all run locally in your browser — nothing is sent to a server.</p>
       </div>
     </noscript>
   </div>

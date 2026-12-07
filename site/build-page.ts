@@ -146,7 +146,7 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
   const indexBody = `<div class="pagehead">
 <p class="eyebrow">SMART Health Cards Lab · Build</p>
 <h1>Build</h1>
-<p class="lede">Four short, task-shaped guides organized by role. Each guide links directly to the normative specifications under <a href="../spec/">Spec</a> rather than restating wire layouts.</p>
+<p class="lede">Pick the guide that matches what you are building — reading cards, creating cards in an app, issuing signed records, or authoring a new codec. Each guide links directly to the <a href="../spec/">normative specifications</a> for exact wire details.</p>
 </div>
 
 <section id="roles">
@@ -154,22 +154,22 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
 <div class="card-grid card-grid-2">
 <article class="card-tile">
 <h3><a href="read/">Read a card</a> <span class="tag">Reader</span></h3>
-<p>Parse QR text or link text, verify the 2-byte check and authentication wrapper before decode, run codecs in a Web Worker sandbox, resolve linked records, and render honest trust states.</p>
+<p>Scan or open a card, verify integrity and issuer signatures before decoding, run codecs inside a sandboxed Web Worker, fetch linked records safely, and display clear trust states.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="read/">Reader guide</a></p>
 </article>
 <article class="card-tile">
 <h3><a href="make/">Make a card</a> <span class="tag">App developer</span></h3>
-<p>Pick a codec (<code>fhir-generic</code> for any open FHIR Bundle or a domain codec like <code>cycle-log</code> for a closed FHIR R4 Bundle), wrap it in <code>{ bundle?, shlink? }</code>, draw the QR code, handle refusals, and run the live browser example.</p>
+<p>Turn clinical data into a scannable QR card using <code>fhir-generic</code> for any FHIR Bundle or a specialty domain codec for tighter packing, trim to fit a target QR size, and run the live browser example.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="make/">App developer guide</a> <a class="button small" href="make/example/">Run live example</a></p>
 </article>
 <article class="card-tile">
 <h3><a href="issue/">Issue signed cards</a> <span class="tag">Issuer</span></h3>
-<p>Publish a mixed RFC 9964 <code>AKP</code> (<code>ML-DSA-65</code>) + optional <code>EC</code> P-384 (<code>ES384</code>) JWKS, maintain 4-hex hash lists with revocation, sign inline QR or link cards, and host card-bound <code>application/shc2</code> linked records.</p>
+<p>Publish issuer signing keys, choose between post-quantum hash lists, inline QR signatures, and link-based signatures, host card-bound linked records, and revoke cards when needed.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="issue/">Issuer guide</a> <a class="button small" href="../compose/">Try in Compose</a></p>
 </article>
 <article class="card-tile">
 <h3><a href="codec/">Write a codec</a> <span class="tag">Codec author</span></h3>
-<p>Start with closed FHIR R4 FSH profiles, benchmark against <code>fhir-generic</code> (<code>id: 1</code>) first, then build a zero-import, integer-only WebAssembly codec with <code>shc2-codec-kit</code> (including <code>fhir_bundle.rs</code>), 1:1 <code>model.d.ts</code>, and a FHIR-native viewer plugin.</p>
+<p>Define closed FHIR R4 profiles, benchmark against <code>fhir-generic</code> first, then build a sandboxed, deterministic WebAssembly codec and a FHIR-native viewer plugin.</p>
 <p class="note" style="margin:0 0 var(--space-2)"><b>Authoring guides:</b> <a href="codec/making-a-codec/">Making a codec</a> · <a href="codec/schema-guide/">Schema guide (<code>model.d.ts</code>)</a> · <a href="codec/visualization-guide/">Visualization guide</a></p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="codec/">Codec author guide</a></p>
 </article>
@@ -196,7 +196,7 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
 <div class="pagehead">
 <p class="eyebrow">Guide · Reader</p>
 <h1>Read a card</h1>
-<p class="lede">How a reader parses QR text or link text, checks integrity and authentication before running WebAssembly, executes codecs inside a sandboxed Worker, resolves linked records, and displays the exact reader trust state.</p>
+<p class="lede">Verify cards safely before decoding them, run WebAssembly codecs inside an isolated Worker, resolve linked records, and show accurate trust states to users.</p>
 </div>
 
 <section id="check-order">
@@ -208,7 +208,7 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
   <ul>
   <li><b>Unsigned:</b> record neutral unsigned state.</li>
   <li><b>Hash-listed (<code>0x80 0x00 0x01</code>):</b> compute salted hash, fetch 4-hex bucket (<code>/.well-known/shc2-hashes/&lt;4-hex&gt;.json</code>) and issuer JWKS, verify <code>ML-DSA-65</code> signature, required claims, expiry, revocation, and membership (<a href="../../spec/auth/"><code>spec/auth.md</code></a>).</li>
-  <li><b>Signed (<code>0x80 0x00 0x02</code>):</b> enforce your reader's <code>allowedAlgs</code> policy (e.g., pass <code>allowedAlgs: [AUTH_ALG.ML_DSA_65]</code> for post-quantum-only readers; disallowed algorithms yield status <code>unsupported-alg</code> and caution state #7), resolve the matching key by strict <code>alg_id</code> and <code>key_ref</code> kind, verify either <code>ML-DSA-65</code> (<code>alg_id = 1</code>, post-quantum, via WebCrypto or policy-pinned <code>verify/ml-dsa-65.wasm</code>) or <code>ES384</code> (<code>alg_id = 4</code>, classical transitional offline QR, 96 B raw <code>r || s</code> via native WebCrypto), and — for linked records — require <code>bind_kind === 0x01</code> matching <code>SHA-256(scanned_card_body)</code>.</li>
+  <li><b>Signed (<code>0x80 0x00 0x02</code>):</b> Enforce your reader's <code>allowedAlgs</code> policy first (pass <code>[AUTH_ALG.ML_DSA_65]</code> to require post-quantum signatures; disallowed algorithms return <code>unsupported-alg</code>). Then match the issuer key strictly by <code>alg_id</code> and verify the signature — <code>ML-DSA-65</code> (<code>alg_id = 1</code>, post-quantum) via WebCrypto or the built-in <code>verify/ml-dsa-65.wasm</code> verifier, or <code>ES384</code> (<code>alg_id = 4</code>, classical, not quantum-safe) via native WebCrypto. For linked records, also require <code>bind_kind === 0x01</code> matching <code>SHA-256(scanned_card_body)</code>.</li>
   </ul>
 </li>
 <li><b>Pin check &amp; static audit:</b> fetch registered codec (verifying mandatory <code>registry.json</code> <code>sha256</code> pin) or hash-addressed codec (verifying exact 32-byte <code>sha256</code>), then run <code>auditWasm</code> (<a href="../../spec/registry/"><code>spec/registry.md</code></a>, <a href="../../spec/codec-abi/"><code>spec/codec-abi.md</code></a>).</li>
@@ -260,9 +260,9 @@ export async function readUnsignedCard(scannedText, fetchCodecWasm) {
 <div class="pagehead">
 <p class="eyebrow">Guide · App developer</p>
 <h1>Make a card</h1>
-<p class="lede">What an app does to turn clinical data into a scannable QR card — either by packing any open FHIR Bundle with <code>fhir-generic</code> or by packing a closed FHIR R4 Bundle with a canonical domain codec inside the universal <code>{ bundle?, shlink? }</code> envelope.</p>
+<p class="lede">Pack clinical data into a scannable QR card — using <code>fhir-generic</code> for any FHIR Bundle or a specialty domain codec for tighter compression — and test your output live in the browser.</p>
 <aside class="notice" aria-label="Universal FHIR Bundle codec">
-<p><b>Already have an open FHIR Bundle (R4, R4B, R5, or R6) or want a link-only card?</b> Use <a href="../../codecs/fhir-generic/"><code>fhir-generic</code></a> (registry id ${FHIR_GENERIC_ID}, <code>${hexByte(FHIR_GENERIC_ID)}</code>, <a href="../../codecs/${FHIR_GENERIC_ID}.wasm"><code>codecs/${FHIR_GENERIC_ID}.wasm</code></a>) — Zstd with a trained 112 KiB multi-version FHIR dictionary, default deep <code>resource:N</code> reference rewriting, and native embedded link support. Test it interactively in <a href="../../compose/">Compose</a>.</p>
+<p><b>Have any FHIR R4–R6 Bundle or need a link-only card?</b> Start with <a href="../../codecs/fhir-generic/"><code>fhir-generic</code></a> (registry ID ${FHIR_GENERIC_ID}, <code>${hexByte(FHIR_GENERIC_ID)}</code>) — it compresses any FHIR Bundle with Zstd + a trained FHIR dictionary and supports embedded SMART Health Links out of the box. <a href="../../compose/">Try it in Compose →</a></p>
 </aside>
 </div>
 
@@ -272,7 +272,12 @@ export async function readUnsignedCard(scannedText, fetchCodecWasm) {
 <p>Every codec in the platform (all 15/15: <code>fhir-generic</code> plus all 14 hash-addressed domain codecs, including <a href="../../codecs/cycle-log/"><code>cycle-log</code></a>) speaks one exact JSON card-contents contract on both <code>shc_encode</code> and <code>shc_decode</code>: <code>{ "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }</code> (at least one present; bare top-level <code>Bundle</code> objects are rejected).</p>
 <p>The walkthrough below uses <a href="../../codecs/cycle-log/"><code>cycle-log</code></a> (hash-addressed, <code>0x00 || sha256</code>, <a href="../../codecs/sha256/${CYCLE_LOG_SHA256}.wasm"><code>codecs/sha256/${CYCLE_LOG_SHA256.slice(0, 12)}….wasm</code></a>): the sending app passes a pure closed FHIR R4 <code>Bundle</code> inside <code>{ "bundle": ... }</code> to <code>shc_encode</code>, and the receiving app runs the exact same WebAssembly module to decode the identical closed FHIR R4 <code>Bundle</code> (<code>shc_encode(shc_decode(wire)) === wire</code> bit-for-bit idempotent, at zero extra QR wire bytes).</p>
 <aside class="notice" aria-label="Ways to produce closed FHIR card contents">
-<p><b>Two ways to produce <code>{ bundle }</code> for a domain codec:</b> (a) <b>Construct the closed FHIR R4 <code>Bundle</code> directly</b> against <code>model.d.ts</code> and the codec's closed FSH <code>StructureDefinition</code>s (optional <code>codec-derived</code> summaries may be omitted or supplied for mathematical verification inside WASM); or (b) call a reference IG-aware <code>fromBundle(bundle)</code> projector when starting from an open upstream EHR FHIR Bundle. Reference projectors ship on <a href="../../codecs/ips-full/"><code>ips-full</code></a>, <a href="../../codecs/bp-smbp/"><code>bp-smbp</code></a>, and <a href="../../codecs/cgm-agp/"><code>cgm-agp</code></a>, returning <code>{ model: { bundle: ClosedFhirBundle }, clinicalUnmapped[], structuralIgnored[] }</code> with hybrid <code>Bundle.meta.profile</code> strict opt-in (<code>strict: true</code> whenever the closed Bundle profile URL is declared) so unmapped clinical items or <code>status: "additional"</code> narratives are never silently dropped. For arbitrary open FHIR Bundles without a closed domain profile, use <a href="../../codecs/fhir-generic/"><code>fhir-generic</code></a>.</p>
+<p><b>Two ways to build <code>{ bundle }</code> for a domain codec:</b></p>
+<ul class="dense">
+<li><b>Build the closed FHIR R4 Bundle directly</b> from <code>model.d.ts</code> and the codec's closed FSH profiles. Optional <code>codec-derived</code> summaries can be omitted or supplied for verification inside WASM.</li>
+<li><b>Project an existing EHR FHIR Bundle</b> with a codec's <code>fromBundle(bundle)</code> helper (available on <a href="../../codecs/ips-full/"><code>ips-full</code></a>, <a href="../../codecs/bp-smbp/"><code>bp-smbp</code></a>, and <a href="../../codecs/cgm-agp/"><code>cgm-agp</code></a>). It returns <code>clinicalUnmapped[]</code> so unmapped clinical items are never silently dropped, and enforces strict mode whenever the closed Bundle profile URL is declared.</li>
+</ul>
+<p>For arbitrary open FHIR Bundles without a domain codec, use <a href="../../codecs/fhir-generic/"><code>fhir-generic</code></a> instead.</p>
 </aside>
 <p>The card-contents contract is defined by <a href="../../codecs/cycle-log/model.d.ts" download><code>model.d.ts</code></a> (<a href="../../codecs/cycle-log/model.d.ts.txt">view as text</a>), derived <a href="../../codecs/cycle-log/model.schema.json">JSON Schema</a>, and closed <a href="../../codecs/cycle-log/profiles/">FSH FHIR R4 profiles</a>, mirroring each closed <code>StructureDefinition</code> 1:1. The smallest teaching card (<a href="../../${EXAMPLE_CARD_PATH}"><code>minimal-teaching.card.json</code></a>):</p>
 </div>
@@ -469,14 +474,18 @@ document.body.dataset.ready = "1";
 <div class="pagehead">
 <p class="eyebrow">Guide · Issuer</p>
 <h1>Issue signed cards &amp; bound linked records</h1>
-<p class="lede">How a clinical issuer publishes post-quantum <code>ML-DSA-65</code> and optional classical transitional <code>ES384</code> keys, signs hash-listed and inline cards, hosts card-bound <code>application/shc2</code> linked records, and handles revocation.</p>
+<p class="lede">Publish issuer signing keys, sign cards with post-quantum <code>ML-DSA-65</code> or classical <code>ES384</code>, host encrypted linked records bound to a QR summary, and revoke cards cleanly.</p>
 </div>
 
 <section id="jwks">
-<h2>1. Publish a mixed <code>AKP</code> + <code>EC</code> JWKS</h2>
+<h2>1. Publish your issuer signing keys (JWKS)</h2>
 <div class="prose">
-<p>Generate a FIPS 204 <code>ML-DSA-65</code> keypair and publish the public key at <code>https://&lt;your-issuer&gt;/.well-known/jwks.json</code> using RFC 9964 Algorithm Key Pair format (<code>kty: "AKP"</code>, <code>alg: "ML-DSA-65"</code>, <code>use: "sig"</code>, plus RFC 7638 / RFC 9964 thumbprint <code>kid</code>). This key signs hash-list buckets, inline <code>shc2:/b/</code> links, <code>.shc2</code> files, and bound linked records.</p>
-<p>If you also need air-gapped offline QR signatures today, publish a sibling RFC 7517 ECDSA P-384 key in the same <code>keys</code> array (<code>kty: "EC"</code>, <code>crv: "P-384"</code>, <code>alg: "ES384"</code>, <code>use: "sig"</code>, plus RFC 7638 thumbprint <code>kid</code>). Readers match keys strictly by <code>alg_id</code> and <code>key_ref</code> — <code>alg_id = 1</code> only matches <code>AKP</code> <code>ML-DSA-65</code> keys and <code>alg_id = 4</code> only matches <code>EC</code> P-384 keys. See this site's live demonstration JWKS at <a href="../../.well-known/jwks.json"><code>.well-known/jwks.json</code></a> and normative requirements in <a href="../../spec/auth/"><code>spec/auth.md</code></a>.</p>
+<p>Publish your public keys at <code>https://&lt;your-issuer&gt;/.well-known/jwks.json</code>:</p>
+<ul class="dense">
+<li><b>Post-quantum primary key (<code>ML-DSA-65</code>):</b> Generate a FIPS 204 keypair and publish it in RFC 9964 Algorithm Key Pair format (<code>kty: "AKP"</code>, <code>alg: "ML-DSA-65"</code>, <code>use: "sig"</code>, thumbprint <code>kid</code>). Use it for hash-list buckets, signed links/files, and bound linked records.</li>
+<li><b>Optional offline QR key (<code>ES384</code>):</b> If you need air-gapped offline QR signatures today, add a classical ECDSA P-384 key in the same <code>keys</code> array (<code>kty: "EC"</code>, <code>crv: "P-384"</code>, <code>alg: "ES384"</code>, <code>use: "sig"</code>).</li>
+</ul>
+<p>Readers match keys strictly by algorithm ID (<code>alg_id = 1</code> → <code>AKP</code> <code>ML-DSA-65</code>; <code>alg_id = 4</code> → <code>EC</code> P-384). See the live demo keys at <a href="../../.well-known/jwks.json"><code>.well-known/jwks.json</code></a> and full requirements in <a href="../../spec/auth/"><code>spec/auth.md</code></a>.</p>
 </div>
 </section>
 
@@ -488,13 +497,13 @@ document.body.dataset.ready = "1";
 <tbody>
 <tr><th scope="row">Hash-listed card (<code>0x80 0x00 0x01</code>, <code>ML-DSA-65</code> PQ)</th><td data-label="Overhead">~41 bytes</td><td data-label="Offline?">No (bucket lookup)</td><td data-label="Revocable?">Yes</td><td data-label="Best for">Post-quantum QR-sized authenticated cards with instant revocation and no linked-record server.</td></tr>
 <tr><th scope="row">Summary with bound linked record (<code>ML-DSA-65</code> PQ)</th><td data-label="Overhead">Embedded link only</td><td data-label="Offline?">Summary offline; proof online</td><td data-label="Revocable?">Yes (drop/expire link)</td><td data-label="Best for">Offline QR summary linked to a full signed <code>application/shc2</code> EHR record.</td></tr>
-<tr><th scope="row">Inline signed QR (<code>0x80 0x00 0x02</code>, <code>alg_id = 4</code>, <code>ES384</code>)</th><td data-label="Overhead">~134 bytes (96 B raw <code>r || s</code>)</td><td data-label="Offline?">Yes (after key cache)</td><td data-label="Revocable?">No</td><td data-label="Best for">Classical transitional offline QR verification today (native WebCrypto; not quantum-resistant; PQ-only readers can reject via <code>allowedAlgs</code>).</td></tr>
+<tr><th scope="row">Inline signed QR (<code>0x80 0x00 0x02</code>, <code>alg_id = 4</code>, <code>ES384</code>)</th><td data-label="Overhead">~134 bytes (96 B raw <code>r || s</code>)</td><td data-label="Offline?">Yes (after key cache)</td><td data-label="Revocable?">No</td><td data-label="Best for">Classical (not quantum-safe) offline QR verification today (native WebCrypto; PQ-only readers can reject via <code>allowedAlgs</code>).</td></tr>
 <tr><th scope="row">Inline signed link / file (<code>0x80 0x00 0x02</code>, <code>alg_id = 1</code>, <code>ML-DSA-65</code> PQ)</th><td data-label="Overhead">~3,347 bytes (3,309 B sig)</td><td data-label="Offline?">Yes (after key cache)</td><td data-label="Revocable?">No</td><td data-label="Best for">Post-quantum air-gapped <code>shc2:/b/</code> links, <code>.shc2</code> files, and remote <code>application/shc2</code> files.</td></tr>
 <tr><th scope="row">Hash-listed link-only card (<code>ML-DSA-65</code> PQ)</th><td data-label="Overhead">~41 bytes + link</td><td data-label="Offline?">No</td><td data-label="Revocable?">Yes (hash list &amp; link)</td><td data-label="Best for">Zero-PHI QR codes whose link URL and key are authenticated before any HTTP fetch.</td></tr>
 </tbody>
 </table>
 </div>
-<p class="note prose"><b>Post-quantum policy note:</b> <code>ES384</code> (<code>alg_id = 4</code>) uses raw 96-byte IEEE P1363 <code>r || s</code> signatures (never ASN.1 DER) and is explicitly labeled classical transitional so readers and verifiers never confuse it with post-quantum <code>ML-DSA-65</code>. Post-quantum-only readers enforce <code>allowedAlgs: [AUTH_ALG.ML_DSA_65]</code>.</p>
+<p class="note prose"><b>Post-quantum policy note:</b> <code>ES384</code> (<code>alg_id = 4</code>) uses raw 96-byte IEEE P1363 <code>r || s</code> signatures (never ASN.1 DER) and is explicitly labeled classical (not quantum-safe) so readers never confuse it with post-quantum <code>ML-DSA-65</code>. Post-quantum-only readers enforce <code>allowedAlgs: [AUTH_ALG.ML_DSA_65]</code>.</p>
 </section>
 
 <section id="hash-lists">
@@ -531,7 +540,7 @@ document.body.dataset.ready = "1";
 <div class="pagehead">
 <p class="eyebrow">Guide · Codec author</p>
 <h1>Write a codec</h1>
-<p class="lede">Start with closed FHIR R4 FSH profiles and benchmark against <code>fhir-generic</code> (<code>id: 1</code>) first — then build, visualize, and verify a zero-import, integer-only WebAssembly codec on <code>shc2-codec-kit</code>.</p>
+<p class="lede">Define closed FHIR R4 profiles and benchmark against <code>fhir-generic</code> first — then build, test, and visualize a sandboxed, deterministic WebAssembly codec.</p>
 </div>
 
 <section id="authoring-guides">
@@ -540,17 +549,17 @@ document.body.dataset.ready = "1";
 <div class="card-grid">
 <article class="card-tile">
 <h3><a href="making-a-codec/">Making a new codec</a> <span class="tag">Playbook</span></h3>
-<p>Six-step end-to-end guide: author closed FSH profiles, benchmark 4 sample Bundles against <code>fhir-generic</code> first, implement <code>#![no_std]</code> WASM on <code>shc2-codec-kit</code>, and pass all verification gates.</p>
+<p>Six-step guide from idea to shipping codec: define closed FHIR profiles, benchmark 4 samples against <code>fhir-generic</code>, build the sandboxed WASM module, and pass every verification gate.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="making-a-codec/">Read playbook</a></p>
 </article>
 <article class="card-tile">
 <h3><a href="schema-guide/">TypeScript <code>model.d.ts</code> guide</a> <span class="tag">Schema</span></h3>
-<p>Mirror closed FSH <code>StructureDefinition</code>s 1:1 inside <code>{ bundle?, shlink? }</code>: file-top banner, JSDoc bounds, exact UCUM decimals, <code>@code</code> bindings, and verified <code>codec-derived</code> summaries.</p>
+<p>Write a 1:1 TypeScript contract for <code>{ bundle?, shlink? }</code> with clear bounds, UCUM units, code bindings, and verified derived summaries.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="schema-guide/">Read schema guide</a></p>
 </article>
 <article class="card-tile">
 <h3><a href="visualization-guide/">FHIR-native visualization guide</a> <span class="tag">Viewer</span></h3>
-<p>Build zero-codec-coupling <code>canRender(bundle)</code> viewer plugins with clinical safety alerts, honest provenance, pure inline SVGs, strict XSS escaping, and responsive <code>320px–1280px</code> layouts.</p>
+<p>Build a decoupled <code>canRender(bundle)</code> viewer plugin with clinical safety alerts, clear provenance, inline SVGs, strict escaping, and mobile-friendly layouts.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="visualization-guide/">Read visualization guide</a></p>
 </article>
 </div>
@@ -561,7 +570,7 @@ document.body.dataset.ready = "1";
 <ol class="dense prose">
 <li><b>Define closed FHIR R4 profiles &amp; mirror 1:1 in <code>model.d.ts</code>:</b> Derive closed FSH/SUSHI profiles in <code>codecs/&lt;name&gt;/profiles/</code> (from a pinned upstream HL7 IG where one exists, or base FHIR R4) and mirror them 1:1 in <code>model.d.ts</code> inside the universal <code>{ "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }</code> contract. Browse all 14 published suites on <a href="../../profiles/">Closed FHIR profiles</a>.</li>
 <li><b>Benchmark <code>fhir-generic</code> (<code>id: 1</code>) first:</b> Pack four representative closed FHIR Bundles (minimal, typical, complex, hybrid with <code>shlink</code>) through <a href="../../codecs/fhir-generic/"><code>fhir-generic</code></a>. If it already fits your QR target (e.g. Version 25-L on phone screens), stop there and ship a FHIR-native viewer plugin directly.</li>
-<li><b>Build zero-import WASM on <code>shc2-codec-kit</code>:</b> Implement a <code>#![no_std]</code>, <code>#[forbid(unsafe_code)]</code>, zero-float <code>wasm32-unknown-unknown</code> module reusing <a href="${REPO}/tree/main/crates/shc2-codec-kit"><code>crates/shc2-codec-kit</code></a> (<code>fhir_bundle</code>, <code>strpool</code>, <code>shlink</code>, <code>bits</code>, <code>date</code>, <code>json</code>, <code>export_shc_codec!</code>). Canonical codecs guarantee bit-for-bit idempotence (<code>shc_encode(shc_decode(wire)) === wire</code>), strict <code>resource:N</code> references, and mathematically verified optional <code>codec-derived</code> summaries (<a href="../../spec/codec-abi/"><code>spec/codec-abi.md</code></a>, <a href="../../spec/codec-kit/"><code>spec/codec-kit.md</code></a>).</li>
+<li><b>Build sandboxed WASM on <code>shc2-codec-kit</code>:</b> Implement a <code>#![no_std]</code>, integer-only, zero-import WebAssembly module using <a href="${REPO}/tree/main/crates/shc2-codec-kit"><code>crates/shc2-codec-kit</code></a> (<code>fhir_bundle</code>, <code>strpool</code>, <code>shlink</code>, <code>bits</code>, <code>date</code>, <code>json</code>). Canonical codecs guarantee bit-for-bit round-trips, compact <code>resource:N</code> references, and verified derived summaries (<a href="../../spec/codec-abi/"><code>spec/codec-abi.md</code></a>, <a href="../../spec/codec-kit/"><code>spec/codec-kit.md</code></a>).</li>
 <li><b>Verify all gates:</b> Run <code>bun run docs:gen &amp;&amp; bun run docs:check</code> (static <code>auditWasm</code>, <code>shc_info()</code>, enum lint, live <code>shlink</code> smoke test, JSON Schema freshness, test vectors) and <code>bun tools/check-profiles.ts &lt;name&gt; --compile --tx online</code> (5-stage SUSHI + HL7 FHIR Validator 7.0.5 + WASM round-trip check).</li>
 <li><b>Deploy permissionlessly by SHA-256:</b> Wrap cards with <code>0x00 || sha256(wasm)</code> and publish the verified module at <code>codecs/sha256/&lt;hex&gt;.wasm</code> — no central registry approval required (<a href="../../spec/registry/"><code>spec/registry.md</code></a>).</li>
 </ol>

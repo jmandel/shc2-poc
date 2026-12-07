@@ -247,12 +247,12 @@ const DOMAIN_META: Record<string, { domain: string; sample: string; detail: (ent
   "ips-full": {
     domain: "Emergency IPS Summary",
     sample: "us-polypharmacy-ips",
-    detail: (e) => `${e} resources · 732k clinical termpack`,
+    detail: (e) => `${e} resources · 732k clinical terms`,
   },
   "bp-smbp": {
     domain: "Home Blood Pressure Log",
     sample: "stage2-90d",
-    detail: (e) => `${e} resources · 90-day 180-reading SMBP`,
+    detail: (e) => `${e} resources · 180 readings over 90 days`,
   },
   "cied-implant": {
     domain: "Cardiac Device (CIED) Card",
@@ -277,7 +277,7 @@ const DOMAIN_META: Record<string, { domain: string; sample: string; detail: (ent
   "oncology-mcode": {
     domain: "Oncology & Biomarker Card",
     sample: "nsclc-egfr-targeted",
-    detail: (e) => `${e} resources · TNM, 5 biomarkers & tx`,
+    detail: (e) => `${e} resources · staging, 5 biomarkers & therapy`,
   },
   "growth-chart": {
     domain: "Pediatric Growth Chart",
@@ -287,7 +287,7 @@ const DOMAIN_META: Record<string, { domain: string; sample: string; detail: (ent
   "genetic-pedigree": {
     domain: "Genetic Family Pedigree",
     sample: "lynch-syndrome-4gen",
-    detail: (e) => `${e} resources · 4-gen DAG, 22 relatives`,
+    detail: (e) => `${e} resources · 4 generations, 22 relatives`,
   },
   "ecg-strip": {
     domain: "10-Second ECG Rhythm Strip",
@@ -332,7 +332,7 @@ async function buildShowcaseTiles(opts: {
         domain: meta.domain,
         detail: meta.detail(s.entries),
         addressing: "sha256",
-        addressBadge: "sha256",
+        addressBadge: "domain · sha256",
         cardBytes: s.cardBytes,
         fhirBytes: s.bundleBytes,
         deflateBytes: s.deflateBytes,
@@ -350,7 +350,7 @@ async function buildShowcaseTiles(opts: {
       domain: meta.domain,
       detail: meta.detail(s.entries),
       addressing: "sha256",
-      addressBadge: "sha256",
+      addressBadge: "domain · sha256",
       cardBytes: s.cardBytes,
       fhirBytes: s.fhirBytes,
       deflateBytes: "deflateBytes" in s ? s.deflateBytes : s.rawDeflateBytes,
@@ -366,7 +366,7 @@ async function buildShowcaseTiles(opts: {
     domain: "1-Year Cycle & Health Log",
     detail: `${num.format(hero.entries)} resources · bleeding, BBT, mucus`,
     addressing: "sha256",
-    addressBadge: "sha256",
+    addressBadge: "domain · sha256",
     cardBytes: hero.cardBytes,
     fhirBytes: hero.bundleBytes,
     deflateBytes: hero.deflateBytes,
@@ -467,7 +467,7 @@ function renderShowcaseTile(t: ShowcaseTile, scale: SharedScale): string {
 <span class="comp-span" style="left:${spanLeft.toFixed(2)}%;width:${spanWidth.toFixed(2)}%"></span>
 <i class="comp-fhir" style="left:${fhirPct.toFixed(2)}%" title="FHIR JSON: ${num.format(t.fhirBytes)} B"></i>
 <i class="comp-deflate" style="left:${deflatePct.toFixed(2)}%" title="Raw DEFLATE (level 9): ${num.format(t.deflateBytes)} B"></i>
-<i class="comp-card-dot" style="left:${cardPct.toFixed(2)}%" title="SHC2 card: ${num.format(t.cardBytes)} B"></i>
+<i class="comp-card-dot" style="left:${cardPct.toFixed(2)}%" title="Compressed card: ${num.format(t.cardBytes)} B"></i>
 </div>
 <div class="comp-axis">
 <span class="ax-lo">100 B</span>
@@ -488,7 +488,7 @@ function renderShowcaseTile(t: ShowcaseTile, scale: SharedScale): string {
 
 function pipelineDiagram(hashOverhead: number, es384Overhead: number, inlineOverhead: number, fhirGenericId: number): string {
   const alt =
-    `Four-step pipeline: 1. Scan QR or Link (shc2:/ numeric QR or shc2:/b/ link text), 2. Verify Trust First (QR: +${hashOverhead} B post-quantum hash list or +${es384Overhead} B classical transitional ES384; links/files: +${num.format(inlineOverhead)} B inline ML-DSA-65; verified before decode with loud failure banner), 3. Run Sandboxed WebAssembly (fhir-generic baseline or hash-addressed domain codec with 0 imports), 4. Standard FHIR Bundle offline plus optional preview-bound SMART Health Link.`;
+    `Four-step pipeline: 1. Scan QR or Link (shc2:/ numeric QR or shc2:/b/ web link with 2-byte integrity check), 2. Check Trust First (QR: +${hashOverhead} B post-quantum hash list or +${es384Overhead} B classical ES384; links and files: +${num.format(inlineOverhead)} B inline ML-DSA-65; verified before decode with a clear alert if tampered), 3. Run Sandboxed Codec (fhir-generic or domain WASM by hash with no network or file access in an isolated Web Worker), 4. Standard FHIR Output (offline FHIR R4–R6 Bundle plus optional linked EHR record).`;
 
   const svg = `<svg class="pipeline-svg" viewBox="0 0 960 208" role="img" aria-label="${esc(alt)}" xmlns="http://www.w3.org/2000/svg">
   <defs>
@@ -500,13 +500,13 @@ function pipelineDiagram(hashOverhead: number, es384Overhead: number, inlineOver
   <!-- Step 1 -->
   <rect x="4" y="10" width="214" height="188" rx="10" fill="#FFFFFF" stroke="#CBD2D9" stroke-width="1.5"/>
   <rect x="4" y="10" width="214" height="6" rx="3" fill="#0E6FB8"/>
-  <text x="20" y="38" fill="#0E6FB8" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">STEP 1 · TRANSPORT</text>
-  <text x="20" y="62" fill="#1F2933" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="700">Scan QR or Link</text>
-  <text x="20" y="88" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">shc2:/ numeric QR</text>
-  <text x="20" y="108" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">shc2:/b/ link text</text>
-  <line x1="20" y1="126" x2="202" y2="126" stroke="#EEF1F4" stroke-width="1"/>
-  <text x="20" y="148" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">7 bytes → 17 decimal digits</text>
-  <text x="20" y="168" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">+ 2-byte SHA-256 check</text>
+  <text x="18" y="38" fill="#0E6FB8" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">STEP 1 · SCAN</text>
+  <text x="18" y="62" fill="#1F2933" font-family="Inter, system-ui, sans-serif" font-size="15.5" font-weight="700">Scan QR or Link</text>
+  <text x="18" y="88" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">shc2:/ numeric QR</text>
+  <text x="18" y="108" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">shc2:/b/ web link</text>
+  <line x1="18" y1="126" x2="204" y2="126" stroke="#EEF1F4" stroke-width="1"/>
+  <text x="18" y="148" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">Compact numeric QR mode</text>
+  <text x="18" y="168" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">+ 2-byte integrity check</text>
 
   <line x1="218" y1="104" x2="246" y2="104" stroke="#0E6FB8" stroke-width="2" marker-end="url(#pipe-arrow)"/>
 
@@ -514,45 +514,45 @@ function pipelineDiagram(hashOverhead: number, es384Overhead: number, inlineOver
   <rect x="250" y="10" width="214" height="188" rx="10" fill="#F6FAFE" stroke="#0E6FB8" stroke-width="1.75"/>
   <rect x="250" y="10" width="214" height="6" rx="3" fill="#094D80"/>
   <text x="262" y="38" fill="#094D80" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">STEP 2 · TRUST FIRST</text>
-  <text x="262" y="62" fill="#1F2933" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="700">Verify Trust First</text>
-  <text x="262" y="88" fill="#374151" font-family="Inter, system-ui, sans-serif" font-size="10.8" font-weight="600">QR: +${hashOverhead} B PQ hash or +${es384Overhead} B ES384</text>
-  <text x="262" y="108" fill="#374151" font-family="Inter, system-ui, sans-serif" font-size="10.8" font-weight="600">Links/files: +${num.format(inlineOverhead)} B ML-DSA-65</text>
+  <text x="262" y="62" fill="#1F2933" font-family="Inter, system-ui, sans-serif" font-size="15.5" font-weight="700">Check Trust First</text>
+  <text x="262" y="88" fill="#374151" font-family="Inter, system-ui, sans-serif" font-size="10.8" font-weight="600">QR: +${hashOverhead} B hash or +${es384Overhead} B ES384</text>
+  <text x="262" y="108" fill="#374151" font-family="Inter, system-ui, sans-serif" font-size="10.8" font-weight="600">Links: +${num.format(inlineOverhead)} B ML-DSA-65</text>
   <line x1="262" y1="126" x2="452" y2="126" stroke="#D6EAF7" stroke-width="1"/>
   <text x="262" y="148" fill="#1F2933" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600">Verified before decode</text>
-  <text x="262" y="168" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">Loud failure banner</text>
+  <text x="262" y="168" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">Clear alert if tampered</text>
 
   <line x1="464" y1="104" x2="492" y2="104" stroke="#0E6FB8" stroke-width="2" marker-end="url(#pipe-arrow)"/>
 
   <!-- Step 3 -->
   <rect x="496" y="10" width="214" height="188" rx="10" fill="#FFFFFF" stroke="#CBD2D9" stroke-width="1.5"/>
   <rect x="496" y="10" width="214" height="6" rx="3" fill="#0E6FB8"/>
-  <text x="512" y="38" fill="#0E6FB8" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">STEP 3 · CODEC</text>
-  <text x="512" y="62" fill="#1F2933" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="700">Sandboxed WASM</text>
-  <text x="512" y="88" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">fhir-generic (id ${fhirGenericId})</text>
-  <text x="512" y="108" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">or 0x00 || sha256(wasm)</text>
-  <line x1="512" y1="126" x2="694" y2="126" stroke="#EEF1F4" stroke-width="1"/>
-  <text x="512" y="148" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">0 imports · 0 floats</text>
-  <text x="512" y="168" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">Isolated Web Worker</text>
+  <text x="508" y="38" fill="#0E6FB8" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">STEP 3 · CODEC</text>
+  <text x="508" y="62" fill="#1F2933" font-family="Inter, system-ui, sans-serif" font-size="15.5" font-weight="700">Run Sandboxed Codec</text>
+  <text x="508" y="88" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">fhir-generic (id ${fhirGenericId})</text>
+  <text x="508" y="108" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">or domain WASM by hash</text>
+  <line x1="508" y1="126" x2="698" y2="126" stroke="#EEF1F4" stroke-width="1"/>
+  <text x="508" y="148" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">No network or file access</text>
+  <text x="508" y="168" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">Isolated Web Worker</text>
 
   <line x1="710" y1="104" x2="738" y2="104" stroke="#0E6FB8" stroke-width="2" marker-end="url(#pipe-arrow)"/>
 
   <!-- Step 4 -->
   <rect x="742" y="10" width="214" height="188" rx="10" fill="#FFFFFF" stroke="#CBD2D9" stroke-width="1.5"/>
   <rect x="742" y="10" width="214" height="6" rx="3" fill="#1FA88E"/>
-  <text x="758" y="38" fill="#0A6150" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">STEP 4 · OUTPUT</text>
-  <text x="758" y="62" fill="#1F2933" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="700">FHIR + Linked Record</text>
-  <text x="758" y="88" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">FHIR R4–R6 Bundle</text>
-  <text x="758" y="108" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">application/shc2 link</text>
-  <line x1="758" y1="126" x2="940" y2="126" stroke="#EEF1F4" stroke-width="1"/>
-  <text x="758" y="148" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">Standard JSON offline</text>
-  <text x="758" y="168" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">Optional bound EHR fetch</text>
+  <text x="754" y="38" fill="#0A6150" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">STEP 4 · OUTPUT</text>
+  <text x="754" y="62" fill="#1F2933" font-family="Inter, system-ui, sans-serif" font-size="15.5" font-weight="700">Standard FHIR Output</text>
+  <text x="754" y="88" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">FHIR R4–R6 Bundle</text>
+  <text x="754" y="108" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">+ optional linked chart</text>
+  <line x1="754" y1="126" x2="944" y2="126" stroke="#EEF1F4" stroke-width="1"/>
+  <text x="754" y="148" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">Standard JSON offline</text>
+  <text x="754" y="168" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">Optional full EHR fetch</text>
 </svg>`;
 
   const mobile = `<ol class="pipeline-mobile">
-<li><span class="pm-step">Step 1 · Transport</span><strong>Scan QR or Link</strong><span class="pm-detail"><code>shc2:/</code> numeric QR or <code>shc2:/b/</code> link text · 7 bytes → 17 digits + 2-byte SHA-256 check</span></li>
-<li class="pm-highlight"><span class="pm-step">Step 2 · Trust First</span><strong>Verify Trust First</strong><span class="pm-detail">QR: <code>+${hashOverhead} B</code> PQ hash list or <code>+${es384Overhead} B</code> <code>ES384</code> · Links/files: <code>+${num.format(inlineOverhead)} B</code> inline <code>ML-DSA-65</code> — verified before decode; loud failure banner</span></li>
-<li><span class="pm-step">Step 3 · Codec</span><strong>Run Sandboxed WASM</strong><span class="pm-detail"><code>fhir-generic</code> (<code>id ${fhirGenericId}</code>) or permissionless <code>0x00 || sha256(wasm)</code> · 0 imports, 0 floats, Web Worker</span></li>
-<li><span class="pm-step">Step 4 · Output</span><strong>Standard FHIR + Linked Record</strong><span class="pm-detail">Canonical FHIR R4–R6 Bundle offline + optional preview-bound <code>application/shc2</code> SMART Health Link</span></li>
+<li><span class="pm-step">Step 1 · Scan</span><strong>Scan QR or Link</strong><span class="pm-detail"><code>shc2:/</code> numeric QR or <code>shc2:/b/</code> web link · compact numeric QR mode + 2-byte integrity check</span></li>
+<li class="pm-highlight"><span class="pm-step">Step 2 · Trust First</span><strong>Check Trust First</strong><span class="pm-detail">QR: <code>+${hashOverhead} B</code> PQ hash list or <code>+${es384Overhead} B</code> <code>ES384</code> · Links: <code>+${num.format(inlineOverhead)} B</code> inline <code>ML-DSA-65</code> — verified before decode with a clear alert if tampered</span></li>
+<li><span class="pm-step">Step 3 · Codec</span><strong>Run Sandboxed Codec</strong><span class="pm-detail"><code>fhir-generic</code> (<code>id ${fhirGenericId}</code>) or domain WASM by hash · no network or file access, isolated Web Worker</span></li>
+<li><span class="pm-step">Step 4 · Output</span><strong>Standard FHIR Output</strong><span class="pm-detail">Standard FHIR R4–R6 Bundle offline + optional linked EHR record (SMART Health Link)</span></li>
 </ol>`;
 
   return `<div class="pipeline-wrap">${svg}${mobile}</div>`;
@@ -647,8 +647,8 @@ export async function homePage(opts?: {
 <div class="hero-text">
 <p class="eyebrow">SMART Health Cards Lab · lab.smarthealth.cards</p>
 <h1>Rich clinical records in one QR code</h1>
-<p class="lede">Each card names a tiny, zero-import WebAssembly codec that expands compact QR bytes into a standard FHIR Bundle offline — 10× to ${num.format(maxRatioAcrossCodecs)}× smaller than plain FHIR JSON. Optional post-quantum authentication (<code>ML-DSA-65</code>) and preview-bound SMART Health Links compose on top without locking readers to any single clinical schema.</p>
-<p class="actions"><a class="button primary" href="${viewLink}">Open in Viewer</a> <a class="cta-secondary" href="compose/">Compose &amp; sign a card</a></p>
+<p class="lede">Scan a single QR code to get a complete, standard FHIR Bundle offline — 10× to ${num.format(maxRatioAcrossCodecs)}× smaller than plain FHIR JSON. Each card points to a tiny, sandboxed WebAssembly decoder that runs right on your device, with optional issuer signatures and links to the full EHR chart — without locking readers into one clinical schema.</p>
+<p class="actions"><a class="button primary" href="${viewLink}">Inspect this sample card</a> <a class="cta-secondary" href="compose/">Compose &amp; sign a card</a></p>
 <p class="hero-disclaimer">Experimental R&amp;D workbench · Synthetic data only · Not a published SMART specification</p>
 </div>
 <div class="hero-panel">
@@ -660,11 +660,11 @@ export async function homePage(opts?: {
 <div class="qr"><a class="qr-link" href="${viewLink}" aria-label="Open this sample card in Viewer — ${esc(heroAlt)}">${qrToSvg(qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</a></div>
 </figure>
 <ol class="stages">
-<li><span class="k">QR code</span><span class="v">${esc(qrVersionText(qr.version, qr.ecLevel))}</span><span class="d">${qr.size}×${qr.size} modules · any phone camera</span></li>
-<li><span class="k">Card bytes</span><span class="v">${num.format(hero.cardBytes)} B</span><span class="d">0-import WASM · DEFLATE won’t fit</span></li>
+<li><span class="k">QR code</span><span class="v">${esc(qrVersionText(qr.version, qr.ecLevel))}</span><span class="d">${qr.size}×${qr.size} grid · scans on any phone</span></li>
+<li><span class="k">Card bytes</span><span class="v">${num.format(hero.cardBytes)} B</span><span class="d">Sandboxed WASM · won’t fit with DEFLATE</span></li>
 <li><span class="k">FHIR R4 output</span><span class="v">${esc(fmtSize(hero.bundleBytes))}</span><span class="d">${num.format(hero.entries)} resources · ${num.format(ratio)}× smaller</span></li>
 </ol>
-<p class="hero-scan-note"><a href="${viewLink}">Click the QR or open in Viewer →</a> (or scan with any phone camera — bytes stay after <code>#</code> and never touch a server).</p>
+<p class="hero-scan-note"><a href="${viewLink}">Click the QR to inspect it in the Viewer</a>, or scan it with your phone. All data stays in the URL fragment (<code>#</code>) and never touches a server.</p>
 </div>
 </div>
 
@@ -674,25 +674,25 @@ export async function homePage(opts?: {
 <article class="idea-card">
 <span class="idea-num mono">01</span>
 <h3>Clinical data in a QR</h3>
-<p>Scan with any phone camera and get standard FHIR offline with zero server holding the data — vaccines, IPS summaries, BP logs, cardiac implants, POLST directives, insurance cards, eye exams, oncology, growth charts, pedigrees, ECG strips, 14-day CGM traces, dental charts, PGx, and cycle logs.</p>
+<p>Scan with any phone camera to get a complete, standard FHIR Bundle offline — no server holds your data. Works across clinical summaries, vaccines, ECG strips, 14-day glucose traces, dental charts, pharmacogenomics, and more.</p>
 <a class="idea-jump" href="#how-it-works">See the 4-step pipeline ↓</a>
 </article>
 <article class="idea-card">
 <span class="idea-num mono">02</span>
-<h3>Super compressed</h3>
-<p>Portable zero-import WebAssembly codecs pack records 10×–${num.format(maxRatioAcrossCodecs)}× smaller than plain FHIR JSON (and 2–50× smaller than DEFLATE). One universal baseline (<code>fhir-generic</code>, <code>id ${fhirGenericId}</code>) plus permissionless domain codecs (<code>sha256</code>).</p>
+<h3>10×–${num.format(maxRatioAcrossCodecs)}× smaller</h3>
+<p>Records shrink 10×–${num.format(maxRatioAcrossCodecs)}× compared to plain FHIR JSON — and 2–50× smaller than DEFLATE. Use one universal codec (<code>fhir-generic</code>) for any FHIR Bundle, or publish a specialized domain codec without central approval.</p>
 <a class="idea-jump" href="#idea-codecs">See what fits in one QR ↓</a>
 </article>
 <article class="idea-card">
 <span class="idea-num mono">03</span>
 <h3>Optional signature</h3>
-<p>Unsigned by default for patient-shared data. When an issuer vouches for a card, the algorithm-agile wrapper supports post-quantum <code>ML-DSA-65</code> (<code>+${hashOverhead} B</code> QR hash list or inline on links/files) plus classical transitional <code>ES384</code> (<code>+${es384Overhead} B</code> offline QR today) — always verified before decode.</p>
+<p>Patient-shared cards stay unsigned by default. When a clinic or lab needs to vouch for a card, choose post-quantum <code>ML-DSA-65</code> (<code>+${hashOverhead} B</code> via hash list, or inline on links) or offline QR <code>ES384</code> (<code>+${es384Overhead} B</code>) — always verified before decoding.</p>
 <a class="idea-jump" href="#idea-trust">Compare trust tiers ↓</a>
 </article>
 <article class="idea-card">
 <span class="idea-num mono">04</span>
 <h3>Optional link to more</h3>
-<p>Great offline, even better online: an optional embedded SMART Health Link fetches a full encrypted longitudinal chart (<code>application/shc2</code>), cryptographically bound to the exact QR card you just scanned.</p>
+<p>Start with an instant offline summary, then tap to load the full encrypted chart when online. An optional linked record (SMART Health Link) is cryptographically tied to the exact QR card you scanned.</p>
 <a class="idea-jump" href="#idea-hybrid">See offline → online flow ↓</a>
 </article>
 </div>
@@ -700,7 +700,7 @@ export async function homePage(opts?: {
 
 <section id="how-it-works">
 <h2>How it works in four steps</h2>
-<p class="prose">Every card follows the same check-then-decode pipeline — whether scanned from a phone screen, pasted as a link, or decrypted from a bound SMART Health Link.</p>
+<p class="prose">Every card follows the same check-then-decode pipeline — whether scanned from a phone screen, pasted as a link, or opened from an encrypted linked record.</p>
 ${pipelineDiagram(hashOverhead, es384Overhead, inlineOverhead, fhirGenericId)}
 <p class="note">Trace real bytes end to end in <a href="learn/anatomy/">Card anatomy</a> or read the <a href="spec/overview/">Specification overview</a>.</p>
 </section>
@@ -708,16 +708,16 @@ ${pipelineDiagram(hashOverhead, es384Overhead, inlineOverhead, fhirGenericId)}
 <section id="idea-codecs">
 <p class="eyebrow">Portable WebAssembly Codecs</p>
 <h2>What fits in one QR code</h2>
-<p class="prose">Generic DEFLATE hits a wall on rich clinical data — a 10-second ECG strip, 14-day CGM trace, or full periodontal chart will not fit in any QR code. Instead of hard-coding every clinical schema into reader apps forever, each card points to a tiny pure WebAssembly decoder: <code>fhir-generic</code> (<code>id ${fhirGenericId}</code>) is the sole registered baseline (2–3× smaller than raw DEFLATE on any FHIR R4–R6 Bundle), while all ${domainCodecs} domain codecs are hash-addressed (<code>0x00 || sha256</code>) so anyone can publish a new clinical codec with zero central gatekeeping.</p>
+<p class="prose">Standard DEFLATE compression hits a wall on rich clinical data — a 10-second ECG strip, 14-day glucose trace, or full dental chart simply will not fit in a QR code. Instead of hard-coding every clinical schema into reader apps, each card names a tiny, sandboxed WebAssembly decoder. Start with <code>fhir-generic</code> (registry ID ${fhirGenericId}, 2–3× smaller than DEFLATE on any FHIR R4–R6 Bundle), or choose from ${domainCodecs} specialized domain codecs identified by hash so anyone can publish a new clinical format without central gatekeeping.</p>
 <div class="scale-legend" aria-label="Shared logarithmic byte scale legend: Screen (Version 25-L), Full-page print (Version 35-L), and QR max (Version 40-L)">
 <div class="scale-legend-row">
 <span class="scale-legend-title">Shared log<sub>10</sub> scale (100 B → 3 MB):</span>
 <span class="sl-item"><i class="sl-zone sl-z-screen"></i>Screen ≤ ${esc(fmtSize(sharedScale.screenCap))} (Version 25-L)</span>
-<span class="sl-item" title="Full-page print (Version 35-L, 4–5&quot; 600 DPI matte printout)"><i class="sl-zone sl-z-paper"></i>Page print ≤ ${esc(fmtSize(sharedScale.paperCap))} (Version 35-L)</span>
+<span class="sl-item" title="Full-page print (Version 35-L, 4–5&quot; 600 DPI matte printout)"><i class="sl-zone sl-z-paper"></i>Full-page print ≤ ${esc(fmtSize(sharedScale.paperCap))} (Version 35-L)</span>
 <span class="sl-item"><i class="sl-zone sl-z-qrmax"></i>QR max ≤ ${esc(fmtSize(sharedScale.qrMaxCap))} (Version 40-L)</span>
 </div>
 <div class="scale-legend-row">
-<span class="sl-item"><i class="sl-dot-card"></i>SHC2 card</span>
+<span class="sl-item"><i class="sl-dot-card"></i>Compressed card</span>
 <span class="sl-item"><i class="sl-tick-deflate"></i>Raw DEFLATE</span>
 <span class="sl-item"><i class="sl-dot-fhir"></i>FHIR JSON</span>
 <span class="sl-item"><i class="sl-span"></i>Compression span (card → FHIR)</span>
@@ -733,9 +733,9 @@ ${tiles.map((t) => renderShowcaseTile(t, sharedScale)).join("\n")}
 </section>
 
 <section id="idea-trust">
-<p class="eyebrow">Optional Issuer Authentication · Post-Quantum &amp; Algorithm-Agile</p>
-<h2>Optional signature — post-quantum &amp; algorithm-agile</h2>
-<p class="prose">A post-quantum <code>ML-DSA-65</code> signature is <b>${num.format(ML_DSA_65_SIG_BYTES)} bytes</b> — larger than the <b>${num.format(v40)}-byte</b> maximum of a single QR code. Rather than forcing one signature size onto every transport, the signed-card wrapper (<code>0x80 0x00 0x02</code>) carries a <code>1-byte alg_id</code> and <code>sig_len</code> so issuers pick the right trade-off across four patterns:</p>
+<p class="eyebrow">Optional Issuer Trust</p>
+<h2>Add a signature when an issuer needs to vouch for a card</h2>
+<p class="prose">A post-quantum <code>ML-DSA-65</code> signature is <b>${num.format(ML_DSA_65_SIG_BYTES)} bytes</b> — larger than the <b>${num.format(v40)}-byte</b> maximum of a single QR code. Rather than forcing one trade-off everywhere, the signed-card wrapper lets issuers pick the right algorithm and transport across four patterns:</p>
 <div class="trust-grid">
 <article class="trust-card">
 <div class="trust-head">
@@ -743,7 +743,7 @@ ${tiles.map((t) => renderShowcaseTile(t, sharedScale)).join("\n")}
 <span class="trust-delta mono">+0 B</span>
 </div>
 <p class="trust-badge-row"><span class="treat treat-neu">Patient-held · Default</span></p>
-<p>For self-tracked and patient-shared records where no issuer is needed. Protected against scan truncation by a ${CHECK_BYTES}-byte SHA-256 check.</p>
+<p>For self-tracked and patient-shared records where no issuer signature is needed. A ${CHECK_BYTES}-byte integrity check still catches damaged or truncated scans.</p>
 <p class="trust-foot mono">Fits any QR · 0 network calls</p>
 </article>
 <article class="trust-card featured">
@@ -752,7 +752,7 @@ ${tiles.map((t) => renderShowcaseTile(t, sharedScale)).join("\n")}
 <span class="trust-delta mono">+${num.format(hashOverhead)} B</span>
 </div>
 <p class="trust-badge-row"><span class="treat treat-pos">Fits in QR · Post-quantum + revocation</span></p>
-<p>The issuer publishes <code>sha256(salt || card)</code> in a k-anonymous 4-hex prefix bucket signed with <code>ML-DSA-65</code>. <b>Post-quantum authenticity + instant revocation for ${hashOverhead} bytes (+${hashQrDelta} QR version).</b></p>
+<p>The issuer publishes card hashes in privacy-preserving lookup buckets signed with <code>ML-DSA-65</code>. <b>Post-quantum authenticity plus instant revocation for just ${hashOverhead} bytes (+${hashQrDelta} QR version).</b></p>
 <p class="trust-foot mono">IPS: ${num.format(ipsUnsignedBytes)} B → ${num.format(ipsHashListedBytes)} B (${esc(qrVersionText(ipsHashListedQrL, "L"))})</p>
 </article>
 <article class="trust-card">
@@ -760,9 +760,9 @@ ${tiles.map((t) => renderShowcaseTile(t, sharedScale)).join("\n")}
 <h3>Inline Signed QR (<code>ES384</code>)</h3>
 <span class="trust-delta mono">+${num.format(es384Overhead)} B</span>
 </div>
-<p class="trust-badge-row"><span class="treat treat-caut">Air-gapped QR · Classical transitional</span></p>
-<p>Carries a ${ES384_SIG_BYTES}-byte raw ECDSA P-384 (<code>alg_id = 4</code>) signature verified offline via native WebCrypto. Explicitly marked <b>classical transitional</b> (not quantum-resistant), proving live <code>alg_id</code> agility while awaiting compact post-quantum QR signatures.</p>
-<p class="trust-foot mono"><a href="${esc(es384ViewHref)}">42-dose vaccines: ${num.format(es384UnsignedBytes)} B → ${num.format(es384SignedBytes)} B (${esc(qrVersionText(es384QrL, "L"))}) →</a></p>
+<p class="trust-badge-row"><span class="treat treat-caut">Offline QR · Classical (not quantum-safe)</span></p>
+<p>Carries a ${ES384_SIG_BYTES}-byte <code>ES384</code> signature verified offline using built-in browser WebCrypto. Clearly labeled <b>classical (not quantum-safe)</b> — proving swappable algorithms today while awaiting compact post-quantum QR signatures.</p>
+<p class="trust-foot mono"><a href="${esc(es384ViewHref)}">Emergency IPS: ${num.format(es384UnsignedBytes)} B → ${num.format(es384SignedBytes)} B (${esc(qrVersionText(es384QrL, "L"))}) →</a></p>
 </article>
 <article class="trust-card">
 <div class="trust-head">
@@ -770,7 +770,7 @@ ${tiles.map((t) => renderShowcaseTile(t, sharedScale)).join("\n")}
 <span class="trust-delta mono">+${num.format(inlineOverhead)} B</span>
 </div>
 <p class="trust-badge-row"><span class="treat treat-pos">Air-gapped · Post-quantum (ML-DSA-65)</span></p>
-<p>Carries the full ${num.format(ML_DSA_65_SIG_BYTES)}-byte FIPS 204 <code>ML-DSA-65</code> signature (<code>alg_id = 1</code>) inside <code>shc2:/b/</code> links, <code>.shc2</code> files, and encrypted linked records — verified offline before decode.</p>
+<p>Carries a full ${num.format(ML_DSA_65_SIG_BYTES)}-byte post-quantum <code>ML-DSA-65</code> signature inside web links (<code>shc2:/b/</code>), <code>.shc2</code> files, and encrypted linked records — verified completely offline before decoding.</p>
 <p class="trust-foot mono">Oncology IPS: ${num.format(oncSignedBytes)} B (shc2:/b/)</p>
 </article>
 </div>
@@ -783,8 +783,8 @@ ${tiles.map((t) => renderShowcaseTile(t, sharedScale)).join("\n")}
 
 <section id="idea-hybrid">
 <p class="eyebrow">Great Offline · Even Better Online</p>
-<h2>Optional link out to the full longitudinal record</h2>
-<p class="prose">A QR card never has to trade offline speed for full clinical depth. An embedded SMART Health Link fetches a larger encrypted record (<code>application/shc2</code>), cryptographically bound to the exact QR bytes just scanned — zero swap attacks, one unified wire format.</p>
+<h2>Start offline, open the full EHR chart when online</h2>
+<p class="prose">A QR card doesn’t have to trade offline speed for full clinical depth. An optional linked record (SMART Health Link) opens an encrypted full chart that is cryptographically tied to the exact QR card you just scanned — preventing swap attacks.</p>
 <div class="hybrid-flow">
 <article class="hybrid-pane">
 <p class="hybrid-tag"><span class="treat treat-pos">Offline · Zero network</span></p>
@@ -794,36 +794,35 @@ ${tiles.map((t) => renderShowcaseTile(t, sharedScale)).join("\n")}
 </article>
 <div class="hybrid-bridge" aria-hidden="true">
 <span class="bridge-arrow">→</span>
-<code class="bridge-chip">bind_kind = 0x01</code>
-<code class="bridge-chip">sha256(preview)</code>
-<span class="bridge-note">Bound to QR bytes</span>
+<span class="bridge-chip">SHA-256 hash match</span>
+<span class="bridge-note">Matches QR bytes</span>
 </div>
 <article class="hybrid-pane online">
 <p class="hybrid-tag"><span class="treat treat-neu">Online · One tap</span></p>
 <h3>Full Longitudinal EHR Chart</h3>
 <p class="hybrid-stat mono"><b>${num.format(elenaFullResources)} resources</b> · ${num.format(elenaFullKb)} KB FHIR · ${esc(fmtSize(elenaJweBytes))} JWE</p>
-<p>Embedded SMART Health Link decrypts an <code>AES-256-GCM</code>, <code>ML-DSA-65</code>-signed <code>application/shc2</code> chart (3-year labs, Echo/ECG/CXR reports, med &amp; vaccine history, CarePlan) verified against Elena’s offline QR hash.</p>
+<p>The linked record decrypts Elena’s <code>ML-DSA-65</code>-signed longitudinal chart (3-year labs, Echo/ECG/CXR reports, medication and vaccine history, and care plan) and checks that it matches her offline QR card.</p>
 </article>
 </div>
-<p class="actions"><a class="button primary" href="${esc(elenaViewHref)}">Open Elena Martinez’s hybrid card</a> <a class="button" href="compose/">Compose a bound link</a></p>
+<p class="actions"><a class="button primary" href="${esc(elenaViewHref)}">Open Elena’s linked card</a> <a class="button" href="compose/">Compose a linked card</a></p>
 </section>
 
 <section id="doors">
 <h2>Go deeper</h2>
 <div class="door-grid">
 <article class="door-card">
-<h3>Viewer &amp; Tools</h3>
-<p>Inspect scanned cards or pasted links, test tampered trust banners, compose signed or bound cards in your browser, and check your phone camera’s QR density limit.</p>
+<h3>Viewer &amp; tools</h3>
+<p>Inspect scanned cards or pasted links, test tampered cards, compose signed or linked cards in your browser, and check your phone camera’s QR density limit.</p>
 <p class="actions"><a class="button small primary" href="view/">Open Viewer</a> <a class="button small" href="compose/">Compose</a> <a class="button small" href="scan-test/">Scan test</a></p>
 </article>
 <article class="door-card">
-<h3>Build with It</h3>
-<p>Four short, role-shaped guides for readers, app developers, issuers, and codec authors — plus a runnable browser example and <code>llms.txt</code>.</p>
+<h3>Build with it</h3>
+<p>Four short guides by role — for readers, app developers, issuers, and codec authors — plus a runnable browser example and <code>llms.txt</code>.</p>
 <p class="actions"><a class="button small primary" href="build/">Build guides</a> <a class="button small" href="build/make/example/">Run example</a></p>
 </article>
 <article class="door-card">
-<h3>Normative Specs &amp; Evidence</h3>
-<p>Nine normative protocol specifications, executable test vectors, codec wire formats, cross-codec benchmarks, and MIT-licensed source on <a href="${REPO}">GitHub</a>.</p>
+<h3>Specs &amp; evidence</h3>
+<p>Nine protocol specifications, executable test vectors, codec wire formats, cross-codec benchmarks, and MIT-licensed source on <a href="${REPO}">GitHub</a>.</p>
 <p class="actions"><a class="button small primary" href="spec/">Specifications</a> <a class="button small" href="evidence/">Evidence</a></p>
 </article>
 </div>
@@ -842,7 +841,7 @@ ${tiles.map((t) => renderShowcaseTile(t, sharedScale)).join("\n")}
   const html = page({
     title: "SMART Health Cards Lab: portable WebAssembly codecs for clinical QR cards",
     description:
-      "SMART Health Cards Lab (lab.smarthealth.cards): portable zero-import WebAssembly codecs expand compact QR cards into standard FHIR Bundles offline, with optional ML-DSA-65 auth and bound linked records.",
+      "SMART Health Cards Lab (lab.smarthealth.cards): scan a single QR code to get a complete, standard FHIR Bundle offline via sandboxed WebAssembly codecs, with optional issuer signatures and linked EHR records.",
     current: "home",
     root: "",
     head: `<script>(function(){var h=location.hash;if(/^#(shc2(:|%3A)|sample=)/i.test(h))location.replace("view/"+h);})();</script>\n`,

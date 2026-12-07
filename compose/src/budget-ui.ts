@@ -33,9 +33,9 @@ export interface BudgetTargetOption {
 
 export const BUDGET_TARGETS: readonly BudgetTargetOption[] = [
   { value: "off", label: "Off", sublabel: "Full record" },
-  { value: 22, label: "V22-L", sublabel: "SHC 1.x" },
-  { value: 25, label: "V25-L", sublabel: "Screen scan" },
-  { value: 35, label: "V35-L", sublabel: "Full-page print" },
+  { value: 22, label: "Version 22-L", sublabel: "Classic card" },
+  { value: 25, label: "Version 25-L", sublabel: "Phone screen" },
+  { value: 35, label: "Version 35-L", sublabel: "Printed page" },
 ];
 
 /** All 9 codecs that define pure, declarative sender-side `BUDGET_STEPS`. */
@@ -75,9 +75,9 @@ export function classifyStepLossBadge(step: Pick<BudgetStep<unknown>, "id" | "lo
     if (step.id.includes("note")) {
       return { kind: "drop-notes", label: "Drop notes", cssClass: "is-drop-notes" };
     }
-    return { kind: "filter", label: "Filter / trim", cssClass: "is-filter" };
+    return { kind: "filter", label: "Filter items", cssClass: "is-filter" };
   }
-  return { kind: "coarsening", label: "Coarsen", cssClass: "is-coarsening" };
+  return { kind: "coarsening", label: "Reduce detail", cssClass: "is-coarsening" };
 }
 
 export interface BudgetStepRowView {
@@ -130,7 +130,7 @@ function memoizeEncoder<M>(encodeCardBytes: EncodeCardBytes<M>): EncodeCardBytes
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (/exceeds|LIMIT|too large/i.test(msg)) {
-        // Record exceeds single-card WASM limit before budget narrowing; report >V40-L so fitToBudget continues stepping.
+        // Record exceeds single-card WASM limit before budget trimming; report >Version 40-L so fitToBudget continues stepping.
         encoded = new Uint8Array(4097);
       } else {
         throw err;

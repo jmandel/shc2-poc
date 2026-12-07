@@ -89,7 +89,7 @@ export const DOC_LINKS: { label: string; href: string }[] = [
   { label: "Specification overview", href: "spec/overview/" },
   { label: "Transport (QR & link text)", href: "spec/transport/" },
   { label: "Card framing & check", href: "spec/card/" },
-  { label: "Codec interface (ABI)", href: "spec/codec-abi/" },
+  { label: "Codec ABI", href: "spec/codec-abi/" },
   { label: "Registry & hash addressing", href: "spec/registry/" },
   { label: "Issuer auth & VERIFY-ABI", href: "spec/auth/" },
   { label: "Linked records", href: "spec/linked-records/" },
@@ -179,11 +179,11 @@ ${col("Project", [
     { label: "llms-full.txt", href: "llms-full.txt" },
     { label: "registry.json", href: "registry.json" },
     { label: "Source on GitHub", href: REPO },
-    { label: "MIT licence", href: `${REPO}/blob/main/LICENSE` },
-    { label: "Fonts and their licences", href: "evidence/#fonts" },
+    { label: "MIT license", href: `${REPO}/blob/main/LICENSE` },
+    { label: "Fonts and licenses", href: "evidence/#fonts" },
   ])}
 </div>
-<div class="foot-fine"><p>SMART Health Cards Lab (<code>lab.smarthealth.cards</code>) — an experimental R&amp;D workbench for portable WebAssembly QR codecs, embedded SMART Health Links, and post-quantum authentication; not a published SMART specification. Every record on this site is synthetic.</p><p>MIT</p></div>
+<div class="foot-fine"><p>SMART Health Cards Lab (<code>lab.smarthealth.cards</code>) — experimental R&amp;D workbench for WebAssembly QR codecs, linked records, and post-quantum signatures. Not a published SMART specification; all records are synthetic.</p><p>MIT</p></div>
 </div>
 </footer>`;
 }

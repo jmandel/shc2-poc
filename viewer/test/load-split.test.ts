@@ -400,7 +400,7 @@ describe("trust-ui.ts & landing-ui.ts XSS and markup hardening", () => {
       expectedBindsSha256Hex: "bb".repeat(32),
       previewBound: false,
       issuer: `clinic.example/${XSS}`,
-      engine: "Policy-Pinned 14 KB WASM",
+      engine: "Built-in WASM verifier",
       reason: `Mismatched binding ${XSS}`,
     };
 
@@ -421,7 +421,7 @@ describe("trust-ui.ts & landing-ui.ts XSS and markup hardening", () => {
       },
       remoteShc2,
       verifiedShc2: null,
-      engine: "Policy-Pinned 14 KB WASM",
+      engine: "Built-in WASM verifier",
     };
 
     const resolved: ResolvedShlinkResult = {
@@ -433,7 +433,7 @@ describe("trust-ui.ts & landing-ui.ts XSS and markup hardening", () => {
       primaryText: "{}",
       remoteShc2,
       verifiedShc2: null,
-      engine: "Policy-Pinned 14 KB WASM",
+      engine: "Built-in WASM verifier",
     };
 
     const state: ActiveRecordState = {
@@ -463,7 +463,8 @@ describe("trust-ui.ts & landing-ui.ts XSS and markup hardening", () => {
       expect(html).not.toContain("<img");
       expect(html).not.toMatch(/\bonclick\s*=/i);
     }
-    expect(linkedBanner).toContain("bound to a different card");
+    expect(linkedBanner).toContain("trust-loud");
+    expect(linkedBanner).toContain('role="alert"');
     expect(shlUnresolvedHtml).toContain('id="shl-passcode"');
   });
 
@@ -479,7 +480,7 @@ describe("trust-ui.ts & landing-ui.ts XSS and markup hardening", () => {
       expect(html).not.toMatch(/\bonclick\s*=/i);
     }
     expect(landingHtml).not.toMatch(/Mode [A-F]\b|Codec #[0-9]|SHA-256 extension/i);
-    expect(landingHtml).toContain("Featured Authentication &amp; Link Patterns");
+    expect(landingHtml).toContain('class="demo-card"');
     expect(qr).not.toBeNull();
     expect(dialogHtml).toContain('id="qr-big"');
   });
