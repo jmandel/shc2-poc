@@ -197,8 +197,9 @@ const fhirGenericMeasured = await measureFhirGenericSamples(fhirGenericPublished
   write("codecs/fhir-generic/fhir112k.dict", new Uint8Array(readFileSync(join(root, "codecs/fhir-generic/fhir112k.dict"))));
   for (const s of fhirGenericMeasured.samples) {
     const decodedObj = JSON.parse(s.decodedText);
+    const signed = demo.signedSamples[`fhir-generic/${s.name}`];
     write(`codecs/fhir-generic/examples/${s.name}.card.json`, JSON.stringify(decodedObj, null, 2) + "\n");
-    write(`codecs/fhir-generic/examples/${s.name}.card.txt`, `shc2:/${s.digits}\n`);
+    write(`codecs/fhir-generic/examples/${s.name}.card.txt`, `shc2:/${signed?.digits ?? s.digits}\n`);
   }
   const fgReadmeMd = readFileSync(join(root, "codecs/fhir-generic/README.md"), "utf8");
   const fgReadmeHtml = renderCodecReadme(fgReadmeMd, {
@@ -214,6 +215,7 @@ const fhirGenericMeasured = await measureFhirGenericSamples(fhirGenericPublished
       readmeHtml: fgReadmeHtml,
       brotliBytes: fhirGenericMeasured.brotliBytes,
       dictBytes: fhirGenericMeasured.dictBytes,
+      signedSamples: demo.signedSamples,
     }),
   );
 }
@@ -279,12 +281,16 @@ for (const ext of extensions) {
   write(`codecs/${ext.name}/model.schema.json`, modelSchema);
   publishOptionalCodecFiles(ext.name);
   for (const s of ext.samples) {
+    const signed = demo.signedSamples[`${ext.name}/${s.name}`];
     write(`codecs/${ext.name}/examples/${s.name}.card.json`, s.modelText);
-    write(`codecs/${ext.name}/examples/${s.name}.card.txt`, `shc2:/${s.digits}\n`);
+    write(`codecs/${ext.name}/examples/${s.name}.card.txt`, `shc2:/${signed?.digits ?? s.digits}\n`);
   }
   const readmeMd = readFileSync(join(root, ext.readmePath), "utf8");
   const readmeHtml = renderExtensionReadme(readmeMd, ext);
-  write(`codecs/${ext.name}/index.html`, await extensionCodecHubPage({ ext, readmeHtml }));
+  write(
+    `codecs/${ext.name}/index.html`,
+    await extensionCodecHubPage({ ext, readmeHtml, signedSamples: demo.signedSamples }),
+  );
 }
 
 /* ---- policy-pinned ML-DSA-65 verifier WASM, demo signer WASM & live FIPS 204 Demo Issuer ---- */
@@ -493,6 +499,7 @@ write(
     cycleLog: cycleLogPublished,
     cycleLogRows: home.rows,
     extensions,
+    signedSamples: demo.signedSamples,
   }),
 );
 write(

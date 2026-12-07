@@ -25,15 +25,30 @@ import {
 import { AUTH_ALG, packAuthHashCheck, packInnerBody, parse } from "../src/card.ts";
 import { encodeCodec, hex, sha256 } from "../src/host.ts";
 import { b64uEncode, encryptShlJwe } from "../src/shl.ts";
-import { bytesToDigits, qrVersionForBytes, toLinkText } from "../src/transport.ts";
+import { bytesToDigits, digitsToBytes, qrVersionForBytes, toLinkText } from "../src/transport.ts";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
 import { buildFullLongitudinalIpsBundle } from "./demo-ips-full-bundle.ts";
 import { measureExtensions, type MeasuredExtensionCodec } from "./extensions.ts";
+import { measureFhirGenericSamples } from "../tools/codec-catalog.ts";
 
 export const DEMO_ISSUER = "lab.smarthealth.cards";
 export const DEMO_ISSUER_URL = `https://${DEMO_ISSUER}`;
 
 export type DemoCardKind = "hash-listed" | "linked" | "signed" | "hash-listed-link";
+
+export type SampleAuthMode = "es384" | "hash-listed" | "unsigned";
+
+export interface SignedSampleCard {
+  authMode: SampleAuthMode;
+  cardRaw: Uint8Array;
+  digits: string;
+  cardBytes: number;
+  qrL: number | null;
+  hashPrefix?: string;
+}
+
+/** Threshold (raw unsigned card bytes) separating inline ES384 QR signing from post-quantum hash-list signing. */
+const COMPACT_ES384_MAX_BYTES = 700;
 
 export interface DemoShlTarget {
   id: string;
@@ -79,6 +94,8 @@ export interface DemoIssuerBundle {
   cards: DemoCardItem[];
   /** Static encrypted linked-record targets hosted in site/dist/demo-shl/ for live use in /compose/. */
   shlTargets: DemoShlTarget[];
+  /** Signed (or intentionally unsigned) showcase cards keyed by `${codecName}/${sampleName}`. */
+  signedSamples: Record<string, SignedSampleCard>;
 }
 
 const utf8 = new TextEncoder();
@@ -140,9 +157,32 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
     const bucketEntries = new Map<string, string[]>();
     const cards: DemoCardItem[] = [];
     const shlTargets: DemoShlTarget[] = [];
+    const signedSamples: Record<string, SignedSampleCard> = {};
+
+    const registerHashListed = async (
+      saltLabel: string,
+      innerBody: Uint8Array,
+    ): Promise<{ cardRaw: Uint8Array; digits: string; qrL: number | null; hashPrefix: string }> => {
+      const salt = await detBytes(saltLabel, 16);
+      const digest = await computeSaltedCardHash(salt, innerBody);
+      const digestHex = hex(digest);
+      const prefix = digestHex.slice(0, DEFAULT_HASH_BUCKET_PREFIX_LEN);
+      const list = bucketEntries.get(prefix) ?? [];
+      if (!list.includes(digestHex)) list.push(digestHex);
+      bucketEntries.set(prefix, list);
+
+      const cardRaw = packAuthHashCheck({ iss: DEMO_ISSUER, salt, inner: innerBody });
+      return {
+        cardRaw,
+        digits: bytesToDigits(cardRaw),
+        qrL: qrVersionForBytes(cardRaw.length, { ecLevel: "L" }),
+        hashPrefix: prefix,
+      };
+    };
 
     const addHashListedCard = async (opts: {
       id: string;
+      saltLabel?: string;
       kind?: "hash-listed" | "hash-listed-link";
       modeBadge: string;
       title: string;
@@ -151,18 +191,8 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       innerBody: Uint8Array;
       shlPath?: string;
     }) => {
-      const salt = await detBytes(`salt:${opts.id}`, 16);
-      const digest = await computeSaltedCardHash(salt, opts.innerBody);
-      const digestHex = hex(digest);
-      const prefix = digestHex.slice(0, DEFAULT_HASH_BUCKET_PREFIX_LEN);
-      const list = bucketEntries.get(prefix) ?? [];
-      list.push(digestHex);
-      bucketEntries.set(prefix, list);
-
-      const cardBytes = packAuthHashCheck({ iss: DEMO_ISSUER, salt, inner: opts.innerBody });
-      const digits = bytesToDigits(cardBytes);
-      const ver = qrVersionForBytes(cardBytes.length, { ecLevel: "L" });
-      const subtitle = typeof opts.subtitle === "function" ? opts.subtitle(cardBytes.length, ver) : opts.subtitle;
+      const hl = await registerHashListed(opts.saltLabel ?? `salt:${opts.id}`, opts.innerBody);
+      const subtitle = typeof opts.subtitle === "function" ? opts.subtitle(hl.cardRaw.length, hl.qrL) : opts.subtitle;
       cards.push({
         id: opts.id,
         kind: opts.kind ?? "hash-listed",
@@ -170,14 +200,58 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         title: opts.title,
         subtitle,
         codecName: opts.codecName,
-        cardBytes: cardBytes.length,
-        qrL: ver,
-        viewerHash: toLinkText(cardBytes, "#"),
-        cardBody: digits,
+        cardBytes: hl.cardRaw.length,
+        qrL: hl.qrL,
+        viewerHash: toLinkText(hl.cardRaw, "#"),
+        cardBody: hl.digits,
         isLinkForm: false,
-        hashPrefix: prefix,
+        hashPrefix: hl.hashPrefix,
         shlPath: opts.shlPath,
       });
+    };
+
+    const signShowcaseSample = async (opts: {
+      codecName: string;
+      sampleName: string;
+      rawCardBytes: Uint8Array;
+      hasShlink: boolean;
+      shlinkOnly: boolean;
+    }): Promise<SignedSampleCard> => {
+      const { codecName, sampleName, rawCardBytes, hasShlink, shlinkOnly } = opts;
+      if (shlinkOnly) {
+        return {
+          authMode: "unsigned",
+          cardRaw: rawCardBytes,
+          digits: bytesToDigits(rawCardBytes),
+          cardBytes: rawCardBytes.length,
+          qrL: qrVersionForBytes(rawCardBytes.length, { ecLevel: "L" }),
+        };
+      }
+      const innerBody = packInnerBody(parse(rawCardBytes));
+      if (rawCardBytes.length > COMPACT_ES384_MAX_BYTES || hasShlink) {
+        const hl = await registerHashListed(`salt:sample:${codecName}/${sampleName}`, innerBody);
+        return {
+          authMode: "hash-listed",
+          cardRaw: hl.cardRaw,
+          digits: hl.digits,
+          cardBytes: hl.cardRaw.length,
+          qrL: hl.qrL,
+          hashPrefix: hl.hashPrefix,
+        };
+      }
+      const signedCard = await signCardInline({
+        card: innerBody,
+        privateKey: es384PrivateKey,
+        algId: AUTH_ALG.ES384,
+        keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: es384Kp8 },
+      });
+      return {
+        authMode: "es384",
+        cardRaw: signedCard,
+        digits: bytesToDigits(signedCard),
+        cardBytes: signedCard.length,
+        qrL: qrVersionForBytes(signedCard.length, { ecLevel: "L" }),
+      };
     };
 
     const ipsFull = byName("ips-full");
@@ -311,23 +385,16 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         remoteCodecName: "fhir-generic",
       });
 
-      const cardBytes = new Uint8Array(innerBody.length + 2);
-      cardBytes.set(innerBody, 0);
-      cardBytes.set((await sha256(innerBody)).subarray(0, 2), innerBody.length);
-      const digits = bytesToDigits(cardBytes);
-      const ver = qrVersionForBytes(cardBytes.length, { ecLevel: "L" });
-      cards.push({
+      await addHashListedCard({
         id: "ips-mikko-eu-hybrid",
-        kind: "linked",
-        modeBadge: "Summary with bound linked record",
+        saltLabel: "salt:sample:ips-full/mikko-virtanen-eu-ips",
+        kind: "hash-listed-link",
+        modeBadge: "Hash-listed summary + bound link",
         title: "EU/UV IPS Stress Test (Mikko Virtanen) → Full 786 KB Original",
-        subtitle: `Zero clinical entries dropped: all 10 conditions, 4 allergies, 3 active meds + 4 orders, 5 diabetes devices, 5 consents (including 2 deny provisions), 4 BPs, 20 immunizations, and 42 labs fit offline in ${cardBytes.length} B${ver != null ? ` (Version ${ver}-L)` : ""} via within-resource narrowing; its bound link decrypts the 100% verbatim ${mikkoResources}-resource (${mikkoKb} KB) original with portrait photo, all 11 clinical notes, reference ranges, and narratives.`,
+        subtitle: (bytes, ver) =>
+          `Zero clinical entries dropped: all 10 conditions, 4 allergies, 3 active meds + 4 orders, 5 diabetes devices, 5 consents (including 2 deny provisions), 4 BPs, 20 immunizations, and 42 labs fit offline in ${bytes} B${ver != null ? ` (Version ${ver}-L)` : ""} — ML-DSA-65 hash-listed on the offline card and cryptographically bound to the 100% verbatim ${mikkoResources}-resource (${mikkoKb} KB) original with portrait photo, all 11 clinical notes, reference ranges, and narratives.`,
         codecName: "ips-full",
-        cardBytes: cardBytes.length,
-        qrL: ver,
-        viewerHash: toLinkText(cardBytes, "#"),
-        cardBody: digits,
-        isLinkForm: false,
+        innerBody,
         shlPath,
       });
     }
@@ -602,6 +669,41 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       });
     }
 
+    // -------------------------------------------------------------------------
+    // 8. Sign clinical showcase examples across fhir-generic & all 13 clinical domain codecs
+    //    Mixed policy:
+    //      - Link-only pointers (shlinkOnly) stay unsigned (0 B)
+    //      - Dense (> 700 B raw) or hybrid (embedded shlink) -> ML-DSA-65 hash-listed (+41 B)
+    //      - Compact clinical (<= 700 B raw, no shlink) -> inline ES384 offline QR (+134 B)
+    //    (cycle-log patient-reported diaries remain intentionally unsigned.)
+    // -------------------------------------------------------------------------
+    {
+      const fhirGenericMeasured = await measureFhirGenericSamples(1);
+      for (const s of fhirGenericMeasured.samples) {
+        signedSamples[`fhir-generic/${s.name}`] = await signShowcaseSample({
+          codecName: "fhir-generic",
+          sampleName: s.name,
+          rawCardBytes: digitsToBytes(s.digits),
+          hasShlink: s.hasShlink,
+          shlinkOnly: !s.hasBundle && s.hasShlink,
+        });
+      }
+      for (const ext of extensions) {
+        for (const s of ext.samples) {
+          const parsed = JSON.parse(s.modelText) as { bundle?: unknown; shlink?: unknown };
+          const hasShlink = Boolean(parsed.shlink);
+          const shlinkOnly = s.entries === 0 && hasShlink;
+          signedSamples[`${ext.name}/${s.name}`] = await signShowcaseSample({
+            codecName: ext.name,
+            sampleName: s.name,
+            rawCardBytes: s.cardRaw,
+            hasShlink,
+            shlinkOnly,
+          });
+        }
+      }
+    }
+
     // Sign every 4-hex prefix hash bucket with ML-DSA-65 (`typ: "shc2-hash-bucket+jwt"`).
     const nowSec = Math.floor(Date.now() / 1000);
     for (const [prefix, hashes] of bucketEntries) {
@@ -625,6 +727,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       files,
       cards,
       shlTargets,
+      signedSamples,
     };
   })());
 }

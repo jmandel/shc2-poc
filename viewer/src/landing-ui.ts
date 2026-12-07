@@ -192,9 +192,14 @@ export function landing(): string {
 </a>`;
   }).join("");
 
+  const sampleAuthShort = (authMode?: string): string =>
+    authMode === "es384" ? " · ES384" : authMode === "hash-listed" ? " · ML-DSA-65" : "";
+
   const genericCardsHtml = GENERIC_CARDS.map((g) => {
     const qr = g.qrL != null ? `V${g.qrL}-L QR` : "shc2:/b/ link";
     const metaParts = [`${count.format(g.cardBytes)} B · ${qr}`];
+    if (g.authMode === "es384") metaParts.push("Signed · ES384");
+    else if (g.authMode === "hash-listed") metaParts.push("Hash-listed · ML-DSA-65");
     if (!g.shlinkOnly) {
       metaParts.push(`${count.format(g.origJsonBytes)} B FHIR`);
       if (g.savedBytes > 0) metaParts.push(`-${count.format(g.savedBytes)} B via resource:#`);
@@ -216,8 +221,9 @@ export function landing(): string {
     const sampleItems = ext.samples
       .map((s) => {
         const qr = s.qrL != null ? ` · V${s.qrL}-L` : "";
+        const auth = sampleAuthShort(s.authMode);
         const featured = s.name === ext.featuredSample ? " is-featured" : "";
-        return `<li><a class="ext-sample-link${featured}" href="#${SCHEME}${s.card}"><span class="ext-sample-main"><strong class="ext-sample-name">${esc(s.name)}</strong><span class="ext-sample-title">${esc(s.title)}</span></span><span class="ext-sample-meta">${count.format(s.cardBytes)} B${qr}</span></a></li>`;
+        return `<li><a class="ext-sample-link${featured}" href="#${SCHEME}${s.card}"><span class="ext-sample-main"><strong class="ext-sample-name">${esc(s.name)}</strong><span class="ext-sample-title">${esc(s.title)}</span></span><span class="ext-sample-meta">${count.format(s.cardBytes)} B${qr}${auth}</span></a></li>`;
       })
       .join("");
     return `<article class="ext-card">

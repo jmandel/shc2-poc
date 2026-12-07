@@ -15,6 +15,7 @@ import type { BudgetStep } from "../src/budget.ts";
 import { slugify } from "./docs.ts";
 import { resultsSection, type PersonaRow } from "./home.ts";
 import type { Doc } from "./docs.ts";
+import type { SignedSampleCard } from "./demo-issuer.ts";
 import {
   getMeasuredSamples,
   loadCodecManifest,
@@ -223,6 +224,16 @@ function medianMs(name: string): string {
   return `${mid.toFixed(1)} ms`;
 }
 
+function signedSampleBadge(signed?: SignedSampleCard): string {
+  if (!signed || signed.authMode === "unsigned") return "";
+  const qr = signed.qrL != null ? ` · ${qrVersionText(signed.qrL, "L")}` : "";
+  const label =
+    signed.authMode === "es384"
+      ? `Demo card: Signed · ES384 (${num.format(signed.cardBytes)} B${qr})`
+      : `Demo card: Hash-listed · ML-DSA-65 (${num.format(signed.cardBytes)} B${qr})`;
+  return `<span class="note" style="display:block;font-weight:400">${esc(label)}</span>`;
+}
+
 /** The platform Codec Directory & Registry (/codecs/). */
 export function codecsDirectoryPage(opts: {
   note: string;
@@ -231,8 +242,9 @@ export function codecsDirectoryPage(opts: {
   cycleLog: HashAddressedCodecEntry;
   cycleLogRows: PersonaRow[];
   extensions?: MeasuredExtensionCodec[];
+  signedSamples?: Record<string, SignedSampleCard>;
 }): string {
-  const { note, published, fhirGenericSamples = [], cycleLog, cycleLogRows, extensions = [] } = opts;
+  const { note, published, fhirGenericSamples = [], cycleLog, cycleLogRows, extensions = [], signedSamples } = opts;
   const measurements = loadMeasurements();
 
   interface UnifiedCodecItem {
@@ -293,6 +305,7 @@ export function codecsDirectoryPage(opts: {
     const ms = getMeasuredSamples(measurements, c.name);
     const fgFeatured =
       fhirGenericSamples.find((s) => s.name === "childhood-immunizations-2020") ?? fhirGenericSamples[0];
+    const fgFeaturedSigned = fgFeatured ? signedSamples?.[`${c.name}/${fgFeatured.name}`] : undefined;
     const minCard = ms.length ? Math.min(...ms.map((s) => s.cardBytes)) : null;
     const maxCard = ms.length ? Math.max(...ms.map((s) => s.cardBytes)) : null;
     const maxRatio = ms.length ? Math.max(...ms.map((s) => Math.round(s.ratio))) : null;
@@ -313,7 +326,11 @@ export function codecsDirectoryPage(opts: {
       maxRatio,
       sha256: c.sha256,
       wasmHref: `../${c.module}`,
-      viewerHref: fgFeatured ? `../view/${fgFeatured.linkHash}` : `${c.name}/`,
+      viewerHref: fgFeaturedSigned
+        ? `../view/${toLinkText(fgFeaturedSigned.cardRaw, "#")}`
+        : fgFeatured
+          ? `../view/${fgFeatured.linkHash}`
+          : `${c.name}/`,
     };
   });
 
@@ -346,6 +363,7 @@ export function codecsDirectoryPage(opts: {
     ...extensions.map((ext): UnifiedCodecItem => {
       const manifest = loadCodecManifest(ext.name);
       const featured = ext.samples.find((s) => s.name === ext.featuredSample) ?? ext.samples[0]!;
+      const featuredSigned = signedSamples?.[`${ext.name}/${featured.name}`];
       const minCard = Math.min(...ext.samples.map((s) => s.cardBytes));
       const maxCard = Math.max(...ext.samples.map((s) => s.cardBytes));
       const maxRatio = Math.max(...ext.samples.map((s) => Math.round(s.bundleBytes / s.cardBytes)));
@@ -366,7 +384,7 @@ export function codecsDirectoryPage(opts: {
         maxRatio,
         sha256: ext.sha256,
         wasmHref: `../${ext.moduleBySha256}`,
-        viewerHref: `../view/${toLinkText(featured.cardRaw, "#")}`,
+        viewerHref: `../view/${toLinkText(featuredSigned?.cardRaw ?? featured.cardRaw, "#")}`,
       };
     }),
   ];
@@ -497,11 +515,14 @@ function codecBudgetDetailsHtml(name: string, steps: readonly BudgetStep<unknown
 export async function extensionCodecHubPage(opts: {
   ext: MeasuredExtensionCodec;
   readmeHtml: string;
+  signedSamples?: Record<string, SignedSampleCard>;
 }): Promise<string> {
-  const { ext, readmeHtml } = opts;
+  const { ext, readmeHtml, signedSamples } = opts;
   const manifest = loadCodecManifest(ext.name);
   const budgetSteps = await loadCodecBudgetSteps(ext.name);
   const featured = ext.samples.find((s) => s.name === ext.featuredSample) ?? ext.samples[0]!;
+  const signedFor = (sampleName: string) => signedSamples?.[`${ext.name}/${sampleName}`];
+  const featuredCardRaw = signedFor(featured.name)?.cardRaw ?? featured.cardRaw;
   const minCard = Math.min(...ext.samples.map((s) => s.cardBytes));
   const maxCard = Math.max(...ext.samples.map((s) => s.cardBytes));
   const maxRatio = Math.max(...ext.samples.map((s) => Math.round(s.bundleBytes / s.cardBytes)));
@@ -510,12 +531,14 @@ export async function extensionCodecHubPage(opts: {
   const worstQrL = qrLs.length ? Math.max(...qrLs) : null;
 
   const sampleRows = ext.samples.map((s) => {
+    const signed = signedFor(s.name);
+    const linkCardRaw = signed?.cardRaw ?? s.cardRaw;
     const ratio = Math.round(s.bundleBytes / s.cardBytes);
     const qrCell = `${s.qrL ? qrVersionText(s.qrL, "L") : "—"} / ${s.qrM ? qrVersionText(s.qrM, "M") : "—"}`;
     const deflateQrCell = s.deflateQr ? qrVersionText(s.deflateQr, "L") : "fits none";
     const entriesLabel = s.entries === 0 ? "Link only" : `${num.format(s.entries)} ${s.entries === 1 ? "entry" : "entries"}`;
     return `<tr>
-<th scope="row"><a href="../../view/${toLinkText(s.cardRaw, "#")}">${esc(s.name)}</a><span class="note" style="display:block;font-weight:400">${esc(s.title)}</span></th>
+<th scope="row"><a href="../../view/${toLinkText(linkCardRaw, "#")}">${esc(s.name)}</a><span class="note" style="display:block;font-weight:400">${esc(s.title)}</span>${signedSampleBadge(signed)}</th>
 <td class="n">${num.format(s.cardBytes)} B<span class="note" style="display:block">${esc(qrCell)}</span></td>
 <td class="n">${num.format(s.bundleBytes)} B<span class="note" style="display:block">${entriesLabel}</span></td>
 <td class="n">${num.format(s.deflateBytes)} B<span class="note" style="display:block">${esc(deflateQrCell)}</span></td>
@@ -525,7 +548,10 @@ export async function extensionCodecHubPage(opts: {
   }).join("\n");
 
   const quickLaunch = ext.samples
-    .map((s) => `<a class="button small${s.name === featured.name ? " primary" : ""}" href="../../view/${toLinkText(s.cardRaw, "#")}">${esc(s.name)}</a>`)
+    .map((s) => {
+      const linkCardRaw = signedFor(s.name)?.cardRaw ?? s.cardRaw;
+      return `<a class="button small${s.name === featured.name ? " primary" : ""}" href="../../view/${toLinkText(linkCardRaw, "#")}">${esc(s.name)}</a>`;
+    })
     .join(" ");
 
   const memPages = manifest?.declaredMaxMemoryPages;
@@ -551,7 +577,7 @@ ${codecTabs({ name: ext.name, active: "overview", base: "" })}
 <div class="kpi-tile"><span class="k">Best QR version</span><span class="v">${bestQrL != null ? esc(qrVersionText(bestQrL, "L")) : "—"}</span><span class="d">${worstQrL != null && worstQrL !== bestQrL ? `up to ${esc(qrVersionText(worstQrL, "L"))}` : "error correction level L"}</span></div>
 </div>
 <p class="actions">
-<a class="button primary" href="../../view/${toLinkText(featured.cardRaw, "#")}">Try live in Viewer (${esc(featured.name)})</a>
+<a class="button primary" href="../../view/${toLinkText(featuredCardRaw, "#")}">Try live in Viewer (${esc(featured.name)})</a>
 <a class="button" href="../../compose/?codec=${esc(ext.name)}">Open in Compose</a>
 <a class="button" href="format/">Wire format</a>
 <a class="button" href="mapping/">FHIR mapping</a>
@@ -569,7 +595,7 @@ ${codecTabs({ name: ext.name, active: "overview", base: "" })}
 
 <section id="samples">
 <h2>Sample records &amp; benchmarks (${ext.samples.length})</h2>
-<p class="prose">Each ${TERMS.sample} below was encoded at build time by <code>${esc(ext.name)}.wasm</code>, wrapped in a hash-addressed card (<code>0x00 || sha256</code>), and decoded back into a FHIR R4 Bundle (or card contents with an optional embedded link). Click any record name to open its live QR card in the viewer.</p>
+<p class="prose">Each ${TERMS.sample} below was encoded at build time by <code>${esc(ext.name)}.wasm</code>, wrapped in a hash-addressed card (<code>0x00 || sha256</code>), and decoded back into a FHIR R4 Bundle (or card contents with an optional embedded link). Benchmark columns report raw unsigned codec bytes; clickable Viewer links and <code>card.txt</code> downloads are signed by the Demo Issuer (inline <code>ES384</code> for compact clinical cards &le; 700 B, or <code>ML-DSA-65</code> hash-listed for dense/hybrid cards).</p>
 <div class="tablewrap" tabindex="0" role="region" aria-label="${esc(`${ext.name} sample records and benchmarks`)}">
 <table class="samplefiles">
 <thead><tr><th>Record</th><th class="n">Card &amp; QR (L / M)</th><th class="n">FHIR JSON</th><th class="n">DEFLATE (L9)</th><th class="n">FHIR ÷ card</th><th>Downloads</th></tr></thead>
@@ -603,17 +629,24 @@ export async function fhirGenericHubPage(opts: {
   readmeHtml: string;
   brotliBytes?: number;
   dictBytes?: number;
+  signedSamples?: Record<string, SignedSampleCard>;
 }): Promise<string> {
-  const { codec, samples, readmeHtml, brotliBytes = 46_670, dictBytes = 114_688 } = opts;
+  const { codec, samples, readmeHtml, brotliBytes = 46_670, dictBytes = 114_688, signedSamples } = opts;
   const manifest = loadCodecManifest("fhir-generic");
   const budgetSteps = await loadCodecBudgetSteps("fhir-generic");
   const idHex = `0x${codec.id.toString(16).padStart(2, "0")}`;
   const featured = samples.find((s) => s.name === "childhood-immunizations-2020") ?? samples[0]!;
+  const signedFor = (sampleName: string) => signedSamples?.[`fhir-generic/${sampleName}`];
+  const viewerHashFor = (s: FhirGenericSampleRow) => {
+    const signed = signedFor(s.name);
+    return signed ? toLinkText(signed.cardRaw, "#") : s.linkHash;
+  };
   const wasmKiB = (codec.bytes / 1024).toFixed(1);
   const brotliKiB = ((manifest?.brotliBytes ?? brotliBytes) / 1024).toFixed(1);
   const dictKiB = Math.round(dictBytes / 1024);
 
   const sampleRows = samples.map((s) => {
+    const signed = signedFor(s.name);
     const savedBytes = s.zstdPreservePayloadBytes - s.zstdDefaultPayloadBytes;
     const savedPct = s.zstdPreservePayloadBytes > 0 ? ((savedBytes / s.zstdPreservePayloadBytes) * 100).toFixed(1) : "0.0";
     const savingsCell = s.hasBundle && savedBytes > 0
@@ -626,7 +659,7 @@ export async function fhirGenericHubPage(opts: {
       ? "Link only"
       : `${num.format(s.entries)} ${s.entries === 1 ? "entry" : "entries"} · ${esc(s.fhirVersion)}`;
     return `<tr>
-<th scope="row"><a href="../../view/${s.linkHash}">${esc(s.name)}</a><span class="note" style="display:block;font-weight:400">${esc(s.title)}</span></th>
+<th scope="row"><a href="../../view/${viewerHashFor(s)}">${esc(s.name)}</a><span class="note" style="display:block;font-weight:400">${esc(s.title)}</span>${signedSampleBadge(signed)}</th>
 <td class="n">${num.format(s.origJsonBytes)} B<span class="note" style="display:block">${entriesLabel}</span></td>
 <td class="n"><b>${num.format(s.zstdDefaultCardBytes)} B</b><span class="note" style="display:block">${num.format(s.zstdDefaultPayloadBytes)} B payload</span></td>
 <td class="n">${num.format(s.zstdPreserveCardBytes)} B<span class="note" style="display:block">${num.format(s.zstdPreservePayloadBytes)} B payload</span></td>
@@ -638,7 +671,7 @@ export async function fhirGenericHubPage(opts: {
   }).join("\n");
 
   const quickLaunch = samples
-    .map((s) => `<a class="button small${s.name === featured.name ? " primary" : ""}" href="../../view/${s.linkHash}">${esc(s.name)}</a>`)
+    .map((s) => `<a class="button small${s.name === featured.name ? " primary" : ""}" href="../../view/${viewerHashFor(s)}">${esc(s.name)}</a>`)
     .join(" ");
 
   const body = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">${PAGE_NAMES.codecs}</a></li><li aria-current="page">fhir-generic</li></ol></nav>
@@ -661,7 +694,7 @@ ${codecTabs({ name: "fhir-generic", active: "overview", base: "" })}
 <div class="kpi-tile"><span class="k">Samples</span><span class="v">${samples.length}</span><span class="d">R4, R5 &amp; link-only benchmarks</span></div>
 </div>
 <p class="actions">
-<a class="button primary" href="../../view/${featured.linkHash}">Open sample in Viewer</a>
+<a class="button primary" href="../../view/${viewerHashFor(featured)}">Open sample in Viewer</a>
 <a class="button" href="../../compose/?codec=fhir-generic">Open in Compose</a>
 <a class="button" href="format/">Wire format</a>
 <a class="button" href="mapping/">FHIR mapping</a>
@@ -678,7 +711,7 @@ ${codecTabs({ name: "fhir-generic", active: "overview", base: "" })}
 
 <section id="benchmarks">
 <h2>Showcase benchmarks &amp; sample records (${samples.length})</h2>
-<p class="prose">Each ${TERMS.sample} below was encoded at build time with <code>shc_encode</code> in <code>fhir-generic.wasm</code> (Zstd with the embedded ${dictKiB} KiB multi-version FHIR dictionary) in both modes — default deep <code>resource:N</code> reference rewriting via <code>prepareBundle()</code> (<code>preserveIds: false</code>) and verbatim ID preservation (<code>preserveIds: true</code>) — verified through <code>codecs/${codec.id}.wasm</code>, and compared against raw DEFLATE (level 9) of the original minified JSON. Card byte totals include the 1-byte registry reference (<code>${idHex}</code>) and 2-byte SHA-256 check. Click any record to open its live QR card in the viewer, or paste your own FHIR Bundle in <a href="../../compose/">Compose</a>.</p>
+<p class="prose">Each ${TERMS.sample} below was encoded at build time with <code>shc_encode</code> in <code>fhir-generic.wasm</code> (Zstd with the embedded ${dictKiB} KiB multi-version FHIR dictionary) in both modes — default deep <code>resource:N</code> reference rewriting via <code>prepareBundle()</code> (<code>preserveIds: false</code>) and verbatim ID preservation (<code>preserveIds: true</code>) — verified through <code>codecs/${codec.id}.wasm</code>, and compared against raw DEFLATE (level 9) of the original minified JSON. Benchmark columns report unsigned codec bytes (including the 1-byte registry reference <code>${idHex}</code> and 2-byte SHA-256 check); clickable Viewer links and <code>card.txt</code> downloads are signed by the Demo Issuer (inline <code>ES384</code> for compact clinical cards &le; 700 B, or <code>ML-DSA-65</code> hash-listed for dense cards).</p>
 <div class="tablewrap" tabindex="0" role="region" aria-label="fhir-generic showcase benchmarks">
 <table class="samplefiles">
 <thead><tr><th>Record</th><th class="n">Original JSON</th><th class="n">Zstd (<code>resource:N</code> default)</th><th class="n">Zstd (<code>preserveIds: true</code>)</th><th class="n">Savings</th><th class="n">Raw DEFLATE</th><th class="n">QR Version-L</th><th>Files</th></tr></thead>

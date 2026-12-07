@@ -509,6 +509,26 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
   });
 });
 
+const sharedDemoPromise = buildDemoIssuer();
+const sharedWasmPromise = loadVerifierWasm();
+
+async function makeSharedDemoFetch(): Promise<typeof fetch> {
+  const demo = await sharedDemoPromise;
+  const byUrl = new Map<string, string>();
+  for (const f of demo.files) {
+    byUrl.set(`${DEMO_ISSUER_URL}/${f.path}`, f.content);
+  }
+  return (async (input: RequestInfo | URL) => {
+    const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const clean = raw.split("?")[0]!;
+    const body = byUrl.get(clean);
+    if (body !== undefined) {
+      return new Response(body, { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response("Not Found", { status: 404 });
+  }) as typeof fetch;
+}
+
 describe("Hash-addressed codecs (all 13 additional domains) and FHIR-native clinical rendering", () => {
   test("manifest contains all 13 hash-addressed extension codecs with valid SHA-256 digests", () => {
     expect(EXTENSIONS.map((e) => e.name).sort()).toEqual([
@@ -535,9 +555,26 @@ describe("Hash-addressed codecs (all 13 additional domains) and FHIR-native clin
   for (const ext of EXTENSIONS) {
     describe(ext.name, () => {
       for (const sample of ext.samples) {
-        test(`${sample.name}: decodes via hash-addressed WASM and dispatches cleanly`, async () => {
+        test(`${sample.name}: verifies auth (${sample.authMode}), decodes via hash-addressed WASM and dispatches cleanly`, async () => {
           const source = { kind: "shc2" as const, digits: sample.card };
-          const rec = await loadRecord(source);
+          const fetchFn = await makeSharedDemoFetch();
+          const wasmBytes = await sharedWasmPromise;
+          const rec = await loadRecord(source, { fetchFn, wasmBytes });
+
+          if (sample.authMode === "es384") {
+            expect(rec.auth.kind).toBe("signed-ok");
+            if (rec.auth.kind === "signed-ok") {
+              expect(rec.auth.algName).toBe("ES384");
+              expect(rec.auth.issuer).toBe(DEMO_ISSUER);
+            }
+          } else if (sample.authMode === "hash-listed") {
+            expect(rec.auth.kind).toBe("hash-listed-ok");
+            if (rec.auth.kind === "hash-listed-ok") {
+              expect(rec.auth.issuer).toBe(DEMO_ISSUER_URL);
+            }
+          } else {
+            expect(rec.auth.kind).toBe("unsigned");
+          }
 
           expect(rec.card).not.toBeNull();
           expect(rec.card!.codecId).toBeNull();
@@ -633,25 +670,9 @@ describe("Hash-addressed codecs (all 13 additional domains) and FHIR-native clin
 });
 
 describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa-65.wasm", () => {
-  const demoPromise = buildDemoIssuer();
-  const wasmPromise = loadVerifierWasm();
-
-  async function makeDemoFetch(): Promise<typeof fetch> {
-    const demo = await demoPromise;
-    const byUrl = new Map<string, string>();
-    for (const f of demo.files) {
-      byUrl.set(`${DEMO_ISSUER_URL}/${f.path}`, f.content);
-    }
-    return (async (input: RequestInfo | URL) => {
-      const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      const clean = raw.split("?")[0]!;
-      const body = byUrl.get(clean);
-      if (body !== undefined) {
-        return new Response(body, { status: 200, headers: { "content-type": "application/json" } });
-      }
-      return new Response("Not Found", { status: 404 });
-    }) as typeof fetch;
-  }
+  const demoPromise = sharedDemoPromise;
+  const wasmPromise = sharedWasmPromise;
+  const makeDemoFetch = makeSharedDemoFetch;
 
   test("demo issuer uses clean D6 labels, live PGx byte size, and exports remoteInnerB64 on all 5 shlTargets", async () => {
     const demo = await demoPromise;
@@ -694,12 +715,19 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       expect(["fhir-generic", "cgm-agp", "pgx-cpic", "ips-full"]).toContain(target.remoteCodecName);
     }
 
-    // Mikko Virtanen hybrid EU/UV IPS stress test fits <= Version 25-L with bound SHL
+    // Mikko Virtanen hybrid EU/UV IPS stress test is ML-DSA-65 hash-listed (<= Version 26-L)
+    // with bound verbatim SHL and shares exact bytes with the ips-full showcase sample
     const mikkoCard = DEMO_CARDS.find((c) => c.id === "ips-mikko-eu-hybrid");
     expect(mikkoCard).toBeDefined();
+    expect(mikkoCard!.kind).toBe("hash-listed-link");
+    expect(mikkoCard!.modeBadge).toBe("Hash-listed summary + bound link");
     expect(mikkoCard!.qrL).not.toBeNull();
-    expect(mikkoCard!.qrL!).toBeLessThanOrEqual(25);
+    expect(mikkoCard!.qrL!).toBeLessThanOrEqual(26);
     expect(mikkoCard!.shlPath).toBe("demo-shl/ips-mikko-eu-full.jwe");
+    const mikkoSample = EXTENSIONS.find((e) => e.name === "ips-full")!.samples.find(
+      (s) => s.name === "mikko-virtanen-eu-ips",
+    )!;
+    expect(mikkoCard!.cardBody).toBe(mikkoSample.card);
   });
 
   test("D1/D2 Signed card: valid signature -> signed-ok; 1-bit tampered signature STILL decodes as loud signed-invalid; missing key -> signed-unchecked", async () => {
@@ -939,9 +967,9 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     const kp8 = await kidPrefix8(DEMO_ISSUER_KID);
     const signerWasm = new Uint8Array(readFileSync(join(import.meta.dir, "../../verify/ml-dsa-65-demo-signer.wasm")));
 
-    // 1. All 4 summary-with-bound-linked-record demo cards: bound -> positive; mismatched preview -> loud unbound (still decoded!)
+    // 1. All 3 unsigned summary-with-bound-linked-record demo cards: bound -> positive; mismatched preview -> loud unbound (still decoded!)
     const linkedCards = DEMO_CARDS.filter((c) => c.kind === "linked");
-    expect(linkedCards.length).toBe(4);
+    expect(linkedCards.length).toBe(3);
 
     for (const card of linkedCards) {
       const rec = await loadRecord({ kind: "shc2", digits: card.cardBody }, { fetchFn, wasmBytes, forceWasm: true });
@@ -989,8 +1017,8 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       expect(uf.bundle?.resourceType).toBe("Bundle");
     }
 
-    // 2. Hash-listed link-only demo card
-    const efCard = DEMO_CARDS.find((c) => c.kind === "hash-listed-link")!;
+    // 2a. Hash-listed link-only demo card
+    const efCard = DEMO_CARDS.find((c) => c.id === "authenticated-shlink-only")!;
     const efRec = await loadRecord({ kind: "shc2", digits: efCard.cardBody }, { fetchFn, wasmBytes, forceWasm: true });
     expect(efRec.auth.kind).toBe("hash-listed-ok");
     expect(efRec.bundle).toBeNull();
@@ -1003,6 +1031,21 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     });
     expect(efResolved.resolvedFiles[0]!.trust.kind).toBe("linked-signed-bound");
     expect(efResolved.primaryBundle?.resourceType).toBe("Bundle");
+
+    // 2b. Hash-listed summary + bound verbatim linked record (Mikko Virtanen)
+    const mikkoDemo = DEMO_CARDS.find((c) => c.id === "ips-mikko-eu-hybrid")!;
+    const mikkoRec = await loadRecord({ kind: "shc2", digits: mikkoDemo.cardBody }, { fetchFn, wasmBytes, forceWasm: true });
+    expect(mikkoRec.auth.kind).toBe("hash-listed-ok");
+    expect(mikkoRec.bundle?.resourceType).toBe("Bundle");
+    expect(mikkoRec.shlink).toBeDefined();
+    const mikkoResolved = await resolveAndVerifyShlink(mikkoRec.shlink!, {
+      fetchFn,
+      innerRawBody: mikkoRec.envelope!.inner.rawBody,
+      wasmBytes,
+      forceWasm: true,
+    });
+    expect(mikkoResolved.resolvedFiles[0]!.trust.kind).toBe("linked-signed-bound");
+    expect(mikkoResolved.primaryBundle?.resourceType).toBe("Bundle");
 
     // 3. Synthetic linked records: tampered-sig SHC2 (loud), unsigned FHIR (neutral/caution, NEVER verified),
     //    hash-listed SHC2 (checked before decode!), and multi-file manifest returning 2 application/shc2 files!
@@ -1217,9 +1260,26 @@ describe("Registered fhir-generic offline showcase cards", () => {
   });
 
   for (const sample of GENERIC_CARDS) {
-    test(`${sample.name}: decodes offline via fhir-generic and renders via canRender(bundle)`, async () => {
+    test(`${sample.name}: verifies auth (${sample.authMode}), decodes via fhir-generic and renders via canRender(bundle)`, async () => {
       const source = { kind: "shc2" as const, digits: sample.card };
-      const rec = await loadRecord(source);
+      const fetchFn = await makeSharedDemoFetch();
+      const wasmBytes = await sharedWasmPromise;
+      const rec = await loadRecord(source, { fetchFn, wasmBytes });
+
+      if (sample.authMode === "es384") {
+        expect(rec.auth.kind).toBe("signed-ok");
+        if (rec.auth.kind === "signed-ok") {
+          expect(rec.auth.algName).toBe("ES384");
+          expect(rec.auth.issuer).toBe(DEMO_ISSUER);
+        }
+      } else if (sample.authMode === "hash-listed") {
+        expect(rec.auth.kind).toBe("hash-listed-ok");
+        if (rec.auth.kind === "hash-listed-ok") {
+          expect(rec.auth.issuer).toBe(DEMO_ISSUER_URL);
+        }
+      } else {
+        expect(rec.auth.kind).toBe("unsigned");
+      }
 
       expect(rec.card).not.toBeNull();
       expect(rec.card!.codecId).toBe(1);
