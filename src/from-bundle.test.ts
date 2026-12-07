@@ -377,10 +377,10 @@ describe("ips-full fromBundle processor", () => {
   test("round-trips decoded FHIR Bundles from real ips-full examples through ips-full.wasm", async () => {
     const mod = await loadCodecModule("ips-full");
     const examples = [
-      "codecs/ips-full/examples/ed-trauma-transfer.model.json",
-      "codecs/ips-full/examples/epatient-dave.model.json",
-      "codecs/ips-full/examples/oncology-traveler.model.json",
-      "codecs/ips-full/examples/us-polypharmacy-ips.model.json",
+      "codecs/ips-full/examples/ed-trauma-transfer.json",
+      "codecs/ips-full/examples/epatient-dave.json",
+      "codecs/ips-full/examples/oncology-traveler.json",
+      "codecs/ips-full/examples/us-polypharmacy-ips.json",
     ];
 
     for (const relPath of examples) {
@@ -1592,11 +1592,11 @@ describe("ips-full fromBundle processor", () => {
     }
 
     for (const examplePath of [
-      "codecs/ips-full/examples/us-polypharmacy-ips.model.json",
-      "codecs/ips-full/examples/ed-trauma-transfer.model.json",
-      "codecs/ips-full/examples/oncology-traveler.model.json",
-      "codecs/ips-full/examples/hybrid-ips-with-shlink.model.json",
-      "codecs/ips-full/examples/epatient-dave.model.json",
+      "codecs/ips-full/examples/us-polypharmacy-ips.json",
+      "codecs/ips-full/examples/ed-trauma-transfer.json",
+      "codecs/ips-full/examples/oncology-traveler.json",
+      "codecs/ips-full/examples/hybrid-ips-with-shlink.json",
+      "codecs/ips-full/examples/epatient-dave.json",
     ]) {
       const m = loadJson(examplePath);
       const enc = await encodeCodec(mod, m);

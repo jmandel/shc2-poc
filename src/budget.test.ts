@@ -592,16 +592,16 @@ describe("codecs/ips-full/budget.ts", () => {
   }
 
   test("universal invariants on epatient-dave, ed-trauma-transfer, and shlink-only", async () => {
-    const dave = loadExample<IpsFullModel>("ips-full", "epatient-dave.model.json");
-    const trauma = loadExample<IpsFullModel>("ips-full", "ed-trauma-transfer.model.json");
-    const shlinkOnly = loadExample<IpsFullModel>("ips-full", "shlink-only-compact.model.json");
+    const dave = loadExample<IpsFullModel>("ips-full", "epatient-dave.json");
+    const trauma = loadExample<IpsFullModel>("ips-full", "ed-trauma-transfer.json");
+    const shlinkOnly = loadExample<IpsFullModel>("ips-full", "shlink-only-compact.json");
     await assertUniversalStepInvariants("ips-full", IPS_STEPS, dave, encodeIps);
     await assertUniversalStepInvariants("ips-full", IPS_STEPS, trauma, encodeIps);
     await assertUniversalStepInvariants("ips-full", IPS_STEPS, shlinkOnly, encodeIps);
   });
 
   test("epatient-dave stays valid and shrinks cleanly through BUDGET_STEPS", async () => {
-    const dave = loadExample<IpsFullModel>("ips-full", "epatient-dave.model.json");
+    const dave = loadExample<IpsFullModel>("ips-full", "epatient-dave.json");
     const evalRes = await evaluateBudgetSteps(dave, IPS_STEPS, encodeIps, { targetQrVersion: 25 });
     const finalCum = evalRes.cumulative[evalRes.cumulative.length - 1]!;
     expect(finalCum.savedBytes).toBeGreaterThan(0);
@@ -613,7 +613,7 @@ describe("codecs/ips-full/budget.ts", () => {
   });
 
   test("drop-redundant-notes-and-custom-displays drops exact duplicate text while preserving distinct clinician text", async () => {
-    const base = loadExample<IpsFullModel>("ips-full", "hybrid-ips-with-shlink.model.json");
+    const base = loadExample<IpsFullModel>("ips-full", "hybrid-ips-with-shlink.json");
     const augmented = withIpsProblems(base, [
       {
         code: {
@@ -645,7 +645,7 @@ describe("codecs/ips-full/budget.ts", () => {
   });
 
   test("[H7] keep-active-problems-only excludes refuted (and legacy entered-in-error) problems even when clinicalStatus is omitted", async () => {
-    const base = loadExample<IpsFullModel>("ips-full", "hybrid-ips-with-shlink.model.json");
+    const base = loadExample<IpsFullModel>("ips-full", "hybrid-ips-with-shlink.json");
     const augmented = withIpsProblems(base, [
       {
         code: { coding: [{ system: "http://snomed.info/sct", code: "44054006" }] },
