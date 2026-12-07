@@ -1,8 +1,8 @@
 # cycle-log: wire format
 
-Standing: Normative · Wire format
+> Standing: Normative · Wire format
 
-This document specifies the codec input bytes of `cycle-log` (the payload following its 33-byte hash-addressed codec reference `0x00 || sha256(cycle-log.wasm)` in a card). Together with [model.d.ts](model.d.ts) (input model) and [MAPPING.md](MAPPING.md) (canonical FHIR R4 Bundle), it defines everything required for an independent encoder and decoder that agree bit for bit with `cycle-log.wasm`.
+This document specifies the codec input bytes of `cycle-log` (the payload following its 33-byte hash-addressed codec reference `0x00 || sha256(cycle-log.wasm)` in a card). Together with [model.d.ts](model.d.ts) (closed FHIR R4 card-contents contract) and [MAPPING.md](MAPPING.md) (canonical FHIR R4 Bundle), it defines everything required for an independent encoder and decoder that agree bit for bit with `cycle-log.wasm`.
 
 The reference implementation lives in `rust/core/src/`:
 - `api.rs` — encode, decode, canonical re-encode verification, trace, sizes, cost;
@@ -61,12 +61,12 @@ The two byte-aligned sections inside every clinical payload are:
 
 ### 1.2 Coded model and built-in concept interning
 
-The coded model is always the canonical normalized `CycleLog` (`model.rs::Model::normalize`, matching `normalize(m)` in `model.ts`):
-- Daily series are flat `{ date, ... }[]` arrays using FHIR `DateTime` (`YYYY-MM-DD` or `YYYY-MM-DDTHH:MM(:SS)?(Z|±HH:MM)` in `2000-01-01..2099-12-31`). Intervals carry `CalendarDate` bounds (`start <= end`); answers carry `DateTime`; procedures carry `FhirDateTime` (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or timestamp in `1900..2150`); optional `exportedAt` carries `FhirInstant` (`2000-01-01..2099-12-31`).
+`shc_encode` parses the closed FHIR R4 card-contents JSON (`{ "bundle"?: Shc2CycleLogBundle, "shlink"?: ShlInput }`, defined in [`model.d.ts`](model.d.ts)) into an internal normalized `CycleLog` struct (`rust/core/src/bundle.rs` + `model.rs::Model::normalize`, matching `fromBundle` + `normalize(m)` in `to-bundle.ts` / `model-lib.ts`):
+- Daily series are extracted into internal `{ date, ... }[]` arrays from `Observation` and `MedicationStatement` entries carrying FHIR `dateTime` (`YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SS(Z|±HH:MM)` in `2000-01-01..2099-12-31`). Intervals carry `CalendarDate` bounds (`start <= end`); answers carry `DateTime`; procedures carry `FhirDateTime` (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or timestamp in `1900..2150`); optional `Bundle.timestamp` (`exportedAt`) carries `FhirInstant` (`2000-01-01..2099-12-31`).
 - Internally the codec derives a date span (`has_dated`, `start` days since `2000-01-01`, `days` in `1..=10,000`) from the earliest to latest calendar date across all daily series, intervals, and answers (excluding procedures, conditions, `patient.birthDate`, and `exportedAt`). When no dated facts exist, `has_dated = 0` and no span is coded. When `has_dated = 1`, `dated_min_max()` must equal `(0, days - 1)` — at least one dated fact must fall on day `0` and at least one on day `days - 1`.
 - Built-in concepts are normalized to their canonical form (`coding[0].display` stripped; `text` forbidden). Non-built-in escape concepts preserve both `coding[0].display` and `CodeableConcept.text` (each 1–128 Unicode scalar values, consistent across all occurrences of the same `(system, code)`). Text-only `{ text }` concepts carry plain text with no system URI.
 - Temperatures (`bbt`, `skinTemp`) are exact integer hundredths (≤ 2 decimals). Medication doses and custom quantities are exact integers at their smallest exact decimal scale `0..=6` (trailing decimal zeros divided out during normalization).
-- `Z` offsets normalize to `+00:00`; `:00` seconds are omitted in canonical model strings; `-00:00` is rejected.
+- `Z` offsets normalize to `+00:00` and `-00:00` is rejected. FHIR R4 `instant` and timed `dateTime` values always carry `:00` seconds on input and decoded output (`YYYY-MM-DDTHH:MM:SS±HH:MM`); on the wire, `:00` seconds are coded compactly via `has_sec = 0`.
 - Overlapping or touching intervals of the same state are merged. Empty custom series, unused declared components, empty `patient`, and empty `bbt`/`skinTemp` are dropped. All lists and series entries are sorted canonically.
 
 **Well-known code systems (`vocab.rs::WELL_KNOWN_SYSTEMS`):** interned first as system IDs `0..=7`:
@@ -515,7 +515,7 @@ Per non-empty block:
 
 | Condition | Status |
 |---|---|
-| Invalid model JSON or model validation error | `MALFORMED` |
+| Invalid closed FHIR R4 card-contents JSON or profile/validation error | `MALFORMED` |
 | Encoded codec input exceeds `4,096` bytes | `LIMIT` |
 
 ### 5.2 Modelled vs. plain mode
@@ -551,11 +551,9 @@ In addition to the standard codec exports, `cycle-log-tools.wasm` exports four d
 
 ## 6. Checked test vectors
 
-All normative wire examples are committed as machine-verified test vectors in `vectors/` and decoded on every `bun run docs:check` run:
+Normative wire examples are committed as machine-verified test vectors in `vectors/` and verified on every `bun run docs:check` run (see [README.md](README.md#measured-sizes) for auto-generated payload and card sizes across all 20 sample records):
 
-| Vector | Pool mode | Payload (B) | Card (B) | Entries | What it exercises |
-|---|---|---:|---:|---:|---|
-| [vectors/minimal.json](vectors/minimal.json) | empty (`0x00`, 1 B) | 32 | 67 | 61 | Bleeding-only log, modelled stream, exact `expectedBundle` parity |
-| [vectors/copper-iud.json](vectors/copper-iud.json) | static Huffman (9 B) | 319 | 354 | 694 | Patient identity, BBT, flow, symptoms, intervals, procedure |
-| [vectors/offline-displays.json](vectors/offline-displays.json) | 32 KiB preset-dict DEFLATE (191 B) | 721 | 756 | 1,037 | SNOMED CT / RxNorm escapes with inline `display` and `text` |
-| [vectors/shlink-only.json](vectors/shlink-only.json) | Deflate32k string pool (`0xC0`) | 83 | 118 | — | Standalone embedded SMART Health Link (`{ shlink }`) |
+- [vectors/minimal.json](vectors/minimal.json) — Bleeding-only log, empty string pool (`0x00`), modelled stream, exact decoded card-contents parity.
+- [vectors/copper-iud.json](vectors/copper-iud.json) — Patient identity, BBT, flow, symptoms, intervals, and procedure with static Huffman string pool.
+- [vectors/offline-displays.json](vectors/offline-displays.json) — SNOMED CT / RxNorm escapes with inline `display` and `text` using the 32 KiB preset-dictionary DEFLATE string pool.
+- [vectors/shlink-only.json](vectors/shlink-only.json) — Standalone embedded SMART Health Link (`{ shlink }`, lead byte `0xC0`).

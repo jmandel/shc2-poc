@@ -4,7 +4,7 @@ Experimental workbench for portable, zero-import WebAssembly QR codecs, embedded
 
 Live demo: **https://lab.smarthealth.cards/**
 
-A QR code carries compact bytes in decimal numeric mode (`shc2:/<digits>`). On the receiving device, a sandboxed WebAssembly **codec** decodes those bytes into a standard FHIR `Bundle`, an embedded SMART Health Link, or both — with zero server involvement for offline cards, and optional post-quantum issuer authentication (`0x80 0x00` hash-listed or signed wrappers) checked *before* any codec runs.
+A QR code carries compact bytes in decimal numeric mode (`shc2:/<digits>`). On the receiving device, a sandboxed WebAssembly **codec** speaks `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` card contents on both encode and decode across all 15 shipped codecs — with the 14 canonical domain codecs governed by closed FHIR R4 derivative profiles (mirrored in `model.d.ts` and `model.schema.json`), zero server involvement for offline cards, and optional post-quantum issuer authentication (`0x80 0x00` hash-listed or signed wrappers) checked *before* any codec runs.
 
 > **Status:** Experimental prototype — not a production standard. All sample records are synthetic and demo signing keys are public test keys.
 
@@ -15,6 +15,7 @@ Requires **Bun 1.4+** (`zbarimg` optional for QR scan tests; Rust `wasm32-unknow
 ```sh
 bun test                    # run test suite
 bun run docs:check          # verify registry pins, manifests, measurements, markers, terms & vectors
+bun run profiles:check      # validate closed FHIR R4 profiles, FSH StructureDefinitions & round-trip conformance
 bun demo.ts                 # end-to-end encode -> QR -> zbarimg scan -> decode
 bun site/build.ts           # build static site into site/dist/
 ```
@@ -24,16 +25,16 @@ bun site/build.ts           # build static site into site/dist/
 - **Normative specifications ([`spec/`](spec/overview.md)):**
   [`overview`](spec/overview.md) · [`transport`](spec/transport.md) · [`card`](spec/card.md) · [`codec-abi`](spec/codec-abi.md) · [`registry`](spec/registry.md) · [`codec-kit`](spec/codec-kit.md) · [`auth`](spec/auth.md) · [`linked-records`](spec/linked-records.md) · [`reader`](spec/reader.md) · [`vectors/`](spec/vectors/)
 - **Explanations & authoring guides ([`docs/`](docs/)):**
-  [`rationale.md`](docs/rationale.md) · [`security.md`](docs/security.md) · [`decisions.md`](docs/decisions.md) · [`making-a-codec.md`](docs/making-a-codec.md) · [`model-dts-guide.md`](docs/model-dts-guide.md) · [`visualization-guide.md`](docs/visualization-guide.md)
+  [`security.md`](docs/security.md) · [`decisions.md`](docs/decisions.md) · [`making-a-codec.md`](docs/making-a-codec.md) · [`model-dts-guide.md`](docs/model-dts-guide.md) · [`visualization-guide.md`](docs/visualization-guide.md)
 - **Project guides:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CHANGELOG.md`](CHANGELOG.md)
 
 ## Repository layout
 
 | Path | Purpose |
 |---|---|
-| `spec/`, `docs/` | Normative v0.2 protocol specs, executable test vectors, rationale, security model, decisions, and codec authoring guides |
+| `spec/`, `docs/` | Normative protocol specs, executable test vectors, security model, architecture decisions, and codec authoring guides |
 | `src/` | Reference TypeScript library: transport, card framing, auth, SHL resolver, codec host, Worker sandbox, static WASM audit, registry |
-| `crates/` | Shared `#![no_std]` Rust crates: `shc2-codec-kit` (`strpool`, packed `shlink`, bit I/O, DEFLATE) and `shc2-termpack` (`TPK1`) |
+| `crates/` | Shared `#![no_std]` Rust crates: `shc2-codec-kit` (`strpool`, packed `shlink`, `fhir_bundle`, `wasm_abi`, bit I/O, DEFLATE) and `shc2-termpack` (`TPK1`) |
 | `codecs/`, `registry.json` | 15 shipped codecs: 1 registered baseline (`fhir-generic`, id `1`) and 14 hash-addressed domain codecs with pinned SHA-256 manifests (`codec.json`) |
 | `verify/` | Policy-pinned FIPS 204 `ML-DSA-65` WASM verifier (`VERIFY-ABI v0.1`) and browser demo signer |
 | `viewer/`, `compose/` | Universal clinical viewer (check-then-show trust UI) and interactive Card Composer |

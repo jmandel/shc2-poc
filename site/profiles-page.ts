@@ -1,15 +1,13 @@
 // Builds the closed FHIR R4 profile catalog pages:
-//   - /profiles/                     Platform hub featuring all discovered closed-profile codecs + cycle-log
+//   - /profiles/                     Platform hub featuring all discovered FSH closed-profile codecs
 //   - /codecs/<name>/profiles/       Auto-discovered FSH closed profile suites (StructureDefinitions + ValueSets + FSH)
-//   - /codecs/cycle-log/profiles/    cycle-log model-generated closed FHIR R4 profiles
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { publication, summaryMarkdown, type Summary } from "../codecs/cycle-log/profiles/publish.ts";
 import { EXTENSION_SPECS, loadCodecManifest } from "../tools/codec-catalog.ts";
 import { baseIgList, formatBaseIgLabel, type CodecProfilesManifest } from "../tools/check-profiles.ts";
 import { codecTabs } from "./codecs-page.ts";
-import { codeBlock, enhanceCodeBlocks } from "./highlight.ts";
+import { codeBlock } from "./highlight.ts";
 import { esc, page } from "./layout.ts";
 import { REPO } from "./nav.ts";
 import { PAGE_NAMES } from "./shared/terms.ts";
@@ -17,68 +15,6 @@ import { PAGE_NAMES } from "./shared/terms.ts";
 type Json = any;
 const BASE = "https://lab.smarthealth.cards/";
 const repo = join(import.meta.dir, "..");
-
-/** A canonical URL as a link relative to codecs/cycle-log/profiles/. */
-const local = (url: string) => (url.startsWith(BASE) ? `../../../${url.slice(BASE.length)}` : url);
-const anchor = (name: string) => `p-${name.replace(/^cycle-log-/, "")}`;
-
-/** The order resources are listed in: the Bundle first, then the record's resources as the decoder writes them. */
-const RESOURCE_ORDER = ["Bundle", "Patient", "Device", "Observation", "MedicationStatement", "Procedure", "Condition"];
-
-export function profilesPage(): { body: string; files: { path: string; text: string }[]; index: Json } {
-  const pub = publication();
-  const { index, summaries, residual } = pub;
-  const byName = new Map<string, Summary>(summaries.map((s: Summary) => [s.name, s]));
-  // binding strengths, read from the profiles themselves: each value set with every strength it is bound at
-  const strengths = new Map<string, Set<string>>();
-  for (const f of pub.files) {
-    if (!f.path.startsWith("StructureDefinition/") || f.path.endsWith(".json")) continue;
-    const sd = JSON.parse(f.text);
-    for (const el of sd.differential?.element ?? []) if (el.binding?.valueSet) {
-      const url = String(el.binding.valueSet).split("|")[0]!;
-      (strengths.get(url) ?? strengths.set(url, new Set()).get(url)!).add(el.binding.strength);
-    }
-  }
-  const profiles: Json[] = index.profiles;
-  const types = [...new Set(profiles.map((p) => p.type))].sort((a, b) => (RESOURCE_ORDER.indexOf(a) + 1 || 99) - (RESOURCE_ORDER.indexOf(b) + 1 || 99));
-  const table = types.map((t) => {
-    const rows = profiles.filter((p) => p.type === t).map((p) => `<tr><th scope="row"><a href="#${anchor(p.name)}">${esc(p.title)}</a></th><td data-label="Carries">${esc(p.model)}</td><td data-label="JSON"><a href="${local(p.url)}.json"><code>${esc(p.name)}</code></a></td></tr>`).join("");
-    return `<tr class="group"><th colspan="3" scope="colgroup">${esc(t)}</th></tr>${rows}`;
-  }).join("");
-  const md = (s: string) => enhanceCodeBlocks(Bun.markdown.html(s).replace(/<h2>/g, "<h3>").replace(/<\/h2>/g, "</h3>").replace(/<table>/g, '<div class="tablewrap"><table>').replace(/<\/table>/g, "</table></div>"));
-  const sums = profiles.map((p) => {
-    const s = byName.get(p.name);
-    return s ? `<section class="profile" id="${anchor(p.name)}">${md(summaryMarkdown(s))}<p class="note"><a href="${local(p.url)}.json">The profile as JSON</a>, also at its canonical address <a href="${local(p.url)}"><code>${esc(p.url)}</code></a>.</p></section>` : "";
-  }).join("");
-  const vsRows = (index.valueSets as Json[]).map((v) => {
-    const st = [...(strengths.get(v.url) ?? [])];
-    return `<tr><th scope="row"><a href="${local(v.url)}.json">${esc(v.title)}</a></th><td data-label="Concepts" class="n">${v.concepts}</td><td data-label="Binding">${st.length ? esc(st.join(", ")) : "not bound"}</td></tr>`;
-  }).join("");
-  const resRows = (residual as Json[]).map((r) => `<tr><th scope="row"><code>${esc(r.id)}</code></th><td data-label="Rule">${esc(r.rule)}</td><td data-label="Why outside">${esc(r.why)}</td><td data-label="Kind">${esc(r.kind)}</td></tr>`).join("");
-  const body = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../../">${PAGE_NAMES.codecs}</a></li><li><a href="../">cycle-log</a></li><li aria-current="page">${PAGE_NAMES.profiles}</li></ol></nav>
-${codecTabs({ name: "cycle-log", active: "profiles", base: "../" })}
-<div class="pagehead"><h1>${PAGE_NAMES.profiles}</h1>
-<p class="lede">The cycle-log codec's FHIR R4 profiles: what a Bundle may hold to be exactly a card's record. Also see the <a href="../../../profiles/">platform FHIR profiles directory</a>.</p></div>
-<section id="contract"><h2>The contract</h2>
-<p class="prose">The profiles allow exactly what the <a href="../input-model/">input model</a> can say, and nothing else: every other element, extension and modifier value is forbidden. The Bundle the decoder writes from a card always conforms.</p>
-<p class="prose">The profiles are differentials generated from the model (${profiles.length} StructureDefinitions and ${index.valueSets.length} ValueSets); snapshots are not published, as validators build them from the differentials. Each is served at its canonical URL and again with <code>.json</code>. The concepts are in the codec's <a href="../#codesystem">CodeSystem</a>. The index of profiles, value sets and residual rules is <a href="index.json"><code>index.json</code></a>; the summaries below are <a href="summaries.json"><code>summaries.json</code></a>. How the model maps to these profiles is specified in <a href="../mapping/">FHIR mapping</a>.</p>
-<p class="prose">To validate Bundles with the HL7 validator against the generated definitions (as the repository does):</p>
-${codeBlock("R4_DEFINITIONS=<dir> PUBLISHER_JAR=<jar> SCRATCH=<dir> bun codecs/cycle-log/profiles/validate.ts", "bash")}
-</section>
-<section id="profiles"><h2>The profiles</h2>
-<div class="tablewrap stacks"><table class="profiles"><thead><tr><th>Profile</th><th>Carries, in the model</th><th>JSON</th></tr></thead><tbody>${table}</tbody></table></div>
-</section>
-<section id="valuesets"><h2>Value sets</h2>
-<p class="prose">A required binding allows only the listed concepts; a preferred one lists the built-in concepts and allows any other concept as an escape, as the model does.</p>
-<div class="tablewrap stacks"><table><thead><tr><th>Value set</th><th class="n">Concepts</th><th>Binding</th></tr></thead><tbody>${vsRows}</tbody></table></div>
-</section>
-<section id="residual"><h2>Rules the profiles cannot state</h2>
-<p class="prose">The model rules that R4 profiles do not express, with the reason; <code>validate()</code> in the model checks them. "Inherent": R4 FHIRPath cannot state it. "Change": a small change to the model or the codec would bring it inside.</p>
-<div class="tablewrap stacks"><table><thead><tr><th>Rule</th><th>What it says</th><th>Why outside</th><th>Kind</th></tr></thead><tbody>${resRows}</tbody></table></div>
-</section>
-<section id="summaries"><h2>Each profile</h2>${sums}</section>`;
-  return { body, files: pub.files, index };
-}
 
 export interface ParsedStructureDefinition {
   file: string;
@@ -513,23 +449,19 @@ FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts ${code
 }
 
 /**
- * Platform-level /profiles/ directory featuring all auto-discovered FSH closed-profile codecs
- * alongside `cycle-log`, plus links to the authoring methodology and verification harness.
+ * Platform-level /profiles/ directory featuring all auto-discovered FSH closed-profile codecs,
+ * plus links to the authoring methodology and verification harness.
  */
 export function profilesHubPage(opts: {
   fshCodecs: DiscoveredFshProfileCodec[];
-  cycleLog?: { profileCount: number; valueSetCount: number };
 }): string {
-  const { fshCodecs, cycleLog } = opts;
-  const includeFallbackCycleLog = Boolean(cycleLog) && !fshCodecs.some((c) => c.codec === "cycle-log");
-  const totalSuites = fshCodecs.length + (includeFallbackCycleLog ? 1 : 0);
-  const totalProfiles =
-    fshCodecs.reduce((sum, c) => sum + c.profileCount, 0) + (includeFallbackCycleLog ? cycleLog!.profileCount : 0);
-  const totalValueSets =
-    fshCodecs.reduce((sum, c) => sum + c.valueSetCount, 0) + (includeFallbackCycleLog ? cycleLog!.valueSetCount : 0);
+  const { fshCodecs } = opts;
+  const totalSuites = fshCodecs.length;
+  const totalProfiles = fshCodecs.reduce((sum, c) => sum + c.profileCount, 0);
+  const totalValueSets = fshCodecs.reduce((sum, c) => sum + c.valueSetCount, 0);
 
-  const summaryRows = [
-    ...fshCodecs.map((c) => {
+  const summaryRows = fshCodecs
+    .map((c) => {
       const igBadge =
         c.baseIgs.length > 0
           ? c.baseIgs.map((ig) => `<code>${esc(ig)}</code>`).join("<br>")
@@ -543,21 +475,8 @@ export function profilesHubPage(opts: {
 <td data-label="Bundle profile"><a href="../StructureDefinition/${esc(c.closedBundleId)}.json"><code>${esc(c.closedBundleId)}</code></a></td>
 <td data-label="Links"><a href="../codecs/${esc(c.codec)}/profiles/">Profiles</a> · <a href="../codecs/${esc(c.codec)}/profiles/profiles.json">manifest</a> · <a href="../codecs/${esc(c.codec)}/">hub</a></td>
 </tr>`;
-    }),
-    ...(includeFallbackCycleLog
-      ? [
-          `<tr>
-<th scope="row"><a href="../codecs/cycle-log/profiles/"><code>cycle-log</code></a><span class="note" style="display:block;font-weight:400">Menstrual Cycle &amp; Health Log</span></th>
-<td data-label="Method"><span class="tag">Model-generated</span></td>
-<td data-label="Upstream IG"><code>FHIR R4 (4.0.1)</code></td>
-<td class="n" data-label="Profiles">${cycleLog!.profileCount}</td>
-<td class="n" data-label="ValueSets">${cycleLog!.valueSetCount}</td>
-<td data-label="Bundle profile"><a href="../codecs/cycle-log/profiles/index.json"><code>index.json</code></a></td>
-<td data-label="Links"><a href="../codecs/cycle-log/profiles/">Profiles</a> · <a href="../codecs/cycle-log/profiles/index.json">index</a> · <a href="../codecs/cycle-log/">hub</a></td>
-</tr>`,
-        ]
-      : []),
-  ].join("\n");
+    })
+    .join("\n");
 
   const fshTiles = fshCodecs.map((c) => {
     const breakdown =
@@ -585,23 +504,8 @@ export function profilesHubPage(opts: {
 </article>`;
   });
 
-  const cycleLogTile = includeFallbackCycleLog
-    ? `<article class="card-tile">
-<h3><a href="../codecs/cycle-log/profiles/"><code>cycle-log</code> — Menstrual Cycle &amp; Health Log</a> <span class="tag">Model-generated</span> <span class="tag">Base FHIR R4</span></h3>
-<p><strong>${cycleLog!.profileCount} StructureDefinitions</strong> and <strong>${cycleLog!.valueSetCount} ValueSets</strong> generated directly from the <code>cycle-log</code> vocabulary and input model alongside <a href="../CodeSystem/cycle-log.json"><code>CodeSystem/cycle-log</code></a>.</p>
-<ul class="dense">
-<li><b>Index:</b> <a href="../codecs/cycle-log/profiles/index.json"><code>codecs/cycle-log/profiles/index.json</code></a></li>
-<li><b>Guarantees:</b> Locks every unmodeled element, extension, and modifier to <code>max: "0"</code>, with explicit preferred vs. required ValueSet bindings and documented residual FHIRPath rules.</li>
-<li><b>Verification:</b> <code>bun codecs/cycle-log/profiles/validate.ts</code> against HL7 FHIR Validator.</li>
-</ul>
-<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../codecs/cycle-log/profiles/">Browse profiles</a> <a class="button small" href="../codecs/cycle-log/profiles/index.json">index.json</a> <a class="button small" href="../codecs/cycle-log/">cycle-log hub</a></p>
-</article>`
-    : "";
-
-  const suiteNames = [...fshCodecs.map((c) => c.codec), ...(includeFallbackCycleLog ? ["cycle-log"] : [])].join(", ");
-  const kpiMethodDetail = includeFallbackCycleLog
-    ? `${fshCodecs.length} FSH / SUSHI · 1 model-generated`
-    : `${fshCodecs.length} FSH / SUSHI (all domain codecs)`;
+  const suiteNames = fshCodecs.map((c) => c.codec).join(", ");
+  const kpiMethodDetail = `${fshCodecs.length} FSH / SUSHI (all domain codecs)`;
 
   const body = `<div class="pagehead">
 <p class="eyebrow">SMART Health Cards Lab · Closed FHIR Profiles</p>
@@ -623,7 +527,7 @@ export function profilesHubPage(opts: {
 </table>
 </div>
 <div class="card-grid card-grid-2" style="margin-top:var(--space-5)">
-${[...fshTiles, ...(cycleLogTile ? [cycleLogTile] : [])].join("\n")}
+${fshTiles.join("\n")}
 </div>
 </section>
 

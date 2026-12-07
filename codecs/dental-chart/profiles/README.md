@@ -16,7 +16,7 @@ Closed base-FHIR R4 (`4.0.1`) StructureDefinitions, CodeSystems, and ValueSets f
 # Recompile FSH profiles with SUSHI
 (cd codecs/dental-chart/profiles && sushi .)
 
-# Run full 5-stage profile & online tx.fhir.org validation harness
+# Run SUSHI + HL7 FHIR Validator conformance check (offline + online tx.fhir.org)
 FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts dental-chart --compile --tx online
 
 # Run fast CI conformance tests (no Java/SUSHI required)

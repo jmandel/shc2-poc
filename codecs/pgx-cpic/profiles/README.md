@@ -2,7 +2,7 @@
 
 > Standing: Normative · Closed FHIR R4 profile IG (`hl7.fhir.uv.genomics-reporting#3.0.0`)
 
-This directory contains the FHIR Shorthand (FSH) source, compiled FHIR R4 `StructureDefinition`/`CodeSystem`/`ValueSet` artifacts, positive/negative validation fixtures, and fast CI conformance tests for **`pgx-cpic`** Full FHIR Lockdown.
+This directory contains the FHIR Shorthand (FSH) source, compiled FHIR R4 `StructureDefinition`/`CodeSystem`/`ValueSet` artifacts, positive/negative validation fixtures, and fast CI conformance tests for **`pgx-cpic`** closed FHIR R4 card contents (`{ bundle, shlink? }`).
 
 ## Profile Hierarchy
 
@@ -30,6 +30,6 @@ bun test codecs/pgx-cpic/profiles/profiles.test.ts
 # Regenerate positive/negative fixture corpus
 bun codecs/pgx-cpic/profiles/gen-fixtures.ts
 
-# Full 5-stage validation (SUSHI compile + IG self-check + fixtures + online tx.fhir.org + WASM lockdown round-trip)
+# SUSHI + HL7 FHIR Validator conformance check (compile + IG self-check + fixtures + online tx.fhir.org + WASM round-trip)
 FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts pgx-cpic --compile --tx online
 ```

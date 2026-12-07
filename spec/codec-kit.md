@@ -1,10 +1,10 @@
-# Shared Codec Kit Wire Sections (`shc2-codec-kit`)
+# Shared Codec Kit (`shc2-codec-kit`)
 
-Standing: Normative · Version 0.2
+Standing: Normative
 
-This specification defines the shared binary wire sections implemented in [`crates/shc2-codec-kit/`](../crates/shc2-codec-kit/) — the unified string pool (`strpool`), the packed embedded link (`shlink`), and canonical bit-stream primitives — along with the `TPK1` terminology pack table identifiers in [`crates/shc2-termpack/`](../crates/shc2-termpack/).
+This specification defines the shared building blocks implemented in [`crates/shc2-codec-kit/`](../crates/shc2-codec-kit/) — the unified string pool (`strpool`), packed embedded link (`shlink`), canonical bit-stream primitives (`bits`), strict closed FHIR R4 bundle parser and emitter (`fhir_bundle`), and `CODEC-ABI v0.2` WebAssembly export macro (`wasm_abi`) — along with the `TPK1` terminology pack table identifiers in [`crates/shc2-termpack/`](../crates/shc2-termpack/).
 
-All `shc2-codec-kit` wire modules are `#![no_std]`, zero-float, zero-panic, and `#![forbid(unsafe_code)]`.
+All wire, parsing, JSON, and FHIR modules in `shc2-codec-kit` are `#![no_std]`, zero-float, zero-panic, and enforce `#![forbid(unsafe_code)]`. Only `wasm_abi.rs` contains minimal `unsafe` linear-memory shims for the `CODEC-ABI v0.2` exports (Section 5).
 
 ## 1. Unified string pool (`strpool`)
 
@@ -82,9 +82,10 @@ An embedded SMART Health Link (`{ url, key, exp?, flag?, label? }`) is bit-packe
 
 - `url`: non-empty UTF-8 string, `<= 512` bytes (`MAX_SHL_URL_LEN = 512`).
 - `key`: 43-character unpadded base64url encoding of exactly **32 raw bytes** (256 bits). On parse/encode, the bottom 2 bits of character index 42 MUST be zero (canonical base64url); non-canonical trailing bits MUST be rejected as `MALFORMED`.
-- `exp`: optional unsigned 64-bit integer (Unix epoch seconds).
+- `exp`: optional non-negative integer `<= 2^53 - 1` (`MAX_SHL_EXP = 9_007_199_254_740_991`, Unix epoch seconds). Values exceeding `MAX_SHL_EXP` MUST be rejected as `MALFORMED`.
 - `flag`: optional non-empty UTF-8 string, `<= 16` bytes (`MAX_SHL_FLAG_LEN = 16`).
 - `label`: optional non-empty UTF-8 string, `<= 128` bytes (`MAX_SHL_LABEL_LEN = 128`).
+- `v`: optional input-only SMART Health Links protocol version field. Encoders accept `"v": 1` or `"v": null` (rejecting any other value as `MALFORMED`) and canonically omit `"v"` on decode (Section 2.3).
 
 ### 2.2 Exact bit layout (pooled form)
 
@@ -115,7 +116,47 @@ In unpooled form (`encode_shlink` / `decode_shlink`), the bit layout is identica
 - **Zigzag encoding** for signed 64-bit integers: `encode(v) = ((v << 1) ^ (v >> 63)) as u64`; `decode(u) = ((u >> 1) as i64) ^ (-((u & 1) as i64))`.
 - **Small lengths (`write_small_len`):** 5-bit value `0..30` for lengths `< 31`; value `31` followed by canonical ULEB128 `len - 31`.
 
-## 4. Clinical terminology pack (`shc2-termpack`, `TPK1`)
+## 4. Strict closed FHIR R4 bundle parser & emitter (`fhir_bundle.rs`)
+
+Reference implementation: [`crates/shc2-codec-kit/src/fhir_bundle.rs`](../crates/shc2-codec-kit/src/fhir_bundle.rs). Enforces `#![no_std]`, zero-float, zero-panic, and `#[forbid(unsafe_code)]`.
+
+### 4.1 Arena-backed zero-float JSON DOM (`JsonDoc`)
+
+`JsonDoc::parse()` parses UTF-8 JSON into contiguous arena slices (`nodes`, `fields`, `elems`, `pool`) backed by `Mem`/`Buf`/`Av` without a heap allocator or floating-point instructions:
+
+- Stores numeric literals as exact `Decimal` values alongside raw ASCII slices.
+- Enforces bounded nesting (`MAX_JSON_DEPTH`), bounded node count (`MAX_DOC_NODES = 524_288`), bounded string length (`MAX_JSON_STR_LEN = 262_144`), and bounded object key length (`MAX_JSON_KEY_LEN = 128`).
+- Rejects invalid UTF-8, duplicate object keys at any nesting depth, malformed RFC 8259 numbers, and trailing non-whitespace tokens with `MALFORMED` (or `LIMIT` on bound exhaustion).
+
+### 4.2 Universal card-contents envelope helpers
+
+- **`parse_card_input()`** validates and parses `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` into `CardInput` (`BundleOnly`, `BundleAndShlink`, or `ShlinkOnly`). It rejects non-object roots, empty `{}`, unknown top-level keys, bare top-level `{ "resourceType": "Bundle", ... }` objects, and link-only inputs when `allow_shlink_only` is `false`.
+- **`emit_card_contents()`**, **`wrap_decoded_card_contents()`**, and **`emit_card_contents_with_shl()`** emit deterministic minified `{ "bundle": ..., "shlink"?: ... }` or `{ "shlink": ... }` UTF-8 JSON conforming to [`spec/codec-abi.md`](codec-abi.md#4-card-contents-contract).
+
+### 4.3 Closed-object allowlists & primitive extension guards
+
+- **`check_keys()`** enforces an exact allowed key list on any JSON object, rejecting every unpermitted key with `MALFORMED`.
+- **`check_no_unexpected_primitive_exts()`** rejects any FHIR primitive extension key (`_*`) not explicitly permitted by the codec's closed profile.
+- **`check_domain_resource_closed()`** validates `resourceType`, closed key allowlists, `meta` (`check_meta()`), generated `text` narratives (`check_generated_narrative()`), and primitive extension guards across every FHIR `DomainResource`.
+
+### 4.4 `Bundle.entry[]` reference indexing & provenance constants
+
+- **`parse_bundle_envelope()`** validates `Bundle` framing (bounded by `MAX_BUNDLE_ENTRIES = 8_192`), builds an index over every `Bundle.entry[]` by `fullUrl` and `ResourceType/id`, and resolves internal references deterministically.
+- **Derived provenance constants:** `CODEC_PROVENANCE_SYSTEM` (`https://lab.smarthealth.cards/CodeSystem/codec-provenance`) and `CODEC_DERIVED_CODE` (`codec-derived`), inspected via `is_codec_derived()` and `has_profile()`.
+- **Data absent reason:** `DAR_EXTENSION_URL` (`http://hl7.org/fhir/StructureDefinition/data-absent-reason`), validated via `is_dar_unknown_ext()` and `check_dar_unknown_ext()`.
+
+### 4.5 Strict FHIR R4 datatype parsers
+
+`fhir_bundle.rs` provides closed, zero-float parsers for common FHIR R4 datatypes — `parse_reference`, `parse_reference_with_display`, `parse_reference_or_dar`, `parse_identifier`, `parse_identifier_full`, `parse_human_name`, `parse_coding`, `parse_codeable_concept`, `parse_single_code_cc`, `parse_period`, `parse_annotation`, `parse_quantity_raw`, `parse_contact_point`, and `parse_address` — refusing unknown keys, unpermitted extensions, or malformed values with `MALFORMED`.
+
+## 5. WebAssembly ABI export macro (`wasm_abi.rs`)
+
+Reference implementation: [`crates/shc2-codec-kit/src/wasm_abi.rs`](../crates/shc2-codec-kit/src/wasm_abi.rs).
+
+- **`export_shc_codec!`** generates the required `CODEC-ABI v0.2` exports (`shc_alloc`, `shc_decode`, optional `shc_encode`, optional `shc_info`), a bounded 8-byte-aligned linear-memory bump `Arena` enforcing the codec's declared `max_pages` ceiling, input-buffer ownership verification (requiring `shc_decode` and `shc_encode` to receive the buffer allocated by `shc_alloc`), and a link-time zero-panic guard (`#[panic_handler]` referencing an unresolved external symbol `shc_codec_panic_is_reachable`, causing any reachable panic path to fail the static zero-import audit).
+- **Unsafe isolation:** `wasm_abi.rs` is the **sole** module in `shc2-codec-kit` permitted to use `unsafe` (strictly for the raw linear-memory slice shims and panic-guard extern). Every wire, JSON, FHIR, and clinical module in `shc2-codec-kit` enforces `#[forbid(unsafe_code)]`.
+
+## 6. Clinical terminology pack (`shc2-termpack`, `TPK1`)
 
 Codecs embedding compressed standard code tables (such as `ips-full`) use `crates/shc2-termpack` (`TPK1` block-compressed binary format with O(log B) block lookup, Verhoeff check digits for SNOMED CT, Luhn check digits for LOINC, and raw DEFLATE blocks via `shc2-codec-kit::deflate`).
 

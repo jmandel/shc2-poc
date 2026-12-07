@@ -49,7 +49,6 @@ export const MENU_LEARN_LINKS: { label: string; href: string }[] = [
   { label: "Card anatomy", href: "learn/anatomy/" },
   { label: "Trust & verification", href: "learn/trust/" },
   { label: "How codecs work", href: "learn/codecs/" },
-  { label: "Design rationale", href: "learn/rationale/" },
   { label: "Security & privacy", href: "learn/security/" },
   { label: "Design decisions", href: "learn/decisions/" },
 ];
@@ -60,9 +59,6 @@ export const MENU_BUILD_LINKS: { label: string; href: string }[] = [
   { label: "Make a card", href: "build/make/" },
   { label: "Issue signed cards", href: "build/issue/" },
   { label: "Write a codec", href: "build/codec/" },
-  { label: "Making a new codec", href: "build/codec/making-a-codec/" },
-  { label: "Schema guide (model.d.ts)", href: "build/codec/schema-guide/" },
-  { label: "Visualization guide", href: "build/codec/visualization-guide/" },
 ];
 
 export const MENU_SPEC_LINKS: { label: string; href: string }[] = [
@@ -73,7 +69,6 @@ export const MENU_SPEC_LINKS: { label: string; href: string }[] = [
   { label: "Issuer auth", href: "spec/auth/" },
   { label: "Linked records", href: "spec/linked-records/" },
   { label: "Reader behavior", href: "spec/reader/" },
-  { label: "Changelog", href: "spec/changelog/" },
 ];
 
 export const MENU_TOOL_LINKS: { page: SitePage; label: string; href: string }[] = [
@@ -99,7 +94,6 @@ export const DOC_LINKS: { label: string; href: string }[] = [
   { label: "Issuer auth & VERIFY-ABI", href: "spec/auth/" },
   { label: "Linked records", href: "spec/linked-records/" },
   { label: "Reader behavior", href: "spec/reader/" },
-  { label: "Changelog", href: "spec/changelog/" },
 ];
 
 /** The SMART logo mark, as smart-health-checkin.org's site chrome draws it. */

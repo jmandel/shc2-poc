@@ -1,6 +1,6 @@
 # Codec Registry and Hash Addressing
 
-Standing: Normative · Version 0.2
+Standing: Normative
 
 This specification defines how codecs are named, pinned, admitted to the registry, and resolved by readers. Reference implementation: [`src/registry.ts`](../src/registry.ts) and [`registry.json`](../registry.json).
 
@@ -55,17 +55,17 @@ Every card body begins with a codec reference ([`spec/card.md`](card.md#3-card-b
 - **Mandatory pin check:** Before compiling or executing a registered codec, a host MUST compute `SHA-256(wasm_bytes)` and verify exact equality with the entry's `sha256` pin (`verifyModuleSha256` in [`src/registry.ts`](../src/registry.ts)). A missing, malformed, or mismatched `sha256` pin MUST cause the host to refuse the module.
 - **Multi-hash pins (`digests`):** When an entry includes an optional `"digests"` object, hosts that implement any listed algorithm SHOULD compute and verify every supported pin in addition to `"sha256"`, refusing the module if any checked pin fails.
 
-## 4. Admission criteria (D4)
+## 4. Admission criteria
 
 Any codec that satisfies the universal [CODEC-ABI v0.2](codec-abi.md#61-rules-for-every-codec) rules (total, bounded, deterministic, bounded stack, sandbox-safe, output-conformant, and exporting valid `shc_info()`) MAY be admitted to the registry.
 
 - `canonical` is a declared registry and `shc_info()` attribute, not a gate that excludes general-purpose baseline codecs.
-- A codec admitted with `"canonical": true` MUST additionally satisfy the canonical rules (closed input model, one encoding per dataset with verified round-trip, and an encoder that refuses rather than approximates).
+- A codec admitted with `"canonical": true` MUST additionally satisfy the canonical rules in [`spec/codec-abi.md`](codec-abi.md#62-additional-rules-for-canonical-codecs-canonical-true) (closed FHIR R4 derivative profiles mirrored in `model.d.ts` and `model.schema.json`, bit-for-bit idempotent round-trip `shc_encode(shc_decode(wire)) === wire`, verified `codec-derived` summaries where used, and an encoder that refuses rather than approximates).
 - A codec admitted with `"canonical": false` (such as `fhir-generic`, id `1`) MUST still satisfy all universal safety, determinism, and output rules; if it supports preserving original Bundle IDs, it MUST declare `"preserveOriginalIds": true` in `shc_info()`.
 
 ## 5. Resolving a hash-addressed codec
 
-When a card body starts with a hash-addressed codec reference (in Protocol v0.2, `0x00 || sha256(32 B)` with `<hash-alg> = sha256`):
+When a card body starts with a hash-addressed codec reference (`0x00 || sha256(32 B)` with `<hash-alg> = sha256`):
 
 1. **Algorithm-qualified cache lookup:** Client caches MUST key verified hash-addressed codecs by `<hash-alg>:<lowercase-hex>` (for example, `sha256:<64-hex>`) — **never** by a bare `<hex>` string — so digests from different hash algorithms of equal length (such as `SHA-256` vs `SHA3-256` or `BLAKE3-256`) can never collide in local storage.
 2. **Mirror fetch URL:** If not locally cached, the host MAY fetch the module from a configured mirror or repository at:
@@ -86,7 +86,7 @@ When a card body starts with a hash-addressed codec reference (in Protocol v0.2,
 
 ## 6. Current registry & shipped codecs
 
-`fhir-generic` (registry id `1`) is the sole registered baseline codec in [`registry.json`](../registry.json). All 14 canonical domain codecs — including `cycle-log` and 13 other clinical domains (15 total codecs) — are hash-addressed directly by `0x00 || sha256(wasm)` without requiring central registry assignment.
+`fhir-generic` (registry id `1`) is the sole registered baseline codec in [`registry.json`](../registry.json). All 14 canonical domain codecs (15 shipped codecs total) are hash-addressed directly by `0x00 || sha256(wasm)` without requiring central registry assignment.
 
 The tables below are generated directly from [`registry.json`](../registry.json) and each codec's `codec.json` manifest by `bun run docs:gen`.
 

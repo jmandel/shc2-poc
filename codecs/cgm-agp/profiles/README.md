@@ -4,8 +4,8 @@ Strictly closed derivative FHIR R4 profiles on top of **HL7 FHIR CGM IG 1.0.0** 
 
 Any FHIR R4 Collection `Bundle` conforming to `https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-bundle` is guaranteed to:
 1. Conform to upstream HL7 CGM IG 1.0.0 (`cgm-device`, `cgm-sensor-reading-mass-per-volume`, `cgm-summary`, `cgm-summary-mean-glucose-mass-per-volume`, `cgm-summary-times-in-ranges`, `cgm-summary-gmi`, `cgm-summary-coefficient-of-variation`, `cgm-summary-days-of-wear`, and `cgm-summary-sensor-active-percentage`).
-2. Project through `codecs/cgm-agp/from-bundle.ts` with zero `clinicalUnmapped[]` items under `{ strict: true }` (with any present AGP summary Observations recognized as `codec-derived` / re-synthesizable).
-3. Round-trip through `cgm-agp.wasm` (`shc_encode` / `shc_decode`) and validate against both `Shc2CgmAgpBundle` and all upstream HL7 CGM IG 1.0.0 resource profiles.
+2. Encode directly through `cgm-agp.wasm` (`shc_encode` on `{ "bundle": Bundle, "shlink"?: ShlInput }`) and decode back via `shc_decode` with bit-for-bit idempotence (`shc_encode(shc_decode(wire)) === wire`), validating against both `Shc2CgmAgpBundle` and all upstream HL7 CGM IG 1.0.0 resource profiles.
+3. Optionally project through `codecs/cgm-agp/from-bundle.ts` with zero `clinicalUnmapped[]` items under `{ strict: true }` (when normalizing arbitrary upstream HL7 CGM IG Bundles, recognizing present AGP summary Observations as `codec-derived` / re-synthesizable).
 
 ## Directory Layout
 

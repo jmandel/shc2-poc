@@ -12,7 +12,7 @@ Every valid `pgx-cpic` codec input is a non-empty byte sequence of length `1..=4
 [header: 1 byte][strpool section][structured bytes]
 ```
 
-Multi-byte fixed integers (`u16`) are little-endian. Varints use canonical unsigned LEB128 (shortest form). Calendar dates (`testDate`, `patient.birthDate`) are `u16` LE day offsets since `1900-01-01` (`0..=65535`, covering `1900-01-01..=2079-06-06`).
+Multi-byte fixed integers (`u16`) are little-endian. Varints use canonical unsigned LEB128 (shortest form). Calendar dates (`DiagnosticReport.effectiveDateTime` wire field `test_days`, `Patient.birthDate` wire field `birth_days`) are `u16` LE day offsets since `1900-01-01` (`0..=65535`, covering `1900-01-01..=2079-06-06`).
 
 ## 2. Header Byte (Byte 0)
 
@@ -20,10 +20,10 @@ Multi-byte fixed integers (`u16`) are little-endian. Varints use canonical unsig
 |---|---|---|---|
 | `7..5` | `0xE0` | `version` | Must be `0`; any non-zero value (`1..=7`) returns `UNSUPPORTED`. |
 | `4` | `0x10` | `has_shlink` | `1` if an embedded SMART Health Link is present. |
-| `3` | `0x08` | `has_lab` | `1` if `lab.name` is present. |
-| `2` | `0x04` | `has_birth_date` | `1` if `patient.birthDate` is present. |
-| `1` | `0x02` | `has_given` | `1` if `patient.given[]` is present (`1..=8` strings). |
-| `0` | `0x01` | `has_family` | `1` if `patient.family` is present. |
+| `3` | `0x08` | `has_lab` | `1` if a performing `Organization` (`Organization.name`) is present. |
+| `2` | `0x04` | `has_birth_date` | `1` if `Patient.birthDate` is present. |
+| `1` | `0x02` | `has_given` | `1` if `Patient.name[0].given[]` is present (`1..=8` strings). |
+| `0` | `0x01` | `has_family` | `1` if `Patient.name[0].family` is present. |
 
 ## 3. String Pool Section (`shc2-codec-kit::strpool`)
 
@@ -34,11 +34,11 @@ Immediately after Byte 0 is a byte-aligned `shc2-codec-kit::strpool` section usi
 
 Strings are pushed and pulled sequentially in exact canonical order (every text string must be non-empty valid UTF-8 with no ASCII control characters):
 
-1. **Escape diplotype strings** — in ascending gene index order `0..=13` for every tested built-in gene whose bit-packed code equals `GENES[i].escape_code` (`1..=64` B each). Must NOT match any built-in diplotype string for that gene (`MALFORMED` if duplicated).
-2. **Custom escaped gene strings** — when `(gene_mask & 0x8000) != 0`, for each custom gene `0..custom_count-1`: per coding `0..ncodings` present `system` (`1..=128` B), `code` (`1..=64` B), `display` (`1..=128` B), optional `text` (`1..=128` B), followed by `diplotype` (`1..=64` B).
-3. **`patient.family`** — when `has_family == 1` (`1..=128` B).
-4. **`patient.given[0..given_len]`** — when `has_given == 1` (`1..=8` strings, each `1..=64` B).
-5. **`lab.name`** — when `has_lab == 1` (`1..=128` B).
+1. **Escape diplotype strings** (`Observation.valueCodeableConcept.text`) — in ascending gene index order `0..=13` for every tested built-in gene whose bit-packed code equals `GENES[i].escape_code` (`1..=64` B each). Must NOT match any built-in diplotype string for that gene (`MALFORMED` if duplicated).
+2. **Custom escaped gene strings** (`LOINC#48018-6` component `CodeableConcept` + `Observation.valueCodeableConcept.text`) — when `(gene_mask & 0x8000) != 0`, for each custom gene `0..custom_count-1`: per coding `0..ncodings` present `system` (`1..=128` B), `code` (`1..=64` B), `display` (`1..=128` B), optional `text` (`1..=128` B), followed by `diplotype` (`1..=64` B).
+3. **`Patient.name[0].family`** — when `has_family == 1` (`1..=128` B).
+4. **`Patient.name[0].given[0..given_len]`** — when `has_given == 1` (`1..=8` strings, each `1..=64` B).
+5. **`Organization.name`** — when `has_lab == 1` (`1..=128` B).
 6. **`shlink.url` body** — when `has_shlink == 1`: if `SHL_FLAG_HTTPS` is set, the suffix after `"https://"` (`1..=504` B); otherwise the full URL (`1..=512` B; a literal `"https://"` prefix with `SHL_FLAG_HTTPS == 0` returns `MALFORMED`).
 7. **`shlink.flag`** — when `has_shlink == 1`, `SHL_FLAG_FLAG` is set, and `flag_kind == 3` (`1..=16` B; `"L"`, `"P"`, and `"LP"` return `MALFORMED`).
 8. **`shlink.label`** — when `has_shlink == 1` and `SHL_FLAG_LABEL` is set (`1..=80` B).

@@ -37,7 +37,7 @@ Because `fhir-generic` accepts any valid FHIR `Bundle` (and any valid Zstd level
 
 ## Documentation & Files
 
-- **Input/output TypeScript model:** [`model.d.ts`](model.d.ts)
+- **Card-contents TypeScript contract & JSON Schema:** [`model.d.ts`](model.d.ts) · [`model.schema.json`](model.schema.json)
 - **Normative wire format:** [`FORMAT.md`](FORMAT.md)
 - **Normative FHIR mapping & `prepareBundle` rules:** [`MAPPING.md`](MAPPING.md)
 - **Checked test vectors:** [`vectors/`](vectors/)

@@ -16,15 +16,17 @@ Multi-byte fixed integers (`u16`, `u24`, `u32`) are little-endian. Varints use c
 
 ### Bounded Dimensions
 
-| Dimension | Valid Range | Error on Violation |
-|---|---|---|
-| Codec input size | `1..=4096` bytes | `MALFORMED` (empty) / `LIMIT` (`> 4096`) |
-| `readings` count | `1..=16384` | `MALFORMED` (`0`) / `LIMIT` (`> 16384`) |
-| `nominalIntervalMin` | `1..=60` minutes | `MALFORMED` |
-| `utcOffset` | `-12:00..=+14:00` (`-720..=+840` min; `-00:00` rejected) | `MALFORMED` |
-| Glucose value (`mgdl`) | `20..=600` mg/dL | `MALFORMED` |
-| `patient.birthDate` | `1900-01-01..=2099-12-31` | `MALFORMED` |
-| Uncompressed string pool | `<= 2048` bytes | `LIMIT` |
+`shc_encode` parses the closed FHIR R4 card-contents envelope (`Shc2CgmAgpCardContents` in [`model.d.ts`](./model.d.ts)) into an internal `Record` struct (`rust/core/src/model.rs`). Every wire field below maps directly from its FHIR R4 source path:
+
+| Wire Field / Dimension | FHIR R4 Source Path | Valid Range | Error on Violation |
+|---|---|---|---|
+| Codec input size | Encoded wire payload | `1..=4096` bytes | `MALFORMED` (empty) / `LIMIT` (`> 4096`) |
+| Reading count (`count`) | `Shc2CgmAgpSensorReading` (`LOINC#99504-3`) entries | `1..=16384` | `MALFORMED` (`0`) / `LIMIT` (`> 16384`) |
+| Nominal interval (`nominal_interval_min`) | Inferred mode delta between consecutive `Observation.effectiveDateTime` values | `1..=60` minutes | `MALFORMED` |
+| Shared UTC offset (`utc_offset_min`) | Offset suffix of every reading `Observation.effectiveDateTime` | `-12:00..=+14:00` (`-720..=+840` min; `-00:00` rejected) | `MALFORMED` |
+| Glucose value (`g`) | `Observation.valueQuantity.value` (`mg/dL`) | `20..=600` mg/dL | `MALFORMED` |
+| Birth date (`birth_day`) | `Patient.birthDate` | `1900-01-01..=2099-12-31` | `MALFORMED` |
+| Uncompressed string pool | Pooled FHIR & `shlink` text strings | `<= 2048` bytes | `LIMIT` |
 
 ## 2. Version Byte (Byte 0)
 
@@ -50,21 +52,21 @@ Immediately after Byte 0 is a byte-aligned `shc2-codec-kit::strpool` section usi
 
 Strings are pushed and pulled sequentially in exact canonical order (every text string must be non-empty valid UTF-8 with no ASCII control characters `< 0x20` or `0x7F`):
 
-1. `identifier.system` — when `has_bundle_meta` and `BMFLAG_ID_SYS` (`1..=256` B).
-2. `identifier.value` — when `has_bundle_meta` and `BMFLAG_ID` (`1..=256` B).
-3. `timestamp` — when `has_bundle_meta` and `BMFLAG_TIMESTAMP` (canonical FHIR R4 `instant`, `20..=64` B).
-4. `patient.identifier[0].system` — when `has_patient` and `PFLAG_ID_SYS` (`1..=256` B).
-5. `patient.identifier[0].value` — when `has_patient` and `PFLAG_ID` (`1..=256` B).
-6. `patient.name[0].family` — when `has_patient` and `PFLAG_FAMILY` (`1..=64` B).
-7. `patient.name[0].given[0..ngiven]` — when `has_patient` (`0..=4` strings, each `1..=64` B).
-8. `device.identifier[0].system` — when `has_device` and `DFLAG_ID_SYS` (`1..=256` B).
-9. `device.identifier[0].value` — when `has_device` (`1..=256` B).
-10. `device.udiCarrier[0].deviceIdentifier` — when `has_device` and `DFLAG_UDI_DI` (`1..=128` B).
-11. `device.udiCarrier[0].carrierHRF` — when `has_device` and `DFLAG_UDI_HRF` (`1..=128` B).
-12. `device.manufacturer` — when `has_device` and `DFLAG_MANUFACTURER` (`1..=64` B).
-13. `device.serialNumber` — when `has_device` and `DFLAG_SERIAL` (`1..=64` B).
-14. `device.modelNumber` — when `has_device` and `DFLAG_MODEL` (`1..=64` B).
-15. `device.deviceName[0].name` — when `has_device` (`1..=80` B).
+1. `Bundle.identifier.system` — when `has_bundle_meta` and `BMFLAG_ID_SYS` (`1..=256` B).
+2. `Bundle.identifier.value` — when `has_bundle_meta` and `BMFLAG_ID` (`1..=256` B).
+3. `Bundle.timestamp` — when `has_bundle_meta` and `BMFLAG_TIMESTAMP` (canonical FHIR R4 `instant`, `20..=64` B).
+4. `Patient.identifier[0].system` — when `has_patient` and `PFLAG_ID_SYS` (`1..=256` B).
+5. `Patient.identifier[0].value` — when `has_patient` and `PFLAG_ID` (`1..=256` B).
+6. `Patient.name[0].family` — when `has_patient` and `PFLAG_FAMILY` (`1..=64` B).
+7. `Patient.name[0].given[0..ngiven]` — when `has_patient` (`0..=4` strings, each `1..=64` B).
+8. `Device.identifier[0].system` — when `has_device` and `DFLAG_ID_SYS` (`1..=256` B).
+9. `Device.identifier[0].value` — when `has_device` (`1..=256` B).
+10. `Device.udiCarrier[0].deviceIdentifier` — when `has_device` and `DFLAG_UDI_DI` (`1..=128` B).
+11. `Device.udiCarrier[0].carrierHRF` — when `has_device` and `DFLAG_UDI_HRF` (`1..=128` B).
+12. `Device.manufacturer` — when `has_device` and `DFLAG_MANUFACTURER` (`1..=64` B).
+13. `Device.serialNumber` — when `has_device` and `DFLAG_SERIAL` (`1..=64` B).
+14. `Device.modelNumber` — when `has_device` and `DFLAG_MODEL` (`1..=64` B).
+15. `Device.deviceName[0].name` — when `has_device` (`1..=80` B).
 16. `shlink.url` body — when `has_shlink`: if `SHL_FLAG_HTTPS` is set, the suffix after `"https://"` (`1..=504` B); otherwise the full URL (`1..=512` B; a literal `"https://"` prefix with `SHL_FLAG_HTTPS == 0` is rejected as `MALFORMED`).
 17. `shlink.flag` — when `has_shlink`, `SHL_FLAG_FLAG` is set, and `flag_kind == 3` (`1..=16` B; `"L"`, `"P"`, and `"LP"` are rejected here as `MALFORMED`).
 18. `shlink.label` — when `has_shlink` and `SHL_FLAG_LABEL` is set (`1..=80` B).

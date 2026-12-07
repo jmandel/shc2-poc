@@ -1,5 +1,7 @@
 # Dense QR transport: interoperability facts and prior art
 
+Standing: Dated research note (2026-12-03) — historical literature audit informing the QR transport design; not normative.
+
 Research date: 2026-12-03. Every fact carries a source and one of two tags:
 
 - **[verified]**: I fetched the source and read the passage myself, either the page, the PDF text or the source code.

@@ -1,6 +1,6 @@
 # Transport: Bytes, QR Text, and Link Text
 
-Standing: Normative · Version 0.2
+Standing: Normative
 
 This specification defines how raw card bytes are encoded into QR text for optical scanning and into link text for messaging or clipboard transfer. Reference implementation: [`src/transport.ts`](../src/transport.ts) and [`src/qr.ts`](../src/qr.ts).
 
@@ -109,7 +109,7 @@ Maximum raw card byte capacity under this transport (byte-mode prefix segment + 
 
 Practical guidance for sending apps:
 
-- Error correction **Level L** is RECOMMENDED for phone-to-phone scanning: at equal byte payload, Level M requires a higher QR version and smaller physical modules, and simulation evidence (`research/scan-density.md`) shows Level M does not reduce required camera pixels.
+- Error correction **Level L** is RECOMMENDED for phone-to-phone scanning: at equal byte payload, Level M requires a higher QR version and smaller physical modules, and simulation evidence ([`research/scan-density.md`](../research/scan-density.md)) shows Level M does not reduce required camera pixels.
 - Up to **Version 22-L** (952 B viewer-prefixed) is comfortably scannable across standard cameras; **Version 25-L** (1,219 B) is a typical working target; **Version 30-L** (1,673 B) requires sharp focus and higher resolution; **Version 40-L** (2,910 B bare / 2,879 B viewer-prefixed) is the hard physical ceiling of a single QR symbol under this transport.
 - Payloads larger than single-symbol QR capacity (including cards carrying an inline 3,309-byte `ML-DSA-65` signature) MUST use link text (`shc2:/b/`) or be delivered as a linked record ([`spec/linked-records.md`](linked-records.md)).
 

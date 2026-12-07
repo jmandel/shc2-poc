@@ -128,7 +128,6 @@ describe("closed FHIR profiles auto-discovery and check-profiles helpers", () =>
 
     const hubHtml = profilesHubPage({
       fshCodecs: discovered,
-      cycleLog: { profileCount: 38, valueSetCount: 22 },
     });
     expect(hubHtml).toContain("codecs/ips-full/profiles/");
     expect(hubHtml).toContain("codecs/cycle-log/profiles/");
@@ -212,8 +211,8 @@ describe("closed FHIR profiles auto-discovery and check-profiles helpers", () =>
         expect(pageOut.files.some((f) => f.path === `StructureDefinition/${item.closedBundleId}.json`)).toBe(true);
       }
 
-      const hub = profilesHubPage({ fshCodecs: discovered, cycleLog: { profileCount: 38, valueSetCount: 22 } });
-      expect(hub).toContain("3 codecs");
+      const hub = profilesHubPage({ fshCodecs: discovered });
+      expect(hub).toContain("2 codecs");
       expect(hub).toContain("demo-base");
       expect(hub).toContain("demo-multi");
     } finally {

@@ -12,7 +12,7 @@ This playbook walks through the exact six-step workflow used by every codec in t
 
 ### Step 1 — Define Closed FHIR R4 Profiles (`profiles/`) & Mirror Them 1:1 in `model.d.ts`
 
-Start with clinical semantics and closed FHIR R4 profiles, never bit layouts. Under **Full FHIR Lockdown**, all 14/14 domain codecs in this repository (zero exceptions, including `cycle-log`) author machine-verified closed FSH/SUSHI profile suites under `codecs/<name>/profiles/` and mirror those closed `StructureDefinition`s **1:1** in `codecs/<name>/model.d.ts` (following [`docs/model-dts-guide.md`](model-dts-guide.md)) inside the universal card-contents envelope `{ "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }`:
+Start with clinical semantics and closed FHIR R4 profiles, never bit layouts. All 14 domain codecs in this repository (zero exceptions, including `cycle-log`) author machine-verified closed FSH/SUSHI profile suites under `codecs/<name>/profiles/` and mirror those closed `StructureDefinition`s **1:1** in `codecs/<name>/model.d.ts` (following [`docs/model-dts-guide.md`](model-dts-guide.md)) inside the universal card-contents envelope `{ "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }`:
 
 1. **Derive closed FSH profiles from a pinned upstream HL7 IG or base FHIR R4:**
    - Where a mature domain IG exists (8 codecs), derive via `Parent: <UpstreamProfile>` from the real pinned package (never from memory): `hl7.fhir.uv.ips#2.0.1` (`ips-full`), `hl7.fhir.uv.cardx-htn-mng#1.0.0` (`bp-smbp`), `hl7.fhir.uv.cgm#1.0.0` (`cgm-agp`), `hl7.fhir.us.mcode#4.0.0` (`oncology-mcode`), `hl7.fhir.us.insurance-card#1.1.0` (`insurance-card`), `hl7.fhir.us.core#7.0.0` (`cied-implant`), `hl7.fhir.us.pacio-adi#1.0.0` (`adi-polst`), and `hl7.fhir.uv.genomics-reporting#3.0.0` (`pgx-cpic`).
@@ -73,7 +73,7 @@ Evaluate your benchmark numbers against the viewer-prefixed QR capacity lines (`
 |---|---:|---:|---|
 | **SMART Health Cards 1.x ceiling** (`Version 22-L`) | `952 B` | `983 B` | Compact phone screen (e.g., 42-dose childhood immunization record in `fhir-generic`: `934 B`, `Version 22-L`) |
 | **Phone Screen target** (`Version 25-L`) | `1,219 B` | `1,250 B` | Comfortable phone-to-phone scanning |
-| **Paper / Print budget** (`Version 35-L`) | `2,237 B` | `2,268 B` | Printed cards, discharge sheets, wrist/wallet printouts |
+| **Full-page print budget** (`Version 35-L`) | `2,237 B` | `2,268 B` | 4–5″ 600 DPI matte full-page printouts (not small wallet cards or thermal receipts) |
 | **Hard QR ceiling** (`Version 40-L`) | `2,879 B` | `2,910 B` | Absolute single-QR limit (above this, use a linked record) |
 
 - **STOP HERE if `fhir-generic` (`id: 1`) already fits your target QR budget** (for example, `<= Version 25-L` / `1,219 B` for screen scanning). A 42-dose childhood immunization Bundle (`19,911 B` raw FHIR JSON) already packs to `934 B` (`Version 22-L`) in `fhir-generic`. Do not build a custom WASM codec just to shave a few hundred bytes—use `fhir-generic` directly and jump straight to **Step 5** to ship a FHIR-native visualization plugin.
@@ -104,14 +104,14 @@ Every enumeration in `codecs/<name>/model.d.ts` is governed by two hard rules en
 
 1. **Rule A — FHIR R4 `required` ValueSets MUST be 100% Complete:**
    Never truncate a FHIR R4 `required` ValueSet (`Patient.gender`, `Condition.clinicalStatus`, `Condition.verificationStatus`, `AllergyIntolerance.clinicalStatus`, `AllergyIntolerance.verificationStatus`, `AllergyIntolerance.type`, `AllergyIntolerance.category`, `AllergyIntolerance.criticality`, `AllergyIntolerance.reaction.severity`, `MedicationStatement.status`, `Immunization.status`, `Procedure.status`, `DeviceUseStatement.status`, `Consent.status`, `Flag.status`, `Coverage.status`, `InsurancePlan...applicability`, `VisionPrescription.lensSpecification.eye`, `VisionPrescription.lensSpecification.prism.base`, `FamilyMemberHistory.status`, etc.) to save 1–2 bits. Annotate complete required ValueSet enums with `@fhir-required` (and/or verifiable `@code <CodeSystemURI>|<code>` tags) in `model.d.ts`. Only an official IG profile constraint—explicitly annotated `@profile-fixed` in `model.d.ts` with written rationale in `MAPPING.md`—may narrow a required ValueSet.
-2. **Rule B — Every FHIR `CodeableConcept` (`extensible` / `preferred` / `example` / open) Enum MUST Carry an Escape Hatch:**
-   Always type model properties as `BuiltInKeyword | CodeableConcept` (or include `| CodeableConcept` directly in the union), where `CodeableConcept` is standard FHIR `{ coding?: Coding[]; text?: string }`—**zero fake/synthetic app URIs**, and caller-supplied `display` / `text` preserved verbatim for offline readability. On the wire, reserve the highest code point (`2^k - 1`) in the enum's `k`-bit field as the `strpool` escape sentinel (**0 extra bits** whenever spare slots exist!). Never use bare `"other"` without a `CodeableConcept`/text escape, and never conflate a FHIR `required` status code with a `CodeableConcept` reason (for example, keep `MedicationStatement.status` separate from `MedicationStatement.statusReason`).
-3. **Annotate pure wire-mode / unit-selector enums with `@wire-only`:**
-   Non-clinical wire-framing or unit-selector enums (such as `CgmTimePrecision`, `GlucoseUnit`, or `LengthUnit`) MUST be annotated `@wire-only` in `model.d.ts` so `tools/enum-lint.ts` distinguishes them cleanly from clinical enums.
+2. **Rule B — Every FHIR `CodeableConcept` (`extensible` / `preferred` / `example` / open) Slot MUST Carry an Escape Hatch:**
+   Model every extensible coded slot as a closed FHIR `CodeableConcept` (`{ coding?: Coding[]; text?: string }`) whose known SNOMED CT / LOINC / standard codings take the bit-packed wire fast path while any other closed `CodeableConcept` round-trips verbatim through `strpool` — **zero synthetic app URIs**, with caller-supplied `display` / `text` preserved for offline readability. On the wire, reserve the highest code point (`2^k - 1`) in the enum's `k`-bit field as the `strpool` escape sentinel (**0 extra bits** whenever spare slots exist). Never use bare `"other"` without a `CodeableConcept`/text escape, and never conflate a FHIR `required` status code with a `CodeableConcept` reason (for example, keep `MedicationStatement.status` separate from `MedicationStatement.statusReason`).
+3. **Annotate wire-index or helper-only convenience enums with `@wire-only`:**
+   Non-FHIR wire-index or host helper enums (such as `PgxGene` in `codecs/pgx-cpic/model.d.ts`) MUST be annotated `@wire-only` in `model.d.ts` so `tools/enum-lint.ts` distinguishes them cleanly from clinical FHIR ValueSet enums.
 4. **Canonical folding (anti-drift invariant):**
-   If a caller submits an escape `CodeableConcept` whose `(system, code)` matches a built-in enum entry, either fold it canonically into the built-in slot at encode time (as `cycle-log` and `ips-full` do) or reject the duplicate in `shc_encode` (as `pgx-cpic` does). One clinical meaning must have one canonical wire representation.
-5. **Provide record-level extensibility (`custom[]` and universal `shlink`):**
-   For observations or attachments outside the core schema (novel biomarkers, full longitudinal charts, PDFs), pair optional typed escape arrays (like `cycle-log`'s `custom[]`) with the mandatory embedded **`shlink`** below.
+   If a caller submits an escape `CodeableConcept` whose `(system, code)` matches a built-in table entry, either fold it canonically into the built-in slot at encode time (as `cycle-log` and `ips-full` do) or reject the duplicate in `shc_encode` (as `pgx-cpic` does). One clinical meaning must have one canonical wire representation.
+5. **Provide record-level extensibility (escape `Observation`s and universal `shlink`):**
+   For observations or attachments outside the core schema (novel biomarkers, custom `Observation` series as in `cycle-log`, full longitudinal charts, PDFs), support escape `Observation` entries alongside the mandatory embedded **`shlink`** below.
 
 ---
 
@@ -165,7 +165,7 @@ When a domain codec deterministically synthesizes derived clinical summaries on 
 { "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance", "code": "codec-derived" }
 ```
 
-Under Full FHIR Lockdown, derived summaries are **optional on `shc_encode` input** and **mathematically verified inside WASM whenever supplied** (tampered or inconsistent summaries are rejected with `1 MALFORMED`):
+Derived summaries are **optional on `shc_encode` input** and **mathematically verified inside WASM whenever supplied** (tampered or inconsistent summaries are rejected with `1 MALFORMED`):
 
 - `bp-smbp`: Overall / 7-day / AM / PM averages and ACC/AHA 2017 BP category
 - `cgm-agp`: GMI, Time-in-Range (`TIR` / `TBR` / `TAR`), `CV`, and Glycemia Risk Index (`GRI`)
@@ -321,13 +321,12 @@ Follow [`docs/visualization-guide.md`](visualization-guide.md) to author a plugi
 
 ## Step 6 — Register, Measure & Verify
 
-Hash-addressed codecs (`0x00 || sha256(wasm)`) work without needing a numeric registry ID in `registry.json`. To integrate a new codec into the repository's documentation, benchmarks, viewer, composer, and static site, wire it into five places:
+Hash-addressed codecs (`0x00 || sha256(wasm)`) work without needing a numeric registry ID in `registry.json`. To integrate a new codec into the repository's documentation, benchmarks, viewer, composer, and static site, wire it into four places:
 
-1. **`tools/gen-docs.ts`:** Add `<name>` to `ALL_CODECS` (and `MeasurementsFile["codecs"]`) so `bun run docs:gen` generates `codecs/<name>/codec.json`, measures all samples into `measurements/codecs.json`, and fills `<!-- gen:codec-identity:<name> -->` and `<!-- gen:sizes:<name> -->` in `codecs/<name>/README.md`.
-2. **`site/extensions.ts`:** Add an `ExtensionCodecSpec` entry in `EXTENSION_SPECS` (title, paradigm, summary, featured sample, module/README/`model.d.ts` paths, and sample list) so the `/codecs/` directory, per-codec hub page, and `llms.txt` include it automatically.
-3. **`viewer/src/main.ts`:** Register your FHIR-native visualization plugin (`registerPlugin({ id, label, canRender, render })`) and import its scorer/renderer from `viewer/src/renderers.ts` and `viewer/src/plugins/<name>.ts`.
-4. **`viewer/build.ts`:** Verify `measureExtensions()` picks up your new codec samples and emits its cards and verified `codecs/sha256/<hex>.wasm` path cleanly (no custom hardcoding needed if wired through `EXTENSION_SPECS`).
-5. **`compose/build.ts`:** Add a preset entry (or confirm `measureExtensions()` picks it up) so users can inspect, wrap (unsigned / hash-listed / signed), and bind linked records to your codec interactively in Compose.
+1. **`tools/codec-catalog.ts`:** Add `<name>` to `ALL_CODECS`, add its measurement entry type to `MeasurementsFile["codecs"]`, and add an `ExtensionCodecSpec` entry in `EXTENSION_SPECS` (title, paradigm, summary, featured sample, module/README/`model.d.ts` paths, and sample list) so `bun run docs:gen`, the `/codecs/` directory, per-codec hub page, and `llms.txt` include it automatically.
+2. **`viewer/src/main.ts`:** Register your FHIR-native visualization plugin (`registerPlugin({ id, label, canRender, render })`) and import its scorer/renderer from `viewer/src/renderers.ts` and `viewer/src/plugins/<name>.ts`.
+3. **`viewer/build.ts`:** Verify `measureExtensions()` picks up your new codec samples and emits its cards and verified `codecs/sha256/<hex>.wasm` path cleanly (no custom hardcoding needed once wired through `EXTENSION_SPECS`).
+4. **`compose/build.ts`:** Confirm `measureExtensions()` picks up your codec samples so users can inspect, wrap (unsigned / hash-listed / signed), and bind linked records to your codec interactively in Compose.
 
 Then run the full generation, verification, profile validation (HL7 FHIR Validator 7.0.5 across all 5 stages: SUSHI compile → IG definition validation → positive/negative fixture corpus → strict `fromBundle` where present → direct WASM `shc_encode`/`shc_decode` bit-for-bit idempotence + direct WASM refusal of every negative fixture), test, and site build pipeline:
 

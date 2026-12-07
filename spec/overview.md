@@ -1,6 +1,6 @@
 # SMART Health Cards vNext — Specification Overview
 
-Standing: Normative · Version 0.2
+Standing: Normative
 
 This document defines the roles, canonical structure names, conformance rules, versioning, and glossary shared across the SMART Health Cards vNext (`shc2`) protocol specifications.
 
@@ -15,7 +15,7 @@ The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHALL NOT**, **
 | **Issuer** | Creates and authenticates cards for a subject (by publishing signed hash-list buckets, signing cards directly, or hosting encrypted linked records) and publishes its public keys at `/.well-known/jwks.json`. |
 | **Sending app** | Packs clinical or personal health data into a card (using a codec encoder), encodes the card as QR text or link text, and presents or shares it. |
 | **Reader** | Accepts QR text or link text, validates integrity and authentication before running any codec, executes the codec in a sandbox under host policy limits, resolves any linked records, and displays the decoded FHIR Bundle with accurate trust labels. |
-| **Codec author** | Publishes a zero-import WebAssembly codec conforming to [CODEC-ABI v0.2](codec-abi.md), along with its wire format, FHIR mapping, and (for canonical codecs) its closed input model and round-trip tests. |
+| **Codec author** | Publishes a zero-import WebAssembly codec conforming to [CODEC-ABI v0.2](codec-abi.md) speaking `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` card contents, along with its wire format, FHIR mapping, and (for canonical codecs) its closed FHIR R4 profiles (mirrored in `model.d.ts` and `model.schema.json`), bit-for-bit idempotent round-trip tests, and refuse-rather-than-approximate encoder. |
 | **Registry** | Maintains [`registry.json`](../registry.json), mapping immutable positive integer codec identifiers to SHA-256-pinned WebAssembly module bytes. |
 
 ## 3. Canonical structure names
@@ -46,7 +46,7 @@ Linked record (bound signed card, hash-listed card, or FHIR) (spec/linked-record
 - **Check**: The first 2 bytes of `SHA-256` over all preceding bytes of the card, guarding against truncation or accidental corruption.
 - **Authentication wrapper**: Optional outer framing introduced by the non-canonical LEB128 sentinel `0x80 0x00` followed by a 1-byte wrapper kind tag (`0x01` hash-listed card, `0x02` signed card).
 - **Codec**: A zero-import, integer-only WebAssembly module implementing [CODEC-ABI v0.2](codec-abi.md) that turns `codec_input` bytes into card contents.
-- **Card contents**: The UTF-8 JSON returned by a codec on `OK`: either a bare FHIR `Bundle` or `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` containing at least one of `bundle` or `shlink`.
+- **Card contents**: The UTF-8 JSON envelope `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` containing at least one of `"bundle"` or `"shlink"`, spoken unconditionally on both `shc_encode` and `shc_decode` by every codec.
 - **Embedded link**: A SMART Health Link object (`{ url, key, exp?, flag?, label?, v? }`) carried inside card contents under the JSON key `"shlink"`.
 - **Linked record**: A remote record decrypted from an embedded link (an `application/shc2` card or a plain `application/fhir+json` Bundle). When it is a signed card whose binding commits to the scanned card's body, it is a **bound linked record**.
 
@@ -65,12 +65,12 @@ Authentication and linking compose orthogonally over any card body:
 
 ## 5. Versioning
 
-Three independent version numbers govern interoperability:
+Three independent interface identifiers govern interoperability:
 
-| Surface | Current version | Compatibility |
+| Surface | Identifier | Scope |
 |---|---|---|
-| Card & framing protocol | `0.2` | Backward compatible with `0.1` unsigned cards. Outer authentication wrappers use the non-colliding `0x80 0x00` sentinel. |
-| Codec interface (`CODEC-ABI`) | `0.2` | Backward compatible with `0.1` codecs returning a bare FHIR `Bundle`. Adds `shc_info()` and `{ bundle?, shlink? }` card contents. |
+| Card & framing protocol | `shc2` | Unsigned cards begin directly with `codec_ref`; optional outer authentication wrappers use the non-colliding `0x80 0x00` sentinel. |
+| Codec interface (`CODEC-ABI`) | `"abi": "0.2"` | Zero-import, integer-only WebAssembly codec interface exporting `memory`, `shc_alloc`, `shc_decode`, `shc_info`, and optional `shc_encode`, speaking `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` card contents. |
 | Signature verifier interface (`VERIFY-ABI`) | `0.1` | Policy-pinned zero-import WebAssembly verifier fallback (`memory`, `shc_alloc`, `shc_verify`). |
 
 ## 6. Glossary
@@ -78,7 +78,7 @@ Three independent version numbers govern interoperability:
 | Term | Definition |
 |---|---|
 | **Binding** | A cryptographic commitment (`bind_kind = 0x01`, `binds_sha256`) inside a signed card equal to `SHA-256(bound_card_body)`. |
-| **Canonical codec** | A codec with `canonical: true` whose input model is closed, whose wire format admits exactly one encoding per dataset, and whose encoder refuses rather than approximates. |
+| **Canonical codec** | A codec with `canonical: true` governed by closed FHIR R4 profiles (mirrored in `model.d.ts` and `model.schema.json`), speaking `{ "bundle"?, "shlink"? }` card contents, whose wire format guarantees bit-for-bit idempotent round-trip (`shc_encode(shc_decode(wire)) === wire`), and whose encoder refuses rather than approximates. |
 | **Hash-addressed codec** | A codec referenced by `0x00 || sha256(wasm)` rather than by a registry integer id. |
 | **Host** | The runtime component of a reader that audits, instantiates, bounds, and invokes a codec or verifier WebAssembly module. |
 | **Loud treatment** | Mandatory reader presentation for failed cryptographic or revocation checks: non-dismissible failure banner, untrusted record styling, no positive trust wording anywhere on the page, and no automatic fetch of embedded links. |
@@ -87,14 +87,14 @@ Three independent version numbers govern interoperability:
 
 ## 7. Specification map
 
-| Capability | Document |
+| Topic | Document |
 |---|---|
-| C1 — Bytes ↔ QR text and link text | [`spec/transport.md`](transport.md) |
-| C2 — Card framing, codec reference, check, reserved tags | [`spec/card.md`](card.md) |
-| C3 — Sandboxed codec ABI, output contract, host limits, static audit | [`spec/codec-abi.md`](codec-abi.md) |
-| C4 — Codec registry, SHA-256 pins, hash addressing | [`spec/registry.md`](registry.md) |
-| C5 — Shared codec kit wire sections (`strpool`, packed embedded link) | [`spec/codec-kit.md`](codec-kit.md) |
-| C7 — Hash-listed cards, signed cards, JWKS/AKP, `VERIFY-ABI v0.1` | [`spec/auth.md`](auth.md) |
-| C8 — Embedded links, `application/shc2`, binding, direct & manifest resolution | [`spec/linked-records.md`](linked-records.md) |
-| C9 — Reader check order, trust states, labels, refusals, derived data | [`spec/reader.md`](reader.md) |
-| Test vectors | [`spec/vectors/`](vectors/) |
+| Bytes ↔ QR text and link text | [`spec/transport.md`](transport.md) |
+| Card framing, codec reference, check, reserved tags | [`spec/card.md`](card.md) |
+| Sandboxed codec ABI, card contents contract, host limits, static audit | [`spec/codec-abi.md`](codec-abi.md) |
+| Codec registry, SHA-256 pins, hash addressing | [`spec/registry.md`](registry.md) |
+| Shared codec kit (`strpool`, `shlink`, `fhir_bundle`, `wasm_abi`, `TPK1`) | [`spec/codec-kit.md`](codec-kit.md) |
+| Hash-listed cards, signed cards, JWKS/AKP, `VERIFY-ABI v0.1` | [`spec/auth.md`](auth.md) |
+| Embedded links, `application/shc2`, binding, direct & manifest resolution | [`spec/linked-records.md`](linked-records.md) |
+| Reader check order, trust states, labels, refusals, derived data | [`spec/reader.md`](reader.md) |
+| Executable test vectors | [`spec/vectors/`](vectors/) |

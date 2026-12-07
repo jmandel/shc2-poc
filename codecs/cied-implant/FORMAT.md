@@ -33,17 +33,17 @@ Immediately after Byte 0 is a byte-aligned `shc2-codec-kit::strpool` section usi
 
 Clinical strings must be non-empty valid UTF-8 with no ASCII control bytes (`< 0x20` or `0x7F`). Strings are pushed and pulled sequentially in exact canonical order as sections and inline `CodeableConcept` escapes are visited:
 
-0. Optional Bundle metadata: `Bundle.identifier.system` (when present, `1..=128` B), `Bundle.identifier.value` (when present, `1..=128` B), `Bundle.timestamp` (when present, `1..=64` B).
-1. Patient: `identifier[0].system` (`1..=128` B), `identifier[0].value` (`1..=128` B), `name[0].family` (`1..=64` B), and `name[0].given[0..ngiven-1]` (`1..=4` strings, each `1..=64` B).
-2. Generator: inline `CodeableConcept` strings for escaped `type` (`== 7`) and `implantSite` (`== 7`), then `manufacturer` (when `mfr_code == 5`, `1..=64` B; enum strings rejected), `modelNumber` (`1..=64` B), `serialNumber` (`1..=48` B), optional US Core device extras (`udiCarrier[0].deviceIdentifier` `1..=48` B, optional `carrierHRF` `1..=128` B, optional `distinctIdentifier` `1..=64` B, optional `lotNumber` `1..=48` B), optional `Organization.name` (`1..=96` B), optional `Practitioner.name[0].text` (`1..=64` B), optional `Practitioner.telecom[0].value` (`1..=32` B).
-3. MRI safety: inline `CodeableConcept` strings for escaped `status` (`== 7`), followed by optional `note[0].text` (`1..=160` B).
-4. Per lead `i = 0..nleads-1`:
+1. Optional Bundle metadata: `Bundle.identifier.system` (when present, `1..=128` B), `Bundle.identifier.value` (when present, `1..=128` B), `Bundle.timestamp` (when present, `1..=64` B).
+2. Patient: `identifier[0].system` (`1..=128` B), `identifier[0].value` (`1..=128` B), `name[0].family` (`1..=64` B), and `name[0].given[0..ngiven-1]` (`1..=4` strings, each `1..=64` B).
+3. Generator: inline `CodeableConcept` strings for escaped `type` (`== 7`) and `implantSite` (`== 7`), then `manufacturer` (when `mfr_code == 5`, `1..=64` B; enum strings rejected), `modelNumber` (`1..=64` B), `serialNumber` (`1..=48` B), optional US Core device extras (`udiCarrier[0].deviceIdentifier` `1..=48` B, optional `carrierHRF` `1..=128` B, optional `distinctIdentifier` `1..=64` B, optional `lotNumber` `1..=48` B), optional `Organization.name` (`1..=96` B), optional `Practitioner.name[0].text` (`1..=64` B), optional `Practitioner.telecom[0].value` (`1..=32` B).
+4. MRI safety: inline `CodeableConcept` strings for escaped `status` (`== 7`), followed by optional `note[0].text` (`1..=160` B).
+5. Per lead `i = 0..nleads-1`:
    - Inline `CodeableConcept` strings (in order) for escaped `chamber` (`== 7`), `function` (`== 3`), `status` (`== 7`), and `polarity` (`== 7`).
    - `manufacturer` — only when `mfr_code == 5` (`1..=64` B; enum strings rejected).
    - `modelNumber` (`1..=64` B), `serialNumber` (`1..=48` B), and optional US Core device extras (`deviceIdentifier`, `carrierHRF`, `distinctIdentifier`, `lotNumber`).
-5. When `has_settings == 1`: inline `CodeableConcept` strings for escaped `pacingMode` (`== 15`) and escaped `magnetResponse` (`== 7`).
-6. When `has_interrogation == 1`: inline `CodeableConcept` strings for escaped `batteryStatus` (`== 3`), then per measurement `k = 0..nmeas-1`, inline `CodeableConcept` strings for escaped `chamber` (`== 7`).
-7. When `has_shlink == 1` (via `shc2_codec_kit::shlink::encode_shlink_pooled`):
+6. When `has_settings == 1`: inline `CodeableConcept` strings for escaped `pacingMode` (`== 15`) and escaped `magnetResponse` (`== 7`).
+7. When `has_interrogation == 1`: inline `CodeableConcept` strings for escaped `batteryStatus` (`== 3`), then per measurement `k = 0..nmeas-1`, inline `CodeableConcept` strings for escaped `chamber` (`== 7`).
+8. When `has_shlink == 1` (via `shc2_codec_kit::shlink::encode_shlink_pooled`):
    - `shlink.url` (`https://` stripped when `is_https == 1`, `1..=512` B total).
    - `shlink.flag` — only when `has_flag == 1` and `flag_code == 3` (`1..=16` B; `"L"`, `"P"`, `"LP"` rejected as non-canonical).
    - `shlink.label` — when `has_label == 1` (`1..=128` B).

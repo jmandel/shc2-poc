@@ -1,10 +1,10 @@
 # cycle-log: FHIR representation
 
-Standing: Normative · FHIR mapping
+> Standing: Normative · FHIR mapping
 
-`toBundle(model)` in `to-bundle.ts` returns the exact Bundle a `cycle-log` codec must emit, and `stringify(bundle)` returns its exact bytes. `fromBundle(bundle)` inverts it. The tests check `fromBundle(JSON.parse(stringify(toBundle(m))))` equals `normalize(m)` on all twenty sample records and on 300 random models that exercise every field, so the mapping is lossless for the model. Each sample's Bundle hash is pinned in `golden.json`.
+The normative closed FHIR R4 card-contents contract (`{ "bundle"?: Shc2CycleLogBundle, "shlink"?: ShlInput }`) is [model.d.ts](model.d.ts) (JSON Schema [model.schema.json](model.schema.json)); clinical design rationale is in [NOTES.md](NOTES.md). This document specifies the canonical FHIR R4 `collection` Bundle shape, entry order, verified codes, and closed FHIR R4 profiles (`shc2-cycle-log-bundle` and `cycle-log-bundle`). `shc_decode` always emits `{"bundle":<Bundle>}`, `{"bundle":<Bundle>,"shlink":<ShLink>}`, or `{"shlink":<ShLink>}`, and `shc_encode` accepts that exact closed envelope bit-for-bit idempotently (`shc_encode(shc_decode(wire)) === wire`).
 
-The normative closed FHIR R4 card-contents contract (`{ "bundle"?: Shc2CycleLogBundle, "shlink"?: ShlInput }`) is [model.d.ts](model.d.ts); clinical design rationale is in [NOTES.md](NOTES.md). This document specifies the canonical FHIR R4 Bundle shape, entry order, verified codes, and closed FHIR R4 profiles (`shc2-cycle-log-bundle` and `cycle-log-bundle`). `shc_decode` always emits `{"bundle":<Bundle>}`, `{"bundle":<Bundle>,"shlink":<ShLink>}`, or `{"shlink":<ShLink>}`, and `shc_encode` accepts that exact closed envelope bit-for-bit idempotently.
+For TypeScript authoring convenience, `toBundle(model)` and `toCardContents(model)` in `to-bundle.ts` convert the optional `CycleLog` authoring draft ([draft-model.d.ts](draft-model.d.ts)) into the exact canonical Bundle and card-contents envelope, `stringify(bundle)` returns its exact canonical JSON bytes, and `fromBundle(bundle)` inverts it. Tests verify `fromBundle(JSON.parse(stringify(toBundle(m))))` equals `normalize(m)` across all 20 sample records and 300 random models, and each sample's Bundle hash is pinned in `golden.json`.
 
 ## 1. Bundle shape
 
@@ -65,9 +65,9 @@ Bundle  type=collection, no id/identifier; optional timestamp (from exportedAt);
 | `custom` `valueType: "coded"`, one fact per entry | the series `CodeableConcept` | `valueCodeableConcept` | date |
 | `custom` `valueType: "quantity"` | the series `CodeableConcept` | `valueQuantity` {value = natural decimal (≤ 6 decimal places), unit = code = the UCUM unit} | date |
 | `custom` `valueType: "components"`, one fact per reading | the series `CodeableConcept` | no value; `component` [{`code`: the component `CodeableConcept`, `valueBoolean` / `valueCodeableConcept` / `valueQuantity`}], one per recorded component, in the components' canonical order | date |
-| `shlink` | **Card contents envelope** (not a Bundle resource) | Embedded SMART Health Link (`{ url, key, exp?, flag?, label? }`): clinical-only models decode to bare FHIR `Bundle`; clinical + `shlink` models decode to `{ bundle, shlink }`; `{ shlink }`-only models decode to `{ shlink }` | – |
+| `shlink` | **Card contents envelope** (not a Bundle resource) | Embedded SMART Health Link (`{ url, key, exp?, flag?, label? }`): `shc_decode` always emits `{"bundle":<Bundle>}` (clinical-only), `{"bundle":<Bundle>,"shlink":<ShLink>}` (clinical + link), or `{"shlink":<ShLink>}` (link-only) — never a bare `Bundle` | – |
 
-**Addressing.** `toBundle` writes `resource:N` fullUrls and references, no `meta.profile`, and the identity-free Patient's id `"0"`. `fromBundle` accepts exactly the addressing and order the project's profiles allow: entries in any order, any distinct fullUrls (`urn:uuid`, RESTful, `resource:N`), any `Resource.id`, `subject` / `asserter` / `device` references in any form that resolves within the Bundle to the Patient or the Device (an exact fullUrl, or `Type/id` against the referring entry's RESTful fullUrl base; as in R4 and the HL7 validator, a `Type/id` from a `urn:uuid` or `resource:N` entry and a version-specific `_history` reference do not resolve and are refused), `meta.profile` naming the resource's own profile (`PROFILE_URL(profileNameOf(resource))`, and `cycle-log-bundle` on the Bundle), and the SUBSETTED tag with or without its display. An identity-free Patient carries some id. It refuses anything else, and on content it is the exact inverse of `toBundle`.
+**Addressing.** `toBundle` writes `resource:N` fullUrls and references, no `meta.profile`, and the identity-free Patient's id `"0"`. `fromBundle` (and `shc_encode`) accepts exactly the addressing and order the closed profiles allow: entries in any order, any distinct fullUrls (`urn:uuid`, RESTful, `resource:N`), any `Resource.id`, `subject` / `asserter` / `device` references in any form that resolves within the Bundle to the Patient or the Device (an exact fullUrl, or `Type/id` against the referring entry's RESTful fullUrl base; as in R4 and the HL7 validator, a `Type/id` from a `urn:uuid` or `resource:N` entry and a version-specific `_history` reference do not resolve and are refused), `meta.profile` naming either the FSH IG profile (`shc2-cycle-log-bundle` on the Bundle and the corresponding `shc2-cycle-log-*` profile on each resource) or the model-generated profile (`cycle-log-bundle` and `PROFILE_URL(profileNameOf(resource))`), and the SUBSETTED tag with or without its display. An identity-free Patient carries some id. It refuses anything else, and on content it is the exact inverse of `toBundle`.
 
 **Intervals of one state** (the same kind, or the same code and value) that overlap or touch mean the same days in that state as their union; `normalize` merges them, so `toBundle` writes one interval and `fromBundle` accepts several.
 
@@ -252,7 +252,7 @@ Every code was looked up on 2026-12-03 with `https://tx.fhir.org/r4/CodeSystem/$
 - HL7 terminology (condition-clinical);
 - UCUM.
 
-The table covers every built-in code and every coding used by the first fourteen samples and the test fixtures, 162 codes in all (`timestamped` and `bp-twice-daily` use no other code; the tests check every sample). It also lists codes that were considered and not used: ATC G03AA/AC/AD and SNOMED 315604002.
+The table covers every built-in code and every standard coding used across all 20 sample records and the test fixtures, 162 codes in all (the test suite verifies every sample against `codes-verified.json`). It also lists codes that were considered and not used: ATC G03AA/AC/AD and SNOMED 315604002.
 
 All are active. `bun verify-codes.ts` repeats the lookups and rewrites `codes-verified.json`, which holds the full evidence: display, inactive flag, version, parents and answer lists. The tests fail if the mapping can emit a code that is neither in that file nor defined in the proposed CodeSystem.
 
@@ -422,8 +422,8 @@ Notes on choices:
   - The daily pill log is a separate boolean series (§1).
   - Also considered for a pill medication code: the ATC classes G03AA "Progestogens and estrogens, fixed combinations", G03AC "Progestogens" and G03AD "Emergency contraceptives". All verified active on tx.fhir.org (`$lookup?system=http://www.whocc.no/atc&code=G03AA`, ATC 2026), but they are class-level and say nothing about a specific pill.
   - SNOMED CT International has only ingredient-specific products, for example 779205005 "Ethinyl estradiol and levonorgestrel only product in oral dose form". An app that knows the product can still log it as a medication escape.
-- **Emergency contraception** is a procedure-history Observation with SNOMED CT 1372819003 (§1). A known product (703737005 ulipristal, or a levonorgestrel product) may additionally be logged as a medication escape.
-- **Medication codes** are SNOMED CT products only, from the built-in table or escapes. They are emitted as MedicationStatement `medicationCodeableConcept`, with status `completed` (taken) or `not-taken` (§1).
+- **Emergency contraception** is a `Procedure` (`status = "completed"`) with SNOMED CT `1372819003` ("Administration of postcoital oral contraceptive", §1). A known product (SNOMED CT `703737005` ulipristal, a levonorgestrel product, or an RxNorm code) may additionally be logged as a `MedicationStatement` escape.
+- **Medication codes** support SNOMED CT (from the built-in table or escapes), RxNorm, and any escape `CodeableConcept` (including arbitrary coded systems with optional `display`/`text` or text-only `{ text }`). They are emitted as `MedicationStatement.medicationCodeableConcept`, with `status` `completed` (taken) or `not-taken` (§1).
 - **Pregnancy test.** 2106-3 "Choriogonadotropin [Presence] in Urine" describes exactly what a home test measures. The values are the SNOMED CT qualifiers Negative, Positive and Indeterminate, as used for presence tests.
 - **Sexual activity.** 364316005 is an observable entity, used as Observation.code. Its findings are the values: 63537005 protected, 2314005 unprotected, and 70256003, their common parent, when protection is not recorded.
 - **Sleep.** 93832-4 "Sleep duration" is unqualified (main sleep vs total). The model attributes it to the wake day.
@@ -454,10 +454,10 @@ The URL is the constant `CYCLE_LOG_CS` in `vocab.ts`. The CodeSystem is `experim
 
 The HL7 IG Publisher jar contains `org.hl7.fhir.validation.ValidationEngine`. `hl7-validate/Validate.java` (about 40 lines, run with `java -cp publisher.jar Validate.java`) drives it, with the R4 core package from the local cache and terminology from `https://tx.fhir.org`. `bun hl7-validate/run.ts` validates every sample:
 
-| pass | loaded | result (2026-12-03 validator run) |
+| pass | loaded | result |
 |---|---|---|
-| base | R4 core (with the R4 vital-signs profiles the validator applies by LOINC code), `CodeSystem-cycle-log.json` (as a receiver that knows it) | **0 errors** (16 sample records validated on 2026-12-03, including `timestamped` and `bp-twice-daily` with several entries a day, times and offsets) |
-| project | only with `PROJECT_PROFILES` set: the codec's closed FHIR R4 profiles (§7), with `meta.profile` added from `profile-map.json` | – (the hook for those profiles) |
+| base | R4 core (with the R4 vital-signs profiles the validator applies by LOINC code), `CodeSystem-cycle-log.json` (as a receiver that knows it) | **0 errors** across all 20 sample records (including `timestamped`, `bp-twice-daily`, `med-doses`, `bbt-exclusions-and-fever`, `text-tags`, and `offline-displays`) |
+| closed profiles | FSH-compiled closed FHIR R4 profiles in `profiles/fsh-generated/resources/` (`shc2-cycle-log-bundle`) via `bun run profiles:check cycle-log --compile --tx online` | **0 errors** on all positive fixtures; expected errors on all negative fixtures (§7) |
 
 Warnings, all expected:
 
@@ -466,7 +466,7 @@ Warnings, all expected:
   - It raised no best-practice warning about a missing `performer`, `subject` or `informationSource` on those resource types.
 - "all observations should have a performer". This applies to Observations only.
 - `{score}`: UCUM annotation advice. LOINC 72514-3 is a 0–10 score.
-- "A definition for CodeSystem … could not be found": the app code systems of samples (h) and (i).
+- "A definition for CodeSystem … could not be found": the app-defined code systems of `own-vocabulary` and `wellness-diary`.
 
 Information-level notes:
 
@@ -496,7 +496,7 @@ Information-level notes:
 
 ### 6.2 Offline structural checker
 
-`r4-structure.ts` checks every Bundle against the R4 StructureDefinitions in `specs/fhiredaction-studio/fhir/.cache/profiles-{resources,types}.json`. It runs in the test suite, where all samples and 30 random models pass.
+`r4-structure.ts` checks every Bundle against the local FHIR R4 core StructureDefinition cache (`profiles-{resources,types}.json`). It runs in the test suite, where all 20 sample records and 30 random models pass.
 
 It **establishes**:
 
@@ -517,19 +517,18 @@ It does **not** establish anything about:
 
 ## 7. Closed FHIR R4 profiles
 
-The codec ships closed FHIR R4 profiles under `profiles/generated/` that allow exactly what `CycleLog` can express and constrain every other element, extension, and unmodelled modifier value to `max: "0"`.
+`cycle-log` ships two complementary closed FHIR R4 profile artifacts under [`profiles/`](profiles/) (see [`profiles/README.md`](profiles/README.md)):
 
-- **Inventory and publication:** **38 StructureDefinitions** (`StructureDefinition-cycle-log-<name>.json`, differential only) and **22 ValueSets** (`ValueSet-cycle-log-<name>.json`), plus `index.json`, `summaries.json`, and `profile-map.json` — **63 generated files** in `profiles/generated/`. The site build publishes the profiles at `https://lab.smarthealth.cards/StructureDefinition/cycle-log-<name>` (and `.json`), the ValueSets at `https://lab.smarthealth.cards/ValueSet/cycle-log-<name>` (and `.json`), and the CodeSystem at `https://lab.smarthealth.cards/CodeSystem/cycle-log` (and `.json`). Snapshots are omitted from publication; the HL7 validator and the local conformance checker (`profiles/check.ts`) derive snapshots from the differentials.
-- **How the profiles stay aligned with the model:** Every code, system URI, fixed display, ValueSet membership, numeric range, unit list, R4 vital-sign constraint, date bound, and cardinality limit is generated directly from `vocab.ts` and `model.ts`. The resource shape table (`profiles/shapes.ts`) and FHIRPath invariants (`profiles/invariants.ts`) are maintained by hand and kept in agreement with the model and decoder output by tests (`profiles/profiles.test.ts` checks that every allowed JSON key matches `KEY_ORDER` and every allowed element is exercised by decoder output).
-- **Profile list (38 StructureDefinitions):**
-  - `cycle-log-bundle` (`Bundle`: `type=collection`, optional `timestamp` from `exportedAt`, optional `meta.tag` `SUBSETTED`, closed entry profile slicing with `Patient` `1..1` and `Device` `0..1`);
-  - `cycle-log-patient` (`Patient`), `cycle-log-device` (`Device`);
-  - 17 built-in per-day `Observation` profiles (`bleeding`, `flow`, `volume`, `pain`, `symptom`, `bbt`, `skin-temp-deviation`, `skin-temp-absolute`, `mucus`, `ovulation-test`, `progesterone-test`, `pregnancy-test`, `sex`, `mood`, `energy`, `sleep`, `pill`);
-  - 7 screening-answer `Observation` profiles (`answer-<question>`);
-  - 4 interval `Observation` profiles (`contraception-interval`, `pregnancy-interval`, `breastfeeding-interval`, `custom-interval`);
-  - 4 custom-series `Observation` profiles (`custom-boolean`, `custom-coded`, `custom-quantity`, `custom-reading`);
-  - `cycle-log-medication` (`MedicationStatement`), `cycle-log-procedure` (`Procedure`), `cycle-log-condition` (`Condition`).
-- **Closure, addressing, and modifiers:** Every unmodelled element and extension is constrained to `max: "0"`. Addressing is open (`Resource.id`, distinct `Bundle.entry.fullUrl`, references resolvable inside the Bundle via `cy-b-references`, and `meta.profile` naming the resource's own canonical profile URL). Every R4 `isModifier` element is `max: "0"`, fixed (`Observation.status = final`, `Procedure.status = completed`), or bound (`required`) to the exact values the model holds (`MedicationStatement.status` in `completed | not-taken`, `Condition.clinicalStatus` in `active | recurrence | relapse | inactive | remission | resolved`).
+- **FSH/SUSHI Closed Implementation Guide (`profiles/input/fsh/` → `profiles/fsh-generated/resources/`):**
+  - Root Bundle profile: `https://lab.smarthealth.cards/StructureDefinition/shc2-cycle-log-bundle` (`Shc2CycleLogBundle`, `Bundle.type = "collection"`).
+  - **15 StructureDefinitions** (`shc2-cycle-log-bundle`, 6 resource profiles: `patient`, `device`, `condition`, `procedure`, `medication-statement`, `observation`; and 8 datatype profiles: `codeable-concept`, `coding`, `condition-status-cc`, `human-name`, `period`, `quantity`, `subsetted-tag`, `vital-category-cc`), **2 ValueSets** (`shc2-cycle-log-condition-status`, `shc2-cycle-log-medication-status`), and **1 CodeSystem** (`CodeSystem/cycle-log`).
+  - Validated with **4 positive fixtures** (`profiles/fixtures/positive/`) and **10 negative fixtures** (`profiles/fixtures/negative/`) via `bun test codecs/cycle-log/profiles/fsh-profiles.test.ts` and `bun run profiles:check cycle-log --compile --tx online`.
+  - Both `shc_encode` and `fromBundle` accept `meta.profile` declaring either `shc2-cycle-log-bundle` (and its per-resource `shc2-cycle-log-*` profiles) or `cycle-log-bundle` (and its per-fact `cycle-log-*` profiles).
+- **Model-generated per-fact profile catalog (`profiles/generated/`):**
+  - **38 StructureDefinitions** (`StructureDefinition-cycle-log-<name>.json`, differential only) and **22 ValueSets** (`ValueSet-cycle-log-<name>.json`), plus `index.json`, `summaries.json`, and `profile-map.json` — **63 generated files** derived directly from `vocab.ts` and `model-lib.ts`, paired with hand-maintained shapes (`profiles/shapes.ts`) and FHIRPath invariants (`profiles/invariants.ts`).
+  - Covers `cycle-log-bundle`, `cycle-log-patient`, `cycle-log-device`, 17 built-in per-day `Observation` profiles, 7 screening-answer `Observation` profiles, 4 interval `Observation` profiles, 4 custom-series `Observation` profiles, `cycle-log-medication`, `cycle-log-procedure`, and `cycle-log-condition`.
+  - Tested by `profiles/profiles.test.ts` (verifying that every allowed JSON key matches `KEY_ORDER` and every allowed element is exercised by decoder output).
+- **Closure, addressing, and modifiers:** Every unmodelled element, `contained` resource, extension, and primitive extension (`_*`) is constrained to `max: "0"`. Addressing is open (`Resource.id`, distinct `Bundle.entry.fullUrl`, references resolvable inside the Bundle, and optional `meta.profile` naming the resource's own canonical profile URL). Every R4 `isModifier` element is `max: "0"`, fixed (`Observation.status = final`, `Procedure.status = completed`), or bound (`required`) to the exact values the codec holds (`MedicationStatement.status` in `completed | not-taken`, `Condition.clinicalStatus` in `active | recurrence | relapse | inactive | remission | resolved`).
 - **Residual rule:** Out of all cross-field model rules, 37 FHIRPath invariants cover every rule except one inherent residual rule: `snomed-check-digit` (Verhoeff check-digit verification of SNOMED CT IDs), which is covered by terminology validation against a terminology server.
 
 ### 7.1 Cross-field and residual rules
@@ -549,7 +548,7 @@ Every cross-field model rule (`CROSS_FIELD_RULES` in `make-schema.ts`) is mapped
 | `component-reading` | yes: `component` 1..16, `cy-component-codes` (distinct codes in a reading), `cy-b-components` (one shape and, as a quantity, one unit per component code on the card) |
 | `vital-sign-profile` | yes: `cy-vital-shape` |
 | `fact-limit` | yes: `cy-b-limits` counts facts as the model does (components of a reading count one each) |
-| `number-spelling` | not applicable (model JSON only) |
+| `number-spelling` | not applicable (draft JSON only) |
 
 Two Bundle invariants (`cy-b-flow-count` and `cy-b-interval-merge`) use FHIRPath 3.0 `defineVariable`, which the HL7 validator evaluates.
 
@@ -558,4 +557,8 @@ Two Bundle invariants (`cy-b-flow-count` and `cy-b-interval-merge`) use FHIRPath
 | Rule | Why outside | What covers it |
 |---|---|---|
 | `snomed-check-digit` | FHIRPath has no loops or table lookups; an unrolled expression for 18 digits would run to kilobytes (`cy-coding` checks shape and partition) | The HL7 validator with a terminology server rejects SNOMED CT codes that do not exist |
+
+## 8. Derived-Artifact Provenance
+
+`cycle-log` emits **primary clinical entries only** — every `Observation`, `MedicationStatement`, `Procedure`, and `Condition` in the decoded Bundle corresponds directly to an authored or logged entry, with **no codec-derived summary observations** (such as computed cycle lengths, fertile windows, ovulation-day estimates, or cycle-deviation flags). Viewers that compute derived summaries from the log must label them as viewer-derived rather than primary recorded facts.
 

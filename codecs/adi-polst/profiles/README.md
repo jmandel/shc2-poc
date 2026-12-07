@@ -10,7 +10,7 @@ Any FHIR R4 `document` `Bundle` conforming to `https://lab.smarthealth.cards/Str
 ## Directory Layout
 
 - `sushi-config.yaml` — SUSHI configuration (`FSHOnly: true`, pinned to `hl7.fhir.us.pacio-adi: 1.0.0`).
-- `profiles.json` — Machine-readable manifest consumed by `tools/check-profiles.ts` (`"directFhirInput": true`).
+- `profiles.json` — Machine-readable manifest consumed by `tools/check-profiles.ts` (direct closed FHIR R4 card-contents input).
 - `input/fsh/`:
   - `common.fsh` — Terminology aliases (`LOINC`, `SNOMED CT`, HL7 THO, ASTM E1762-95, US NPI), closed `DomainResource` RuleSets, 5 closed datatype profiles (`Coding`, `CodeableConcept`, `Identifier`, `Period`, `Annotation`), and 7 closed ValueSets.
   - `resources.fsh` — 9 closed resource profiles: `Composition`, `Patient`, `RelatedPerson` (healthcare proxy), `Consent` (always carries `policyRule` for `ppc-1`), `ServiceRequest` (POLST portable medical orders), `Observation` (care experience preferences), `Goal` (patient-expressed "What Matters Most"), `Practitioner` (signing clinician), and `Provenance` (attestation with verified THO `v3-DocumentCompletion#LA` / `v3-DataOperation#CREATE`).

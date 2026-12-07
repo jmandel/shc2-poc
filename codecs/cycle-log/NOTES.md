@@ -1,31 +1,36 @@
 # cycle-log: design rationale and expressiveness evidence
 
-Standing: Explanation · Design evidence
+> Standing: Explanation · Design evidence
 
-This document records the clinical modeling rationale, real-world app export audit, and explicit scope boundaries behind the `cycle-log` input model ([model.d.ts](model.d.ts)). For normative rules see [model.d.ts](model.d.ts), [FORMAT.md](FORMAT.md), and [MAPPING.md](MAPPING.md). For live size measurements across all 20 sample records, see [README.md](README.md).
+This document records the FHIR R4 clinical modeling rationale, real-world app export audit, and explicit scope boundaries behind `cycle-log`.
+
+- **Normative card-contents contract:** [`model.d.ts`](model.d.ts) and [`model.schema.json`](model.schema.json) define the closed FHIR R4 card-contents envelope `{ "bundle"?: Shc2CycleLogBundle, "shlink"?: ShlInput }` accepted by `shc_encode` and emitted by `shc_decode`. See [`FORMAT.md`](FORMAT.md), [`MAPPING.md`](MAPPING.md), and [`profiles/README.md`](profiles/README.md) for the wire format, canonical FHIR R4 mapping, and closed profiles.
+- **Optional TypeScript authoring helper:** [`draft-model.d.ts`](draft-model.d.ts) (`CycleLog`) provides a compact TypeScript authoring shorthand (`toCardContents()` in `to-bundle.ts` converts it into `{ "bundle": Shc2CycleLogBundle }`; `fromBundle()` converts back). Field names like `bleeding`, `bbt`, `intervals`, and `custom` below refer to these authoring helper shorthands and their corresponding FHIR R4 resources documented in [`MAPPING.md`](MAPPING.md).
+
+For live size measurements across all 20 sample records, see [README.md](README.md).
 
 ---
 
-## 1. Core modeling principles
+## 1. Core FHIR R4 modeling principles
 
-**Built-in tables and scales are shortcuts that make expected content cheap; they never limit what can be said.**
+**Built-in codes and scales are compression shortcuts that make expected clinical facts cheap; they never limit what can be recorded in FHIR R4.**
 
-1. **Uniform flat dated arrays (`{ date, ... }[]`).** Every daily series is an array of entries carrying a FHIR `DateTime` (`YYYY-MM-DD` or `YYYY-MM-DDTHH:MM(:SS)?(Z|±HH:MM)` in `2000-01-01..2099-12-31`, spanning at most 10,000 days across all daily series, intervals, and answers). Multiple entries on a day — whether timed or untimed, identical or disagreeing — are simply additional elements of the array, each its own FHIR fact.
+1. **Dated FHIR R4 observations and statements (`effectiveDateTime` / `effectivePeriod`).** Each logged fact is its own FHIR R4 `Observation`, `MedicationStatement`, `Procedure`, or `Condition` in a `collection` `Bundle` (authored directly in FHIR R4 per [`model.d.ts`](model.d.ts) or via the uniform flat dated arrays `{ date, ... }[]` in [`draft-model.d.ts`](draft-model.d.ts)). Daily facts carry a FHIR `dateTime` (`YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SS±HH:MM` in `2000-01-01..2099-12-31`, spanning at most 10,000 days across all daily observations, medication statements, intervals, and screening answers). Multiple entries on a day — whether timed or untimed, identical or disagreeing — are separate FHIR resources.
 2. **Not recorded vs. explicit negative.** Absence is never a negative:
-   - **Not recorded:** omit the entry or omit the optional field. A viewer must never treat omitted dates as "no bleeding" or "no pain".
-   - **Explicit negative:** record the field's dedicated negative value (`"no-bleeding"` / `"flow-none"`, `pain` `0`, `sex` `"none"`, `pill` `"missed"`, medication `status: "not-taken"`, custom boolean `false`, contraception interval `kind: "none"`, condition `status: "resolved"`, screening answer `"no"`).
-   - **Fields without negatives:** `symptoms` lists present symptoms (use a custom boolean series to assert explicit absence of a symptom); `bbt`, `skinTemp`, `mood`, and `energy` are measurements or ratings with nothing to negate.
-3. **Readable built-in keywords + FHIR R4 `CodeableConcept` escapes.**
-   - Built-in slots accept readable string keywords (`SymptomKind` 35, `MedicationKind` 7, `ConditionKind` 15, `ProcedureKind` 13, `IntervalKind` 15, `ExcludeReason` 8, `Mucus`, `OvulationTest`, `TestResult`, `Sex`, `Mood`, `Energy`, coded `Answer` values) that expand to canonical SNOMED CT, LOINC, or `cycle-log` codings on decode.
+   - **Not recorded:** omit the FHIR resource (or the optional field in `draft-model.d.ts`). A viewer must never treat omitted dates as "no bleeding" or "no pain".
+   - **Explicit negative:** record the dedicated negative value (`menstrual-bleeding` `valueBoolean: false` / `flow-none`, `pain` `0`, `no-sexual-intercourse`, `contraceptive-pill-taken` `valueBoolean: false`, `MedicationStatement.status: "not-taken"`, custom boolean `false`, contraception interval `LA137-2` `"none"`, `Condition.clinicalStatus: "resolved"`, screening answer `LA32-8` `"no"`).
+   - **Fields without negatives:** `symptoms` lists present symptoms (use a custom boolean `Observation` series to assert explicit absence of a symptom); `bbt`, `skinTemp`, `mood`, and `energy` are measurements or ratings with nothing to negate.
+3. **Standard FHIR R4 codings + `CodeableConcept` escapes.**
+   - Built-in FHIR R4 slots cover common clinical concepts using SNOMED CT, LOINC, and the local `cycle-log` CodeSystem (`SymptomKind` 35, `MedicationKind` 7, `ConditionKind` 15, `ProcedureKind` 13, `IntervalKind` 15, `ExcludeReason` 8, mucus, ovulation/progesterone/pregnancy tests, sexual activity, mood, energy, and coded screening answers); `draft-model.d.ts` exposes readable string keywords for each.
    - Any escape or custom concept is a standard FHIR R4 `CodeableConcept`: `{ coding: [{ system, code, display? }], text? }` or text-only `{ text }`.
    - Eight well-known systems (SNOMED CT, LOINC, RxNorm, UCUM, `cycle-log`, ATC, ICD-10-CM, NDC) occupy compact system indices; any other absolute URI is declared once per card, and text-only `{ text }` concepts require no synthetic code-system URI.
    - For any non-built-in escape coding, both `coding[0].display` and `CodeableConcept.text` (≤ 128 chars each) are preserved on the card and emitted verbatim in FHIR (up to 512 distinct escape labels per card), supporting offline human readability without a terminology server (`offline-displays`) and free-form user tags (`text-tags`).
-4. **Four custom-series shapes (`valueType`).** Up to 32 custom series per card cover any unmodelled daily observation:
+4. **Four custom `Observation` shapes (`valueType`).** Up to 32 custom observation codes per card cover any unmodelled daily observation:
    - `"boolean"` → `Observation.valueBoolean` (yes/no logs and events);
    - `"coded"` → `Observation.valueCodeableConcept` (categorical, ordinal, multi-select tags, per-symptom severity);
    - `"quantity"` → `Observation.valueQuantity` (natural decimals below 10^9 with up to 6 decimal places in any UCUM unit);
    - `"components"` → `Observation.component[]` with no top-level value (1–16 components, each `"boolean"`, `"coded"`, or `"quantity"`, e.g. blood pressure LOINC `85354-9` with systolic `8480-6` and diastolic `8462-4` in `mm[Hg]`).
-   - Built-in `pain`, `sleep`, and `volume` (quantity), `symptoms`, `mucus`, tests, `sex`, `mood`, and `energy` (coded), and `pill` (boolean) use the exact same FHIR renderers as custom series. Only `bleeding` (paired bleeding/flow facts), `bbt`/`skinTemp` (exclusion components), `medications` (`MedicationStatement` with optional `MedDose`), `procedures` (`Procedure`), `conditions` (`Condition`), `intervals` (`effectivePeriod`), and `answers` (screening questions) have specialized resource shapes.
+   - Built-in `pain`, `sleep`, and `volume` (quantity), `symptoms`, `mucus`, tests, `sex`, `mood`, and `energy` (coded), and `pill` (boolean) use the exact same FHIR `Observation` renderers as custom series. Only `bleeding` (paired bleeding/flow observations), `bbt`/`skinTemp` (exclusion components), `medications` (`MedicationStatement` with optional `dosage`), `procedures` (`Procedure`), `conditions` (`Condition`), `intervals` (`effectivePeriod`), and `answers` (screening questions) have specialized resource shapes.
 
 ---
 

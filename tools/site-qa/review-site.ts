@@ -174,7 +174,7 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
   {
     await p.viewport(390, 16);
     const bad: string[] = [];
-    for (const pg of ["build/make/", "spec/", "codecs/", "spec/transport/", "evidence/", "codecs/cycle-log/input-model/", "codecs/cycle-log/format/", "codecs/cycle-log/lab/", "codecs/cycle-log/explain/"]) {
+    for (const pg of ["build/make/", "spec/", "codecs/", "spec/transport/", "evidence/", "codecs/cycle-log/format/", "codecs/cycle-log/lab/", "codecs/cycle-log/explain/"]) {
       await go(pg);
       const wraps = await p.ev<{ over: boolean; sticky: string; shadow: boolean }[]>(`[...document.querySelectorAll('.tablewrap')].filter((t) => t.getClientRects().length).map((t) => ({ over: t.scrollWidth > t.clientWidth + 1, sticky: getComputedStyle(t.querySelector('tr > :first-child') || t).position, shadow: getComputedStyle(t).backgroundImage.includes('radial-gradient') }))`);
       const n = wraps.filter((t) => t.over && (t.sticky !== "sticky" || !t.shadow)).length;
@@ -186,7 +186,7 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
   /* ---- landmarks and headings ---- */
   {
     const bad: string[] = [];
-    for (const pg of ["", "learn/", "learn/trust/", "build/", "build/make/", "spec/", "spec/overview/", "evidence/", "codecs/", "codecs/cycle-log/", "codecs/cycle-log/mapping/", "codecs/cycle-log/input-model/", "codecs/cycle-log/lab/", "codecs/cycle-log/explain/", "scan-test/"]) {
+    for (const pg of ["", "learn/", "learn/trust/", "build/", "build/make/", "spec/", "spec/overview/", "evidence/", "codecs/", "codecs/cycle-log/", "codecs/cycle-log/mapping/", "codecs/cycle-log/lab/", "codecs/cycle-log/explain/", "scan-test/"]) {
       await go(pg);
       const dup = await p.ev<string>(`(() => { const m = new Map(); for (const e of document.querySelectorAll('[role=region], nav, aside, main, header, footer, form[aria-label], section[aria-label], section[aria-labelledby]')) { if (!e.getClientRects().length) continue; if ((e.tagName === 'HEADER' || e.tagName === 'FOOTER') && e.parentElement.closest('main, article, aside, nav, section')) continue; const role = e.getAttribute('role') || ({ NAV: 'navigation', ASIDE: 'complementary', MAIN: 'main', HEADER: 'banner', FOOTER: 'contentinfo' })[e.tagName] || 'region'; const name = e.getAttribute('aria-label') || (e.getAttribute('aria-labelledby') || '').split(' ').map((id) => document.getElementById(id)?.textContent || '').join(' ').trim(); const k = role + ': ' + name; m.set(k, (m.get(k) || 0) + 1); } return [...m].filter(([, n]) => n > 1).map(([k, n]) => k + ' ×' + n).join('; '); })()`);
       if (dup) bad.push(`${pg || "(home)"}: ${dup}`);
@@ -200,7 +200,7 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
   /* ---- contents lists on the long pages ---- */
   {
     const bad: string[] = [];
-    for (const [pg, sel] of [["codecs/cycle-log/input-model/", "nav.toc"], ["codecs/cycle-log/explain/", "nav#contents"]] as const) {
+    for (const [pg, sel] of [["codecs/cycle-log/explain/", "nav#contents"]] as const) {
       await go(pg);
       const x = await p.ev<{ links: number; missing: string[] }>(`(() => { const n = document.querySelector(${JSON.stringify(sel)}); if (!n || n.hidden) return { links: 0, missing: ['no contents list'] }; const a = [...n.querySelectorAll('a')]; return { links: a.length, missing: a.map((x) => x.getAttribute('href').slice(1)).filter((id) => !document.getElementById(id)) }; })()`);
       if (x.links < 5 || x.missing.length) bad.push(`${pg}: ${x.links} links, missing targets ${x.missing.join(", ")}`);

@@ -20,16 +20,18 @@ Multi-byte fixed integers are little-endian. Varints use canonical unsigned LEB1
 
 ### Bounded Dimensions
 
-| Dimension | Valid Range | Error on Violation |
-|---|---|---|
-| Codec input size | `1..=4096` bytes | `MALFORMED` (empty) / `LIMIT` (`> 4096`) |
-| `sampleRateHz` | `50..=1000` Hz | `MALFORMED` |
-| `microvoltsPerUnit` | `1..=1000` µV/LSB | `MALFORMED` |
-| `leads` count | `1..=12` unique leads | `MALFORMED` |
-| `samples` per lead | `1..=12000` (equal across all leads) | `MALFORMED` |
-| Total samples (`leads * samples`) | `<= 24000` | `LIMIT` |
-| Sample value | `-32768..=32767` (`i16`) | `MALFORMED` |
-| Uncompressed string pool | `<= 4096` bytes | `LIMIT` |
+`shc_encode` parses the closed FHIR R4 card-contents envelope (`Shc2EcgStripCardContents` in [`model.d.ts`](./model.d.ts)) into an internal `EcgStrip` struct (`rust/core/src/model.rs`). Every wire field below maps directly from its FHIR R4 path:
+
+| Wire Field / Dimension | FHIR R4 Source Path | Valid Range | Error on Violation |
+|---|---|---|---|
+| Codec input size | Encoded wire payload | `1..=4096` bytes | `MALFORMED` (empty) / `LIMIT` (`> 4096`) |
+| Sampling rate (`sample_rate_hz`) | `1000 / Observation.valueSampledData.period` | `50..=1000` Hz | `MALFORMED` |
+| Resolution (`uv_per_unit`) | `Observation.valueSampledData.factor * 1000` | `1..=1000` µV/LSB | `MALFORMED` |
+| Direct lead count (`leads_len`) | `Shc2EcgStripLeadObservation` entries | `1..=12` unique leads | `MALFORMED` |
+| Samples per lead (`num_samples`) | Space-separated tokens in `Observation.valueSampledData.data` | `1..=12000` (equal across all leads) | `MALFORMED` |
+| Total samples (`leads_len * num_samples`) | Total direct samples across leads | `<= 24000` | `LIMIT` |
+| Sample value (`x[i]`) | Integer ADC sample in `Observation.valueSampledData.data` | `-32768..=32767` (`i16`) | `MALFORMED` |
+| Uncompressed string pool | Pooled FHIR & `shlink` text strings | `<= 4096` bytes | `LIMIT` |
 
 ## 2. Header Byte (Byte 0)
 
@@ -60,19 +62,19 @@ Immediately following Byte 0 is a byte-aligned `shc2-codec-kit::strpool` section
 
 Strings are pushed during encoding and pulled sequentially during decoding in exact canonical order:
 
-1. `recordedAt` — only when `rec_tag == 0` (`1..=40` bytes).
-2. `patient.family` — when `has_patient` and `(pf & 0x01) != 0` (`1..=80` bytes).
-3. `patient.given[0..given_len]` — when `has_patient` and `(pf & 0x02) != 0` (`1..=4` strings, each `1..=80` bytes).
-4. `patient.birthDate` — when `has_patient`, `(pf & 0x04) != 0`, and `btag == 1` (`1..=10` bytes).
-5. `source.name` — when `has_source` (`1..=160` bytes).
-6. `source.version` — when `has_source` (always present in the pool; `0` bytes when omitted, else `1..=80` bytes).
-7. `interpretation.system` — when `has_interpretation` and `(iflags & 0x03) == 3` (`1..=160` bytes).
-8. `interpretation.code` — when `has_interpretation` and `(iflags & 0x04) != 0` (`1..=80` bytes).
-9. `interpretation.display` — when `has_interpretation` and `(iflags & 0x08) != 0` (`1..=160` bytes).
-10. `interpretation.text` — when `has_interpretation` and `(iflags & 0x10) != 0` (`1..=240` bytes).
-11. `note` — when `has_note` (`1..=240` bytes).
+1. `Observation.effectiveDateTime` (wire field `recorded_at`) — only when `rec_tag == 0` (`1..=40` bytes).
+2. `Patient.name[0].family` — when `has_patient` and `(pf & 0x01) != 0` (`1..=80` bytes).
+3. `Patient.name[0].given[0..given_len]` — when `has_patient` and `(pf & 0x02) != 0` (`1..=4` strings, each `1..=80` bytes).
+4. `Patient.birthDate` — when `has_patient`, `(pf & 0x04) != 0`, and `btag == 1` (`1..=10` bytes).
+5. `Device.deviceName[0].name` — when `has_source` (`1..=160` bytes).
+6. `Device.version[0].value` — when `has_source` (always present in the pool; `0` bytes when omitted, else `1..=80` bytes).
+7. `Observation.interpretation[0].coding[0].system` — when `has_interpretation` and `(iflags & 0x03) == 3` (`1..=160` bytes).
+8. `Observation.interpretation[0].coding[0].code` — when `has_interpretation` and `(iflags & 0x04) != 0` (`1..=80` bytes).
+9. `Observation.interpretation[0].coding[0].display` — when `has_interpretation` and `(iflags & 0x08) != 0` (`1..=160` bytes).
+10. `Observation.interpretation[0].text` — when `has_interpretation` and `(iflags & 0x10) != 0` (`1..=240` bytes).
+11. `Observation.note[0].text` — when `has_note` (`1..=240` bytes).
 12. Embedded link text fields — when `has_shlink` (or solely these when `shlink_only == 1`): `shlink.url` body (stripped of `"https://"` when `is_https == 1`, `1..=512` bytes total), custom `shlink.flag` (when `has_flag` and `flag_kind == 3`, `1..=16` bytes), and `shlink.label` (when `has_label`, `1..=128` bytes).
-13. Custom lead `CodeableConcept` strings — for each lead `k = 0..leads_len` with `lead_id == 15`: per coding `0..ncodings` present `system` (`1..=160` B), `code` (`1..=80` B), `display` (`1..=160` B), followed by optional `text` (`1..=240` B).
+13. Custom lead `Observation.code` (`CodeableConcept`) strings — for each lead `k = 0..leads_len` with `lead_id == 15`: per coding `0..ncodings` present `system` (`1..=160` B), `code` (`1..=80` B), `display` (`1..=160` B), followed by optional `text` (`1..=240` B).
 
 After decoding all leads (or the link bitstream when `shlink_only == 1`), `pool.finish()` asserts that zero bytes remain in the decoded pool; unconsumed trailing strings return `MALFORMED`.
 
@@ -80,14 +82,14 @@ After decoding all leads (or the link bitstream when `shlink_only == 1`), `pool.
 
 Immediately following the string pool section:
 
-1. **`recordedAt`:**
+1. **Recording timestamp (`Observation.effectiveDateTime`):**
    - `rec_tag` (`u8`):
      - `1`: exact UTC instant `YYYY-MM-DDThh:mm:ssZ` in `1970..=2105`, followed by 4-byte `u32` LE Unix epoch seconds.
      - `0`: arbitrary valid FHIR `dateTime` string (`1..=40` ASCII bytes), pulled from the string pool.
      - Any other tag returns `MALFORMED`.
 2. **Sampling & dimensions:**
-   - `sampleRateHz - 50` (ULEB128; decoded value must be `<= 1000`).
-   - `microvoltsPerUnit - 1` (ULEB128; decoded value must be `<= 1000`).
+   - `sample_rate_hz - 50` (ULEB128; decoded value must be `<= 1000`, corresponding to `Observation.valueSampledData.period = 1000 / sample_rate_hz` ms).
+   - `uv_per_unit - 1` (ULEB128; decoded value must be `<= 1000`, corresponding to `Observation.valueSampledData.factor = uv_per_unit / 1000` mV/LSB).
    - `leads_byte` (`u8`):
      - Bits `3..0`: `leads_len` (`1..=12`; `0` or `> 12` returns `MALFORMED`).
      - Bits `6..4`: reserved (`0`; any non-zero bit returns `MALFORMED`).

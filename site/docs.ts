@@ -28,9 +28,7 @@ export interface Doc {
   /** The page's h1, when the site's name for the document differs from its own first heading. */
   title?: string;
   group: "spec" | "learn" | "codec" | "research" | "build";
-  /** Capability tag for spec pages (e.g. "Overview", "C1".."C9", "History"). */
-  cap?: string;
-  /** Standing line (e.g. "Normative · Version 0.2", "Explanation", "Reference (History)"). */
+  /** Standing line (e.g. "Normative", "Explanation", "Guide", "Evidence"). */
   standing?: string;
   /** Codec directory name when group === "codec". */
   codecName?: string;
@@ -54,8 +52,7 @@ export function docList(): Doc[] {
       out: "spec/overview/",
       label: "Specification overview",
       group: "spec",
-      cap: "Overview",
-      standing: "Normative · Version 0.2",
+      standing: "Normative",
       line: "Roles (issuer, sending app, reader, codec author, registry), canonical structure names, conformance rules, versioning, and glossary.",
     },
     {
@@ -63,8 +60,7 @@ export function docList(): Doc[] {
       out: "spec/transport/",
       label: "Transport: bytes, QR & link text",
       group: "spec",
-      cap: "C1",
-      standing: "Normative · Version 0.2",
+      standing: "Normative",
       line: "7-byte to 17-digit QR numeric coding, shc2:/ and viewer link prefixes, shc2:/b/ link text, and QR version/EC guidance.",
     },
     {
@@ -72,17 +68,15 @@ export function docList(): Doc[] {
       out: "spec/card/",
       label: "Card framing, check & reserved tags",
       group: "spec",
-      cap: "C2",
-      standing: "Normative · Version 0.2",
+      standing: "Normative",
       line: "Card body, codec reference, 2-byte SHA-256 check, 0x80 0x00 authentication wrapper sentinel, exact parse order, and reserved tags.",
     },
     {
       src: "spec/codec-abi.md",
       out: "spec/codec-abi/",
-      label: "Codec interface (CODEC-ABI v0.2)",
+      label: "Codec interface (ABI)",
       group: "spec",
-      cap: "C3",
-      standing: "Normative · Version 0.2",
+      standing: "Normative",
       line: "Required WebAssembly exports, status codes, card contents ({ bundle?, shlink? }), resource:N references, universal vs canonical rules, and static sandbox audit.",
     },
     {
@@ -90,8 +84,7 @@ export function docList(): Doc[] {
       out: "spec/registry/",
       label: "Codec registry & hash addressing",
       group: "spec",
-      cap: "C4",
-      standing: "Normative · Version 0.2",
+      standing: "Normative",
       line: "registry.json schema with mandatory sha256 pins and canonical attribute, id rules, admission, and hash-addressed module lookup.",
     },
     {
@@ -99,8 +92,7 @@ export function docList(): Doc[] {
       out: "spec/codec-kit/",
       label: "Shared codec kit wire sections",
       group: "spec",
-      cap: "C5",
-      standing: "Normative · Version 0.2",
+      standing: "Normative",
       line: "Unified string pool (strpool), packed embedded link (shlink), canonical bit-stream primitives, and TPK1 terminology pack tables.",
     },
     {
@@ -108,17 +100,15 @@ export function docList(): Doc[] {
       out: "spec/auth/",
       label: "Issuer authentication & VERIFY-ABI",
       group: "spec",
-      cap: "C7",
-      standing: "Normative · Version 0.2",
-      line: "Hash-listed cards, inline ML-DSA-65 signed cards, key references, RFC 9964 AKP JWKS, hash lists, revocation, and VERIFY-ABI v0.1.",
+      standing: "Normative",
+      line: "Hash-listed cards, inline ML-DSA-65 and classical transitional ES384 signed cards, key references, mixed AKP/EC JWKS, hash lists, revocation, and VERIFY-ABI.",
     },
     {
       src: "spec/linked-records.md",
       out: "spec/linked-records/",
       label: "Linked records & application/shc2",
       group: "spec",
-      cap: "C8",
-      standing: "Normative · Version 0.2",
+      standing: "Normative",
       line: "Embedded SMART Health Links, AES-256-GCM application/shc2, card binding (binds_sha256), direct U-flag and manifest POST resolution, and inflate caps.",
     },
     {
@@ -126,29 +116,11 @@ export function docList(): Doc[] {
       out: "spec/reader/",
       label: "Reader behavior, trust states & refusals",
       group: "spec",
-      cap: "C9",
-      standing: "Normative · Version 0.2",
-      line: "Fixed check order (D1), all 11 reader trust states and loud untrusted rules (D2), outright refusals (D3), and derived clinical data labelling.",
-    },
-    {
-      src: "CHANGELOG.md",
-      out: "spec/changelog/",
-      label: "Changelog",
-      group: "spec",
-      cap: "History",
-      standing: "Reference (History)",
-      line: "Dated record of every wire, ABI, registry, model, and reader change across versions.",
+      standing: "Normative",
+      line: "Fixed check-then-show order, all 11 reader trust states and loud untrusted rules, outright refusals, and derived clinical data labelling.",
     },
 
-    /* ---- 3 Explanations (docs/*.md -> learn/<slug>/) ---- */
-    {
-      src: "docs/rationale.md",
-      out: "learn/rationale/",
-      label: "Design rationale",
-      group: "learn",
-      standing: "Explanation",
-      line: "Goals, non-goals, why decimal-digit QR transport, why zero-import WebAssembly, and why closed input models.",
-    },
+    /* ---- 2 Explanations (docs/*.md -> learn/<slug>/) ---- */
     {
       src: "docs/security.md",
       out: "learn/security/",
@@ -163,7 +135,7 @@ export function docList(): Doc[] {
       label: "Design decisions & open questions",
       group: "learn",
       standing: "Explanation",
-      line: "Settled architectural decisions (D1–D6) recorded so they are not reopened, plus open questions under investigation.",
+      line: "Goals, non-goals, settled architectural trade-offs across transport, sandboxing, closed FHIR profiles, and post-quantum auth, plus open questions.",
     },
     /* ---- 3 Codec Authoring Guides (docs/*.md -> build/codec/<slug>/) ---- */
     {
@@ -172,7 +144,7 @@ export function docList(): Doc[] {
       label: "So you want to make a new codec",
       group: "build",
       standing: "Guide",
-      line: "End-to-end six-step playbook for proving a custom codec is needed, designing the model, building #![no_std] WASM, and verifying against the repo gates.",
+      line: "End-to-end six-step playbook for proving a custom codec is needed, defining closed FHIR R4 profiles, building #![no_std] WASM, and verifying against repository gates.",
     },
     {
       src: "docs/model-dts-guide.md",
@@ -214,7 +186,10 @@ export function docList(): Doc[] {
       standing: "Normative",
       codecName: name,
       codecTab: "mapping",
-      line: `Normative mapping from the ${name} input model to standard FHIR resources and codings.`,
+      line:
+        name === "fhir-generic"
+          ? "Normative mapping between universal FHIR Bundles (R4–R6), resource:N reference rewriting, and the wire format."
+          : `Normative mapping between ${name} closed FHIR R4 profiles and the wire format.`,
     });
   }
 

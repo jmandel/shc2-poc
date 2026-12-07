@@ -6,7 +6,7 @@ This directory contains the FHIR Shorthand (FSH) source, compiled FHIR R4 `Struc
 
 - **FHIR Target:** Base FHIR R4 (`4.0.1`), `Bundle.type = "collection"`.
 - **Closed Bundle Profile:** [`https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-bundle`](./fsh-generated/resources/StructureDefinition-shc2-genetic-pedigree-bundle.json)
-- **Full FHIR Lockdown (`directFhirInput: true`):** `genetic-pedigree.wasm` accepts ONLY `{ "bundle": Shc2GeneticPedigreeBundle, "shlink"?: ShlInput }`, always emits `{ "bundle": <Bundle>[, "shlink": <ShLink>] }`, and satisfies `shc_encode(shc_decode(wire)) === wire` bit-for-bit.
+- **Closed FHIR R4 card-contents contract:** `genetic-pedigree.wasm` accepts ONLY `{ "bundle": Shc2GeneticPedigreeBundle, "shlink"?: ShlInput }`, always emits `{ "bundle": <Bundle>[, "shlink": <ShLink>] }`, and satisfies `shc_encode(shc_decode(wire)) === wire` bit-for-bit.
 
 ## Conformance Guarantees
 
@@ -34,6 +34,6 @@ This directory contains the FHIR Shorthand (FSH) source, compiled FHIR R4 `Struc
 # Fast CI suite (zero Java/SUSHI dependencies)
 bun test codecs/genetic-pedigree/profiles/profiles.test.ts
 
-# Full 5-stage SUSHI + HL7 Validator 7.x offline + online tx.fhir.org check
+# SUSHI + HL7 FHIR Validator conformance check (offline + online tx.fhir.org)
 FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts genetic-pedigree --compile --tx online
 ```

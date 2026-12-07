@@ -135,8 +135,9 @@ const cycleLogSha256 = await sha256(cycleLogWasm);
   }
   check(`every FHIR profile and value set in the published index (${urls.length}) is served at its canonical URL and with .json, parses, and names that URL`, urls.length > 40 && urls.every((u) => u.startsWith(BASE_URL)) && !bad.length, bad.slice(0, 5).join("; "));
   const pageHtml = readFileSync(join(dist, "codecs/cycle-log/profiles/index.html"), "utf8");
-  const missing = idx.profiles.filter((p: any) => !pageHtml.includes(`id="p-${p.name.replace(/^cycle-log-/, "")}"`)).map((p: any) => p.name);
-  check("the FHIR profiles page summarises every profile in the index and lists the residual rules", !missing.length && idx.residualRules.every((r: any) => pageHtml.includes(r.id)), missing.join(", "));
+  const fshIdx = JSON.parse(readFileSync(join(dist, "codecs/cycle-log/profiles/profiles.json"), "utf8"));
+  const missing = fshIdx.structureDefinitions.filter((p: any) => !pageHtml.includes(p.id)).map((p: any) => p.id);
+  check("the FHIR profiles page summarises every FSH StructureDefinition in profiles.json", !missing.length, missing.join(", "));
 }
 check("registry.json lists each module by id and by hash", registry.codecs.every((c: any) => existsSync(join(dist, c.module)) && existsSync(join(dist, c.moduleBySha256))));
 

@@ -19,6 +19,6 @@ Strictly closed base-FHIR R4 (4.0.1) StructureDefinitions and `CodeSystem/codec-
 # Run fast CI checks (no Java/SUSHI required)
 bun test codecs/ecg-strip/profiles/profiles.test.ts
 
-# Run full 5-stage HL7 FHIR Validator conformance (offline + online tx.fhir.org)
+# Run SUSHI + HL7 FHIR Validator conformance check (offline + online tx.fhir.org)
 FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts ecg-strip --compile --tx online
 ```

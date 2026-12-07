@@ -6,7 +6,7 @@
 
 `bp-smbp` uses the single canonical card-contents envelope for both `shc_encode` and `shc_decode`: `{"bundle": <Shc2BpSmbpBundle>}` when no link is present and `{"bundle": <Shc2BpSmbpBundle>, "shlink": <ShlInput>}` when an embedded SMART Health Link is present. Its `shc_info()` export reports ABI `0.2` and declares profile hints for `shc2-bp-smbp-bundle`, CardX `average-smbp`, and CardX `self-measured-bp`.
 
-- **Input & output model:** [`model.d.ts`](./model.d.ts)
+- **Card-contents contract & JSON Schema:** [`model.d.ts`](./model.d.ts) · [`model.schema.json`](./model.schema.json)
 - **Wire format (normative):** [`FORMAT.md`](./FORMAT.md)
 - **FHIR R4 mapping (normative):** [`MAPPING.md`](./MAPPING.md)
 - **Closed FHIR R4 profiles:** [`profiles/`](./profiles/)

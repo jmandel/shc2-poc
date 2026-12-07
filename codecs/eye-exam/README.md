@@ -4,7 +4,7 @@
 
 `eye-exam` is a hash-addressed, canonical, closed-FHIR WebAssembly codec conforming to CODEC-ABI v0.2 and base FHIR R4 (`4.0.1`). It encodes closed FHIR R4 card contents (`{ "bundle": Shc2EyeExamBundle, "shlink"?: ShlInput }`) — longitudinal glaucoma and ophthalmic exam visits (`0..=64` visits across OD and OS with clinic timezone-offset diurnal intraocular pressure, tonometry method with custom `CodeableConcept` escape, uncorrected and best-corrected LogMAR visual acuity with derived Snellen equivalents, vertical cup-to-disc ratio, automated perimetry visual field MD/PSD, OCT peripapillary RNFL thickness, baseline pachymetry, target IOP goals, ophthalmic diagnosis, and topical drop regimen), optical eyeglasses and contact lens prescriptions (`0..=4` `VisionPrescription`s with `1..1` `prescriber`, `shc2-eye-exam-rx-expiration`, sphere/cylinder/axis/add/prism, contact lens base curve/diameter/duration, and `LOINC#8639-7` pupillary distance), and an optional embedded SMART Health Link (`shlink`) — into a compact QR code with bit-for-bit idempotent decoding (`shc_encode(shc_decode(wire)) === wire`).
 
-- **Input & output contract:** [`model.d.ts`](./model.d.ts) (`model.schema.json`)
+- **Input & output contract:** [`model.d.ts`](./model.d.ts) ([`model.schema.json`](./model.schema.json))
 - **Closed FHIR R4 profiles:** [`profiles/`](./profiles/) (`https://lab.smarthealth.cards/StructureDefinition/shc2-eye-exam-bundle`)
 - **Wire format (normative):** [`FORMAT.md`](./FORMAT.md)
 - **FHIR R4 mapping (normative):** [`MAPPING.md`](./MAPPING.md)
@@ -67,6 +67,6 @@ bash codecs/eye-exam/rust/build.sh
 # Run full audit, round-trip, canonicality, fuzz, vector, budget, and profile tests
 bun test codecs/eye-exam/
 
-# Compile FSH profiles and run full 5-stage HL7 FHIR Validator + tx.fhir.org checks
+# Compile FSH profiles and run SUSHI + HL7 FHIR Validator + tx.fhir.org conformance checks
 FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts eye-exam --compile --tx online
 ```

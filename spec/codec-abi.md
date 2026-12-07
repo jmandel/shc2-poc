@@ -1,8 +1,8 @@
 # Codec Interface (`CODEC-ABI v0.2`)
 
-Standing: Normative · Version 0.2
+Standing: Normative
 
-A codec is a self-contained WebAssembly module that decodes `codec_input` bytes into card contents (a FHIR `Bundle`, an embedded SMART Health Link, or both) and optionally encodes its input model back to bytes. Reference host implementation: [`src/host.ts`](../src/host.ts), [`src/worker-host.ts`](../src/worker-host.ts), and [`src/wasm-audit.ts`](../src/wasm-audit.ts).
+A codec is a self-contained WebAssembly module that decodes `codec_input` bytes into `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` card contents and optionally encodes that same `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` envelope back to `codec_input` bytes. Reference host implementation: [`src/host.ts`](../src/host.ts), [`src/worker-host.ts`](../src/worker-host.ts), and [`src/wasm-audit.ts`](../src/wasm-audit.ts).
 
 ## 1. Module requirements & exports
 
@@ -18,8 +18,8 @@ A conformant codec MUST be a single WebAssembly binary version 1 module with:
 | `memory` | Memory (2) | linear memory | Yes | Single linear memory with a declared maximum. |
 | `shc_alloc` | Function (0) | `(len: i32) -> i32` | Yes | Allocates `len` writable bytes and returns their pointer, or `0` on failure. `shc_alloc(0)` MUST return a valid non-zero pointer. |
 | `shc_decode` | Function (0) | `(ptr: i32, len: i32) -> i32` | Yes | Decodes the `len` bytes at `ptr`. Returns a pointer to a 12-byte result record. |
-| `shc_info` | Function (0) | `() -> i32` | Yes (v0.2) | Returns a pointer to a 12-byte result record (`status = 0`, `out_len <= 4096`) containing codec metadata JSON. Hosts treat v0.1 modules without `shc_info` as returning `null`. |
-| `shc_encode` | Function (0) | `(ptr: i32, len: i32) -> i32` | No | Encodes UTF-8 model JSON at `ptr` into `codec_input` bytes, returning a 12-byte result record. |
+| `shc_info` | Function (0) | `() -> i32` | Yes | Returns a pointer to a 12-byte result record (`status = 0`, `out_len <= 4096`) containing codec metadata JSON. |
+| `shc_encode` | Function (0) | `(ptr: i32, len: i32) -> i32` | No | Encodes a UTF-8 `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` card-contents JSON envelope at `ptr` into `codec_input` bytes, returning a 12-byte result record. |
 
 ## 2. Result record & status codes
 
@@ -46,11 +46,11 @@ Hosts MUST act on `status`, never by parsing the diagnostic message. In addition
 
 ## 3. Metadata export: `shc_info()`
 
-Every v0.2 codec MUST export `shc_info() -> i32`, invoked by the host on a fresh instance. It MUST return `status = 0` with `out_len <= 4096` UTF-8 JSON bytes representing a JSON object with the following fields:
+Every codec MUST export `shc_info() -> i32`, invoked by the host on a fresh instance. It MUST return `status = 0` with `out_len <= 4096` UTF-8 JSON bytes representing a JSON object with the following fields:
 
 | Field | Type | Required | Meaning |
 |---|---|---|---|
-| `abi` | `string` | Yes | Supported ABI version: `"0.1"` or `"0.2"`. Hosts MUST reject unsupported values. |
+| `abi` | `string` | Yes | ABI version string: `"0.2"`. Hosts MUST reject unsupported values. |
 | `name` | `string` | Yes | Non-empty codec identifier slug (e.g., `"cycle-log"`, `"fhir-generic"`). |
 | `version` | `string` | Yes | Non-empty codec version string (e.g., `"0.2.0"`). |
 | `fhirVersion` | `string` | Yes | FHIR version emitted by the codec (e.g., `"4.0.1"`, or `"any"` for multi-version codecs). |
@@ -63,7 +63,7 @@ Every v0.2 codec MUST export `shc_info() -> i32`, invoked by the host on a fresh
 
 ## 4. Card contents contract
 
-Every codec emits the single universal card-contents JSON envelope on `shc_decode`, and codecs that take FHIR card contents directly (such as `fhir-generic` and `cycle-log`) accept the exact same envelope on `shc_encode`:
+Every codec unconditionally speaks the single universal card-contents JSON envelope on both `shc_encode` and `shc_decode`:
 
 ```json
 { "bundle"?: Bundle, "shlink"?: EmbeddedLink }
@@ -72,7 +72,7 @@ Every codec emits the single universal card-contents JSON envelope on `shc_decod
 On `status = 0`, `shc_decode` MUST emit minified UTF-8 JSON with a deterministic key order satisfying:
 
 - Root value is a JSON object containing at least one of `"bundle"` (a valid FHIR `Bundle`) or `"shlink"` (an embedded SMART Health Link object).
-- No other top-level keys are permitted; bare top-level `{ "resourceType": "Bundle", ... }` objects MUST be rejected by the host with `HOST` (and by card-contents `shc_encode` with `MALFORMED`).
+- No other top-level keys are permitted; bare top-level `{ "resourceType": "Bundle", ... }` objects MUST be rejected by the host with `HOST` on decode and by `shc_encode` with `MALFORMED`.
 - When both `"bundle"` and `"shlink"` are present, `"bundle"` appears before `"shlink"`.
 - The `Bundle.type` and FHIR version are defined by the codec and declared in `shc_info()`.
 
@@ -89,7 +89,7 @@ When `"shlink"` is present, it MUST be a JSON object with:
 | `label` | `string` | No | Human-readable description of the linked record. |
 | `v` | `integer` | No | SMART Health Links protocol version integer. |
 
-## 5. Bundle references & subject rules (D5)
+## 5. Bundle references & subject rules
 
 Every decoded FHIR `Bundle` MUST satisfy:
 
@@ -97,7 +97,7 @@ Every decoded FHIR `Bundle` MUST satisfy:
 2. **Absolute `resource:N` `fullUrl`s:** Every `entry[i].fullUrl` MUST match `^resource:\d+$` with no duplicate `fullUrl` values across entries.
 3. **Internal references:** Every internal `reference` string MUST use one of those `resource:N` values, and every `resource:N` reference MUST resolve to an existing `entry[].fullUrl`. Relative FHIR references matching `^[A-Z][A-Za-z]+\/[A-Za-z0-9\-.]+$` MUST NOT be emitted.
 4. **No positional rule:** This interface imposes no requirement on which entry appears at index `0` (for example, a `document` Bundle places its `Composition` first per FHIR). A reader locates the subject `Patient` by following references (`Composition.subject`, or the clinical resources' `subject` references).
-5. **Subject Patient replacement:** A codec whose model carries no patient identity (or whose sender omitted identity fields) emits the smallest valid FHIR `Patient` resource (an empty object `{ "resourceType": "Patient" }` is not valid FHIR). A host that already knows who the card belongs to MAY replace the subject `Patient` entry.
+5. **Subject Patient replacement:** A codec whose profile carries no patient identity (or whose sender omitted identity fields) emits a minimal valid `Patient` resource conforming to its profile rather than omitting the subject. A host that already knows who the card belongs to MAY replace the subject `Patient` entry.
 
 ### 5.1 Declared baseline exception (`preserveOriginalIds`)
 
@@ -105,7 +105,7 @@ A non-canonical baseline codec whose purpose is lossless transport of arbitrary 
 
 Canonical codecs MUST NOT declare `preserveOriginalIds: true`.
 
-## 6. Codec conformance classes (D4)
+## 6. Codec conformance classes
 
 Any codec may be registered or hash-addressed ([`spec/registry.md`](registry.md)). Conformance rules split into universal rules required of every codec and additional rules required of codecs declared `canonical: true`.
 
@@ -124,9 +124,11 @@ Every codec (canonical or non-canonical) MUST be:
 
 A codec declared `canonical: true` MUST additionally satisfy:
 
-- **Published closed input model:** Publishes a typed schema (e.g., `model.d.ts` and derived JSON Schema), wire format (`FORMAT.md`), and FHIR mapping (`MAPPING.md`). Sending apps target the codec's published input model (or the `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` card-contents envelope for FHIR-input canonical codecs) while `shc_decode` always emits `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }`.
-- **One encoding per dataset:** Every representable dataset has exactly one valid wire encoding. If `shc_decode` accepts a byte string, re-encoding the decoded dataset produces the exact same bytes (canonical round-trip); non-canonical byte strings MUST be rejected with `MALFORMED`.
-- **Refuse rather than approximate:** `shc_encode` MUST refuse with `MALFORMED` (and a diagnostic naming the problem) any input model it cannot represent losslessly. It MUST NOT silently drop or approximate facts.
+- **Closed FHIR R4 derivative profiles:** Publishes closed FHIR R4 FSH `StructureDefinition` profiles mirrored 1:1 in `model.d.ts` and derived JSON Schema (`model.schema.json`), alongside wire-format (`FORMAT.md`) and FHIR mapping (`MAPPING.md`) specifications. Both `shc_encode` and `shc_decode` speak `{ "bundle"?: Bundle, "shlink"?: EmbeddedLink }` strictly conforming to those closed profiles.
+- **Bit-for-bit idempotent round-trip:** Every representable dataset has exactly one valid wire encoding (`shc_encode(shc_decode(wire)) === wire`). If `shc_decode` accepts a byte sequence, re-encoding its decoded output produces the exact same bytes bit-for-bit; non-canonical byte sequences MUST be rejected with `MALFORMED`.
+- **Optional verified `codec-derived` summaries:** Where a codec deterministically computes derived clinical summaries (such as pharmacogenomic guidance or glucose statistics), every derived resource MUST be tagged with `https://lab.smarthealth.cards/CodeSystem/codec-provenance|codec-derived`. On `shc_encode`, the encoder MUST recompute any provided `codec-derived` resource from the source facts and verify exact mathematical equality, refusing stale or tampered derived summaries with `MALFORMED`.
+- **Refuse rather than approximate:** `shc_encode` MUST refuse with `MALFORMED` (and a diagnostic naming the problem) any input outside its closed profile — including unknown keys, unsupported primitive extensions, unrepresentable values, or precision loss — rather than silently dropping or approximating facts.
+- **External projectors for open EHR Bundles:** Projecting an arbitrary open-world EHR FHIR Bundle into a canonical codec's closed profile is performed outside the WebAssembly codec by an explicit caller-side projector (such as `from-bundle.ts`), keeping the codec itself strict and lossless.
 
 ## 7. Host-policy resource limits
 
@@ -163,7 +165,7 @@ For each card, a host MUST:
 5. Verify required exports (`memory`, `shc_alloc`, `shc_decode`).
 6. Call `shc_alloc(input.length)` once, check non-zero pointer and bounds, copy `input` into `memory`, and call `shc_decode(ptr, input.length)` once (with hard timeout enforcement in an isolated Worker where supported).
 7. Check live `memory.buffer.byteLength <= maxMemoryBytes`, check the 12-byte result record is in bounds, check `out_len <= maxOutputBytes` and `out_ptr + out_len <= memoryBytes`, and decode UTF-8 fatally.
-8. On `status === 0`, read `shc_info()` on a fresh instance (if exported), validate the JSON output against Sections 4 and 5 (respecting `preserveOriginalIds`), and return the validated result.
+8. On `status === 0`, read `shc_info()` on a fresh instance, validate the JSON output against Sections 4 and 5 (respecting `preserveOriginalIds`), and return the validated result.
 
 ### 8.2 Static audit rules & allowed opcodes
 

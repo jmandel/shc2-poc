@@ -1,6 +1,6 @@
 # cycle-log
 
-Standing: Explanation · Codec overview
+> Standing: Explanation · Codec overview
 
 Canonical dense-QR codec for menstrual-cycle and longitudinal health tracking spanning up to 10,000 days, accepting and emitting the closed FHIR R4 card-contents envelope `{ "bundle"?: Shc2CycleLogBundle, "shlink"?: ShlInput }` with bit-for-bit idempotence (`shc_encode(shc_decode(wire)) === wire`).
 
@@ -26,7 +26,7 @@ Canonical dense-QR codec for menstrual-cycle and longitudinal health tracking sp
 
 | Document | Standing | Covers |
 |---|---|---|
-| [model.d.ts](model.d.ts) | Normative · Card contents | TypeScript definition of `Shc2CycleLogCardContents` (`{ bundle?, shlink? }`, source of truth for `model.schema.json`) |
+| [model.d.ts](model.d.ts) | Normative · Card contents | TypeScript definition of `Shc2CycleLogCardContents` (`{ bundle?, shlink? }`, source of truth for [`model.schema.json`](model.schema.json)) |
 | [FORMAT.md](FORMAT.md) | Normative · Wire format | Leading `shc2-codec-kit::strpool` (`Deflate32k`) section + adaptive range-coder walk |
 | [MAPPING.md](MAPPING.md) | Normative · FHIR mapping | Canonical FHIR R4 collection Bundle, entry order, verified codes, closed profiles |
 | [profiles/](profiles/) | Normative · FHIR profiles | Closed FHIR R4 FSH profiles (`shc2-cycle-log-bundle`) and model-generated profile catalog |

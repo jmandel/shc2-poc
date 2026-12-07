@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { codeBlock, detectLanguage, enhanceCodeBlocks, highlightCode, unescapeHtml } from "./highlight.ts";
 import { page } from "./layout.ts";
-import { highlightTs } from "./model-page.ts";
 import { checkSpecRetiredTerms, retiredTerms } from "./shared/terms.ts";
 
 /** Extract plain textContent from highlighted HTML by stripping tags and unescaping entities. */
@@ -78,15 +77,6 @@ export async function encode(input: Uint8Array, limit = 0x80): Promise<string | 
     expect(res.html).toContain('<span class="tok-ty">WebAssembly</span>');
     expect(res.html).toContain('<span class="tok-fn">instantiate</span>');
     expect(res.html).not.toContain('<span class="tok-ty">SITE</span>');
-  });
-
-  test("backward-compatible highlightTs export from model-page works", () => {
-    const src = `export interface CycleLog { readonly reduced?: boolean; }`;
-    const html = highlightTs(src);
-    expect(textContent(html)).toBe(src);
-    expect(html).toContain('<span class="tok-kw">interface</span>');
-    expect(html).toContain('<span class="tok-key">reduced</span>');
-    expect(html).toContain('<span class="tok-ty">boolean</span>');
   });
 });
 

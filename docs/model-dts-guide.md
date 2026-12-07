@@ -2,7 +2,7 @@
 
 Standing: Guidance
 
-Every codec in this repository publishes a normative `codecs/<name>/model.d.ts` file (served directly at `https://lab.smarthealth.cards/codecs/<name>/model.d.ts` and `model.d.ts.txt`). Under **Full FHIR Lockdown**, all **15/15 codecs** (`fhir-generic` + all 14 domain codecs, including `cycle-log`, zero exceptions) speak one exact JSON card-contents contract on both `shc_encode` and `shc_decode`:
+Every codec in this repository publishes a normative `codecs/<name>/model.d.ts` file (served directly at `https://lab.smarthealth.cards/codecs/<name>/model.d.ts` and `model.d.ts.txt`). All **15 codecs** (`fhir-generic` plus all 14 domain codecs, including `cycle-log`, zero exceptions) speak one exact JSON card-contents contract on both `shc_encode` and `shc_decode`:
 
 ```json
 { "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }
@@ -22,7 +22,7 @@ Every `model.d.ts` MUST begin with a single top-level JSDoc block (`/** ... */`)
 2. **Normative metadata block:**
    - **Addressing:** `registered` (with numeric id) or `hash-addressed` (`0x00 || sha256(wasm)`).
    - **FHIR target:** FHIR version (e.g., `FHIR R4 (4.0.1)` or `version-agnostic R4 / R4B / R5 / R6`), `Bundle.type` (`collection`, `document`, or `any`), closed Bundle profile URI (`https://lab.smarthealth.cards/StructureDefinition/shc2-<name>-bundle`), and pinned upstream HL7 IG package (`hl7.fhir.uv.ips#2.0.1`, `hl7.fhir.uv.cardx-htn-mng#1.0.0`, `hl7.fhir.uv.cgm#1.0.0`, `hl7.fhir.us.mcode#4.0.0`, `hl7.fhir.us.insurance-card#1.1.0`, `hl7.fhir.us.core#7.0.0`, `hl7.fhir.us.pacio-adi#1.0.0`, `hl7.fhir.uv.genomics-reporting#3.0.0`) or base FHIR R4 (`4.0.1`).
-   - **Full FHIR Lockdown & canonicality:** State that `shc_encode` and `shc_decode` speak ONLY `{ "bundle"?: ClosedFhirBundle, "shlink"?: ShlInput }` (at least one present; bare top-level `Bundle` rejected), whether `canonical: true` (bit-for-bit idempotent `shc_encode(shc_decode(wire)) === wire`), and `preserveOriginalIds: true` if applicable (`fhir-generic` only).
+   - **Card-contents contract & canonicality:** State that `shc_encode` and `shc_decode` speak ONLY `{ "bundle"?: ClosedFhirBundle, "shlink"?: ShlInput }` (at least one present; bare top-level `Bundle` rejected), whether `canonical: true` (bit-for-bit idempotent `shc_encode(shc_decode(wire)) === wire`), and `preserveOriginalIds: true` if applicable (`fhir-generic` only).
    - **Wire & precision summary:** Compression/quantization highlights (e.g., exact natural UCUM decimals parsed in integer arithmetic, embedded terminology pack, `shc2-codec-kit::strpool`, O(1)-per-entry streaming bounds).
    - **Derived artifacts:** State whether the decoder synthesizes `codec-derived` summary resources tagged `https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived` (optional on `shc_encode` input, mathematically verified inside WASM whenever supplied, tampered summaries rejected with `MALFORMED`).
    - **Entry type:** Name of the root card-contents type (`{ "bundle"?: ClosedFhirBundle, "shlink"?: ShlInput }`).
@@ -52,7 +52,7 @@ Every `model.d.ts` MUST begin with a single top-level JSDoc block (`/** ... */`)
  * - Addressing: hash-addressed (`0x00 || sha256(wasm)`) (or: registered, id 1)
  * - FHIR target: FHIR R4 (4.0.1), `Bundle.type = "<collection|document|any>"`
  *   (`https://lab.smarthealth.cards/StructureDefinition/shc2-<codec-name>-bundle`, derived from <IG or base R4>)
- * - Full FHIR Lockdown: `shc_encode` and `shc_decode` speak ONLY `{ "bundle"?: <BundleType>,
+ * - Card-contents contract: `shc_encode` and `shc_decode` speak ONLY `{ "bundle"?: <BundleType>,
  *   "shlink"?: ShlInput }` (bare top-level `Bundle` rejected), with bit-for-bit idempotence
  *   `shc_encode(shc_decode(wire)) === wire`
  * - Canonicality: canonical (`canonical: true`; one wire encoding per dataset; non-canonical wire rejected)
@@ -119,29 +119,29 @@ Every exported `interface`, `type`, property, and literal union member MUST have
 
 | Aspect | Rule | Example |
 |---|---|---|
-| **Clinical meaning** | State what the field represents in plain clinical terms; never just repeat the identifier. | `Basal body temperature readings (waking readings; distinct from general body temperature).` |
-| **Units & quantization** | State exact UCUM/physical unit, allowed step size, and integer vs decimal requirement. | `Sphere power in diopters, exact 0.25 D steps (-25.00..+25.00).` |
+| **Clinical meaning** | State what the field represents in plain clinical terms; never just repeat the identifier. | `Closed FHIR R4 wire-encoded ECG lead Observation carrying lossless signed integer ADC samples.` |
+| **Units & quantization** | State exact UCUM/physical unit, allowed step size, and integer vs decimal requirement. | `Sphere power in diopters, exact 0.25 D steps (-25.00..+25.00), UCUM "[diop]".` |
 | **Bounds** | Include exact inclusive bounds via `@minimum`, `@maximum`, `@minItems`, `@maxItems`, and UTF-8 byte or code-point caps. | `/** Maximum 128 UTF-8 bytes. @maxLength 128 */` |
-| **FHIR mapping** | Name the target FHIR resource and element path (plus profile/extension URI if non-obvious). | `Maps to Observation.valueSampledData.data (unit "mV").` |
-| **Terminology URI** | Cite canonical CodeSystem URI (`http://snomed.info/sct`, `http://loinc.org`, `http://unitsofmeasure.org`, `urn:iso:std:iso:11073:10101`, etc.). | `/** Menstrual cramp. @code http://snomed.info/sct\|431416001 */` |
-| **Optionality & defaults** | Clarify whether omission means "not recorded", emits nothing, or applies a decode-time default. | `Omitted: defaults to "active" on decode (MedicationStatement.status).` |
-| **Ordering & cross-field rules** | Document uniqueness, sort order, mutual exclusivity, and parent/sibling dependencies. | `Only allowed when status is "present" or "implant".` |
+| **FHIR mapping** | Name the target FHIR profile and element path (plus extension URI if non-obvious). | `Maps to Shc2EcgStripLeadObservation.valueSampledData.data (unit "mV").` |
+| **Terminology URI** | Cite canonical CodeSystem URI (`http://snomed.info/sct`, `http://loinc.org`, `http://unitsofmeasure.org`, `urn:iso:std:iso:11073:10101`, etc.). | `/** Limb lead I (MDC_ECG_ELEC_POTL_I). @code urn:iso:std:iso:11073:10101\|131329 */` |
+| **Optionality & defaults** | Clarify whether omission means "not recorded" or applies a profile-fixed value on decode. | `Omitted: not recorded (never treated as negative).` |
+| **Ordering & cross-field rules** | Document uniqueness, sort order, mutual exclusivity, and parent/sibling dependencies. | `Every Reference.reference MUST resolve to an entry in this Bundle.` |
 
 ### Formatting Rules for JSDoc Tags
 
-- **Numeric bounds:** Place `@minimum` and `@maximum` on their own lines at the bottom of the JSDoc block (matching `cycle-log/model.d.ts` so schema extractors can parse them cleanly).
+- **Numeric bounds:** Place `@minimum` and `@maximum` on their own lines at the bottom of the JSDoc block so schema extractors parse them cleanly.
 - **Array bounds:** Use `@minItems` / `@maxItems` for bounded arrays; also mention element-level bounds in prose when elements are strings or tuples.
 - **String length units:** Never leave length units ambiguous.
-  - When the validator bounds **UTF-8 bytes** (Rust `StrBuf` / `strpool` codecs), state `1..=N UTF-8 bytes` in prose (and explain in the banner whether `@maxLength` denotes UTF-8 bytes or Unicode code points).
+  - When the validator bounds **UTF-8 bytes** (most Rust `strpool` codecs), state `1..=N UTF-8 bytes` in prose (and explain in the banner whether `@maxLength` denotes UTF-8 bytes or Unicode code points).
   - Note disallowed characters when enforced (e.g., `No ASCII control characters (< 0x20 or 0x7F)` or `No embedded NUL bytes`).
-- **Terminology `@code` tags on union members:** Document each member of a closed string union with its clinical meaning and `@code` tag:
+- **Terminology `@code` tags on union members:** Document each member of a closed FHIR code union with its clinical meaning and `@code` tag:
   ```ts
-  /** Standard 12-lead and Holter ECG lead names (ISO/IEEE 11073-10101 `urn:iso:std:iso:11073:10101`). */
-  export type LeadName =
+  /** Built-in MDC ECG lead codes (`Observation.code.coding[].code`, `urn:iso:std:iso:11073:10101`). */
+  export type EcgMdcLeadCode =
     /** Limb lead I (`MDC_ECG_ELEC_POTL_I`). @code urn:iso:std:iso:11073:10101|131329 */
-    | "I"
+    | "131329"
     /** Limb lead II (`MDC_ECG_ELEC_POTL_II`). @code urn:iso:std:iso:11073:10101|131330 */
-    | "II";
+    | "131330";
   ```
 - **Inline `@example` tags:** Include 1–3 concise, valid `@example` lines on custom string formats (dates, timestamps, UTC offsets, UCUM units, NPIs, base64url keys, system URIs).
 
@@ -183,21 +183,30 @@ export type MedicationStatus =
   /** @code http://hl7.org/fhir/CodeSystem/medication-statement-status|not-taken */
   | "not-taken";
 
-/** Built-in fast-path keywords; referencing properties MUST accept `TherapyStopReason | CodeableConcept`. */
-export type TherapyStopReason =
-  /** Adverse reaction / toxicity. @code http://snomed.info/sct|281647001 */
-  | "toxicity"
-  /** Disease progression. @code http://snomed.info/sct|271299001 */
-  | "progression";
+/**
+ * Closed FHIR R4 `CodeableConcept` supporting both built-in fast-path codings (e.g., SNOMED CT /
+ * LOINC) and arbitrary escape codings / text routed losslessly through `strpool`.
+ */
+export interface Shc2ClosedCodeableConcept {
+  /** Coded representations (`0..1` item in closed profiles that carry one primary coding). */
+  coding?: Shc2ClosedCoding[];
+  /** Human-readable text (preserved verbatim for offline readability). */
+  text?: string;
+}
 
 /**
- * Pure wire timestamp precision selector (not a clinical ValueSet).
+ * Pure wire-index convenience helper union (not a FHIR input property; FHIR inputs use
+ * `Shc2PgxCpicGeneStudiedComponent` with HGNC `CodeableConcept` coding or escape).
  * @wire-only
  */
-export type CgmTimePrecision = "minute" | "second";
+export type PgxGene =
+  /** Index 0 · `CYP2C19`. @code http://www.genenames.org|HGNC:2621 */
+  | "CYP2C19"
+  /** Index 1 · `CYP2D6`. @code http://www.genenames.org|HGNC:2625 */
+  | "CYP2D6";
 
 /**
- * Narrowed by official IG profile constraint (see MAPPING.md §Status).
+ * Narrowed by closed FSH profile constraint excluding `entered-in-error` (see `profiles/` & `MAPPING.md`).
  * @profile-fixed
  */
 export type ProfileFixedConsentStatus =
@@ -212,17 +221,17 @@ export type ProfileFixedConsentStatus =
 ## 4. TypeScript Type Design Best Practices
 
 1. **Pure ambient declarations only (no runtime initializers):**
-   A `.d.ts` file MUST contain only type declarations (`export interface`, `export type`, or `export declare const` when a companion `.ts` module exports that runtime value). Never write `export const FOO = [...] as const;` with a value initializer in a `.d.ts` file—that fails `tsc` ambient declaration checks. Prefer pure literal union types (`export type PgxGene = "CYP2C19" | ...`) and keep runtime constant arrays in `model.ts`.
+   A `.d.ts` file MUST contain only type declarations (`export interface`, `export type`, or `export declare const` when a companion `.ts` module exports that runtime value). Never write `export const FOO = [...] as const;` with a value initializer in a `.d.ts` file—that fails `tsc` ambient declaration checks. Prefer pure literal union types (e.g., `export type ConditionClinicalStatus = "active" | "recurrence" | "relapse" | "inactive" | "remission" | "resolved"`).
 2. **Use semantic type aliases without changing JSON types:**
-   Aliasing `string` or `number` into documented domain types (`IsoDate`, `IsoDateTime`, `FhirDate`, `FhirInstant`, `UcumUnit`, `Base64UrlKey`, `UnixEpochSeconds`, `NpiNumber`) makes signatures self-documenting in hover tooltips while remaining 100% structurally identical to `string` or `number` for all existing callers and JSON payloads.
+   Aliasing `string` or `number` into documented domain types (`FhirId`, `FhirDate`, `FhirInstant`, `UcumUnit`, `Base64UrlKey`, `UnixEpochSeconds`, `NpiNumber`) makes signatures self-documenting in hover tooltips while remaining 100% structurally identical to `string` or `number` for all JSON payloads.
 3. **Prefer narrow literal unions and fixed tuples:**
-   Use `"up" | "down" | "in" | "out"`, `0 | 1 | 2 | 3`, or `[number, number, number, number, number, number]` whenever the wire format restricts values or arity.
-4. **Extract named interfaces for nested objects:**
-   Prefer `patient: DentalPatient` over an inline anonymous object `{ family?: string; given?: string[]; birthDate?: string }` so each sub-field gets clear, scannable JSDoc and reusable types—structurally identical to the inline form.
+   Use `"up" | "down" | "in" | "out"`, `"final"`, or `"collection"` whenever the closed profile restricts values.
+4. **Extract named interfaces for nested FHIR resources and datatypes:**
+   Prefer `resource: Shc2DentalChartPatient` over an inline anonymous object so each FHIR resource profile and datatype gets clear, scannable JSDoc and maps 1:1 to its FSH `StructureDefinition`.
 5. **Avoid `any`:**
-   Use `unknown` for open pass-through maps (e.g., `[key: string]: unknown` in `FhirBundle`) and exact unions everywhere else.
-6. **Preserve existing exported symbol names and compatibility:**
-   When improving an existing `model.d.ts`, keep every currently exported type name, property name, optionality (`?`), and compatible structural shape intact so all imports (`model.ts`, `samples.ts`, `*.test.ts`, `site/`) compile without breakage.
+   Use `unknown` for open pass-through maps (e.g., `[key: string]: unknown` in `fhir-generic`'s `FhirBundle`) and exact closed interfaces/unions everywhere else.
+6. **Keep exported contracts synchronized across tests and tooling:**
+   Keep exported type names, property names, optionality (`?`), and structural shapes aligned with `codecs/<name>/profiles/`, Rust parsers/emitters, `codec.json`, and tests.
 7. **Keep derived JSON Schemas in sync:**
    Every codec's `model.d.ts` is the normative source of truth for its derived JSON Schema 2020-12 (`codecs/<name>/model.schema.json`). The shared zero-dependency generator ([`tools/gen-schema.ts`](../tools/gen-schema.ts)) derives `model.schema.json` directly from `model.d.ts` for all 14 non-`cycle-log` codecs and verifies `codecs/cycle-log/model.schema.json` against [`codecs/cycle-log/make-schema.ts`](../codecs/cycle-log/make-schema.ts). After any `model.d.ts` edit, run:
    - `bun run schemas:gen` — regenerates all 14 derived `model.schema.json` files (also run automatically by `bun run docs:gen`) and checks `cycle-log`.
@@ -259,7 +268,7 @@ export interface EcgStrip {
 }
 ```
 
-### After (gold-standard Full FHIR Lockdown `model.d.ts`)
+### After (closed FHIR R4 `model.d.ts`)
 
 ```ts
 /* ── Top-level card-contents envelope ── */
@@ -372,7 +381,7 @@ export interface Shc2EcgStripLeadObservation {
 
 Before committing any `codecs/<name>/model.d.ts`:
 
-- [ ] File-top banner includes scope, addressing mode, FHIR version/IG, closed Bundle profile URL, Full FHIR Lockdown `{ bundle?, shlink? }` contract, canonicality, wire/precision summary, optional verified `codec-derived` summaries, entry type, links to `FORMAT.md`, `MAPPING.md`, & `profiles/`, conventions, and a minimal runnable JSON `@example`.
+- [ ] File-top banner includes scope, addressing mode, FHIR version/IG, closed Bundle profile URL, `{ bundle?, shlink? }` card-contents contract, canonicality, wire/precision summary, optional verified `codec-derived` summaries, entry type, links to `FORMAT.md`, `MAPPING.md`, & `profiles/`, conventions, and a minimal runnable JSON `@example`.
 - [ ] Sections follow `/* ── ... ── */` top-down ordering with the root `{ bundle?, shlink? }` card-contents type first and non-input helper/host types fenced at the bottom.
 - [ ] Every closed FHIR resource and datatype interface mirrors `codecs/<name>/profiles/input/fsh/*.fsh` **1:1** (with `directFhirInput: true` in `profiles/profiles.json`).
 - [ ] Every exported `interface`, `type`, property, and union member has accurate JSDoc covering clinical meaning, exact natural UCUM units/quantization, inclusive bounds, FHIR mapping, CodeSystem URI/`@code`, optionality/default semantics, and cross-field rules.

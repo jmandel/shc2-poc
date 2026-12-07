@@ -894,8 +894,12 @@ describe("decoder fuzzing", () => {
       if (res.milliseconds > CALL_MS) throw new Error(`decode took ${res.milliseconds} ms`);
       if (res.memoryBytes > MAX_MEMORY) throw new Error(`memory ${res.memoryBytes} over 64 MiB`);
       if (res.status === ST.OK) {
-        // independent canonical check: the TypeScript inverse, then the encoder
-        const again = await encodeModel(mod, JSON.stringify(fromBundle(JSON.parse(res.text))));
+        // independent canonical check: re-encode decoded card contents (and round-trip bundle through TypeScript inverse when present)
+        const env = JSON.parse(res.text);
+        const reinput = env.bundle !== undefined
+          ? JSON.stringify(env.shlink !== undefined ? { bundle: toBundle(fromBundle(env.bundle)), shlink: env.shlink } : { bundle: toBundle(fromBundle(env.bundle)) })
+          : res.text;
+        const again = await encodeModel(mod, reinput);
         if (Buffer.compare(Buffer.from(again.bytes), Buffer.from(inp)) !== 0) throw new Error(`accepted a non-canonical card ${Buffer.from(inp).toString("hex")}`);
       }
     }

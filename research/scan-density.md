@@ -1,5 +1,7 @@
 # Scan density for on-screen dense QR codes on Android
 
+Standing: Dated research note (2026-12-03) — synthetic emulator and desktop benchmark informing QR version guidance; not normative.
+
 Research date: 2026-12-03. Question: what QR version can commodity Android devices reasonably scan when the code is shown on a phone screen?
 
 No physical phones were available. The evidence here is:
@@ -10,7 +12,7 @@ No physical phones were available. The evidence here is:
 
 The tags used below:
 
-- **[measured]**: a number from a run described here. The scripts and tables are in `scan-density/` beside this file (see "Files").
+- **[measured]**: a number from a run described here. Original scripts and detailed tables were kept in a local uncommitted `scan-density/` scratch directory during the study (see "Files").
 - **[doc]**: a statement from documentation I fetched and read.
 - **[assumption]**: an input I chose. It is not measured.
 
@@ -61,7 +63,7 @@ Per-frame success also understates per-attempt success. A scanner sees about 10�
 
 ## 1. Test symbols [measured]
 
-Symbols come from `toQr` / `toViewerQr` in `dense-qr/src/transport.ts`. That gives a byte segment for `shc2:/` (or `https://lab.smarthealth.cards/#shc2:/`), then a numeric segment of 7-byte→17-digit blocks. Each symbol carries the largest payload of pseudo-random bytes that fits the target version.
+Symbols come from `toQr` / `toViewerQr` in `src/transport.ts`. That gives a byte segment for `shc2:/` (or the viewer URL prefix), then a numeric segment of 7-byte→17-digit blocks. Each symbol carries the largest payload of pseudo-random bytes that fits the target version.
 
 | Version | Modules | L: card bytes / text chars | M: card bytes / text chars |
 |---|---|---|---|
@@ -76,11 +78,11 @@ Symbols come from `toQr` / `toViewerQr` in `dense-qr/src/transport.ts`. That giv
 | 35 | 157 | 2,268 / 5,514 | 1,780 / 4,329 |
 | 40 | 177 | 2,910 / 7,074 | 2,295 / 5,580 |
 
-The viewer-prefixed symbols, all at level L, were V15 (471 B), V22 (949 B) and V30 (1,669 B). The prefix costs about 34 bytes of capacity. It made no consistent difference to decode thresholds at the same version (tables in `tables.md`).
+The viewer-prefixed symbols in this 2026-12-03 run, all at level L, were V15 (471 B), V22 (949 B) and V30 (1,669 B) — the earlier prototype viewer URL prefix cost about 34 bytes of capacity (the shorter current `https://lab.smarthealth.cards/#shc2:/` prefix costs 31 bytes, giving 952 B at Version 22-L and 1,672 B at Version 30-L). The prefix made no consistent difference to decode thresholds at the same version (recorded in the uncommitted scratch artifact `tables.md`).
 
 ## 2. How each frame is synthesised [assumption: the image model]
 
-The code is `render.py`. Every random choice is seeded from the image's name, so every image can be regenerated exactly.
+The synthesis script was the local scratch script `render.py` (uncommitted). Every random choice is seeded from the image's name, so every image can be regenerated exactly.
 
 - **Scene.** The symbol has a 4-module quiet zone. It sits on a white phone screen N+12 modules wide and 2.1× as tall. Around the screen is a near-black bezel at 4% of the screen width. Behind that is a mid-grey background with smooth random texture, so the camera sees more than the code.
 - **Display levels.** Screen white is 0.90 and screen black is 0.08 (linear, 0–1).
@@ -162,7 +164,7 @@ The 1920×1080, fill 0.85 cell is below its fill-0.70 neighbour because V35 scor
 | 1280×960 | V15* | V15* | V25* | V27* | V35* |
 | 1920×1080 | V15* | V15 | V30 | V35 | V35 |
 
-The bundled ML Kit gives the same σ = 1 L table, except 1920×1080 at fill 0.85 is V30. Level-M versions of all tables, and the same tables for zbar and ZXing, are in `keytables.md`.
+The bundled ML Kit gives the same σ = 1 L table, except 1920×1080 at fill 0.85 is V30. Level-M versions of all tables, and the same tables for zbar and ZXing, were recorded in the uncommitted scratch artifact `keytables.md`.
 
 ### 4.2 Camera pixels the symbol must span [measured]
 
@@ -196,7 +198,7 @@ Base and combo points have 10 seeds; ppm 1.5 has 3. "none" means 95% was not rea
 | V35 L | 5.5 | none | none | 3 | none | 3 | none |
 | V40 L | 5.5 | none | none | none | none | 6 | none |
 
-M rows and ≥50% thresholds are in `A_subset.md` and `tables.md`. The values are not perfectly monotone in version, which is seed noise. Coarse grid, 3 seeds, σ = 0: ML Kit decoded V30 and V35 L in 3/3 frames at every ppm from 3 to 6; V40 L decoded 3/3 at 3–5 ppm and 2/3 at 6.
+M rows and ≥50% thresholds were recorded in the uncommitted scratch artifacts `A_subset.md` and `tables.md`. The values are not perfectly monotone in version, which is seed noise. Coarse grid, 3 seeds, σ = 0: ML Kit decoded V30 and V35 L in 3/3 frames at every ppm from 3 to 6; V40 L decoded 3/3 at 3–5 ppm and 2/3 at 6.
 
 ### 4.4 Stress conditions (σ = 1, 3 seeds; minimum ppm for ≥2/3) [measured]
 
@@ -207,7 +209,7 @@ M rows and ≥50% thresholds are in `A_subset.md` and `tables.md`. The values ar
 | V30 L | 5 / 5 / 5 / 5 / 4 / 6 / 5 | 3 / 3 / 6 / none / 3 / 3 / 3 |
 | V40 L | none / 6 / 6 / 6 / 5 / 6 / 4 | 3 / 3 / none / none / 3 / 3 / 4 |
 
-Full rows are in `B_subset.md` (base uses 10 seeds and the ≥2/3 rule). Findings:
+Full rows were recorded in the uncommitted scratch artifact `B_subset.md` (base uses 10 seeds and the ≥2/3 rule). Findings:
 
 - For ML Kit, noise, 7–15° tilt, the simulated moiré, banding and glare each move the threshold by about half a step at most. **Blur is the dominant factor.**
 - zbar is the most blur-tolerant decoder here. But it failed almost all 7° and 15° perspective tilts above V15, and so failed every "combo" frame. That points to weak perspective handling in its QR reader.
@@ -231,7 +233,7 @@ Full rows are in `B_subset.md` (base uses 10 seeds and the ≥2/3 rule). Finding
 
 ### 4.6 Equal payload: L versus M [measured spans; interpolation is my inference]
 
-The version each level needs comes from `toQr` (`equal-payload.json`). The required span (ML Kit, ≥95%) comes from table 4.2. Where a payload falls between tested versions, I give the range between the neighbouring tested versions.
+The version each level needs comes from `toQr` (uncommitted scratch table `equal-payload.json`). The required span (ML Kit, ≥95%) comes from table 4.2. Where a payload falls between tested versions, I give the range between the neighbouring tested versions.
 
 | card bytes | L version | M version | span needed, σ = 0.5: L / M | span needed, σ = 1.0: L / M |
 |---|---|---|---|---|
@@ -318,9 +320,9 @@ The system scanner on the 1280×960 stream decoded codes up to V40 at 3.5–5 pp
 
 How the emulator resamples the image file into the camera frame is unknown, and these frames have none of a real camera's blur or noise. **Treat this as a check that the full system-scanner path handles V40 data, not as a density measurement.**
 
-## Files
+## Files (uncommitted local study artifacts)
 
-The scripts, tables and summaries are in `scan-density/` beside this file. The symbol data, per-image decoder outputs, sample frames, live-check captures and the test app are not in the repository.
+The experiment scripts, detailed tables, and raw summaries listed below were local scratch artifacts from the 2026-12-03 run (`scan-density/` beside this file) and are **not committed** to the repository:
 
 - **Generation and rendering:**
   - `symbols.ts`: symbol generation;

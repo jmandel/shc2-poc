@@ -4,7 +4,7 @@
 
 `cied-implant` is a hash-addressed, canonical WebAssembly codec conforming to CODEC-ABI v0.2. It accepts and emits a closed FHIR R4 `collection` `Bundle` under `{ "bundle": Shc2CiedImplantBundle, "shlink"?: ShlInput }` derived from HL7 US Core STU7 (`hl7.fhir.us.core#7.0.0`: `us-core-implantable-device`, `us-core-patient`, `us-core-organization`) and aligned with ISO/IEEE 11073-10101 (`MDC_IDC_*`) and SNOMED CT (`http://hl7.org/fhir/ValueSet/device-kind`), packing life-critical pacemaker, ICD, CRT-D, CRT-P, leadless pacemaker, S-ICD, and ILR wallet cards into a dense QR code with bit-for-bit idempotence (`shc_encode(shc_decode(wire)) === wire`).
 
-- **Input/output model:** [`model.d.ts`](./model.d.ts)
+- **Card-contents contract & JSON Schema:** [`model.d.ts`](./model.d.ts) · [`model.schema.json`](./model.schema.json)
 - **Closed FHIR R4 profiles:** [`profiles/`](./profiles/)
 - **Wire format (normative):** [`FORMAT.md`](./FORMAT.md)
 - **FHIR R4 mapping (normative):** [`MAPPING.md`](./MAPPING.md)

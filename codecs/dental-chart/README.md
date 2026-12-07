@@ -67,6 +67,6 @@ bash codecs/dental-chart/rust/build.sh
 # Run full audit, round-trip, canonicality, fuzz, and benchmark suite
 bun test codecs/dental-chart/
 
-# Run 5-stage HL7 FHIR Validator & tx.fhir.org profile conformance check
+# Run SUSHI + HL7 FHIR Validator & tx.fhir.org profile conformance check
 FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts dental-chart --compile --tx online
 ```

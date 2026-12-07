@@ -6,7 +6,7 @@ This document specifies the closed FHIR R4 `collection` `Bundle` and canonical c
 
 ## 1. Envelope Contract
 
-`genetic-pedigree` operates under **Full FHIR Lockdown**:
+`genetic-pedigree` accepts and emits closed FHIR R4 card contents (`{ bundle, shlink? }`):
 
 - **Input (`shc_encode`):** accepts ONLY the canonical CODEC-ABI v0.2 card-contents envelope `{"bundle":<Shc2GeneticPedigreeBundle>}` or `{"bundle":<Shc2GeneticPedigreeBundle>,"shlink":<ShlInput>}`. Bare `Bundle` objects, empty `{}`, link-only `{"shlink":...}`, unknown keys, and duplicate keys are strictly rejected.
 - **Output (`shc_decode`):** ALWAYS emits minified UTF-8 JSON with fixed key order and zero floating-point formatting:
@@ -111,3 +111,7 @@ Let `hasPrac` = `1` if `Practitioner` is present else `0`, `hasOrg` = `1` if `Or
 | Pedigree Variant Status | `https://lab.smarthealth.cards/CodeSystem/pedigree-variant-status` | `obligate-carrier`, `negative-tested`, `carrier` |
 | Pedigree Extensions | `https://lab.smarthealth.cards/StructureDefinition/pedigree-*` | 20 FSH-defined extensions for graph edges, age/death, identity, and familial variants |
 | Closed Profiles | `https://lab.smarthealth.cards/StructureDefinition/shc2-genetic-pedigree-*` | Closed Bundle & resource profiles compiled in `profiles/` |
+
+## 4. Derived-Artifact Provenance
+
+`genetic-pedigree` emits **primary proband and pedigree entries only** — it computes no derived hereditary risk scores, carrier probabilities, or summary observations. Each relative's `FamilyMemberHistory.note[]` strings are deterministic human-readable renderings mirroring that member's recorded `pedigree-genetic-variant` extensions.

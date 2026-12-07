@@ -157,7 +157,7 @@ function sizePlot(rows: PersonaRow[], v22: number, v40: number): string {
     `<i class="m card" style="left:${x(r.cardBytes)}%" title="${r.name}: card, ${num.format(r.cardBytes)} bytes"></i>`;
   const sorted = [...rows].sort((a, b) => a.cardBytes - b.cardBytes);
   return `<figure class="plot" aria-labelledby="plot-cap">
-<figcaption id="plot-cap">Bytes for each record, on a logarithmic scale: the card, DEFLATE of the FHIR JSON, and the FHIR JSON itself. The shaded band is what one QR code holds with this site's link in front; the lines mark Version 22 (${num.format(v22)} bytes) and Version 40 (${num.format(v40)} bytes). The table below has every value.</figcaption>
+<figcaption id="plot-cap">Bytes for each record, on a logarithmic scale: the card, DEFLATE of the FHIR JSON, and the FHIR JSON itself. The shaded band is what one QR code holds with the viewer URL prefix; the lines mark Version 22 (${num.format(v22)} bytes) and Version 40 (${num.format(v40)} bytes). The table below has every value.</figcaption>
 <p class="legend" aria-hidden="true"><span><i class="m card"></i>Card</span><span><i class="m deflate"></i>DEFLATE of the FHIR JSON</span><span><i class="m fhir"></i>FHIR JSON</span><span><i class="sw"></i>Fits one QR code</span></p>
 <div class="plot-rows" aria-hidden="true">
 <div class="prow head"><span class="pl"></span><div class="ptrack axis">${axis}</div></div>
@@ -185,7 +185,7 @@ export function resultsSection(rows: PersonaRow[], root: string): string {
   return `<section id="results">
 <h2>${words(rows.length)} ${TERMS.samples}, measured</h2>
 <div class="prose">
-<p>Each record below was encoded by the codec, decoded back, and checked byte for byte against a FHIR Bundle built independently from the same data. QR versions are for the full text, this site's link and the digits, at error correction level L (the level SMART Health Cards 1.x uses) and M. SMART Health Cards 1.x treats Version 22 (${num.format(v22)} bytes in this form) as the practical limit; Version 40, the largest QR code, holds ${num.format(v40)} bytes.</p>
+<p>Each record below was encoded by the codec, decoded back, and checked byte for byte against a FHIR Bundle built independently from the same data. QR versions are for the full text (viewer URL prefix plus digits) at error correction level L (the level SMART Health Cards 1.x uses) and M. SMART Health Cards 1.x treats Version 22 (${num.format(v22)} bytes in this form) as the practical limit; Version 40, the largest QR code, holds ${num.format(v40)} bytes.</p>
 <p>${overV22.length ? `${overV22.length} of the ${rows.length} records need more than Version 22 at level L: ${overV22.map((r) => `${esc(r.name)} (Version ${r.qrL})`).join(", ")}.` : `Every record fits within Version 22 at level L.`} The ${["no", "one", "two", "three", "four"][rows.filter((r) => r.outOfVocabulary).length] ?? rows.filter((r) => r.outOfVocabulary).length} records marked “own vocabulary” keep most of their data in an app's own codes and scales, which a card can carry but must spell out once. DEFLATE, the usual general-purpose compression, fits ${deflateFits.length ? listJoin(deflateFits.map((r) => `${esc(r.name)} (Version ${r.deflateQr})`)) : "none of them"} into a QR code${deflateFits.length ? " and none of the others" : ""}.</p>
 </div>
 ${sizePlot(rows, v22, v40)}
@@ -196,7 +196,7 @@ ${sizePlot(rows, v22, v40)}
 <tbody>${tableRows}</tbody>
 </table>
 </div>
-<p class="note prose">DEFLATE here is raw DEFLATE (no zlib header) at zlib's highest level, 9, computed when this site is built, on the minified FHIR JSON, and written into the QR code the same way as a card. The <a href="${root}codecs/cycle-log/lab/">${PAGE_NAMES.lab.toLowerCase()}</a> and browser benchmarks use the browser's <code>CompressionStream</code>, which takes no level and gives zlib's default, 6: ${deflateRange(rows)} more bytes for these records (${esc(hero.name)}: ${num.format(hero.deflateDefaultBytes)} against ${num.format(hero.deflateBytes)}). Card bytes include the 33-byte hash-addressed codec reference (<code>0x00 || sha256</code>) and the ${CHECK_BYTES}-byte check. Version 25 holds ${num.format(v25)} bytes and Version 30 holds ${num.format(v30)} in this form.</p>
+<p class="note prose">DEFLATE here is raw DEFLATE (no zlib header) at zlib's highest level, 9, measured at build time on the minified FHIR JSON and written into the QR code the same way as a card. The <a href="${root}codecs/cycle-log/lab/">${PAGE_NAMES.lab.toLowerCase()}</a> and browser benchmarks use the browser's <code>CompressionStream</code>, which takes no level and gives zlib's default, 6: ${deflateRange(rows)} more bytes for these records (${esc(hero.name)}: ${num.format(hero.deflateDefaultBytes)} against ${num.format(hero.deflateBytes)}). Card bytes include the 33-byte hash-addressed codec reference (<code>0x00 || sha256</code>) and the ${CHECK_BYTES}-byte check. Version 25 holds ${num.format(v25)} bytes and Version 30 holds ${num.format(v30)} in this form.</p>
 </section>`;
 }
 
@@ -758,7 +758,7 @@ ${tiles.map((t) => renderShowcaseTile(t, sharedScale)).join("\n")}
 <span class="trust-delta mono">+${num.format(es384Overhead)} B</span>
 </div>
 <p class="trust-badge-row"><span class="treat treat-caut">Air-gapped QR · Classical transitional</span></p>
-<p>Carries a ${ES384_SIG_BYTES}-byte raw ECDSA P-384 (<code>alg_id = 4</code>) signature verified offline via native WebCrypto. Explicitly marked <b>classical transitional</b> (not quantum-resistant) — proving live <code>alg_id</code> agility until compact NIST post-quantum schemes (<code>alg_id 5+</code>) slot into the same QR envelope.</p>
+<p>Carries a ${ES384_SIG_BYTES}-byte raw ECDSA P-384 (<code>alg_id = 4</code>) signature verified offline via native WebCrypto. Explicitly marked <b>classical transitional</b> (not quantum-resistant), proving live <code>alg_id</code> agility while awaiting compact post-quantum QR signatures.</p>
 <p class="trust-foot mono"><a href="${esc(es384ViewHref)}">42-dose vaccines: ${num.format(es384UnsignedBytes)} B → ${num.format(es384SignedBytes)} B (${esc(qrVersionText(es384QrL, "L"))}) →</a></p>
 </article>
 <article class="trust-card">
@@ -820,7 +820,7 @@ ${tiles.map((t) => renderShowcaseTile(t, sharedScale)).join("\n")}
 </article>
 <article class="door-card">
 <h3>Normative Specs &amp; Evidence</h3>
-<p>Nine Version 0.2 protocol specifications, executable test vectors, codec wire formats, cross-codec benchmarks, and MIT-licensed source on <a href="${REPO}">GitHub</a>.</p>
+<p>Nine normative protocol specifications, executable test vectors, codec wire formats, cross-codec benchmarks, and MIT-licensed source on <a href="${REPO}">GitHub</a>.</p>
 <p class="actions"><a class="button small primary" href="spec/">Specifications</a> <a class="button small" href="evidence/">Evidence</a></p>
 </article>
 </div>

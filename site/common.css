@@ -761,22 +761,6 @@ table.concepts td:first-child code { white-space: nowrap; overflow-wrap: normal;
   .share .share-link-meta { margin-left: 0; flex-basis: 100%; padding-left: 0.9rem; }
 }
 
-/* ---------- the input model page (site/model-page.ts) ---------- */
-ul.downloads { list-style: none; padding: 0; margin: var(--space-4) 0; display: grid; gap: var(--space-2); }
-ul.downloads li { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: center; margin: 0; }
-pre.ts { max-height: 40rem; }
-pre.ts .c { color: #5B6675; }
-pre.ts .k { color: #094D80; font-weight: 600; }
-pre.ts .s { color: #0A6150; }
-table.fields { font-size: var(--fs-sm); min-width: 34rem; }
-table.fields th[scope="row"] { white-space: nowrap; }
-table.fields td:nth-child(2) { min-width: 9rem; }
-.req { font-size: var(--fs-xs); font-weight: 600; color: var(--fg-2); }
-.bounds { display: block; font-size: var(--fs-xs); color: var(--fg-2); }
-details.enumdef > summary code { font-weight: 650; }
-ul.downloads .button { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
-ul.downloads .note { overflow-wrap: anywhere; min-width: 0; }
-
 /* visually hidden, still read by screen readers */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 

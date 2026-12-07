@@ -49,6 +49,7 @@ export interface EvidencePageOptions {
   codeSystemConceptCount: number;
   profileCount: number;
   valueSetCount: number;
+  profileSuiteCount?: number;
   fontFiles: number;
   fontBytes: number;
 }
@@ -364,7 +365,7 @@ const RESEARCH_SUMMARIES: Record<string, { highlights: string[] }> = {
   },
   "adversarial-histories-prompt.md": {
     highlights: [
-      "Structured methodology for generating plausible and adversarial longitudinal health-tracking histories to stress-test input-model expressiveness and entropy-coding predictions.",
+      "Structured methodology for generating plausible and adversarial longitudinal health-tracking histories to stress-test clinical expressiveness and entropy-coding predictions.",
       "Targets life-stage diversity, irregular logging bursts, custom vocabularies, timezone shifts, and high-entropy worst cases.",
     ],
   },
@@ -385,6 +386,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
     codeSystemConceptCount,
     profileCount,
     valueSetCount,
+    profileSuiteCount = 14,
     fontFiles,
     fontBytes,
   } = opts;
@@ -638,7 +640,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
     hybridQrBytes: hybridIpsCard.cardBytes,
     hybridQrL: hybridIpsCard.qrL,
     hybridJweBytes: hybridIpsJwe?.content.length ?? 0,
-    hybridRemoteTitle: hybridIpsTarget?.title ?? "Full Longitudinal EHR IPS",
+    hybridRemoteTitle: (hybridIpsTarget?.title ?? "Full Longitudinal EHR IPS").replace(/\bV(\d+)-([LMQH])\b/g, "Version $1-$2"),
   };
 
   /* ---- Section 5: Full Per-Codec Summary & Per-Codec Sample Disclosures ---- */
@@ -680,8 +682,9 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
       const rowsHtml = samples
         .map((s) => {
           const defBytes = "deflateBytes" in s ? s.deflateBytes : s.rawDeflateBytes;
-          const cleanTitle =
+          const rawTitle =
             "title" in s && s.title ? (name === "cycle-log" ? sampleTitle(s.title) : s.title) : "";
+          const cleanTitle = rawTitle.replace(/\bV(\d+)-([LMQH])\b/g, "Version $1-$2");
           const ratio = Math.round(s.fhirBytes / s.cardBytes);
           const fgBaselineCells = isGeneric
             ? ""
@@ -743,7 +746,7 @@ ${bullets}
   /* ---- Machine-Readable Artifacts & Generated Sitemap ---- */
   const artifacts: { label: string; href: string; note: string }[] = [
     { label: "llms.txt", href: "../llms.txt", note: "Concise coding-agent integration guide generated from spec & codec.json" },
-    { label: "llms-full.txt", href: "../llms-full.txt", note: "Full bundled specifications, explanations, and per-codec model.d.ts" },
+    { label: "llms-full.txt", href: "../llms-full.txt", note: "Full bundled protocol specifications, authoring guides, explanations, and cycle-log model.d.ts" },
     { label: "registry.json", href: "../registry.json", note: `Pinned codec registry (${published.length} registered baseline codec)` },
     ...published.map((c) => ({
       label: c.module,
@@ -781,9 +784,14 @@ ${bullets}
       note: `cycle-log FHIR CodeSystem (${codeSystemConceptCount} concepts)`,
     },
     {
-      label: "codecs/cycle-log/profiles/index.json",
-      href: "../codecs/cycle-log/profiles/index.json",
-      note: `${profileCount} StructureDefinitions & ${valueSetCount} ValueSets`,
+      label: "codecs/cycle-log/profiles/profiles.json",
+      href: "../codecs/cycle-log/profiles/profiles.json",
+      note: `cycle-log FSH closed profiles (${profileCount} StructureDefinitions & ${valueSetCount} ValueSets)`,
+    },
+    {
+      label: "profiles/",
+      href: "../profiles/",
+      note: `All ${profileSuiteCount} closed FHIR R4 profile suites (StructureDefinitions, ValueSets & FSH sources)`,
     },
     { label: "lib/shc2.js", href: "../lib/shc2.js", note: "Browser / Node / Bun helper ES module" },
   ];
@@ -878,7 +886,7 @@ ${renderCompressionSvg(flagshipRows, cap22, cap40, allCodecNames.length)}
 
 <section id="auth-budget">
 <h2>Post-quantum &amp; algorithm-agile auth byte budget</h2>
-<p class="prose">Authentication is an optional outer wrapper introduced by the 2-byte sentinel <code>0x80 0x00</code>. Because post-quantum signatures (FIPS 204 <code>ML-DSA-65</code>, ${num.format(authBudget.signedSigBytes)} B) exceed a single QR code, SHC2 supports post-quantum QR hash lists (<code>+41 B</code>), preview-bound linked records, classical transitional inline <code>ES384</code> QR signatures (<code>alg_id = 4</code>, <code>+${num.format(authBudget.es384Overhead)} B</code>), and inline <code>ML-DSA-65</code> signatures on links and files.</p>
+<p class="prose">Authentication is an optional outer wrapper introduced by the 2-byte sentinel <code>0x80 0x00</code>. Because post-quantum signatures (FIPS 204 <code>ML-DSA-65</code>, ${num.format(authBudget.signedSigBytes)} B) exceed a single QR code, SHC2 supports post-quantum QR hash lists (<code>+${authBudget.hashListedOverhead} B</code>), preview-bound linked records, classical transitional inline <code>ES384</code> QR signatures (<code>alg_id = 4</code>, <code>+${num.format(authBudget.es384Overhead)} B</code>), and inline <code>ML-DSA-65</code> signatures on links and files.</p>
 
 <figure class="ev-chart">
 <figcaption>Measured wire bytes from the live demo issuer (<code>${esc(demo.issuer)}</code>) comparing unsigned, post-quantum hash-listed, summary-with-linked-record, classical transitional inline <code>ES384</code> QR, and post-quantum inline <code>ML-DSA-65</code> signed cards on one linear byte scale.</figcaption>
@@ -927,7 +935,7 @@ ${renderAuthBudgetSvg(authBudget, cap22, cap40)}
 <td data-label="Measured demo card">${esc(authBudget.hybridRemoteTitle)}</td>
 <td class="n" data-label="Total bytes">${num.format(authBudget.hybridQrBytes)} B QR → ${fmtBytesCompact(authBudget.hybridJweBytes)} JWE</td>
 <td data-label="QR / carrier">${authBudget.hybridQrL ? esc(qrVersionText(authBudget.hybridQrL, "L")) : "—"} offline QR + encrypted <code>application/shc2</code></td>
-<td data-label="Trust &amp; revocation">Immediate offline clinical summary; fetched 104 KB (100-resource) EHR record is cryptographically bound to the QR's exact bytes.</td>
+<td data-label="Trust &amp; revocation">Immediate offline clinical summary; fetched ${esc(authBudget.hybridRemoteTitle)} record is cryptographically bound to the QR's exact bytes.</td>
 </tr>
 </tbody>
 </table>

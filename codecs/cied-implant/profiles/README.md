@@ -27,6 +27,6 @@ bun test codecs/cied-implant/profiles/profiles.test.ts
 # Recompile FSH with SUSHI (requires 0 errors, 0 warnings)
 cd codecs/cied-implant/profiles && sushi .
 
-# Full 5-stage validation (offline + online terminology against tx.fhir.org & hl7.fhir.us.core#7.0.0)
+# SUSHI + HL7 FHIR Validator conformance check (offline + online terminology against tx.fhir.org & hl7.fhir.us.core#7.0.0)
 FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts cied-implant --compile --tx online
 ```

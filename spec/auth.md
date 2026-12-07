@@ -1,12 +1,12 @@
 # Issuer Authentication, Keys, and `VERIFY-ABI v0.1`
 
-Standing: Normative · Version 0.2
+Standing: Normative
 
 This specification defines issuer authentication for cards: post-quantum hash-listed cards (`ML-DSA-65`), signed cards (`ML-DSA-65` post-quantum default and `ES384` classical transitional inline-QR option), algorithm agility, mixed issuer JWKS (`kty: "AKP"` per RFC 9964 and `kty: "EC"` per RFC 7517), and the policy-pinned `VERIFY-ABI v0.1` WebAssembly verifier fallback. Reference implementation: [`src/card.ts`](../src/card.ts), [`src/auth.ts`](../src/auth.ts), and [`verify/verifier.ts`](../verify/verifier.ts).
 
 ## 1. Orthogonality to codecs
 
-Every authentication wrapper operates on the exact `card_body` (`codec_ref || codec_input`, excluding the trailing 2-byte check). Codecs never see signatures, salts, issuer domains, or keys. Authentication checks ALWAYS run **before** any codec WebAssembly module executes ([`spec/reader.md`](reader.md#1-fixed-check-order-d1)).
+Every authentication wrapper operates on the exact `card_body` (`codec_ref || codec_input`, excluding the trailing 2-byte check). Codecs never see signatures, salts, issuer domains, or keys. Authentication checks ALWAYS run **before** any codec WebAssembly module executes ([`spec/reader.md`](reader.md#1-fixed-check-order)).
 
 ## 2. Hash-listed cards (`0x80 0x00 0x01`)
 
@@ -47,7 +47,7 @@ https://<iss>/.well-known/shc2-hashes/<prefix>.json
 ```
 
 - The **default prefix length is 4 lowercase hexadecimal characters** (16 bits = 65,536 buckets, `DEFAULT_HASH_BUCKET_PREFIX_LEN = 4`).
-- Issuers with smaller active card populations MAY choose a shorter prefix (such as 2 hexadecimal characters = 256 buckets) to widen the per-bucket anonymity set ([`docs/security.md`](../docs/security.md#4-hash-list-anonymity-sets)). Readers query the 4-hex URL first and MAY fall back to a 2-hex URL on HTTP `404`.
+- Issuers with smaller active card populations MAY choose a shorter prefix (such as 2 hexadecimal characters = 256 buckets) to widen the per-bucket anonymity set ([`docs/security.md`](../docs/security.md#4-hash-list-anonymity-sets-honest-analysis)). Readers query the 4-hex URL first and MAY fall back to a 2-hex URL on HTTP `404`.
 
 ### 2.4 Signed bucket file format
 
@@ -63,7 +63,7 @@ Each bucket file is a UTF-8 JSON object `{ "jws": "<compact-jws>" }` (readers al
 }
 ```
 
-- **`alg` and `allowedBucketAlgs` policy:** Readers enforce a configurable `allowedBucketAlgs` policy defaulting to post-quantum-only `["ML-DSA-65"]` and extensible to future post-quantum JWS algorithms (such as `"ML-DSA-87"` or `"SLH-DSA-*"`). Hash-listed buckets are server-hosted and remain strictly post-quantum (`ES384` and other classical algorithms MUST NOT be accepted for hash-list bucket JWSs). If a bucket JWS carries an unknown or policy-disallowed `alg`, verification MUST return `status: "unsupported-alg"` (caution state per D2) — **not** loud forgery (`bad-list-sig`).
+- **`alg` and `allowedBucketAlgs` policy:** Readers enforce a configurable `allowedBucketAlgs` policy defaulting to post-quantum-only `["ML-DSA-65"]` and extensible to future post-quantum JWS algorithms (such as `"ML-DSA-87"` or `"SLH-DSA-*"`). Hash-listed buckets are server-hosted and remain strictly post-quantum (`ES384` and other classical algorithms MUST NOT be accepted for hash-list bucket JWSs). If a bucket JWS carries an unknown or policy-disallowed `alg`, verification MUST stop and return `status: "unsupported-alg"` (caution state; see [`spec/reader.md`](reader.md#2-trust-states-and-label-wording)) — **not** loud forgery (`bad-list-sig`).
 - `typ` MUST be `"shc2-hash-bucket+jwt"` (`HASH_BUCKET_JWS_TYP`). Missing or mismatched `typ` MUST fail verification (`bad-list-sig`).
 - `kid` selects the signing key from `<iss>/.well-known/jwks.json` among eligible signing keys (ignoring JWKs where `use` is present and `!== "sig"`, or where `key_ops` is present and does not contain `"verify"`). If `kid` is omitted, it is accepted only when the JWKS contains exactly one eligible `AKP` key matching `alg`.
 
@@ -83,7 +83,7 @@ Each bucket file is a UTF-8 JSON object `{ "jws": "<compact-jws>" }` (readers al
 1. Compute `digest_hex = hex(SHA-256("shc2-hash-v1\0" || salt || card_body))`.
 2. If the caller supplies a pre-fetched or pinned JWKS along with `jwksIssuer`, verify `jwksIssuer` matches the card's `iss` (normalized); reject on mismatch.
 3. Fetch `https://<iss>/.well-known/shc2-hashes/<prefix>.json` and `https://<iss>/.well-known/jwks.json` (unless supplied). Network failures or non-404 HTTP errors yield `unreachable`; HTTP `404` yields `not-listed`.
-4. Parse the compact JWS protected header and check `alg` against the reader's `allowedBucketAlgs` policy (default `["ML-DSA-65"]`). If `alg` is unknown or not in `allowedBucketAlgs`, verification MUST stop and return `status: "unsupported-alg"` (caution state per D2, NOT `bad-list-sig`). Otherwise verify `typ === "shc2-hash-bucket+jwt"` and the post-quantum JWS signature over `ASCII(header_b64u + "." + payload_b64u)` using the matched eligible `AKP` public key.
+4. Parse the compact JWS protected header and enforce the `allowedBucketAlgs` policy (Section 2.4). Then verify `typ === "shc2-hash-bucket+jwt"` and the post-quantum JWS signature over `ASCII(header_b64u + "." + payload_b64u)` using the matched eligible `AKP` public key.
 5. Validate required claims (`iss`, `prefix`, `iat`, `hashes`), `iss` match, `prefix` match, and optional `exp`. Failure of `typ`, signature verification, or claim validation yields `bad-list-sig`.
 6. **Revocation check (takes precedence over `hashes`):** If `digest_hex` appears in `payload.revoked`, verification MUST fail with status `revoked` even if `digest_hex` also appears in `hashes`.
 7. **Membership check:** If `digest_hex` is not present in `payload.hashes`, verification MUST fail with status `not-listed`. Otherwise, verification succeeds (`ok`).
@@ -111,6 +111,7 @@ A signed card carries an inline issuer signature and an optional cryptographic b
 
 | `alg_id` | Constant (`AUTH_ALG`) | Algorithm | Signature size | Public key size | Status |
 |---:|---|---|---:|---:|---|
+| `0` | — | Unassigned | — | — | Reserved |
 | `1` | `ML_DSA_65` | FIPS 204 `ML-DSA-65` (`ctx = ""`) | `3,309 B` | `1,952 B` | Active default (post-quantum) |
 | `2` | `ES256` | ECDSA P-256 / SHA-256 | `64 B` | `65 B` | Reserved |
 | `3` | `ED25519` | Ed25519 | `64 B` | `32 B` | Reserved |
@@ -124,7 +125,7 @@ The 1-byte `alg_id` and variable-length `sig_len` provide wire-level algorithm a
 - **Reader algorithm policies (`allowedAlgs` & `allowedLinkedAlgs`):**
   - For QR-sized / standalone inline signed cards, verifiers accept `[1, 4]` (`[AUTH_ALG.ML_DSA_65, AUTH_ALG.ES384]`) by default; strict post-quantum-only readers MAY restrict `allowedAlgs` to `[AUTH_ALG.ML_DSA_65]`.
   - For **linked `application/shc2` records** (which have no QR size constraint), readers SHOULD default to a post-quantum-only policy (`allowedLinkedAlgs: [AUTH_ALG.ML_DSA_65]`).
-  - Any signed card whose `alg_id` is unknown or excluded by the applicable policy MUST return `status: "unsupported-alg"` (caution state per D2).
+  - Any signed card whose `alg_id` is unknown or excluded by the applicable policy MUST return `status: "unsupported-alg"` (caution state; see [`spec/reader.md`](reader.md#2-trust-states-and-label-wording)).
 
 ### 3.3 Key reference (`key_ref`), key filtering & multi-candidate lookup
 
@@ -152,7 +153,7 @@ The 1-byte `alg_id` and variable-length `sig_len` provide wire-level algorithm a
      - `ES384`: the deterministic 97-byte uncompressed SEC1 point `0x04 || x(48 B) || y(48 B)` (`ecPubKeyBytesFromJwk`, requiring both `x` and `y` to decode to exactly 48 bytes).
    - **Strict matching rule:** When matching a `key-hint` reference against a local/supplied JWKS, a verifier MUST match ONLY against `keyHint8(raw_public_key_bytes)` and MUST NOT match against `jwk.kid`.
 
-3. **`0x02..0xFF`:** Reserved; MUST be refused outright during envelope parsing (D3).
+3. **`0x02..0xFF`:** Reserved; MUST be refused outright during envelope parsing.
 
 **Multi-candidate lookup:** Because `kid_prefix` and `hint` are 8-byte (64-bit) identifiers, multiple eligible signing JWKs in a JWKS can theoretically share the same 8-byte prefix or hint. Verifiers MUST collect all matching eligible candidates (up to a bounded limit, e.g., 4 candidates) and attempt cryptographic verification against each candidate in order, succeeding on the first valid verification and returning `bad-sig` only if every matching candidate fails.
 
@@ -160,7 +161,7 @@ The 1-byte `alg_id` and variable-length `sig_len` provide wire-level algorithm a
 
 - **`0x00` (`BIND_NONE`, 1 byte total):** Standalone signed card.
 - **`0x01` (`BIND_TO_CARD`, 33 bytes total):** `0x01 || bound_card_sha256(32 B)`, where `bound_card_sha256 = SHA-256(bound_card_body)` commits the signature to the exact `card_body` of the card that linked to it ([`spec/linked-records.md`](linked-records.md#4-card-binding-binds_sha256)).
-- **`0x02..0xFF`:** Reserved; MUST be refused outright during envelope parsing (D3).
+- **`0x02..0xFF`:** Reserved; MUST be refused outright during envelope parsing.
 
 ### 3.5 Domain-separated signing input
 
@@ -268,7 +269,7 @@ Because `0x80 0x00 0x02` carries an explicit 1-byte `alg_id` and canonical ULEB1
 
 ### 6.2 Hash-list wrapper v2 (`0x80 0x00 0x03`)
 
-If the salted card digest for hash-listed cards ever needs to migrate off SHA-256 (for example, to `SHA-384` or `SHA3-256`), Protocol vNext assigns wrapper tag `0x80 0x00 0x03` with domain separator `"shc2-hash-v2\0"`, keeping `0x80 0x00 0x01` (`"shc2-hash-v1\0"`) immutable. Issuers can dual-publish v1 and v2 hash buckets during transition, and readers dispatch unambiguously on the 1-byte wrapper tag.
+If the salted card digest for hash-listed cards ever needs to migrate off SHA-256 (for example, to `SHA-384` or `SHA3-256`), a future protocol revision assigns wrapper tag `0x80 0x00 0x03` with domain separator `"shc2-hash-v2\0"`, keeping `0x80 0x00 0x01` (`"shc2-hash-v1\0"`) immutable. Issuers can dual-publish v1 and v2 hash buckets during transition, and readers dispatch unambiguously on the 1-byte wrapper tag.
 
 ### 6.3 Host-local `VERIFY-ABI` verifier policy table
 

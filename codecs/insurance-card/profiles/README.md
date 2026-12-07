@@ -22,7 +22,7 @@ Zero custom extensions are defined or permitted anywhere in the Bundle: only off
   ```bash
   bun test codecs/insurance-card/profiles/profiles.test.ts
   ```
-- Full 5-stage SUSHI + HL7 FHIR Validator check (offline & online `tx.fhir.org`):
+- SUSHI + HL7 FHIR Validator conformance check (offline & online `tx.fhir.org`):
   ```bash
   FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts insurance-card --compile --tx online
   ```

@@ -31,6 +31,6 @@ Local CodeSystems & ValueSets: `CodeSystem/growth-chart` (`mid-parental-height`)
 # Fast CI conformance suite (no Java/SUSHI required)
 bun test codecs/growth-chart/profiles/profiles.test.ts
 
-# Full 5-stage SUSHI + HL7 FHIR Validator >= 7.0 verification (offline or online tx.fhir.org)
+# SUSHI + HL7 FHIR Validator conformance check (offline or online tx.fhir.org)
 FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts growth-chart --compile --tx online
 ```

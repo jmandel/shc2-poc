@@ -1,10 +1,10 @@
 /**
  * build-page.ts — builds the /build/ hub and all 4 task-shaped role guides:
  *   /build/               Hub introducing the 4 role guides
- *   /build/read/          Reader guide (parse, D1–D3 check order, Worker sandbox, linked records, trust UI)
+ *   /build/read/          Reader guide (parse, check-then-show order, Worker sandbox, linked records, trust UI)
  *   /build/make/          App developer guide (+ runnable /build/make/example/)
  *   /build/issue/         Issuer guide (AKP JWKS, 4-hex hash lists, signed cards, application/shc2, revocation)
- *   /build/codec/         Codec author guide (shc2-codec-kit, strpool, shc_info(), auditWasm, vectors, codec.json)
+ *   /build/codec/         Codec author roadmap linking the 3 authoring playbooks and closed-profile suites
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -154,7 +154,7 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
 <div class="card-grid card-grid-2">
 <article class="card-tile">
 <h3><a href="read/">Read a card</a> <span class="tag">Reader</span></h3>
-<p>Parse QR text or link text, verify the 2-byte check and authentication wrapper before decode (D1), run codecs in a Web Worker sandbox, resolve linked records, and render D2 trust states.</p>
+<p>Parse QR text or link text, verify the 2-byte check and authentication wrapper before decode, run codecs in a Web Worker sandbox, resolve linked records, and render honest trust states.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="read/">Reader guide</a></p>
 </article>
 <article class="card-tile">
@@ -194,26 +194,26 @@ export async function buildPages(opts?: { codecCount?: number }): Promise<BuildP
   /* ---- /build/read/ ---- */
   const readBody = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">Build</a></li><li aria-current="page">Read a card</li></ol></nav>
 <div class="pagehead">
-<p class="eyebrow">Guide · Reader (C1–C3, C7–C9)</p>
+<p class="eyebrow">Guide · Reader</p>
 <h1>Read a card</h1>
-<p class="lede">How a reader parses QR text or link text, checks integrity and authentication before running WebAssembly, executes codecs inside a sandboxed Worker, resolves linked records, and shows the exact D2 trust state.</p>
+<p class="lede">How a reader parses QR text or link text, checks integrity and authentication before running WebAssembly, executes codecs inside a sandboxed Worker, resolves linked records, and displays the exact reader trust state.</p>
 </div>
 
 <section id="check-order">
-<h2>1. Follow the fixed check order (D1)</h2>
+<h2>1. Follow the fixed check-then-show order</h2>
 <ol class="dense prose">
 <li><b>Transport decode:</b> extract text after <code>${SCHEME}</code> and convert numeric digits or <code>${SCHEME}b/</code> base64url to raw bytes (<a href="../../spec/transport/"><code>spec/transport.md</code></a>). Refuse invalid text outright.</li>
-<li><b>Integrity check &amp; wrapper parse:</b> verify the trailing 2-byte SHA-256 check, dispatch the optional <code>0x80 0x00</code> authentication wrapper, and parse the inner card body (<a href="../../spec/card/"><code>spec/card.md</code></a>). Refuse damaged cards and reserved tags outright (D3).</li>
+<li><b>Integrity check &amp; wrapper parse:</b> verify the trailing 2-byte SHA-256 check, dispatch the optional <code>0x80 0x00</code> authentication wrapper, and parse the inner card body (<a href="../../spec/card/"><code>spec/card.md</code></a>). Refuse damaged cards and reserved tags outright.</li>
 <li><b>Authenticate before running any codec:</b>
   <ul>
   <li><b>Unsigned:</b> record neutral unsigned state.</li>
   <li><b>Hash-listed (<code>0x80 0x00 0x01</code>):</b> compute salted hash, fetch 4-hex bucket (<code>/.well-known/shc2-hashes/&lt;4-hex&gt;.json</code>) and issuer JWKS, verify <code>ML-DSA-65</code> signature, required claims, expiry, revocation, and membership (<a href="../../spec/auth/"><code>spec/auth.md</code></a>).</li>
-  <li><b>Signed (<code>0x80 0x00 0x02</code>):</b> enforce your reader's <code>allowedAlgs</code> policy (e.g., pass <code>allowedAlgs: [AUTH_ALG.ML_DSA_65]</code> for post-quantum-only readers; disallowed algorithms yield status <code>unsupported-alg</code> and D2 caution state #7), resolve the matching key by strict <code>alg_id</code> and <code>key_ref</code> kind, verify either <code>ML-DSA-65</code> (<code>alg_id = 1</code>, post-quantum, via WebCrypto or policy-pinned <code>verify/ml-dsa-65.wasm</code>) or <code>ES384</code> (<code>alg_id = 4</code>, classical transitional offline QR, 96 B raw <code>r || s</code> via native WebCrypto), and — for linked records — require <code>bind_kind === 0x01</code> matching <code>SHA-256(scanned_card_body)</code>.</li>
+  <li><b>Signed (<code>0x80 0x00 0x02</code>):</b> enforce your reader's <code>allowedAlgs</code> policy (e.g., pass <code>allowedAlgs: [AUTH_ALG.ML_DSA_65]</code> for post-quantum-only readers; disallowed algorithms yield status <code>unsupported-alg</code> and caution state #7), resolve the matching key by strict <code>alg_id</code> and <code>key_ref</code> kind, verify either <code>ML-DSA-65</code> (<code>alg_id = 1</code>, post-quantum, via WebCrypto or policy-pinned <code>verify/ml-dsa-65.wasm</code>) or <code>ES384</code> (<code>alg_id = 4</code>, classical transitional offline QR, 96 B raw <code>r || s</code> via native WebCrypto), and — for linked records — require <code>bind_kind === 0x01</code> matching <code>SHA-256(scanned_card_body)</code>.</li>
   </ul>
 </li>
 <li><b>Pin check &amp; static audit:</b> fetch registered codec (verifying mandatory <code>registry.json</code> <code>sha256</code> pin) or hash-addressed codec (verifying exact 32-byte <code>sha256</code>), then run <code>auditWasm</code> (<a href="../../spec/registry/"><code>spec/registry.md</code></a>, <a href="../../spec/codec-abi/"><code>spec/codec-abi.md</code></a>).</li>
 <li><b>Sandboxed execution:</b> run the codec in a fresh isolated Web Worker (<code>src/worker-host.ts</code>) with host policy limits (recommended mobile web defaults: 16 MiB module, 4 KiB QR input / 16 MiB linked input, 64 MiB / 1,024 pages memory, 32 MiB output, 2,000 ms timeout).</li>
-<li><b>Show with exact D2 trust wording:</b> never hide a failed auth check behind a generic error, never use the word "verified" unless every applicable check passed, and clearly label derived clinical outputs and <code>SUBSETTED</code> bundles (<a href="../../spec/reader/"><code>spec/reader.md</code></a>).</li>
+<li><b>Show with exact trust wording:</b> never hide a failed auth check behind a generic error, never use the word "verified" unless every applicable check passed, and clearly label derived clinical outputs and <code>SUBSETTED</code> bundles (<a href="../../spec/reader/"><code>spec/reader.md</code></a>).</li>
 </ol>
 </section>
 
@@ -248,7 +248,7 @@ export async function readUnsignedCard(scannedText, fetchCodecWasm) {
 
   const read = page({
     title: "Read a card: SMART Health Cards Lab",
-    description: "Reader implementation guide: parse order, D1–D3 verification and refusals, Web Worker sandbox, linked records, and D2 trust UI.",
+    description: "Reader implementation guide: check-then-show parse order, verification and outright refusals, Web Worker sandbox, linked records, and trust UI.",
     current: "build",
     root: "../../",
     body: readBody,
@@ -258,7 +258,7 @@ export async function readUnsignedCard(scannedText, fetchCodecWasm) {
   /* ---- /build/make/ & /build/make/example/ ---- */
   const makeBody = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">Build</a></li><li aria-current="page">Make a card</li></ol></nav>
 <div class="pagehead">
-<p class="eyebrow">Guide · App developer (C1, C6, C10)</p>
+<p class="eyebrow">Guide · App developer</p>
 <h1>Make a card</h1>
 <p class="lede">What an app does to turn clinical data into a scannable QR card — either by packing any open FHIR Bundle with <code>fhir-generic</code> or by packing a closed FHIR R4 Bundle with a canonical domain codec inside the universal <code>{ bundle?, shlink? }</code> envelope.</p>
 <aside class="notice" aria-label="Universal FHIR Bundle codec">
@@ -274,10 +274,10 @@ export async function readUnsignedCard(scannedText, fetchCodecWasm) {
 <aside class="notice" aria-label="Ways to produce closed FHIR card contents">
 <p><b>Two ways to produce <code>{ bundle }</code> for a domain codec:</b> (a) <b>Construct the closed FHIR R4 <code>Bundle</code> directly</b> against <code>model.d.ts</code> and the codec's closed FSH <code>StructureDefinition</code>s (optional <code>codec-derived</code> summaries may be omitted or supplied for mathematical verification inside WASM); or (b) call a reference IG-aware <code>fromBundle(bundle)</code> projector when starting from an open upstream EHR FHIR Bundle. Reference projectors ship on <a href="../../codecs/ips-full/"><code>ips-full</code></a>, <a href="../../codecs/bp-smbp/"><code>bp-smbp</code></a>, and <a href="../../codecs/cgm-agp/"><code>cgm-agp</code></a>, returning <code>{ model: { bundle: ClosedFhirBundle }, clinicalUnmapped[], structuralIgnored[] }</code> with hybrid <code>Bundle.meta.profile</code> strict opt-in (<code>strict: true</code> whenever the closed Bundle profile URL is declared) so unmapped clinical items or <code>status: "additional"</code> narratives are never silently dropped. For arbitrary open FHIR Bundles without a closed domain profile, use <a href="../../codecs/fhir-generic/"><code>fhir-generic</code></a>.</p>
 </aside>
-<p>The <a href="../../codecs/cycle-log/input-model/">card-contents contract</a> is defined by <a href="../../codecs/cycle-log/model.d.ts" download><code>model.d.ts</code></a> (<a href="../../codecs/cycle-log/model.d.ts.txt">view as text</a>), derived <a href="../../codecs/cycle-log/model.schema.json">JSON Schema</a>, and closed <a href="../../codecs/cycle-log/profiles/">FSH FHIR R4 profiles</a>, mirroring each closed <code>StructureDefinition</code> 1:1. The smallest teaching card (<a href="../../${EXAMPLE_CARD_PATH}"><code>minimal-teaching.card.json</code></a>, generated from the compact <a href="../../${EXAMPLE_PATH}"><code>minimal-teaching.model.json</code></a> draft):</p>
+<p>The card-contents contract is defined by <a href="../../codecs/cycle-log/model.d.ts" download><code>model.d.ts</code></a> (<a href="../../codecs/cycle-log/model.d.ts.txt">view as text</a>), derived <a href="../../codecs/cycle-log/model.schema.json">JSON Schema</a>, and closed <a href="../../codecs/cycle-log/profiles/">FSH FHIR R4 profiles</a>, mirroring each closed <code>StructureDefinition</code> 1:1. The smallest teaching card (<a href="../../${EXAMPLE_CARD_PATH}"><code>minimal-teaching.card.json</code></a>):</p>
 </div>
 ${codeBlock(exampleCardText.split("\n").slice(0, 48).join("\n") + "\n  ...\n}", "json", { filename: "minimal-teaching.card.json (excerpt)" })}
-<p class="prose">Encoded by <code>cycle-log</code>, this becomes a card of <b>${num.format(facts.cardBytes)} bytes</b> (${num.format(digits.length)} digits, QR Version ${facts.qrVersion}-L with this site's link in front) that expands to a FHIR Bundle of ${num.format(facts.entries)} entries (${num.format(facts.bundleBytes)} bytes). See all sample records on the <a href="../../codecs/cycle-log/#sample-files">cycle-log hub</a>.</p>
+<p class="prose">Encoded by <code>cycle-log</code>, this becomes a card of <b>${num.format(facts.cardBytes)} bytes</b> (${num.format(digits.length)} digits, QR Version ${facts.qrVersion}-L with viewer URL prefix) that expands to a FHIR Bundle of ${num.format(facts.entries)} entries (${num.format(facts.bundleBytes)} bytes). See all sample records on the <a href="../../codecs/cycle-log/#sample-files">cycle-log hub</a>.</p>
 </section>
 
 <section id="budget">
@@ -334,12 +334,12 @@ ${refusals.map((r) => `<tr><td><code>${esc(r.change)}</code></td><td><code>${esc
 
 <section id="next">
 <h2>Next steps</h2>
-<p class="actions"><a class="button" href="../read/">Read a card</a> <a class="button" href="../issue/">Add issuer signing</a> <a class="button" href="../../spec/transport/">Transport spec (C1)</a></p>
+<p class="actions"><a class="button" href="../read/">Read a card</a> <a class="button" href="../issue/">Add issuer signing</a> <a class="button" href="../../spec/transport/">Transport spec</a></p>
 </section>`;
 
   const make = page({
     title: "Make a card: SMART Health Cards Lab",
-    description: "App developer guide: pick a codec, encode a clinical model or FHIR Bundle, draw the QR code, handle refusals, and run the live browser example.",
+    description: "App developer guide: pick a codec, encode a closed or open FHIR Bundle inside { bundle?, shlink? }, draw the QR code, handle refusals, and run the live browser example.",
     current: "build",
     root: "../../",
     body: makeBody,
@@ -467,7 +467,7 @@ document.body.dataset.ready = "1";
   /* ---- /build/issue/ ---- */
   const issueBody = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">Build</a></li><li aria-current="page">Issue signed cards</li></ol></nav>
 <div class="pagehead">
-<p class="eyebrow">Guide · Issuer (C7–C8)</p>
+<p class="eyebrow">Guide · Issuer</p>
 <h1>Issue signed cards &amp; bound linked records</h1>
 <p class="lede">How a clinical issuer publishes post-quantum <code>ML-DSA-65</code> and optional classical transitional <code>ES384</code> keys, signs hash-listed and inline cards, hosts card-bound <code>application/shc2</code> linked records, and handles revocation.</p>
 </div>
@@ -529,166 +529,48 @@ document.body.dataset.ready = "1";
   /* ---- /build/codec/ ---- */
   const codecBody = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">Build</a></li><li aria-current="page">Write a codec</li></ol></nav>
 <div class="pagehead">
-<p class="eyebrow">Guide · Codec author (C3–C6)</p>
+<p class="eyebrow">Guide · Codec author</p>
 <h1>Write a codec</h1>
-<p class="lede">Start with closed FHIR R4 FSH profiles and benchmark against <code>fhir-generic</code> (<code>id: 1</code>) first — then implement, document, visualize, audit, and publish a portable zero-import WebAssembly codec using <code>shc2-codec-kit</code> (including <code>fhir_bundle.rs</code>) and <code>CODEC-ABI v0.2</code>.</p>
+<p class="lede">Start with closed FHIR R4 FSH profiles and benchmark against <code>fhir-generic</code> (<code>id: 1</code>) first — then build, visualize, and verify a zero-import, integer-only WebAssembly codec on <code>shc2-codec-kit</code>.</p>
 </div>
 
 <section id="authoring-guides">
-<h2>Authoring &amp; best-practices guides</h2>
-<p class="prose">Three in-depth playbooks cover the complete authoring lifecycle from closed FSH profiling and baseline benchmarking through 1:1 ambient TypeScript contracts and FHIR-native viewer plugins:</p>
+<h2>Three authoring playbooks</h2>
+<p class="prose">Each stage of codec development has one authoritative playbook rather than scattered checklists:</p>
 <div class="card-grid">
 <article class="card-tile">
-<h3><a href="making-a-codec/">So you want to make a new codec</a> <span class="tag">Playbook</span></h3>
-<p>Start with closed FHIR R4 FSH profiles, build 4 realistic FHIR Bundle samples, <strong>benchmark against <code>fhir-generic</code> (<code>id: 1</code>) first</strong> before writing Rust, and implement Full FHIR Lockdown with <code>shc2_codec_kit::fhir_bundle</code> and natural FHIR <code>CodeableConcept</code> escape hatches.</p>
-<p class="note" style="margin:0 0 var(--space-2)">Source: <a href="${REPO}/blob/main/docs/making-a-codec.md"><code>docs/making-a-codec.md</code></a></p>
+<h3><a href="making-a-codec/">Making a new codec</a> <span class="tag">Playbook</span></h3>
+<p>Six-step end-to-end guide: author closed FSH profiles, benchmark 4 sample Bundles against <code>fhir-generic</code> first, implement <code>#![no_std]</code> WASM on <code>shc2-codec-kit</code>, and pass all verification gates.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="making-a-codec/">Read playbook</a></p>
 </article>
 <article class="card-tile">
-<h3><a href="schema-guide/">TypeScript schema &amp; <code>model.d.ts</code> guide</a> <span class="tag">Schema</span></h3>
-<p>How to mirror closed FSH <code>StructureDefinition</code>s 1:1 in idiomatic, self-contained ambient TypeScript inside <code>{ bundle?, shlink? }</code>: required metadata banner, top-down section order, JSDoc bounds, UCUM units, <code>@code</code> bindings, and verified <code>codec-derived</code> summaries.</p>
-<p class="note" style="margin:0 0 var(--space-2)">Source: <a href="${REPO}/blob/main/docs/model-dts-guide.md"><code>docs/model-dts-guide.md</code></a></p>
+<h3><a href="schema-guide/">TypeScript <code>model.d.ts</code> guide</a> <span class="tag">Schema</span></h3>
+<p>Mirror closed FSH <code>StructureDefinition</code>s 1:1 inside <code>{ bundle?, shlink? }</code>: file-top banner, JSDoc bounds, exact UCUM decimals, <code>@code</code> bindings, and verified <code>codec-derived</code> summaries.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="schema-guide/">Read schema guide</a></p>
 </article>
 <article class="card-tile">
 <h3><a href="visualization-guide/">FHIR-native visualization guide</a> <span class="tag">Viewer</span></h3>
-<p>Build zero-codec-coupling <code>canRender(bundle)</code> viewer plugins with clinical safety alerts, honest provenance, pure inline SVGs on shared scales, strict XSS escaping, and responsive <code>320px–1280px</code> layouts.</p>
-<p class="note" style="margin:0 0 var(--space-2)">Source: <a href="${REPO}/blob/main/docs/visualization-guide.md"><code>docs/visualization-guide.md</code></a></p>
+<p>Build zero-codec-coupling <code>canRender(bundle)</code> viewer plugins with clinical safety alerts, honest provenance, pure inline SVGs, strict XSS escaping, and responsive <code>320px–1280px</code> layouts.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="visualization-guide/">Read visualization guide</a></p>
 </article>
 </div>
 </section>
 
-<section id="benchmark-first">
-<h2>1. Model closed FHIR profiles &amp; benchmark <code>fhir-generic</code> (<code>id: 1</code>) first</h2>
-<div class="prose">
-<p>Before writing any Rust, author closed FSH profiles under <code>codecs/&lt;name&gt;/profiles/</code>, mirror them 1:1 in <code>codecs/&lt;name&gt;/model.d.ts</code> following the <a href="schema-guide/">TypeScript schema guide</a>, build four representative FHIR Bundle samples (minimal, typical, complex/high-density, and hybrid with <code>shlink</code>), and pack them with <a href="../../codecs/fhir-generic/"><code>fhir-generic</code></a> (<code>id: 1</code>, Zstd-19 + 112 KiB FHIR dictionary + <code>resource:N</code> rewriting).</p>
-<ul class="dense">
-<li><b>Decision gate (<a href="making-a-codec/">Making a new codec</a>):</b> if <code>fhir-generic</code> already fits your target QR budget (e.g., Screen <code>&lt;= Version 25-L</code> / 1,219 B or Paper <code>&lt;= Version 35-L</code> / 2,237 B), stop there and ship a FHIR-native visualization plugin directly. Build a custom hash-addressed codec when <code>fhir-generic</code> exceeds your QR budget or you need a strictly canonical closed FHIR profile with 5×–100× further byte savings — and keep the <code>fhir-generic</code> baseline alongside raw DEFLATE.</li>
-<li><b>Enumerations &amp; natural escape hatches:</b> promote only bounded, stable, high-repetition FHIR axes into built-in enumerations; keep open clinical slots lossless via genuine FHIR <code>CodeableConcept</code> (or text-only) escapes routed through <code>strpool</code> with preserved <code>display</code>/<code>text</code> and canonical folding.</li>
-</ul>
-</div>
-</section>
-
 <section id="closed-profiles">
-<h2>2. Full FHIR Lockdown: closed FSH profiles &amp; 1:1 <code>model.d.ts</code></h2>
-<div class="prose">
-<p><strong>All 14/14 domain codecs</strong> (zero exceptions, including <code>cycle-log</code>) ship machine-verified closed FSH/SUSHI FHIR R4 profile suites in <code>codecs/&lt;name&gt;/profiles/</code> — published on <a href="../../profiles/"><code>/profiles/</code></a>, <code>/codecs/&lt;name&gt;/profiles/</code>, <code>/StructureDefinition/*.json</code>, and <code>/ValueSet/*.json</code> — paired with a <code>model.d.ts</code> that mirrors those closed <code>StructureDefinition</code>s <strong>1:1</strong>.</p>
-
-<h3>A. Closed FSH profiles across all 14/14 domain codecs</h3>
-<ul class="dense">
-<li><b>Derive from pinned upstream HL7 IGs where mature IGs exist (8 codecs):</b> Derive via <code>Parent: &lt;UpstreamProfile&gt;</code> in FSH from the real pinned package, never from memory: <code>hl7.fhir.uv.ips#2.0.1</code> (<code>ips-full</code>), <code>hl7.fhir.uv.cardx-htn-mng#1.0.0</code> (<code>bp-smbp</code>), <code>hl7.fhir.uv.cgm#1.0.0</code> (<code>cgm-agp</code>), <code>hl7.fhir.us.mcode#4.0.0</code> (<code>oncology-mcode</code>), <code>hl7.fhir.us.insurance-card#1.1.0</code> (<code>insurance-card</code>), <code>hl7.fhir.us.core#7.0.0</code> (<code>cied-implant</code>), <code>hl7.fhir.us.pacio-adi#1.0.0</code> (<code>adi-polst</code>), and <code>hl7.fhir.uv.genomics-reporting#3.0.0</code> (<code>pgx-cpic</code>).</li>
-<li><b>Derive directly on base FHIR R4 (<code>4.0.1</code>) where no mature domain IG exists (6 codecs):</b> <code>eye-exam</code>, <code>genetic-pedigree</code>, <code>growth-chart</code>, <code>dental-chart</code>, <code>ecg-strip</code>, and <code>cycle-log</code>.</li>
-<li><b>Close datatypes, slices, and the Bundle root:</b> Define closed datatype profiles once (<code>Coding</code>, <code>CodeableConcept</code>, <code>Quantity</code>, <code>SimpleQuantity</code>, <code>Period</code>), apply a shared <code>CloseDomainResource</code> RuleSet, set <code>^slicing.rules = #closed</code> with <code>0..0</code> lockouts on unsupported elements and slices, exclude <code>entered-in-error</code> from clinical status ValueSets, hoist supporting resources (such as <code>Medication</code> and <code>Device</code>) to top-level <code>Bundle.entry</code> slices (<code>contained 0..0</code>), and attach root Bundle FHIRPath invariants (<code>no-contained</code>, <code>no-ext</code>, <code>unique-fullurl</code>, <code>refs-resolve</code>, and single-patient <code>entry[patient] 1..1</code>).</li>
-</ul>
-
-<aside class="notice" aria-label="Four critical FSH and HL7 Validator lessons">
-<p><b>Four critical FSH &amp; HL7 Validator lessons:</b></p>
-<ol class="dense">
-<li><b>Require HL7 FHIR Validator 7.0.5 (<code>&gt;= 7.0</code>):</b> Older 6.x JARs crash on FHIR R4 profile-based slicing discriminators. Always validate with HL7 FHIR Validator <code>7.0.5</code> (<code>&gt;= 7.0</code>, enforced automatically by <code>tools/check-profiles.ts</code>).</li>
-<li><b>Never narrow a sliced parent <code>Reference</code> type across an excluded <code>0..0</code> slice:</b> SUSHI compiles it without complaint, but HL7's Java <code>SnapshotGenerator</code> throws a fatal exception intersecting the excluded slice's type. Set <code>^slicing.rules = #closed</code>, mark excluded slices <code>0..0</code>, and narrow <code>only Reference(...)</code> on kept slices only.</li>
-<li><b>Make ValueSet-discriminated slices offline-disjoint:</b> When an upstream slice discriminates solely via an external ValueSet (e.g., LOINC or SNOMED), offline <code>-tx n/a</code> validation cannot disprove membership and reports multi-slice collisions. Add a structural FHIRPath code invariant or closed <code>value[x]</code> type on your derived slice profile so both offline <code>-tx n/a</code> and online <code>tx.fhir.org</code> validation have zero collisions.</li>
-<li><b>Seal primitive extensions at the Bundle root:</b> Element-level <code>extension 0..0</code> on <code>DomainResource</code> does not block primitive extensions like <code>_status.extension</code>. Add a root Bundle FHIRPath invariant — <code>descendants().modifierExtension.empty() and descendants().extension.where(url != 'http://hl7.org/fhir/StructureDefinition/data-absent-reason').empty()</code> — whitelisting only explicitly supported extensions.</li>
+<h2>Five-step authoring roadmap</h2>
+<ol class="dense prose">
+<li><b>Define closed FHIR R4 profiles &amp; mirror 1:1 in <code>model.d.ts</code>:</b> Derive closed FSH/SUSHI profiles in <code>codecs/&lt;name&gt;/profiles/</code> (from a pinned upstream HL7 IG where one exists, or base FHIR R4) and mirror them 1:1 in <code>model.d.ts</code> inside the universal <code>{ "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }</code> contract. Browse all 14 published suites on <a href="../../profiles/">Closed FHIR profiles</a>.</li>
+<li><b>Benchmark <code>fhir-generic</code> (<code>id: 1</code>) first:</b> Pack four representative closed FHIR Bundles (minimal, typical, complex, hybrid with <code>shlink</code>) through <a href="../../codecs/fhir-generic/"><code>fhir-generic</code></a>. If it already fits your QR target (e.g. Version 25-L on phone screens), stop there and ship a FHIR-native viewer plugin directly.</li>
+<li><b>Build zero-import WASM on <code>shc2-codec-kit</code>:</b> Implement a <code>#![no_std]</code>, <code>#[forbid(unsafe_code)]</code>, zero-float <code>wasm32-unknown-unknown</code> module reusing <a href="${REPO}/tree/main/crates/shc2-codec-kit"><code>crates/shc2-codec-kit</code></a> (<code>fhir_bundle</code>, <code>strpool</code>, <code>shlink</code>, <code>bits</code>, <code>date</code>, <code>json</code>, <code>export_shc_codec!</code>). Canonical codecs guarantee bit-for-bit idempotence (<code>shc_encode(shc_decode(wire)) === wire</code>), strict <code>resource:N</code> references, and mathematically verified optional <code>codec-derived</code> summaries (<a href="../../spec/codec-abi/"><code>spec/codec-abi.md</code></a>, <a href="../../spec/codec-kit/"><code>spec/codec-kit.md</code></a>).</li>
+<li><b>Verify all gates:</b> Run <code>bun run docs:gen &amp;&amp; bun run docs:check</code> (static <code>auditWasm</code>, <code>shc_info()</code>, enum lint, live <code>shlink</code> smoke test, JSON Schema freshness, test vectors) and <code>bun tools/check-profiles.ts &lt;name&gt; --compile --tx online</code> (5-stage SUSHI + HL7 FHIR Validator 7.0.5 + WASM round-trip check).</li>
+<li><b>Deploy permissionlessly by SHA-256:</b> Wrap cards with <code>0x00 || sha256(wasm)</code> and publish the verified module at <code>codecs/sha256/&lt;hex&gt;.wasm</code> — no central registry approval required (<a href="../../spec/registry/"><code>spec/registry.md</code></a>).</li>
 </ol>
-</aside>
-
-<h3>B. Universal card-contents contract &amp; Full FHIR Lockdown (zero wire tax)</h3>
-<aside class="notice" aria-label="Universal Card-Contents Contract">
-<p><b>Universal Single Card-Contents Contract (15/15 codecs, zero exceptions):</b> Every codec (<code>fhir-generic</code> + all 14 domain codecs, including <code>cycle-log</code>) accepts and emits one exact JSON envelope on both <code>shc_encode</code> and <code>shc_decode</code>: <code>{ "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }</code> (at least one present; bare top-level <code>Bundle</code> objects are rejected).</p>
-</aside>
-<p>Under Full FHIR Lockdown, every domain codec's <code>model.d.ts</code> mirrors its closed FSH <code>StructureDefinition</code>s <strong>1:1</strong> — sending apps pass pure closed FHIR R4 <code>Bundle</code>s inside <code>{ "bundle": ... }</code>, and decoding produces the identical closed FHIR R4 <code>Bundle</code> (<code>shc_encode(shc_decode(wire)) === wire</code> <strong>bit-for-bit idempotent</strong>). Packed QR wire size has <strong>zero extra bytes</strong> (the binary bit-stream is 100% independent of JSON shape) and <code>shc_decode</code> speed has <strong>zero tax</strong> (the decoder emits FHIR R4 Bundles directly from binary bytes).</p>
-<ul class="dense">
-<li><b>Zero flat-array or wrapper deviations — even at high cardinality:</b> Every domain codec, including high-cardinality measurement series (4,019-reading 2.75 MB <code>cgm-agp</code> Bundles, 10,000-day <code>cycle-log</code> Bundles, 512-reading <code>bp-smbp</code> Bundles, <code>ecg-strip</code> <code>valueSampledData</code> waveforms, <code>dental-chart</code> periodontal/tooth Observations, and <code>genetic-pedigree</code> <code>FamilyMemberHistory</code> graphs), parses and emits pure closed FHIR R4 <code>Bundle</code>s directly with O(1)-per-entry streaming inside the 64 MiB WASM memory ceiling.</li>
-<li><b>Optional verified <code>codec-derived</code> summaries:</b> Derived clinical summaries (<code>bp-smbp</code> averages &amp; AHA category, <code>cgm-agp</code> GMI/TIR/CV/GRI, <code>pgx-cpic</code> CPIC therapeutic-implication Observations, <code>eye-exam</code> Snellen equivalents, <code>growth-chart</code> BMI, <code>dental-chart</code> <code>perio-summary</code>, and <code>ecg-strip</code> Einthoven/Goldberger limb leads <code>III</code>/<code>aVR</code>/<code>aVL</code>/<code>aVF</code>) are tagged <code>https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived</code>, optional on <code>shc_encode</code> input, and <strong>mathematically verified inside WASM</strong> whenever supplied (tampered or inconsistent summaries are rejected with <code>MALFORMED</code>).</li>
-<li><b>Exact JSON decimals (never scaled integers):</b> Represent clinical measurements as natural JSON decimals matching their emitted FHIR UCUM units (e.g., <code>cm</code>, <code>kg</code>, <code>mmHg</code>, <code>Gy</code>, <code>mV</code> — parsed in pure integer arithmetic with zero floating-point instructions), never scaled integer fields.</li>
-</ul>
-
-<h3>C. Role of <code>from-bundle.ts</code> (Open EHR → Closed FHIR Projector)</h3>
-<ul class="dense">
-<li><b>Open EHR → Closed FHIR projection:</b> Reference <code>from-bundle.ts</code> adapters (<a href="../../codecs/ips-full/"><code>ips-full</code></a>, <a href="../../codecs/bp-smbp/"><code>bp-smbp</code></a>, <a href="../../codecs/cgm-agp/"><code>cgm-agp</code></a>) project open upstream EHR FHIR Bundles into <code>{ bundle: ClosedFhirBundle }</code>, returning <code>{ model, clinicalUnmapped[], structuralIgnored[] }</code> so unmapped clinical items or <code>status: "additional"</code> narratives are surfaced transparently rather than silently dropped.</li>
-<li><b>Hybrid <code>Bundle.meta.profile</code> strict opt-in:</b> Declaring the closed Bundle profile URL in <code>Bundle.meta.profile</code> (e.g., <code>https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle</code>) or passing <code>{ strict: true }</code> enforces <strong>zero <code>clinicalUnmapped[]</code></strong> — failing loud if any clinical element would be dropped or silently altered.</li>
-<li><b>Open addressing in the closed profile:</b> Leave <code>Resource.id</code> and <code>Bundle.entry.fullUrl</code> open (requiring only internal referential integrity via <code>refs-resolve</code>) so both external EHR <code>urn:uuid:</code> inputs and decoded <code>resource:N</code> outputs validate identically.</li>
-</ul>
-
-<h3>D. Design-time 5-stage verification (<code>bun tools/check-profiles.ts --compile --tx online</code>)</h3>
-<p>Add a <code>codecs/&lt;name&gt;/profiles/profiles.json</code> manifest with <code>"directFhirInput": true</code> so <code>tools/check-profiles.ts</code> verifies all 5 stages end-to-end with <strong>HL7 FHIR Validator 7.0.5</strong> (offline <code>-tx n/a</code> + live <code>https://tx.fhir.org</code>):</p>
-</div>
-${codeBlock(
-`{
-  "codec": "ips-full",
-  "fhirVersion": "4.0.1",
-  "baseIg": "hl7.fhir.uv.ips#2.0.1",
-  "baseBundleProfile": "http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips",
-  "closedBundleProfile": "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle",
-  "resourcesDir": "fsh-generated/resources",
-  "positiveDir": "fixtures/positive",
-  "negativeDir": "fixtures/negative",
-  "validateExamples": true,
-  "directFhirInput": true
-}`,
-  "json",
-  { filename: "codecs/<name>/profiles/profiles.json" },
-)}
-${codeBlock(
-`# 1. SUSHI compile (0 errors, 0 warnings)
-# 2. HL7 FHIR Validator 7.0.5 IG definition self-validation (-tx n/a)
-# 3. Positive & negative fixture corpus (-tx n/a closed + --tx online base IG via tx.fhir.org)
-# 4. Strict fromBundle({ strict: true }) check where present (0 clinicalUnmapped[] on every positive fixture)
-# 5. Direct WASM shc_encode/shc_decode bit-for-bit idempotence + direct WASM refusal of every negative fixture
-FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts --compile --tx online`,
-  "bash",
-  { filename: "Terminal" },
-)}
-<p class="actions"><a class="button" href="../../profiles/">Browse all 14 closed FHIR profile suites</a> <a class="button" href="../../codecs/ips-full/profiles/">Inspect ips-full profiles (reference)</a></p>
-</section>
-
-<section id="class">
-<h2>3. Pick universal vs. canonical class &amp; build on <code>crates/shc2-codec-kit</code></h2>
-<div class="prose">
-<ul class="dense">
-<li><b>Every codec (<a href="../../spec/codec-abi/"><code>spec/codec-abi.md</code> §6.1</a>):</b> total (never traps on untrusted bytes — map invalid inputs to status <code>1 MALFORMED</code>, <code>2 UNSUPPORTED</code>, or <code>3 LIMIT</code>), deterministic, zero host imports, zero floating-point/SIMD/thread/table-bulk opcodes, no start section, declared linear memory maximum <code>&lt;= 1,024</code> pages (64 MiB), universal <code>{ "bundle"?, "shlink"? }</code> envelope, and valid <code>shc_info()</code> metadata.</li>
-<li><b>Canonical domain codecs (<code>canonical: true</code>):</b> ship closed FSH profiles under <code>codecs/&lt;name&gt;/profiles/</code> mirrored 1:1 by <code>model.d.ts</code>, export <code>shc_encode</code>, guarantee bit-for-bit idempotence (<code>shc_encode(shc_decode(wire)) === wire</code>), and emit unique <code>resource:N</code> <code>fullUrl</code>s with all internal references rewritten to <code>resource:N</code>.</li>
-</ul>
-<p>Reuse the shared <code>#![no_std]</code>, <code>#[forbid(unsafe_code)]</code> Rust building blocks in <a href="${REPO}/tree/main/crates/shc2-codec-kit"><code>crates/shc2-codec-kit/</code></a> (<a href="../../spec/codec-kit/"><code>spec/codec-kit.md</code></a>):</p>
-<ul class="dense">
-<li><b>Shared FHIR Bundle parser (<code>fhir_bundle.rs</code>):</b> pure <code>#![no_std]</code>, <code>#[forbid(unsafe_code)]</code>, zero-float arena parser (<code>JsonDoc</code>, <code>parse_card_input</code>, <code>parse_bundle_envelope</code>) plus <code>emit_card_contents_with_shl</code>, internal reference resolver (<code>fullUrl</code> + <code>Type/id</code>), closed-key/extension/primitive-extension/narrative guards, and O(1)-per-entry streaming for high-cardinality Bundles (4,019-reading 2.75 MB <code>cgm-agp</code> Bundles, 10,000-day <code>cycle-log</code> Bundles).</li>
-<li><b>Unified string pool (<code>strpool</code>):</b> byte-aligned <code>\\0</code>-delimited pool with automatic selection across raw UTF-8, static canonical Huffman, and deterministic preset-dictionary RFC 1951 raw DEFLATE.</li>
-<li><b>Packed embedded links (<code>shlink</code>):</b> compact pooled encoding for optional SMART Health Links alongside or instead of a FHIR Bundle, keeping the random 32-byte encryption key outside <code>strpool</code>.</li>
-<li><b>Bit I/O, civil dates, JSON &amp; <code>shc2-termpack</code>:</b> integer-only bit streams, zero-float calendar math, bounded RFC 8259 JSON, and block-compressed clinical terminology packs (<code>TPK1</code>).</li>
-</ul>
-<p>Build with <code>wasm32-unknown-unknown</code>, strip debug symbols, set <code>--max-memory</code> <code>&lt;= 67108864</code> (64 MiB), and verify exports: <code>memory</code>, <code>shc_alloc</code>, <code>shc_decode</code>, <code>shc_info</code>, and optional <code>shc_encode</code>.</p>
-</div>
-</section>
-
-<section id="template">
-<h2>4. Ship the fixed codec template, closed profiles, vectors &amp; FHIR-native viewer plugin</h2>
-${codeBlock(
-`codecs/<name>/
-  README.md       Purpose, status, scope, generated identity & size markers
-  model.d.ts      Normative TypeScript card-contents contract (1:1 mirror of closed FSH profiles)
-  FORMAT.md       Normative wire format written against the current code
-  MAPPING.md      Normative closed FHIR <-> wire mapping
-  profiles/       Closed FSH profiles (profiles.json, input/fsh/, fsh-generated/resources/, fixtures/)
-  examples/       Sample closed FHIR card-contents JSON files
-  vectors/        Checked JSON test vectors verified by bun run docs:check
-  codec.json      Generated manifest (written by bun run docs:gen)`,
-  "text",
-  { filename: "codecs/<name>/" },
-)}
-<p class="prose">Pair your codec with a FHIR-native viewer plugin in <code>viewer/src/plugins/</code> following the <a href="visualization-guide/">FHIR-native visualization guide</a> (scoring purely on FHIR Bundle contents in <code>canRender(bundle)</code> with zero codec coupling). Run <code>bun run docs:gen</code> to refresh <code>codec.json</code> and <code>measurements/codecs.json</code> (including <code>fhir-generic</code> baseline comparisons), run <code>bun run docs:check</code> to verify static audit (<code>auditWasm</code>), <code>shc_info()</code>, fresh markers, zero retired terms, and every test vector, and run <code>bun tools/check-profiles.ts &lt;name&gt; --compile --tx online</code> to verify all 5 closed-profile stages with HL7 FHIR Validator 7.0.5.</p>
-</section>
-
-<section id="publish">
-<h2>5. Address by hash or request a registry ID</h2>
-<div class="prose">
-<p>You never need registry permission to deploy a codec: wrap cards with <code>0x00 || sha256(wasm)</code> (33-byte prefix) and serve the verified bytes at <code>codecs/sha256/&lt;hex&gt;.wasm</code>. Codecs that pass all universal ABI checks and admission criteria can also receive a compact 1-byte registry ID with a mandatory <code>sha256</code> pin in <a href="../../registry.json"><code>registry.json</code></a> (<a href="../../spec/registry/"><code>spec/registry.md</code></a>).</p>
-<p class="actions"><a class="button primary" href="making-a-codec/">Making a new codec</a> <a class="button" href="../../spec/codec-abi/">CODEC-ABI v0.2</a> <a class="button" href="../../spec/codec-kit/">Codec Kit spec</a> <a class="button" href="../../codecs/">Browse ${codecCountLabel} reference codecs</a></p>
-</div>
+<p class="actions"><a class="button primary" href="making-a-codec/">Start with Making a new codec</a> <a class="button" href="../../profiles/">Browse all 14 closed profile suites</a> <a class="button" href="../../spec/codec-abi/">Codec ABI spec</a> <a class="button" href="../../codecs/">Browse ${codecCountLabel} reference codecs</a></p>
 </section>`;
 
   const codec = page({
     title: "Write a codec: SMART Health Cards Lab",
-    description: "Codec author guide: fhir-generic benchmark-first playbook, model.d.ts schema guide, FHIR-native visualization guide, shc2-codec-kit, static audit, test vectors, and codec.json.",
+    description: "Codec author roadmap linking the making-a-codec playbook, model.d.ts schema guide, FHIR-native visualization guide, closed FHIR profiles, and normative ABI specs.",
     current: "build",
     root: "../../",
     body: codecBody,

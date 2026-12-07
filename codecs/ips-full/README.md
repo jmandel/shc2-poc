@@ -29,14 +29,14 @@
   - **Optional sections:** Immunizations (`11369-6`), History of Procedures (`47519-4`), Diagnostic Results — Laboratory & Radiology (`30954-2` with `status`, `Quantity.comparator`, `referenceRange`, `component[]`, and IPS `data-absent-reason: unknown` performer handling), Vital Signs (`8716-3` supporting single-value vitals, dual-coded pulse oximetry, and multi-component Blood Pressure `85354-9`), Medical Devices (`46264-8` → top-level `Device` + `DeviceUseStatement`), Social History (`29762-2` → Tobacco Use & Alcohol Use), History of Pregnancy (`10162-6` → Pregnancy Status, EDD linked via `hasMember`, and Outcome), Advance Directives (`42348-3` → `Consent` with `policyRule`), and Alerts (`104605-1` → active `Flag`).
 - **Closed FHIR R4 card contents I/O (`model.d.ts`):** `shc_encode` and `shc_decode` share the single canonical card-contents contract `{ "bundle"?: Shc2IpsBundle, "shlink"?: ShlInput }` with bit-for-bit idempotence (`shc_encode(shc_decode(wire)) === wire`). `shc_encode` validates the full closed `Shc2IpsBundle` graph directly in WebAssembly, resolving `resource:N`, `urn:uuid:...`, and `ResourceType/id` references while rejecting bare `Bundle` envelopes, unknown fields, `contained` resources, unsupported extensions/primitive extensions, unsupported sections, and `entered-in-error` statuses.
 - **28 closed derivative FHIR R4 profiles (`profiles/`):** Compiled from FSH (`SUSHI`) directly on top of `hl7.fhir.uv.ips#2.0.1` (`23` resource profiles + `5` closed datatype profiles + `11` closed ValueSets, rooted at `https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle`). Enforces `contained 0..0`, single-patient scope, referential integrity, exclusion of `entered-in-error` statuses, and offline-disjoint Observation slicing.
-- **Hybrid `Bundle.meta.profile` projection (`from-bundle.ts`):** Standard HL7 IPS 2.0.1 Bundles project best-effort into `{ "bundle": Shc2IpsBundle }` with honest `clinicalUnmapped[]` and `structuralIgnored[]` receipts. Declaring `https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle` in `Bundle.meta.profile` (or passing `{ strict: true }`) enforces zero `clinicalUnmapped[]` items.
+- **Best-effort vs. strict closed-profile projection (`from-bundle.ts`):** Standard HL7 IPS 2.0.1 Bundles project best-effort into `{ "bundle": Shc2IpsBundle }` with honest `clinicalUnmapped[]` and `structuralIgnored[]` receipts. Declaring `https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle` in `Bundle.meta.profile` (or passing `{ strict: true }`) enforces zero `clinicalUnmapped[]` items.
 - **Card contents:** Encodes and decodes a clinical IPS document Bundle alone (`0x18` → `{ "bundle": ... }`), a clinical summary with an embedded link (`0x1C` → `{ "bundle": ..., "shlink": ... }`), or a link-only card (`0x14` → `{ "shlink": ... }`).
 - **732,411-concept `TPK1` terminology pack:** Covers active concepts from SNOMED CT US Edition, LOINC, RxNorm, ICD-10-CM, WHO ATC, EDQM, UCUM Common, CVX, HCPCS, and HL7 IPS Absent/Unknown. In-pack concepts encode as compact table ordinals with zero display bytes on the wire and hydrate official display strings on decode; out-of-pack codings, custom displays, and free text escape losslessly through `strpool`.
 - **Strict canonicality & deterministic folding:** Every dataset has one canonical encoding (`shc_decode` re-encodes the decoded model and rejects non-canonical bytes with `MALFORMED`). When `Bundle.identifier` is omitted or equals the deterministic RFC 4122 version-5 UUID of `SHA-256(wirePayload)`, it folds to 1 wire bit and re-hydrates deterministically on decode; when `Bundle.timestamp` is omitted or equals expanded `Composition.date`, it folds to 1 wire bit. Supplying a custom `Bundle.identifier` or distinct `Bundle.timestamp` preserves it losslessly.
 
 ## Documentation & Files
 
-- **Input TypeScript model:** [`model.d.ts`](model.d.ts)
+- **Card-contents TypeScript contract & JSON Schema:** [`model.d.ts`](model.d.ts) · [`model.schema.json`](model.schema.json)
 - **Normative wire format:** [`FORMAT.md`](FORMAT.md)
 - **Normative FHIR mapping:** [`MAPPING.md`](MAPPING.md)
 - **Closed derivative FHIR profiles:** [`profiles/README.md`](profiles/README.md) · [`profiles/profiles.json`](profiles/profiles.json)
@@ -77,6 +77,6 @@ rm -rf /tmp/shc2-ips-full-target
 # 3. Run ABI audit, shc_info, sample round-trips, 10-terminology spot checks, and fuzz suite
 bun test codecs/ips-full/ips-full.test.ts
 
-# 4. Run the 5-stage closed-profile verification pipeline (SUSHI + HL7 Validator >= 7.0 + strict fromBundle + WASM round-trip)
+# 4. Run SUSHI + HL7 FHIR Validator closed-profile verification (offline + strict fromBundle + WASM round-trip)
 FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun run profiles:check ips-full
 ```

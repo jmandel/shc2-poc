@@ -61,9 +61,9 @@ Four showcase sample records live in [`examples/`](./examples/):
 # Rebuild insurance-card.wasm (requires rustup stable + wasm32-unknown-unknown target)
 bash codecs/insurance-card/rust/build.sh
 
-# Run full audit, round-trip, canonicality, lockdown, fuzz, and viewer tests
+# Run full audit, round-trip, canonicality, closed-profile, fuzz, and viewer tests
 bun test codecs/insurance-card/
 
-# Run 5-stage SUSHI + HL7 FHIR Validator conformance check (offline & online tx.fhir.org)
+# Run SUSHI + HL7 FHIR Validator conformance check (offline & online tx.fhir.org)
 FHIR_VALIDATOR_JAR=/path/to/validator_cli.jar bun tools/check-profiles.ts insurance-card --compile --tx online
 ```

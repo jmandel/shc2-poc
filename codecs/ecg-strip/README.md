@@ -4,7 +4,7 @@
 
 `ecg-strip` is a hash-addressed, canonical WebAssembly codec conforming to CODEC-ABI v0.2. It accepts closed FHIR R4 card contents (`{ "bundle"?: Shc2EcgStripBundle, "shlink"?: ShlInput }`), packs bit-exact lossless clinical ECG rhythm strips — including 10-second strips at 250–360 Hz and multi-lead strips of up to 12 simultaneous leads — into a single QR code, and decodes them deterministically into `{ "bundle": Shc2EcgStripBundle }`, `{ "bundle": Shc2EcgStripBundle, "shlink": ShlInput }`, or `{ "shlink": ShlInput }` with bit-for-bit idempotence (`shc_encode(shc_decode(wire)) === wire`).
 
-- **Input & output model:** [`model.d.ts`](./model.d.ts)
+- **Card-contents contract & JSON Schema:** [`model.d.ts`](./model.d.ts) · [`model.schema.json`](./model.schema.json)
 - **Closed FHIR R4 profiles:** [`profiles/`](./profiles/) (`Shc2EcgStripBundle`, `Shc2EcgStripPatient`, `Shc2EcgStripDevice`, `Shc2EcgStripLeadObservation`, `Shc2EcgStripDerivedLeadObservation`, `CodeSystem/codec-provenance`)
 - **Wire format (normative):** [`FORMAT.md`](./FORMAT.md)
 - **FHIR R4 mapping (normative):** [`MAPPING.md`](./MAPPING.md)

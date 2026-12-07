@@ -49,7 +49,7 @@ export type CodecTabId = "overview" | "model" | "format" | "mapping" | "examples
 
 /**
  * Uniform top tab bar rendered on every codec hub (/codecs/<name>/) and its sub-pages
- * (/codecs/<name>/{format,mapping,profiles,input-model,notes}/).
+ * (/codecs/<name>/{format,mapping,profiles,notes}/).
  * `base` is "" on the hub page itself and "../" on direct sub-pages.
  */
 export function codecTabs(opts: { name: string; active: CodecTabId; base: string }): string {
@@ -59,7 +59,7 @@ export function codecTabs(opts: { name: string; active: CodecTabId; base: string
   const examplesAnchor = isCycleLog ? "#sample-files" : name === "fhir-generic" ? "#benchmarks" : "#samples";
   const tabs: { id: CodecTabId; label: string; href: string }[] = [
     { id: "overview", label: "Overview", href: base || "./" },
-    { id: "model", label: "Model", href: isCycleLog ? `${base}input-model/` : `${base}model.d.ts.txt` },
+    { id: "model", label: "Model", href: `${base}model.d.ts.txt` },
     { id: "format", label: "Format", href: `${base}format/` },
     { id: "mapping", label: "FHIR Mapping", href: `${base}mapping/` },
     { id: "examples", label: "Examples", href: `${base}${examplesAnchor}` },
@@ -412,8 +412,8 @@ ${extensionSection}
 <section id="authoring">
 <h2>Writing or adding a codec</h2>
 <div class="prose">
-<p>Every codec implements <a href="../spec/codec-abi/"><code>CODEC-ABI v0.2</code></a> (zero host imports, zero floats, bounded memory, deterministic output, and <code>shc_info()</code>) and ships with its own <code>model.d.ts</code>, <code>FORMAT.md</code>, <code>MAPPING.md</code>, and checked test vectors. Start with the <a href="../build/codec/making-a-codec/">Making a new codec playbook</a> (benchmark against <code>fhir-generic</code> first!), the <a href="../build/codec/schema-guide/">TypeScript <code>model.d.ts</code> guide</a>, and the <a href="../build/codec/visualization-guide/">FHIR-native visualization guide</a>.</p>
-<p class="actions"><a class="button primary" href="../build/codec/">Write a codec</a> <a class="button" href="../profiles/">Closed FHIR profiles</a> <a class="button" href="../build/codec/making-a-codec/">Making a new codec</a> <a class="button" href="../spec/codec-abi/">Read CODEC-ABI v0.2</a> <a class="button" href="../learn/codecs/">How codecs work</a></p>
+<p>Every codec implements the <a href="../spec/codec-abi/">Codec ABI</a> (zero host imports, zero floats, bounded memory, deterministic output, and <code>shc_info()</code>) and ships with its own closed FHIR R4 profiles, <code>model.d.ts</code>, <code>FORMAT.md</code>, <code>MAPPING.md</code>, and checked test vectors. Start with the <a href="../build/codec/making-a-codec/">Making a new codec playbook</a> (benchmark against <code>fhir-generic</code> first), the <a href="../build/codec/schema-guide/">TypeScript <code>model.d.ts</code> guide</a>, and the <a href="../build/codec/visualization-guide/">FHIR-native visualization guide</a>.</p>
+<p class="actions"><a class="button primary" href="../build/codec/">Write a codec</a> <a class="button" href="../profiles/">Closed FHIR profiles</a> <a class="button" href="../build/codec/making-a-codec/">Making a new codec</a> <a class="button" href="../spec/codec-abi/">Read Codec ABI</a> <a class="button" href="../learn/codecs/">How codecs work</a></p>
 </div>
 </section>`;
 
@@ -756,14 +756,14 @@ export async function cycleLogHubPage(opts: {
   const relDoc = (outPath: string) => outPath.replace(/^codecs\/cycle-log\//, "");
   const cycleDocs = docs.filter((d) => d.group === "codec" && d.codecName === "cycle-log");
   const docItems = [
-    { href: "input-model/", label: TERMS.inputModel, line: "The JSON model an app writes: uniform dated entry arrays, FHIR Coding, inventory diagram, normative TypeScript types, JSON Schema, and built-in vocabulary tables." },
-    { href: "profiles/", label: PAGE_NAMES.profiles, line: `The cycle-log codec's ${profileCount} closed FHIR R4 profiles and ${valueSetCount} value sets, generated directly from the model.` },
+    { href: "model.d.ts.txt", label: "Card-contents contract (model.d.ts)", line: "Normative TypeScript definition of the closed FHIR R4 { bundle?, shlink? } envelope mirroring the FSH StructureDefinitions 1:1." },
+    { href: "profiles/", label: PAGE_NAMES.profiles, line: `${profileCount} closed FHIR R4 StructureDefinitions and ${valueSetCount} ValueSets compiled from FSH / SUSHI.` },
     ...cycleDocs.map((d) => ({ href: relDoc(d.out), label: d.label, line: d.line })),
   ].map((d) => `<div><dt><a href="${d.href}">${esc(d.label)}</a></dt><dd>${esc(d.line)}</dd></div>`).join("\n");
 
   const sampleRows = rows.map((r) => `<tr>
 <th scope="row"><a href="../../view/#sample=${r.name}">${esc(r.name)}</a></th>
-<td><a href="examples/${r.name}.model.json">${esc(r.name)}.model.json</a> <span class="note">${num.format(r.modelBytes)} B</span></td>
+<td><a href="examples/${r.name}.card.json">${esc(r.name)}.card.json</a> <span class="note">closed FHIR <code>{ bundle }</code></span></td>
 <td><a href="examples/${r.name}.card.txt">digits</a> · <a href="../../${toLinkText(r.firstBytes, "#").replace(/^#/, "#")}">link</a> <span class="note">${num.format(r.cardBytes)} B</span></td>
 <td><a href="examples/${r.name}.fhir.json">${esc(r.name)}.fhir.json</a> <span class="note">${num.format(r.bundleBytes)} B</span></td>
 </tr>`).join("\n");
@@ -800,13 +800,13 @@ ${codecTabs({ name: "cycle-log", active: "overview", base: "" })}
 <div><dt>Card reference</dt><dd><code>0x00</code> followed by the 32-byte SHA-256 digest of the WebAssembly module (35 bytes total card framing including the 2-byte SHA-256 check)</dd></div>
 <div><dt>SHA-256</dt><dd><code>${codec.sha256}</code> (<a href="${esc(wasmHref)}" download="cycle-log.wasm">download by hash</a>)</dd></div>
 <div><dt>WASM exports</dt><dd>${(manifest?.exports ?? ["memory", "shc_alloc", "shc_decode", "shc_encode", "shc_info"]).map((e) => `<code>${esc(e)}</code>`).join(", ")}${manifest?.declaredMaxMemoryPages ? ` · max ${manifest.declaredMaxMemoryPages} pages` : ""}</dd></div>
-<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a>${optionalMachineLinks("cycle-log")} · <a href="../../CodeSystem/cycle-log.json"><code>CodeSystem/cycle-log.json</code></a> · <a href="examples/minimal-teaching.model.json"><code>minimal-teaching.model.json</code></a> · <a href="${esc(wasmHref)}" download="cycle-log.wasm"><code>cycle-log.wasm</code></a></dd></div>${fromBundleFactRow("cycle-log")}
+<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="model.schema.json"><code>model.schema.json</code></a>${optionalMachineLinks("cycle-log")} · <a href="../../CodeSystem/cycle-log.json"><code>CodeSystem/cycle-log.json</code></a> · <a href="examples/minimal-teaching.card.json"><code>minimal-teaching.card.json</code></a> · <a href="${esc(wasmHref)}" download="cycle-log.wasm"><code>cycle-log.wasm</code></a></dd></div>${fromBundleFactRow("cycle-log")}
 </dl>${codecBudgetDetailsHtml("cycle-log", budgetSteps)}
 </div>
 
 <section id="tools">
 <h2>Interactive tools</h2>
-<p class="prose">Tools specific to <code>cycle-log</code> — kept here on the codec's hub so the platform navigation stays clean as more codecs are added.</p>
+<p class="prose">Interactive tools built for exploring, importing, and inspecting <code>cycle-log</code> records:</p>
 <div class="card-grid">${toolCards}</div>
 </section>
 
@@ -817,14 +817,14 @@ ${codecTabs({ name: "cycle-log", active: "overview", base: "" })}
 
 <section id="sample-files">
 <h2>Sample records (${rows.length})</h2>
-<p class="prose">Each ${TERMS.sample} in three forms: the JSON input model an app writes, the encoded card, and the FHIR R4 Bundle the codec expands it to.</p>
+<p class="prose">Each ${TERMS.sample} in three forms: the closed FHIR <code>{ bundle }</code> card contents accepted by <code>shc_encode</code>, the encoded card, and the decoded FHIR R4 Bundle.</p>
 <div class="tablewrap">
 <table class="samplefiles">
-<thead><tr><th>Record</th><th>Input model</th><th>Card</th><th>FHIR Bundle</th></tr></thead>
+<thead><tr><th>Record</th><th>Card contents</th><th>Card</th><th>FHIR Bundle</th></tr></thead>
 <tbody>${sampleRows}</tbody>
 </table>
 </div>
-<p class="note">Also published: <a href="examples/minimal-teaching.model.json">minimal-teaching.model.json</a>, the smallest useful example.</p>
+<p class="note">Also published: <a href="examples/minimal-teaching.card.json">minimal-teaching.card.json</a>, the smallest useful example.</p>
 </section>
 
 ${resultsSection(rows, "../../")}
@@ -842,7 +842,7 @@ ${resultsSection(rows, "../../")}
 
   return page({
     title: "cycle-log codec: SMART Health Cards Lab",
-    description: "Hub for cycle-log (hash-addressed, 0x00 || sha256): interactive tools, JSON input model, FHIR R4 profiles, wire format, CodeSystem, and sample records.",
+    description: "Hub for cycle-log (hash-addressed, 0x00 || sha256): interactive tools, closed FHIR R4 profiles, TypeScript contract, wire format, CodeSystem, and sample records.",
     current: "codecs",
     root: "../../",
     css: "../../home.css",

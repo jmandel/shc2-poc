@@ -61,7 +61,7 @@ Design every view so a clinician glancing at a phone screen in 5 seconds sees **
 
 | Clinical integrity rule | Required viewer behavior |
 |---|---|
-| **`codec-derived` provenance** | Check `resource.meta?.tag` for `https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived` (and also recognize `.../CodeSystem/provenance#codec-derived` if encountered). Clearly distinguish codec-synthesized metrics, phenotypes, or CPIC alerts from directly recorded observations (e.g., a muted pill or section note naming the guideline snapshot). |
+| **`codec-derived` provenance** | Check `resource.meta?.tag` for `https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived`. Clearly distinguish codec-synthesized metrics, phenotypes, or CPIC alerts from directly recorded observations (e.g., a muted pill or section note naming the guideline snapshot). |
 | **Viewer-computed estimates** | Any statistic computed in the browser (e.g., R-peak heart rate in `ecg-strip.ts`, fallback AGP metrics when summary Observations are absent) MUST be explicitly labeled as viewer-estimated and non-diagnostic. |
 | **Unknown & escape codes** | **Never silently drop** unknown codes, unmapped `Observation`s, or escape-encoded values (e.g., rare PGx diplotypes, non-standard units, custom coding systems). Render them visibly with their raw `text` or `system:code` and an explicit neutral indicator (e.g., `Indeterminate`, `.unk` badge, or an "Additional findings" row). |
 | **Omitted vs. explicit negative** | An omitted optional field means **"Not recorded"** (`"Not recorded"` / `"—"` / hatched ground cell) — **never** render omission as `"No"` or `"None"`. Reserve `"No known allergies"`, `"No"`, or `"✓ All clear"` strictly for explicit FHIR assertions (`Composition.section.emptyReason`, `valueBoolean: false`, or an evaluated panel with zero triggered alerts). |
@@ -150,7 +150,7 @@ export function scoreBpLog(bundle: any): number {
     const r = e?.resource;
     if (r?.resourceType !== "Observation") continue;
     const profiles: string[] = Array.isArray(r.meta?.profile) ? r.meta.profile : [];
-    if (profiles.some((p) => p.includes("cardx-htn-mngmt"))) return 100;
+    if (profiles.some((p) => p.includes("cardx-htn-mng"))) return 100;
     const codings: any[] = Array.isArray(r.code?.coding) ? r.code.coding : [];
     if (codings.some((c) => c?.code === "96607-7")) hasAvgBp = true;
     if (codings.some((c) => c?.code === "85354-9")) bpCount++;
@@ -162,7 +162,7 @@ export function scoreBpLog(bundle: any): number {
 function isCodecDerived(r: any): boolean {
   const tags: any[] = Array.isArray(r?.meta?.tag) ? r.meta.tag : [];
   return tags.some(
-    (t) => t?.code === "codec-derived" && String(t?.system ?? "").includes("lab.smarthealth.cards/CodeSystem/"),
+    (t) => t?.code === "codec-derived" && t?.system === "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
   );
 }
 
@@ -265,7 +265,7 @@ Before merging any clinical visualization plugin, verify all three layers (note:
 ### Automated Unit Tests (`bun test viewer/test/renderers.test.ts`)
 
 - [ ] **Positive scoring:** `canRender(bundle)` returns `100` for profiled/canonical-CodeSystem Bundles and `85` (or `75`) for unprofiled standard FHIR Bundles with zero `codecNameHint`.
-- [ ] **Negative scoring (cross-domain isolation):** `canRender(bundle)` returns `0` on sample Bundles from every other clinical domain (IPS, ECG, CGM, Vision, Dental, PGx, Cycle Log, and empty Bundles).
+- [ ] **Negative scoring (cross-domain isolation):** `canRender(bundle)` returns `0` on sample Bundles from every other clinical domain across the repository (as well as empty Bundles).
 - [ ] **Composite dispatch:** A multi-domain Bundle containing your domain plus IPS (or another domain) returns all matching plugins sorted by priority plus `generic-fhir`.
 - [ ] **XSS & URL hardening:** Inject `<script>alert(1)</script>`, `" onmouseover="x`, and `javascript:alert(1)` into patient names, coded `text`/`display`, notes, and reference URLs; assert zero unescaped tags/attributes and zero unsafe `href` schemes in `view.html`.
 - [ ] **Optionality & absence:** Minimal/empty Bundles render cleanly with zero throws, zero `NaN`/`undefined`, and `"Not recorded"`/`"—"` rather than fabricated negative assertions.

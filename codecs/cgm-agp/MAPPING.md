@@ -17,7 +17,7 @@ Optional `Bundle.identifier` and `Bundle.timestamp` (canonical FHIR `instant`) a
 
 ## 2. Bundle Entries
 
-Let `hasDevice` be `1` when `device` is present and `0` otherwise, and let `N` be `readings.length`. Total entries: `1 + hasDevice + 7 + N`.
+Let `hasDevice` be `1` when a `Shc2CgmAgpDevice` entry is present and `0` otherwise, and let `N` be the number of `Shc2CgmAgpSensorReading` (`LOINC#99504-3`) entries (`1..=16384`). Total entries: `1 + hasDevice + 7 + N`.
 
 | `fullUrl` | Resource | `id` | Closed Profile (`shc2-cgm-agp-*`) | `codec-derived` tag? |
 |---|---|---|---|---|
@@ -35,7 +35,7 @@ Let `hasDevice` be `1` when `device` is present and `0` otherwise, and let `N` b
 ### 2.1 `Patient` (`resource:0`) and Optional `Device` (`resource:1`)
 
 - **`Patient`** (`shc2-cgm-agp-patient`): `id: "0"`, optional `identifier: [{ system?, value }]`, optional `name: [{ family?, given? }]`, optional `gender`, optional `birthDate` (`YYYY-MM-DD`).
-- **`Device`** (`shc2-cgm-agp-device`, derived from `http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-device`, emitted only when `device` is present): `id: "1"`, `identifier: [{ system?, value }]`, optional `udiCarrier: [{ deviceIdentifier?, carrierHRF? }]`, optional `manufacturer`, optional `serialNumber`, `deviceName: [{"name": device.deviceName[0].name, "type": "user-friendly-name"}]`, optional `modelNumber`.
+- **`Device`** (`shc2-cgm-agp-device`, derived from `http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-device`, emitted only when a `Device` entry is present): `id: "1"`, `identifier: [{ system?, value }]`, optional `udiCarrier: [{ deviceIdentifier?, carrierHRF? }]`, optional `manufacturer`, optional `serialNumber`, `deviceName: [{"name": <Device.deviceName[0].name>, "type": "user-friendly-name"}]`, optional `modelNumber`.
 
 ### 2.2 Derived CGM Summary Observations (7 Resources)
 
@@ -73,7 +73,7 @@ All summary observations and components use official LOINC (`http://loinc.org`) 
 
 ### 2.3 Pure-Integer Summary Formulas (`stats.rs`)
 
-Let `div_round(num, den) = (num + den / 2) / den` (unsigned integer division, half-up), `n = readings.length`, `sum = Σ g_i`, `sum_sq = Σ g_i^2`. Fixed-point tenths integers always format with one fractional digit (`v / 10`, `.`, `v % 10`; e.g., `1049` → `104.9`, `0` → `0.0`).
+Let `div_round(num, den) = (num + den / 2) / den` (unsigned integer division, half-up), `n` = number of sensor readings, `sum = Σ g_i`, `sum_sq = Σ g_i^2`. Fixed-point tenths integers always format with one fractional digit (`v / 10`, `.`, `v % 10`; e.g., `1049` → `104.9`, `0` → `0.0`).
 
 - **Mean (tenths of mg/dL):** `div_round(sum * 10, n)`
 - **Each TIR band (tenths of %):** `div_round(count_band * 1000, n)`
@@ -84,14 +84,14 @@ Let `div_round(num, den) = (num + den / 2) / den` (unsigned integer division, ha
 
 ### 2.4 Individual Glucose Readings (`id: "g-0"`, `"g-1"`, …)
 
-For each reading `i` in `readings[]`:
+For each chronological `Shc2CgmAgpSensorReading` (`i = 0..N-1`):
 - `resourceType`: `"Observation"`, `id`: `"g-<i>"`, `meta.profile`: `["https://lab.smarthealth.cards/StructureDefinition/shc2-cgm-agp-sensor-reading"]`, `status`: `"final"`
 - `category`: `laboratory` (`http://terminology.hl7.org/CodeSystem/observation-category`)
 - `code`: `[{"system":"http://loinc.org","code":"99504-3","display":"Glucose [Mass/volume] in Interstitial fluid"}]`
 - `subject`: `{"reference":"resource:0"}`
-- `device` *(only when `device` is present)*: `{"reference":"resource:1"}`
-- `effectiveDateTime`: valid FHIR R4 `dateTime` (`YYYY-MM-DDTHH:MM:SS±HH:MM`; seconds are always emitted explicitly as `:00` in `"minute"` precision)
-- `valueQuantity`: `{"value": <exact integer mgdl>, "unit":"mg/dl", "system":"http://unitsofmeasure.org", "code":"mg/dL"}`
+- `device` *(only when a `Device` entry is present)*: `{"reference":"resource:1"}`
+- `effectiveDateTime`: valid FHIR R4 `dateTime` (`YYYY-MM-DDTHH:MM:SS±HH:MM`; seconds are always emitted explicitly as `:00` in minute-precision traces)
+- `valueQuantity`: `{"value": <exact integer 20..600>, "unit":"mg/dl", "system":"http://unitsofmeasure.org", "code":"mg/dL"}`
 
 ## 3. Derived-Artifact Provenance
 

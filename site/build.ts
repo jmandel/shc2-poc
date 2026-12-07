@@ -3,13 +3,13 @@
 //
 // Needs only Bun: no network, no Rust (the codec modules are committed). Layout:
 //   index.html, home.css         the home page (site/home.ts); a scanned "#shc2:/…" link forwards to view/
-//   learn/                       walkthroughs (anatomy/, trust/, codecs/) & explanations (rationale/, security/, decisions/)
+//   learn/                       walkthroughs (anatomy/, trust/, codecs/) & explanations (security/, decisions/)
 //   build/                       role guides (read/, make/, make/example/, issue/, codec/ + authoring guides)
-//   spec/                        all 9 normative specs (Version 0.2) + changelog/
-//   codecs/                      codec directory + uniform hubs & format/mapping docs for all 15 codecs
+//   spec/                        all 9 normative protocol specs
+//   codecs/                      codec directory + uniform hubs, closed profiles & format/mapping docs for all 15 codecs
+//   profiles/                    closed FHIR R4 profiles directory across all 14 domain codecs
 //   evidence/                    dated research notes, cross-codec measurements, scan-test link, generated sitemap & fonts
 //   view/, compose/, scan-test/  interactive tools (URLs unchanged)
-//   reference/*, developers/*    clean HTML redirects to /spec/, /learn/, and /build/
 //   registry.json, codecs/<id>.wasm, codecs/sha256/<hex>.wasm, CodeSystem/cycle-log(.json)
 //   verify/ml-dsa-65.wasm, verify/ml-dsa-65-demo-signer.wasm, verify/demo-key.jwk.json
 //   .well-known/jwks.json, .well-known/shc2-hashes/*.json, demo-shl/*.jwe
@@ -25,11 +25,10 @@ import { docList, rel, renderDocs, tocHtml, type Rendered } from "./docs.ts";
 import { learnPages } from "./learn-page.ts";
 import { buildPages } from "./build-page.ts";
 import { evidencePage } from "./evidence-page.ts";
-import { inputModelPage, MODEL_FILES, modelFilesPresent } from "./model-page.ts";
 import { bytesToDigits } from "../src/transport.ts";
 import { pack } from "../src/card.ts";
 import { stringifyCardContents } from "../codecs/cycle-log/to-bundle.ts";
-import { discoverFshProfileCodecs, fshProfilesPage, profilesHubPage, profilesPage } from "./profiles-page.ts";
+import { discoverFshProfileCodecs, fshProfilesPage, profilesHubPage } from "./profiles-page.ts";
 import {
   codecsDirectoryPage,
   codecTabs,
@@ -157,21 +156,7 @@ const codeSystemText = readFileSync(join(root, "codecs/cycle-log/CodeSystem-cycl
 write("CodeSystem/cycle-log.json", codeSystemText);
 write("CodeSystem/cycle-log", codeSystemText); // the exact path of its canonical URL
 
-// FHIR profiles and value sets for cycle-log, all auto-discovered FSH codecs, and the platform /profiles/ hub
-const profiles = profilesPage();
-for (const f of profiles.files) write(f.path, f.text);
-write(
-  "codecs/cycle-log/profiles/index.html",
-  page({
-    title: `${PAGE_NAMES.profiles}: cycle-log codec`,
-    description: "The cycle-log codec's FHIR R4 profiles, generated from the model: what a Bundle may hold to be exactly a card's record.",
-    current: "codecs",
-    root: "../../../",
-    body: profiles.body,
-    mainClass: "docpage",
-  }),
-);
-
+// Closed FHIR R4 profiles and ValueSets for all auto-discovered FSH domain codecs (including cycle-log)
 const fshProfileCodecs = discoverFshProfileCodecs();
 for (const discovered of fshProfileCodecs) {
   const built = fshProfilesPage(discovered);
@@ -188,15 +173,15 @@ for (const discovered of fshProfileCodecs) {
     }),
   );
 }
+const cycleLogFsh = fshProfileCodecs.find((c) => c.codec === "cycle-log");
+if (!cycleLogFsh) {
+  throw new Error("Missing FSH closed-profile suite for cycle-log (codecs/cycle-log/profiles/profiles.json)");
+}
 
 write(
   "profiles/index.html",
   profilesHubPage({
     fshCodecs: fshProfileCodecs,
-    cycleLog: {
-      profileCount: profiles.index.profiles.length,
-      valueSetCount: profiles.index.valueSets.length,
-    },
   }),
 );
 
@@ -233,34 +218,39 @@ const fhirGenericMeasured = await measureFhirGenericSamples(fhirGenericPublished
   );
 }
 
-/* ---- cycle-log input model: normative types, derived schema at $id, examples ---- */
-if (!modelFilesPresent()) {
+/* ---- cycle-log closed FHIR contract: model.d.ts, derived schema at $id, examples ---- */
+const cycleLogDir = join(root, "codecs/cycle-log");
+const cycleLogTypesPath = join(cycleLogDir, "model.d.ts");
+const cycleLogSchemaPath = join(cycleLogDir, "model.schema.json");
+const cycleLogExamplesDir = join(cycleLogDir, "examples");
+const cycleLogTeachingPath = join(cycleLogExamplesDir, "minimal-teaching.model.json");
+
+if (!existsSync(cycleLogTypesPath) || !existsSync(cycleLogSchemaPath) || !existsSync(cycleLogTeachingPath)) {
   throw new Error("codecs/cycle-log needs model.d.ts, model.schema.json and examples/minimal-teaching.model.json");
 }
 {
-  const types = readFileSync(MODEL_FILES.types, "utf8");
+  const types = readFileSync(cycleLogTypesPath, "utf8");
   write("codecs/cycle-log/model.d.ts", types);
   write("codecs/cycle-log/model.d.ts.txt", types);
-  const schemaText = readFileSync(MODEL_FILES.schema, "utf8");
+  const schemaText = readFileSync(cycleLogSchemaPath, "utf8");
   const id = JSON.parse(schemaText).$id as string;
   const prefix = CANONICAL_BASE;
   if (!id.startsWith(prefix)) throw new Error(`the schema's $id ${id} is not under ${prefix}`);
   write(id.slice(prefix.length), schemaText);
   publishOptionalCodecFiles("cycle-log");
-  for (const f of readdirSync(MODEL_FILES.examples)) {
+  for (const f of readdirSync(cycleLogExamplesDir)) {
     if (f.endsWith(".json") || f.endsWith(".md")) {
-      write(`codecs/cycle-log/examples/${f}`, readFileSync(join(MODEL_FILES.examples, f)));
+      write(`codecs/cycle-log/examples/${f}`, readFileSync(join(cycleLogExamplesDir, f)));
     }
   }
   write(
     "codecs/cycle-log/examples/minimal-teaching.card.json",
     JSON.stringify(
-      JSON.parse(stringifyCardContents(JSON.parse(readFileSync(MODEL_FILES.teaching, "utf8")))),
+      JSON.parse(stringifyCardContents(JSON.parse(readFileSync(cycleLogTeachingPath, "utf8")))),
       null,
       2,
     ) + "\n",
   );
-  write("codecs/cycle-log/input-model/index.html", inputModelPage());
 }
 
 /* ---- the browser library ---- */
@@ -315,17 +305,18 @@ const home = await homePage({ extensions, demo });
 write("index.html", home.html);
 cpSync(join(import.meta.dir, "home.css"), join(out, "home.css"));
 
-/* ---- cycle-log sample artifacts (model, card, FHIR Bundle) ---- */
+/* ---- cycle-log sample artifacts (closed card JSON, card digits, FHIR Bundle) ---- */
 {
   const codec = await WebAssembly.compile(cycleLogWasm);
   for (const r of home.rows) {
-    const file = join(MODEL_FILES.examples, `${r.name}.model.json`);
+    const file = join(cycleLogExamplesDir, `${r.name}.model.json`);
     if (!existsSync(file)) throw new Error(`no published example model for ${r.name}`);
     const rawExample = JSON.parse(readFileSync(file, "utf8"));
     const encodeText = rawExample.bundle || rawExample.shlink ? JSON.stringify(rawExample) : stringifyCardContents(rawExample);
     const e = await encodeCodec(codec, encodeText);
     const card = bytesToDigits(pack({ codec: { sha256: cycleLogSha256Bytes }, input: e.bytes }));
     if (card !== r.digits) throw new Error(`examples/${r.name}.model.json does not encode to the ${r.name} sample's card`);
+    write(`codecs/cycle-log/examples/${r.name}.card.json`, JSON.stringify({ bundle: JSON.parse(r.bundleText) }, null, 2) + "\n");
     write(`codecs/cycle-log/examples/${r.name}.card.txt`, `shc2:/${r.digits}\n`);
     write(`codecs/cycle-log/examples/${r.name}.fhir.json`, r.bundleText);
   }
@@ -391,17 +382,12 @@ function docPage(r: Rendered): string {
   }
 
   const standingBits: string[] = [];
-  if (r.doc.cap) standingBits.push(`<span class="tag">${esc(r.doc.cap)}</span>`);
   if (r.doc.standing) standingBits.push(`<span class="tag">${esc(r.doc.standing)}</span>`);
-  const changelogExtra =
-    r.doc.group === "spec" && r.doc.out !== "spec/changelog/"
-      ? ` · <a href="${rel(r.doc.out, "spec/changelog/")}">Changelog</a>`
-      : "";
 
   const toc = tocHtml(r.toc).replace('<nav class="toc"', '<nav class="toc" data-source="markdown"');
   const body = `<nav class="crumbs" aria-label="Breadcrumb"><ol>${crumbs.map((c) => `<li>${c}</li>`).join("")}<li aria-current="page">${esc(r.doc.label)}</li></ol></nav>
 ${tabsHtml}<header class="doc-head">${standingBits.length ? `<div class="spec-standing">${standingBits.join("")}</div>` : ""}<h1>${esc(r.title)}</h1>
-<p class="meta">Rendered from <a href="${REPO}/blob/main/${r.doc.src}"><code>${esc(r.doc.src)}</code></a>${changelogExtra}</p></header>
+<p class="meta">Rendered from <a href="${REPO}/blob/main/${r.doc.src}"><code>${esc(r.doc.src)}</code></a></p></header>
 <div class="doc${toc ? " has-toc" : ""}">
 ${toc}
 <article class="doc-body" data-source="markdown">
@@ -423,13 +409,12 @@ ${r.body}
 
 /* ---- /spec/index.html ---- */
 {
-  const normativeSpecs = docs.filter((d) => d.group === "spec" && d.out !== "spec/changelog/");
+  const normativeSpecs = docs.filter((d) => d.group === "spec");
   const specRows = normativeSpecs
     .map(
       (d) => `<tr>
-<td data-label="Capability"><span class="tag">${esc(d.cap ?? "")}</span></td>
 <th scope="row"><a href="${rel("spec/", d.out)}">${esc(d.label)}</a><span class="note" style="display:block;font-weight:400"><code>${esc(d.src)}</code></span></th>
-<td data-label="Standing">${esc(d.standing ?? "Normative · Version 0.2")}</td>
+<td data-label="Standing"><span class="tag">${esc(d.standing ?? "Normative")}</span></td>
 <td data-label="Scope">${esc(d.line)}</td>
 </tr>`,
     )
@@ -445,7 +430,7 @@ ${r.body}
 <td data-label="Addressing">${addressing}</td>
 <td data-label="Wire format"><a href="../codecs/${esc(name)}/format/"><code>FORMAT.md</code></a></td>
 <td data-label="FHIR mapping"><a href="../codecs/${esc(name)}/mapping/"><code>MAPPING.md</code></a></td>
-<td data-label="Input model"><a href="../codecs/${esc(name)}/${name === "cycle-log" ? "input-model/" : "model.d.ts.txt"}"><code>model.d.ts</code></a></td>
+<td data-label="Model"><a href="../codecs/${esc(name)}/model.d.ts.txt"><code>model.d.ts</code></a></td>
 </tr>`;
     })
     .join("\n");
@@ -453,15 +438,15 @@ ${r.body}
   const specBody = `<div class="pagehead">
 <p class="eyebrow">SMART Health Cards Lab · Normative Specifications</p>
 <h1>Spec</h1>
-<p class="lede">Nine normative protocol specifications (Version 0.2) — one authoritative home per capability — paired with executable test vectors and per-codec wire formats.</p>
-<p class="actions"><a class="button primary" href="overview/">Start with Overview</a> <a class="button" href="changelog/">Changelog</a> <a class="button" href="${REPO}/tree/main/spec/vectors">Executable test vectors (GitHub)</a></p>
+<p class="lede">Nine normative protocol specifications — one authoritative home per protocol area — paired with executable test vectors and per-codec wire formats.</p>
+<p class="actions"><a class="button primary" href="overview/">Start with Overview</a> <a class="button" href="${REPO}/tree/main/spec/vectors">Executable test vectors (GitHub)</a></p>
 </div>
 
 <section id="protocol-specs">
 <h2>Protocol specifications (${normativeSpecs.length})</h2>
 <div class="tablewrap stacks" tabindex="0" role="region" aria-label="Normative protocol specifications">
 <table>
-<thead><tr><th>Capability</th><th>Specification</th><th>Standing</th><th>Scope</th></tr></thead>
+<thead><tr><th>Specification</th><th>Standing</th><th>Scope</th></tr></thead>
 <tbody>${specRows}</tbody>
 </table>
 </div>
@@ -469,7 +454,7 @@ ${r.body}
 
 <section id="codec-specs">
 <h2>Per-codec normative documents (${allCodecNames.length} codecs)</h2>
-<p class="prose">Every codec publishes its normative wire format (<code>FORMAT.md</code>), FHIR mapping (<code>MAPPING.md</code>), and TypeScript input model (<code>model.d.ts</code>) under its hub:</p>
+<p class="prose">Every codec publishes its normative wire format (<code>FORMAT.md</code>), FHIR mapping (<code>MAPPING.md</code>), and TypeScript card-contents contract (<code>model.d.ts</code>) under its hub:</p>
 <div class="tablewrap stacks" tabindex="0" role="region" aria-label="Per-codec normative documents">
 <table>
 <thead><tr><th>Codec</th><th>Addressing</th><th>Wire format</th><th>FHIR mapping</th><th>Model</th></tr></thead>
@@ -478,12 +463,11 @@ ${r.body}
 </div>
 </section>
 
-<section id="history-vectors">
-<h2>History &amp; executable verification</h2>
+<section id="verification">
+<h2>Executable verification &amp; design notes</h2>
 <dl class="facts">
-<div><dt><a href="changelog/">Changelog</a></dt><dd>Dated history of every wire, ABI, registry, model, and reader change (<code>CHANGELOG.md</code>).</dd></div>
 <div><dt><a href="${REPO}/tree/main/spec/vectors">Protocol test vectors</a></dt><dd>Executable JSON vectors in <code>spec/vectors/</code> verified against the real implementation by <code>bun run docs:check</code>.</dd></div>
-<div><dt><a href="../learn/decisions/">Design decisions</a></dt><dd>Non-normative rationale and record of settled architectural decisions (D1–D6).</dd></div>
+<div><dt><a href="../learn/decisions/">Design decisions</a></dt><dd>Goals, non-goals, settled architectural trade-offs, and open questions.</dd></div>
 </dl>
 </section>`;
 
@@ -491,7 +475,7 @@ ${r.body}
     "spec/index.html",
     page({
       title: "Spec: SMART Health Cards Lab",
-      description: "All nine normative protocol specifications (Version 0.2), per-codec FORMAT and MAPPING specs, executable test vectors, and changelog.",
+      description: "All nine normative protocol specifications, per-codec FORMAT and MAPPING specs, and executable test vectors.",
       current: "spec",
       root: "../",
       body: specBody,
@@ -519,8 +503,8 @@ write(
     codec: cycleLogPublished,
     docs,
     rows: home.rows,
-    profileCount: profiles.index.profiles.length,
-    valueSetCount: profiles.index.valueSets.length,
+    profileCount: cycleLogFsh.profileCount,
+    valueSetCount: cycleLogFsh.valueSetCount,
     codeSystem,
   }),
 );
@@ -534,10 +518,6 @@ write(
     extensions,
     demo,
     fshProfileCodecs,
-    cycleLogProfiles: {
-      profileCount: profiles.index.profiles.length,
-      valueSetCount: profiles.index.valueSets.length,
-    },
   });
   write("llms.txt", llms);
   write("llms-full.txt", llmsFull);
@@ -583,49 +563,13 @@ write(
         wasm: mlDsaDemoSignerWasm,
       },
       codeSystemConceptCount: codeSystem.concept.length,
-      profileCount: profiles.index.profiles.length,
-      valueSetCount: profiles.index.valueSets.length,
+      profileCount: cycleLogFsh.profileCount,
+      valueSetCount: cycleLogFsh.valueSetCount,
+      profileSuiteCount: fshProfileCodecs.length,
       fontFiles: fontFileList.length,
       fontBytes,
     }),
   );
-}
-
-/* ---- clean HTML redirects for legacy /reference/* and /developers/* URLs ---- */
-function redirectHtml(relTarget: string, canonicalPath: string, title: string): string {
-  const canonicalUrl = `${CANONICAL_BASE}${canonicalPath}`;
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Moved: ${esc(title)}</title>
-<link rel="canonical" href="${esc(canonicalUrl)}">
-<meta http-equiv="refresh" content="0; url=${esc(relTarget)}">
-<link rel="icon" href="data:,">
-</head>
-<body>
-<main id="main" style="font-family:system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 1rem;">
-<h1>This page has moved</h1>
-<p>Continue to <a href="${esc(relTarget)}">${esc(title)}</a>.</p>
-</main>
-</body>
-</html>
-`;
-}
-
-const REDIRECTS: [string, string, string, string][] = [
-  ["reference/index.html", "../spec/", "spec/", "Specifications"],
-  ["reference/design/index.html", "../../spec/overview/", "spec/overview/", "Specification overview"],
-  ["reference/codec-abi/index.html", "../../spec/codec-abi/", "spec/codec-abi/", "Codec interface (CODEC-ABI v0.2)"],
-  ["reference/signing/index.html", "../../spec/auth/", "spec/auth/", "Issuer authentication & VERIFY-ABI"],
-  ["reference/principles/index.html", "../../learn/rationale/", "learn/rationale/", "Design rationale"],
-  ["reference/architecture/index.html", "../../learn/anatomy/", "learn/anatomy/", "Card anatomy"],
-  ["developers/index.html", "../build/make/", "build/make/", "Make a card (App developer guide)"],
-  ["developers/example/index.html", "../../build/make/example/", "build/make/example/", "Live app developer example"],
-];
-for (const [fromPath, relTarget, canonicalPath, label] of REDIRECTS) {
-  write(fromPath, redirectHtml(relTarget, canonicalPath, label));
 }
 
 /* ---- verify every primary page has its header and footer filled ---- */
@@ -635,7 +579,6 @@ const chromeCheckPages = new Set([
   "learn/anatomy/index.html",
   "learn/trust/index.html",
   "learn/codecs/index.html",
-  "learn/rationale/index.html",
   "learn/security/index.html",
   "learn/decisions/index.html",
   "build/index.html",
@@ -652,7 +595,6 @@ const chromeCheckPages = new Set([
   "spec/codec-abi/index.html",
   "spec/auth/index.html",
   "spec/reader/index.html",
-  "spec/changelog/index.html",
   "evidence/index.html",
   "view/index.html",
   "compose/index.html",
@@ -665,8 +607,6 @@ const chromeCheckPages = new Set([
   "codecs/cycle-log/mapping/index.html",
   "codecs/cycle-log/notes/index.html",
   "codecs/cycle-log/import/index.html",
-  "codecs/cycle-log/input-model/index.html",
-  "codecs/cycle-log/profiles/index.html",
   ...fshProfileCodecs.map((c) => `codecs/${c.codec}/profiles/index.html`),
   "profiles/index.html",
   "codecs/cycle-log/lab/index.html",
@@ -687,5 +627,5 @@ if (process.env.SITE_SUMMARY) {
   console.log(JSON.stringify({ home: home.summary, build: { ...build.facts, digits: build.facts.digits.length } }, null, 1));
 }
 console.log(
-  `site/dist: home, learn/, build/ (+4 role guides + live example), spec/ (9 normative + changelog), evidence/, view/, compose/, scan-test/, codecs/ (${published.length} registered + ${1 + extensions.length} hash-addressed, all with uniform hubs + FORMAT/MAPPING), ${REDIRECTS.length} redirects, ${rendered.length} markdown docs, demo issuer (${demo.cards.length} cards, ${demo.files.length} files)`,
+  `site/dist: home, learn/, build/ (+4 role guides + live example), spec/ (9 normative), profiles/ (${fshProfileCodecs.length} FSH suites), evidence/, view/, compose/, scan-test/, codecs/ (${published.length} registered + ${1 + extensions.length} hash-addressed, all with uniform hubs + FORMAT/MAPPING), ${rendered.length} markdown docs, demo issuer (${demo.cards.length} cards, ${demo.files.length} files)`,
 );

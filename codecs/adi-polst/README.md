@@ -2,7 +2,7 @@
 
 > Standing: Explanation · Codec overview
 
-`adi-polst` is a hash-addressed, canonical WebAssembly codec conforming to CODEC-ABI v0.2 and Full FHIR Lockdown. It accepts closed FHIR R4 `document` `Bundle` card contents (`{ "bundle": Shc2AdiPolstBundle, "shlink"?: ShlInput }`) aligned with HL7 PACIO ADI (`hl7.fhir.us.pacio-adi#1.0.0`) and National POLST (`LOINC 100821-8`), packs them into an ultra-compact canonical QR wire payload, and decodes deterministically back into closed FHIR R4 card contents (`{"bundle":...}` or `{"bundle":...,"shlink":...}`) with bit-for-bit idempotence (`shc_encode(shc_decode(wire)) === wire`).
+`adi-polst` is a hash-addressed, canonical WebAssembly codec conforming to CODEC-ABI v0.2. It accepts closed FHIR R4 `document` `Bundle` card contents (`{ "bundle": Shc2AdiPolstBundle, "shlink"?: ShlInput }`) aligned with HL7 PACIO ADI (`hl7.fhir.us.pacio-adi#1.0.0`) and National POLST (`LOINC 100821-8`), packs them into an ultra-compact canonical QR wire payload, and decodes deterministically back into closed FHIR R4 card contents (`{"bundle":...}` or `{"bundle":...,"shlink":...}`) with bit-for-bit idempotence (`shc_encode(shc_decode(wire)) === wire`).
 
 - **Input & output contract:** [`model.d.ts`](./model.d.ts) ([`model.schema.json`](./model.schema.json))
 - **Closed FHIR R4 profiles:** [`profiles/`](./profiles/) (`Shc2AdiPolstBundle` and 14 closed resource/datatype StructureDefinitions)

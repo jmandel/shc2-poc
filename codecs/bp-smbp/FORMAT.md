@@ -16,18 +16,20 @@ Multi-bit fields inside the structured bit-stream are packed MSB-first and zero-
 
 ### Bounded Dimensions
 
-| Dimension | Valid Range | Error on Violation |
-|---|---|---|
-| Codec input size | `1..=4096` bytes | `MALFORMED` (empty) / `LIMIT` (`> 4096`) |
-| `readings` count | `1..=512` | `MALFORMED` (`0`) / `LIMIT` (`> 512`) |
-| `utcOffset` | `-12:00..=+14:00` (`-720..=+840` min; `-00:00` rejected) | `MALFORMED` |
-| `systolicMmHg` | `50..=300` mmHg | `MALFORMED` |
-| `diastolicMmHg` | `30..=200` mmHg, strictly `< systolicMmHg` | `MALFORMED` |
-| `heartRateBpm` | `30..=250` bpm (when present) | `MALFORMED` |
-| `targetBp.systolicMmHg` / `diastolicMmHg` | `80..=200` / `40..=120` mmHg (`dia < sys`) | `MALFORMED` |
-| `patient.birthDate` | `1900-01-01..=2099-12-31` (`0..=73048` days since 1900-01-01) | `MALFORMED` |
-| Reading timestamp | `1970-01-01T00:00..=2099-12-31T23:59` (`0..=68374079` min) | `MALFORMED` |
-| Uncompressed string pool | `<= 4096` bytes | `LIMIT` |
+`shc_encode` parses the closed FHIR R4 card-contents envelope (`Shc2BpSmbpCardContents` in [`model.d.ts`](./model.d.ts)) into an internal `Record` struct (`rust/core/src/model.rs`). Every wire field below is mapped directly from its FHIR R4 path:
+
+| Wire Field / Dimension | FHIR R4 Source Path | Valid Range | Error on Violation |
+|---|---|---|---|
+| Codec input size | Encoded wire payload | `1..=4096` bytes | `MALFORMED` (empty) / `LIMIT` (`> 4096`) |
+| Reading count (`count`) | `Shc2BpSmbpReading` (`LOINC#85354-9`) entries | `1..=512` | `MALFORMED` (`0`) / `LIMIT` (`> 512`) |
+| Shared UTC offset (`utc_offset_min`) | Offset suffix of every reading `Observation.effectiveDateTime` | `-12:00..=+14:00` (`-720..=+840` min; `-00:00` rejected) | `MALFORMED` |
+| Systolic BP (`sys`) | `Observation.component[LOINC#8480-6].valueQuantity.value` | `50..=300` mmHg | `MALFORMED` |
+| Diastolic BP (`dia`) | `Observation.component[LOINC#8462-4].valueQuantity.value` | `30..=200` mmHg, strictly `< sys` | `MALFORMED` |
+| Heart rate (`hr`) | `Observation.component[LOINC#8867-4]` (or timestamp-paired `Shc2BpSmbpHeartRate`) | `30..=250` bpm (when present) | `MALFORMED` |
+| Target BP (`target_sys` / `target_dia`) | `Goal.target[LOINC#8480-6 / #8462-4].detailQuantity.value` | `80..=200` / `40..=120` mmHg (`target_dia < target_sys`) | `MALFORMED` |
+| Birth date (`birth_day`) | `Patient.birthDate` | `1900-01-01..=2099-12-31` (`0..=73048` days since 1900-01-01) | `MALFORMED` |
+| Reading timestamp (`t`) | `Observation.effectiveDateTime` | `1970-01-01T00:00..=2099-12-31T23:59` (`0..=68374079` min) | `MALFORMED` |
+| Uncompressed string pool | Pooled FHIR & `shlink` text strings | `<= 4096` bytes | `LIMIT` |
 
 ## 2. Version Byte (Byte 0)
 
@@ -53,26 +55,26 @@ Immediately after Byte 0 is a byte-aligned `shc2-codec-kit::strpool` section usi
 
 Strings are pushed and pulled sequentially in exact canonical order (every text string must be non-empty valid UTF-8 with no ASCII control characters `< 0x20` or `0x7F`):
 
-1. `defaultArm` custom `CodeableConcept` strings — when `default_arm == 3`.
-2. `defaultPosture` custom `CodeableConcept` strings — when `default_posture == 7`.
-3. `defaultCuffSize` custom `CodeableConcept` strings — when `default_cuff == 7`.
-4. `identifier.system` (optional, `1..=128` B) and `identifier.value` (`1..=128` B) — when `has_identifier`.
-5. `timestamp` (`20..=64` B valid FHIR R4 `instant`) — when `has_timestamp`.
-6. `patient.name[0].family` — when `has_patient` and `has_family` (`1..=64` B).
-7. `patient.name[0].given[0..ngiven]` — when `has_patient` (`0..=4` strings, each `1..=64` B).
-8. `patient.identifier[0].system` (optional, `1..=128` B) and `patient.identifier[0].value` (`1..=128` B) — when `has_patient` and `has_pat_identifier`.
-9. `device.deviceName[0].name` — when `has_device` (`1..=80` B).
-10. `device.manufacturer` — when `has_device` and `has_manufacturer` (`1..=64` B).
-11. `device.modelNumber` — when `has_device` and `has_model` (`1..=64` B).
-12. `device.serialNumber` — when `has_device` and `has_serial` (`1..=64` B).
-13. `device.udiCarrier[0].carrierHRF` — when `has_device` and `has_udi` (`1..=128` B).
+1. Mode-inferred `default_arm` (`Observation.bodySite`) custom `CodeableConcept` strings — when `default_arm == 3`.
+2. Mode-inferred `default_posture` (`LOINC#8361-8` component) custom `CodeableConcept` strings — when `default_posture == 7`.
+3. Mode-inferred `default_cuff` (`LOINC#8358-4` component) custom `CodeableConcept` strings — when `default_cuff == 7`.
+4. `Bundle.identifier.system` (optional, `1..=128` B) and `Bundle.identifier.value` (`1..=128` B) — when `has_identifier`.
+5. `Bundle.timestamp` (`20..=64` B valid FHIR R4 `instant`) — when `has_timestamp`.
+6. `Patient.name[0].family` — when `has_patient` and `has_family` (`1..=64` B).
+7. `Patient.name[0].given[0..ngiven]` — when `has_patient` (`0..=4` strings, each `1..=64` B).
+8. `Patient.identifier[0].system` (optional, `1..=128` B) and `Patient.identifier[0].value` (`1..=128` B) — when `has_patient` and `has_pat_identifier`.
+9. `Device.deviceName[0].name` — when `has_device` (`1..=80` B).
+10. `Device.manufacturer` — when `has_device` and `has_manufacturer` (`1..=64` B).
+11. `Device.modelNumber` — when `has_device` and `has_model` (`1..=64` B).
+12. `Device.serialNumber` — when `has_device` and `has_serial` (`1..=64` B).
+13. `Device.udiCarrier[0].carrierHRF` — when `has_device` and `has_udi` (`1..=128` B).
 14. `shlink.url` body — when `has_shlink`: if `is_https` is set, the suffix after `"https://"` (`1..=504` B); otherwise the full URL (`1..=512` B; a literal `"https://"` prefix with `is_https == 0` returns `MALFORMED`).
 15. `shlink.flag` — when `has_shlink`, `has_flag` is set, and `flag_kind == 3` (`1..=16` B; `"L"`, `"P"`, and `"LP"` return `MALFORMED`).
 16. `shlink.label` — when `has_shlink` and `has_label` is set (`1..=80` B).
-17. Sparse `any_arm` override custom `CodeableConcept` strings — in chronological order for each override with wire code `3`.
-18. Sparse `any_posture` override custom `CodeableConcept` strings — in chronological order for each override with wire code `3`.
-19. Sparse `any_cuff` override custom `CodeableConcept` strings — in chronological order for each override with wire code `7`.
-20. `readings[idx].note` — in chronological order for each entry listed in the sparse `any_notes` section (`1..=160` B each).
+17. Sparse `any_arm` (`Observation.bodySite`) override custom `CodeableConcept` strings — in chronological order for each override with wire code `3`.
+18. Sparse `any_posture` (`LOINC#8361-8`) override custom `CodeableConcept` strings — in chronological order for each override with wire code `3`.
+19. Sparse `any_cuff` (`LOINC#8358-4`) override custom `CodeableConcept` strings — in chronological order for each override with wire code `7`.
+20. Reading `Observation.note[0].text` — in chronological order for each entry listed in the sparse `any_notes` section (`1..=160` B each).
 
 Each custom `CodeableConcept` escape packs `ncodings` (`3` bits, `0..=4`), `has_text` (`1` bit; `ncodings == 0 && !has_text` returns `MALFORMED`), then for each coding `3` presence bits `(has_system, has_code, has_display)` (at least one must be `1`) with present strings pushed to `strpool` (`system` `1..=128` B, `code` `1..=64` B, `display` `1..=128` B), followed by `text` (`1..=240` B) in `strpool` when `has_text == 1`.
 
@@ -96,8 +98,8 @@ Each custom `CodeableConcept` escape packs `ncodings` (`3` bits, `0..=4`), `has_
    - `any_arm` (`1` bit: at least one reading differs from `default_arm`)
    - `any_posture` (`1` bit: at least one reading differs from `default_posture`)
    - `any_cuff` (`1` bit: at least one reading differs from `default_cuff`)
-   - `any_irreg` (`1` bit: at least one reading has `irregularPulse = true`)
-   - `any_notes` (`1` bit: at least one reading has a `note`)
+   - `any_irreg` (`1` bit: at least one reading carries the `bp-smbp#irregular-pulse` `valueBoolean: true` component)
+   - `any_notes` (`1` bit: at least one reading carries `Observation.note[0].text`)
 2. **`utc_offset_enc` (`11` bits) + optional default escapes & Bundle metadata:** `utc_offset_min + 720`, valid range `0..=1560`. Followed immediately by `CodeableConcept` escape payloads for `default_arm == 3`, `default_posture == 7`, and `default_cuff == 7` in that order. When `has_identifier == 1`: `has_ident_system` (`1` bit), with optional `system` and required `value` in `strpool`. When `has_timestamp == 1`: `timestamp` string in `strpool`.
 3. **Optional Patient (`has_patient == 1`):**
    - `has_family` (`1` bit), `ngiven` (`3` bits, `0..=4`), `has_birth_date` (`1` bit), `gender` (`3` bits: `0` = none, `1` = `male`, `2` = `female`, `3` = `other`, `4` = `unknown`, `5..=7` = `MALFORMED`), `has_pat_identifier` (`1` bit). At least one field must be present.
@@ -152,7 +154,7 @@ Emitted in fixed order after the readings loop, each only when its corresponding
 1. **`any_arm`:** followed by `2` bits (`0` = `left`, `1` = `right`, `2` = reserved/`MALFORMED`, `3` = `CodeableConcept` escape payload; matching `default_arm` including identical `CodeableConcept` returns `MALFORMED`).
 2. **`any_posture`:** followed by `2` bits (`0` = `sitting`, `1` = `standing`, `2` = `supine`, `3` = `CodeableConcept` escape payload; matching `default_posture` including identical `CodeableConcept` returns `MALFORMED`).
 3. **`any_cuff`:** followed by `3` bits (`0..=4` = `pediatric..xl`, `5..=6` = reserved/`MALFORMED`, `7` = `CodeableConcept` escape payload; matching `default_cuff` including identical `CodeableConcept` returns `MALFORMED`).
-4. **`any_irreg`:** `0` value bits (sets `irregularPulse = true`).
+4. **`any_irreg`:** `0` value bits (sets the reading's `bp-smbp#irregular-pulse` component `valueBoolean: true`).
 5. **`any_notes`:** `0` value bits in the bit-stream (note text pulled sequentially from `strpool`).
 
 ## 5. Canonicality

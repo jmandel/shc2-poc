@@ -217,7 +217,7 @@ function buildAuthAndDemoSection(opts: {
 
   return `---
 
-## CODEC-ABI v0.2, Post-Quantum Auth, Linked Records & Reader Rules (D1–D3)
+## Codec ABI, Post-Quantum Auth, Linked Records & Reader Rules
 
 1. **Universal single card-contents contract (\`{ bundle?, shlink? }\`, all 15/15 codecs):** Every codec (\`fhir-generic\` + all 14 domain codecs, including \`cycle-log\`, zero exceptions) accepts and emits ONE exact JSON envelope on both \`shc_encode\` and \`shc_decode\`: \`{ "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }\` (at least one present; bare top-level \`Bundle\` rejected). For all 14 domain codecs, \`shc_encode(shc_decode(wire)) === wire\` is bit-for-bit idempotent at zero extra QR wire bytes.
 2. **Mandatory \`shc_info() -> i32\` metadata export:** Returns a 12-byte result record (\`status = 0\`, \`out_len <= 4096\`) with UTF-8 JSON declaring \`abi\`, \`name\`, \`version\`, \`fhirVersion\`, \`bundleType\`, \`canonical\`, \`hasEncode\`, \`maxMemoryPages\`, and optional \`profileHints\` / \`preserveOriginalIds\`.
@@ -229,11 +229,11 @@ function buildAuthAndDemoSection(opts: {
    - **Hash-listed card (\`0x80 0x00 0x01\`, \`ENVELOPE_HASH_LISTED\`):** \`0x80 0x00 0x01 || iss_len(1 B) || iss_utf8 || salt(16 B) || card_body || check(2 B)\` (~41 B overhead). Checks \`SHA-256("shc2-hash-v1\\0" || salt || card_body)\` against \`ML-DSA-65\`-signed buckets at \`<iss>/.well-known/shc2-hashes/<4-hex>.json\` (requiring \`typ: "shc2-hash-bucket+jwt"\`, \`iss\`, \`prefix\`, \`iat\`, and \`hashes\`).
    - **Signed card (\`0x80 0x00 0x02\`, \`ENVELOPE_SIGNED\`):** \`0x80 0x00 0x02 || alg_id(1 B) || key_ref || bind_kind(1 B) [|| bound_card_sha256(32 B)] || sig_len(LEB128) || sig || card_body || check(2 B)\`. \`bind_kind = 0x00\` is standalone; \`bind_kind = 0x01\` (\`BIND_TO_CARD\`) commits to \`SHA-256(scanned_card_body)\`. Signed over \`"shc2-sig-v1\\0" || alg_id || key_ref_bytes || bind_bytes || card_body\` and verified **before** any codec runs:
      - \`AUTH_ALG.ML_DSA_65 = 1\` (**post-quantum**, default for links/files/linked records): FIPS 204 \`ML-DSA-65\`, \`3,309 B\` signature (~+3,347 B wrapper), matches \`kty: "AKP"\` / \`alg: "ML-DSA-65"\` JWKS keys.
-     - \`AUTH_ALG.ES384 = 4\` (**classical transitional**, offline inline QR option): ECDSA P-384 / SHA-384, \`96 B\` raw IEEE P1363 \`r || s\` signature (~+134 B wrapper), native WebCrypto, matches \`kty: "EC"\` / \`crv: "P-384"\` JWKS keys. Explicitly labeled classical transitional (not quantum-resistant); PQ-only readers restrict \`verifyCardInline(..., { allowedAlgs: [AUTH_ALG.ML_DSA_65] })\` (disallowed algorithms return \`status: "unsupported-alg"\`, D2 caution state #7), and \`InlineVerifyResult.postQuantum\` flags whether the verified signature is post-quantum.
+     - \`AUTH_ALG.ES384 = 4\` (**classical transitional**, offline inline QR option): ECDSA P-384 / SHA-384, \`96 B\` raw IEEE P1363 \`r || s\` signature (~+134 B wrapper), native WebCrypto, matches \`kty: "EC"\` / \`crv: "P-384"\` JWKS keys. Explicitly labeled classical transitional (not quantum-resistant); PQ-only readers restrict \`verifyCardInline(..., { allowedAlgs: [AUTH_ALG.ML_DSA_65] })\` (disallowed algorithms return \`status: "unsupported-alg"\`, caution state #7), and \`InlineVerifyResult.postQuantum\` flags whether the verified signature is post-quantum.
    - **Mixed issuer JWKS (\`/.well-known/jwks.json\`):** May publish both \`kty: "AKP"\` (\`alg: "ML-DSA-65"\`) and \`kty: "EC"\` (\`crv: "P-384"\`, \`alg: "ES384"\`) keys; readers match strictly by \`alg_id\` + \`key_ref\`.
    - **Linked records (\`spec/linked-records.md\`):** AES-256-GCM encrypted SHL JWE containing a raw binary signed \`application/shc2\` card bound to the scanned card via \`BIND_TO_CARD\`. Supports **Direct mode** (\`flag: "U"\`, static \`GET\`, never \`zip: "DEF"\` on \`application/shc2\`) and **Manifest mode** (\`POST\` returning \`{ files: [{ contentType: "application/shc2", location | embedded }, ...] }\`, passcodes \`P\`, multi-file manifests).
-5. **Reader check order, D2 trust states & D3 refusals (\`spec/reader.md\`):** Authenticate before running any codec (D1); classify every card into one of 11 exact trust states with non-dismissible loud banners and explicit warned clicks on failed cards (D2); refuse outright only invalid transport, bad 2-byte checks, malformed/reserved tags, failed pin/audit/limits, or broken SHL decryption (D3).
-6. **Policy-pinned verifier fallback (\`VERIFY-ABI v0.1\`):** \`verify/ml-dsa-65.wasm\` (${verifierBytes.toLocaleString("en-US")} bytes, zero imports, zero floats, pinned SHA-256 \`${ML_DSA_65_WASM_SHA256}\`), exporting \`memory\`, \`shc_alloc\`, and \`shc_verify\`.
+5. **Reader check-then-show order, trust states & refusals (\`spec/reader.md\`):** Authenticate before running any codec; classify every card into one of 11 exact trust states with non-dismissible loud banners and explicit warned clicks on failed cards; refuse outright only invalid transport, bad 2-byte checks, malformed/reserved tags, failed pin/audit/limits, or broken SHL decryption.
+6. **Policy-pinned verifier fallback (\`VERIFY-ABI\`):** \`verify/ml-dsa-65.wasm\` (${verifierBytes.toLocaleString("en-US")} bytes, zero imports, zero floats, pinned SHA-256 \`${ML_DSA_65_WASM_SHA256}\`), exporting \`memory\`, \`shc_alloc\`, and \`shc_verify\`.
 
 ### Live Demo Issuer Endpoints
 
@@ -253,7 +253,6 @@ export function buildLlms(opts: {
   extensions?: MeasuredExtensionCodec[];
   demo?: DemoIssuerBundle;
   fshProfileCodecs?: DiscoveredFshProfileCodec[];
-  cycleLogProfiles?: { profileCount: number; valueSetCount: number };
 }): { llms: string; llmsFull: string } {
   const fshProfileCodecs = opts.fshProfileCodecs ?? discoverFshProfileCodecs();
   const closedProfilesBullets = fshProfileCodecs
@@ -303,16 +302,17 @@ export function buildLlms(opts: {
   const cap25Viewer = capacity(25, "viewer");
   const cap30Bare = capacity(30, "bare");
   const cap30Viewer = capacity(30, "viewer");
+  const cap35Viewer = capacity(35, "viewer");
   const cap40Bare = capacity(40, "bare");
   const cap40Viewer = capacity(40, "viewer");
 
   const sampleTable = opts.rows?.length
     ? [
-        "| Sample | Card bytes | QR (viewer link) | FHIR JSON | Model URL |",
+        "| Sample | Card bytes | QR (viewer link) | FHIR JSON | Card JSON URL |",
         "|---|---:|---|---:|---|",
         ...opts.rows.map(
           (r) =>
-            `| \`${r.name}\` | ${r.cardBytes.toLocaleString("en-US")} B | ${r.qrL ? `Version ${r.qrL}-L` : "over Version 40-L"} | ${fmtBytes(r.bundleBytes)} | ${SITE}codecs/cycle-log/examples/${r.name}.model.json |`,
+            `| \`${r.name}\` | ${r.cardBytes.toLocaleString("en-US")} B | ${r.qrL ? `Version ${r.qrL}-L` : "over Version 40-L"} | ${fmtBytes(r.bundleBytes)} | ${SITE}codecs/cycle-log/examples/${r.name}.card.json |`,
         ),
       ].join("\n")
     : "";
@@ -329,7 +329,7 @@ export function buildLlms(opts: {
 
   const specDocLinks = docs
     .filter((d) => d.group === "spec")
-    .map((d) => `- [${d.label}](${SITE}${d.out})${d.cap ? ` (${d.cap})` : ""}: ${d.line}`)
+    .map((d) => `- [${d.label}](${SITE}${d.out}): ${d.line}`)
     .join("\n");
 
   const learnDocLinks = docs
@@ -349,33 +349,17 @@ export function buildLlms(opts: {
 
 ## Building a New Codec & Visualization (Best-Practice Guides)
 
-Read these three guides **before** designing a new clinical codec, writing \`model.d.ts\`, or adding a Viewer plugin (all three are also bundled verbatim in [\`llms-full.txt\`](${SITE}llms-full.txt)):
+Read these three playbooks **before** designing a new clinical codec, writing \`model.d.ts\`, or adding a Viewer plugin (all three are bundled verbatim in [\`llms-full.txt\`](${SITE}llms-full.txt)):
 
 1. **Making a New Codec: End-to-End Playbook** — Published: ${SITE}build/codec/making-a-codec/ · Repo: \`docs/making-a-codec.md\` · Hub: ${SITE}build/codec/
-   - **Benchmark against \`fhir-generic\` (\`id: 1\`) FIRST before writing Rust:** Define the closed FHIR R4 profiles under \`codecs/<name>/profiles/\`, mirror them 1:1 in \`model.d.ts\` inside \`{ "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }\`, author 4 realistic FHIR Bundle samples (minimal, typical, complex/high-density, hybrid with \`shlink\`), and pack them through \`fhir-generic\` (\`id: 1\`, Zstd level 19 + 112 KiB \`fhir112k.dict\` + automatic \`resource:N\` rewriting). **Stop and use \`fhir-generic\` directly** if it already fits your target QR budget (Screen \`<= Version 25-L\` / \`${cap25Viewer.toLocaleString("en-US")} B\`, Paper \`<= Version 35-L\` / \`2,237 B\`, hard QR ceiling \`Version 40-L\` / \`${cap40Viewer.toLocaleString("en-US")} B\`). Build a custom hash-addressed codec (\`0x00 || sha256(wasm)\`) only when \`fhir-generic\` exceeds your budget or you require a strictly canonical closed FHIR profile (\`canonical: true\`) with 5×–100× further byte savings — and always retain the \`fhir-generic\` (\`id: 1\`) baseline alongside raw DEFLATE.
-   - **Enumerations & natural escape hatches:** An enumeration is a compression fast-path, never a clinical straitjacket. Promote only bounded, stable FHIR axes (\`N <= ~32–128\`) with high repetition and canonical server-free hydration. Distinguish closed structural enums from open clinical enums; accept genuine FHIR \`CodeableConcept\` (or text-only) escapes via a sentinel index + \`shc2-codec-kit::strpool\` (never invent fake app URIs or force lossy "closest match" mapping), preserve \`display\`/\`text\` for offline readability, canonically fold or reject duplicates of built-in terms, and provide record-level extensibility (\`custom\` observations and/or \`shlink\`).
-   - **Implementation & verification:** Reuse \`crates/shc2-codec-kit\` (\`fhir_bundle\`, \`strpool\`, \`bits\`, \`date\`, \`json\`, \`shlink\`, \`export_shc_codec!\`), compile \`#![no_std]\` zero-import zero-float \`wasm32-unknown-unknown\`, pass \`auditWasm\`, run \`bun run docs:gen && bun run docs:check\`, and verify all 5 profile stages via \`bun tools/check-profiles.ts --compile --tx online\`.
-2. **TypeScript \`model.d.ts\` Documentation Style Guide** — Published: ${SITE}build/codec/schema-guide/ · Repo: \`docs/model-dts-guide.md\`
-   - Required file-top JSDoc metadata banner (addressing, FHIR version/IG & \`Bundle.type\`, Full FHIR Lockdown \`{ bundle?, shlink? }\` contract, canonicality, wire precision, optional verified \`codec-derived\` summaries, root entry type, runnable \`@example\`), top-down section ordering with the root card-contents envelope first, 1:1 closed FHIR R4 resource/datatype interfaces matching \`profiles/input/fsh/*.fsh\`, strict JSDoc tags (\`@minimum\`, \`@maximum\`, \`@minItems\`, \`@maxItems\`, \`@maxLength\`, \`@code\`), exact UCUM decimals (never raw IEEE-754 floats), explicit absence ("not recorded", never "no") vs. explicit negative semantics, and fencing off non-input helper/host types at the bottom.
-3. **FHIR-Native Visualization & Viewer Plugin Best Practices Guide** — Published: ${SITE}build/codec/visualization-guide/ · Repo: \`docs/visualization-guide.md\`
-   - **Zero codec coupling:** Plugins inspect standard FHIR \`Bundle\` JSON only (never branch on \`ctx.codecId\`, \`ctx.codecName\`, or wire internals) using the \`canRender(bundle)\` priority ladder (\`100\` explicit IG profile/CodeSystem, \`85\` unambiguous resourceType/LOINC/SNOMED, \`75\` broader fallback, \`1\` universal fallback).
-   - **Clinical safety & honest rendering:** Put life-safety callouts (\`role="alert"\` for MRI-unsafe CIEDs, DNR/POLST, anaphylaxis allergies, CPIC avoid alerts, hypertensive crisis) at the top; explicitly label \`codec-derived\` and viewer-estimated values; never silently drop unknown/escape codes or render omission as \`"No"\`.
-   - **Inline SVG & responsive craft:** Pure inline \`<svg>\` plots on shared consistent scales with explicit clinical reference bands and colorblind-safe redundant encoding, strict XSS escaping via \`esc()\`, and zero horizontal overflow from \`320px\` to \`1280px\`.
-4. **Full FHIR Lockdown & Closed FSH Profile Methodology (All 14/14 Domain Codecs)** — Published: ${SITE}build/codec/#closed-profiles · Profiles Hub: ${SITE}profiles/ · Reference: ${SITE}codecs/ips-full/profiles/
-   - **Universal single card-contents contract (15/15 codecs, zero exceptions):** Every codec (\`fhir-generic\` + all 14 domain codecs, including \`cycle-log\`) speaks ONE exact JSON envelope on both \`shc_encode\` and \`shc_decode\`: \`{ "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }\` (at least one present; bare top-level \`Bundle\` rejected).
-   - **1:1 closed FSH profiles across ALL 14/14 domain codecs (zero extra QR wire bytes):** Every domain codec's \`model.d.ts\` mirrors its closed FSH \`StructureDefinition\`s 1:1 — sending apps pass pure closed FHIR R4 \`Bundle\`s inside \`{ "bundle": ... }\`, and decoding produces the identical closed FHIR R4 \`Bundle\` (\`shc_encode(shc_decode(wire)) === wire\` **bit-for-bit idempotent**, at **zero extra QR wire bytes**). All 14/14 domain codecs publish machine-verified FSH/SUSHI suites under \`codecs/<name>/profiles/\` (served on \`/profiles/\`, \`/codecs/<name>/profiles/\`, \`/StructureDefinition/*.json\`, \`/ValueSet/*.json\`):
-     - **8 pinned upstream HL7 IG suites:** \`hl7.fhir.uv.ips#2.0.1\` (\`ips-full\`), \`hl7.fhir.uv.cardx-htn-mng#1.0.0\` (\`bp-smbp\`), \`hl7.fhir.uv.cgm#1.0.0\` (\`cgm-agp\`), \`hl7.fhir.us.mcode#4.0.0\` (\`oncology-mcode\`), \`hl7.fhir.us.insurance-card#1.1.0\` (\`insurance-card\`), \`hl7.fhir.us.core#7.0.0\` (\`cied-implant\`), \`hl7.fhir.us.pacio-adi#1.0.0\` (\`adi-polst\`), and \`hl7.fhir.uv.genomics-reporting#3.0.0\` (\`pgx-cpic\`).
-     - **6 base FHIR R4 (\`4.0.1\`) suites** where no mature domain IG exists: \`eye-exam\`, \`genetic-pedigree\`, \`growth-chart\`, \`dental-chart\`, \`ecg-strip\`, and \`cycle-log\`.
-     - Close datatype profiles once (\`Coding\`, \`CodeableConcept\`, \`Quantity\`, \`SimpleQuantity\`, \`Period\`), apply a \`CloseDomainResource\` RuleSet, set \`^slicing.rules = #closed\` + \`0..0\` lockouts, exclude \`entered-in-error\` from clinical status ValueSets, hoist supporting resources (\`Medication\`, \`Device\`) to top-level \`Bundle.entry\` slices (\`contained 0..0\`), and add root Bundle FHIRPath invariants (\`no-contained\`, \`no-ext\`, \`unique-fullurl\`, \`refs-resolve\`, single-patient \`entry[patient] 1..1\`).
-   - **Four critical FSH & HL7 Validator lessons:**
-     1. Require **HL7 FHIR Validator 7.0.5 (\`>= 7.0\`)** (older 6.x JARs crash on FHIR R4 profile-based slicing discriminators).
-     2. **Never narrow a sliced parent \`Reference\` element's type across an excluded \`0..0\` slice** (SUSHI accepts it, HL7 Java \`SnapshotGenerator\` throws). Close slicing, mark excluded slices \`0..0\`, and narrow \`only Reference(...)\` on kept slices only.
-     3. **Make ValueSet-discriminated slices offline-disjoint:** When an upstream slice discriminates solely via an external ValueSet (e.g., LOINC/SNOMED), add a structural FHIRPath code invariant or closed \`value[x]\` type on your derived slice so offline \`-tx n/a\` validation has zero multi-slice collisions.
-     4. **Seal primitive extensions at the Bundle root:** Element-level \`extension 0..0\` misses primitive extensions (\`_status.extension\`). Add a root Bundle invariant \`descendants().modifierExtension.empty() and descendants().extension.where(url != 'http://hl7.org/fhir/StructureDefinition/data-absent-reason').empty()\` whitelisting only explicitly supported extensions.
-   - **Shared \`#![no_std]\` FHIR Bundle parser (\`crates/shc2-codec-kit/src/fhir_bundle.rs\`):** Pure \`#![no_std]\`, \`#[forbid(unsafe_code)]\`, zero-float arena parser (\`JsonDoc\`, \`parse_card_input\`, \`parse_bundle_envelope\`) + \`emit_card_contents_with_shl\`, internal reference resolver (\`fullUrl\` + \`Type/id\`), closed-key/extension/primitive-extension/narrative guards, and O(1)-per-entry streaming for high-cardinality Bundles (e.g., 4,019-reading 2.75 MB \`cgm-agp\` Bundles, 10,000-day \`cycle-log\` Bundles) with zero flat-array or wrapper deviations.
-   - **Optional mathematically verified \`codec-derived\` summaries:** Derived clinical summaries (\`bp-smbp\` averages/AHA category, \`cgm-agp\` GMI/TIR/CV/GRI, \`pgx-cpic\` CPIC therapeutic-implication Observations, \`eye-exam\` Snellen equivalents, \`growth-chart\` BMI, \`dental-chart\` \`perio-summary\`, \`ecg-strip\` Einthoven/Goldberger limb leads \`III\`/\`aVR\`/\`aVL\`/\`aVF\`) are tagged \`https://lab.smarthealth.cards/CodeSystem/codec-provenance#codec-derived\`, optional on \`shc_encode\` input, and **mathematically verified** inside WASM whenever supplied (tampered summaries rejected with \`MALFORMED\`).
-   - **Role of \`from-bundle.ts\` (Open EHR → Closed FHIR Projector):** Reference \`from-bundle.ts\` adapters (\`ips-full\`, \`bp-smbp\`, \`cgm-agp\`) project open upstream EHR FHIR Bundles into \`{ bundle: ClosedFhirBundle }\`, returning \`{ model, clinicalUnmapped[], structuralIgnored[] }\`, with hybrid \`Bundle.meta.profile\` strict opt-in (\`strict: true\` automatically when declaring the closed Bundle profile URL). Leave \`Resource.id\` and \`Bundle.entry.fullUrl\` open in the closed profile so both \`urn:uuid:\` EHR inputs and decoded \`resource:N\` outputs validate identically.
-   - **5-stage design-time testing (\`bun tools/check-profiles.ts --compile --tx online\`):** Add \`codecs/<name>/profiles/profiles.json\` with \`"directFhirInput": true\` so \`tools/check-profiles.ts\` verifies all 5 stages using **HL7 FHIR Validator 7.0.5** (offline \`-tx n/a\` + live \`https://tx.fhir.org\`): (1) SUSHI compile (\`0 errors, 0 warnings\`), (2) IG definition validation, (3) positive & negative fixture corpus, (4) strict \`fromBundle\` (where present), and (5) direct WASM \`shc_encode\`/\`shc_decode\` bit-for-bit idempotence + direct WASM refusal of every negative fixture.
+   - **Benchmark against \`fhir-generic\` (\`id: 1\`) first:** Author closed FSH profiles under \`codecs/<name>/profiles/\`, mirror them 1:1 in \`model.d.ts\` inside \`{ "bundle"?: ClosedFhirBundle, "shlink"?: EmbeddedLink }\`, build 4 realistic FHIR Bundle samples (minimal, typical, complex, hybrid with \`shlink\`), and pack them with \`fhir-generic\` (\`id: 1\`). **Stop and use \`fhir-generic\` directly** if it already fits your target QR budget (Screen \`<= Version 25-L\` / \`${cap25Viewer.toLocaleString("en-US")} B\`, Full-page print \`<= Version 35-L\` / \`${cap35Viewer.toLocaleString("en-US")} B\`, hard QR ceiling \`Version 40-L\` / \`${cap40Viewer.toLocaleString("en-US")} B\`). Build a custom hash-addressed codec (\`0x00 || sha256(wasm)\`) only when \`fhir-generic\` exceeds your budget or you need a canonical closed FHIR profile with 5×–100× further byte savings.
+   - **Closed FHIR profiles & escapes:** Keep FHIR R4 \`required\` ValueSets complete (or \`@profile-fixed\` with rationale), route open \`CodeableConcept\` escapes through \`shc2-codec-kit::strpool\` preserving \`display\`/\`text\`, reuse \`crates/shc2-codec-kit\` (\`fhir_bundle\`, \`strpool\`, \`bits\`, \`date\`, \`json\`, \`shlink\`, \`export_shc_codec!\`), compile \`#![no_std]\` zero-import zero-float WASM, and pass \`bun run docs:gen && bun run docs:check\` plus \`bun tools/check-profiles.ts <name> --compile --tx online\` (HL7 FHIR Validator 7.0.5).
+2. **TypeScript \`model.d.ts\` Style Guide** — Published: ${SITE}build/codec/schema-guide/ · Repo: \`docs/model-dts-guide.md\`
+   - Mirrors closed FSH \`StructureDefinition\`s 1:1 inside \`{ bundle?, shlink? }\`: file-top metadata banner, top-down sections, JSDoc bounds (\`@minimum\`, \`@maximum\`, \`@minItems\`, \`@maxItems\`, \`@maxLength\`, \`@code\`), exact UCUM decimals (zero floats), explicit absence vs. negative semantics, optional mathematically verified \`codec-derived\` summaries, and derived JSON Schema freshness (\`bun run schemas:check\`).
+3. **FHIR-Native Visualization & Viewer Plugin Guide** — Published: ${SITE}build/codec/visualization-guide/ · Repo: \`docs/visualization-guide.md\`
+   - **Zero codec coupling:** Score and render standard FHIR \`Bundle\` JSON only via \`canRender(bundle)\` (\`100\` explicit IG profile/CodeSystem, \`85\` unambiguous resourceType/LOINC/SNOMED, \`75\` broader fallback, \`1\` universal fallback); place clinical safety alerts (\`role="alert"\`) at top, label \`codec-derived\` and viewer-estimated metrics honestly, escape all strings via \`esc()\`, and keep \`320px–1280px\` layouts overflow-free.
+4. **Closed FHIR R4 Profile Suites (All 14/14 Domain Codecs)** — Profiles Hub: ${SITE}profiles/ · Reference: ${SITE}codecs/ips-full/profiles/
+   - All 14 domain codecs publish FSH/SUSHI suites under \`codecs/<name>/profiles/\` (8 derived from pinned upstream HL7 IGs — IPS 2.0.1, CardX HTN 1.0.0, HL7 CGM 1.0.0, mCODE 4.0.0, C4DIC 1.1.0, US Core 7.0.0, PACIO ADI 1.0.0, Genomics Reporting 3.0.0 — and 6 on base FHIR R4 \`4.0.1\`). Reference \`from-bundle.ts\` projectors (\`ips-full\`, \`bp-smbp\`, \`cgm-agp\`) project open EHR Bundles into \`{ bundle: ClosedFhirBundle }\` with \`clinicalUnmapped[]\` receipts and hybrid \`Bundle.meta.profile\` strict opt-in.
 
 ---
 
@@ -437,7 +421,7 @@ ${fhirGenericArtifactBlock}- **\`cycle-log\` WASM (hash-addressed \`0x00 || sha2
 - **FHIR CodeSystem:** ${SITE}CodeSystem/cycle-log.json
 - **Closed FHIR R4 Profiles Hub (all ${totalProfileSuites}/${domainCount} domain codecs, FSH-compiled):** ${SITE}profiles/
 ${closedProfilesBullets}
-- **Policy-Pinned FIPS 204 \`ML-DSA-65\` Verifier WASM (\`VERIFY-ABI v0.1\`):** ${SITE}verify/ml-dsa-65.wasm (${verifierBytes.toLocaleString("en-US")} bytes, zero imports, zero floats, SHA-256 \`${ML_DSA_65_WASM_SHA256}\`)
+- **Policy-Pinned FIPS 204 \`ML-DSA-65\` Verifier WASM (\`VERIFY-ABI\`):** ${SITE}verify/ml-dsa-65.wasm (${verifierBytes.toLocaleString("en-US")} bytes, zero imports, zero floats, SHA-256 \`${ML_DSA_65_WASM_SHA256}\`)
 - **Browser FIPS 204 \`ML-DSA-65\` Demo Signer WASM (for \`/compose/\`):** ${SITE}verify/ml-dsa-65-demo-signer.wasm (${demoSignerBytes.toLocaleString("en-US")} bytes) + ${SITE}verify/demo-key.jwk.json
 - **Demo Issuer mixed JWKS (\`ML-DSA-65\` \`kty: "AKP"\` + \`ES384\` \`kty: "EC"\` P-384):** ${SITE}.well-known/jwks.json
 - **Source Repository (MIT):** ${REPO}
@@ -571,7 +555,7 @@ ${buildHashAddressedSection({
 - [Closed FHIR Profiles](${SITE}profiles/): Closed FHIR R4 profile suites for ${totalProfileSuites} codecs (${profileSuiteNamesMd}), plus canonical \`StructureDefinition/\` and \`ValueSet/\` JSON endpoints.
 - [Evidence & Benchmarks](${SITE}evidence/): Dated research notes, cross-codec measurements (including \`fhir-generic\` \`id: 1\` baseline comparisons), WASM sandbox audit (${totalCodecCount} + 1), and generated sitemap.
 
-### Normative Specifications (Version 0.2)
+### Normative Specifications
 ${specDocLinks}
 
 ### Design Explanations
@@ -593,7 +577,6 @@ ${learnDocLinks}
     "docs/making-a-codec.md",
     "docs/model-dts-guide.md",
     "docs/visualization-guide.md",
-    "docs/rationale.md",
     "docs/security.md",
     "docs/decisions.md",
   ];

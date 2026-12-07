@@ -10,7 +10,7 @@ Any FHIR R4 `collection` `Bundle` conforming to `https://lab.smarthealth.cards/S
 ## Directory Layout
 
 - `sushi-config.yaml` — SUSHI configuration (`FSHOnly: true`, pinned to `hl7.fhir.us.mcode: 4.0.0`, `hl7.fhir.us.core: 6.1.0`, `hl7.fhir.uv.genomics-reporting: 2.0.0`).
-- `profiles.json` — Machine-readable manifest consumed by `tools/check-profiles.ts` (`"directFhirInput": true`).
+- `profiles.json` — Machine-readable manifest consumed by `tools/check-profiles.ts` (direct closed FHIR R4 card-contents input).
 - `input/fsh/`:
   - `common.fsh` — mCODE 4.0.0 / US Core / Genomics Reporting aliases, `Shc2CodecProvenanceCS` (`codec-provenance`), closed `DomainResource` RuleSets, 7 closed datatype profiles (`Coding`, `CodeableConcept`, `Quantity`, `Period`, `Identifier`, `Annotation`, `ContactPoint`), and 2 closed ValueSets (`Shc2OncologyMcodeTherapyStatusVS`, `Shc2OncologyMcodeRadiotherapyStatusVS`).
   - `resources.fsh` — 18 closed resource profiles covering Patient, Practitioner, Organization, Primary/Secondary Cancer Conditions, TNM Stage Group + Primary Tumor / Regional Nodes / Distant Metastases `hasMember[]` Observations, ECOG & Karnofsky Performance Status, Tumor Marker Test, Genomic Variant, Cancer-Related MedicationStatement, Emergency Immunotherapy Flag (`codec-derived`), Radiotherapy Volume `BodyStructure`, Radiotherapy Course Summary `Procedure`, and Surgical `Procedure`.

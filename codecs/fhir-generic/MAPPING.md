@@ -2,21 +2,9 @@
 
 > Standing: Normative · FHIR mapping
 
-This document specifies how `fhir-generic` maps its wire payload to CODEC-ABI v0.2 card contents JSON and how the reference encoder normalizes FHIR Bundle identifiers and internal references.
+This document specifies how `fhir-generic` maps its wire payload to CODEC-ABI v0.2 card contents JSON and how the reference encoder normalizes FHIR Bundle identifiers and internal references. See [`README.md`](README.md#codec-identity) for generated `shc_info()` identity metadata (`fhirVersion: "any"`, `bundleType: "any"`, `canonical: false`, `preserveOriginalIds: true`).
 
-## 1. Codec Metadata (`shc_info`)
-
-`fhir-generic.wasm` exports static `shc_info()` metadata with the following normative contract:
-
-- `abi`: `"0.2"`
-- `name`: `"fhir-generic"`
-- `fhirVersion`: `"any"` — pass-through across FHIR R4, R4B, R5, and R6.
-- `bundleType`: `"any"` — preserves whatever `Bundle.type` the encoded Bundle carries (e.g. `"collection"`, `"document"`, `"searchset"`, `"transaction"`).
-- `canonical`: `false` — non-canonical general-purpose baseline codec.
-- `preserveOriginalIds`: `true` — declares the baseline opt-out exception permitting original `fullUrl` / `id` / `Reference.reference` values when encoded with `preserveIds: true`.
-- `hasEncode`: `true` — exports both `shc_encode` (live Zstd-19 + embedded `fhir112k.dict`) and `shc_decode`.
-
-## 2. Card Contents Shapes (`shc_encode` & `shc_decode`)
+## 1. Card Contents Shapes (`shc_encode` & `shc_decode`)
 
 Both `shc_encode` and `shc_decode` use the single universal CODEC-ABI v0.2 card-contents JSON envelope `{ "bundle"?: <Bundle>, "shlink"?: {...} }` (at least one key required, no unknown or duplicate keys; bare top-level FHIR `Bundle` objects are rejected by `shc_encode` with `MALFORMED`).
 
@@ -39,18 +27,18 @@ When `has_shlink == 1`, `shc2_codec_kit::shlink::emit_shlink_json` emits minifie
 - `url` and `key` are always present (`key` is the canonical 43-character unpadded base64url encoding of the 32 raw bytes).
 - `exp` (unsigned integer), `flag` (string), and `label` (string) are emitted only when their respective presence bits are set.
 
-## 3. Bundle Pass-Through Semantics
+## 2. Bundle Pass-Through Semantics
 
 Unlike closed-model codecs, `fhir-generic` performs no clinical field mapping or terminology hydration on decode:
 
 - Every JSON property, extension, narrative, contained resource, `Bundle.type`, `Bundle.meta`, `Bundle.identifier`, `Bundle.timestamp`, `Bundle.link`, and `Bundle.signature` encoded into the Bundle payload is emitted unchanged on decode.
 - The decoder enforces only UTF-8 validity, RFC 8259 syntax, `MAX_JSON_DEPTH = 128`, `MAX_OUTPUT_BYTES = 16 MiB`, and the presence of root `"resourceType": "Bundle"` and `"entry": [...]`.
 
-## 4. Reference Normalization (`prepareBundle`) & Baseline Exception
+## 3. Reference Normalization (`prepareBundle`) & Baseline Exception
 
 Per [`spec/codec-abi.md`](../../spec/codec-abi.md), standard SHC2 cards use absolute `resource:N` entry `fullUrl` values and `resource:N` internal references, with no positional requirement on `Patient` (document Bundles place their `Composition` at `entry[0]`).
 
-### 4.1 Default Mode (`preserveIds: false`)
+### 3.1 Default Mode (`preserveIds: false`)
 
 The reference encoder ([`prepare.ts`](prepare.ts)) rewrites any R4, R4B, R5, or R6 Bundle in two passes without mutating the caller's object:
 
@@ -67,8 +55,12 @@ The reference encoder ([`prepare.ts`](prepare.ts)) rewrites any R4, R4B, R5, or 
    - Recursively walks every object and array inside each `entry[i].resource` and inside `Bundle.signature` (if present). Whenever an object has a string `reference` property that is not empty, does not start with `#` (contained reference), and does not already start with `resource:`, resolves it against the Pass 1 index (trying exact/relative match, `./`-stripped, `/_history/<vid>`-stripped, and known HTTP(S) base prefix stripping) and rewrites `reference` to `"resource:" + targetIndex`.
    - Leaves `#contained` references, unmatched external URLs, `Bundle.link`, `Bundle.meta`, `Bundle.type`, and `Bundle.timestamp` untouched.
 
-### 4.2 Opt-Out Exception (`preserveIds: true`)
+### 3.2 Opt-Out Exception (`preserveIds: true`)
 
 When an issuer must preserve original `fullUrl` values, resource `id` values, or relative/server-scoped `Reference.reference` strings (for example, to preserve existing FHIR digital signatures or server-assigned identifiers), it MAY pass `preserveIds: true` to `prepareBundle` (or pass `{ "bundle": <unmodified Bundle> }` directly to `fhir-generic.wasm` `shc_encode` via `encodeCodec` in [`src/host.ts`](../../src/host.ts)).
 
 Because `fhir-generic` declares `"preserveOriginalIds": true` in `shc_info()`, hosts executing `validateBundle` allow non-`resource:N` `fullUrl` and relative internal references for `fhir-generic` outputs while enforcing strict `resource:N` conformance on all other codecs.
+
+## 4. Derived-Artifact Provenance
+
+`fhir-generic` is a **verbatim FHIR Bundle pass-through codec** — it emits no codec-derived observations, summaries, or computed resources. Every resource returned by `shc_decode` is byte-identical (apart from optional `prepareBundle` reference rewriting performed before encoding) to the Bundle passed into `shc_encode`.
