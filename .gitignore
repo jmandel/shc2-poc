@@ -12,3 +12,5 @@ fit/dist/
 compose/dist/
 compose/src/generated/
 .claude/
+crates/shc2-fhir-engine/assets/**/*.tpk
+crates/shc2-fhir-engine/assets/**/*.dict
