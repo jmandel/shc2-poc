@@ -105,7 +105,9 @@ export function renderCardSection(
     return {
       qr: null,
       html:
-        `<section class="cardqr" id="card"><h2>This record as a link</h2><p>${size} Because it carries an inline post-quantum signature or exceeds QR capacity with the site's address in front, share it as a <code>shc2:/b/</code> link.</p>` +
+        `<section class="cardqr cardqr-card" id="card">` +
+        `<div class="cardqr-head"><h2>This record as a link</h2><span class="tag mono">${count.format(cardBytes)} B · shc2:/b/</span></div>` +
+        `<p class="cardqr-summary">${size} Because it carries an inline post-quantum signature or exceeds QR capacity with the site's address in front, share it as a <code>shc2:/b/</code> link.</p>` +
         shareHtml("copy-link", linkText, linkText.length) +
         `</section>`,
     };
@@ -131,11 +133,19 @@ export function renderCardSection(
   return {
     qr,
     html:
-      `<section class="cardqr" id="card"><h2>This record as a QR code</h2>` +
-      `<div class="qr" role="img" aria-label="${esc(alt)}">${svg}</div>` +
+      `<section class="cardqr cardqr-card" id="card">` +
+      `<div class="cardqr-head"><h2>This record as a QR code</h2><span class="tag mono">Version ${qr.version}-L · ${count.format(cardBytes)} B</span></div>` +
+      `<div class="cardqr-grid">` +
+      `<div class="cardqr-stage"><div class="qr" role="img" aria-label="${esc(alt)}">${svg}</div><p class="cardqr-caption">Version ${qr.version}-L · ${qr.size}×${qr.size} modules · ${count.format(digits.length)} digits</p></div>` +
+      `<div class="cardqr-panel">` +
       shareHtml("copy-link", toLinkText(bytes, siteRootUrl + "#"), (text + digits).length) +
-      `<p>${size}</p>` +
-      `<p class="note">QR version ${qr.version}, ${qr.size} modules a side, error correction level L: ${zone}. The code is a link to this site followed by ${count.format(digits.length)} digits. A phone camera opens the page, which decodes the record on the device; the digits come after "#" in the link, so they are never sent to a server.</p>${open}</section>`,
+      `</div>` +
+      `</div>` +
+      `<div class="cardqr-foot"><p class="cardqr-summary">${size}</p>` +
+      `<details class="cardqr-details"><summary>QR version ${qr.version}-L details &amp; offline scanning</summary>` +
+      `<p class="note">QR version ${qr.version}, ${qr.size} modules a side, error correction level L: ${zone}. The code is a link to this site followed by ${count.format(digits.length)} digits. A phone camera opens the page, which decodes the record on the device; the digits come after "#" in the link, so they are never sent to a server.</p>${open}` +
+      `</details></div>` +
+      `</section>`,
   };
 }
 

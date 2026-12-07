@@ -23,10 +23,20 @@ import type { QrCode } from "../../src/qr.ts";
 import { bindCopyLink } from "./copy-link.ts";
 
 export type ShareChoice = "both" | "qr" | "link";
-const CHOICES: [ShareChoice, string][] = [["both", "QR code and link"], ["qr", "QR code"], ["link", "Link"]];
+const CHOICES: [ShareChoice, string, string][] = [
+  ["both", "QR + Link", "QR code and link"],
+  ["qr", "QR only", "QR code only"],
+  ["link", "Link", "Link only"],
+];
 const KEY = "shc2-share-choice";
 export const FILE_NAME = "cycle-record-qr.png";
 const QUIET = 4, MIN_MODULE = 8, MIN_SIDE = 1200;
+
+const ICO_SHARE = `<svg class="share-ico" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8M4.5 5.5 8 2l3.5 3.5"/><path d="M3 10.5v2a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5v-2"/></svg>`;
+const ICO_SAVE = `<svg class="share-ico" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7 8 10.5 11.5 7"/><path d="M2.5 12.5v1a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1"/></svg>`;
+const ICO_IMG = `<svg class="share-ico" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><circle cx="6" cy="6.2" r="1.1"/><path d="m2.5 11.5 3.2-3 2.5 2.3 2.2-2.1 3.1 2.8"/></svg>`;
+const ICO_LINK = `<svg class="share-ico" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.8 9.2a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2L7.7 4.1"/><path d="M9.2 6.8a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l1.1-1.1"/></svg>`;
+const ICO_LOCK = `<svg class="share-ico share-ico-lock" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>`;
 
 const num = new Intl.NumberFormat("en-US");
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -72,18 +82,28 @@ export function qrPng(qr: QrCode, caption: string[] = [], fileName = FILE_NAME):
 }
 
 export function shareHtml(id: string, link: string, digitsLength: number): string {
-  const radios = CHOICES.map(([v, label]) => `<label data-choice="${v}"><input type="radio" name="${id}-what" value="${v}"> ${label}</label>`).join("");
+  const radios = CHOICES.map(
+    ([v, label, aria]) =>
+      `<label data-choice="${v}" title="${esc(aria)}"><input type="radio" name="${id}-what" value="${v}"><span>${label}</span></label>`,
+  ).join("");
   return `<div class="share copylink" id="${id}" aria-label="Send this record" role="group">
 <div class="share-native" data-share-native hidden>
 <fieldset data-share-choices><legend>Send this record as</legend><div class="choices">${radios}</div></fieldset>
-<button type="button" class="primary share-go" data-share>Share</button>
-<p class="note" data-share-both-note>If only the picture arrives, use Copy link below and paste the link into the message as well.</p>
+<button type="button" class="primary share-go" data-share>${ICO_SHARE}<span data-share-label>Share</span></button>
+<p class="note share-hint" data-share-both-note>Tip: if a messaging app keeps only the image, tap <strong>Copy link</strong> below.</p>
 </div>
-<div class="actions"><button type="button" class="small" data-save hidden>Save QR image</button><button type="button" class="small" data-copy-img hidden>Copy QR image</button><button type="button" class="small" data-copy>Copy link</button></div>
-<p class="note share-status" role="status" data-copy-status></p>
-<label class="note" for="${id}-text">The link: ${num.format(link.length)} characters, against ${num.format(digitsLength)} for the QR code's text, which always uses digits.</label>
+<div class="actions share-actions">
+<button type="button" class="small" data-save aria-label="Save QR image" hidden>${ICO_SAVE}<span>Save QR</span></button>
+<button type="button" class="small" data-copy-img aria-label="Copy QR image" hidden>${ICO_IMG}<span>Copy QR</span></button>
+<button type="button" class="small" data-copy aria-label="Copy link">${ICO_LINK}<span>Copy link</span></button>
+</div>
+<p class="note share-status" role="status" aria-live="polite" data-copy-status></p>
+<details class="share-link-drawer">
+<summary>Inspect link <span class="share-link-meta">${num.format(link.length)} chars · ${num.format(digitsLength)} QR digits</span></summary>
+<label class="sr" for="${id}-text">The link: ${num.format(link.length)} characters, against ${num.format(digitsLength)} for the QR code's text, which always uses digits.</label>
 <textarea id="${id}-text" readonly rows="3" spellcheck="false" data-copy-text>${esc(link)}</textarea>
-<p class="note">A shared picture or link stays wherever it is stored and cannot be taken back; anyone who has it can read the record.</p>
+</details>
+<p class="note share-privacy">${ICO_LOCK}<span>Shared images or links stay wherever they are sent and cannot be taken back; anyone with them can read this record.</span></p>
 </div>`;
 }
 
@@ -144,11 +164,18 @@ export async function bindShare(scope: ParentNode, id: string, qr: QrCode | null
   const native = el.querySelector<HTMLElement>("[data-share-native]")!;
   const choices = el.querySelector<HTMLElement>("[data-share-choices]")!;
   const go = el.querySelector<HTMLButtonElement>("[data-share]")!;
+  const goLabel = go.querySelector<HTMLElement>("[data-share-label]") ?? go;
   const bothNote = el.querySelector<HTMLElement>("[data-share-both-note]")!;
   native.hidden = false;
   let choice: ShareChoice = canShareFiles ? readChoice() : "link";
   const show = () => {
-    go.textContent = canShareFiles ? "Share" : "Share link";
+    goLabel.textContent = !canShareFiles
+      ? "Share link"
+      : choice === "both"
+        ? "Share QR + link"
+        : choice === "qr"
+          ? "Share QR image"
+          : "Share link";
     bothNote.hidden = choice !== "both";
   };
   if (canShareFiles) {

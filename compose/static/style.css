@@ -714,11 +714,20 @@
   }
 }
 .preview-kpis .kpi-tile {
-  padding: 0.55rem 0.65rem;
+  padding: 0.55rem 0.6rem;
+}
+.preview-kpis .kpi-tile .k {
+  font-size: 0.68rem;
+  letter-spacing: 0.025em;
+  white-space: nowrap;
 }
 .preview-kpis .kpi-tile .v {
-  font-size: 1.15rem;
+  font-size: 1.1rem;
   font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.preview-kpis .kpi-tile .d {
+  line-height: 1.35;
 }
 
 /* Stacked Byte Breakdown Bar */

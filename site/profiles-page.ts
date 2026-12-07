@@ -608,9 +608,9 @@ export function profilesHubPage(opts: {
 <h1>Closed FHIR R4 Profiles</h1>
 <p class="lede">Machine-checkable closed FHIR R4 profile suites that define the exact FHIR Bundle surface represented losslessly by domain codecs — proving conformance to upstream HL7 Implementation Guides and guaranteeing zero silent clinical data loss.</p>
 <div class="kpi-strip">
-<div class="kpi-tile"><span class="k">Profile suites</span><span class="v">${totalSuites}</span><span class="d">${kpiMethodDetail}</span></div>
-<div class="kpi-tile"><span class="k">StructureDefinitions</span><span class="v">${totalProfiles}</span><span class="d">canonical <code>/StructureDefinition/*.json</code></span></div>
-<div class="kpi-tile"><span class="k">ValueSets</span><span class="v">${totalValueSets}</span><span class="d">canonical <code>/ValueSet/*.json</code></span></div>
+<div class="kpi-tile"><span class="k">Suites</span><span class="v">${totalSuites}</span><span class="d">${kpiMethodDetail}</span></div>
+<div class="kpi-tile"><span class="k">Profiles</span><span class="v">${totalProfiles}</span><span class="d">FSH-compiled JSON</span></div>
+<div class="kpi-tile"><span class="k">ValueSets</span><span class="v">${totalValueSets}</span><span class="d">Closed bindings</span></div>
 </div>
 </div>
 

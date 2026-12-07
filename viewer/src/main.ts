@@ -263,9 +263,9 @@ function renderActive(focusResult: boolean, restoreY: number | null): void {
             : "Embedded SMART Health Link";
       const json = fhirJsonActions("fhir-json", 0, bundleBytes);
       const qrButton = shownQr
-        ? `<p class="qr-open"><button type="button" class="small" data-qr-open aria-haspopup="dialog">Show QR code</button></p>`
+        ? `<p class="qr-open"><button type="button" class="small" data-qr-open aria-haspopup="dialog" aria-label="Show QR code">Show QR</button></p>`
         : "";
-      const composeButton = `<button type="button" class="button small" id="pivot-compose">Open in Compose (sign / link) →</button>`;
+      const composeButton = `<button type="button" class="button small" id="pivot-compose" aria-label="Open in Compose (sign or link)">Compose →</button>`;
       const headerHtml = `<header class="top">
 <p class="codec-head-tags"><span class="tag">${isRemote ? "Linked Record" : "Link-Only Card"}</span>${codecName ? `<span class="tag">${esc(codecName)}</span>` : ""}</p>
 <h1 tabindex="-1">${esc(shlink.label ?? "Embedded SMART Health Link")}</h1>
@@ -352,9 +352,9 @@ function renderActive(focusResult: boolean, restoreY: number | null): void {
 
     const json = fhirJsonActions("fhir-json", (activeBundle.entry ?? []).length, bundleBytes);
     const qrButton = shownQr
-      ? `<p class="qr-open"><button type="button" class="small" data-qr-open aria-haspopup="dialog">Show QR code</button></p>`
+      ? `<p class="qr-open"><button type="button" class="small" data-qr-open aria-haspopup="dialog" aria-label="Show QR code">Show QR</button></p>`
       : "";
-    const composeButton = `<button type="button" class="button small" id="pivot-compose">Open in Compose (sign / link) →</button>`;
+    const composeButton = `<button type="button" class="button small" id="pivot-compose" aria-label="Open in Compose (sign or link)">Compose →</button>`;
     const tabsHtml = pluginTabsHtml(matches, chosen.id);
     const injectedAfterHeader = `${trustHtml}${shlHtml}${tabsHtml}`;
     const bodyHtml = view.html.includes("</header>")

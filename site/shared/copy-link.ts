@@ -28,6 +28,7 @@ export function bindCopyLink(scope: ParentNode, id: string): void {
       await navigator.clipboard.writeText(field.value);
       status.textContent = "Copied.";
     } catch {
+      field.closest("details")?.setAttribute("open", "");
       field.focus();
       field.select();
       status.textContent = "Selected: copy it with your device's copy command.";

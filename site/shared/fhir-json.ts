@@ -13,9 +13,9 @@ const num = new Intl.NumberFormat("en-US");
 
 export function fhirJsonActions(id: string, entries: number, bytes: number): string {
   return `<div class="fhirjson" id="${id}" data-fhirjson>
-<button type="button" class="small" data-fhir-open>Open the FHIR Bundle (JSON)</button>
-<a class="button small" data-fhir-download href="#" download>Download</a>
-<span class="size">${num.format(entries)} entries, ${num.format(bytes)} bytes as minified JSON</span>
+<button type="button" class="small" data-fhir-open aria-label="Open the FHIR Bundle (JSON)">FHIR JSON</button>
+<a class="button small" data-fhir-download href="#" download aria-label="Download FHIR Bundle JSON">Download</a>
+<span class="size">${num.format(entries)} entries · ${num.format(bytes)} B JSON</span>
 </div>`;
 }
 

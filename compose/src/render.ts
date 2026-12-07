@@ -874,7 +874,7 @@ ${qrHtml}
 <div class="preview-kpis">
   <div class="kpi-tile">
     <span class="k">Total Card</span>
-    <span class="v">${countFmt.format(out.cardBytes.length)} B</span>
+    <span class="v">${countFmt.format(out.cardBytes.length)}&nbsp;B</span>
     <span class="d">${out.isLinkOnly ? "shc2:/b/ link" : `${countFmt.format(out.digits.length)} digits`}</span>
   </div>
   <div class="kpi-tile">
@@ -883,7 +883,7 @@ ${qrHtml}
     <span class="d">${esc(qrSub)}</span>
   </div>
   <div class="kpi-tile">
-    <span class="k">Compression</span>
+    <span class="k">Ratio</span>
     <span class="v">${esc(ratioVal)}</span>
     <span class="d">${esc(ratioSub)}</span>
   </div>
