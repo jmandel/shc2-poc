@@ -1155,7 +1155,10 @@ export type FhirInstant = string;
 /** Calendar date (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`) in `1900..=2155`. @pattern ^\d{4}(-\d{2}(-\d{2})?)?$ */
 export type OncologyDate = string;
 
-/** FHIR R4 Quantity comparator (`http://hl7.org/fhir/quantity-comparator`). */
+/**
+ * FHIR R4 Quantity comparator (`http://hl7.org/fhir/quantity-comparator`).
+ * @profile-fixed Required FHIR R4 Quantity.comparator ValueSet (`<`, `<=`, `>=`, `>`).
+ */
 export type QuantityComparator =
   /** Less than. @code http://hl7.org/fhir/quantity-comparator|< */
   | "<"

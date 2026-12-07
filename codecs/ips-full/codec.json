@@ -5,7 +5,7 @@
   "module": "codecs/ips-full/ips-full.wasm",
   "sha256": "100bf171cbf75a5382de8f47376ca6ce657193b3753f4ac47b883e099d8f9a8a",
   "wasmBytes": 7090294,
-  "brotliBytes": 6802593,
+  "brotliBytes": 6822382,
   "exports": [
     "memory",
     "shc_alloc",

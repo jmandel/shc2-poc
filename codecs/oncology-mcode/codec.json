@@ -5,7 +5,7 @@
   "module": "codecs/oncology-mcode/oncology-mcode.wasm",
   "sha256": "e859f5d0e860312c6f8fd185cc05ab3b6039b2e6b3123d5a7057091636b2bdbc",
   "wasmBytes": 193465,
-  "brotliBytes": 60006,
+  "brotliBytes": 66414,
   "exports": [
     "memory",
     "shc_alloc",
