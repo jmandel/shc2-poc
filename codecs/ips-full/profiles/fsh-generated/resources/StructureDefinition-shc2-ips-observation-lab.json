@@ -253,7 +253,27 @@
       {
         "id": "Observation.note",
         "path": "Observation.note",
+        "max": "1"
+      },
+      {
+        "id": "Observation.note.extension",
+        "path": "Observation.note.extension",
         "max": "0"
+      },
+      {
+        "id": "Observation.note.author[x]",
+        "path": "Observation.note.author[x]",
+        "max": "0"
+      },
+      {
+        "id": "Observation.note.time",
+        "path": "Observation.note.time",
+        "max": "0"
+      },
+      {
+        "id": "Observation.note.text",
+        "path": "Observation.note.text",
+        "maxLength": 1024
       },
       {
         "id": "Observation.bodySite",

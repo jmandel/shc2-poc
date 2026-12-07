@@ -195,7 +195,27 @@
       {
         "id": "DeviceUseStatement.note",
         "path": "DeviceUseStatement.note",
+        "max": "1"
+      },
+      {
+        "id": "DeviceUseStatement.note.extension",
+        "path": "DeviceUseStatement.note.extension",
         "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.note.author[x]",
+        "path": "DeviceUseStatement.note.author[x]",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.note.time",
+        "path": "DeviceUseStatement.note.time",
+        "max": "0"
+      },
+      {
+        "id": "DeviceUseStatement.note.text",
+        "path": "DeviceUseStatement.note.text",
+        "maxLength": 1024
       }
     ]
   }

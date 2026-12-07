@@ -19,7 +19,7 @@ Bare `{ "resourceType": "Bundle", ... }`, empty `{}`, and unknown top-level keys
 ## 2. Closed Derivative Profiles & Direct FHIR I/O
 
 Every accepted input `bundle` and every decoded clinical `bundle` conforms simultaneously to:
-1. **`Shc2IpsBundle`** (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle`) — the root of **28 strictly closed derivative profiles** (`23` resource profiles + `5` closed datatype profiles: `Shc2IpsCoding`, `Shc2IpsCodeableConcept`, `Shc2IpsQuantity`, `Shc2IpsSimpleQuantity`, `Shc2IpsPeriod`) and **11 closed ValueSets** compiled from FSH in [`profiles/`](profiles/README.md).
+1. **`Shc2IpsBundle`** (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle`) — the root of **29 strictly closed derivative profiles** (`23` resource profiles + `6` closed datatype profiles: `Shc2IpsCoding`, `Shc2IpsCodeableConcept`, `Shc2IpsQuantity`, `Shc2IpsSimpleQuantity`, `Shc2IpsPeriod`, `Shc2IpsSubsettedTag`) and **11 closed ValueSets** compiled from FSH in [`profiles/`](profiles/README.md).
 2. **Upstream HL7 IPS 2.0.1** (`http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips`, `hl7.fhir.uv.ips#2.0.1`), which is `Shc2IpsBundle`'s `baseDefinition`.
 
 `ips-full.wasm` parses the closed `Shc2IpsBundle` graph directly inside `shc_encode` (`rust/core/src/json.rs`), accepting `resource:N`, `urn:uuid:...`, absolute `fullUrl`, or `ResourceType/id` references interchangeably, validating closed key allowlists and zero `contained` / zero unexpected extensions or `_*` primitive extensions, and verifying that every entry in `Bundle.entry[]` is accounted for in the Composition graph.
@@ -31,6 +31,7 @@ Every entry in `Bundle.entry[]` receives a sequential absolute `fullUrl` of `"re
 ### Bundle Root
 - `resourceType`: `"Bundle"`
 - `meta.profile`: `["https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle"]`
+- `meta.tag`: optional `[{"system":"http://terminology.hl7.org/CodeSystem/v3-ObservationValue","code":"SUBSETTED","display":"subsetted"}]` (`Shc2IpsSubsettedTag`), set when a QR budget step omits or coarsens clinical data; any other `meta.tag` on the Bundle or on entry resources is rejected.
 - `identifier`: preserved verbatim when custom (`{ system?, value }`); when omitted or equal to the deterministic RFC 4122 version-5 UUID of `SHA-256(wirePayload)`, folds to 1 wire bit and re-hydrates as `{"system":"urn:ietf:rfc:3986","value":"urn:uuid:<uuid>"}` on decode.
 - `type`: `"document"`
 - `timestamp`: preserved when distinct from expanded `Composition.date`; when omitted or equal to expanded `Composition.date`, folds to 1 wire bit and expands `Composition.date` (`YYYY` → `YYYY-01-01T00:00:00Z`, `YYYY-MM` → `YYYY-MM-01T00:00:00Z`, `YYYY-MM-DD` → `YYYY-MM-DDT00:00:00Z`).
@@ -117,18 +118,19 @@ Sections 4–12 are emitted only when non-empty. Non-empty sections generate an 
 - **`Organization` (`shc2-ips-organization`):** `name`, optional `address: [{ country }]`.
 
 ### 5.3 Clinical Resources
+All clinical resources below except `Flag` and `Consent` support optional text-only `note: [{ text }]` (`CloseNote`, max 1,024 UTF-8 bytes; `author[x]`, `time`, and `extension` forbidden).
 - **`AllergyIntolerance` (`shc2-ips-allergy-intolerance`):**
-  - `clinicalStatus` (`allergyintolerance-clinical`, `"active"` default / `"resolved"` / `"inactive"`), optional `verificationStatus` (`allergyintolerance-verification`, `"unconfirmed"` / `"confirmed"` / `"refuted"`), optional `type` (`"allergy"` / `"intolerance"`), optional `category: [cat]`, optional `criticality`, `code`, `patient: resource:1`, optional `onsetDateTime`, optional `reaction: [{ manifestation: [cc], severity?: "mild"|"moderate"|"severe" }]`.
+  - `clinicalStatus` (`allergyintolerance-clinical`, `"active"` default / `"resolved"` / `"inactive"`), optional `verificationStatus` (`allergyintolerance-verification`, `"unconfirmed"` / `"confirmed"` / `"refuted"`), optional `type` (`"allergy"` / `"intolerance"`), optional `category: [cat]`, optional `criticality`, `code`, `patient: resource:1`, optional `onsetDateTime`, optional `note: [{ text }]`, optional `reaction: [{ manifestation: [cc], severity?: "mild"|"moderate"|"severe" }]`.
 - **`MedicationStatement` (`shc2-ips-medication-statement`) & `MedicationRequest` (`shc2-ips-medication-request`) + top-level `Medication` (`shc2-ips-medication`):**
   - **Symmetric `medication[x]` choice (`contained 0..0`):** Both `MedicationStatement` and `MedicationRequest` carry **exactly one** of `medicationCodeableConcept` (emitted inline with no separate `Medication` entry) or `medicationReference` pointing to a companion top-level `Shc2IpsMedication` Bundle entry at `resource:<id+1>` carrying `Medication.code` and optional `Medication.form`.
   - **`MedicationStatement`:** `status` (`"active"` default, `"completed"`, `"intended"`, `"stopped"`, `"on-hold"`, `"unknown"`, `"not-taken"`), `medicationCodeableConcept` or `medicationReference`, `subject: resource:1`, `effectiveDateTime` / `effectivePeriod` / `_effectiveDateTime` (`data-absent-reason: unknown`), optional `note: [{ text }]`, optional `dosage: [{ text?, asNeededBoolean?, route?, doseAndRate?: [{ doseQuantity }] }]`.
-  - **`MedicationRequest`:** `status` (`"active"` default, `"completed"`, `"stopped"`, `"on-hold"`, `"unknown"`), `intent` (`"order"` default, `"plan"`), `medicationCodeableConcept` or `medicationReference`, `subject: resource:1`, optional `authoredOn`, optional `dosageInstruction: [{ text?, asNeededBoolean?, route?, doseAndRate?: [{ doseQuantity }] }]`.
+  - **`MedicationRequest`:** `status` (`"active"` default, `"completed"`, `"stopped"`, `"on-hold"`, `"unknown"`), `intent` (`"order"` default, `"plan"`, `"instance-order"`), `medicationCodeableConcept` or `medicationReference`, `subject: resource:1`, optional `authoredOn`, optional `note: [{ text }]`, optional `dosageInstruction: [{ text?, asNeededBoolean?, route?, doseAndRate?: [{ doseQuantity }] }]`.
 - **`Condition` (`shc2-ips-condition`):**
-  - Optional `clinicalStatus` (`condition-clinical`: `"active"`, `"recurrence"`, `"relapse"`, `"inactive"`, `"remission"`, `"resolved"`), optional `verificationStatus` (`condition-ver-status`: `"unconfirmed"`, `"provisional"`, `"differential"`, `"confirmed"`, `"refuted"`), fixed `category: [condition-category|problem-list-item "Problem List Item"]`, optional `severity` (fast-path SNOMED `255604002` *"Mild"* / `6736007` *"Moderate severity"* / `24484000` *"Severe"* or arbitrary `CodeableConcept`), `code`, `subject: resource:1`, optional `onsetDateTime`, optional `abatementDateTime` (requires inactive/remission/resolved `clinicalStatus` per `con-4`), optional `recordedDate`.
+  - Optional `clinicalStatus` (`condition-clinical`: `"active"`, `"recurrence"`, `"relapse"`, `"inactive"`, `"remission"`, `"resolved"`), optional `verificationStatus` (`condition-ver-status`: `"unconfirmed"`, `"provisional"`, `"differential"`, `"confirmed"`, `"refuted"`), fixed `category: [condition-category|problem-list-item "Problem List Item"]`, optional `severity` (fast-path SNOMED `255604002` *"Mild"* / `6736007` *"Moderate severity"* / `24484000` *"Severe"* or arbitrary `CodeableConcept`), `code`, `subject: resource:1`, optional `onsetDateTime`, optional `abatementDateTime` (requires inactive/remission/resolved `clinicalStatus` per `con-4`), optional `recordedDate`, optional `note: [{ text }]`.
 - **`Immunization` (`shc2-ips-immunization`):**
-  - `status` (`"completed"` default, `"not-done"`), `vaccineCode`, `patient: resource:1`, `occurrenceDateTime`, optional `lotNumber`.
+  - `status` (`"completed"` default, `"not-done"`), `vaccineCode`, `patient: resource:1`, `occurrenceDateTime`, optional `lotNumber`, optional `note: [{ text }]`.
 - **`Procedure` (`shc2-ips-procedure`):**
-  - `status` (`"completed"` default, `"preparation"`, `"in-progress"`, `"not-done"`, `"on-hold"`, `"stopped"`, `"unknown"`), `code`, `subject: resource:1`, `performedDateTime`.
+  - `status` (`"completed"` default, `"preparation"`, `"in-progress"`, `"not-done"`, `"on-hold"`, `"stopped"`, `"unknown"`), `code`, `subject: resource:1`, `performedDateTime`, optional `note: [{ text }]`.
 - **`Observation` (Diagnostic Results, Vital Signs, Social History, Pregnancy):**
   - `status`: `"final"` / `"preliminary"` / `"amended"` / `"corrected"` on Diagnostic Results; fixed `"final"` on Vital Signs, Social History, and Pregnancy.
   - `category` and closed profile:
@@ -140,13 +142,14 @@ Sections 4–12 are emitted only when non-empty. Non-empty sections generate an 
   - `code`, `subject: resource:1`, `effectiveDateTime`.
   - Value: one of `valueQuantity`, `valueCodeableConcept`, `valueString`, `valueDateTime` (pregnancy EDD), or omitted when `component[]` carries the values.
   - Optional `interpretation`: fast-path `v3-ObservationInterpretation` (`N`, `H`, `L`, `HH`, `LL`, `A`) or arbitrary `CodeableConcept`.
+  - Optional `note: [{ text }]`.
   - Optional `referenceRange` (Diagnostic Results only): `[{ low?, high?, text? }]`.
   - Optional `component[]` (Diagnostic Results and Vital Signs, up to 8): `[{ code, valueQuantity | valueCodeableConcept | valueString, interpretation? }]`.
 - **`Device` (`shc2-ips-device`) + `DeviceUseStatement` (`shc2-ips-device-use-statement`):**
   - `Device` (`resource:<did>`): `Device.type` (`Shc2IpsDevice.type`), `Device.patient: resource:1`.
-  - `DeviceUseStatement` (`resource:<did+1>`): `status` (`"active"` default, `"completed"`, `"intended"`, `"stopped"`, `"on-hold"`), `subject: resource:1`, `timingDateTime` / `timingPeriod` / `_timingDateTime` (`data-absent-reason: unknown`), `device: {"reference":"resource:<did>"}`.
+  - `DeviceUseStatement` (`resource:<did+1>`): `status` (`"active"` default, `"completed"`, `"intended"`, `"stopped"`, `"on-hold"`), `subject: resource:1`, `timingDateTime` / `timingPeriod` / `_timingDateTime` (`data-absent-reason: unknown`), `device: {"reference":"resource:<did>"}`, optional `note: [{ text }]`.
 - **`Consent` (`shc2-ips-consent`, Advance Directives):**
-  - `status` (`"active"` default, `"draft"`, `"proposed"`, `"rejected"`, `"inactive"`), fixed `scope` (`consentscope|adr` *"Advanced Care Directive"*), `category: [cc]`, `patient: resource:1`, optional `dateTime`, `policyRule` (defaults to `{"text":"Advance directive on file"}` when omitted to satisfy FHIR R4 `ppc-1`).
+  - `status` (`"active"` default, `"draft"`, `"proposed"`, `"rejected"`, `"inactive"`), fixed `scope` (`consentscope|adr` *"Advanced Care Directive"*), `category: [cc]`, `patient: resource:1`, optional `dateTime`, optional `policy: [{ uri }]` (max 512 chars), optional `policyRule` (`Shc2IpsCodeableConcept`; at least one of `policy` or `policyRule` is required per FHIR R4 `ppc-1`), and optional `provision: { type: "permit"|"deny", action?: Shc2IpsCodeableConcept[0..8], purpose?: Shc2IpsCoding[0..24] }`.
 - **`Flag` (`shc2-ips-flag`, Alerts):**
   - Fixed `status: "active"`, `code`, `subject: resource:1`, optional `period`.
 

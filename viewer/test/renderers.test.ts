@@ -651,11 +651,11 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     }) as typeof fetch;
   }
 
-  test("demo issuer uses clean D6 labels, live PGx byte size, and exports remoteInnerB64 on all 4 shlTargets", async () => {
+  test("demo issuer uses clean D6 labels, live PGx byte size, and exports remoteInnerB64 on all 5 shlTargets", async () => {
     const demo = await demoPromise;
     expect(DEMO_ISSUER).toBe("lab.smarthealth.cards");
     expect(DEMO_ISSUER_URL).toBe("https://lab.smarthealth.cards");
-    expect(DEMO_CARDS.length).toBe(8);
+    expect(DEMO_CARDS.length).toBe(9);
 
     const kinds = new Set(DEMO_CARDS.map((c) => c.kind));
     expect(kinds).toEqual(new Set(["signed", "hash-listed", "linked", "hash-listed-link"]));
@@ -684,13 +684,20 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
       expect(`${c.modeBadge} ${c.title} ${c.subtitle}`).not.toMatch(/Mode [A-F]|1A|Codec #[0-9]|SHA-256 extension/i);
     }
 
-    // All 4 shlTargets export remoteInnerB64 and remoteCodecName for live browser signing in /compose/
-    expect(demo.shlTargets.length).toBe(4);
+    // All 5 shlTargets export remoteInnerB64 and remoteCodecName for live browser signing in /compose/
+    expect(demo.shlTargets.length).toBe(5);
     for (const target of demo.shlTargets) {
       expect(typeof target.remoteInnerB64).toBe("string");
       expect(target.remoteInnerB64.length).toBeGreaterThan(20);
       expect(["fhir-generic", "cgm-agp", "pgx-cpic", "ips-full"]).toContain(target.remoteCodecName);
     }
+
+    // Mikko Virtanen hybrid EU/UV IPS stress test fits <= Version 25-L with bound SHL
+    const mikkoCard = DEMO_CARDS.find((c) => c.id === "ips-mikko-eu-hybrid");
+    expect(mikkoCard).toBeDefined();
+    expect(mikkoCard!.qrL).not.toBeNull();
+    expect(mikkoCard!.qrL!).toBeLessThanOrEqual(25);
+    expect(mikkoCard!.shlPath).toBe("demo-shl/ips-mikko-eu-full.jwe");
   });
 
   test("D1/D2 Signed card: valid signature -> signed-ok; 1-bit tampered signature STILL decodes as loud signed-invalid; missing key -> signed-unchecked", async () => {
@@ -930,9 +937,9 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     const kp8 = await kidPrefix8(DEMO_ISSUER_KID);
     const signerWasm = new Uint8Array(readFileSync(join(import.meta.dir, "../../verify/ml-dsa-65-demo-signer.wasm")));
 
-    // 1. All 3 summary-with-bound-linked-record demo cards: bound -> positive; mismatched preview -> loud unbound (still decoded!)
+    // 1. All 4 summary-with-bound-linked-record demo cards: bound -> positive; mismatched preview -> loud unbound (still decoded!)
     const linkedCards = DEMO_CARDS.filter((c) => c.kind === "linked");
-    expect(linkedCards.length).toBe(3);
+    expect(linkedCards.length).toBe(4);
 
     for (const card of linkedCards) {
       const rec = await loadRecord({ kind: "shc2", digits: card.cardBody }, { fetchFn, wasmBytes, forceWasm: true });
@@ -2202,5 +2209,96 @@ describe("Unified ViewerPlugin contract, shared helpers & head CSS mounting", ()
     expect(emptyOut.html).toContain("Unavailable — no allergies information available");
     expect(emptyOut.html).toContain("Not Asked — patient not asked about medications");
     expect(emptyOut.html).toContain("No known problems");
+  });
+
+  test("renders Consent permit/deny provisions, SUBSETTED banner, Flag alerts, safe Patient.photo, and blocks XSS URIs", () => {
+    const bundle = {
+      resourceType: "Bundle",
+      type: "document",
+      meta: {
+        tag: [{ system: "http://terminology.hl7.org/CodeSystem/v3-ObservationValue", code: "SUBSETTED", display: "subsetted" }],
+      },
+      entry: [
+        {
+          fullUrl: "resource:0",
+          resource: {
+            resourceType: "Composition",
+            status: "final",
+            type: { coding: [{ system: "http://loinc.org", code: "60591-5" }] },
+            subject: { reference: "resource:1" },
+            date: "2026-02-13",
+            title: "International Patient Summary",
+            section: [],
+          },
+        },
+        {
+          fullUrl: "resource:1",
+          resource: {
+            resourceType: "Patient",
+            name: [{ family: "Virtanen", given: ["Mikko"] }],
+            photo: [{ contentType: "image/jpeg", data: "/9j/4AAQSkZJRg==" }],
+          },
+        },
+        {
+          fullUrl: "resource:2",
+          resource: {
+            resourceType: "Consent",
+            status: "active",
+            scope: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/consentscope", code: "adr" }] },
+            category: [{ coding: [{ system: "http://loinc.org", code: "64292-6", display: "Release of information consent" }] }],
+            patient: { reference: "resource:1" },
+            dateTime: "2026-02-13",
+            policy: [{ uri: "https://eur-lex.europa.eu/eli/reg/2016/679/oj" }],
+            provision: {
+              type: "deny",
+              purpose: [{ system: "http://terminology.hl7.org/CodeSystem/v3-ActReason", code: "MLTRAINING", display: "machine learning training" }],
+            },
+          },
+        },
+        {
+          fullUrl: "resource:3",
+          resource: {
+            resourceType: "Consent",
+            status: "active",
+            scope: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/consentscope", code: "adr" }] },
+            category: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/consentcategorycodes", code: "acd", display: "Advance Directive" }] }],
+            patient: { reference: "resource:1" },
+            policy: [{ uri: "javascript:alert(1)" }],
+            provision: {
+              type: "permit",
+              action: [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/consentaction", code: "access", display: "Access" }] }],
+            },
+          },
+        },
+        {
+          fullUrl: "resource:4",
+          resource: {
+            resourceType: "Flag",
+            status: "active",
+            code: { text: "Fall risk" },
+            subject: { reference: "resource:1" },
+          },
+        },
+      ],
+    };
+    const out = renderIpsSummary({
+      source: { kind: "json", text: "{}" },
+      bundle,
+      text: "{}",
+      label: "Mikko IPS",
+      hasCard: false,
+      bundleBytes: 1200,
+      qrVersion: 25,
+    });
+    expect(out.html).toContain('class="ips-subset-note"');
+    expect(out.html).toContain('class="ips-deny-strip"');
+    expect(out.html).toContain("⊘ DENY");
+    expect(out.html).toContain("✓ PERMIT");
+    expect(out.html).toContain("machine learning training");
+    expect(out.html).toContain("https://eur-lex.europa.eu/eli/reg/2016/679/oj");
+    expect(out.html).not.toContain("javascript:alert");
+    expect(out.html).toContain('class="ips-photo"');
+    expect(out.html).toContain("data:image/jpeg;base64,/9j/4AAQSkZJRg==");
+    expect(out.html).toContain("Fall risk");
   });
 });

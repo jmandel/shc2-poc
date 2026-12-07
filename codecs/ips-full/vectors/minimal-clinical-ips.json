@@ -3,8 +3,8 @@
   "description": "Clinical IPS document Bundle (header 0x18) exercising dual-coded SNOMED+ICD-10-CM, RxNorm, LOINC, UCUM TPK1 ordinal hydration, mandatory nilknown Allergies section, SHC2 closed profiles, and strict resource:N references.",
   "codec": "ips-full",
   "expectedAuthKind": "none",
-  "cardHex": "000554f766635ed2025ad49da0066186df5bbeb6a82f1782f606b872a25ecdef3b189af34b2fad0456edc030cc00fa1db2d114f5ee72507b06697d170012943953f124a400c80213a0308aa860af08010484880641e80661a0841ff73f0cc214000010527d",
-  "inputHex": "189af34b2fad0456edc030cc00fa1db2d114f5ee72507b06697d170012943953f124a400c80213a0308aa860af08010484880641e80661a0841ff73f0cc214000010",
+  "cardHex": "00076e7c2760eb041064e1a508104a14aa87970e23699774a0a6607cbf67e625ed189af34b2fad0456edc030cc00fa1db2d114f5ee72507b06697d170012943953f1245200640109d0184554305784004121220193d00cc341083fee7e1988200001003e40",
+  "inputHex": "189af34b2fad0456edc030cc00fa1db2d114f5ee72507b06697d170012943953f1245200640109d0184554305784004121220193d00cc341083fee7e198820000100",
   "expectedEntries": 6,
   "expectedBundle": {
     "resourceType": "Bundle",
@@ -15,7 +15,7 @@
     },
     "identifier": {
       "system": "urn:ietf:rfc:3986",
-      "value": "urn:uuid:cadb3f55-0412-57b9-86e6-0dcb761f6829"
+      "value": "urn:uuid:b0209715-7e75-527b-a5b6-7496f9e5edac"
     },
     "type": "document",
     "timestamp": "2026-03-10T00:00:00Z",

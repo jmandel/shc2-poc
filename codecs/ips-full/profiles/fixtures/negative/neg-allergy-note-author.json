@@ -436,6 +436,7 @@
         ],
         "note": [
           {
+            "authorString": "Dr. Smith",
             "text": "Patient carries EpiPen at all times"
           }
         ]

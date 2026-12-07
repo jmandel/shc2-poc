@@ -34,7 +34,7 @@ bits 1..0 (0x03): reserved     (MUST be 0, else UNSUPPORTED)
 
 ## 3. String Pool Section (`Deflate32k`)
 
-Immediately following byte `0` is a `shc2-codec-kit::strpool` section configured with `PoolProfile::Deflate32k` and `MAX_STRPOOL_BYTES = 16,384` (full pool framing specified in [`spec/codec-kit.md`](../../spec/codec-kit.md)):
+Immediately following byte `0` is a `shc2-codec-kit::strpool` section configured with `PoolProfile::Deflate32k` and `MAX_STRPOOL_BYTES = 32,768` (full pool framing specified in [`spec/codec-kit.md`](../../spec/codec-kit.md)):
 
 - `0x00`: empty pool (0 strings, 0 encoded payload bytes follow).
 - Non-empty lead byte `(mode << 6) | low6`:
@@ -92,7 +92,7 @@ All fields in the structured bit-stream are packed MSB-first (bit 7 down to bit 
 ### 5.3 `Decimal`, `SimpleQuantity`, and `Quantity`
 - **`Decimal`:**
   - `1` bit `neg` (`1` = negative)
-  - `4` bits `scale` (`0..=12`, else `MALFORMED`)
+  - `1` bit `has_scale`: if `0`, `scale = 0`; if `1`, followed by `4` bits `scale - 1` (`scale` in `1..=12`, else `MALFORMED`)
   - Canonical ULEB128 `mantissa` representing `(-1)^neg * mantissa * 10^(-scale)`
   - Canonical rules: if `mantissa == 0`, both `neg == 0` and `scale == 0` MUST hold; if `scale > 0`, `mantissa % 10 != 0` MUST hold.
 - **`SimpleQuantity`** (used for `Dosage.doseQuantity` and `ObservationReferenceRange.low`/`high`):
@@ -101,7 +101,7 @@ All fields in the structured bit-stream are packed MSB-first (bit 7 down to bit 
     - `0`: `11`-bit `TPK1` Table `6` (`UCUM`) ordinal.
     - `1`: non-empty unit string (`<= 64` B) pulled from `str_pool` (only used when unit is not in Table `6`).
 - **`Quantity`** (used for `Observation.valueQuantity` and `ObservationComponent.valueQuantity`):
-  - `SimpleQuantity` (`value` + `unit`)
+  - `SimpleQuantity` (`value` + `unit`); on top-level `results` entries after a prior `val_kind == 1` result in the same section, preceded by `1`-bit `same_unit_as_prev` (`1` reuses previous unit with 0 extra bits; `0` reads `unit_is_raw` as above)
   - `1`-bit `has_comparator`: if `1`, followed by `2`-bit comparator code (`0` = `"<"`, `1` = `"<="`, `2` = `">="`, `3` = `">"`).
 
 ### 5.4 `CodeableConcept`
@@ -136,10 +136,10 @@ Used on `MedicationStatement.dosage[0]` and `MedicationRequest.dosageInstruction
 ### 5.7 `ResultObs`
 Used by `results`, `vitalSigns`, `socialHistory`, and `pregnancy`:
 - `code` (`CodeableConcept`)
-- `effective_date_time` (`CompactDate`)
-- `status` (`2` bits, **`results` only**; omitted in `vitalSigns`, `socialHistory`, and `pregnancy`, which fix `status = "final"`): `0` = `"final"`, `1` = `"preliminary"`, `2` = `"amended"`, `3` = `"corrected"`.
-- `val_kind` (`3` bits): `0` = none, `1` = `Quantity` (with comparator), `2` = `CodeableConcept`, `3` = non-empty `valueString` (`<= 512` B) from `str_pool`, `4` = `valueDateTime` (`CompactDate`); `5..=7` returns `MALFORMED`.
-- `interpretation` (`3` bits): `0` = none, `1` = `N`, `2` = `H`, `3` = `L`, `4` = `HH`, `5` = `LL`, `6` = `A`, `7` = custom `CodeableConcept` (immediately followed by `CodeableConcept`). Any custom `CodeableConcept` canonically equivalent to one of the 6 fast-path `v3-ObservationInterpretation` codes (single coding, no `text`, omitted or official display `"Normal"` / `"High"` / `"Low"` / `"Critical high"` / `"Critical low"` / `"Abnormal"`) MUST fold to `1..=6` (encoding it via `7` is rejected as non-canonical `MALFORMED`).
+- `effective_date_time`: for the first item in the section, `CompactDate`; for subsequent items, `1`-bit `same_date_as_prev` (`1` reuses previous item's `effective_date_time`, `0` reads `CompactDate`).
+- `status` (**`results` only**; omitted in `vitalSigns`, `socialHistory`, and `pregnancy`, which fix `status = "final"`): `0` (`1` bit) = `"final"`; `1` followed by `2` bits `status - 1` (`0` = `"preliminary"`, `1` = `"amended"`, `2` = `"corrected"`, `3` = `MALFORMED`).
+- `val_kind`: `0` (`1` bit) = `Quantity` (with comparator and `same_unit_as_prev` in `results`); `1` followed by `2` bits (`0` = none, `1` = `CodeableConcept`, `2` = non-empty `valueString` `<= 512` B from `str_pool`, `3` = `valueDateTime` `CompactDate`).
+- `interpretation` (prefix-coded): `00` = none, `01` = `N`, `100` = `H`, `101` = `L`, `1100` = `HH`, `1101` = `LL`, `1110` = `A`, `1111` = custom `CodeableConcept` (immediately followed by `CodeableConcept`). Any custom `CodeableConcept` canonically equivalent to one of the 6 fast-path `v3-ObservationInterpretation` codes (single coding, no `text`, omitted or official display `"Normal"` / `"High"` / `"Low"` / `"Critical high"` / `"Critical low"` / `"Abnormal"`) MUST fold to the corresponding fast-path tag (encoding it via `1111` is rejected as non-canonical `MALFORMED`).
 - **`results` only:**
   - `category` (`1` bit): `0` = `"laboratory"` (default), `1` = `"imaging"`.
   - `has_ref_range` (`1` bit): if `1`, `has_low` (`1`b), `has_high` (`1`b), `has_text` (`1`b) — at least one MUST be `1` (else `MALFORMED`) — followed by `SimpleQuantity` `low` (if `has_low`), `SimpleQuantity` `high` (if `has_high`), and non-empty `text` (`<= 128` B from `str_pool`, if `has_text`).
@@ -147,7 +147,8 @@ Used by `results`, `vitalSigns`, `socialHistory`, and `pregnancy`:
   - `has_components` (`1` bit): if `1`, `3`-bit `comp_len - 1` (`1..=8` components), followed by `comp_len` component records:
     - `code` (`CodeableConcept`)
     - `val_kind - 1` (`2` bits): `0` = `Quantity` (with comparator), `1` = `CodeableConcept`, `2` = non-empty `valueString` (`<= 512` B) from `str_pool`; `3` returns `MALFORMED`.
-    - `interpretation` (`3` bits, same fast-path folding rule as top-level; if `7`, followed by `CodeableConcept`).
+    - `interpretation` (same prefix code and fast-path folding rule as top-level).
+- `has_note` (`1` bit): if `1`, non-empty `note[0].text` (`<= 1,024` B) pulled from `str_pool`.
 - Section validation rules enforced on both encode and decode:
   - `results`: MUST have a top-level value or `comp_len > 0` (`ips-2`); `val_kind == 4` rejected; if `category == 1` (`imaging`), `effective_date_time` MUST have at least day precision (`YYYY-MM-DD`, `ips-1`).
   - `vitalSigns`: MUST have `val_kind == 1` or `comp_len > 0` (`vs-2`); top-level and component values MUST be `Quantity`.
@@ -170,6 +171,7 @@ When `has_clinical == 1`, the structured bit-stream begins with:
    - `date`: `CompactDate` (`Composition.date`, and default for `Bundle.timestamp` when `timestamp` is omitted).
    - `has_identifier`: `1` bit (`Bundle.identifier`); if `1`, `1`-bit `has_system` (if `1`, non-empty `identifier.system` `<= 512` B from `str_pool`) followed by non-empty `identifier.value` (`<= 512` B) from `str_pool`. If `0`, decode deterministically derives `{"system":"urn:ietf:rfc:3986","value":"urn:uuid:<uuid-v5>"}` from `SHA-256(wirePayload)`.
    - `timestamp`: `OptDate` (`1`-bit `has_timestamp`; if `1`, `CompactDate` for `Bundle.timestamp`; if `0`, decode expands `date`).
+   - `subsetted`: `1` bit (`1` = emits `Bundle.meta.tag = [{ system: "http://terminology.hl7.org/CodeSystem/v3-ObservationValue", code: "SUBSETTED", display: "subsetted" }]`).
 3. **12-bit Section Presence Mask** (MSB-first bit order `0..11`), followed by the 12 section slots in order `0..11`:
 
 For the **three mandatory IPS sections** (bits `0`, `1`, `2`):
@@ -182,17 +184,17 @@ For the **nine optional IPS sections** (bits `3..11`):
 
 | Bit | Section | Mandatory? | Max Items | Item Wire Layout |
 |---:|---|---|---:|---|
-| `0` | `problems` | Yes (`2`b `emptyReason` if `0`) | 64 | `code` (CC), `clinical_status` (`3`b: `0`=none, `1`=active, `2`=recurrence, `3`=relapse, `4`=inactive, `5`=remission, `6`=resolved; `7`=`MALFORMED`), `verification_status` (`3`b: `0`=none, `1`=unconfirmed, `2`=provisional, `3`=differential, `4`=confirmed, `5`=refuted; `6..=7`=`MALFORMED`), `severity` (`3`b: `0`=none, `1`=mild, `2`=moderate, `3`=severe, `4`=custom CC followed by CC; `5..=7`=`MALFORMED`; canonical SNOMED `255604002` `"Mild"` / `6736007` `"Moderate severity"` / `24484000` `"Severe"` with omitted or official display and no `text` MUST fold to `1..=3`), `onset_date_time` (`OptDate`), `abatement_date_time` (`OptDate`; when present, `clinical_status` MUST be `4`, `5`, or `6` per `con-4`), `recorded_date` (`OptDate`). |
-| `1` | `allergies` | Yes (`2`b `emptyReason` if `0`) | 64 | `code` (CC), `clinical_status` (`2`b: `0`=active, `1`=resolved, `2`=inactive; `3`=`MALFORMED`), `verification_status` (`2`b: `0`=none, `1`=unconfirmed, `2`=confirmed, `3`=refuted), `allergy_type` (`2`b: `0`=none, `1`=allergy, `2`=intolerance; `3`=`MALFORMED`), `category` (`3`b: `0`=none, `1`=food, `2`=medication, `3`=environment, `4`=biologic; `5..=7`=`MALFORMED`), `criticality` (`2`b: `0`=none, `1`=low, `2`=high, `3`=unable-to-assess), `has_reaction` (`1`b; if `1`: `manifestation` CC + `reaction_severity` `2`b: `0`=none, `1`=mild, `2`=moderate, `3`=severe), `onset_date_time` (`OptDate`). |
-| `2` | `medications` | Yes (`2`b `emptyReason` if `0`) | 64 | `is_request` (`1`b: `0`=`MedicationStatement`, `1`=`MedicationRequest`); if `is_request == 1`, `intent` (`1`b: `0`=order, `1`=plan); `is_med_resource` (`1`b: `0`=inline `medicationCodeableConcept`, `1`=referenced `Medication` resource `medication: { code, form? }`); `medication` (CC — inline concept or `Medication.code`); `status` (`3`b: `0`=active, `1`=completed, `2`=intended [statement only], `3`=stopped, `4`=on-hold, `5`=unknown, `6`=not-taken [statement only]; `7`, or `2`/`6` with `is_request == 1`, returns `MALFORMED`); if `is_med_resource == 1`, `has_form` (`1`b; if `1`, `form` CC); if `is_request == 1`, `authored_on` (`OptDate`) else `effective` (`TimingChoice`); `dosage` (`Dosage`); if `is_request == 0`, `has_note` (`1`b; if `1`, non-empty `<= 512` B from `str_pool`). |
-| `3` | `immunizations` | No | 64 | `vaccine_code` (CC), `occurrence_date_time` (`CompactDate`), `status` (`1`b: `0`=completed, `1`=not-done), `has_lot` (`1`b; if `1`, non-empty `<= 64` B from `str_pool`). |
-| `4` | `procedures` | No | 64 | `code` (CC), `performed_date_time` (`CompactDate`), `status` (`3`b: `0`=completed, `1`=preparation, `2`=in-progress, `3`=not-done, `4`=on-hold, `5`=stopped, `6`=unknown; `7`=`MALFORMED`). |
-| `5` | `results` | No | 128 | `ResultObs` (with `2`b `status`, `1`b `category`, `referenceRange`, and `component[]`). |
-| `6` | `vitalSigns` | No | 64 | `ResultObs` (fixed `status`, no `category`/`referenceRange`, with `component[]`). |
-| `7` | `devices` | No | 32 | `device.type` (CC), `status` (`3`b: `0`=active, `1`=completed, `2`=intended, `3`=stopped, `4`=on-hold; `5..=7`=`MALFORMED`), `timing` (`TimingChoice`). |
-| `8` | `socialHistory` | No | 32 | `ResultObs` (fixed `status`, no `category`/`referenceRange`/`component[]`). |
-| `9` | `pregnancy` | No | 32 | `ResultObs` (fixed `status`, no `category`/`referenceRange`/`component[]`, supports `val_kind == 4` `valueDateTime`). |
-| `10` | `advanceDirectives` | No | 16 | `category` (CC), `status` (`3`b: `0`=active, `1`=draft, `2`=proposed, `3`=rejected, `4`=inactive; `5..=7`=`MALFORMED`), `date_time` (`OptDate`), `has_policy_rule` (`1`b; if `1`, `policy_rule` CC). |
+| `0` | `problems` | Yes (`2`b `emptyReason` if `0`) | 64 | `code` (CC), `clinical_status` (`3`b: `0`=none, `1`=active, `2`=recurrence, `3`=relapse, `4`=inactive, `5`=remission, `6`=resolved; `7`=`MALFORMED`), `verification_status` (`3`b: `0`=none, `1`=unconfirmed, `2`=provisional, `3`=differential, `4`=confirmed, `5`=refuted; `6..=7`=`MALFORMED`), `severity` (`3`b: `0`=none, `1`=mild, `2`=moderate, `3`=severe, `4`=custom CC followed by CC; `5..=7`=`MALFORMED`; canonical SNOMED `255604002` `"Mild"` / `6736007` `"Moderate severity"` / `24484000` `"Severe"` with omitted or official display and no `text` MUST fold to `1..=3`), `onset_date_time` (`OptDate`), `abatement_date_time` (`OptDate`; when present, `clinical_status` MUST be `4`, `5`, or `6` per `con-4`), `recorded_date` (`OptDate`), `has_note` (`1`b; if `1`, `<= 1,024` B from `str_pool`). |
+| `1` | `allergies` | Yes (`2`b `emptyReason` if `0`) | 64 | `code` (CC), `clinical_status` (`2`b: `0`=active, `1`=resolved, `2`=inactive; `3`=`MALFORMED`), `verification_status` (`2`b: `0`=none, `1`=unconfirmed, `2`=confirmed, `3`=refuted), `allergy_type` (`2`b: `0`=none, `1`=allergy, `2`=intolerance; `3`=`MALFORMED`), `category` (`3`b: `0`=none, `1`=food, `2`=medication, `3`=environment, `4`=biologic; `5..=7`=`MALFORMED`), `criticality` (`2`b: `0`=none, `1`=low, `2`=high, `3`=unable-to-assess), `has_reaction` (`1`b; if `1`: `manifestation` CC + `reaction_severity` `2`b: `0`=none, `1`=mild, `2`=moderate, `3`=severe), `onset_date_time` (`OptDate`), `has_note` (`1`b; if `1`, `<= 1,024` B from `str_pool`). |
+| `2` | `medications` | Yes (`2`b `emptyReason` if `0`) | 64 | `is_request` (`1`b: `0`=`MedicationStatement`, `1`=`MedicationRequest`); if `is_request == 1`, `intent` (`2`b: `0`=order, `1`=plan, `2`=instance-order; `3`=`MALFORMED`); `is_med_resource` (`1`b: `0`=inline `medicationCodeableConcept`, `1`=referenced `Medication` resource `medication: { code, form? }`); `medication` (for `i > 0`, `1`b `back_ref` + `bits_for_count(i)` index if canonically equal to an earlier item's `medication`, else CC); `status` (`3`b: `0`=active, `1`=completed, `2`=intended [statement only], `3`=stopped, `4`=on-hold, `5`=unknown, `6`=not-taken [statement only]; `7`, or `2`/`6` with `is_request == 1`, returns `MALFORMED`); if `is_med_resource == 1`, `has_form` (`1`b; if `1`, `form` CC); if `is_request == 1`, `authored_on` (`OptDate`) else `effective` (`TimingChoice`); `dosage` (`Dosage`); `has_note` (`1`b; if `1`, non-empty `<= 1,024` B from `str_pool`, supported on both Statement and Request). |
+| `3` | `immunizations` | No | 64 | `vaccine_code` (for `i > 0`, `1`b `back_ref` + `bits_for_count(i)` index if canonically equal to an earlier item's `vaccine_code`, else CC), `occurrence_date_time` (`CompactDate`), `status` (`1`b: `0`=completed, `1`=not-done), `has_lot` (`1`b; if `1`, non-empty `<= 64` B from `str_pool`), `has_note` (`1`b; if `1`, `<= 1,024` B from `str_pool`). |
+| `4` | `procedures` | No | 64 | `code` (CC), `performed_date_time` (`CompactDate`), `status` (`3`b: `0`=completed, `1`=preparation, `2`=in-progress, `3`=not-done, `4`=on-hold, `5`=stopped, `6`=unknown; `7`=`MALFORMED`), `has_note` (`1`b; if `1`, `<= 1,024` B from `str_pool`). |
+| `5` | `results` | No | 128 | `ResultObs` (with `status`, `1`b `category`, `referenceRange`, `component[]`, `same_date_as_prev`, `same_unit_as_prev`, and `has_note`). |
+| `6` | `vitalSigns` | No | 64 | `ResultObs` (fixed `status`, no `category`/`referenceRange`, with `component[]`, `same_date_as_prev`, and `has_note`). |
+| `7` | `devices` | No | 32 | `device.type` (CC), `status` (`3`b: `0`=active, `1`=completed, `2`=intended, `3`=stopped, `4`=on-hold; `5..=7`=`MALFORMED`), `timing` (`TimingChoice`), `has_note` (`1`b; if `1`, `<= 1,024` B from `str_pool`). |
+| `8` | `socialHistory` | No | 32 | `ResultObs` (fixed `status`, no `category`/`referenceRange`/`component[]`, with `same_date_as_prev` and `has_note`). |
+| `9` | `pregnancy` | No | 32 | `ResultObs` (fixed `status`, no `category`/`referenceRange`/`component[]`, supports `val_kind == 4` `valueDateTime`, with `same_date_as_prev` and `has_note`). |
+| `10` | `advanceDirectives` | No | 16 | `category` (`0` + `4`b fast-path `consentcategorycodes` index `0..=12`, or `1` + CC), `status` (`3`b: `0`=active, `1`=draft, `2`=proposed, `3`=rejected, `4`=inactive; `5..=7`=`MALFORMED`), `date_time` (`OptDate`, with `1`b `same_date_as_prev` for `i > 0`), `has_policy_uri` (`1`b; if `1`, non-empty `<= 512` B `policy[0].uri` from `str_pool`), `has_policy_rule` (`1`b; if `1`, `0` + `4`b fast-path `v3-ActCode` policyRule index `0..=15`, or `1` + CC; at least one of `has_policy_uri` or `has_policy_rule` MUST be `1` per FHIR R4 `ppc-1`), `has_provision` (`1`b; if `1`: `provision_type` `1`b [`0`=permit, `1`=deny], `action_len` `4`b [`0..=8`] × [`0` + `3`b fast-path `consentaction` index `0..=4`, or `1` + CC], `purpose_len` `5`b [`0..=24`] × [`0` + `6`b fast-path `v3-ActReason` index `0..=46`, or `1` + single `Coding`]). |
 | `11` | `alerts` | No | 32 | `code` (CC), `has_period` (`1`b; if `1`, `Period`). |
 
 Any enum value outside the documented range returns `MALFORMED`.

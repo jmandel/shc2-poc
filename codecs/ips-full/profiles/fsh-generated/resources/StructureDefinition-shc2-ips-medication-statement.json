@@ -199,6 +199,11 @@
         "max": "1"
       },
       {
+        "id": "MedicationStatement.note.extension",
+        "path": "MedicationStatement.note.extension",
+        "max": "0"
+      },
+      {
         "id": "MedicationStatement.note.author[x]",
         "path": "MedicationStatement.note.author[x]",
         "max": "0"
@@ -211,7 +216,7 @@
       {
         "id": "MedicationStatement.note.text",
         "path": "MedicationStatement.note.text",
-        "maxLength": 512
+        "maxLength": 1024
       },
       {
         "id": "MedicationStatement.dosage",

@@ -6,8 +6,8 @@ use crate::model::*;
 use shc2_codec_kit::fhir_bundle::{
     check_dar_unknown_ext, check_domain_resource_closed, check_generated_narrative, check_keys,
     is_dar_unknown_ext, parse_annotation, parse_bundle_envelope, parse_card_input,
-    parse_codeable_concept, parse_identifier, parse_period, parse_quantity_raw, parse_reference,
-    parse_single_code_cc, CardInput, JsonDoc, NodeId, ParsedBundle,
+    parse_codeable_concept, parse_coding, parse_identifier, parse_period, parse_quantity_raw,
+    parse_reference, parse_single_code_cc, CardInput, JsonDoc, NodeId, ParsedBundle,
 };
 use shc2_codec_kit::{
     alloc, at, limit, malformed, parse_compact_date, write_bundle_timestamp, Av, Buf, CompactDate,
@@ -26,6 +26,7 @@ const ALLERGY_VER_SYSTEM: &str =
     "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification";
 const LIST_EMPTY_SYSTEM: &str = "http://terminology.hl7.org/CodeSystem/list-empty-reason";
 const CONSENT_SCOPE_SYSTEM: &str = "http://terminology.hl7.org/CodeSystem/consentscope";
+const OBS_VAL_SYSTEM: &str = "http://terminology.hl7.org/CodeSystem/v3-ObservationValue";
 const DEFAULT_AD_POLICY_TEXT: &[u8] = b"Advance directive on file";
 
 fn push_model_str<M: Mem>(m: &mut M, pool: &mut Buf, s: &str, max_len: usize) -> R<StrRef> {
@@ -45,10 +46,77 @@ fn push_model_str<M: Mem>(m: &mut M, pool: &mut Buf, s: &str, max_len: usize) ->
 fn check_no_meta_tag(doc: &JsonDoc, obj: NodeId) -> R<()> {
     if let Some(meta) = doc.get_object(obj, "meta") {
         if doc.get(meta, "tag").is_some() {
-            return Err(malformed("meta.tag is not allowed in SHC2 IPS closed profiles"));
+            return Err(malformed("meta.tag is not allowed on SHC2 IPS entry resources"));
         }
     }
     Ok(())
+}
+
+fn parse_bundle_subsetted_tag(doc: &JsonDoc, bundle_node: NodeId) -> R<bool> {
+    let Some(meta) = doc.get_object(bundle_node, "meta") else {
+        return Ok(false);
+    };
+    let Some(tag_val) = doc.get(meta, "tag") else {
+        return Ok(false);
+    };
+    let arr = doc
+        .as_array(tag_val)
+        .ok_or(malformed("Bundle.meta.tag must be an array"))?;
+    if arr.len() != 1 {
+        return Err(malformed("Bundle.meta.tag supports at most 1 SUBSETTED tag"));
+    }
+    let c = parse_coding(doc, at(arr, 0), 256)?;
+    if c.system != Some(OBS_VAL_SYSTEM) || c.code != Some("SUBSETTED") {
+        return Err(malformed("Bundle.meta.tag other than SUBSETTED"));
+    }
+    if let Some(disp) = c.display {
+        if disp != "subsetted" {
+            return Err(malformed("SUBSETTED tag display must be \"subsetted\""));
+        }
+    }
+    Ok(true)
+}
+
+fn parse_opt_note<M: Mem>(
+    doc: &JsonDoc,
+    node: NodeId,
+    m: &mut M,
+    pool: &mut Buf,
+) -> R<(bool, StrRef)> {
+    if let Some(note_node) = opt_singleton_array(
+        doc,
+        node,
+        "note",
+        "resource.note must have exactly 1 entry",
+    )? {
+        let txt = parse_annotation(doc, note_node, MAX_NOTE_LEN)?;
+        Ok((true, push_model_str(m, pool, txt, MAX_NOTE_LEN)?))
+    } else {
+        Ok((false, StrRef::EMPTY))
+    }
+}
+
+fn parse_fhir_coding<M: Mem>(
+    doc: &JsonDoc,
+    node: NodeId,
+    m: &mut M,
+    pool: &mut Buf,
+) -> R<Coding> {
+    let pc = parse_coding(doc, node, MAX_STR_LEN)?;
+    let mut c = Coding::default();
+    if let Some(sys) = pc.system {
+        c.has_system = true;
+        c.system = push_model_str(m, pool, sys, MAX_STR_LEN)?;
+    }
+    if let Some(code) = pc.code {
+        c.has_code = true;
+        c.code = push_model_str(m, pool, code, MAX_STR_LEN)?;
+    }
+    if let Some(disp) = pc.display {
+        c.has_display = true;
+        c.display = push_model_str(m, pool, disp, MAX_STR_LEN)?;
+    }
+    Ok(c)
 }
 
 fn check_ips_resource(
@@ -598,6 +666,7 @@ fn parse_fhir_obs<M: Mem>(
             "valueCodeableConcept",
             "valueString",
             "interpretation",
+            "note",
             "referenceRange",
             "component",
         ],
@@ -609,6 +678,7 @@ fn parse_fhir_obs<M: Mem>(
             "effectiveDateTime",
             "valueQuantity",
             "interpretation",
+            "note",
             "component",
         ],
         ObsSection::SocialHistory => &[
@@ -620,6 +690,7 @@ fn parse_fhir_obs<M: Mem>(
             "valueQuantity",
             "valueCodeableConcept",
             "interpretation",
+            "note",
         ],
         ObsSection::Pregnancy => &[
             "status",
@@ -631,6 +702,7 @@ fn parse_fhir_obs<M: Mem>(
             "valueCodeableConcept",
             "valueDateTime",
             "interpretation",
+            "note",
             "hasMember",
         ],
     };
@@ -763,6 +835,10 @@ fn parse_fhir_obs<M: Mem>(
         obs.interpretation = 7;
     }
 
+    let (obs_has_note, obs_note) = parse_opt_note(doc, node, m, pool)?;
+    obs.has_note = obs_has_note;
+    obs.note = obs_note;
+
     if let Some(rr_node) = opt_singleton_array(
         doc,
         node,
@@ -837,6 +913,7 @@ fn parse_fhir_allergy<M: Mem>(
             "code",
             "patient",
             "onsetDateTime",
+            "note",
             "reaction",
         ],
     )?;
@@ -893,6 +970,9 @@ fn parse_fhir_allergy<M: Mem>(
         };
     }
     al.onset_date_time = parse_opt_date(doc, node, "onsetDateTime", m, pool)?;
+    let (al_has_note, al_note) = parse_opt_note(doc, node, m, pool)?;
+    al.has_note = al_has_note;
+    al.note = al_note;
 
     if let Some(rx_node) = opt_singleton_array(
         doc,
@@ -944,6 +1024,7 @@ fn parse_fhir_condition<M: Mem>(
             "onsetDateTime",
             "abatementDateTime",
             "recordedDate",
+            "note",
         ],
     )?;
     resolve_patient_ref(doc, bundle, node, "subject", pat_idx)?;
@@ -990,6 +1071,9 @@ fn parse_fhir_condition<M: Mem>(
     pr.onset_date_time = parse_opt_date(doc, node, "onsetDateTime", m, pool)?;
     pr.abatement_date_time = parse_opt_date(doc, node, "abatementDateTime", m, pool)?;
     pr.recorded_date = parse_opt_date(doc, node, "recordedDate", m, pool)?;
+    let (pr_has_note, pr_note) = parse_opt_note(doc, node, m, pool)?;
+    pr.has_note = pr_has_note;
+    pr.note = pr_note;
 
     // FHIR R4 con-4: if abatementDateTime is present, clinicalStatus must be inactive, remission, or resolved.
     if pr.abatement_date_time.kind != 0 && !matches!(pr.clinical_status, 4 | 5 | 6) {
@@ -1033,6 +1117,7 @@ fn parse_fhir_medication_entry<M: Mem>(
                 "medicationReference",
                 "subject",
                 "authoredOn",
+                "note",
                 "dosageInstruction",
             ],
         )?;
@@ -1045,12 +1130,16 @@ fn parse_fhir_medication_entry<M: Mem>(
             "unknown" => 5,
             _ => return Err(malformed("invalid MedicationRequest.status")),
         };
-        med.intent = match doc.req_str(node, "intent", 16)? {
+        med.intent = match doc.req_str(node, "intent", 24)? {
             "order" => 0,
             "plan" => 1,
+            "instance-order" => 2,
             _ => return Err(malformed("invalid MedicationRequest.intent")),
         };
         med.authored_on = parse_opt_date(doc, node, "authoredOn", m, pool)?;
+        let (has_note, note) = parse_opt_note(doc, node, m, pool)?;
+        med.has_note = has_note;
+        med.note = note;
         if let Some(dos_node) = opt_singleton_array(
             doc,
             node,
@@ -1110,16 +1199,9 @@ fn parse_fhir_medication_entry<M: Mem>(
             ));
         }
 
-        if let Some(note_node) = opt_singleton_array(
-            doc,
-            node,
-            "note",
-            "MedicationStatement.note must have exactly 1 entry",
-        )? {
-            let txt = parse_annotation(doc, note_node, MAX_STR_LEN)?;
-            med.has_note = true;
-            med.note = push_model_str(m, pool, txt, MAX_STR_LEN)?;
-        }
+        let (has_note, note) = parse_opt_note(doc, node, m, pool)?;
+        med.has_note = has_note;
+        med.note = note;
         if let Some(dos_node) = opt_singleton_array(
             doc,
             node,
@@ -1179,7 +1261,7 @@ fn parse_fhir_immunization<M: Mem>(
         doc,
         node,
         "Immunization",
-        &["status", "vaccineCode", "patient", "occurrenceDateTime", "lotNumber"],
+        &["status", "vaccineCode", "patient", "occurrenceDateTime", "lotNumber", "note"],
     )?;
     resolve_patient_ref(doc, bundle, node, "patient", pat_idx)?;
     let status = match doc.req_str(node, "status", 24)? {
@@ -1195,7 +1277,8 @@ fn parse_fhir_immunization<M: Mem>(
     } else {
         (false, StrRef::EMPTY)
     };
-    Ok(Immunization { vaccine_code, occurrence_date_time, status, has_lot, lot_number })
+    let (has_note, note) = parse_opt_note(doc, node, m, pool)?;
+    Ok(Immunization { vaccine_code, occurrence_date_time, status, has_lot, lot_number, has_note, note })
 }
 
 fn parse_fhir_procedure<M: Mem>(
@@ -1211,7 +1294,7 @@ fn parse_fhir_procedure<M: Mem>(
         doc,
         node,
         "Procedure",
-        &["status", "code", "subject", "performedDateTime"],
+        &["status", "code", "subject", "performedDateTime", "note"],
     )?;
     resolve_patient_ref(doc, bundle, node, "subject", pat_idx)?;
     let status = match doc.req_str(node, "status", 24)? {
@@ -1227,7 +1310,8 @@ fn parse_fhir_procedure<M: Mem>(
     let code_node = doc.get(node, "code").ok_or(malformed("Procedure.code is required"))?;
     let code = parse_fhir_cc(doc, code_node, m, pool, codings)?;
     let performed_date_time = parse_req_date(doc, node, "performedDateTime", m, pool)?;
-    Ok(Procedure { code, performed_date_time, status })
+    let (has_note, note) = parse_opt_note(doc, node, m, pool)?;
+    Ok(Procedure { code, performed_date_time, status, has_note, note })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1245,7 +1329,7 @@ fn parse_fhir_device_use<M: Mem>(
         doc,
         node,
         "DeviceUseStatement",
-        &["status", "subject", "timingDateTime", "_timingDateTime", "timingPeriod", "device"],
+        &["status", "subject", "timingDateTime", "_timingDateTime", "timingPeriod", "device", "note"],
     )?;
     resolve_patient_ref(doc, bundle, node, "subject", pat_idx)?;
     let status = match doc.req_str(node, "status", 24)? {
@@ -1294,9 +1378,11 @@ fn parse_fhir_device_use<M: Mem>(
         *slot = 1;
     }
 
-    Ok(MedicalDevice { device_type, status, timing })
+    let (has_note, note) = parse_opt_note(doc, node, m, pool)?;
+    Ok(MedicalDevice { device_type, status, timing, has_note, note })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn parse_fhir_consent<M: Mem>(
     doc: &JsonDoc,
     bundle: &ParsedBundle,
@@ -1305,12 +1391,14 @@ fn parse_fhir_consent<M: Mem>(
     m: &mut M,
     pool: &mut Buf,
     codings: &mut Av<Coding>,
+    provision_actions: &mut Av<CodeableConcept>,
+    provision_purposes: &mut Av<Coding>,
 ) -> R<AdvanceDirective> {
     check_ips_resource(
         doc,
         node,
         "Consent",
-        &["status", "scope", "category", "patient", "dateTime", "policyRule"],
+        &["status", "scope", "category", "patient", "dateTime", "policy", "policyRule", "provision"],
     )?;
     resolve_patient_ref(doc, bundle, node, "patient", pat_idx)?;
     let status = match doc.req_str(node, "status", 24)? {
@@ -1334,18 +1422,101 @@ fn parse_fhir_consent<M: Mem>(
     let category = parse_fhir_cc(doc, cat_node, m, pool, codings)?;
     let date_time = parse_opt_date(doc, node, "dateTime", m, pool)?;
 
-    let pr_node = doc.get(node, "policyRule").ok_or(malformed("Consent.policyRule is required"))?;
-    let pr_cc = parse_fhir_cc(doc, pr_node, m, pool, codings)?;
-    let is_default_policy = pr_cc.coding_len == 0
-        && pr_cc.has_text
-        && pool.slice_ref(pr_cc.text) == DEFAULT_AD_POLICY_TEXT;
-    let (has_policy_rule, policy_rule) = if is_default_policy {
-        (false, CodeableConcept::default())
+    let (has_policy_uri, policy_uri) = if let Some(pol_node) = opt_singleton_array(
+        doc,
+        node,
+        "policy",
+        "Consent.policy must have exactly 1 entry",
+    )? {
+        check_keys(doc, pol_node, &["uri"])?;
+        let uri = doc.req_str(pol_node, "uri", MAX_STR_LEN)?;
+        (true, push_model_str(m, pool, uri, MAX_STR_LEN)?)
     } else {
-        (true, pr_cc)
+        (false, StrRef::EMPTY)
     };
 
-    Ok(AdvanceDirective { category, status, date_time, has_policy_rule, policy_rule })
+    let (has_policy_rule, policy_rule) = if let Some(pr_node) = doc.get(node, "policyRule") {
+        let pr_cc = parse_fhir_cc(doc, pr_node, m, pool, codings)?;
+        let is_default_policy = !has_policy_uri
+            && pr_cc.coding_len == 0
+            && pr_cc.has_text
+            && pool.slice_ref(pr_cc.text) == DEFAULT_AD_POLICY_TEXT;
+        if is_default_policy {
+            (false, CodeableConcept::default())
+        } else {
+            (true, pr_cc)
+        }
+    } else {
+        if !has_policy_uri {
+            return Err(malformed("Consent requires policy.uri or policyRule (ppc-1)"));
+        }
+        (false, CodeableConcept::default())
+    };
+
+    let mut has_provision = false;
+    let mut provision_type = 0u8;
+    let provision_action_start = provision_actions.n as u32;
+    let mut provision_action_len = 0u8;
+    let provision_purpose_start = provision_purposes.n as u32;
+    let mut provision_purpose_len = 0u8;
+
+    if let Some(prov_node) = doc.get(node, "provision") {
+        check_keys(doc, prov_node, &["type", "action", "purpose"])?;
+        has_provision = true;
+        provision_type = match doc.req_str(prov_node, "type", 16)? {
+            "permit" => 0,
+            "deny" => 1,
+            _ => return Err(malformed("Consent.provision.type must be permit or deny")),
+        };
+        if let Some(act_val) = doc.get(prov_node, "action") {
+            let arr = doc
+                .as_array(act_val)
+                .ok_or(malformed("Consent.provision.action must be an array"))?;
+            if arr.is_empty() {
+                return Err(malformed("Consent.provision.action must not be empty"));
+            }
+            if arr.len() > MAX_PROVISION_ACTIONS {
+                return Err(limit("too many Consent.provision.action entries"));
+            }
+            for &an in arr {
+                let cc = parse_fhir_cc(doc, an, m, pool, codings)?;
+                provision_actions.push(m, cc)?;
+            }
+            provision_action_len = arr.len() as u8;
+        }
+        if let Some(purp_val) = doc.get(prov_node, "purpose") {
+            let arr = doc
+                .as_array(purp_val)
+                .ok_or(malformed("Consent.provision.purpose must be an array"))?;
+            if arr.is_empty() {
+                return Err(malformed("Consent.provision.purpose must not be empty"));
+            }
+            if arr.len() > MAX_PROVISION_PURPOSES {
+                return Err(limit("too many Consent.provision.purpose entries"));
+            }
+            for &pn in arr {
+                let c = parse_fhir_coding(doc, pn, m, pool)?;
+                provision_purposes.push(m, c)?;
+            }
+            provision_purpose_len = arr.len() as u8;
+        }
+    }
+
+    Ok(AdvanceDirective {
+        category,
+        status,
+        date_time,
+        has_policy_uri,
+        policy_uri,
+        has_policy_rule,
+        policy_rule,
+        has_provision,
+        provision_type,
+        provision_action_start,
+        provision_action_len,
+        provision_purpose_start,
+        provision_purpose_len,
+    })
 }
 
 fn parse_fhir_flag<M: Mem>(
@@ -1425,6 +1596,8 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
     let mut codings = Av::with_cap(m, 32)?;
     let mut givens = Av::with_cap(m, 8)?;
     let mut components = Av::empty();
+    let mut provision_actions = Av::empty();
+    let mut provision_purposes = Av::empty();
     let mut problems = Av::empty();
     let mut allergies = Av::empty();
     let mut medications = Av::empty();
@@ -1446,6 +1619,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
     };
 
     let mut has_clinical = false;
+    let mut subsetted = false;
     let mut has_bundle_identifier = false;
     let mut has_bundle_identifier_system = false;
     let mut bundle_identifier_system = StrRef::EMPTY;
@@ -1462,7 +1636,7 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
     if let Some(bundle_node) = bundle_opt {
         has_clinical = true;
         let bundle = parse_bundle_envelope(&doc, m, bundle_node, "document", true, true)?;
-        check_no_meta_tag(&doc, bundle_node)?;
+        subsetted = parse_bundle_subsetted_tag(&doc, bundle_node)?;
 
         if let Some(ident_node) = bundle.identifier {
             let (sys_opt, val) = parse_identifier(&doc, ident_node, MAX_STR_LEN)?;
@@ -1880,6 +2054,8 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                             m,
                             &mut pool,
                             &mut codings,
+                            &mut provision_actions,
+                            &mut provision_purposes,
                         )?;
                         advance_directives.push(m, ad)?;
                     }
@@ -1922,7 +2098,10 @@ pub fn parse_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
         codings,
         givens,
         components,
+        provision_actions,
+        provision_purposes,
         has_clinical,
+        subsetted,
         has_bundle_identifier,
         has_bundle_identifier_system,
         bundle_identifier_system,

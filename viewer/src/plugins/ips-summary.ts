@@ -89,6 +89,7 @@ interface ResultRec {
   interpLabel: string;
   date: string;
   isBloodGroup: boolean;
+  note: string;
 }
 
 interface ReportRec {
@@ -128,6 +129,24 @@ interface DeviceRec {
   device: CodedLabel;
   status: string;
   start: string;
+  note: string;
+}
+
+interface ConsentRec {
+  category: CodedLabel;
+  status: string;
+  date: string;
+  policyRule: string;
+  policyUri: string;
+  provisionType: "permit" | "deny" | "";
+  purposes: string[];
+  actions: string[];
+}
+
+interface AlertRec {
+  code: CodedLabel;
+  status: string;
+  period: string;
 }
 
 interface EmptySectionReason {
@@ -138,11 +157,13 @@ interface EmptySectionReason {
 interface IpsModel {
   title: string;
   date: string;
+  subsetted: boolean;
   patient: {
     name: string;
     birthDate: string;
     gender: string;
     identifier: string;
+    photoDataUri: string;
   };
   author: string;
   custodian: string;
@@ -156,6 +177,8 @@ interface IpsModel {
   immunizations: ImmRec[];
   procedures: ProcRec[];
   devices: DeviceRec[];
+  consents: ConsentRec[];
+  alerts: AlertRec[];
   emptyReasons: Record<string, EmptySectionReason>;
 }
 
@@ -568,6 +591,7 @@ function parseBundle(bundle: any): IpsModel {
         interpLabel,
         date: String(r.effectiveDateTime ?? r.effectivePeriod?.start ?? ""),
         isBloodGroup,
+        note: extractNotes(r),
       };
     })
     .sort((a, b) => b.date.localeCompare(a.date));
@@ -644,6 +668,7 @@ function parseBundle(bundle: any): IpsModel {
       device: dev ? extractCoded(dev.type, dev.deviceName?.[0]?.name || "Medical device") : { display: devRef || "Medical device", code: "", systemShort: "" },
       status: String(r.status ?? ""),
       start: String(r.timingPeriod?.start ?? r.timingDateTime ?? ""),
+      note: extractNotes(r),
     });
   }
   for (const d of resources.filter((x) => x.resourceType === "Device" && !usedDeviceIds.has(String(x.id ?? "")))) {
@@ -651,17 +676,77 @@ function parseBundle(bundle: any): IpsModel {
       device: extractCoded(d.type, d.deviceName?.[0]?.name || "Medical device"),
       status: String(d.status ?? "active"),
       start: "",
+      note: "",
     });
   }
+
+  // Advance Directives & Privacy Consents
+  const consents: ConsentRec[] = resources
+    .filter((r) => r.resourceType === "Consent")
+    .map((r) => {
+      const cat = Array.isArray(r.category) && r.category[0] ? extractCoded(r.category[0], "Consent / Directive") : { display: "Consent / Directive", code: "", systemShort: "" };
+      const policyRule = r.policyRule ? extractCoded(r.policyRule, "").display : "";
+      const rawUri = Array.isArray(r.policy) && typeof r.policy[0]?.uri === "string" ? r.policy[0].uri.trim() : "";
+      const policyUri = /^https?:\/\//i.test(rawUri) ? rawUri : "";
+      const rawProvType = String(r.provision?.type ?? "").toLowerCase();
+      const provisionType: ConsentRec["provisionType"] = rawProvType === "deny" ? "deny" : rawProvType === "permit" ? "permit" : "";
+      const purposes = (Array.isArray(r.provision?.purpose) ? r.provision.purpose : [])
+        .map((p: any) => String(p?.display || p?.code || "").trim())
+        .filter(Boolean);
+      const actions = (Array.isArray(r.provision?.action) ? r.provision.action : [])
+        .map((a: any) => extractCoded(a, "").display)
+        .filter(Boolean);
+      return {
+        category: cat,
+        status: String(r.status ?? ""),
+        date: String(r.dateTime ?? "").slice(0, 10),
+        policyRule,
+        policyUri,
+        provisionType,
+        purposes,
+        actions,
+      };
+    });
+
+  // Alerts (Flag)
+  const alerts: AlertRec[] = resources
+    .filter((r) => r.resourceType === "Flag")
+    .map((r) => {
+      const start = r.period?.start ? String(r.period.start).slice(0, 10) : "";
+      const end = r.period?.end ? String(r.period.end).slice(0, 10) : "";
+      const period = start && end ? `${start} – ${end}` : start || end;
+      return {
+        code: extractCoded(r.code, "Alert"),
+        status: String(r.status ?? "active"),
+        period,
+      };
+    });
+
+  // Safe base64 Patient.photo data URI (allowlisted image MIME types only)
+  let photoDataUri = "";
+  const p0 = Array.isArray(pat?.photo) ? pat.photo[0] : null;
+  if (p0 && typeof p0.data === "string" && typeof p0.contentType === "string") {
+    const ct = p0.contentType.split(";")[0]!.trim().toLowerCase();
+    const b64 = p0.data.replace(/\s+/g, "");
+    if ((ct === "image/jpeg" || ct === "image/png" || ct === "image/webp") && b64.length > 0 && b64.length <= 500_000 && /^[A-Za-z0-9+/=]+$/.test(b64)) {
+      photoDataUri = `data:${ct};base64,${b64}`;
+    }
+  }
+
+  const subsetted = (Array.isArray(bundle?.meta?.tag) ? bundle.meta.tag : []).some(
+    (t: any) => t?.code === "SUBSETTED" && (!t?.system || t.system === "http://terminology.hl7.org/CodeSystem/v3-ObservationValue"),
+  );
 
   return {
     title: String(comp?.title ?? "International Patient Summary"),
     date: String(comp?.date ?? bundle?.timestamp ?? "").slice(0, 10),
+    subsetted,
     patient: {
       name: pat ? formatPersonName(pat) : "",
       birthDate: pat?.birthDate ? String(pat.birthDate) : "",
       gender: pat?.gender ? String(pat.gender) : "",
       identifier: pat?.identifier?.[0]?.value ? String(pat.identifier[0].value) : "",
+      photoDataUri,
     },
     author: authorStr,
     custodian: formatOrg(custodianOrg),
@@ -675,6 +760,8 @@ function parseBundle(bundle: any): IpsModel {
     immunizations,
     procedures,
     devices,
+    consents,
+    alerts,
     emptyReasons,
   };
 }
@@ -694,7 +781,12 @@ function renderSafetyStrip(m: IpsModel): string {
   if (m.author) idParts.push(`<span><span class="ips-lbl">Author</span> <strong>${esc(m.author)}</strong></span>`);
   if (m.custodian && m.custodian !== m.author) idParts.push(`<span><span class="ips-lbl">Custodian</span> ${esc(m.custodian)}</span>`);
 
+  const photoHtml = m.patient.photoDataUri
+    ? `<img class="ips-photo" src="${esc(m.patient.photoDataUri)}" alt="${esc(m.patient.name ? `Portrait of ${m.patient.name}` : "Patient photo")}" />`
+    : "";
+
   const patientCard = `<div class="ips-banner">
+  ${photoHtml}
   <div class="ips-banner-id">
     <div class="ips-id-grid">${idParts.join("")}</div>
   </div>
@@ -703,6 +795,21 @@ function renderSafetyStrip(m: IpsModel): string {
     <strong class="ips-blood-v">${esc(m.bloodGroup)}</strong>
   </div>` : ""}
 </div>`;
+
+  const subsettedBanner = m.subsetted
+    ? `<div class="ips-subset-note" role="status">
+  <span class="ips-subset-pill">SUBSETTED</span>
+  <span>Offline summary subset: within-resource detail (such as free-text notes, reference ranges, or secondary coding translations) was trimmed to fit this QR code. Use the linked record below if present for the complete original document.</span>
+</div>`
+    : "";
+
+  const denyConsents = m.consents.filter((c) => c.provisionType === "deny");
+  const denyBanner = denyConsents.length
+    ? `<div class="ips-deny-strip" role="note">
+  <span class="ips-deny-pill">⊘ RESTRICTIONS / DENY (${denyConsents.length})</span>
+  <span>${denyConsents.map((c) => c.purposes.length ? c.purposes.join(", ") : c.category.display).map(esc).join(" · ")} — <a href="#ips-directives">see directives</a></span>
+</div>`
+    : "";
 
   // High-visibility Allergies Alert Banner
   let allergyBanner: string;
@@ -743,7 +850,7 @@ function renderSafetyStrip(m: IpsModel): string {
 </div>`;
   }
 
-  return `${patientCard}${allergyBanner}`;
+  return `${patientCard}${subsettedBanner}${allergyBanner}${denyBanner}`;
 }
 
 function renderAllergiesSection(m: IpsModel): string {
@@ -895,7 +1002,7 @@ function renderResultsSection(m: IpsModel): string {
     }
 
     return `<tr>
-<th scope="row">${catChip} <span class="ips-term">${esc(r.test.display)}</span>${statusChip}<br>${renderCodeChip(r.test)}</th>
+<th scope="row">${catChip} <span class="ips-term">${esc(r.test.display)}</span>${statusChip}<br>${renderCodeChip(r.test)}${r.note ? `<div class="ips-med-note">${esc(r.note)}</div>` : ""}</th>
 <td data-label="Result value"><strong class="mono ips-val">${esc(r.value)}</strong>${r.referenceRange ? `<div class="ips-ref-range mono">${esc(r.referenceRange)}</div>` : ""}</td>
 <td data-label="Interpretation">${interpHtml}</td>
 <td data-label="Date" class="mono ips-nowrap">${esc(r.date || "—")}</td>
@@ -1012,7 +1119,7 @@ function renderDevicesSection(m: IpsModel): string {
   if (!m.devices.length) return "";
 
   const rows = m.devices.map((dv) => `<tr>
-<th scope="row"><span class="ips-term">${esc(dv.device.display)}</span><br>${renderCodeChip(dv.device)}</th>
+<th scope="row"><span class="ips-term">${esc(dv.device.display)}</span><br>${renderCodeChip(dv.device)}${dv.note ? `<div class="ips-med-note">${esc(dv.note)}</div>` : ""}</th>
 <td data-label="Status"><span class="ips-badge ${dv.status === "active" ? "ips-b-brand" : "ips-b-muted"}">${esc(dv.status ? capFirst(dv.status) : "—")}</span></td>
 <td data-label="Start / implanted" class="mono">${esc(dv.start || "—")}</td>
 </tr>`).join("\n");
@@ -1026,8 +1133,74 @@ function renderDevicesSection(m: IpsModel): string {
 </section>`;
 }
 
+function renderConsentsSection(m: IpsModel): string {
+  if (!m.consents.length) return "";
+
+  const rows = m.consents.map((c) => {
+    const provBadge =
+      c.provisionType === "deny"
+        ? `<span class="ips-badge ips-b-high">⊘ DENY</span>`
+        : c.provisionType === "permit"
+          ? `<span class="ips-badge ips-b-norm">✓ PERMIT</span>`
+          : `<span class="ips-badge ips-b-muted">—</span>`;
+    const detailBits: string[] = [];
+    if (c.purposes.length) {
+      detailBits.push(`<div class="ips-chip-row"><span class="ips-lbl">Purpose</span> ${c.purposes.map((p) => `<span class="ips-mini-chip">${esc(p)}</span>`).join(" ")}</div>`);
+    }
+    if (c.actions.length) {
+      detailBits.push(`<div class="ips-chip-row"><span class="ips-lbl">Actions</span> ${c.actions.map((a) => `<span class="ips-mini-chip">${esc(a)}</span>`).join(" ")}</div>`);
+    }
+    if (c.policyRule) {
+      detailBits.push(`<div class="ips-sub-date">Policy rule: ${esc(c.policyRule)}</div>`);
+    }
+    if (c.policyUri) {
+      detailBits.push(`<div class="ips-sub-date">Policy: <a href="${esc(c.policyUri)}" target="_blank" rel="noopener noreferrer">${esc(c.policyUri)}</a></div>`);
+    }
+    const stCls = c.status.toLowerCase() === "active" ? "ips-b-brand" : "ips-b-muted";
+    return `<tr>
+<th scope="row"><span class="ips-term">${esc(c.category.display)}</span><br>${renderCodeChip(c.category)}</th>
+<td data-label="Provision">${provBadge}</td>
+<td data-label="Scope &amp; policy">${detailBits.length ? detailBits.join("") : "—"}</td>
+<td data-label="Status"><span class="ips-badge ${stCls}">${esc(c.status ? capFirst(c.status) : "—")}</span></td>
+<td data-label="Date" class="mono ips-nowrap">${esc(c.date || "—")}</td>
+</tr>`;
+  }).join("\n");
+
+  return `<section id="ips-directives">
+<h2>Advance Directives &amp; Consents (${m.consents.length})</h2>
+<div class="tablewrap stacks"><table>
+<thead><tr><th>Directive / category</th><th>Provision</th><th>Purposes, actions &amp; policy</th><th>Status</th><th>Date</th></tr></thead>
+<tbody>${rows}</tbody>
+</table></div>
+</section>`;
+}
+
+function renderAlertsSection(m: IpsModel): string {
+  if (!m.alerts.length) return "";
+  const rows = m.alerts.map((a) => `<tr>
+<th scope="row"><span class="ips-term">${esc(a.code.display)}</span><br>${renderCodeChip(a.code)}</th>
+<td data-label="Status"><span class="ips-badge ips-b-warn">${esc(capFirst(a.status))}</span></td>
+<td data-label="Period" class="mono ips-nowrap">${esc(a.period || "—")}</td>
+</tr>`).join("\n");
+
+  return `<section id="ips-alerts">
+<h2>Clinical Alerts (${m.alerts.length})</h2>
+<div class="tablewrap stacks"><table>
+<thead><tr><th>Alert</th><th>Status</th><th>Period</th></tr></thead>
+<tbody>${rows}</tbody>
+</table></div>
+</section>`;
+}
+
 const CSS = `
-.ips-banner { display: flex; flex-wrap: wrap; align-items: stretch; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--bg-alt); margin: var(--space-3) 0; }
+.ips-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--bg-alt); margin: var(--space-3) 0; }
+.ips-photo { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 2px solid var(--border-strong); flex: 0 0 auto; }
+.ips-subset-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border: 1px solid #d97706; border-left: 5px solid #d97706; border-radius: var(--radius-md); background: #fffbeb; color: #78350f; font-size: var(--fs-sm); margin: var(--space-2) 0; }
+.ips-subset-pill { display: inline-block; padding: 1px 8px; border-radius: var(--radius-pill); background: #b45309; color: #fff; font-size: var(--fs-xs); font-weight: 800; letter-spacing: 0.04em; }
+.ips-deny-strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border: 1px solid #dc2626; border-left: 5px solid #991b1b; border-radius: var(--radius-md); background: #fef2f2; color: #7f1d1d; font-size: var(--fs-sm); margin: var(--space-2) 0; }
+.ips-deny-pill { display: inline-block; padding: 1px 8px; border-radius: var(--radius-pill); background: #991b1b; color: #fff; font-size: var(--fs-xs); font-weight: 800; }
+.ips-chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 4px; }
+.ips-mini-chip { display: inline-block; padding: 1px 6px; border-radius: 4px; background: var(--bg-alt); border: 1px solid var(--border-strong); font-size: 0.72rem; color: var(--fg-1); }
 .ips-banner-id { flex: 1 1 20rem; min-width: 0; }
 .ips-id-grid { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--fs-sm); color: var(--fg-2); align-items: baseline; }
 .ips-id-grid strong { color: var(--fg-1); }
@@ -1093,8 +1266,8 @@ const CSS = `
 .ips-careplan-list li { line-height: 1.45; }
 .ips-val { color: var(--fg-1); font-size: var(--fs-sm); }
 .ips-nowrap { white-space: nowrap; }
-#ips-allergies table, #ips-problems table, #ips-meds table, #ips-results table, #ips-imms table, #ips-procs table, #ips-devices table { width: 100%; }
-#ips-allergies td.mono, #ips-problems td.mono, #ips-meds td.mono, #ips-procs td.mono, #ips-devices td.mono { white-space: nowrap; }
+#ips-allergies table, #ips-problems table, #ips-meds table, #ips-results table, #ips-imms table, #ips-procs table, #ips-devices table, #ips-directives table, #ips-alerts table { width: 100%; }
+#ips-allergies td.mono, #ips-problems td.mono, #ips-meds td.mono, #ips-procs td.mono, #ips-devices td.mono, #ips-directives td.mono, #ips-alerts td.mono { white-space: nowrap; }
 `;
 
 export const renderIpsSummary: CodecRenderer = (ctx: RenderContext): RenderedView => {
@@ -1110,13 +1283,15 @@ export const renderIpsSummary: CodecRenderer = (ctx: RenderContext): RenderedVie
   const ratio = ctx.cardBytes && ctx.cardBytes > 0 ? Math.max(1, Math.round(ctx.bundleBytes / ctx.cardBytes)) : null;
 
   const historyTotal =
-    m.results.length + m.reports.length + m.immunizations.length + m.procedures.length + m.devices.length + m.carePlans.length;
+    m.results.length + m.reports.length + m.immunizations.length + m.procedures.length + m.devices.length + m.carePlans.length + m.consents.length + m.alerts.length;
   const historyParts = [
     `${m.results.length} results${abnormalResults ? ` (${abnormalResults} abn)` : ""}`,
     ...(m.reports.length ? [`${m.reports.length} reports`] : []),
     `${m.immunizations.length} imm`,
     `${m.procedures.length} proc`,
     `${m.devices.length} dev`,
+    ...(m.consents.length ? [`${m.consents.length} dir`] : []),
+    ...(m.alerts.length ? [`${m.alerts.length} alerts`] : []),
     ...(m.carePlans.length ? [`${m.carePlans.length} care plan`] : []),
   ];
   const termpackNote =
@@ -1166,6 +1341,8 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile ips-kpi-accent">
   if (m.procedures.length) jumpItems.push(["ips-procs", "Procedures", m.procedures.length]);
   if (m.carePlans.length) jumpItems.push(["ips-careplan", "Care Plan", m.carePlans.length]);
   if (m.devices.length) jumpItems.push(["ips-devices", "Devices", m.devices.length]);
+  if (m.consents.length) jumpItems.push(["ips-directives", "Directives", m.consents.length]);
+  if (m.alerts.length) jumpItems.push(["ips-alerts", "Alerts", m.alerts.length]);
 
   const jumpNav = `<nav class="ips-jump" aria-label="IPS clinical sections"><ul>${jumpItems
     .map(([id, label, n]) => `<li><a href="#${id}">${esc(label)} <span class="ips-jump-n">${n}</span></a></li>`)
@@ -1180,6 +1357,7 @@ ${pluginCssFor({ id: "ips-summary", css: CSS })}
 ${renderSafetyStrip(m)}
 ${kpis}
 ${jumpNav}
+${renderAlertsSection(m)}
 ${renderAllergiesSection(m)}
 ${renderProblemsSection(m)}
 ${renderMedsSection(m)}
@@ -1188,7 +1366,8 @@ ${renderResultsSection(m)}
 ${renderImmunizationsSection(m)}
 ${renderProceduresSection(m)}
 ${renderCarePlanSection(m)}
-${renderDevicesSection(m)}`;
+${renderDevicesSection(m)}
+${renderConsentsSection(m)}`;
 
   const slug = m.patient.name ? m.patient.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") : "patient";
   return {

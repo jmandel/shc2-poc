@@ -20,7 +20,281 @@ use shc2_termpack::{
 
 const WIRE_VERSION: u8 = 1;
 const POOL_PROFILE: PoolProfile = PoolProfile::Deflate32k;
-const MAX_STRPOOL_BYTES: usize = 16_384;
+const MAX_STRPOOL_BYTES: usize = 32_768;
+const DEFAULT_AD_POLICY_TEXT: &[u8] = b"Advance directive on file";
+
+const CONSENT_ACTION_SYS: &[u8] = b"http://terminology.hl7.org/CodeSystem/consentaction";
+const CONSENT_ACTIONS: &[(&[u8], &[u8])] = &[
+    (b"collect", b"Collect"),
+    (b"access", b"Access"),
+    (b"use", b"Use"),
+    (b"disclose", b"Disclose"),
+    (b"correct", b"Correct"),
+];
+
+const CONSENT_CAT_SYS: &[u8] = b"http://terminology.hl7.org/CodeSystem/consentcategorycodes";
+const CONSENT_CATS: &[(&[u8], &[u8])] = &[
+    (b"acd", b"Advance Directive"),
+    (b"dnr", b"Do Not Resuscitate"),
+    (b"emrgonly", b"Emergency Only"),
+    (b"hcd", b"Health Care Directive"),
+    (b"npp", b"Notice of Privacy Practices"),
+    (b"polst", b"POLST"),
+    (b"adr", b"Advance Care Directive"),
+    (b"rsdid", b"De-identified Information Access"),
+    (b"rsreid", b"Re-identifiable Information Access"),
+    (b"research", b"Research Information Access"),
+    (b"idscl", b"Information Disclosure"),
+    (b"infa", b"Information Access"),
+    (b"infd", b"Information Redisclosure"),
+];
+
+const ACT_REASON_SYS: &[u8] = b"http://terminology.hl7.org/CodeSystem/v3-ActReason";
+const ACT_REASON_PURPOSES: &[(&[u8], &[u8])] = &[
+    (b"TREAT", b"treatment"),
+    (b"COC", b"coordination of care"),
+    (b"ETREAT", b"Emergency Treatment"),
+    (b"BTG", b"break the glass"),
+    (b"ERTREAT", b"emergency room treatment"),
+    (b"POPHLTH", b"population health"),
+    (b"CAREMGT", b"care management"),
+    (b"DONAT", b"donation"),
+    (b"GOV", b"government"),
+    (b"HACCRED", b"health accreditation"),
+    (b"HCOMPL", b"health compliance"),
+    (b"HDECD", b"decedent"),
+    (b"HDIRECT", b"directory"),
+    (b"HDM", b"healthcare delivery management"),
+    (b"PATADMIN", b"patient administration"),
+    (b"PATSFTY", b"patient safety"),
+    (b"HMARKT", b"healthcare marketing"),
+    (b"MLTRAINING", b"machine learning training"),
+    (b"HOPERAT", b"healthcare operations"),
+    (b"TREATDS", b"decision support assisted treatment decision"),
+    (b"HTEST", b"test health data"),
+    (b"PATRQT", b"patient requested"),
+    (b"TRAIN", b"training"),
+    (b"HRESCH", b"healthcare research"),
+    (b"PUBHLTH", b"public health"),
+    (b"HPAYMT", b"healthcare payment"),
+    (b"CLINTRCH", b"clinical trial research"),
+    (b"CLINTRCHNPC", b"clinical trial research without patient care"),
+    (b"CLINTRCHPC", b"clinical trial research with patient care"),
+    (b"CLINTRL", b"clinical trial"),
+    (b"COVERAGE", b"coverage under policy or program"),
+    (b"DISASTER", b"disaster"),
+    (b"ENADMIN", b"entity administration"),
+    (b"FAMRQT", b"family requested"),
+    (b"FRAUD", b"fraud"),
+    (b"HLEGAL", b"legal"),
+    (b"HPRGRP", b"health program reporting"),
+    (b"HQUALIMP", b"health quality improvement"),
+    (b"HSYSADMIN", b"health system administration"),
+    (b"LABELING", b"labeling"),
+    (b"METAMGT", b"metadata management"),
+    (b"PATRPT", b"patient reported"),
+    (b"RECORDMGT", b"records management"),
+    (b"REMITADV", b"remittance advice"),
+    (b"SYSDEV", b"system development"),
+    (b"THREAT", b"threat"),
+    (b"WRKCOMP", b"workers compensation"),
+];
+
+const ACT_CODE_SYS: &[u8] = b"http://terminology.hl7.org/CodeSystem/v3-ActCode";
+const CONSENT_POLICY_RULES: &[(&[u8], &[u8])] = &[
+    (b"GDPRCD", b"GDPR Consent Directive"),
+    (b"OPTIN", b"opt-in"),
+    (b"OPTOUT", b"opt-out"),
+    (b"OPTINR", b"opt-in with restrictions"),
+    (b"OPTOUTR", b"opt-out with exceptions"),
+    (b"HIPAAAUTH", b"HIPAA Authorization"),
+    (b"HIPAANOPP", b"HIPAA Notice of Privacy Practices"),
+    (b"HIPAAPSY", b"HIPAA Psychotherapy Notes"),
+    (b"HIPAAROA", b"HIPAA Right of Access"),
+    (b"HIPAASelfPay", b"HIPAA Self-Pay Restriction"),
+    (b"INFA", b"information access"),
+    (b"INFAO", b"access only"),
+    (b"INFASO", b"access and save only"),
+    (b"IRDSCL", b"information redisclosure"),
+    (b"RESEARCH", b"research information access"),
+    (b"RSDID", b"de-identified information access"),
+];
+
+fn lookup_static_coding(
+    pool: &Buf,
+    c: Coding,
+    expected_sys: &[u8],
+    table: &[(&[u8], &[u8])],
+) -> Option<usize> {
+    if !c.has_system || !c.has_code || pool.slice_ref(c.system) != expected_sys {
+        return None;
+    }
+    let code = pool.slice_ref(c.code);
+    for (idx, &(tc, td)) in table.iter().enumerate() {
+        if code == tc {
+            if !c.has_display || pool.slice_ref(c.display) == td {
+                return Some(idx);
+            }
+            return None;
+        }
+    }
+    None
+}
+
+fn lookup_static_cc(
+    model: &Model,
+    cc: CodeableConcept,
+    expected_sys: &[u8],
+    table: &[(&[u8], &[u8])],
+) -> Option<usize> {
+    if cc.has_text || cc.coding_len != 1 {
+        return None;
+    }
+    let c = model.codings.get(cc.coding_start as usize);
+    lookup_static_coding(&model.pool, c, expected_sys, table)
+}
+
+fn push_static_coding<M: Mem>(
+    m: &mut M,
+    pool: &mut Buf,
+    sys: &[u8],
+    code: &[u8],
+    disp: &[u8],
+) -> R<Coding> {
+    Ok(Coding {
+        has_system: true,
+        system: pool.push_str(m, sys)?,
+        has_code: true,
+        code: pool.push_str(m, code)?,
+        has_display: true,
+        display: pool.push_str(m, disp)?,
+    })
+}
+
+fn coding_canonical_eq(
+    tp: &TermPack,
+    pool: &Buf,
+    a: Coding,
+    b: Coding,
+    scratch: &mut [u8],
+) -> bool {
+    let la = try_lookup_coding(tp, pool, a, scratch);
+    let lb = try_lookup_coding(tp, pool, b, scratch);
+    match (la, lb) {
+        (Some((ta, oa, ca)), Some((tb, ob, cb))) => {
+            if ta != tb || oa != ob || ca != cb {
+                return false;
+            }
+            if ca {
+                pool.slice_ref(a.display) == pool.slice_ref(b.display)
+            } else {
+                true
+            }
+        }
+        (None, None) => {
+            a.has_system == b.has_system
+                && a.has_code == b.has_code
+                && a.has_display == b.has_display
+                && (!a.has_system || pool.slice_ref(a.system) == pool.slice_ref(b.system))
+                && (!a.has_code || pool.slice_ref(a.code) == pool.slice_ref(b.code))
+                && (!a.has_display || pool.slice_ref(a.display) == pool.slice_ref(b.display))
+        }
+        _ => false,
+    }
+}
+
+fn cc_canonical_eq(
+    tp: &TermPack,
+    model: &Model,
+    a: CodeableConcept,
+    b: CodeableConcept,
+    scratch: &mut [u8],
+) -> bool {
+    if a.coding_len != b.coding_len || a.has_text != b.has_text {
+        return false;
+    }
+    if a.has_text && model.pool.slice_ref(a.text) != model.pool.slice_ref(b.text) {
+        return false;
+    }
+    for k in 0..(a.coding_len as usize) {
+        let ca = model.codings.get(a.coding_start as usize + k);
+        let cb = model.codings.get(b.coding_start as usize + k);
+        if !coding_canonical_eq(tp, &model.pool, ca, cb, scratch) {
+            return false;
+        }
+    }
+    true
+}
+
+fn write_interp(
+    w: &mut BitWriter,
+    tp: &TermPack,
+    model: &Model,
+    interp: u8,
+    interp_cc: CodeableConcept,
+    scratch: &mut [u8],
+    str_pool: &mut StrPoolWriter,
+) -> R<()> {
+    let eff = if interp == 7 {
+        try_fold_interpretation(model, interp_cc).unwrap_or(7)
+    } else {
+        interp
+    };
+    match eff {
+        0 => w.write_bits(0b00, 2),
+        1 => w.write_bits(0b01, 2),
+        2 => w.write_bits(0b100, 3),
+        3 => w.write_bits(0b101, 3),
+        4 => w.write_bits(0b1100, 4),
+        5 => w.write_bits(0b1101, 4),
+        6 => w.write_bits(0b1110, 4),
+        _ => {
+            w.write_bits(0b1111, 4)?;
+            write_cc(w, tp, model, interp_cc, scratch, str_pool)
+        }
+    }
+}
+
+fn read_interp<M: Mem>(
+    r: &mut BitReader,
+    m: &mut M,
+    tp: &TermPack,
+    pool: &mut Buf,
+    codings: &mut Av<Coding>,
+    scratch: &mut [u8],
+    str_pool: &mut StrPoolReader,
+) -> R<(u8, CodeableConcept)> {
+    if !r.read_bit()? {
+        let tag = if r.read_bit()? { 1 } else { 0 };
+        return Ok((tag, CodeableConcept::default()));
+    }
+    if !r.read_bit()? {
+        let tag = if r.read_bit()? { 3 } else { 2 };
+        return Ok((tag, CodeableConcept::default()));
+    }
+    match r.read_bits(2)? {
+        0 => Ok((4, CodeableConcept::default())),
+        1 => Ok((5, CodeableConcept::default())),
+        2 => Ok((6, CodeableConcept::default())),
+        _ => {
+            let cc = read_cc(r, m, tp, pool, codings, scratch, str_pool)?;
+            Ok((7, cc))
+        }
+    }
+}
+
+fn compact_date_eq(pool: &Buf, a: CompactDate, b: CompactDate) -> bool {
+    if a.kind != b.kind {
+        return false;
+    }
+    match a.kind {
+        0 => true,
+        1 => a.year_off == b.year_off,
+        2 => a.year_off == b.year_off && a.month == b.month,
+        3 => a.year_off == b.year_off && a.month == b.month && a.day == b.day,
+        _ => pool.slice_ref(a.raw) == pool.slice_ref(b.raw),
+    }
+}
 
 #[inline]
 fn bits_for_count(n: u32) -> u8 {
@@ -53,6 +327,127 @@ fn try_lookup_coding(
     Some((tid, ord, custom_disp))
 }
 
+fn write_single_coding(
+    w: &mut BitWriter,
+    tp: &TermPack,
+    pool: &Buf,
+    c: Coding,
+    scratch: &mut [u8],
+    str_pool: &mut StrPoolWriter,
+) -> R<()> {
+    if let Some((tid, ord, custom_disp)) = try_lookup_coding(tp, pool, c, scratch) {
+        w.write_bit(false)?; // in-pack coding
+        w.write_bits(tid as u64, 4)?;
+        let nb = bits_for_count(tp.concept_count(tid));
+        w.write_bits(ord as u64, nb)?;
+        w.write_bit(custom_disp)?;
+        if custom_disp {
+            str_pool.push(pool.slice_ref(c.display))?;
+        }
+    } else {
+        w.write_bit(true)?; // external inline coding
+        w.write_bit(c.has_system)?;
+        w.write_bit(c.has_code)?;
+        w.write_bit(c.has_display)?;
+        if c.has_system {
+            str_pool.push(pool.slice_ref(c.system))?;
+        }
+        if c.has_code {
+            str_pool.push(pool.slice_ref(c.code))?;
+        }
+        if c.has_display {
+            str_pool.push(pool.slice_ref(c.display))?;
+        }
+    }
+    Ok(())
+}
+
+fn read_single_coding<M: Mem>(
+    r: &mut BitReader,
+    m: &mut M,
+    tp: &TermPack,
+    pool: &mut Buf,
+    scratch: &mut [u8],
+    str_pool: &mut StrPoolReader,
+) -> R<Coding> {
+    if !r.read_bit()? {
+        read_pack_coding(r, m, tp, pool, scratch, str_pool, true)
+    } else {
+        let has_sys = r.read_bit()?;
+        let has_code = r.read_bit()?;
+        let has_disp = r.read_bit()?;
+        if !has_sys && !has_code && !has_disp {
+            return Err(malformed("empty inline Coding"));
+        }
+        let system = if has_sys {
+            let s = str_pool.next_ref(m, pool, MAX_STR_LEN)?;
+            if s.is_empty() {
+                return Err(malformed("empty coding.system"));
+            }
+            s
+        } else {
+            StrRef::EMPTY
+        };
+        let code = if has_code {
+            let s = str_pool.next_ref(m, pool, MAX_STR_LEN)?;
+            if s.is_empty() {
+                return Err(malformed("empty coding.code"));
+            }
+            s
+        } else {
+            StrRef::EMPTY
+        };
+        let display = if has_disp {
+            let s = str_pool.next_ref(m, pool, MAX_STR_LEN)?;
+            if s.is_empty() {
+                return Err(malformed("empty coding.display"));
+            }
+            s
+        } else {
+            StrRef::EMPTY
+        };
+        Ok(Coding {
+            has_system: has_sys,
+            system,
+            has_code,
+            code,
+            has_display: has_disp,
+            display,
+        })
+    }
+}
+
+fn write_opt_note(
+    w: &mut BitWriter,
+    pool: &Buf,
+    has_note: bool,
+    note: StrRef,
+    str_pool: &mut StrPoolWriter,
+) -> R<()> {
+    w.write_bit(has_note)?;
+    if has_note {
+        str_pool.push(pool.slice_ref(note))?;
+    }
+    Ok(())
+}
+
+fn read_opt_note<M: Mem>(
+    r: &mut BitReader,
+    m: &mut M,
+    pool: &mut Buf,
+    str_pool: &mut StrPoolReader,
+) -> R<(bool, StrRef)> {
+    if r.read_bit()? {
+        let s = str_pool.next_ref(m, pool, MAX_NOTE_LEN)?;
+        if s.is_empty() {
+            return Err(malformed("empty note.text"));
+        }
+        Ok((true, s))
+    } else {
+        Ok((false, StrRef::EMPTY))
+    }
+}
+
 fn write_cc(
     w: &mut BitWriter,
     tp: &TermPack,
@@ -80,30 +475,7 @@ fn write_cc(
     w.write_bits(cc.coding_len as u64, 4)?;
     for i in 0..(cc.coding_len as usize) {
         let c = model.codings.get(cc.coding_start as usize + i);
-        if let Some((tid, ord, custom_disp)) = try_lookup_coding(tp, &model.pool, c, scratch) {
-            w.write_bit(false)?; // in-pack coding
-            w.write_bits(tid as u64, 4)?;
-            let nb = bits_for_count(tp.concept_count(tid));
-            w.write_bits(ord as u64, nb)?;
-            w.write_bit(custom_disp)?;
-            if custom_disp {
-                str_pool.push(model.pool.slice_ref(c.display))?;
-            }
-        } else {
-            w.write_bit(true)?; // external inline coding
-            w.write_bit(c.has_system)?;
-            w.write_bit(c.has_code)?;
-            w.write_bit(c.has_display)?;
-            if c.has_system {
-                str_pool.push(model.pool.slice_ref(c.system))?;
-            }
-            if c.has_code {
-                str_pool.push(model.pool.slice_ref(c.code))?;
-            }
-            if c.has_display {
-                str_pool.push(model.pool.slice_ref(c.display))?;
-            }
-        }
+        write_single_coding(w, tp, &model.pool, c, scratch, str_pool)?;
     }
     w.write_bit(cc.has_text)?;
     if cc.has_text {
@@ -181,55 +553,8 @@ fn read_cc<M: Mem>(
         return Err(limit("too many codings in CodeableConcept"));
     }
     for _ in 0..n {
-        if !r.read_bit()? {
-            let c = read_pack_coding(r, m, tp, pool, scratch, str_pool, true)?;
-            codings.push(m, c)?;
-        } else {
-            let has_sys = r.read_bit()?;
-            let has_code = r.read_bit()?;
-            let has_disp = r.read_bit()?;
-            if !has_sys && !has_code && !has_disp {
-                return Err(malformed("empty inline Coding"));
-            }
-            let system = if has_sys {
-                let s = str_pool.next_ref(m, pool, MAX_STR_LEN)?;
-                if s.is_empty() {
-                    return Err(malformed("empty coding.system"));
-                }
-                s
-            } else {
-                StrRef::EMPTY
-            };
-            let code = if has_code {
-                let s = str_pool.next_ref(m, pool, MAX_STR_LEN)?;
-                if s.is_empty() {
-                    return Err(malformed("empty coding.code"));
-                }
-                s
-            } else {
-                StrRef::EMPTY
-            };
-            let display = if has_disp {
-                let s = str_pool.next_ref(m, pool, MAX_STR_LEN)?;
-                if s.is_empty() {
-                    return Err(malformed("empty coding.display"));
-                }
-                s
-            } else {
-                StrRef::EMPTY
-            };
-            codings.push(
-                m,
-                Coding {
-                    has_system: has_sys,
-                    system,
-                    has_code,
-                    code,
-                    has_display: has_disp,
-                    display,
-                },
-            )?;
-        }
+        let c = read_single_coding(r, m, tp, pool, scratch, str_pool)?;
+        codings.push(m, c)?;
     }
     let has_text = r.read_bit()?;
     let text = if has_text {
@@ -250,16 +575,26 @@ fn read_cc<M: Mem>(
 fn write_decimal(w: &mut BitWriter, d: Decimal) -> R<()> {
     let d = d.normalize();
     w.write_bit(d.neg)?;
-    w.write_bits(d.scale as u64, 4)?;
+    if d.scale == 0 {
+        w.write_bit(false)?;
+    } else {
+        w.write_bit(true)?;
+        w.write_bits((d.scale - 1) as u64, 4)?;
+    }
     w.write_uleb(d.mantissa)
 }
 
 fn read_decimal(r: &mut BitReader) -> R<Decimal> {
     let neg = r.read_bit()?;
-    let scale = r.read_bits(4)? as u8;
-    if scale > 12 {
-        return Err(malformed("decimal scale out of range"));
-    }
+    let scale = if r.read_bit()? {
+        let s = (r.read_bits(4)? as u8) + 1;
+        if s > 12 {
+            return Err(malformed("decimal scale out of range"));
+        }
+        s
+    } else {
+        0
+    };
     let mantissa = r.read_uleb()?;
     if mantissa == 0 && (neg || scale != 0) {
         return Err(malformed("non-canonical zero decimal"));
@@ -270,29 +605,44 @@ fn read_decimal(r: &mut BitReader) -> R<Decimal> {
     Ok(Decimal { neg, scale, mantissa })
 }
 
-fn write_quantity(
+#[allow(clippy::too_many_arguments)]
+fn write_quantity_with_prev(
     w: &mut BitWriter,
     tp: &TermPack,
     pool: &Buf,
     q: Quantity,
+    prev_unit: Option<StrRef>,
     scratch: &mut [u8],
     str_pool: &mut StrPoolWriter,
     with_comparator: bool,
 ) -> R<()> {
     write_decimal(w, q.value)?;
     let u = pool.slice_ref(q.unit);
-    let mut packed = false;
-    if let Ok(us) = core::str::from_utf8(u) {
-        if let Some(ord) = tp.lookup_ordinal(TABLE_UCUM, us, scratch) {
+    let same_unit = if let Some(pu) = prev_unit {
+        if u == pool.slice_ref(pu) {
+            w.write_bit(true)?;
+            true
+        } else {
             w.write_bit(false)?;
-            let nb = bits_for_count(tp.concept_count(TABLE_UCUM));
-            w.write_bits(ord as u64, nb)?;
-            packed = true;
+            false
         }
-    }
-    if !packed {
-        w.write_bit(true)?;
-        str_pool.push(u)?;
+    } else {
+        false
+    };
+    if !same_unit {
+        let mut packed = false;
+        if let Ok(us) = core::str::from_utf8(u) {
+            if let Some(ord) = tp.lookup_ordinal(TABLE_UCUM, us, scratch) {
+                w.write_bit(false)?;
+                let nb = bits_for_count(tp.concept_count(TABLE_UCUM));
+                w.write_bits(ord as u64, nb)?;
+                packed = true;
+            }
+        }
+        if !packed {
+            w.write_bit(true)?;
+            str_pool.push(u)?;
+        }
     }
     if with_comparator {
         if q.comparator > 0 {
@@ -305,17 +655,48 @@ fn write_quantity(
     Ok(())
 }
 
-fn read_quantity<M: Mem>(
+fn write_quantity(
+    w: &mut BitWriter,
+    tp: &TermPack,
+    pool: &Buf,
+    q: Quantity,
+    scratch: &mut [u8],
+    str_pool: &mut StrPoolWriter,
+    with_comparator: bool,
+) -> R<()> {
+    write_quantity_with_prev(w, tp, pool, q, None, scratch, str_pool, with_comparator)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn read_quantity_with_prev<M: Mem>(
     r: &mut BitReader,
     m: &mut M,
     tp: &TermPack,
     pool: &mut Buf,
+    prev_unit: Option<StrRef>,
     scratch: &mut [u8],
     str_pool: &mut StrPoolReader,
     with_comparator: bool,
 ) -> R<Quantity> {
     let value = read_decimal(r)?;
-    let unit = if !r.read_bit()? {
+    let unit = if let Some(pu) = prev_unit {
+        if r.read_bit()? {
+            pu
+        } else if !r.read_bit()? {
+            let nb = bits_for_count(tp.concept_count(TABLE_UCUM));
+            let ord = r.read_bits(nb)? as u32;
+            let (cs, _) = tp
+                .lookup_by_ordinal(TABLE_UCUM, ord, scratch)
+                .ok_or(malformed("UCUM ordinal out of range"))?;
+            pool.push_str(m, cs.as_bytes())?
+        } else {
+            let s = str_pool.next_ref(m, pool, 64)?;
+            if s.is_empty() {
+                return Err(malformed("empty quantity.unit"));
+            }
+            s
+        }
+    } else if !r.read_bit()? {
         let nb = bits_for_count(tp.concept_count(TABLE_UCUM));
         let ord = r.read_bits(nb)? as u32;
         let (cs, _) = tp
@@ -335,6 +716,18 @@ fn read_quantity<M: Mem>(
         0
     };
     Ok(Quantity { present: true, value, unit, comparator })
+}
+
+fn read_quantity<M: Mem>(
+    r: &mut BitReader,
+    m: &mut M,
+    tp: &TermPack,
+    pool: &mut Buf,
+    scratch: &mut [u8],
+    str_pool: &mut StrPoolReader,
+    with_comparator: bool,
+) -> R<Quantity> {
+    read_quantity_with_prev(r, m, tp, pool, None, scratch, str_pool, with_comparator)
 }
 
 fn write_compact_date(
@@ -661,37 +1054,57 @@ fn try_fold_problem_severity(model: &Model, cc: CodeableConcept) -> Option<u8> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_obs(
     w: &mut BitWriter,
     tp: &TermPack,
     model: &Model,
     obs: ResultObs,
+    prev_date: Option<CompactDate>,
+    prev_unit: Option<StrRef>,
     scratch: &mut [u8],
     str_pool: &mut StrPoolWriter,
     section: ObsSection,
 ) -> R<()> {
     write_cc(w, tp, model, obs.code, scratch, str_pool)?;
-    write_compact_date(w, &model.pool, obs.effective_date_time, str_pool)?;
-    if section == ObsSection::Result {
-        w.write_bits(obs.status as u64, 2)?;
-    }
-    w.write_bits(obs.val_kind as u64, 3)?;
-    match obs.val_kind {
-        1 => write_quantity(w, tp, &model.pool, obs.val_qty, scratch, str_pool, true)?,
-        2 => write_cc(w, tp, model, obs.val_cc, scratch, str_pool)?,
-        3 => str_pool.push(model.pool.slice_ref(obs.val_str))?,
-        4 => write_compact_date(w, &model.pool, obs.val_date, str_pool)?,
-        _ => {}
-    }
-    let effective_interp = if obs.interpretation == 7 {
-        try_fold_interpretation(model, obs.interpretation_cc).unwrap_or(7)
+    if let Some(pd) = prev_date {
+        if compact_date_eq(&model.pool, obs.effective_date_time, pd) {
+            w.write_bit(true)?;
+        } else {
+            w.write_bit(false)?;
+            write_compact_date(w, &model.pool, obs.effective_date_time, str_pool)?;
+        }
     } else {
-        obs.interpretation
-    };
-    w.write_bits(effective_interp as u64, 3)?;
-    if effective_interp == 7 {
-        write_cc(w, tp, model, obs.interpretation_cc, scratch, str_pool)?;
+        write_compact_date(w, &model.pool, obs.effective_date_time, str_pool)?;
     }
+    if section == ObsSection::Result {
+        if obs.status == 0 {
+            w.write_bit(false)?;
+        } else {
+            w.write_bit(true)?;
+            w.write_bits((obs.status - 1) as u64, 2)?;
+        }
+    }
+    if obs.val_kind == 1 {
+        w.write_bit(false)?;
+        write_quantity_with_prev(w, tp, &model.pool, obs.val_qty, prev_unit, scratch, str_pool, true)?;
+    } else {
+        w.write_bit(true)?;
+        let vk_tag: u64 = match obs.val_kind {
+            0 => 0,
+            2 => 1,
+            3 => 2,
+            _ => 3,
+        };
+        w.write_bits(vk_tag, 2)?;
+        match obs.val_kind {
+            2 => write_cc(w, tp, model, obs.val_cc, scratch, str_pool)?,
+            3 => str_pool.push(model.pool.slice_ref(obs.val_str))?,
+            4 => write_compact_date(w, &model.pool, obs.val_date, str_pool)?,
+            _ => {}
+        }
+    }
+    write_interp(w, tp, model, obs.interpretation, obs.interpretation_cc, scratch, str_pool)?;
     if section == ObsSection::Result {
         w.write_bit(obs.category == 1)?;
         w.write_bit(obs.ref_range.present)?;
@@ -723,18 +1136,19 @@ fn write_obs(
                     2 => write_cc(w, tp, model, comp.val_cc, scratch, str_pool)?,
                     _ => str_pool.push(model.pool.slice_ref(comp.val_str))?,
                 }
-                let ci = if comp.interpretation == 7 {
-                    try_fold_interpretation(model, comp.interpretation_cc).unwrap_or(7)
-                } else {
-                    comp.interpretation
-                };
-                w.write_bits(ci as u64, 3)?;
-                if ci == 7 {
-                    write_cc(w, tp, model, comp.interpretation_cc, scratch, str_pool)?;
-                }
+                write_interp(
+                    w,
+                    tp,
+                    model,
+                    comp.interpretation,
+                    comp.interpretation_cc,
+                    scratch,
+                    str_pool,
+                )?;
             }
         }
     }
+    write_opt_note(w, &model.pool, obs.has_note, obs.note, str_pool)?;
     Ok(())
 }
 
@@ -746,39 +1160,64 @@ fn read_obs<M: Mem>(
     pool: &mut Buf,
     codings: &mut Av<Coding>,
     components: &mut Av<ObsComponent>,
+    prev_date: Option<CompactDate>,
+    prev_unit: Option<StrRef>,
     scratch: &mut [u8],
     str_pool: &mut StrPoolReader,
     section: ObsSection,
 ) -> R<ResultObs> {
     let code = read_cc(r, m, tp, pool, codings, scratch, str_pool)?;
-    let effective_date_time = read_compact_date(r, m, pool, str_pool)?;
-    let status = if section == ObsSection::Result { r.read_bits(2)? as u8 } else { 0 };
-    let val_kind = r.read_bits(3)? as u8;
-    if val_kind > 4 {
-        return Err(malformed("invalid observation val_kind"));
-    }
+    let effective_date_time = if let Some(pd) = prev_date {
+        if r.read_bit()? {
+            pd
+        } else {
+            read_compact_date(r, m, pool, str_pool)?
+        }
+    } else {
+        read_compact_date(r, m, pool, str_pool)?
+    };
+    let status = if section == ObsSection::Result {
+        if !r.read_bit()? {
+            0
+        } else {
+            let s = (r.read_bits(2)? as u8) + 1;
+            if s > 3 {
+                return Err(malformed("invalid ResultObservation.status"));
+            }
+            s
+        }
+    } else {
+        0
+    };
     let mut val_qty = Quantity::default();
     let mut val_cc = CodeableConcept::default();
     let mut val_str = StrRef::EMPTY;
     let mut val_date = CompactDate::default();
-    match val_kind {
-        1 => val_qty = read_quantity(r, m, tp, pool, scratch, str_pool, true)?,
-        2 => val_cc = read_cc(r, m, tp, pool, codings, scratch, str_pool)?,
-        3 => {
-            val_str = str_pool.next_ref(m, pool, MAX_STR_LEN)?;
-            if val_str.is_empty() {
-                return Err(malformed("empty valueString"));
+    let val_kind = if !r.read_bit()? {
+        val_qty = read_quantity_with_prev(r, m, tp, pool, prev_unit, scratch, str_pool, true)?;
+        1
+    } else {
+        match r.read_bits(2)? {
+            0 => 0,
+            1 => {
+                val_cc = read_cc(r, m, tp, pool, codings, scratch, str_pool)?;
+                2
+            }
+            2 => {
+                val_str = str_pool.next_ref(m, pool, MAX_STR_LEN)?;
+                if val_str.is_empty() {
+                    return Err(malformed("empty valueString"));
+                }
+                3
+            }
+            _ => {
+                val_date = read_compact_date(r, m, pool, str_pool)?;
+                4
             }
         }
-        4 => val_date = read_compact_date(r, m, pool, str_pool)?,
-        _ => {}
-    }
-    let interpretation = r.read_bits(3)? as u8;
-    let interpretation_cc = if interpretation == 7 {
-        read_cc(r, m, tp, pool, codings, scratch, str_pool)?
-    } else {
-        CodeableConcept::default()
     };
+    let (interpretation, interpretation_cc) =
+        read_interp(r, m, tp, pool, codings, scratch, str_pool)?;
     let mut category = 0u8;
     let mut ref_range = ObsRefRange::default();
     if section == ObsSection::Result {
@@ -832,12 +1271,8 @@ fn read_obs<M: Mem>(
                     }
                 }
             }
-            let c_interp = r.read_bits(3)? as u8;
-            let c_interp_cc = if c_interp == 7 {
-                read_cc(r, m, tp, pool, codings, scratch, str_pool)?
-            } else {
-                CodeableConcept::default()
-            };
+            let (c_interp, c_interp_cc) =
+                read_interp(r, m, tp, pool, codings, scratch, str_pool)?;
             components.push(
                 m,
                 ObsComponent {
@@ -853,6 +1288,7 @@ fn read_obs<M: Mem>(
         }
         comp_len = n as u8;
     }
+    let (has_note, note) = read_opt_note(r, m, pool, str_pool)?;
     let obs = ResultObs {
         code,
         effective_date_time,
@@ -868,6 +1304,8 @@ fn read_obs<M: Mem>(
         ref_range,
         comp_start,
         comp_len,
+        has_note,
+        note,
     };
     validate_obs(pool, codings, components, obs, section)?;
     Ok(obs)
@@ -920,6 +1358,7 @@ pub fn encode_model<M: Mem>(m: &mut M, tp: &TermPack, model: &Model) -> R<&'stat
             str_pool.push(model.pool.slice_ref(model.bundle_identifier_value))?;
         }
         write_opt_date(&mut w, &model.pool, model.timestamp, &mut str_pool)?;
+        w.write_bit(model.subsetted)?;
 
         // 12-bit section presence mask
         let flags: [bool; 12] = [
@@ -962,6 +1401,7 @@ pub fn encode_model<M: Mem>(m: &mut M, tp: &TermPack, model: &Model) -> R<&'stat
                 write_opt_date(&mut w, &model.pool, p.onset_date_time, &mut str_pool)?;
                 write_opt_date(&mut w, &model.pool, p.abatement_date_time, &mut str_pool)?;
                 write_opt_date(&mut w, &model.pool, p.recorded_date, &mut str_pool)?;
+                write_opt_note(&mut w, &model.pool, p.has_note, p.note, &mut str_pool)?;
             }
         }
 
@@ -984,6 +1424,7 @@ pub fn encode_model<M: Mem>(m: &mut M, tp: &TermPack, model: &Model) -> R<&'stat
                     w.write_bits(a.reaction_severity as u64, 2)?;
                 }
                 write_opt_date(&mut w, &model.pool, a.onset_date_time, &mut str_pool)?;
+                write_opt_note(&mut w, &model.pool, a.has_note, a.note, &mut str_pool)?;
             }
         }
 
@@ -996,10 +1437,33 @@ pub fn encode_model<M: Mem>(m: &mut M, tp: &TermPack, model: &Model) -> R<&'stat
                 let med = model.medications.get(i);
                 w.write_bit(med.is_request)?;
                 if med.is_request {
-                    w.write_bit(med.intent == 1)?;
+                    w.write_bits(med.intent as u64, 2)?;
                 }
                 w.write_bit(med.is_med_resource)?;
-                write_cc(&mut w, tp, model, med.medication, scratch, &mut str_pool)?;
+                if i > 0 {
+                    let mut back_ref: Option<usize> = None;
+                    for j in 0..i {
+                        if cc_canonical_eq(
+                            tp,
+                            model,
+                            med.medication,
+                            model.medications.get(j).medication,
+                            scratch,
+                        ) {
+                            back_ref = Some(j);
+                            break;
+                        }
+                    }
+                    if let Some(j) = back_ref {
+                        w.write_bit(true)?;
+                        w.write_bits(j as u64, bits_for_count(i as u32))?;
+                    } else {
+                        w.write_bit(false)?;
+                        write_cc(&mut w, tp, model, med.medication, scratch, &mut str_pool)?;
+                    }
+                } else {
+                    write_cc(&mut w, tp, model, med.medication, scratch, &mut str_pool)?;
+                }
                 w.write_bits(med.status as u64, 3)?;
                 if med.is_med_resource {
                     w.write_bit(med.has_form)?;
@@ -1013,12 +1477,7 @@ pub fn encode_model<M: Mem>(m: &mut M, tp: &TermPack, model: &Model) -> R<&'stat
                     write_timing_choice(&mut w, &model.pool, med.effective, &mut str_pool)?;
                 }
                 write_dosage(&mut w, tp, model, med.dosage, scratch, &mut str_pool)?;
-                if !med.is_request {
-                    w.write_bit(med.has_note)?;
-                    if med.has_note {
-                        str_pool.push(model.pool.slice_ref(med.note))?;
-                    }
-                }
+                write_opt_note(&mut w, &model.pool, med.has_note, med.note, &mut str_pool)?;
             }
         }
 
@@ -1026,13 +1485,37 @@ pub fn encode_model<M: Mem>(m: &mut M, tp: &TermPack, model: &Model) -> R<&'stat
             w.write_small_len(model.immunizations.n)?;
             for i in 0..model.immunizations.n {
                 let im = model.immunizations.get(i);
-                write_cc(&mut w, tp, model, im.vaccine_code, scratch, &mut str_pool)?;
+                if i > 0 {
+                    let mut back_ref: Option<usize> = None;
+                    for j in 0..i {
+                        if cc_canonical_eq(
+                            tp,
+                            model,
+                            im.vaccine_code,
+                            model.immunizations.get(j).vaccine_code,
+                            scratch,
+                        ) {
+                            back_ref = Some(j);
+                            break;
+                        }
+                    }
+                    if let Some(j) = back_ref {
+                        w.write_bit(true)?;
+                        w.write_bits(j as u64, bits_for_count(i as u32))?;
+                    } else {
+                        w.write_bit(false)?;
+                        write_cc(&mut w, tp, model, im.vaccine_code, scratch, &mut str_pool)?;
+                    }
+                } else {
+                    write_cc(&mut w, tp, model, im.vaccine_code, scratch, &mut str_pool)?;
+                }
                 write_compact_date(&mut w, &model.pool, im.occurrence_date_time, &mut str_pool)?;
                 w.write_bit(im.status == 1)?;
                 w.write_bit(im.has_lot)?;
                 if im.has_lot {
                     str_pool.push(model.pool.slice_ref(im.lot_number))?;
                 }
+                write_opt_note(&mut w, &model.pool, im.has_note, im.note, &mut str_pool)?;
             }
         }
         if model.procedures.n > 0 {
@@ -1042,34 +1525,49 @@ pub fn encode_model<M: Mem>(m: &mut M, tp: &TermPack, model: &Model) -> R<&'stat
                 write_cc(&mut w, tp, model, pr.code, scratch, &mut str_pool)?;
                 write_compact_date(&mut w, &model.pool, pr.performed_date_time, &mut str_pool)?;
                 w.write_bits(pr.status as u64, 3)?;
+                write_opt_note(&mut w, &model.pool, pr.has_note, pr.note, &mut str_pool)?;
             }
         }
         if model.results.n > 0 {
             w.write_small_len(model.results.n)?;
+            let mut prev_dt: Option<CompactDate> = None;
+            let mut prev_unit: Option<StrRef> = None;
             for i in 0..model.results.n {
+                let obs = model.results.get(i);
                 write_obs(
                     &mut w,
                     tp,
                     model,
-                    model.results.get(i),
+                    obs,
+                    prev_dt,
+                    prev_unit,
                     scratch,
                     &mut str_pool,
                     ObsSection::Result,
                 )?;
+                prev_dt = Some(obs.effective_date_time);
+                if obs.val_kind == 1 {
+                    prev_unit = Some(obs.val_qty.unit);
+                }
             }
         }
         if model.vital_signs.n > 0 {
             w.write_small_len(model.vital_signs.n)?;
+            let mut prev_dt: Option<CompactDate> = None;
             for i in 0..model.vital_signs.n {
+                let obs = model.vital_signs.get(i);
                 write_obs(
                     &mut w,
                     tp,
                     model,
-                    model.vital_signs.get(i),
+                    obs,
+                    prev_dt,
+                    None,
                     scratch,
                     &mut str_pool,
                     ObsSection::VitalSign,
                 )?;
+                prev_dt = Some(obs.effective_date_time);
             }
         }
         if model.devices.n > 0 {
@@ -1079,46 +1577,120 @@ pub fn encode_model<M: Mem>(m: &mut M, tp: &TermPack, model: &Model) -> R<&'stat
                 write_cc(&mut w, tp, model, d.device_type, scratch, &mut str_pool)?;
                 w.write_bits(d.status as u64, 3)?;
                 write_timing_choice(&mut w, &model.pool, d.timing, &mut str_pool)?;
+                write_opt_note(&mut w, &model.pool, d.has_note, d.note, &mut str_pool)?;
             }
         }
         if model.social_history.n > 0 {
             w.write_small_len(model.social_history.n)?;
+            let mut prev_dt: Option<CompactDate> = None;
             for i in 0..model.social_history.n {
+                let obs = model.social_history.get(i);
                 write_obs(
                     &mut w,
                     tp,
                     model,
-                    model.social_history.get(i),
+                    obs,
+                    prev_dt,
+                    None,
                     scratch,
                     &mut str_pool,
                     ObsSection::SocialHistory,
                 )?;
+                prev_dt = Some(obs.effective_date_time);
             }
         }
         if model.pregnancy.n > 0 {
             w.write_small_len(model.pregnancy.n)?;
+            let mut prev_dt: Option<CompactDate> = None;
             for i in 0..model.pregnancy.n {
+                let obs = model.pregnancy.get(i);
                 write_obs(
                     &mut w,
                     tp,
                     model,
-                    model.pregnancy.get(i),
+                    obs,
+                    prev_dt,
+                    None,
                     scratch,
                     &mut str_pool,
                     ObsSection::Pregnancy,
                 )?;
+                prev_dt = Some(obs.effective_date_time);
             }
         }
         if model.advance_directives.n > 0 {
             w.write_small_len(model.advance_directives.n)?;
+            let mut prev_ad_dt: Option<CompactDate> = None;
             for i in 0..model.advance_directives.n {
                 let ad = model.advance_directives.get(i);
-                write_cc(&mut w, tp, model, ad.category, scratch, &mut str_pool)?;
+                if let Some(cat_idx) = lookup_static_cc(model, ad.category, CONSENT_CAT_SYS, CONSENT_CATS) {
+                    w.write_bit(false)?;
+                    w.write_bits(cat_idx as u64, 4)?;
+                } else {
+                    w.write_bit(true)?;
+                    write_cc(&mut w, tp, model, ad.category, scratch, &mut str_pool)?;
+                }
                 w.write_bits(ad.status as u64, 3)?;
-                write_opt_date(&mut w, &model.pool, ad.date_time, &mut str_pool)?;
+                if let Some(pd) = prev_ad_dt {
+                    if compact_date_eq(&model.pool, ad.date_time, pd) {
+                        w.write_bit(true)?;
+                    } else {
+                        w.write_bit(false)?;
+                        write_opt_date(&mut w, &model.pool, ad.date_time, &mut str_pool)?;
+                    }
+                } else {
+                    write_opt_date(&mut w, &model.pool, ad.date_time, &mut str_pool)?;
+                }
+                prev_ad_dt = Some(ad.date_time);
+                w.write_bit(ad.has_policy_uri)?;
+                if ad.has_policy_uri {
+                    str_pool.push(model.pool.slice_ref(ad.policy_uri))?;
+                }
                 w.write_bit(ad.has_policy_rule)?;
                 if ad.has_policy_rule {
-                    write_cc(&mut w, tp, model, ad.policy_rule, scratch, &mut str_pool)?;
+                    if let Some(pr_idx) =
+                        lookup_static_cc(model, ad.policy_rule, ACT_CODE_SYS, CONSENT_POLICY_RULES)
+                    {
+                        w.write_bit(false)?;
+                        w.write_bits(pr_idx as u64, 4)?;
+                    } else {
+                        w.write_bit(true)?;
+                        write_cc(&mut w, tp, model, ad.policy_rule, scratch, &mut str_pool)?;
+                    }
+                }
+                w.write_bit(ad.has_provision)?;
+                if ad.has_provision {
+                    w.write_bit(ad.provision_type == 1)?;
+                    w.write_bits(ad.provision_action_len as u64, 4)?;
+                    for j in 0..(ad.provision_action_len as usize) {
+                        let act = model
+                            .provision_actions
+                            .get(ad.provision_action_start as usize + j);
+                        if let Some(act_idx) =
+                            lookup_static_cc(model, act, CONSENT_ACTION_SYS, CONSENT_ACTIONS)
+                        {
+                            w.write_bit(false)?;
+                            w.write_bits(act_idx as u64, 3)?;
+                        } else {
+                            w.write_bit(true)?;
+                            write_cc(&mut w, tp, model, act, scratch, &mut str_pool)?;
+                        }
+                    }
+                    w.write_bits(ad.provision_purpose_len as u64, 5)?;
+                    for j in 0..(ad.provision_purpose_len as usize) {
+                        let purp = model
+                            .provision_purposes
+                            .get(ad.provision_purpose_start as usize + j);
+                        if let Some(p_idx) =
+                            lookup_static_coding(&model.pool, purp, ACT_REASON_SYS, ACT_REASON_PURPOSES)
+                        {
+                            w.write_bit(false)?;
+                            w.write_bits(p_idx as u64, 6)?;
+                        } else {
+                            w.write_bit(true)?;
+                            write_single_coding(&mut w, tp, &model.pool, purp, scratch, &mut str_pool)?;
+                        }
+                    }
                 }
             }
         }
@@ -1182,10 +1754,12 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
     let mut codings = Av::with_cap(m, 32)?;
     let mut givens = Av::with_cap(m, 8)?;
     let mut components = Av::empty();
+    let mut provision_actions = Av::empty();
+    let mut provision_purposes = Av::empty();
     let mut problems = Av::empty();
     let mut allergies = Av::empty();
-    let mut medications = Av::empty();
-    let mut immunizations = Av::empty();
+    let mut medications: Av<Medication> = Av::empty();
+    let mut immunizations: Av<Immunization> = Av::empty();
     let mut procedures = Av::empty();
     let mut results = Av::empty();
     let mut vital_signs = Av::empty();
@@ -1197,6 +1771,7 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
 
     let mut r = BitReader::new(structured);
 
+    let mut subsetted = false;
     let mut has_bundle_identifier = false;
     let mut has_bundle_identifier_system = false;
     let mut bundle_identifier_system = StrRef::EMPTY;
@@ -1280,6 +1855,7 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
             bundle_identifier_value = v;
         }
         timestamp = read_opt_date(&mut r, m, &mut pool, &mut str_pool)?;
+        subsetted = r.read_bit()?;
 
         let mut flags = [false; 12];
         for f in flags.iter_mut() {
@@ -1315,6 +1891,7 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                 let onset_date_time = read_opt_date(&mut r, m, &mut pool, &mut str_pool)?;
                 let abatement_date_time = read_opt_date(&mut r, m, &mut pool, &mut str_pool)?;
                 let recorded_date = read_opt_date(&mut r, m, &mut pool, &mut str_pool)?;
+                let (has_note, note) = read_opt_note(&mut r, m, &mut pool, &mut str_pool)?;
                 if abatement_date_time.kind != 0 && !matches!(clinical_status, 4 | 5 | 6) {
                     return Err(malformed("Condition.abatementDateTime violates con-4"));
                 }
@@ -1329,6 +1906,8 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                         onset_date_time,
                         abatement_date_time,
                         recorded_date,
+                        has_note,
+                        note,
                     },
                 )?;
             }
@@ -1366,6 +1945,7 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                     (CodeableConcept::default(), 0)
                 };
                 let onset_date_time = read_opt_date(&mut r, m, &mut pool, &mut str_pool)?;
+                let (has_note, note) = read_opt_note(&mut r, m, &mut pool, &mut str_pool)?;
                 allergies.push(
                     m,
                     Allergy {
@@ -1379,6 +1959,8 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                         manifestation,
                         reaction_severity,
                         onset_date_time,
+                        has_note,
+                        note,
                     },
                 )?;
             }
@@ -1391,12 +1973,27 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
             if n == 0 {
                 return Err(malformed("empty medications section with flag set"));
             }
-            for _ in 0..n {
+            for i in 0..n {
                 let is_request = r.read_bit()?;
-                let intent = if is_request && r.read_bit()? { 1 } else { 0 };
+                let intent = if is_request {
+                    let x = r.read_bits(2)? as u8;
+                    if x > 2 {
+                        return Err(malformed("invalid MedicationRequest.intent"));
+                    }
+                    x
+                } else {
+                    0
+                };
                 let is_med_resource = r.read_bit()?;
-                let medication =
-                    read_cc(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?;
+                let medication = if i > 0 && r.read_bit()? {
+                    let j = r.read_bits(bits_for_count(i as u32))? as usize;
+                    if j >= i {
+                        return Err(malformed("invalid medication back-reference"));
+                    }
+                    medications.get(j).medication
+                } else {
+                    read_cc(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?
+                };
                 let status = r.read_bits(3)? as u8;
                 if status > 6 || (is_request && matches!(status, 2 | 6)) {
                     return Err(malformed("invalid medication status"));
@@ -1413,15 +2010,7 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                 };
                 let dosage =
                     read_dosage(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?;
-                let (has_note, note) = if !is_request && r.read_bit()? {
-                    let s = str_pool.next_ref(m, &mut pool, MAX_STR_LEN)?;
-                    if s.is_empty() {
-                        return Err(malformed("empty medication.note"));
-                    }
-                    (true, s)
-                } else {
-                    (false, StrRef::EMPTY)
-                };
+                let (has_note, note) = read_opt_note(&mut r, m, &mut pool, &mut str_pool)?;
                 medications.push(
                     m,
                     Medication {
@@ -1447,9 +2036,16 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
             if n == 0 {
                 return Err(malformed("empty immunizations section with flag set"));
             }
-            for _ in 0..n {
-                let vaccine_code =
-                    read_cc(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?;
+            for i in 0..n {
+                let vaccine_code = if i > 0 && r.read_bit()? {
+                    let j = r.read_bits(bits_for_count(i as u32))? as usize;
+                    if j >= i {
+                        return Err(malformed("invalid immunization back-reference"));
+                    }
+                    immunizations.get(j).vaccine_code
+                } else {
+                    read_cc(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?
+                };
                 let occurrence_date_time = read_compact_date(&mut r, m, &mut pool, &mut str_pool)?;
                 let status = if r.read_bit()? { 1 } else { 0 };
                 let has_lot = r.read_bit()?;
@@ -1462,9 +2058,18 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                 } else {
                     StrRef::EMPTY
                 };
+                let (has_note, note) = read_opt_note(&mut r, m, &mut pool, &mut str_pool)?;
                 immunizations.push(
                     m,
-                    Immunization { vaccine_code, occurrence_date_time, status, has_lot, lot_number },
+                    Immunization {
+                        vaccine_code,
+                        occurrence_date_time,
+                        status,
+                        has_lot,
+                        lot_number,
+                        has_note,
+                        note,
+                    },
                 )?;
             }
         }
@@ -1480,7 +2085,8 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                 if status > 6 {
                     return Err(malformed("invalid Procedure.status"));
                 }
-                procedures.push(m, Procedure { code, performed_date_time, status })?;
+                let (has_note, note) = read_opt_note(&mut r, m, &mut pool, &mut str_pool)?;
+                procedures.push(m, Procedure { code, performed_date_time, status, has_note, note })?;
             }
         }
         if flags[5] {
@@ -1488,6 +2094,8 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
             if n == 0 {
                 return Err(malformed("empty results section with flag set"));
             }
+            let mut prev_dt: Option<CompactDate> = None;
+            let mut prev_unit: Option<StrRef> = None;
             for _ in 0..n {
                 let obs = read_obs(
                     &mut r,
@@ -1496,10 +2104,16 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                     &mut pool,
                     &mut codings,
                     &mut components,
+                    prev_dt,
+                    prev_unit,
                     scratch,
                     &mut str_pool,
                     ObsSection::Result,
                 )?;
+                prev_dt = Some(obs.effective_date_time);
+                if obs.val_kind == 1 {
+                    prev_unit = Some(obs.val_qty.unit);
+                }
                 results.push(m, obs)?;
             }
         }
@@ -1508,6 +2122,7 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
             if n == 0 {
                 return Err(malformed("empty vitalSigns section with flag set"));
             }
+            let mut prev_dt: Option<CompactDate> = None;
             for _ in 0..n {
                 let obs = read_obs(
                     &mut r,
@@ -1516,10 +2131,13 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                     &mut pool,
                     &mut codings,
                     &mut components,
+                    prev_dt,
+                    None,
                     scratch,
                     &mut str_pool,
                     ObsSection::VitalSign,
                 )?;
+                prev_dt = Some(obs.effective_date_time);
                 vital_signs.push(m, obs)?;
             }
         }
@@ -1536,7 +2154,8 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                     return Err(malformed("invalid MedicalDevice.status"));
                 }
                 let timing = read_timing_choice(&mut r, m, &mut pool, &mut str_pool)?;
-                devices.push(m, MedicalDevice { device_type, status, timing })?;
+                let (has_note, note) = read_opt_note(&mut r, m, &mut pool, &mut str_pool)?;
+                devices.push(m, MedicalDevice { device_type, status, timing, has_note, note })?;
             }
         }
         if flags[8] {
@@ -1544,6 +2163,7 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
             if n == 0 {
                 return Err(malformed("empty socialHistory section with flag set"));
             }
+            let mut prev_dt: Option<CompactDate> = None;
             for _ in 0..n {
                 let obs = read_obs(
                     &mut r,
@@ -1552,10 +2172,13 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                     &mut pool,
                     &mut codings,
                     &mut components,
+                    prev_dt,
+                    None,
                     scratch,
                     &mut str_pool,
                     ObsSection::SocialHistory,
                 )?;
+                prev_dt = Some(obs.effective_date_time);
                 social_history.push(m, obs)?;
             }
         }
@@ -1564,6 +2187,7 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
             if n == 0 {
                 return Err(malformed("empty pregnancy section with flag set"));
             }
+            let mut prev_dt: Option<CompactDate> = None;
             for _ in 0..n {
                 let obs = read_obs(
                     &mut r,
@@ -1572,10 +2196,13 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
                     &mut pool,
                     &mut codings,
                     &mut components,
+                    prev_dt,
+                    None,
                     scratch,
                     &mut str_pool,
                     ObsSection::Pregnancy,
                 )?;
+                prev_dt = Some(obs.effective_date_time);
                 pregnancy.push(m, obs)?;
             }
         }
@@ -1584,23 +2211,148 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
             if n == 0 {
                 return Err(malformed("empty advanceDirectives section with flag set"));
             }
+            let mut prev_ad_dt: Option<CompactDate> = None;
             for _ in 0..n {
-                let category =
-                    read_cc(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?;
+                let category = if !r.read_bit()? {
+                    let idx = r.read_bits(4)? as usize;
+                    let &(code, disp) = CONSENT_CATS
+                        .get(idx)
+                        .ok_or(malformed("invalid Consent.category fast-path code"))?;
+                    let start = codings.n as u32;
+                    let c = push_static_coding(m, &mut pool, CONSENT_CAT_SYS, code, disp)?;
+                    codings.push(m, c)?;
+                    CodeableConcept {
+                        coding_start: start,
+                        coding_len: 1,
+                        has_text: false,
+                        text: StrRef::EMPTY,
+                    }
+                } else {
+                    read_cc(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?
+                };
                 let status = r.read_bits(3)? as u8;
                 if status > 4 {
                     return Err(malformed("invalid AdvanceDirective.status"));
                 }
-                let date_time = read_opt_date(&mut r, m, &mut pool, &mut str_pool)?;
+                let date_time = if let Some(pd) = prev_ad_dt {
+                    if r.read_bit()? {
+                        pd
+                    } else {
+                        read_opt_date(&mut r, m, &mut pool, &mut str_pool)?
+                    }
+                } else {
+                    read_opt_date(&mut r, m, &mut pool, &mut str_pool)?
+                };
+                prev_ad_dt = Some(date_time);
+                let has_policy_uri = r.read_bit()?;
+                let policy_uri = if has_policy_uri {
+                    let s = str_pool.next_ref(m, &mut pool, MAX_STR_LEN)?;
+                    if s.is_empty() {
+                        return Err(malformed("empty Consent.policy.uri"));
+                    }
+                    s
+                } else {
+                    StrRef::EMPTY
+                };
                 let has_policy_rule = r.read_bit()?;
                 let policy_rule = if has_policy_rule {
-                    read_cc(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?
+                    if !r.read_bit()? {
+                        let idx = r.read_bits(4)? as usize;
+                        let &(code, disp) = CONSENT_POLICY_RULES
+                            .get(idx)
+                            .ok_or(malformed("invalid Consent.policyRule fast-path code"))?;
+                        let start = codings.n as u32;
+                        let c = push_static_coding(m, &mut pool, ACT_CODE_SYS, code, disp)?;
+                        codings.push(m, c)?;
+                        CodeableConcept {
+                            coding_start: start,
+                            coding_len: 1,
+                            has_text: false,
+                            text: StrRef::EMPTY,
+                        }
+                    } else {
+                        let pr = read_cc(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?;
+                        if !has_policy_uri
+                            && pr.coding_len == 0
+                            && pr.has_text
+                            && pool.slice_ref(pr.text) == DEFAULT_AD_POLICY_TEXT
+                        {
+                            return Err(malformed("non-canonical default Consent.policyRule"));
+                        }
+                        pr
+                    }
                 } else {
                     CodeableConcept::default()
                 };
+                let has_provision = r.read_bit()?;
+                let mut provision_type = 0u8;
+                let provision_action_start = provision_actions.n as u32;
+                let mut provision_action_len = 0u8;
+                let provision_purpose_start = provision_purposes.n as u32;
+                let mut provision_purpose_len = 0u8;
+                if has_provision {
+                    provision_type = if r.read_bit()? { 1 } else { 0 };
+                    let alen = r.read_bits(4)? as usize;
+                    if alen > MAX_PROVISION_ACTIONS {
+                        return Err(limit("too many Consent.provision.action entries"));
+                    }
+                    for _ in 0..alen {
+                        let act = if !r.read_bit()? {
+                            let idx = r.read_bits(3)? as usize;
+                            let &(code, disp) = CONSENT_ACTIONS
+                                .get(idx)
+                                .ok_or(malformed("invalid Consent.provision.action fast-path code"))?;
+                            let start = codings.n as u32;
+                            let c = push_static_coding(m, &mut pool, CONSENT_ACTION_SYS, code, disp)?;
+                            codings.push(m, c)?;
+                            CodeableConcept {
+                                coding_start: start,
+                                coding_len: 1,
+                                has_text: false,
+                                text: StrRef::EMPTY,
+                            }
+                        } else {
+                            read_cc(&mut r, m, tp, &mut pool, &mut codings, scratch, &mut str_pool)?
+                        };
+                        provision_actions.push(m, act)?;
+                    }
+                    provision_action_len = alen as u8;
+
+                    let plen = r.read_bits(5)? as usize;
+                    if plen > MAX_PROVISION_PURPOSES {
+                        return Err(limit("too many Consent.provision.purpose entries"));
+                    }
+                    for _ in 0..plen {
+                        let purp = if !r.read_bit()? {
+                            let idx = r.read_bits(6)? as usize;
+                            let &(code, disp) = ACT_REASON_PURPOSES
+                                .get(idx)
+                                .ok_or(malformed("invalid Consent.provision.purpose fast-path code"))?;
+                            push_static_coding(m, &mut pool, ACT_REASON_SYS, code, disp)?
+                        } else {
+                            read_single_coding(&mut r, m, tp, &mut pool, scratch, &mut str_pool)?
+                        };
+                        provision_purposes.push(m, purp)?;
+                    }
+                    provision_purpose_len = plen as u8;
+                }
                 advance_directives.push(
                     m,
-                    AdvanceDirective { category, status, date_time, has_policy_rule, policy_rule },
+                    AdvanceDirective {
+                        category,
+                        status,
+                        date_time,
+                        has_policy_uri,
+                        policy_uri,
+                        has_policy_rule,
+                        policy_rule,
+                        has_provision,
+                        provision_type,
+                        provision_action_start,
+                        provision_action_len,
+                        provision_purpose_start,
+                        provision_purpose_len,
+                    },
                 )?;
             }
         }
@@ -1635,7 +2387,10 @@ pub fn decode_model<M: Mem>(m: &mut M, tp: &TermPack, input: &[u8]) -> R<Model> 
         codings,
         givens,
         components,
+        provision_actions,
+        provision_purposes,
         has_clinical,
+        subsetted,
         has_bundle_identifier,
         has_bundle_identifier_system,
         bundle_identifier_system,

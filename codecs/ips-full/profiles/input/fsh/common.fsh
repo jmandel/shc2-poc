@@ -28,6 +28,7 @@ Alias: $R4-VitalSigns    = http://hl7.org/fhir/StructureDefinition/vitalsigns
 Alias: $LOINC            = http://loinc.org
 Alias: $UCUM             = http://unitsofmeasure.org
 Alias: $OBS-CAT          = http://terminology.hl7.org/CodeSystem/observation-category
+Alias: $OBS-VAL          = http://terminology.hl7.org/CodeSystem/v3-ObservationValue
 Alias: $COND-CAT         = http://terminology.hl7.org/CodeSystem/condition-category
 Alias: $COND-CLIN        = http://terminology.hl7.org/CodeSystem/condition-clinical
 Alias: $COND-VER         = http://terminology.hl7.org/CodeSystem/condition-ver-status
@@ -55,6 +56,14 @@ RuleSet: CloseDomainResource
 * meta.source 0..0
 * meta.security 0..0
 * meta.tag 0..0
+
+RuleSet: CloseNote
+* note 0..1
+* note.extension 0..0
+* note.author[x] 0..0
+* note.time 0..0
+* note.text 1..1
+* note.text ^maxLength = 1024
 
 // ---------------------------------------------------------------------------
 // Closed Datatype Profiles (derived from IPS 2.0.1 datatypes / FHIR R4)
@@ -146,6 +155,21 @@ Description: "Closed Period carrying start and/or end without extensions."
 * start 0..1
 * end 0..1
 
+Profile: Shc2IpsSubsettedTag
+Parent: Coding
+Id: shc2-ips-subsetted-tag
+Title: "SHC2 IPS Closed SUBSETTED Tag"
+Description: "Closed Coding for the FHIR v3-ObservationValue SUBSETTED Bundle tag."
+* extension 0..0
+* system 1..1
+* system = $OBS-VAL (exactly)
+* version 0..0
+* code 1..1
+* code = #SUBSETTED (exactly)
+* display 0..1
+* display = "subsetted" (exactly)
+* userSelected 0..0
+
 // ---------------------------------------------------------------------------
 // Closed ValueSets for Modifier, Status, Intent, and Empty-Reason Elements
 // ---------------------------------------------------------------------------
@@ -195,6 +219,7 @@ Title: "SHC2 IPS MedicationRequest Intent"
 Description: "MedicationRequest intents allowed in closed IPS summaries."
 * $MEDREQ-INTENT#order "Order"
 * $MEDREQ-INTENT#plan "Plan"
+* $MEDREQ-INTENT#instance-order "Instance Order"
 
 ValueSet: Shc2IpsImmunizationStatusVS
 Id: shc2-ips-immunization-status

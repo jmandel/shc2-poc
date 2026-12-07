@@ -190,7 +190,27 @@
       {
         "id": "AllergyIntolerance.note",
         "path": "AllergyIntolerance.note",
+        "max": "1"
+      },
+      {
+        "id": "AllergyIntolerance.note.extension",
+        "path": "AllergyIntolerance.note.extension",
         "max": "0"
+      },
+      {
+        "id": "AllergyIntolerance.note.author[x]",
+        "path": "AllergyIntolerance.note.author[x]",
+        "max": "0"
+      },
+      {
+        "id": "AllergyIntolerance.note.time",
+        "path": "AllergyIntolerance.note.time",
+        "max": "0"
+      },
+      {
+        "id": "AllergyIntolerance.note.text",
+        "path": "AllergyIntolerance.note.text",
+        "maxLength": 1024
       },
       {
         "id": "AllergyIntolerance.reaction",

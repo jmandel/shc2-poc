@@ -43,9 +43,13 @@ import type {
   AllergyVerificationStatus,
   Annotation,
   CodeableConcept,
+  Coding,
   CompositionSection,
   ConditionClinicalStatus,
   ConditionVerificationStatus,
+  ConsentPolicy,
+  ConsentProvision,
+  ConsentProvisionType,
   ConsentStatus,
   DeviceUseStatus,
   Dosage as ClosedDosage,
@@ -139,6 +143,7 @@ interface Condition {
   onsetDateTime?: string;
   abatementDateTime?: string;
   recordedDate?: string;
+  note?: Annotation[];
 }
 
 interface AllergyIntolerance {
@@ -149,6 +154,7 @@ interface AllergyIntolerance {
   clinicalStatus?: AllergyClinicalStatus;
   verificationStatus?: AllergyVerificationStatus;
   onsetDateTime?: string;
+  note?: Annotation[];
   reaction?: AllergyReaction[];
 }
 
@@ -176,6 +182,7 @@ interface MedicationRequestEntry {
   medication?: MedicationResource;
   authoredOn?: string;
   dosageInstruction?: Dosage[];
+  note?: Annotation[];
 }
 
 type MedicationEntry = MedicationStatementEntry | MedicationRequestEntry;
@@ -185,12 +192,14 @@ interface Immunization {
   occurrenceDateTime: string;
   status?: ImmunizationStatus;
   lotNumber?: string;
+  note?: Annotation[];
 }
 
 interface Procedure {
   code: CodeableConcept;
   performedDateTime: string;
   status?: ProcedureStatus;
+  note?: Annotation[];
 }
 
 type ResultCategory = "laboratory" | "imaging";
@@ -202,6 +211,7 @@ interface ObservationBase {
   valueCodeableConcept?: CodeableConcept;
   valueString?: string;
   interpretation?: CodeableConcept[];
+  note?: Annotation[];
 }
 
 interface ResultObservation extends ObservationBase {
@@ -226,13 +236,16 @@ interface MedicalDevice {
   status?: DeviceUseStatus;
   timingDateTime?: string;
   timingPeriod?: Period;
+  note?: Annotation[];
 }
 
 interface AdvanceDirective {
   category: CodeableConcept[];
   status?: ConsentStatus;
   dateTime?: string;
+  policy?: ConsentPolicy[];
   policyRule?: CodeableConcept;
+  provision?: ConsentProvision;
 }
 
 interface Alert {
@@ -247,6 +260,7 @@ interface SectionEmptyReasons {
 }
 
 interface IpsClinicalModel {
+  subsetted?: boolean;
   identifier?: Identifier;
   timestamp?: string;
   patient: Patient;
@@ -541,6 +555,9 @@ const CAPS = {
   pregnancy: 32,
   advanceDirectives: 16,
   alerts: 32,
+  provisionActions: 8,
+  provisionPurposes: 24,
+  noteMaxBytes: 1024,
 } as const;
 
 const IPS_CLINICAL_TYPES = new Set([
@@ -626,7 +643,7 @@ const VALID_MED_REQ_STATUS = new Set<MedicationRequestStatus>([
   "stopped",
   "unknown",
 ]);
-const VALID_MED_REQ_INTENT = new Set<MedicationRequestIntent>(["order", "plan"]);
+const VALID_MED_REQ_INTENT = new Set<MedicationRequestIntent>(["order", "plan", "instance-order"]);
 const VALID_IMM_STATUS = new Set<ImmunizationStatus>(["completed", "not-done"]);
 const VALID_PROC_STATUS = new Set<ProcedureStatus>([
   "preparation",
@@ -709,6 +726,7 @@ const STRICT_ALLOWED_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
     "code",
     "patient",
     "onsetDateTime",
+    "note",
     "reaction",
   ]),
   Condition: new Set([
@@ -724,6 +742,7 @@ const STRICT_ALLOWED_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
     "onsetDateTime",
     "abatementDateTime",
     "recordedDate",
+    "note",
   ]),
   MedicationStatement: new Set([
     "resourceType",
@@ -749,6 +768,7 @@ const STRICT_ALLOWED_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
     "medicationReference",
     "subject",
     "authoredOn",
+    "note",
     "dosageInstruction",
   ]),
   Medication: new Set(["resourceType", "id", "meta", "code", "form"]),
@@ -761,6 +781,7 @@ const STRICT_ALLOWED_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
     "patient",
     "occurrenceDateTime",
     "lotNumber",
+    "note",
   ]),
   Procedure: new Set([
     "resourceType",
@@ -770,6 +791,7 @@ const STRICT_ALLOWED_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
     "code",
     "subject",
     "performedDateTime",
+    "note",
   ]),
   Observation: new Set([
     "resourceType",
@@ -786,6 +808,7 @@ const STRICT_ALLOWED_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
     "valueString",
     "valueDateTime",
     "interpretation",
+    "note",
     "referenceRange",
     "hasMember",
     "component",
@@ -801,6 +824,7 @@ const STRICT_ALLOWED_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
     "_timingDateTime",
     "timingPeriod",
     "device",
+    "note",
   ]),
   Consent: new Set([
     "resourceType",
@@ -811,7 +835,9 @@ const STRICT_ALLOWED_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
     "category",
     "patient",
     "dateTime",
+    "policy",
     "policyRule",
+    "provision",
   ]),
   Flag: new Set(["resourceType", "id", "meta", "status", "code", "subject", "period"]),
 };
@@ -958,6 +984,84 @@ function formatRangeText(raw: unknown): string | undefined {
   if (!isRecord(raw)) return undefined;
   const parts = [formatQuantityText(raw.low), formatQuantityText(raw.high)].filter(Boolean);
   return parts.length > 0 ? parts.join(" – ") : undefined;
+}
+
+function extractIpsCoding(
+  raw: unknown,
+  ctx?: FieldLogCtx,
+  clinicalUnmapped?: FromBundleUnmappedItem[],
+): Coding | undefined {
+  if (!isRecord(raw)) return undefined;
+  const system = sanitizeLoggedText(
+    raw.system,
+    512,
+    ctx ? { ...ctx, path: `${ctx.path}.system` } : undefined,
+    clinicalUnmapped,
+  );
+  const code = sanitizeLoggedText(
+    raw.code,
+    512,
+    ctx ? { ...ctx, path: `${ctx.path}.code` } : undefined,
+    clinicalUnmapped,
+  );
+  const display = sanitizeLoggedText(
+    raw.display,
+    512,
+    ctx ? { ...ctx, path: `${ctx.path}.display` } : undefined,
+    clinicalUnmapped,
+  );
+  if (!system && !code && !display) return undefined;
+  const entry: Coding = {};
+  if (system) entry.system = system;
+  if (code) entry.code = code;
+  if (display) entry.display = display;
+  return entry;
+}
+
+function extractResourceNote(
+  res: FhirResource,
+  entryIndex: number,
+  resourceType: string,
+  strict: boolean,
+  clinicalUnmapped: FromBundleUnmappedItem[],
+): Annotation[] | undefined {
+  if (!Array.isArray(res.note) || res.note.length === 0) return undefined;
+  if (strict && res.note.length > 1) {
+    clinicalUnmapped.push({
+      ...(entryIndex >= 0 ? { entryIndex } : {}),
+      resourceType,
+      path: "note",
+      reason: `${resourceType}.note had ${res.note.length} entries (closed SHC2 IPS profile allows at most 1)`,
+    });
+  }
+  const parts: string[] = [];
+  for (let i = 0; i < res.note.length; i++) {
+    const n = res.note[i];
+    if (!isRecord(n)) continue;
+    if (strict) {
+      for (const k of Object.keys(n)) {
+        if (k !== "text") {
+          clinicalUnmapped.push({
+            ...(entryIndex >= 0 ? { entryIndex } : {}),
+            resourceType,
+            path: `note[${i}].${k}`,
+            reason: `Unsupported ${resourceType}.note.${k} field in closed SHC2 IPS profile`,
+          });
+        }
+      }
+    }
+    if (typeof n.text === "string" && n.text.trim()) {
+      parts.push(n.text.trim());
+    }
+  }
+  if (parts.length === 0) return undefined;
+  const text = sanitizeLoggedText(
+    parts.join("\n"),
+    CAPS.noteMaxBytes,
+    { entryIndex, resourceType, path: "note" },
+    clinicalUnmapped,
+  );
+  return text ? [{ text }] : undefined;
 }
 
 function checkResourceNotes(
@@ -1928,7 +2032,8 @@ function projectAllergies(ctx: IpsProjectionContext): AllergyIntolerance[] {
       });
     }
 
-    checkResourceNotes(res, e.entryIndex, "AllergyIntolerance", "AllergyIntolerance", ctx.clinicalUnmapped);
+    const note = extractResourceNote(res, e.entryIndex, "AllergyIntolerance", ctx.strict, ctx.clinicalUnmapped);
+    if (note) item.note = note;
     allergies.push(item);
   }
   return allergies;
@@ -2110,7 +2215,8 @@ function projectProblems(ctx: IpsProjectionContext): Condition[] {
       });
     }
 
-    checkResourceNotes(res, e.entryIndex, "Condition", "Condition", ctx.clinicalUnmapped);
+    const note = extractResourceNote(res, e.entryIndex, "Condition", ctx.strict, ctx.clinicalUnmapped);
+    if (note) item.note = note;
     problems.push(item);
   }
   return problems;
@@ -2339,7 +2445,7 @@ function projectMedications(ctx: IpsProjectionContext): MedicationEntry[] {
             entryIndex: e.entryIndex,
             resourceType: "MedicationRequest",
             path: "intent",
-            reason: `MedicationRequest.intent is "${rawIntent}" (only "order" and "plan" are representable in ips-full); excluded`,
+            reason: `MedicationRequest.intent is "${rawIntent}" (only "order", "plan", and "instance-order" are representable in ips-full); excluded`,
             summary: summarizeResource(res),
           });
           continue;
@@ -2507,7 +2613,8 @@ function projectMedications(ctx: IpsProjectionContext): MedicationEntry[] {
         if (dosage) item.dosageInstruction = [dosage];
       }
 
-      checkResourceNotes(res, e.entryIndex, "MedicationRequest", "MedicationRequestEntry", ctx.clinicalUnmapped);
+      const reqNote = extractResourceNote(res, e.entryIndex, "MedicationRequest", ctx.strict, ctx.clinicalUnmapped);
+      if (reqNote) item.note = reqNote;
       if (Array.isArray(res.reasonCode) && res.reasonCode.length > 0) {
         const reasons = res.reasonCode.map((rc) => codeableConceptLabel(rc)).filter(Boolean).join(", ");
         ctx.clinicalUnmapped.push({
@@ -2548,39 +2655,24 @@ function projectMedications(ctx: IpsProjectionContext): MedicationEntry[] {
         if (dosage) item.dosage = [dosage];
       }
 
-      let noteText: string | undefined;
-      if (Array.isArray(res.note)) {
-        const parts: string[] = [];
-        for (const n of res.note) {
-          if (isRecord(n) && typeof n.text === "string" && n.text.trim()) {
-            parts.push(n.text.trim());
-          }
-        }
-        if (parts.length > 0) {
-          noteText = sanitizeLoggedText(
-            parts.join("; "),
-            512,
-            { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "note" },
-            ctx.clinicalUnmapped,
-          );
-        }
-      }
-      if (!noteText && !ctx.strict && Array.isArray(res.reasonCode)) {
+      let note = extractResourceNote(res, e.entryIndex, "MedicationStatement", ctx.strict, ctx.clinicalUnmapped);
+      if (!note && !ctx.strict && Array.isArray(res.reasonCode)) {
         const reasons: string[] = [];
         for (const rc of res.reasonCode) {
           const label = codeableConceptLabel(rc);
           if (label) reasons.push(label);
         }
         if (reasons.length > 0) {
-          noteText = sanitizeLoggedText(
+          const reasonNoteText = sanitizeLoggedText(
             `Indication: ${reasons.join(", ")}`,
-            512,
+            CAPS.noteMaxBytes,
             { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "reasonCode" },
             ctx.clinicalUnmapped,
           );
+          if (reasonNoteText) note = [{ text: reasonNoteText }];
         }
       }
-      if (noteText) item.note = [{ text: noteText }];
+      if (note) item.note = note;
 
       medications.push(item);
     }
@@ -2675,12 +2767,13 @@ function projectImmunizations(ctx: IpsProjectionContext): Immunization[] {
       { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "lotNumber" },
       ctx.clinicalUnmapped,
     );
-    checkResourceNotes(res, e.entryIndex, "Immunization", "Immunization", ctx.clinicalUnmapped);
+    const note = extractResourceNote(res, e.entryIndex, "Immunization", ctx.strict, ctx.clinicalUnmapped);
     immunizations.push({
       vaccineCode,
       occurrenceDateTime,
       status,
       ...(lotNumber ? { lotNumber } : {}),
+      ...(note ? { note } : {}),
     });
   }
   return immunizations;
@@ -2749,8 +2842,8 @@ function projectProcedures(ctx: IpsProjectionContext): Procedure[] {
     recordStructuralMeta(res, e.entryIndex, ctx.structuralIgnored);
     markSupportingRefs(res, ctx.refMap, ctx.mappedEntries, ctx.clinicalUnmapped, ctx.structuralIgnored);
 
-    checkResourceNotes(res, e.entryIndex, "Procedure", "Procedure", ctx.clinicalUnmapped);
-    procedures.push({ code, performedDateTime, status });
+    const note = extractResourceNote(res, e.entryIndex, "Procedure", ctx.strict, ctx.clinicalUnmapped);
+    procedures.push({ code, performedDateTime, status, ...(note ? { note } : {}) });
   }
   return procedures;
 }
@@ -3390,7 +3483,8 @@ function projectObservations(ctx: IpsProjectionContext): {
         recordStructuralMeta(res, e.entryIndex, ctx.structuralIgnored);
         markSupportingRefs(res, ctx.refMap, ctx.mappedEntries, ctx.clinicalUnmapped, ctx.structuralIgnored);
       }
-      checkResourceNotes(res, e.entryIndex, "Observation", "ResultObservation", ctx.clinicalUnmapped);
+      const note = extractResourceNote(res, e.entryIndex, "Observation", ctx.strict, ctx.clinicalUnmapped);
+      if (note) obs.note = note;
       results.push(obs);
     } else if (bucketKey === "vitalSigns") {
       const obs: VitalSignObservation = { code, effectiveDateTime };
@@ -3440,7 +3534,8 @@ function projectObservations(ctx: IpsProjectionContext): {
         recordStructuralMeta(res, e.entryIndex, ctx.structuralIgnored);
         markSupportingRefs(res, ctx.refMap, ctx.mappedEntries, ctx.clinicalUnmapped, ctx.structuralIgnored);
       }
-      checkResourceNotes(res, e.entryIndex, "Observation", "VitalSignObservation", ctx.clinicalUnmapped);
+      const note = extractResourceNote(res, e.entryIndex, "Observation", ctx.strict, ctx.clinicalUnmapped);
+      if (note) obs.note = note;
       vitalSigns.push(obs);
     } else if (bucketKey === "socialHistory") {
       const kind = classifySocialObs(code);
@@ -3501,7 +3596,8 @@ function projectObservations(ctx: IpsProjectionContext): {
         recordStructuralMeta(res, e.entryIndex, ctx.structuralIgnored);
         markSupportingRefs(res, ctx.refMap, ctx.mappedEntries, ctx.clinicalUnmapped, ctx.structuralIgnored);
       }
-      checkResourceNotes(res, e.entryIndex, "Observation", "SocialHistoryObservation", ctx.clinicalUnmapped);
+      const note = extractResourceNote(res, e.entryIndex, "Observation", ctx.strict, ctx.clinicalUnmapped);
+      if (note) obs.note = note;
       socialHistory.push(obs);
     } else {
       // pregnancy
@@ -3577,7 +3673,8 @@ function projectObservations(ctx: IpsProjectionContext): {
         recordStructuralMeta(res, e.entryIndex, ctx.structuralIgnored);
         markSupportingRefs(res, ctx.refMap, ctx.mappedEntries, ctx.clinicalUnmapped, ctx.structuralIgnored);
       }
-      checkResourceNotes(res, e.entryIndex, "Observation", "PregnancyObservation", ctx.clinicalUnmapped);
+      const note = extractResourceNote(res, e.entryIndex, "Observation", ctx.strict, ctx.clinicalUnmapped);
+      if (note) obs.note = note;
       pregnancy.push(obs);
     }
   }
@@ -3733,7 +3830,8 @@ function projectDevices(ctx: IpsProjectionContext): MedicalDevice[] {
       if (recOn) item.timingDateTime = recOn;
     }
 
-    checkResourceNotes(res, e.entryIndex, "DeviceUseStatement", "MedicalDevice", ctx.clinicalUnmapped);
+    const note = extractResourceNote(res, e.entryIndex, "DeviceUseStatement", ctx.strict, ctx.clinicalUnmapped);
+    if (note) item.note = note;
     devices.push(item);
   }
 
@@ -3791,15 +3889,6 @@ function projectDevices(ctx: IpsProjectionContext): MedicalDevice[] {
   return devices;
 }
 
-function hasDenyProvision(prov: unknown): boolean {
-  if (!isRecord(prov)) return false;
-  if (typeof prov.type === "string" && prov.type.trim().toLowerCase() === "deny") return true;
-  if (Array.isArray(prov.provision)) {
-    return prov.provision.some((child) => hasDenyProvision(child));
-  }
-  return false;
-}
-
 function isDefaultAdvanceDirectivePolicyRule(cc: CodeableConcept): boolean {
   return (!cc.coding || cc.coding.length === 0) && cc.text === DEFAULT_ADVANCE_DIRECTIVE_POLICY_TEXT;
 }
@@ -3816,19 +3905,6 @@ function projectAdvanceDirectives(ctx: IpsProjectionContext): AdvanceDirective[]
     const status = requireValidStatus(res, e.entryIndex, VALID_CONSENT_STATUS, ctx.clinicalUnmapped);
     if (!status) {
       ctx.skippedEntries.add(e.entryIndex);
-      continue;
-    }
-
-    if (hasDenyProvision(res.provision)) {
-      ctx.skippedEntries.add(e.entryIndex);
-      ctx.clinicalUnmapped.push({
-        entryIndex: e.entryIndex,
-        resourceType: e.resourceType,
-        path: "provision.type",
-        reason:
-          'Consent.provision.type is "deny" (ips-full AdvanceDirective cannot represent explicit denial provisions without stripping the refusal); excluded',
-        summary: summarizeResource(res),
-      });
       continue;
     }
 
@@ -3871,41 +3947,43 @@ function projectAdvanceDirectives(ctx: IpsProjectionContext): AdvanceDirective[]
     recordStructuralMeta(res, e.entryIndex, ctx.structuralIgnored);
     markSupportingRefs(res, ctx.refMap, ctx.mappedEntries, ctx.clinicalUnmapped, ctx.structuralIgnored);
 
-    if (isRecord(res.provision)) {
-      if (typeof res.provision.type === "string" && res.provision.type.trim()) {
+    // Project Consent.policy[0].uri
+    let policy: ConsentPolicy[] | undefined;
+    if (Array.isArray(res.policy) && res.policy.length > 0) {
+      if (res.policy.length > 1) {
         ctx.clinicalUnmapped.push({
           entryIndex: e.entryIndex,
           resourceType: e.resourceType,
-          path: "provision.type",
-          reason: `Consent.provision.type ("${res.provision.type.trim()}") not carried by ips-full AdvanceDirective model`,
-          summary: summarizeResource(res),
+          path: "policy",
+          reason: `Consent had ${res.policy.length} policy entries; ips-full carries first only`,
         });
       }
-      if ((Array.isArray(res.provision.code) && res.provision.code.length > 0) || isRecord(res.provision.code)) {
-        const labels = (Array.isArray(res.provision.code) ? res.provision.code : [res.provision.code])
-          .map((c) => codeableConceptLabel(c))
-          .filter(Boolean)
-          .join(", ");
-        ctx.clinicalUnmapped.push({
-          entryIndex: e.entryIndex,
-          resourceType: e.resourceType,
-          path: "provision.code",
-          reason: "Consent.provision.code not carried by ips-full AdvanceDirective model",
-          ...(labels ? { summary: labels } : {}),
-        });
-      }
-      if ((Array.isArray(res.provision.action) && res.provision.action.length > 0) || isRecord(res.provision.action)) {
-        const labels = (Array.isArray(res.provision.action) ? res.provision.action : [res.provision.action])
-          .map((a) => codeableConceptLabel(a))
-          .filter(Boolean)
-          .join(", ");
-        ctx.clinicalUnmapped.push({
-          entryIndex: e.entryIndex,
-          resourceType: e.resourceType,
-          path: "provision.action",
-          reason: "Consent.provision.action not carried by ips-full AdvanceDirective model",
-          ...(labels ? { summary: labels } : {}),
-        });
+      const p0 = res.policy[0];
+      if (isRecord(p0)) {
+        if (typeof p0.authority === "string" && p0.authority.trim()) {
+          ctx.clinicalUnmapped.push({
+            entryIndex: e.entryIndex,
+            resourceType: e.resourceType,
+            path: "policy[0].authority",
+            reason: "Consent.policy.authority not carried by ips-full AdvanceDirective model",
+          });
+        }
+        const uri = sanitizeLoggedText(
+          p0.uri,
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "policy[0].uri" },
+          ctx.clinicalUnmapped,
+        );
+        if (uri) {
+          policy = [{ uri }];
+        } else if (ctx.strict) {
+          ctx.clinicalUnmapped.push({
+            entryIndex: e.entryIndex,
+            resourceType: e.resourceType,
+            path: "policy[0].uri",
+            reason: "Consent.policy[0].uri is required in closed SHC2 IPS profile",
+          });
+        }
       }
     }
 
@@ -3915,24 +3993,118 @@ function projectAdvanceDirectives(ctx: IpsProjectionContext): AdvanceDirective[]
       { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "policyRule" },
       ctx.clinicalUnmapped,
     );
-    if (!policyRule && !ctx.strict && isRecord(res.provision) && typeof res.provision.text === "string") {
-      const pTxt = sanitizeLoggedText(
-        res.provision.text,
-        512,
-        { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "provision.text" },
-        ctx.clinicalUnmapped,
-      );
-      if (pTxt) policyRule = { text: pTxt };
+    if (!policy && !policyRule) {
+      if (ctx.strict) {
+        ctx.clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: e.resourceType,
+          path: "policyRule",
+          reason: "Consent requires policy.uri or policyRule (FHIR R4 ppc-1)",
+        });
+      } else if (isRecord(res.provision) && typeof res.provision.text === "string") {
+        const pTxt = sanitizeLoggedText(
+          res.provision.text,
+          512,
+          { entryIndex: e.entryIndex, resourceType: e.resourceType, path: "provision.text" },
+          ctx.clinicalUnmapped,
+        );
+        if (pTxt) policyRule = { text: pTxt };
+      }
     }
-    if (policyRule && isDefaultAdvanceDirectivePolicyRule(policyRule)) {
+    if (!policy && policyRule && isDefaultAdvanceDirectivePolicyRule(policyRule)) {
       policyRule = undefined;
+    }
+
+    // Project Consent.provision (type: permit|deny, action: 0..8, purpose: 0..24)
+    let provision: ConsentProvision | undefined;
+    if (isRecord(res.provision)) {
+      const rawType = typeof res.provision.type === "string" ? res.provision.type.trim().toLowerCase() : "";
+      if (rawType === "permit" || rawType === "deny") {
+        const provOut: ConsentProvision = { type: rawType as ConsentProvisionType };
+        if (Array.isArray(res.provision.action) && res.provision.action.length > 0) {
+          const actions: CodeableConcept[] = [];
+          for (let ai = 0; ai < res.provision.action.length; ai++) {
+            if (actions.length >= CAPS.provisionActions) {
+              ctx.clinicalUnmapped.push({
+                entryIndex: e.entryIndex,
+                resourceType: e.resourceType,
+                path: "provision.action",
+                reason: `Consent.provision.action had ${res.provision.action.length} entries; kept first ${CAPS.provisionActions}`,
+              });
+              break;
+            }
+            const cc = extractIpsConcept(
+              res.provision.action[ai],
+              { entryIndex: e.entryIndex, resourceType: e.resourceType, path: `provision.action[${ai}]` },
+              ctx.clinicalUnmapped,
+            );
+            if (cc) actions.push(cc);
+          }
+          if (actions.length > 0) provOut.action = actions;
+        }
+        if (Array.isArray(res.provision.purpose) && res.provision.purpose.length > 0) {
+          const purposes: Coding[] = [];
+          for (let pi = 0; pi < res.provision.purpose.length; pi++) {
+            if (purposes.length >= CAPS.provisionPurposes) {
+              ctx.clinicalUnmapped.push({
+                entryIndex: e.entryIndex,
+                resourceType: e.resourceType,
+                path: "provision.purpose",
+                reason: `Consent.provision.purpose had ${res.provision.purpose.length} entries; kept first ${CAPS.provisionPurposes}`,
+              });
+              break;
+            }
+            const c = extractIpsCoding(
+              res.provision.purpose[pi],
+              { entryIndex: e.entryIndex, resourceType: e.resourceType, path: `provision.purpose[${pi}]` },
+              ctx.clinicalUnmapped,
+            );
+            if (c) purposes.push(c);
+          }
+          if (purposes.length > 0) provOut.purpose = purposes;
+        }
+        provision = provOut;
+      } else {
+        ctx.clinicalUnmapped.push({
+          entryIndex: e.entryIndex,
+          resourceType: e.resourceType,
+          path: "provision.type",
+          reason: `Consent.provision.type is ${rawType ? `"${rawType}"` : "missing"} (must be "permit" or "deny")`,
+          summary: summarizeResource(res),
+        });
+      }
+
+      // Report unmapped sub-fields on Consent.provision cleanly
+      for (const unmappedKey of [
+        "period",
+        "actor",
+        "securityLabel",
+        "class",
+        "code",
+        "dataPeriod",
+        "data",
+        "provision",
+      ] as const) {
+        const val = res.provision[unmappedKey];
+        const present = Array.isArray(val) ? val.length > 0 : isRecord(val) ? Object.keys(val).length > 0 : val !== undefined;
+        if (present) {
+          ctx.clinicalUnmapped.push({
+            entryIndex: e.entryIndex,
+            resourceType: e.resourceType,
+            path: `provision.${unmappedKey}`,
+            reason: `Consent.provision.${unmappedKey} not carried by ips-full AdvanceDirective model`,
+          });
+        }
+      }
     }
 
     advanceDirectives.push({
       category: [cat0],
       status,
       ...(dateTime ? { dateTime } : {}),
+      ...(policy ? { policy } : {}),
       ...(policyRule ? { policyRule } : {}),
+      ...(provision ? { provision } : {}),
     });
   }
   return advanceDirectives;
@@ -4035,6 +4207,34 @@ function auditStrictClosedProfile(bundle: FhirResource, ctx: IpsProjectionContex
         path: k,
         reason: `Unsupported Bundle.${k} field in closed SHC2 IPS profile`,
       });
+    }
+  }
+  if (isRecord(bundle.meta)) {
+    for (const mk of Object.keys(bundle.meta)) {
+      if (mk !== "profile" && mk !== "tag") {
+        ctx.clinicalUnmapped.push({
+          resourceType: "Bundle",
+          path: `meta.${mk}`,
+          reason: `Unsupported Bundle.meta.${mk} field in closed SHC2 IPS profile`,
+        });
+      }
+    }
+    if (bundle.meta.tag !== undefined) {
+      const tags = Array.isArray(bundle.meta.tag) ? bundle.meta.tag : [];
+      const validSubsetted =
+        tags.length === 1 &&
+        isRecord(tags[0]) &&
+        tags[0].system === OBS_VAL_SYS &&
+        tags[0].code === "SUBSETTED" &&
+        (tags[0].display === undefined || tags[0].display === "subsetted") &&
+        Object.keys(tags[0]).every((k) => k === "system" || k === "code" || k === "display");
+      if (!validSubsetted) {
+        ctx.clinicalUnmapped.push({
+          resourceType: "Bundle",
+          path: "meta.tag",
+          reason: "Bundle.meta.tag only permits a single v3-ObservationValue#SUBSETTED Coding in closed SHC2 IPS profile",
+        });
+      }
     }
   }
 
@@ -4341,7 +4541,15 @@ export function fromBundle(
   }
   const hasEmptyReasons = Object.keys(finalEmptyReasons).length > 0;
 
+  const subsetted =
+    isRecord(bundle.meta) &&
+    Array.isArray(bundle.meta.tag) &&
+    bundle.meta.tag.some(
+      (t) => isRecord(t) && t.system === OBS_VAL_SYS && t.code === "SUBSETTED",
+    );
+
   const clinical: IpsClinicalModel = {
+    ...(subsetted ? { subsetted: true } : {}),
     ...(bundleIdentifier ? { identifier: bundleIdentifier } : {}),
     ...(bundleTimestamp ? { timestamp: bundleTimestamp } : {}),
     patient,
@@ -4379,6 +4587,7 @@ export function fromBundle(
 const SHC2_PROFILE_BASE = "https://lab.smarthealth.cards/StructureDefinition";
 const UCUM_SYS = "http://unitsofmeasure.org";
 const OBS_CAT_SYS = "http://terminology.hl7.org/CodeSystem/observation-category";
+const OBS_VAL_SYS = "http://terminology.hl7.org/CodeSystem/v3-ObservationValue";
 const COND_CAT_SYS = "http://terminology.hl7.org/CodeSystem/condition-category";
 const COND_CLIN_SYS = "http://terminology.hl7.org/CodeSystem/condition-clinical";
 const COND_VER_SYS = "http://terminology.hl7.org/CodeSystem/condition-ver-status";
@@ -4848,6 +5057,7 @@ function buildClosedIpsBundle(clinical: IpsClinicalModel): Shc2IpsBundle {
       code: a.code,
       patient: { reference: "resource:1" },
       ...(a.onsetDateTime ? { onsetDateTime: a.onsetDateTime } : {}),
+      ...(a.note && a.note.length > 0 ? { note: a.note } : {}),
       ...(a.reaction && a.reaction.length > 0 ? { reaction: a.reaction } : {}),
     };
     entries.push({ fullUrl: `resource:${id}`, resource: res });
@@ -4872,6 +5082,7 @@ function buildClosedIpsBundle(clinical: IpsClinicalModel): Shc2IpsBundle {
           : { medicationCodeableConcept: med.medicationCodeableConcept! }),
         subject: { reference: "resource:1" },
         ...(med.authoredOn ? { authoredOn: med.authoredOn } : {}),
+        ...(med.note && med.note.length > 0 ? { note: med.note } : {}),
         ...(med.dosageInstruction && med.dosageInstruction.length > 0
           ? { dosageInstruction: [toClosedDosage(med.dosageInstruction[0]!)] }
           : {}),
@@ -4931,6 +5142,7 @@ function buildClosedIpsBundle(clinical: IpsClinicalModel): Shc2IpsBundle {
       ...(p.onsetDateTime ? { onsetDateTime: p.onsetDateTime } : {}),
       ...(p.abatementDateTime ? { abatementDateTime: p.abatementDateTime } : {}),
       ...(p.recordedDate ? { recordedDate: p.recordedDate } : {}),
+      ...(p.note && p.note.length > 0 ? { note: p.note } : {}),
     };
     entries.push({ fullUrl: `resource:${id}`, resource: res });
   }
@@ -4948,6 +5160,7 @@ function buildClosedIpsBundle(clinical: IpsClinicalModel): Shc2IpsBundle {
       patient: { reference: "resource:1" },
       occurrenceDateTime: im.occurrenceDateTime,
       ...(im.lotNumber ? { lotNumber: im.lotNumber } : {}),
+      ...(im.note && im.note.length > 0 ? { note: im.note } : {}),
     };
     entries.push({ fullUrl: `resource:${id}`, resource: res });
   }
@@ -4964,6 +5177,7 @@ function buildClosedIpsBundle(clinical: IpsClinicalModel): Shc2IpsBundle {
       code: pr.code,
       subject: { reference: "resource:1" },
       performedDateTime: pr.performedDateTime,
+      ...(pr.note && pr.note.length > 0 ? { note: pr.note } : {}),
     };
     entries.push({ fullUrl: `resource:${id}`, resource: res });
   }
@@ -5000,6 +5214,7 @@ function buildClosedIpsBundle(clinical: IpsClinicalModel): Shc2IpsBundle {
       ...(obs.valueString !== undefined ? { valueString: obs.valueString } : {}),
       ...(obs.valueDateTime ? { valueDateTime: obs.valueDateTime } : {}),
       ...(obs.interpretation && obs.interpretation.length > 0 ? { interpretation: obs.interpretation } : {}),
+      ...(obs.note && obs.note.length > 0 ? { note: obs.note } : {}),
       ...(obs.referenceRange && obs.referenceRange.length > 0
         ? { referenceRange: [toClosedRefRange(obs.referenceRange[0]!)] }
         : {}),
@@ -5063,6 +5278,7 @@ function buildClosedIpsBundle(clinical: IpsClinicalModel): Shc2IpsBundle {
           ? { timingPeriod: d.timingPeriod }
           : { _timingDateTime: { extension: [{ url: DAR_EXT_URL, valueCode: "unknown" }] } }),
       device: { reference: `resource:${did}` },
+      ...(d.note && d.note.length > 0 ? { note: d.note } : {}),
     };
     entries.push({ fullUrl: `resource:${dusId}`, resource: dusRes });
   }
@@ -5119,7 +5335,13 @@ function buildClosedIpsBundle(clinical: IpsClinicalModel): Shc2IpsBundle {
       category: ad.category,
       patient: { reference: "resource:1" },
       ...(ad.dateTime ? { dateTime: ad.dateTime } : {}),
-      policyRule: ad.policyRule ?? { text: DEFAULT_ADVANCE_DIRECTIVE_POLICY_TEXT },
+      ...(ad.policy && ad.policy.length > 0 ? { policy: ad.policy } : {}),
+      ...(ad.policyRule
+        ? { policyRule: ad.policyRule }
+        : !ad.policy || ad.policy.length === 0
+          ? { policyRule: { text: DEFAULT_ADVANCE_DIRECTIVE_POLICY_TEXT } }
+          : {}),
+      ...(ad.provision ? { provision: ad.provision } : {}),
     };
     entries.push({ fullUrl: `resource:${id}`, resource: res });
   }
@@ -5142,7 +5364,12 @@ function buildClosedIpsBundle(clinical: IpsClinicalModel): Shc2IpsBundle {
 
   return {
     resourceType: "Bundle",
-    meta: { profile: [SHC2_IPS_BUNDLE_PROFILE] },
+    meta: {
+      profile: [SHC2_IPS_BUNDLE_PROFILE],
+      ...(clinical.subsetted
+        ? { tag: [{ system: OBS_VAL_SYS, code: "SUBSETTED", display: "subsetted" }] }
+        : {}),
+    },
     ...(clinical.identifier ? { identifier: clinical.identifier } : {}),
     type: "document",
     timestamp: expandToInstant(clinical.timestamp ?? clinical.date),

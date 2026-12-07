@@ -8,6 +8,7 @@ import { callCodecExport, hex, hexToBytes, readCodecInfo, sha256 } from "../../s
 import { pack } from "../../src/card.ts";
 import { toQr } from "../../src/transport.ts";
 import { fromBundle, IPS_FROM_BUNDLE, SHC2_IPS_BUNDLE_PROFILE } from "./from-bundle.ts";
+import { BUDGET_STEPS } from "./budget.ts";
 import type {
   CompositionSection,
   IpsFullModel,
@@ -73,6 +74,7 @@ function emptySec(title: string, code: string, reason: "nilknown" | "unavailable
 }
 
 function makeClosedBundle(opts: {
+  metaTag?: { system: "http://terminology.hl7.org/CodeSystem/v3-ObservationValue"; code: "SUBSETTED"; display?: "subsetted" }[];
   identifier?: { system?: string; value: string };
   timestamp?: string;
   date?: string;
@@ -170,7 +172,10 @@ function makeClosedBundle(opts: {
 
   return {
     resourceType: "Bundle",
-    meta: { profile: [SHC2_IPS_BUNDLE_PROFILE] },
+    meta: {
+      profile: [SHC2_IPS_BUNDLE_PROFILE],
+      ...(opts.metaTag ? { tag: opts.metaTag } : {}),
+    },
     ...(opts.identifier ? { identifier: opts.identifier } : {}),
     type: "document",
     timestamp: opts.timestamp ?? date,
@@ -834,6 +839,457 @@ describe("ips-full terminology spot checks across ALL 10 embedded systems", () =
     expect(pregObs).toHaveLength(2);
     expect(pregObs[0].hasMember).toEqual([{ reference: `resource:${pregObs[1].id}` }]);
     expect(pregObs[1].valueDateTime).toBe("2026-10-15");
+  });
+
+  test("round-trips Bundle.meta.tag SUBSETTED, Consent policy.uri + permit/deny provisions, clinical .notes (up to 1024 B), and MedicationRequest instance-order", async () => {
+    const OBS_VAL = "http://terminology.hl7.org/CodeSystem/v3-ObservationValue" as const;
+    const ACT_REASON = "http://terminology.hl7.org/CodeSystem/v3-ActReason";
+    const CONSENT_ACTION = "http://terminology.hl7.org/CodeSystem/consentaction";
+    const CONSENT_CAT = "http://terminology.hl7.org/CodeSystem/consentcategorycodes";
+    const CONSENT_POLICY_RULE = "http://terminology.hl7.org/CodeSystem/v3-ActCode";
+    const longNote = "Clinical summary note: " + "A".repeat(700); // > 512 B, <= 1024 B
+
+    const devEntry: Shc2IpsBundleEntry = {
+      fullUrl: "resource:95",
+      resource: {
+        resourceType: "Device",
+        id: "95",
+        type: { coding: [{ system: SCT, code: "14106009" }] },
+        patient: { reference: "resource:1" },
+      },
+    };
+
+    const bundle = makeClosedBundle({
+      metaTag: [{ system: OBS_VAL, code: "SUBSETTED", display: "subsetted" }],
+      sections: {
+        "11450-4": {
+          title: "Problem List",
+          entries: [
+            {
+              resourceType: "Condition",
+              clinicalStatus: { coding: [{ system: COND_CLIN, code: "active" }] },
+              category: [{ coding: [{ system: COND_CAT, code: "problem-list-item" }] }],
+              code: { coding: [{ system: SCT, code: "44054006" }] },
+              subject: { reference: "resource:1" },
+              note: [{ text: longNote }],
+            },
+          ],
+        },
+        "48765-2": {
+          title: "Allergies and Intolerances",
+          entries: [
+            {
+              resourceType: "AllergyIntolerance",
+              clinicalStatus: { coding: [{ system: ALLERGY_CLIN, code: "active" }] },
+              code: { coding: [{ system: SCT, code: "764146007" }] },
+              patient: { reference: "resource:1" },
+              note: [{ text: "Avoid all beta-lactams." }],
+            },
+          ],
+        },
+        "10160-0": {
+          title: "Medication List",
+          entries: [
+            {
+              resourceType: "MedicationStatement",
+              status: "active",
+              medicationCodeableConcept: { coding: [{ system: RXNORM, code: "861007" }] },
+              subject: { reference: "resource:1" },
+              _effectiveDateTime: { extension: DAR_UNKNOWN },
+              note: [{ text: "Take with dinner." }],
+            },
+            {
+              resourceType: "MedicationRequest",
+              status: "active",
+              intent: "instance-order",
+              medicationCodeableConcept: { coding: [{ system: RXNORM, code: "314076" }] },
+              subject: { reference: "resource:1" },
+              authoredOn: "2026-04-01",
+              note: [{ text: "Dispense 30-day supply." }],
+            },
+          ],
+        },
+        "11369-6": {
+          title: "Immunizations",
+          entries: [
+            {
+              resourceType: "Immunization",
+              status: "completed",
+              vaccineCode: { coding: [{ system: "http://hl7.org/fhir/sid/cvx", code: "208" }] },
+              patient: { reference: "resource:1" },
+              occurrenceDateTime: "2026-01-10",
+              note: [{ text: "Left deltoid; no reaction." }],
+            },
+          ],
+        },
+        "47519-4": {
+          title: "History of Procedures",
+          entries: [
+            {
+              resourceType: "Procedure",
+              status: "completed",
+              code: { coding: [{ system: SCT, code: "773996000" }] },
+              subject: { reference: "resource:1" },
+              performedDateTime: "2025-11-20",
+              note: [{ text: "Uncomplicated transfemoral access." }],
+            },
+          ],
+        },
+        "30954-2": {
+          title: "Diagnostic Results",
+          entries: [
+            {
+              resourceType: "Observation",
+              status: "final",
+              category: [{ coding: [{ system: OBS_CAT, code: "laboratory" }] }],
+              code: { coding: [{ system: LOINC, code: "4548-4" }] },
+              subject: { reference: "resource:1" },
+              effectiveDateTime: "2026-04-01",
+              performer: [{ extension: DAR_UNKNOWN }],
+              valueQuantity: { value: 6.4, unit: "%", system: UCUM, code: "%" },
+              note: [{ text: "Fasting sample confirmed." }],
+            },
+          ],
+        },
+        "46264-8": {
+          title: "Medical Devices",
+          entries: [
+            {
+              resourceType: "DeviceUseStatement",
+              status: "active",
+              subject: { reference: "resource:1" },
+              _timingDateTime: { extension: DAR_UNKNOWN },
+              device: { reference: "resource:95" },
+              note: [{ text: "Interrogated every 6 months." }],
+            },
+          ],
+        },
+        "42348-3": {
+          title: "Advance Directives",
+          entries: [
+            {
+              resourceType: "Consent",
+              status: "active",
+              scope: { coding: [{ system: CONSENT_SCOPE, code: "adr" }] },
+              category: [{ coding: [{ system: CONSENT_CAT, code: "acd" }] }],
+              patient: { reference: "resource:1" },
+              dateTime: "2026-02-01",
+              policy: [{ uri: "https://example.org/policies/gdpr-opt-out" }],
+              provision: {
+                type: "deny",
+                action: [{ coding: [{ system: CONSENT_ACTION, code: "disclose" }] }],
+                purpose: [
+                  { system: ACT_REASON, code: "HRESCH" },
+                  { system: ACT_REASON, code: "HMARKT" },
+                ],
+              },
+            },
+            {
+              resourceType: "Consent",
+              status: "active",
+              scope: { coding: [{ system: CONSENT_SCOPE, code: "adr" }] },
+              category: [{ coding: [{ system: SCT, code: "143021000119109" }] }],
+              patient: { reference: "resource:1" },
+              dateTime: "2026-02-01",
+              policyRule: { coding: [{ system: CONSENT_POLICY_RULE, code: "OPTIN" }] },
+              provision: {
+                type: "permit",
+                purpose: [{ system: ACT_REASON, code: "TREAT" }],
+              },
+            },
+          ],
+        },
+      },
+      extraEntries: [devEntry],
+    });
+
+    const enc = await encodeModel({ bundle });
+    expect(enc.status).toBe(ST.OK);
+    const dec = await decodePayload(enc.bytes);
+    expect(dec.status).toBe(ST.OK);
+
+    // Bit-for-bit idempotence
+    const reEnc = await encodeRaw(dec.bytes);
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(enc.bytes);
+
+    // SUBSETTED tag preserved
+    expect(dec.json.bundle.meta.tag).toEqual([{ system: OBS_VAL, code: "SUBSETTED", display: "subsetted" }]);
+
+    const byType = (rt: string) =>
+      dec.json.bundle.entry.map((e: any) => e.resource).filter((r: any) => r.resourceType === rt);
+
+    // Notes preserved on all 8 clinical resource families (including >512 B note)
+    expect(byType("Condition")[0].note).toEqual([{ text: longNote }]);
+    expect(byType("AllergyIntolerance")[0].note).toEqual([{ text: "Avoid all beta-lactams." }]);
+    expect(byType("MedicationStatement")[0].note).toEqual([{ text: "Take with dinner." }]);
+    expect(byType("MedicationRequest")[0].note).toEqual([{ text: "Dispense 30-day supply." }]);
+    expect(byType("MedicationRequest")[0].intent).toBe("instance-order");
+    expect(byType("Immunization")[0].note).toEqual([{ text: "Left deltoid; no reaction." }]);
+    expect(byType("Procedure")[0].note).toEqual([{ text: "Uncomplicated transfemoral access." }]);
+    expect(byType("Observation")[0].note).toEqual([{ text: "Fasting sample confirmed." }]);
+    expect(byType("DeviceUseStatement")[0].note).toEqual([{ text: "Interrogated every 6 months." }]);
+
+    // Consents with policy.uri + deny + policyRule + permit preserved with canonical HL7 displays
+    const consents = byType("Consent");
+    expect(consents).toHaveLength(2);
+    expect(consents[0].policy).toEqual([{ uri: "https://example.org/policies/gdpr-opt-out" }]);
+    expect(consents[0].policyRule).toBeUndefined();
+    expect(consents[0].provision).toEqual({
+      type: "deny",
+      action: [{ coding: [{ system: CONSENT_ACTION, code: "disclose", display: "Disclose" }] }],
+      purpose: [
+        { system: ACT_REASON, code: "HRESCH", display: "healthcare research" },
+        { system: ACT_REASON, code: "HMARKT", display: "healthcare marketing" },
+      ],
+    });
+    expect(consents[1].policy).toBeUndefined();
+    expect(consents[1].policyRule).toEqual({
+      coding: [{ system: CONSENT_POLICY_RULE, code: "OPTIN", display: "opt-in" }],
+    });
+    expect(consents[1].provision).toEqual({
+      type: "permit",
+      purpose: [{ system: ACT_REASON, code: "TREAT", display: "treatment" }],
+    });
+
+    // Strict fromBundle preserves everything with 0 clinicalUnmapped and identical wire bytes
+    const proj = fromBundle(dec.json.bundle, { strict: true });
+    expect(proj.clinicalUnmapped).toEqual([]);
+    const projEnc = await encodeModel(proj.model);
+    expect(projEnc.status).toBe(ST.OK);
+    expect(projEnc.bytes).toEqual(enc.bytes);
+  });
+
+  test("rejects non-SUBSETTED Bundle.meta.tag, entry meta.tag, Consent violating ppc-1, and note >1024 B or note.authorString", async () => {
+    const OBS_VAL = "http://terminology.hl7.org/CodeSystem/v3-ObservationValue";
+    const badTagBundle: any = makeClosedBundle({});
+    badTagBundle.meta.tag = [{ system: OBS_VAL, code: "OTHER" }];
+    expect((await encodeModel({ bundle: badTagBundle })).status).toBe(ST.MALFORMED);
+
+    const entryTagBundle: any = makeClosedBundle({});
+    entryTagBundle.entry[1].resource.meta.tag = [{ system: OBS_VAL, code: "SUBSETTED", display: "subsetted" }];
+    expect((await encodeModel({ bundle: entryTagBundle })).status).toBe(ST.MALFORMED);
+
+    const ppc1Violation: any = makeClosedBundle({
+      sections: {
+        "42348-3": {
+          title: "Advance Directives",
+          entries: [
+            {
+              resourceType: "Consent",
+              status: "active",
+              scope: { coding: [{ system: CONSENT_SCOPE, code: "adr" }] },
+              category: [{ coding: [{ system: SCT, code: "143021000119109" }] }],
+              patient: { reference: "resource:1" },
+            } as any,
+          ],
+        },
+      },
+    });
+    expect((await encodeModel({ bundle: ppc1Violation })).status).toBe(ST.MALFORMED);
+
+    const noteAuthorBundle: any = makeClosedBundle({
+      sections: {
+        "11450-4": {
+          title: "Problem List",
+          entries: [
+            {
+              resourceType: "Condition",
+              category: [{ coding: [{ system: COND_CAT, code: "problem-list-item" }] }],
+              code: { coding: [{ system: SCT, code: "44054006" }] },
+              subject: { reference: "resource:1" },
+              note: [{ text: "Note", authorString: "Dr. Smith" }],
+            } as any,
+          ],
+        },
+      },
+    });
+    expect((await encodeModel({ bundle: noteAuthorBundle })).status).toBe(ST.MALFORMED);
+
+    const oversizeNoteBundle: any = makeClosedBundle({
+      sections: {
+        "11450-4": {
+          title: "Problem List",
+          entries: [
+            {
+              resourceType: "Condition",
+              category: [{ coding: [{ system: COND_CAT, code: "problem-list-item" }] }],
+              code: { coding: [{ system: SCT, code: "44054006" }] },
+              subject: { reference: "resource:1" },
+              note: [{ text: "X".repeat(1025) }],
+            },
+          ],
+        },
+      },
+    });
+    expect((await encodeModel({ bundle: oversizeNoteBundle })).status).toBe(ST.LIMIT);
+  });
+
+  test("BUDGET_STEPS apply within-resource narrowings cleanly and stamp SUBSETTED only on subsetting steps", async () => {
+    const OBS_VAL = "http://terminology.hl7.org/CodeSystem/v3-ObservationValue";
+    const stepById = (id: string) => {
+      const s = BUDGET_STEPS.find((x) => x.id === id);
+      expect(s).toBeDefined();
+      return s!;
+    };
+
+    const bundle = makeClosedBundle({
+      sections: {
+        "11450-4": {
+          title: "Problem List",
+          entries: [
+            {
+              resourceType: "Condition",
+              clinicalStatus: { coding: [{ system: COND_CLIN, code: "active" }] },
+              category: [{ coding: [{ system: COND_CAT, code: "problem-list-item" }] }],
+              code: {
+                coding: [
+                  { system: "urn:oid:1.2.246.537.6.1", code: "E11", display: "Local code" },
+                  { system: SCT, code: "44054006", display: "Type 2 diabetes mellitus" },
+                ],
+                text: "Type 2 diabetes",
+              },
+              subject: { reference: "resource:1" },
+              note: [{ text: "Well controlled on metformin." }],
+            },
+          ],
+        },
+        "11369-6": {
+          title: "Immunizations",
+          entries: [
+            {
+              resourceType: "Immunization",
+              status: "completed",
+              vaccineCode: { coding: [{ system: "http://hl7.org/fhir/sid/cvx", code: "208" }] },
+              patient: { reference: "resource:1" },
+              occurrenceDateTime: "2024-01-10",
+              lotNumber: "LOT-OLD",
+            },
+            {
+              resourceType: "Immunization",
+              status: "completed",
+              vaccineCode: { coding: [{ system: "http://hl7.org/fhir/sid/cvx", code: "208" }] },
+              patient: { reference: "resource:1" },
+              occurrenceDateTime: "2025-09-15",
+              lotNumber: "LOT-NEW",
+            },
+          ],
+        },
+        "30954-2": {
+          title: "Diagnostic Results",
+          entries: [
+            {
+              resourceType: "Observation",
+              status: "final",
+              category: [{ coding: [{ system: OBS_CAT, code: "laboratory" }] }],
+              code: { coding: [{ system: LOINC, code: "4548-4" }] },
+              subject: { reference: "resource:1" },
+              effectiveDateTime: "2026-03-10T10:15:00Z",
+              performer: [{ extension: DAR_UNKNOWN }],
+              valueQuantity: { value: 6.1, unit: "%", system: UCUM, code: "%" },
+              referenceRange: [
+                {
+                  low: { value: 4.0, unit: "%", system: UCUM, code: "%" },
+                  high: { value: 5.6, unit: "%", system: UCUM, code: "%" },
+                  text: "Normal reference range 4.0-5.6%",
+                },
+              ],
+              note: [{ text: "Lab note" }],
+            },
+            {
+              resourceType: "Observation",
+              status: "final",
+              category: [{ coding: [{ system: OBS_CAT, code: "laboratory" }] }],
+              code: { coding: [{ system: LOINC, code: "4548-4" }] },
+              subject: { reference: "resource:1" },
+              effectiveDateTime: "2023-01-10T08:00:00Z",
+              performer: [{ extension: DAR_UNKNOWN }],
+              valueQuantity: { value: 7.4, unit: "%", system: UCUM, code: "%" },
+            },
+          ],
+        },
+        "42348-3": {
+          title: "Advance Directives",
+          entries: [
+            {
+              resourceType: "Consent",
+              status: "active",
+              scope: { coding: [{ system: CONSENT_SCOPE, code: "adr" }] },
+              category: [{ coding: [{ system: SCT, code: "143021000119109" }] }],
+              patient: { reference: "resource:1" },
+              dateTime: "2026-02-01T12:00:00Z",
+              policy: [{ uri: "https://example.org/policies/adr-1" }],
+            },
+          ],
+        },
+      },
+    });
+
+    const runStep = (id: string, m: any) => {
+      const res = stepById(id).apply(m);
+      expect(res.changed, `step ${id} should change the bundle`).toBe(true);
+      return res.model as any;
+    };
+
+    // Step 2: deduplicate-codings (lossless-semantic, does NOT stamp SUBSETTED)
+    let cur = runStep("deduplicate-codings", { bundle });
+    const cond1 = cur.bundle.entry.find((e: any) => e.resource.resourceType === "Condition").resource;
+    expect(cond1.code.coding).toHaveLength(1);
+    expect(cond1.code.coding[0].system).toBe(SCT);
+    expect(cur.bundle.meta.tag).toBeUndefined();
+
+    // Step 3: drop-coded-concept-text (lossless-semantic, does NOT stamp SUBSETTED)
+    cur = runStep("drop-coded-concept-text", cur);
+    const cond2 = cur.bundle.entry.find((e: any) => e.resource.resourceType === "Condition").resource;
+    expect(cond2.code.text).toBeUndefined();
+    expect(cur.bundle.meta.tag).toBeUndefined();
+
+    // Step 4: drop-reference-range-text (lossless-semantic, keeps low/high)
+    cur = runStep("drop-reference-range-text", cur);
+    const obs1 = cur.bundle.entry.find((e: any) => e.resource.resourceType === "Observation").resource;
+    expect(obs1.referenceRange[0].text).toBeUndefined();
+    expect(obs1.referenceRange[0].low.value).toBe(4.0);
+    expect(cur.bundle.meta.tag).toBeUndefined();
+
+    // Step 5: drop-medication-notes drops .note across ALL clinical resources AND stamps SUBSETTED
+    cur = runStep("drop-medication-notes", cur);
+    expect(cur.bundle.entry.some((e: any) => e.resource.note !== undefined)).toBe(false);
+    expect(cur.bundle.meta.tag).toEqual([{ system: OBS_VAL, code: "SUBSETTED", display: "subsetted" }]);
+
+    // Step 6: drop-reference-range
+    cur = runStep("drop-reference-range", cur);
+    expect(cur.bundle.entry.find((e: any) => e.resource.resourceType === "Observation").resource.referenceRange).toBeUndefined();
+
+    // Step 7: compact-metadata-and-dates truncates obs/consent dates, drops lotNumber & policy.uri (preserving ppc-1 via policyRule fallback)
+    cur = runStep("compact-metadata-and-dates", cur);
+    const obs2 = cur.bundle.entry.find((e: any) => e.resource.resourceType === "Observation").resource;
+    expect(obs2.effectiveDateTime).toBe("2026-03-10");
+    const consent = cur.bundle.entry.find((e: any) => e.resource.resourceType === "Consent").resource;
+    expect(consent.dateTime).toBe("2026-02-01");
+    expect(consent.policy).toBeUndefined();
+    expect(consent.policyRule).toBeDefined();
+    expect(cur.bundle.entry.filter((e: any) => e.resource.resourceType === "Immunization").every((e: any) => e.resource.lotNumber === undefined)).toBe(true);
+
+    // Step 8: keep-latest-per-vaccine keeps only 2025-09-15 dose
+    cur = runStep("keep-latest-per-vaccine", cur);
+    const imms = cur.bundle.entry.filter((e: any) => e.resource.resourceType === "Immunization").map((e: any) => e.resource);
+    expect(imms).toHaveLength(1);
+    expect(imms[0].occurrenceDateTime).toBe("2025-09-15");
+
+    // Step 9: keep-recent-labs-12m drops the 2023 lab
+    cur = runStep("keep-recent-labs-12m", cur);
+    const labs = cur.bundle.entry.filter((e: any) => e.resource.resourceType === "Observation").map((e: any) => e.resource);
+    expect(labs).toHaveLength(1);
+    expect(labs[0].effectiveDateTime).toBe("2026-03-10");
+
+    // Final narrowed bundle encodes and round-trips cleanly through WASM
+    const enc = await encodeModel(cur);
+    expect(enc.status).toBe(ST.OK);
+    const dec = await decodePayload(enc.bytes);
+    expect(dec.status).toBe(ST.OK);
+    const reEnc = await encodeRaw(dec.bytes);
+    expect(reEnc.status).toBe(ST.OK);
+    expect(reEnc.bytes).toEqual(enc.bytes);
   });
 });
 

@@ -4,6 +4,7 @@
 import type { BudgetStep } from "../../src/budget.ts";
 import type {
   CodeableConcept,
+  Coding,
   CompositionSection,
   ConditionClinicalStatus,
   IpsFullModel,
@@ -13,15 +14,72 @@ import type {
   Shc2IpsBundleEntry,
   Shc2IpsComposition,
   Shc2IpsCondition,
+  Shc2IpsConsent,
+  Shc2IpsImmunization,
   Shc2IpsMedicationRequest,
   Shc2IpsMedicationStatement,
+  Shc2IpsObservation,
   Shc2IpsResource,
 } from "./model.d.ts";
 
+const SHC2_IPS_BUNDLE_PROFILE = "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-bundle";
 const LOINC_SYSTEM = "http://loinc.org";
+const SNOMED_SYSTEM = "http://snomed.info/sct";
+const ATC_SYSTEM = "http://www.whocc.no/atc";
+const RXNORM_SYSTEM = "http://www.nlm.nih.gov/research/umls/rxnorm";
+const CVX_SYSTEM = "http://hl7.org/fhir/sid/cvx";
+const UCUM_SYSTEM = "http://unitsofmeasure.org";
+const ICD10CM_SYSTEM = "http://hl7.org/fhir/sid/icd-10-cm";
+const EDQM_SYSTEM = "http://standardterms.edqm.eu";
+const HCPCS_SYSTEM = "http://www.cms.gov/Medicare/Coding/HCPCSReleaseCodeSets";
+const IPS_ABSENT_SYSTEM = "http://hl7.org/fhir/uv/ips/CodeSystem/absent-unknown-uv-ips";
+const V3_INTERP_SYSTEM = "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation";
+const V3_ACT_CODE_SYSTEM = "http://terminology.hl7.org/CodeSystem/v3-ActCode";
+const CONSENT_CAT_SYSTEM = "http://terminology.hl7.org/CodeSystem/consentcategorycodes";
+const CONSENT_ACTION_SYSTEM = "http://terminology.hl7.org/CodeSystem/consentaction";
+const OBS_CAT_SYSTEM = "http://terminology.hl7.org/CodeSystem/observation-category";
+const OBS_VAL_SYSTEM = "http://terminology.hl7.org/CodeSystem/v3-ObservationValue";
 const LIST_EMPTY_SYSTEM = "http://terminology.hl7.org/CodeSystem/list-empty-reason";
+const DEFAULT_AD_POLICY_TEXT = "Advance directive on file";
 const UUID_V5_RE =
   /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const CANONICAL_PRIORITY_CLINICAL: readonly string[] = [
+  SNOMED_SYSTEM,
+  LOINC_SYSTEM,
+  ATC_SYSTEM,
+  RXNORM_SYSTEM,
+  CVX_SYSTEM,
+  UCUM_SYSTEM,
+  V3_INTERP_SYSTEM,
+];
+
+const CANONICAL_PRIORITY_OBS_CODE: readonly string[] = [
+  LOINC_SYSTEM,
+  SNOMED_SYSTEM,
+  ATC_SYSTEM,
+  RXNORM_SYSTEM,
+  CVX_SYSTEM,
+  UCUM_SYSTEM,
+  V3_INTERP_SYSTEM,
+];
+
+const CANONICAL_INTERNATIONAL_SYSTEMS: ReadonlySet<string> = new Set([
+  SNOMED_SYSTEM,
+  LOINC_SYSTEM,
+  RXNORM_SYSTEM,
+  ICD10CM_SYSTEM,
+  ATC_SYSTEM,
+  EDQM_SYSTEM,
+  UCUM_SYSTEM,
+  CVX_SYSTEM,
+  HCPCS_SYSTEM,
+  IPS_ABSENT_SYSTEM,
+  V3_INTERP_SYSTEM,
+  V3_ACT_CODE_SYSTEM,
+  CONSENT_CAT_SYSTEM,
+  CONSENT_ACTION_SYSTEM,
+]);
 
 const ACTIVE_PROBLEM_STATUSES: ReadonlySet<ConditionClinicalStatus> = new Set([
   "active",
@@ -62,6 +120,22 @@ function clearDerivedUuidV5Identifier(bundle: Shc2IpsBundle): void {
   }
 }
 
+function stampSubsettedTag(bundle: Shc2IpsBundle): void {
+  const tag = {
+    system: OBS_VAL_SYSTEM as "http://terminology.hl7.org/CodeSystem/v3-ObservationValue",
+    code: "SUBSETTED" as const,
+    display: "subsetted" as const,
+  };
+  if (!bundle.meta) {
+    bundle.meta = {
+      profile: [SHC2_IPS_BUNDLE_PROFILE],
+      tag: [tag],
+    };
+  } else {
+    bundle.meta.tag = [tag];
+  }
+}
+
 function resolveEntryIndex(entries: Shc2IpsBundleEntry[], ref: string): number {
   for (let i = 0; i < entries.length; i++) {
     if (entries[i]!.fullUrl === ref) return i;
@@ -93,6 +167,81 @@ function findSection(comp: Shc2IpsComposition, loincCode: string): CompositionSe
   );
 }
 
+interface TaggedConcept {
+  cc: CodeableConcept;
+  isObsCode?: boolean;
+}
+
+function collectResourceConcepts(res: Shc2IpsResource): TaggedConcept[] {
+  const out: TaggedConcept[] = [];
+  switch (res.resourceType) {
+    case "Condition":
+      out.push({ cc: res.code });
+      if (res.severity) out.push({ cc: res.severity });
+      break;
+    case "AllergyIntolerance":
+      out.push({ cc: res.code });
+      for (const rx of res.reaction ?? []) {
+        for (const m of rx.manifestation ?? []) out.push({ cc: m });
+      }
+      break;
+    case "MedicationStatement":
+      if (res.medicationCodeableConcept) out.push({ cc: res.medicationCodeableConcept });
+      for (const d of res.dosage ?? []) {
+        if (d.route) out.push({ cc: d.route });
+      }
+      break;
+    case "MedicationRequest":
+      if (res.medicationCodeableConcept) out.push({ cc: res.medicationCodeableConcept });
+      for (const d of res.dosageInstruction ?? []) {
+        if (d.route) out.push({ cc: d.route });
+      }
+      break;
+    case "Medication":
+      out.push({ cc: res.code });
+      if (res.form) out.push({ cc: res.form });
+      break;
+    case "Immunization":
+      out.push({ cc: res.vaccineCode });
+      break;
+    case "Procedure":
+      out.push({ cc: res.code });
+      break;
+    case "Observation":
+      out.push({ cc: res.code, isObsCode: true });
+      if (res.valueCodeableConcept) out.push({ cc: res.valueCodeableConcept });
+      for (const interp of res.interpretation ?? []) out.push({ cc: interp });
+      for (const comp of res.component ?? []) {
+        out.push({ cc: comp.code, isObsCode: true });
+        if (comp.valueCodeableConcept) out.push({ cc: comp.valueCodeableConcept });
+        for (const interp of comp.interpretation ?? []) out.push({ cc: interp });
+      }
+      break;
+    case "Device":
+      out.push({ cc: res.type });
+      break;
+    case "Consent":
+      for (const c of res.category ?? []) out.push({ cc: c });
+      if (res.policyRule) out.push({ cc: res.policyRule });
+      for (const act of res.provision?.action ?? []) out.push({ cc: act });
+      break;
+    case "Flag":
+      out.push({ cc: res.code });
+      break;
+    default:
+      break;
+  }
+  return out;
+}
+
+function collectAllConcepts(bundle: Shc2IpsBundle): TaggedConcept[] {
+  const concepts: TaggedConcept[] = [];
+  for (const e of bundle.entry) {
+    concepts.push(...collectResourceConcepts(e.resource));
+  }
+  return concepts;
+}
+
 function stripDuplicateConceptText(cc: CodeableConcept | undefined): boolean {
   if (!cc || typeof cc.text !== "string" || !Array.isArray(cc.coding) || cc.coding.length === 0) {
     return false;
@@ -106,73 +255,58 @@ function stripDuplicateConceptText(cc: CodeableConcept | undefined): boolean {
   return true;
 }
 
-function collectResourceConcepts(res: Shc2IpsResource): CodeableConcept[] {
-  const out: CodeableConcept[] = [];
-  switch (res.resourceType) {
-    case "Condition":
-      out.push(res.code);
-      if (res.severity) out.push(res.severity);
-      break;
-    case "AllergyIntolerance":
-      out.push(res.code);
-      for (const rx of res.reaction ?? []) {
-        for (const m of rx.manifestation ?? []) out.push(m);
-      }
-      break;
-    case "MedicationStatement":
-      if (res.medicationCodeableConcept) out.push(res.medicationCodeableConcept);
-      for (const d of res.dosage ?? []) {
-        if (d.route) out.push(d.route);
-      }
-      break;
-    case "MedicationRequest":
-      if (res.medicationCodeableConcept) out.push(res.medicationCodeableConcept);
-      for (const d of res.dosageInstruction ?? []) {
-        if (d.route) out.push(d.route);
-      }
-      break;
-    case "Medication":
-      out.push(res.code);
-      if (res.form) out.push(res.form);
-      break;
-    case "Immunization":
-      out.push(res.vaccineCode);
-      break;
-    case "Procedure":
-      out.push(res.code);
-      break;
-    case "Observation":
-      out.push(res.code);
-      if (res.valueCodeableConcept) out.push(res.valueCodeableConcept);
-      for (const interp of res.interpretation ?? []) out.push(interp);
-      for (const comp of res.component ?? []) {
-        out.push(comp.code);
-        if (comp.valueCodeableConcept) out.push(comp.valueCodeableConcept);
-        for (const interp of comp.interpretation ?? []) out.push(interp);
-      }
-      break;
-    case "Device":
-      out.push(res.type);
-      break;
-    case "Consent":
-      for (const c of res.category ?? []) out.push(c);
-      if (res.policyRule) out.push(res.policyRule);
-      break;
-    case "Flag":
-      out.push(res.code);
-      break;
-    default:
-      break;
+function pickCanonicalCoding(codings: Coding[], isObsCode: boolean): Coding {
+  const priority = isObsCode ? CANONICAL_PRIORITY_OBS_CODE : CANONICAL_PRIORITY_CLINICAL;
+  for (const sys of priority) {
+    const match = codings.find((c) => c.system === sys && typeof c.code === "string" && c.code.length > 0);
+    if (match) return match;
   }
-  return out;
+  return codings[0]!;
 }
 
-function collectAllConcepts(bundle: Shc2IpsBundle): CodeableConcept[] {
-  const concepts: CodeableConcept[] = [];
-  for (const e of bundle.entry) {
-    concepts.push(...collectResourceConcepts(e.resource));
+function hasCanonicalInternationalCoding(cc: CodeableConcept): boolean {
+  if (!Array.isArray(cc.coding) || cc.coding.length === 0) return false;
+  return cc.coding.some(
+    (c) =>
+      typeof c.system === "string" &&
+      CANONICAL_INTERNATIONAL_SYSTEMS.has(c.system) &&
+      typeof c.code === "string" &&
+      c.code.length > 0,
+  );
+}
+
+function truncateDateTimeToDay(s: string | undefined): string | undefined {
+  if (typeof s !== "string") return undefined;
+  const m = /^(\d{4}-\d{2}-\d{2})T.+$/.exec(s);
+  return m ? m[1] : undefined;
+}
+
+function parseSortableDate(s: string): number {
+  const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?/.exec(s);
+  if (!m) return -Infinity;
+  const y = Number(m[1]);
+  const mo = m[2] ? Number(m[2]) : 1;
+  const d = m[3] ? Number(m[3]) : 1;
+  return Date.UTC(y, mo - 1, d);
+}
+
+function vaccineGroupKey(cc: CodeableConcept): string {
+  const codings = cc.coding ?? [];
+  if (codings.length > 0) {
+    const best = pickCanonicalCoding(codings, false);
+    if (best.system && best.code) return `${best.system}|${best.code}`;
+    if (best.code) return `|${best.code}`;
+    if (best.display) return `disp:${normalizeText(best.display)}`;
   }
-  return concepts;
+  return `text:${normalizeText(cc.text ?? "")}`;
+}
+
+function isLaboratoryObservation(obs: Shc2IpsObservation): boolean {
+  return (
+    obs.category?.some((cat) =>
+      cat.coding?.some((c) => (!c.system || c.system === OBS_CAT_SYSTEM) && c.code === "laboratory"),
+    ) ?? false
+  );
 }
 
 function setEmptyMandatorySection(section: CompositionSection, kindPlural: string): void {
@@ -203,7 +337,7 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
       }
 
       let droppedTexts = 0;
-      for (const cc of collectAllConcepts(bundle)) {
+      for (const { cc } of collectAllConcepts(bundle)) {
         if (stripDuplicateConceptText(cc)) {
           droppedTexts++;
         }
@@ -211,17 +345,30 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
 
       let droppedNotes = 0;
       for (const entry of bundle.entry) {
-        if (entry.resource.resourceType !== "MedicationStatement") continue;
-        const med = entry.resource as Shc2IpsMedicationStatement;
-        const noteText = med.note?.[0]?.text;
-        const dosageText = med.dosage?.[0]?.text;
-        if (
-          typeof noteText === "string" &&
-          typeof dosageText === "string" &&
-          normalizeText(noteText) === normalizeText(dosageText)
-        ) {
-          delete med.note;
-          droppedNotes++;
+        if (entry.resource.resourceType === "MedicationStatement") {
+          const med = entry.resource as Shc2IpsMedicationStatement;
+          const noteText = med.note?.[0]?.text;
+          const dosageText = med.dosage?.[0]?.text;
+          if (
+            typeof noteText === "string" &&
+            typeof dosageText === "string" &&
+            normalizeText(noteText) === normalizeText(dosageText)
+          ) {
+            delete med.note;
+            droppedNotes++;
+          }
+        } else if (entry.resource.resourceType === "MedicationRequest") {
+          const med = entry.resource as Shc2IpsMedicationRequest;
+          const noteText = med.note?.[0]?.text;
+          const dosageText = med.dosageInstruction?.[0]?.text;
+          if (
+            typeof noteText === "string" &&
+            typeof dosageText === "string" &&
+            normalizeText(noteText) === normalizeText(dosageText)
+          ) {
+            delete med.note;
+            droppedNotes++;
+          }
         }
       }
 
@@ -242,10 +389,119 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
     },
   },
   {
-    id: "drop-medication-notes",
-    label: "Drop medication notes",
+    id: "deduplicate-codings",
+    label: "Deduplicate multi-system codings",
     description:
-      "Remove optional free-text MedicationStatement.note entries while keeping medication codes, doses, routes, and dosing instructions.",
+      "When a CodeableConcept carries multiple codings, retain one canonical international coding (SNOMED CT, LOINC, ATC, RxNorm, CVX, UCUM, or HL7 interpretation) and drop redundant local/secondary translations.",
+    lossKind: "lossless-semantic",
+    clinicalRisk: "none",
+    setsSubsetted: false,
+    apply(model) {
+      const next = cloneModel(model);
+      const bundle = getBundle(next);
+      if (!bundle) {
+        return { model: next, changed: false, receipt: "Link-only IPS card has no multi-coding concepts" };
+      }
+
+      let conceptsTrimmed = 0;
+      let codingsDropped = 0;
+      for (const { cc, isObsCode } of collectAllConcepts(bundle)) {
+        if (Array.isArray(cc.coding) && cc.coding.length > 1) {
+          const best = pickCanonicalCoding(cc.coding, Boolean(isObsCode));
+          codingsDropped += cc.coding.length - 1;
+          cc.coding = [best];
+          conceptsTrimmed++;
+        }
+      }
+
+      if (codingsDropped === 0) {
+        return { model: next, changed: false, receipt: "No multi-coding concepts to deduplicate" };
+      }
+      clearDerivedUuidV5Identifier(bundle);
+      return {
+        model: next,
+        changed: true,
+        receipt: `Deduplicated ${codingsDropped} redundant coding(s) across ${conceptsTrimmed} concept(s)`,
+      };
+    },
+  },
+  {
+    id: "drop-coded-concept-text",
+    label: "Drop redundant coded concept text",
+    description:
+      "Remove CodeableConcept.text whenever a canonical international code is present (ips-full hydrates official English displays from its embedded 732k-concept TermPack).",
+    lossKind: "lossless-semantic",
+    clinicalRisk: "none",
+    setsSubsetted: false,
+    apply(model) {
+      const next = cloneModel(model);
+      const bundle = getBundle(next);
+      if (!bundle) {
+        return { model: next, changed: false, receipt: "Link-only IPS card has no coded concept text" };
+      }
+
+      let dropped = 0;
+      for (const { cc } of collectAllConcepts(bundle)) {
+        if (typeof cc.text === "string" && hasCanonicalInternationalCoding(cc)) {
+          delete cc.text;
+          dropped++;
+        }
+      }
+
+      if (dropped === 0) {
+        return { model: next, changed: false, receipt: "No coded CodeableConcept.text fields present" };
+      }
+      clearDerivedUuidV5Identifier(bundle);
+      return {
+        model: next,
+        changed: true,
+        receipt: `Removed ${dropped} CodeableConcept.text field(s) covered by canonical international codes`,
+      };
+    },
+  },
+  {
+    id: "drop-reference-range-text",
+    label: "Drop reference-range prose text",
+    description:
+      "Remove prose Observation.referenceRange[].text when structured numeric low or high bounds are already present.",
+    lossKind: "lossless-semantic",
+    clinicalRisk: "none",
+    setsSubsetted: false,
+    apply(model) {
+      const next = cloneModel(model);
+      const bundle = getBundle(next);
+      if (!bundle) {
+        return { model: next, changed: false, receipt: "No structured reference range prose text present" };
+      }
+
+      let dropped = 0;
+      for (const entry of bundle.entry) {
+        if (entry.resource.resourceType !== "Observation") continue;
+        const obs = entry.resource as Shc2IpsObservation;
+        for (const rr of obs.referenceRange ?? []) {
+          if (rr.text !== undefined && (rr.low !== undefined || rr.high !== undefined)) {
+            delete rr.text;
+            dropped++;
+          }
+        }
+      }
+
+      if (dropped === 0) {
+        return { model: next, changed: false, receipt: "No redundant referenceRange.text fields present" };
+      }
+      clearDerivedUuidV5Identifier(bundle);
+      return {
+        model: next,
+        changed: true,
+        receipt: `Removed ${dropped} referenceRange prose text field(s) with structured low/high bounds`,
+      };
+    },
+  },
+  {
+    id: "drop-medication-notes",
+    label: "Drop free-text clinical notes",
+    description:
+      "Remove optional free-text .note entries across clinical resources (medications, problems, allergies, immunizations, procedures, devices, observations) while keeping all structured codes, doses, and values.",
     lossKind: "omission-only",
     clinicalRisk: "low",
     setsSubsetted: true,
@@ -253,23 +509,272 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
       const next = cloneModel(model);
       const bundle = getBundle(next);
       if (!bundle) {
-        return { model: next, changed: false, receipt: "No medication notes present" };
+        return { model: next, changed: false, receipt: "No free-text clinical notes present" };
       }
       let dropped = 0;
       for (const entry of bundle.entry) {
-        if (entry.resource.resourceType === "MedicationStatement" && entry.resource.note !== undefined) {
-          delete entry.resource.note;
-          dropped++;
+        const res = entry.resource;
+        switch (res.resourceType) {
+          case "Condition":
+          case "AllergyIntolerance":
+          case "MedicationStatement":
+          case "MedicationRequest":
+          case "Immunization":
+          case "Procedure":
+          case "DeviceUseStatement":
+          case "Observation":
+            if (res.note !== undefined) {
+              delete res.note;
+              dropped++;
+            }
+            break;
+          default:
+            break;
         }
       }
       if (dropped === 0) {
-        return { model: next, changed: false, receipt: "No medication notes present" };
+        return { model: next, changed: false, receipt: "No free-text clinical notes present" };
       }
+      stampSubsettedTag(bundle);
       clearDerivedUuidV5Identifier(bundle);
       return {
         model: next,
         changed: true,
-        receipt: `Dropped ${dropped} medication note(s)`,
+        receipt: `Dropped ${dropped} free-text clinical note(s)`,
+      };
+    },
+  },
+  {
+    id: "drop-reference-range",
+    label: "Drop lab reference ranges",
+    description:
+      "Remove Observation.referenceRange bounds while preserving exact numeric result values, UCUM units, and H/N/L interpretation flags.",
+    lossKind: "omission-only",
+    clinicalRisk: "low",
+    setsSubsetted: true,
+    apply(model) {
+      const next = cloneModel(model);
+      const bundle = getBundle(next);
+      if (!bundle) {
+        return { model: next, changed: false, receipt: "No Observation reference ranges present" };
+      }
+      let dropped = 0;
+      for (const entry of bundle.entry) {
+        if (entry.resource.resourceType !== "Observation") continue;
+        const obs = entry.resource as Shc2IpsObservation;
+        if (obs.referenceRange !== undefined) {
+          delete obs.referenceRange;
+          dropped++;
+        }
+      }
+      if (dropped === 0) {
+        return { model: next, changed: false, receipt: "No Observation reference ranges present" };
+      }
+      stampSubsettedTag(bundle);
+      clearDerivedUuidV5Identifier(bundle);
+      return {
+        model: next,
+        changed: true,
+        receipt: `Dropped referenceRange on ${dropped} observation(s)`,
+      };
+    },
+  },
+  {
+    id: "compact-metadata-and-dates",
+    label: "Compact dates, lot numbers & policy URIs",
+    description:
+      "Truncate Observation.effectiveDateTime and Consent.dateTime to calendar day (YYYY-MM-DD), drop Immunization.lotNumber, and fold Consent.policy URIs (preserving FHIR R4 ppc-1 via policyRule).",
+    lossKind: "coarsening",
+    clinicalRisk: "low",
+    setsSubsetted: true,
+    apply(model) {
+      const next = cloneModel(model);
+      const bundle = getBundle(next);
+      if (!bundle) {
+        return { model: next, changed: false, receipt: "Link-only IPS card has no metadata or timestamps to compact" };
+      }
+      let datesTrimmed = 0;
+      let lotsDropped = 0;
+      let policiesFolded = 0;
+
+      for (const entry of bundle.entry) {
+        const res = entry.resource;
+        if (res.resourceType === "Observation") {
+          const day = truncateDateTimeToDay(res.effectiveDateTime);
+          if (day) {
+            res.effectiveDateTime = day;
+            datesTrimmed++;
+          }
+        } else if (res.resourceType === "Immunization") {
+          const imm = res as Shc2IpsImmunization;
+          if (imm.lotNumber !== undefined) {
+            delete imm.lotNumber;
+            lotsDropped++;
+          }
+        } else if (res.resourceType === "Consent") {
+          const cons = res as Shc2IpsConsent;
+          const day = truncateDateTimeToDay(cons.dateTime);
+          if (day) {
+            cons.dateTime = day;
+            datesTrimmed++;
+          }
+          if (cons.policy !== undefined) {
+            delete cons.policy;
+            if (!cons.policyRule) {
+              cons.policyRule = { text: DEFAULT_AD_POLICY_TEXT };
+            }
+            policiesFolded++;
+          }
+        }
+      }
+
+      const total = datesTrimmed + lotsDropped + policiesFolded;
+      if (total === 0) {
+        return { model: next, changed: false, receipt: "No timestamps, lot numbers, or policy URIs to compact" };
+      }
+      stampSubsettedTag(bundle);
+      clearDerivedUuidV5Identifier(bundle);
+      return {
+        model: next,
+        changed: true,
+        receipt: `Compacted ${datesTrimmed} date(s), dropped ${lotsDropped} lot number(s), and folded ${policiesFolded} Consent policy URI(s)`,
+      };
+    },
+  },
+  {
+    id: "keep-latest-per-vaccine",
+    label: "Keep latest dose per vaccine",
+    description:
+      "Retain only the most recent dose for each distinct vaccine code, preserving full vaccine breadth while dropping earlier booster/series duplicates.",
+    lossKind: "omission-only",
+    clinicalRisk: "low",
+    setsSubsetted: true,
+    apply(model) {
+      const next = cloneModel(model);
+      const bundle = getBundle(next);
+      if (!bundle) {
+        return { model: next, changed: false, receipt: "No duplicate vaccine series doses present" };
+      }
+      const comp = findComposition(bundle);
+      const sec = comp ? findSection(comp, "11369-6") : undefined;
+      if (!sec || !sec.entry || sec.entry.length <= 1) {
+        return { model: next, changed: false, receipt: "No duplicate vaccine series doses present" };
+      }
+
+      // Determine latest dose per vaccine key
+      const bestByKey = new Map<string, { secPos: number; ts: number }>();
+      const resolved = sec.entry.map((ref, secPos) => {
+        const idx = resolveEntryIndex(bundle.entry, ref.reference);
+        const res = idx >= 0 ? bundle.entry[idx]!.resource : undefined;
+        if (!res || res.resourceType !== "Immunization") {
+          return { ref, idx, key: null as string | null, ts: -Infinity };
+        }
+        const key = vaccineGroupKey(res.vaccineCode);
+        const ts = parseSortableDate(res.occurrenceDateTime);
+        const cur = bestByKey.get(key);
+        if (!cur || ts > cur.ts || (ts === cur.ts && secPos > cur.secPos)) {
+          bestByKey.set(key, { secPos, ts });
+        }
+        return { ref, idx, key, ts };
+      });
+
+      const dropEntryIndices = new Set<number>();
+      const keptRefs = [];
+      for (let secPos = 0; secPos < resolved.length; secPos++) {
+        const item = resolved[secPos]!;
+        if (item.key === null || bestByKey.get(item.key)!.secPos === secPos) {
+          keptRefs.push(item.ref);
+        } else if (item.idx >= 0) {
+          dropEntryIndices.add(item.idx);
+        }
+      }
+
+      const dropped = dropEntryIndices.size;
+      if (dropped === 0) {
+        return { model: next, changed: false, receipt: "All immunizations are already distinct latest doses" };
+      }
+
+      sec.entry = keptRefs;
+      bundle.entry = bundle.entry.filter((_, i) => !dropEntryIndices.has(i));
+      stampSubsettedTag(bundle);
+      clearDerivedUuidV5Identifier(bundle);
+      return {
+        model: next,
+        changed: true,
+        receipt: `Kept ${keptRefs.length} latest vaccine dose(s), dropped ${dropped} earlier repeat dose(s)`,
+      };
+    },
+  },
+  {
+    id: "keep-recent-labs-12m",
+    label: "Keep labs within 12 months",
+    description:
+      "Retain laboratory observations within 12 months of the latest lab date while preserving all imaging/radiology observations.",
+    lossKind: "omission-only",
+    clinicalRisk: "moderate",
+    setsSubsetted: true,
+    apply(model) {
+      const next = cloneModel(model);
+      const bundle = getBundle(next);
+      if (!bundle) {
+        return { model: next, changed: false, receipt: "No older laboratory results (>12 months) present" };
+      }
+      const comp = findComposition(bundle);
+      const sec = comp ? findSection(comp, "30954-2") : undefined;
+      if (!sec || !sec.entry || sec.entry.length <= 1) {
+        return { model: next, changed: false, receipt: "No older laboratory results (>12 months) present" };
+      }
+
+      let latestLabTs = -Infinity;
+      for (const ref of sec.entry) {
+        const idx = resolveEntryIndex(bundle.entry, ref.reference);
+        const res = idx >= 0 ? bundle.entry[idx]!.resource : undefined;
+        if (res && res.resourceType === "Observation" && isLaboratoryObservation(res)) {
+          const ts = parseSortableDate(res.effectiveDateTime);
+          if (ts > latestLabTs) latestLabTs = ts;
+        }
+      }
+      if (!Number.isFinite(latestLabTs)) {
+        return { model: next, changed: false, receipt: "No dated laboratory observations present" };
+      }
+
+      const latestDate = new Date(latestLabTs);
+      const cutoffTs = Date.UTC(
+        latestDate.getUTCFullYear() - 1,
+        latestDate.getUTCMonth(),
+        latestDate.getUTCDate(),
+      );
+
+      const dropEntryIndices = new Set<number>();
+      const keptRefs = [];
+      for (const ref of sec.entry) {
+        const idx = resolveEntryIndex(bundle.entry, ref.reference);
+        const res = idx >= 0 ? bundle.entry[idx]!.resource : undefined;
+        if (!res || res.resourceType !== "Observation" || !isLaboratoryObservation(res)) {
+          keptRefs.push(ref);
+          continue;
+        }
+        const ts = parseSortableDate(res.effectiveDateTime);
+        if (!Number.isFinite(ts) || ts >= cutoffTs) {
+          keptRefs.push(ref);
+        } else {
+          dropEntryIndices.add(idx);
+        }
+      }
+
+      const dropped = dropEntryIndices.size;
+      if (dropped === 0) {
+        return { model: next, changed: false, receipt: "All laboratory results are already within 12 months" };
+      }
+
+      sec.entry = keptRefs;
+      bundle.entry = bundle.entry.filter((_, i) => !dropEntryIndices.has(i));
+      stampSubsettedTag(bundle);
+      clearDerivedUuidV5Identifier(bundle);
+      return {
+        model: next,
+        changed: true,
+        receipt: `Dropped ${dropped} laboratory result(s) older than 12 months (${keptRefs.length} recent/non-lab retained)`,
       };
     },
   },
@@ -325,6 +830,7 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
         sec.entry = keptRefs;
       }
       bundle.entry = bundle.entry.filter((_, i) => !dropEntryIndices.has(i));
+      stampSubsettedTag(bundle);
       clearDerivedUuidV5Identifier(bundle);
 
       return {
@@ -399,6 +905,7 @@ export const BUDGET_STEPS: readonly BudgetStep<IpsFullModel>[] = [
         sec.entry = keptRefs;
       }
       bundle.entry = bundle.entry.filter((_, i) => !dropEntryIndices.has(i));
+      stampSubsettedTag(bundle);
       clearDerivedUuidV5Identifier(bundle);
 
       return {

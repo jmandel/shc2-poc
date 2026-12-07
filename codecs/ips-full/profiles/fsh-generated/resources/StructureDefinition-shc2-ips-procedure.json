@@ -229,7 +229,27 @@
       {
         "id": "Procedure.note",
         "path": "Procedure.note",
+        "max": "1"
+      },
+      {
+        "id": "Procedure.note.extension",
+        "path": "Procedure.note.extension",
         "max": "0"
+      },
+      {
+        "id": "Procedure.note.author[x]",
+        "path": "Procedure.note.author[x]",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.note.time",
+        "path": "Procedure.note.time",
+        "max": "0"
+      },
+      {
+        "id": "Procedure.note.text",
+        "path": "Procedure.note.text",
+        "maxLength": 1024
       },
       {
         "id": "Procedure.focalDevice",

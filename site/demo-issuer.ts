@@ -27,6 +27,9 @@ import { encodeCodec, hex, sha256 } from "../src/host.ts";
 import { b64uEncode, encryptShlJwe } from "../src/shl.ts";
 import { bytesToDigits, qrVersionForBytes, toLinkText } from "../src/transport.ts";
 import { prepareBundle } from "../codecs/fhir-generic/prepare.ts";
+import { IPS_FROM_BUNDLE } from "../codecs/ips-full/from-bundle.ts";
+import { BUDGET_STEPS as IPS_FULL_STEPS } from "../codecs/ips-full/budget.ts";
+import { fitToBudget } from "../src/budget.ts";
 import { buildFullLongitudinalIpsBundle } from "./demo-ips-full-bundle.ts";
 import { measureExtensions, type MeasuredExtensionCodec } from "./extensions.ts";
 
@@ -254,6 +257,93 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         codecName: "ips-full",
         cardBytes: cardBytes.length,
         qrL: qrVersionForBytes(cardBytes.length, { ecLevel: "L" }),
+        viewerHash: toLinkText(cardBytes, "#"),
+        cardBody: digits,
+        isLinkForm: false,
+        shlPath,
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 1b. Summary with bound linked record — Real-world EU/UV IPS Stress Test (Mikko Virtanen, Bundle/4)
+    //     Offline Option-B summary (all 115 closed entries, 0 clinical entries dropped, all 5 Consents
+    //     incl. deny provisions) → 100% verbatim 786 KB (987 KB pretty) original Bundle/4 w/ JPEG photo & notes
+    // -------------------------------------------------------------------------
+    {
+      const shlKey = await detBytes("shl-key:ips-mikko-eu-full", 32);
+      const shlPath = "demo-shl/ips-mikko-eu-full.jwe";
+      const shlUrl = `${DEMO_ISSUER_URL}/${shlPath}`;
+      const mikkoRawText = readFileSync(join(repo, "site/demo-ips-mikko-bundle.json"), "utf8");
+      const mikkoRawBundle = JSON.parse(mikkoRawText);
+      const mikkoResources = Array.isArray(mikkoRawBundle.entry) ? mikkoRawBundle.entry.length : 0;
+      const mikkoKb = Math.round(utf8.encode(mikkoRawText).length / 1024);
+
+      const projected = IPS_FROM_BUNDLE.fromBundle(mikkoRawBundle);
+      const encodeIpsCard = async (m: typeof projected.model): Promise<Uint8Array> => {
+        try {
+          const payload = (await encodeCodec(ipsFullMod, m)).bytes;
+          const body = packInnerBody({ codec: { sha256: ipsFull.sha256Bytes }, input: payload });
+          return new Uint8Array(body.length + 2);
+        } catch {
+          // Exceeds 4,096 B single-card WASM limit before within-resource narrowing
+          return new Uint8Array(4097);
+        }
+      };
+      const budgeted = await fitToBudget(projected.model, IPS_FULL_STEPS, encodeIpsCard, {
+        targetQrVersion: 25,
+        ecLevel: "L",
+        reserveShlinkBytes: 110,
+      });
+      const mikkoLabel = "Full Verbatim EU/UV IPS · Portrait Photo, All 11 Notes, 8x Translations & Ref Ranges";
+      const baseModel = structuredClone(budgeted.model);
+      baseModel.shlink = {
+        url: shlUrl,
+        key: b64uEncode(shlKey),
+        flag: "U",
+        exp: 1924905600,
+        label: mikkoLabel,
+      };
+      const encPayload = (await encodeCodec(ipsFullMod, baseModel)).bytes;
+      const innerBody = packInnerBody({ codec: { sha256: ipsFull.sha256Bytes }, input: encPayload });
+
+      // Remote linked record: 100% verbatim original Bundle/4 via fhir-generic (Zstd-19)
+      const encRemote = (await encodeCodec(fhirGenericMod, { bundle: mikkoRawBundle })).bytes;
+      const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
+      const signedRemote = await signCardInline({
+        card: remoteInner,
+        keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
+        privateKey: kp.privateKey,
+        previewInnerBody: innerBody,
+      });
+      const jwe = await encryptShlJwe(signedRemote, shlKey, "application/shc2");
+      files.push({ path: shlPath, content: jwe });
+      shlTargets.push({
+        id: "ips-mikko-eu-full",
+        title: `Full Verbatim EU/UV IPS — Mikko Virtanen (${mikkoResources} resources, ${mikkoKb} KB FHIR)`,
+        subtitle: "AES-256-GCM encrypted ML-DSA-65 signed card (application/shc2, fhir-generic Zstd-19) · 100% verbatim original Bundle/4 including 195 KB portrait photo, 309 KB narratives, all 11 clinical notes, numeric lab reference ranges & all coding translations",
+        url: shlUrl,
+        key: b64uEncode(shlKey),
+        flag: "U",
+        exp: 1924905600,
+        label: mikkoLabel,
+        remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
+        remoteCodecName: "fhir-generic",
+      });
+
+      const cardBytes = new Uint8Array(innerBody.length + 2);
+      cardBytes.set(innerBody, 0);
+      cardBytes.set((await sha256(innerBody)).subarray(0, 2), innerBody.length);
+      const digits = bytesToDigits(cardBytes);
+      const ver = qrVersionForBytes(cardBytes.length, { ecLevel: "L" });
+      cards.push({
+        id: "ips-mikko-eu-hybrid",
+        kind: "linked",
+        modeBadge: "Summary with bound linked record",
+        title: "EU/UV IPS Stress Test (Mikko Virtanen) → Full 786 KB Original",
+        subtitle: `Zero clinical entries dropped: all 10 conditions, 4 allergies, 3 active meds + 4 orders, 5 diabetes devices, 5 consents (including 2 deny provisions), 4 BPs, 20 immunizations, and 42 labs fit offline in ${cardBytes.length} B${ver != null ? ` (Version ${ver}-L)` : ""} via within-resource narrowing; its bound link decrypts the 100% verbatim ${mikkoResources}-resource (${mikkoKb} KB) original with portrait photo, all 11 clinical notes, reference ranges, and narratives.`,
+        codecName: "ips-full",
+        cardBytes: cardBytes.length,
+        qrL: ver,
         viewerHash: toLinkText(cardBytes, "#"),
         cardBody: digits,
         isLinkForm: false,

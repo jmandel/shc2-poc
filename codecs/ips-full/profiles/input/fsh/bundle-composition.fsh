@@ -220,7 +220,8 @@ Description: "Strictly closed derivative of Bundle-uv-ips guaranteeing zero clin
 * meta.lastUpdated 0..0
 * meta.source 0..0
 * meta.security 0..0
-* meta.tag 0..0
+* meta.tag 0..1
+* meta.tag only Shc2IpsSubsettedTag
 * identifier 1..1
 * identifier.use 0..0
 * identifier.type 0..0

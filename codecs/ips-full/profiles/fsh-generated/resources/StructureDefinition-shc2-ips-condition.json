@@ -227,7 +227,27 @@
       {
         "id": "Condition.note",
         "path": "Condition.note",
+        "max": "1"
+      },
+      {
+        "id": "Condition.note.extension",
+        "path": "Condition.note.extension",
         "max": "0"
+      },
+      {
+        "id": "Condition.note.author[x]",
+        "path": "Condition.note.author[x]",
+        "max": "0"
+      },
+      {
+        "id": "Condition.note.time",
+        "path": "Condition.note.time",
+        "max": "0"
+      },
+      {
+        "id": "Condition.note.text",
+        "path": "Condition.note.text",
+        "maxLength": 1024
       }
     ]
   }

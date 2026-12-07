@@ -86,7 +86,15 @@
       {
         "id": "Bundle.meta.tag",
         "path": "Bundle.meta.tag",
-        "max": "0"
+        "max": "1",
+        "type": [
+          {
+            "code": "Coding",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-subsetted-tag"
+            ]
+          }
+        ]
       },
       {
         "id": "Bundle.implicitRules",

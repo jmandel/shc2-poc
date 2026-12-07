@@ -41,7 +41,7 @@ describe("codecs/ips-full/profiles fast CI conformance suite (no Java/SUSHI requ
     const files = readdirSync(RESOURCES_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
-    expect(files.length).toBe(39);
+    expect(files.length).toBe(40);
 
     let sdCount = 0;
     let vsCount = 0;
@@ -70,7 +70,7 @@ describe("codecs/ips-full/profiles fast CI conformance suite (no Java/SUSHI requ
       }
     }
 
-    expect(sdCount).toBe(28);
+    expect(sdCount).toBe(29);
     expect(vsCount).toBe(11);
     expect(foundClosedBundleProfile).toBe(true);
     expect(foundResultStatusVs).toBe(true);
@@ -80,7 +80,7 @@ describe("codecs/ips-full/profiles fast CI conformance suite (no Java/SUSHI requ
     const posFiles = readdirSync(POS_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
-    expect(posFiles.length).toBeGreaterThanOrEqual(2);
+    expect(posFiles.length).toBeGreaterThanOrEqual(3);
 
     for (const file of posFiles) {
       const bundle = JSON.parse(readFileSync(join(POS_DIR, file), "utf8"));
@@ -119,11 +119,11 @@ describe("codecs/ips-full/profiles fast CI conformance suite (no Java/SUSHI requ
     }
   });
 
-  test("all 13 negative fixtures are rejected directly by ips-full.wasm AND refused by fromBundle", async () => {
+  test("all 15 negative fixtures are rejected directly by ips-full.wasm AND refused by fromBundle", async () => {
     const negFiles = readdirSync(NEG_DIR)
       .filter((f) => f.endsWith(".json"))
       .sort();
-    expect(negFiles.length).toBe(13);
+    expect(negFiles.length).toBe(15);
 
     for (const file of negFiles) {
       const bundle = JSON.parse(readFileSync(join(NEG_DIR, file), "utf8"));

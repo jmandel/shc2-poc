@@ -288,15 +288,15 @@
       "additionalProperties": false
     },
     "Annotation": {
-      "title": "Closed FHIR R4 `Annotation` carrying free-text `text` (`MedicationStatement.note[0]`)",
-      "description": "Closed FHIR R4 `Annotation` carrying free-text `text` (`MedicationStatement.note[0]`).",
+      "title": "Closed FHIR R4 `Annotation` carrying free-text `text` on clinical resources (`CloseNote`, max 1,024 UTF-8 bytes)",
+      "description": "Closed FHIR R4 `Annotation` carrying free-text `text` on clinical resources (`CloseNote`, max 1,024 UTF-8 bytes).",
       "type": "object",
       "properties": {
         "text": {
-          "title": "Note text (`Annotation.text`), `1..=512` UTF-8 bytes",
-          "description": "Note text (`Annotation.text`), `1..=512` UTF-8 bytes.",
+          "title": "Note text (`Annotation.text`), `1..=1024` UTF-8 bytes",
+          "description": "Note text (`Annotation.text`), `1..=1024` UTF-8 bytes.",
           "type": "string",
-          "maxLength": 512
+          "maxLength": 1024
         }
       },
       "required": [
@@ -628,6 +628,79 @@
         "code"
       ],
       "additionalProperties": false
+    },
+    "ConsentPolicy": {
+      "title": "Closed FHIR R4 `Consent.policy` entry carrying a policy URI (`Shc2IpsConsent`)",
+      "description": "Closed FHIR R4 `Consent.policy` entry carrying a policy URI (`Shc2IpsConsent`).",
+      "type": "object",
+      "properties": {
+        "uri": {
+          "title": "Policy document or statutory URI (`Consent.policy[0].uri`), `1..=512` UTF-8 bytes",
+          "description": "Policy document or statutory URI (`Consent.policy[0].uri`), `1..=512` UTF-8 bytes.",
+          "examples": [
+            "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
+          ],
+          "type": "string",
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "uri"
+      ],
+      "additionalProperties": false
+    },
+    "ConsentProvision": {
+      "title": "Closed FHIR R4 `Consent.provision` entry carrying `type` (`permit` or `deny`), optional `action[]`, and optional `purpose[]` (`Shc2IpsConsent`)",
+      "description": "Closed FHIR R4 `Consent.provision` entry carrying `type` (`permit` or `deny`), optional `action[]`, and optional `purpose[]` (`Shc2IpsConsent`).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "title": "Required provision decision (`permit` or `deny`)",
+          "description": "Required provision decision (`permit` or `deny`).",
+          "$ref": "#/$defs/ConsentProvisionType"
+        },
+        "action": {
+          "title": "Optional permitted or denied actions (`Consent.provision.action`), `1..=8` concepts",
+          "description": "Optional permitted or denied actions (`Consent.provision.action`), `1..=8` concepts.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CodeableConcept"
+          },
+          "minItems": 1,
+          "maxItems": 8
+        },
+        "purpose": {
+          "title": "Optional purposes of use (`Consent.provision.purpose`), `1..=24` codings (e.g., `v3-ActReason`)",
+          "description": "Optional purposes of use (`Consent.provision.purpose`), `1..=24` codings (e.g., `v3-ActReason`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Coding"
+          },
+          "minItems": 1,
+          "maxItems": 24
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "ConsentProvisionType": {
+      "title": "Consent provision type (`http://hl7.org/fhir/consent-provision-type`, complete FHIR R4 required ValueSet)",
+      "description": "Consent provision type (`http://hl7.org/fhir/consent-provision-type`, complete FHIR R4 required ValueSet).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "permit",
+          "description": "Action is permitted.",
+          "$comment": "concept http://hl7.org/fhir/consent-provision-type|permit"
+        },
+        {
+          "const": "deny",
+          "description": "Action is denied.",
+          "$comment": "concept http://hl7.org/fhir/consent-provision-type|deny"
+        }
+      ]
     },
     "ConsentScopeCC": {
       "title": "Closed `CodeableConcept` for `Consent.scope`",
@@ -1047,6 +1120,11 @@
           "const": "plan",
           "description": "Intention to ensure something occurs without providing authorization.",
           "$comment": "concept http://hl7.org/fhir/CodeSystem/medicationrequest-intent|plan"
+        },
+        {
+          "const": "instance-order",
+          "description": "Order representing a specific instance of medication administration.",
+          "$comment": "concept http://hl7.org/fhir/CodeSystem/medicationrequest-intent|instance-order"
         }
       ]
     },
@@ -1513,6 +1591,16 @@
           "description": "Optional onset date or dateTime (`AllergyIntolerance.onsetDateTime`).",
           "$ref": "#/$defs/FhirDate"
         },
+        "note": {
+          "title": "Optional clinical note (`AllergyIntolerance.note`)",
+          "description": "Optional clinical note (`AllergyIntolerance.note`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
         "reaction": {
           "title": "Optional adverse reaction event (`AllergyIntolerance.reaction`)",
           "description": "Optional adverse reaction event (`AllergyIntolerance.reaction`).",
@@ -1547,9 +1635,9 @@
           "$ref": "#/$defs/FhirId"
         },
         "meta": {
-          "title": "Optional closed FHIR Meta carrying only `profile`",
-          "description": "Optional closed FHIR Meta carrying only `profile`.",
-          "$ref": "#/$defs/Shc2IpsMeta"
+          "title": "Optional closed Bundle metadata carrying `profile` and/or optional `SUBSETTED` `tag`",
+          "description": "Optional closed Bundle metadata carrying `profile` and/or optional `SUBSETTED` `tag`.",
+          "$ref": "#/$defs/Shc2IpsBundleMeta"
         },
         "identifier": {
           "title": "Document Bundle identifier (`Bundle.identifier`)",
@@ -1608,6 +1696,34 @@
         "fullUrl",
         "resource"
       ],
+      "additionalProperties": false
+    },
+    "Shc2IpsBundleMeta": {
+      "title": "Closed FHIR R4 `Bundle.meta` carrying optional `profile` and/or `SUBSETTED` `tag`",
+      "description": "Closed FHIR R4 `Bundle.meta` carrying optional `profile` and/or `SUBSETTED` `tag`.",
+      "type": "object",
+      "properties": {
+        "profile": {
+          "title": "Declared StructureDefinition canonical URL(s)",
+          "description": "Declared StructureDefinition canonical URL(s).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 8
+        },
+        "tag": {
+          "title": "Optional single `v3-ObservationValue#SUBSETTED` tag marking a budget-narrowed summary",
+          "description": "Optional single `v3-ObservationValue#SUBSETTED` tag marking a budget-narrowed summary.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shc2IpsSubsettedTag"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
       "additionalProperties": false
     },
     "Shc2IpsComposition": {
@@ -1767,6 +1883,16 @@
           "title": "Optional date first recorded (`Condition.recordedDate`)",
           "description": "Optional date first recorded (`Condition.recordedDate`).",
           "$ref": "#/$defs/FhirDate"
+        },
+        "note": {
+          "title": "Optional clinical note (`Condition.note`)",
+          "description": "Optional clinical note (`Condition.note`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          },
+          "minItems": 1,
+          "maxItems": 1
         }
       },
       "required": [
@@ -1779,7 +1905,7 @@
     },
     "Shc2IpsConsent": {
       "title": "Closed `Consent` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-consent`) for IPS Advance Directives",
-      "description": "Closed `Consent` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-consent`) for IPS Advance Directives.",
+      "description": "Closed `Consent` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-consent`) for IPS Advance Directives.\n\nCross-field rule (`ppc-1`): At least one of `policy` or `policyRule` MUST be present.",
       "type": "object",
       "properties": {
         "resourceType": {
@@ -1827,10 +1953,25 @@
           "description": "Optional date the directive was executed (`Consent.dateTime`).",
           "$ref": "#/$defs/FhirDate"
         },
+        "policy": {
+          "title": "Optional policy URI (`Consent.policy`, satisfies FHIR R4 `ppc-1` when `policyRule` is omitted)",
+          "description": "Optional policy URI (`Consent.policy`, satisfies FHIR R4 `ppc-1` when `policyRule` is omitted).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConsentPolicy"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
         "policyRule": {
-          "title": "Policy rule (`Consent.policyRule`, required per FHIR R4 `ppc-1`; `{ text: \"Advance directive on file\" }` folds to 1 bit)",
-          "description": "Policy rule (`Consent.policyRule`, required per FHIR R4 `ppc-1`; `{ text: \"Advance directive on file\" }` folds to 1 bit).",
+          "title": "Optional policy rule (`Consent.policyRule`, satisfies FHIR R4 `ppc-1` when `policy` is omitted; `{ text: \"Advance directive on file\" }` with no `policy` folds to 0 string bytes)",
+          "description": "Optional policy rule (`Consent.policyRule`, satisfies FHIR R4 `ppc-1` when `policy` is omitted; `{ text: \"Advance directive on file\" }` with no `policy` folds to 0 string bytes).",
           "$ref": "#/$defs/CodeableConcept"
+        },
+        "provision": {
+          "title": "Optional consent provision (`Consent.provision`: `permit`/`deny`, `action[]`, `purpose[]`)",
+          "description": "Optional consent provision (`Consent.provision`: `permit`/`deny`, `action[]`, `purpose[]`).",
+          "$ref": "#/$defs/ConsentProvision"
         }
       },
       "required": [
@@ -1838,8 +1979,7 @@
         "status",
         "scope",
         "category",
-        "patient",
-        "policyRule"
+        "patient"
       ],
       "additionalProperties": false
     },
@@ -1930,6 +2070,16 @@
           "title": "Reference to the top-level `Shc2IpsDevice` Bundle entry",
           "description": "Reference to the top-level `Shc2IpsDevice` Bundle entry.",
           "$ref": "#/$defs/Reference"
+        },
+        "note": {
+          "title": "Optional clinical note (`DeviceUseStatement.note`)",
+          "description": "Optional clinical note (`DeviceUseStatement.note`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          },
+          "minItems": 1,
+          "maxItems": 1
         }
       },
       "required": [
@@ -2037,6 +2187,16 @@
           ],
           "type": "string",
           "maxLength": 64
+        },
+        "note": {
+          "title": "Optional clinical note (`Immunization.note`)",
+          "description": "Optional clinical note (`Immunization.note`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          },
+          "minItems": 1,
+          "maxItems": 1
         }
       },
       "required": [
@@ -2111,8 +2271,8 @@
           "$ref": "#/$defs/MedicationRequestStatus"
         },
         "intent": {
-          "title": "MedicationRequest intent (`order` or `plan`)",
-          "description": "MedicationRequest intent (`order` or `plan`).",
+          "title": "MedicationRequest intent (`order`, `plan`, or `instance-order`)",
+          "description": "MedicationRequest intent (`order`, `plan`, or `instance-order`).",
           "$ref": "#/$defs/MedicationRequestIntent"
         },
         "medicationCodeableConcept": {
@@ -2134,6 +2294,16 @@
           "title": "Optional prescription/order date (`MedicationRequest.authoredOn`)",
           "description": "Optional prescription/order date (`MedicationRequest.authoredOn`).",
           "$ref": "#/$defs/FhirDate"
+        },
+        "note": {
+          "title": "Optional clinical note (`MedicationRequest.note`)",
+          "description": "Optional clinical note (`MedicationRequest.note`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          },
+          "minItems": 1,
+          "maxItems": 1
         },
         "dosageInstruction": {
           "title": "Optional dosing instruction (`MedicationRequest.dosageInstruction`)",
@@ -2238,8 +2408,8 @@
       "additionalProperties": false
     },
     "Shc2IpsMeta": {
-      "title": "Closed FHIR R4 `Meta` allowing only `profile` (forbids `versionId`, `lastUpdated`, `source`, `security`, `tag`)",
-      "description": "Closed FHIR R4 `Meta` allowing only `profile` (forbids `versionId`, `lastUpdated`, `source`, `security`, `tag`).",
+      "title": "Closed FHIR R4 `Meta` for entry resources allowing only `profile` (forbids `versionId`, `lastUpdated`, `source`, `security`, `tag`)",
+      "description": "Closed FHIR R4 `Meta` for entry resources allowing only `profile` (forbids `versionId`, `lastUpdated`, `source`, `security`, `tag`).",
       "type": "object",
       "properties": {
         "profile": {
@@ -2352,6 +2522,16 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/CodeableConcept"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "note": {
+          "title": "Optional clinical note (`Observation.note`)",
+          "description": "Optional clinical note (`Observation.note`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Annotation"
           },
           "minItems": 1,
           "maxItems": 1
@@ -2540,6 +2720,16 @@
           "title": "Date or dateTime the procedure was performed (`Procedure.performedDateTime`)",
           "description": "Date or dateTime the procedure was performed (`Procedure.performedDateTime`).",
           "$ref": "#/$defs/FhirDate"
+        },
+        "note": {
+          "title": "Optional clinical note (`Procedure.note`)",
+          "description": "Optional clinical note (`Procedure.note`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          },
+          "minItems": 1,
+          "maxItems": 1
         }
       },
       "required": [
@@ -2601,6 +2791,33 @@
           "$ref": "#/$defs/Shc2IpsFlag"
         }
       ]
+    },
+    "Shc2IpsSubsettedTag": {
+      "title": "Closed FHIR R4 `Coding` for the FHIR `v3-ObservationValue#SUBSETTED` Bundle tag (`Shc2IpsSubsettedTag`)",
+      "description": "Closed FHIR R4 `Coding` for the FHIR `v3-ObservationValue#SUBSETTED` Bundle tag (`Shc2IpsSubsettedTag`).",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "Fixed CodeSystem URI (`\"http://terminology.hl7.org/CodeSystem/v3-ObservationValue\"`)",
+          "description": "Fixed CodeSystem URI (`\"http://terminology.hl7.org/CodeSystem/v3-ObservationValue\"`).",
+          "const": "http://terminology.hl7.org/CodeSystem/v3-ObservationValue"
+        },
+        "code": {
+          "title": "Fixed subsetted code (`\"SUBSETTED\"`)",
+          "description": "Fixed subsetted code (`\"SUBSETTED\"`).",
+          "const": "SUBSETTED"
+        },
+        "display": {
+          "title": "Optional display string (`\"subsetted\"` when present)",
+          "description": "Optional display string (`\"subsetted\"` when present).",
+          "const": "subsetted"
+        }
+      },
+      "required": [
+        "system",
+        "code"
+      ],
+      "additionalProperties": false
     },
     "ShlInput": {
       "title": "Embedded SMART Health Link (`shlink`) payload packed via `shc2_codec_kit::shlink::encode_shlink_pooled`",

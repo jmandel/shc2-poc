@@ -1349,19 +1349,17 @@ describe("ips-full fromBundle processor", () => {
     expect(getIpsAuthor(bundle).name).toBe("Ottawa Civic Family Health Team");
     expect(getIpsAuthor(bundle).address?.[0]?.country).toBe("CA");
 
-    // MedicationRequest: PRN asNeededBoolean preserved natively alongside dosageInstruction.text + note logged in clinicalUnmapped
+    // MedicationRequest: PRN asNeededBoolean + clinical note (up to 1024 B) preserved natively alongside dosageInstruction.text
     const caMed0 = getIpsMedications(bundle)[0];
     expect(caMed0?.resourceType).toBe("MedicationRequest");
     if (caMed0 && caMed0.resourceType === "MedicationRequest") {
       expect(caMed0.dosageInstruction?.[0]?.text).toBe("2 puffs every 4-6 hours");
       expect(caMed0.dosageInstruction?.[0]?.asNeededBoolean).toBe(true);
       expect(caMed0.dosageInstruction?.[0]?.route?.coding?.[0]?.code).toBe("447694001");
+      expect(caMed0.note?.[0]?.text).toBe(longNote);
     } else {
       throw new Error("Expected MedicationRequest");
     }
-    expect(
-      res.clinicalUnmapped.some((u) => u.resourceType === "MedicationRequest" && u.path === "note"),
-    ).toBe(true);
 
     // Immunization, Consent, Flag projected cleanly
     const immunizations = getIpsImmunizations(bundle);
@@ -3334,15 +3332,13 @@ describe("clinical-safety hardening (Track 1B): C2/C3/C4/C5/H4/H5/H6/M1/M5", () 
     expect(res.clinicalUnmapped.filter((u) => u.resourceType === "Device" && u.path === "status").length).toBe(2);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Device" && u.path === "patient")).toBe(true);
 
-    // [C5/H5] Consents: missing status excluded, deny excluded, permit kept + provision fields logged
+    // [C5/H5] Consents: missing status excluded; BOTH deny and permit provisions (+ action) preserved faithfully, while unsupported provision.code is logged
     const advanceDirectives = getIpsAdvanceDirectives(ipsOut);
-    expect(advanceDirectives.length).toBe(1);
-    expect(advanceDirectives[0]?.category[0]?.text).toBe("Organ Donation");
+    expect(advanceDirectives.length).toBe(2);
+    expect(advanceDirectives.some((ad) => ad.provision?.type === "deny")).toBe(true);
+    expect(advanceDirectives.some((ad) => ad.provision?.type === "permit" && ad.category[0]?.text === "Organ Donation")).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Consent" && u.path === "status")).toBe(true);
-    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Consent" && u.path === "provision.type" && u.reason.includes("deny"))).toBe(true);
-    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Consent" && u.path === "provision.type" && u.reason.includes("permit"))).toBe(true);
     expect(res.clinicalUnmapped.some((u) => u.resourceType === "Consent" && u.path === "provision.code")).toBe(true);
-    expect(res.clinicalUnmapped.some((u) => u.resourceType === "Consent" && u.path === "provision.action")).toBe(true);
   });
 
   test("[H6] unrelated lab summaries with derivedFrom/hasMember + effectivePeriod are NOT swallowed into structuralIgnored", () => {

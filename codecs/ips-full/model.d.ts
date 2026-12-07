@@ -14,7 +14,7 @@
  *   and rejects non-canonical wire bytes; `shc_encode(shc_decode(wire)) === wire` bit-for-bit);
  *   both `shc_encode` and `shc_decode` exported (`hasEncode: true`)
  * - Wire & precision: 1-byte version/presence header + `shc2_codec_kit::strpool` (`Deflate32k`,
- *   max 16,384 B uncompressed pool) + MSB-first structured bit-stream (`MAX_CARD_BYTES = 4,096`).
+ *   max 32,768 B uncompressed pool) + MSB-first structured bit-stream (`MAX_CARD_BYTES = 4,096`).
  *   Embedded `TPK1` pack covers 732,411 active concepts across 10 code systems (SNOMED CT US,
  *   LOINC 2.83, RxNorm 2026, ICD-10-CM 2026, WHO ATC 2025, EDQM 2025, UCUM Common, CVX,
  *   HCPCS 2025, HL7 IPS Absent/Unknown); in-pack single codings encode in 9–24 bits and
@@ -172,8 +172,8 @@ export interface Shc2IpsBundle {
   resourceType: "Bundle";
   /** Optional FHIR resource id (`[A-Za-z0-9\-\.]{1,64}`). */
   id?: FhirId;
-  /** Optional closed FHIR Meta carrying only `profile`. */
-  meta?: Shc2IpsMeta;
+  /** Optional closed Bundle metadata carrying `profile` and/or optional `SUBSETTED` `tag`. */
+  meta?: Shc2IpsBundleMeta;
   /**
    * Document Bundle identifier (`Bundle.identifier`).
    * Optional on encode: when omitted (or equal to the deterministic UUID v5 of `sha256(wirePayload)`),
@@ -233,7 +233,37 @@ export type Shc2IpsResource =
 /* ── Closed FHIR R4 Envelope & Datatype Primitives ── */
 
 /**
- * Closed FHIR R4 `Meta` allowing only `profile` (forbids `versionId`, `lastUpdated`, `source`, `security`, `tag`).
+ * Closed FHIR R4 `Coding` for the FHIR `v3-ObservationValue#SUBSETTED` Bundle tag (`Shc2IpsSubsettedTag`).
+ */
+export interface Shc2IpsSubsettedTag {
+  /** Fixed CodeSystem URI (`"http://terminology.hl7.org/CodeSystem/v3-ObservationValue"`). */
+  system: "http://terminology.hl7.org/CodeSystem/v3-ObservationValue";
+  /** Fixed subsetted code (`"SUBSETTED"`). */
+  code: "SUBSETTED";
+  /** Optional display string (`"subsetted"` when present). */
+  display?: "subsetted";
+}
+
+/**
+ * Closed FHIR R4 `Bundle.meta` carrying optional `profile` and/or `SUBSETTED` `tag`.
+ */
+export interface Shc2IpsBundleMeta {
+  /**
+   * Declared StructureDefinition canonical URL(s).
+   * @minItems 1
+   * @maxItems 8
+   */
+  profile?: string[];
+  /**
+   * Optional single `v3-ObservationValue#SUBSETTED` tag marking a budget-narrowed summary.
+   * @minItems 1
+   * @maxItems 1
+   */
+  tag?: Shc2IpsSubsettedTag[];
+}
+
+/**
+ * Closed FHIR R4 `Meta` for entry resources allowing only `profile` (forbids `versionId`, `lastUpdated`, `source`, `security`, `tag`).
  */
 export interface Shc2IpsMeta {
   /**
@@ -350,12 +380,12 @@ export interface Period {
 }
 
 /**
- * Closed FHIR R4 `Annotation` carrying free-text `text` (`MedicationStatement.note[0]`).
+ * Closed FHIR R4 `Annotation` carrying free-text `text` on clinical resources (`CloseNote`, max 1,024 UTF-8 bytes).
  */
 export interface Annotation {
   /**
-   * Note text (`Annotation.text`), `1..=512` UTF-8 bytes.
-   * @maxLength 512
+   * Note text (`Annotation.text`), `1..=1024` UTF-8 bytes.
+   * @maxLength 1024
    */
   text: string;
 }
@@ -870,6 +900,12 @@ export interface Shc2IpsAllergyIntolerance {
   /** Optional onset date or dateTime (`AllergyIntolerance.onsetDateTime`). */
   onsetDateTime?: FhirDate;
   /**
+   * Optional clinical note (`AllergyIntolerance.note`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  note?: Annotation[];
+  /**
    * Optional adverse reaction event (`AllergyIntolerance.reaction`).
    * @minItems 1
    * @maxItems 1
@@ -912,6 +948,12 @@ export interface Shc2IpsCondition {
   abatementDateTime?: FhirDate;
   /** Optional date first recorded (`Condition.recordedDate`). */
   recordedDate?: FhirDate;
+  /**
+   * Optional clinical note (`Condition.note`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  note?: Annotation[];
 }
 
 /**
@@ -988,7 +1030,7 @@ export interface Shc2IpsMedicationRequest {
   meta?: Shc2IpsMeta;
   /** MedicationRequest status (excludes `entered-in-error`, `cancelled`, `draft`). */
   status: MedicationRequestStatus;
-  /** MedicationRequest intent (`order` or `plan`). */
+  /** MedicationRequest intent (`order`, `plan`, or `instance-order`). */
   intent: MedicationRequestIntent;
   /** Inline medication concept (mutually exclusive with `medicationReference`). */
   medicationCodeableConcept?: CodeableConcept;
@@ -998,6 +1040,12 @@ export interface Shc2IpsMedicationRequest {
   subject: Reference;
   /** Optional prescription/order date (`MedicationRequest.authoredOn`). */
   authoredOn?: FhirDate;
+  /**
+   * Optional clinical note (`MedicationRequest.note`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  note?: Annotation[];
   /**
    * Optional dosing instruction (`MedicationRequest.dosageInstruction`).
    * @minItems 1
@@ -1030,6 +1078,12 @@ export interface Shc2IpsImmunization {
    * @example "PF8821A"
    */
   lotNumber?: string;
+  /**
+   * Optional clinical note (`Immunization.note`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  note?: Annotation[];
 }
 
 /**
@@ -1050,6 +1104,12 @@ export interface Shc2IpsProcedure {
   subject: Reference;
   /** Date or dateTime the procedure was performed (`Procedure.performedDateTime`). */
   performedDateTime: FhirDate;
+  /**
+   * Optional clinical note (`Procedure.note`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  note?: Annotation[];
 }
 
 /**
@@ -1110,6 +1170,12 @@ export interface Shc2IpsObservation {
    * @maxItems 1
    */
   interpretation?: CodeableConcept[];
+  /**
+   * Optional clinical note (`Observation.note`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  note?: Annotation[];
   /**
    * Optional reference range (`Observation.referenceRange`, Lab/Radiology only).
    * @minItems 1
@@ -1172,10 +1238,51 @@ export interface Shc2IpsDeviceUseStatement {
   timingPeriod?: Period;
   /** Reference to the top-level `Shc2IpsDevice` Bundle entry. */
   device: Reference;
+  /**
+   * Optional clinical note (`DeviceUseStatement.note`).
+   * @minItems 1
+   * @maxItems 1
+   */
+  note?: Annotation[];
+}
+
+/**
+ * Closed FHIR R4 `Consent.policy` entry carrying a policy URI (`Shc2IpsConsent`).
+ */
+export interface ConsentPolicy {
+  /**
+   * Policy document or statutory URI (`Consent.policy[0].uri`), `1..=512` UTF-8 bytes.
+   * @maxLength 512
+   * @example "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
+   */
+  uri: string;
+}
+
+/**
+ * Closed FHIR R4 `Consent.provision` entry carrying `type` (`permit` or `deny`), optional `action[]`,
+ * and optional `purpose[]` (`Shc2IpsConsent`).
+ */
+export interface ConsentProvision {
+  /** Required provision decision (`permit` or `deny`). */
+  type: ConsentProvisionType;
+  /**
+   * Optional permitted or denied actions (`Consent.provision.action`), `1..=8` concepts.
+   * @minItems 1
+   * @maxItems 8
+   */
+  action?: CodeableConcept[];
+  /**
+   * Optional purposes of use (`Consent.provision.purpose`), `1..=24` codings (e.g., `v3-ActReason`).
+   * @minItems 1
+   * @maxItems 24
+   */
+  purpose?: Coding[];
 }
 
 /**
  * Closed `Consent` (`https://lab.smarthealth.cards/StructureDefinition/shc2-ips-consent`) for IPS Advance Directives.
+ *
+ * Cross-field rule (`ppc-1`): At least one of `policy` or `policyRule` MUST be present.
  */
 export interface Shc2IpsConsent {
   /** Fixed FHIR resourceType (`"Consent"`). */
@@ -1198,8 +1305,19 @@ export interface Shc2IpsConsent {
   patient: Reference;
   /** Optional date the directive was executed (`Consent.dateTime`). */
   dateTime?: FhirDate;
-  /** Policy rule (`Consent.policyRule`, required per FHIR R4 `ppc-1`; `{ text: "Advance directive on file" }` folds to 1 bit). */
-  policyRule: CodeableConcept;
+  /**
+   * Optional policy URI (`Consent.policy`, satisfies FHIR R4 `ppc-1` when `policyRule` is omitted).
+   * @minItems 1
+   * @maxItems 1
+   */
+  policy?: ConsentPolicy[];
+  /**
+   * Optional policy rule (`Consent.policyRule`, satisfies FHIR R4 `ppc-1` when `policy` is omitted;
+   * `{ text: "Advance directive on file" }` with no `policy` folds to 0 string bytes).
+   */
+  policyRule?: CodeableConcept;
+  /** Optional consent provision (`Consent.provision`: `permit`/`deny`, `action[]`, `purpose[]`). */
+  provision?: ConsentProvision;
 }
 
 /**
@@ -1401,7 +1519,9 @@ export type MedicationRequestIntent =
   /** Authorization / prescription order. @code http://hl7.org/fhir/CodeSystem/medicationrequest-intent|order */
   | "order"
   /** Intention to ensure something occurs without providing authorization. @code http://hl7.org/fhir/CodeSystem/medicationrequest-intent|plan */
-  | "plan";
+  | "plan"
+  /** Order representing a specific instance of medication administration. @code http://hl7.org/fhir/CodeSystem/medicationrequest-intent|instance-order */
+  | "instance-order";
 
 /**
  * Immunization status (`http://hl7.org/fhir/event-status`,
@@ -1482,6 +1602,16 @@ export type ConsentStatus =
   | "rejected"
   /** Inactive / superseded directive. @code http://hl7.org/fhir/consent-state-codes|inactive */
   | "inactive";
+
+/**
+ * Consent provision type (`http://hl7.org/fhir/consent-provision-type`, complete FHIR R4 required ValueSet).
+ * @fhir-required
+ */
+export type ConsentProvisionType =
+  /** Action is permitted. @code http://hl7.org/fhir/consent-provision-type|permit */
+  | "permit"
+  /** Action is denied. @code http://hl7.org/fhir/consent-provision-type|deny */
+  | "deny";
 
 /* ── Embedded SMART Health Link ── */
 

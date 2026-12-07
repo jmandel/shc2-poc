@@ -113,7 +113,7 @@ Description: "Closed derivative of AllergyIntolerance-uv-ips supporting clinical
 * recorder 0..0
 * asserter 0..0
 * lastOccurrence 0..0
-* note 0..0
+* insert CloseNote
 * reaction 0..1
 * reaction.substance 0..0
 * reaction.manifestation 1..*
@@ -163,7 +163,7 @@ Description: "Closed derivative of Condition-uv-ips with IPS 2.0.1 problem-list-
 * asserter 0..0
 * stage 0..0
 * evidence 0..0
-* note 0..0
+* insert CloseNote
 
 // ---------------------------------------------------------------------------
 // 5. Medication, MedicationStatement, and MedicationRequest
@@ -214,11 +214,7 @@ Description: "Closed derivative of MedicationStatement-uv-ips with mandatory eff
 * derivedFrom 0..0
 * reasonCode 0..0
 * reasonReference 0..0
-* note 0..1
-* note.author[x] 0..0
-* note.time 0..0
-* note.text 1..1
-* note.text ^maxLength = 512
+* insert CloseNote
 * dosage 0..1
 * dosage.sequence 0..0
 * dosage.text 0..1
@@ -280,7 +276,7 @@ Description: "Closed derivative of MedicationRequest-uv-ips forbidding doNotPerf
 * groupIdentifier 0..0
 * courseOfTherapyType 0..0
 * insurance 0..0
-* note 0..0
+* insert CloseNote
 * dosageInstruction 0..1
 * dosageInstruction.sequence 0..0
 * dosageInstruction.text 0..1
@@ -344,7 +340,7 @@ Description: "Closed derivative of Immunization-uv-ips (forbids isSubpotent and 
 * route 0..0
 * doseQuantity 0..0
 * performer 0..0
-* note 0..0
+* insert CloseNote
 * reasonCode 0..0
 * reasonReference 0..0
 * isSubpotent 0..0
@@ -396,7 +392,7 @@ Description: "Closed derivative of Procedure-uv-ips."
 * complication 0..0
 * complicationDetail 0..0
 * followUp 0..0
-* note 0..0
+* insert CloseNote
 * focalDevice 0..0
 * usedReference 0..0
 * usedCode 0..0
@@ -473,7 +469,7 @@ Description: "Closed derivative of DeviceUseStatement-uv-ips with mandatory timi
 * reasonCode 0..0
 * reasonReference 0..0
 * bodySite 0..0
-* note 0..0
+* insert CloseNote
 
 // ---------------------------------------------------------------------------
 // 9. Consent (Advance Directives)
@@ -482,7 +478,7 @@ Profile: Shc2IpsConsent
 Parent: Consent
 Id: shc2-ips-consent
 Title: "SHC2 IPS Closed Advance Directive Consent"
-Description: "Closed Consent profile for IPS Advance Directives section (satisfies R4 ppc-1 via mandatory policyRule)."
+Description: "Closed Consent profile for IPS Advance Directives section supporting policy.uri and/or policyRule (satisfying R4 ppc-1) and optional provision (permit/deny, action, purpose)."
 * insert CloseDomainResource
 * identifier 0..0
 * status 1..1
@@ -502,11 +498,31 @@ Description: "Closed Consent profile for IPS Advance Directives section (satisfi
 * performer 0..0
 * organization 0..0
 * source[x] 0..0
-* policy 0..0
-* policyRule 1..1
+* policy 0..1
+* policy.extension 0..0
+* policy.modifierExtension 0..0
+* policy.authority 0..0
+* policy.uri 1..1
+* policy.uri ^maxLength = 512
+* policyRule 0..1
 * policyRule only Shc2IpsCodeableConcept
 * verification 0..0
-* provision 0..0
+* provision 0..1
+* provision.extension 0..0
+* provision.modifierExtension 0..0
+* provision.type 1..1
+* provision.period 0..0
+* provision.actor 0..0
+* provision.securityLabel 0..0
+* provision.action 0..8
+* provision.action only Shc2IpsCodeableConcept
+* provision.purpose 0..24
+* provision.purpose only Shc2IpsCoding
+* provision.class 0..0
+* provision.code 0..0
+* provision.dataPeriod 0..0
+* provision.data 0..0
+* provision.provision 0..0
 
 // ---------------------------------------------------------------------------
 // 10. Flag (Alerts)

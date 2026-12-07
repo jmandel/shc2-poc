@@ -10,7 +10,7 @@ use crate::sha256::format_uuid_v5;
 use shc2_codec_kit::fhir_bundle::emit_card_contents_with_shl;
 use shc2_codec_kit::json::emit_coding;
 use shc2_codec_kit::{
-    limit, write_bundle_timestamp, write_compact_date, Buf, CompactDate, Mem, R,
+    limit, write_bundle_timestamp, write_compact_date, Buf, CompactDate, Mem, StrRef, R,
 };
 
 const SHC2_PROFILE_PREFIX: &[u8] = b"https://lab.smarthealth.cards/StructureDefinition/";
@@ -87,6 +87,20 @@ fn write_period_json<M: Mem>(m: &mut M, out: &mut Buf, pool: &Buf, p: Period) {
         write_date_str(m, out, pool, p.end);
     }
     out.wb(m, b'}');
+}
+
+fn write_opt_note_json<M: Mem>(
+    m: &mut M,
+    out: &mut Buf,
+    pool: &Buf,
+    has_note: bool,
+    note: StrRef,
+) {
+    if has_note {
+        out.ws(m, b",\"note\":[{\"text\":");
+        out.wjstr(m, pool.slice_ref(note));
+        out.ws(m, b"}]");
+    }
 }
 
 fn write_dosage_json<M: Mem>(m: &mut M, out: &mut Buf, model: &Model, d: Dosage) {
@@ -371,6 +385,7 @@ fn write_obs_entry<M: Mem>(
         _ => {}
     }
     write_interpretation_json(m, out, model, obs.interpretation, obs.interpretation_cc);
+    write_opt_note_json(m, out, &model.pool, obs.has_note, obs.note);
     if obs.ref_range.present {
         out.ws(m, b",\"referenceRange\":[{");
         let mut need_comma = false;
@@ -477,7 +492,11 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model, payload_dige
     // Bundle wrapper
     out.ws(m, b"{\"resourceType\":\"Bundle\",\"meta\":{\"profile\":[\"");
     out.ws(m, SHC2_PROFILE_PREFIX);
-    out.ws(m, b"shc2-ips-bundle\"]},\"identifier\":{");
+    out.ws(m, b"shc2-ips-bundle\"]");
+    if model.subsetted {
+        out.ws(m, b",\"tag\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/v3-ObservationValue\",\"code\":\"SUBSETTED\",\"display\":\"subsetted\"}]");
+    }
+    out.ws(m, b"},\"identifier\":{");
     if model.has_bundle_identifier {
         if model.has_bundle_identifier_system {
             out.ws(m, b"\"system\":");
@@ -836,6 +855,7 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model, payload_dige
             out.ws(m, b",\"onsetDateTime\":");
             write_date_str(m, out, &model.pool, a.onset_date_time);
         }
+        write_opt_note_json(m, out, &model.pool, a.has_note, a.note);
         if a.has_reaction {
             out.ws(m, b",\"reaction\":[{\"manifestation\":[");
             write_cc_json(m, out, model, a.manifestation);
@@ -879,7 +899,12 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model, payload_dige
             out.ws(m, b",\"status\":\"");
             out.ws(m, st);
             out.ws(m, b"\",\"intent\":\"");
-            out.ws(m, if med.intent == 1 { b"plan" } else { b"order" });
+            let intent_s: &[u8] = match med.intent {
+                1 => b"plan",
+                2 => b"instance-order",
+                _ => b"order",
+            };
+            out.ws(m, intent_s);
             out.wb(m, b'"');
             if needs_res {
                 out.ws(m, b",\"medicationReference\":{\"reference\":\"resource:");
@@ -894,6 +919,7 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model, payload_dige
                 out.ws(m, b",\"authoredOn\":");
                 write_date_str(m, out, &model.pool, med.authored_on);
             }
+            write_opt_note_json(m, out, &model.pool, med.has_note, med.note);
             if med.dosage.present {
                 out.ws(m, b",\"dosageInstruction\":");
                 write_dosage_json(m, out, model, med.dosage);
@@ -1004,6 +1030,7 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model, payload_dige
             out.ws(m, b",\"recordedDate\":");
             write_date_str(m, out, &model.pool, p.recorded_date);
         }
+        write_opt_note_json(m, out, &model.pool, p.has_note, p.note);
         out.ws(m, b"}}");
     }
 
@@ -1022,6 +1049,7 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model, payload_dige
             out.ws(m, b",\"lotNumber\":");
             out.wjstr(m, model.pool.slice_ref(im.lot_number));
         }
+        write_opt_note_json(m, out, &model.pool, im.has_note, im.note);
         out.ws(m, b"}}");
     }
 
@@ -1044,6 +1072,7 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model, payload_dige
         write_cc_json(m, out, model, pr.code);
         out.ws(m, b",\"subject\":{\"reference\":\"resource:1\"},\"performedDateTime\":");
         write_date_str(m, out, &model.pool, pr.performed_date_time);
+        write_opt_note_json(m, out, &model.pool, pr.has_note, pr.note);
         out.ws(m, b"}}");
     }
 
@@ -1124,7 +1153,9 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model, payload_dige
         }
         out.ws(m, b",\"device\":{\"reference\":\"resource:");
         out.wu(m, did as u64);
-        out.ws(m, b"\"}}}");
+        out.ws(m, b"\"}");
+        write_opt_note_json(m, out, &model.pool, d.has_note, d.note);
+        out.ws(m, b"}}");
     }
 
     // Social History (Tobacco Use & Alcohol Use)
@@ -1211,11 +1242,54 @@ fn emit_ips_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &Model, payload_dige
             out.ws(m, b",\"dateTime\":");
             write_date_str(m, out, &model.pool, ad.date_time);
         }
+        if ad.has_policy_uri {
+            out.ws(m, b",\"policy\":[{\"uri\":");
+            out.wjstr(m, model.pool.slice_ref(ad.policy_uri));
+            out.ws(m, b"}]");
+        }
         if ad.has_policy_rule {
             out.ws(m, b",\"policyRule\":");
             write_cc_json(m, out, model, ad.policy_rule);
-        } else {
+        } else if !ad.has_policy_uri {
             out.ws(m, b",\"policyRule\":{\"text\":\"Advance directive on file\"}");
+        }
+        if ad.has_provision {
+            out.ws(m, b",\"provision\":{\"type\":\"");
+            out.ws(m, if ad.provision_type == 1 { b"deny" } else { b"permit" });
+            out.wb(m, b'"');
+            if ad.provision_action_len > 0 {
+                out.ws(m, b",\"action\":[");
+                for j in 0..(ad.provision_action_len as usize) {
+                    if j > 0 {
+                        out.wb(m, b',');
+                    }
+                    let act = model
+                        .provision_actions
+                        .get(ad.provision_action_start as usize + j);
+                    write_cc_json(m, out, model, act);
+                }
+                out.wb(m, b']');
+            }
+            if ad.provision_purpose_len > 0 {
+                out.ws(m, b",\"purpose\":[");
+                for j in 0..(ad.provision_purpose_len as usize) {
+                    if j > 0 {
+                        out.wb(m, b',');
+                    }
+                    let c = model
+                        .provision_purposes
+                        .get(ad.provision_purpose_start as usize + j);
+                    emit_coding(
+                        m,
+                        out,
+                        if c.has_system { Some(model.pool.slice_ref(c.system)) } else { None },
+                        if c.has_code { Some(model.pool.slice_ref(c.code)) } else { None },
+                        if c.has_display { Some(model.pool.slice_ref(c.display)) } else { None },
+                    );
+                }
+                out.wb(m, b']');
+            }
+            out.wb(m, b'}');
         }
         out.ws(m, b"}}");
     }

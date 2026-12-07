@@ -199,7 +199,27 @@
       {
         "id": "Immunization.note",
         "path": "Immunization.note",
+        "max": "1"
+      },
+      {
+        "id": "Immunization.note.extension",
+        "path": "Immunization.note.extension",
         "max": "0"
+      },
+      {
+        "id": "Immunization.note.author[x]",
+        "path": "Immunization.note.author[x]",
+        "max": "0"
+      },
+      {
+        "id": "Immunization.note.time",
+        "path": "Immunization.note.time",
+        "max": "0"
+      },
+      {
+        "id": "Immunization.note.text",
+        "path": "Immunization.note.text",
+        "maxLength": 1024
       },
       {
         "id": "Immunization.reasonCode",

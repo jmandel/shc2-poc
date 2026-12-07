@@ -124,7 +124,18 @@ function memoizeEncoder<M>(encodeCardBytes: EncodeCardBytes<M>): EncodeCardBytes
     const key = JSON.stringify(model);
     const hit = cache.get(key);
     if (hit) return hit;
-    const encoded = await encodeCardBytes(model);
+    let encoded: Uint8Array;
+    try {
+      encoded = await encodeCardBytes(model);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/exceeds|LIMIT|too large/i.test(msg)) {
+        // Record exceeds single-card WASM limit before budget narrowing; report >V40-L so fitToBudget continues stepping.
+        encoded = new Uint8Array(4097);
+      } else {
+        throw err;
+      }
+    }
     cache.set(key, encoded);
     return encoded;
   };

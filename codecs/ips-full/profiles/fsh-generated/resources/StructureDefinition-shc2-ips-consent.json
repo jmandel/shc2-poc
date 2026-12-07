@@ -6,7 +6,7 @@
   "name": "Shc2IpsConsent",
   "title": "SHC2 IPS Closed Advance Directive Consent",
   "status": "draft",
-  "description": "Closed Consent profile for IPS Advance Directives section (satisfies R4 ppc-1 via mandatory policyRule).",
+  "description": "Closed Consent profile for IPS Advance Directives section supporting policy.uri and/or policyRule (satisfying R4 ppc-1) and optional provision (permit/deny, action, purpose).",
   "fhirVersion": "4.0.1",
   "kind": "resource",
   "abstract": false,
@@ -167,12 +167,32 @@
       {
         "id": "Consent.policy",
         "path": "Consent.policy",
+        "max": "1"
+      },
+      {
+        "id": "Consent.policy.extension",
+        "path": "Consent.policy.extension",
         "max": "0"
+      },
+      {
+        "id": "Consent.policy.modifierExtension",
+        "path": "Consent.policy.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Consent.policy.authority",
+        "path": "Consent.policy.authority",
+        "max": "0"
+      },
+      {
+        "id": "Consent.policy.uri",
+        "path": "Consent.policy.uri",
+        "min": 1,
+        "maxLength": 512
       },
       {
         "id": "Consent.policyRule",
         "path": "Consent.policyRule",
-        "min": 1,
         "type": [
           {
             "code": "CodeableConcept",
@@ -188,8 +208,84 @@
         "max": "0"
       },
       {
-        "id": "Consent.provision",
-        "path": "Consent.provision",
+        "id": "Consent.provision.extension",
+        "path": "Consent.provision.extension",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.modifierExtension",
+        "path": "Consent.provision.modifierExtension",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.type",
+        "path": "Consent.provision.type",
+        "min": 1
+      },
+      {
+        "id": "Consent.provision.period",
+        "path": "Consent.provision.period",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.actor",
+        "path": "Consent.provision.actor",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.action",
+        "path": "Consent.provision.action",
+        "max": "8",
+        "type": [
+          {
+            "code": "CodeableConcept",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-codeable-concept"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Consent.provision.securityLabel",
+        "path": "Consent.provision.securityLabel",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.purpose",
+        "path": "Consent.provision.purpose",
+        "max": "24",
+        "type": [
+          {
+            "code": "Coding",
+            "profile": [
+              "https://lab.smarthealth.cards/StructureDefinition/shc2-ips-coding"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Consent.provision.class",
+        "path": "Consent.provision.class",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.code",
+        "path": "Consent.provision.code",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.dataPeriod",
+        "path": "Consent.provision.dataPeriod",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.data",
+        "path": "Consent.provision.data",
+        "max": "0"
+      },
+      {
+        "id": "Consent.provision.provision",
+        "path": "Consent.provision.provision",
         "max": "0"
       }
     ]

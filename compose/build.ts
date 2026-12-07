@@ -331,6 +331,20 @@ export async function buildCompose(ctx?: ComposeBuildContext): Promise<void> {
         targetFhirBytes: fullJsonBytes,
       };
     }
+    if (id === "ips-mikko-eu-full") {
+      const mikkoRawText = readFileSync(new URL("../site/demo-ips-mikko-bundle.json", import.meta.url), "utf8");
+      const mikkoBundle = JSON.parse(mikkoRawText);
+      const fullJsonBytes = Buffer.byteLength(mikkoRawText, "utf8");
+      const fullEntries = Array.isArray(mikkoBundle.entry) ? mikkoBundle.entry.length : 0;
+      const encRemote = (await encodeCodec(fhirGenericMod, { bundle: mikkoBundle })).bytes;
+      const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
+      return {
+        remoteInnerB64: Buffer.from(remoteInner).toString("base64"),
+        remoteCodecName: "fhir-generic",
+        targetEntries: fullEntries,
+        targetFhirBytes: fullJsonBytes,
+      };
+    }
     if (id === "cgm-14d-libre") {
       const sample = byName("cgm-agp").samples.find((s) => s.name === "libre-14d")!;
       const remoteInner = packInnerBody(parse(sample.cardRaw));

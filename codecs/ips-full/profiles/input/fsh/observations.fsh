@@ -11,7 +11,7 @@ RuleSet: CloseObservationCommon
 * encounter 0..0
 * issued 0..0
 * dataAbsentReason 0..0
-* note 0..0
+* insert CloseNote
 * bodySite 0..0
 * method 0..0
 * specimen 0..0

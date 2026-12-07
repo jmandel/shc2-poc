@@ -234,7 +234,27 @@
       {
         "id": "MedicationRequest.note",
         "path": "MedicationRequest.note",
+        "max": "1"
+      },
+      {
+        "id": "MedicationRequest.note.extension",
+        "path": "MedicationRequest.note.extension",
         "max": "0"
+      },
+      {
+        "id": "MedicationRequest.note.author[x]",
+        "path": "MedicationRequest.note.author[x]",
+        "max": "0"
+      },
+      {
+        "id": "MedicationRequest.note.time",
+        "path": "MedicationRequest.note.time",
+        "max": "0"
+      },
+      {
+        "id": "MedicationRequest.note.text",
+        "path": "MedicationRequest.note.text",
+        "maxLength": 1024
       },
       {
         "id": "MedicationRequest.dosageInstruction",

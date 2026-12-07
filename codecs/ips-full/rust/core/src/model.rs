@@ -18,7 +18,10 @@ pub const MAX_ALERTS: usize = 32;
 pub const MAX_CODINGS_PER_CC: usize = 8;
 pub const MAX_COMPONENTS: usize = 8;
 pub const MAX_STR_LEN: usize = 512;
+pub const MAX_NOTE_LEN: usize = 1024;
 pub const MAX_REF_RANGE_TEXT_LEN: usize = 128;
+pub const MAX_PROVISION_ACTIONS: usize = 8;
+pub const MAX_PROVISION_PURPOSES: usize = 24;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ObsSection {
@@ -168,6 +171,8 @@ pub struct Problem {
     pub onset_date_time: CompactDate,
     pub abatement_date_time: CompactDate,
     pub recorded_date: CompactDate,
+    pub has_note: bool,
+    pub note: StrRef,
 }
 impl Pod for Problem {}
 
@@ -189,6 +194,8 @@ pub struct Allergy {
     /// 0=none, 1=mild, 2=moderate, 3=severe (only present when has_reaction is true)
     pub reaction_severity: u8,
     pub onset_date_time: CompactDate,
+    pub has_note: bool,
+    pub note: StrRef,
 }
 impl Pod for Allergy {}
 
@@ -196,7 +203,7 @@ impl Pod for Allergy {}
 pub struct Medication {
     /// 0=MedicationStatement (default), 1=MedicationRequest
     pub is_request: bool,
-    /// 0=order (default), 1=plan (only used when is_request == true)
+    /// 0=order (default), 1=plan, 2=instance-order (only used when is_request == true)
     pub intent: u8,
     /// false=inline medicationCodeableConcept, true=top-level Medication resource (medicationReference)
     pub is_med_resource: bool,
@@ -212,7 +219,7 @@ pub struct Medication {
     pub authored_on: CompactDate,
     /// Statement: dosage; Request: dosageInstruction
     pub dosage: Dosage,
-    /// Statement only: optional note[0].text
+    /// Statement or Request: optional note[0].text (max 1024 B)
     pub has_note: bool,
     pub note: StrRef,
 }
@@ -226,6 +233,8 @@ pub struct Immunization {
     pub status: u8,
     pub has_lot: bool,
     pub lot_number: StrRef,
+    pub has_note: bool,
+    pub note: StrRef,
 }
 impl Pod for Immunization {}
 
@@ -235,6 +244,8 @@ pub struct Procedure {
     pub performed_date_time: CompactDate,
     /// 0=completed (default), 1=preparation, 2=in-progress, 3=not-done, 4=on-hold, 5=stopped, 6=unknown
     pub status: u8,
+    pub has_note: bool,
+    pub note: StrRef,
 }
 impl Pod for Procedure {}
 
@@ -258,6 +269,8 @@ pub struct ResultObs {
     pub ref_range: ObsRefRange,
     pub comp_start: u32,
     pub comp_len: u8,
+    pub has_note: bool,
+    pub note: StrRef,
 }
 impl Pod for ResultObs {}
 
@@ -267,6 +280,8 @@ pub struct MedicalDevice {
     /// 0=active (default), 1=completed, 2=intended, 3=stopped, 4=on-hold
     pub status: u8,
     pub timing: TimingChoice,
+    pub has_note: bool,
+    pub note: StrRef,
 }
 impl Pod for MedicalDevice {}
 
@@ -276,8 +291,17 @@ pub struct AdvanceDirective {
     /// 0=active (default), 1=draft, 2=proposed, 3=rejected, 4=inactive
     pub status: u8,
     pub date_time: CompactDate,
+    pub has_policy_uri: bool,
+    pub policy_uri: StrRef,
     pub has_policy_rule: bool,
     pub policy_rule: CodeableConcept,
+    pub has_provision: bool,
+    /// 0=permit, 1=deny (only used when has_provision == true)
+    pub provision_type: u8,
+    pub provision_action_start: u32,
+    pub provision_action_len: u8,
+    pub provision_purpose_start: u32,
+    pub provision_purpose_len: u8,
 }
 impl Pod for AdvanceDirective {}
 
@@ -293,8 +317,11 @@ pub struct Model {
     pub codings: Av<Coding>,
     pub givens: Av<StrRef>,
     pub components: Av<ObsComponent>,
+    pub provision_actions: Av<CodeableConcept>,
+    pub provision_purposes: Av<Coding>,
 
     pub has_clinical: bool,
+    pub subsetted: bool,
     pub has_bundle_identifier: bool,
     pub has_bundle_identifier_system: bool,
     pub bundle_identifier_system: StrRef,
